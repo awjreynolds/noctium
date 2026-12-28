@@ -347,31 +347,69 @@ class LeanCoupling(unittest.TestCase):
                     lines = CHECK["report"](CHECK["source_hits"](self.root, files), False)
                     self.assertEqual(lines[0][: len(start or "")] if lines else None, start)
 
-    def test_the_lists_may_not_grow_past_the_merge_base(self):
-        rules = "".join(f'    "{rule}": "a",\n' for rule in RULES)
-        self.write(CHECK["CHECK"], f"RULES = {{\n{rules}}}\n")
+    def raised(self, known: dict[str, dict[str, int]], divided: dict | None = None) -> str:
+        self.known.write_text(json.dumps(known))
+        self.write(CHECK["DIVIDED"], json.dumps(divided or {}))
+        return "\n".join(CHECK["raised"](self.root, "main"))
+
+    def commit(self, known: dict[str, dict[str, int]]) -> None:
+        for name in (CHECK["CHECK"], "scripts/code_rules/source_size.py"):
+            self.write(name, (ROOT / name).read_text())
         self.excuse({CORE: [IMPACT]})
-        before = {"proofs/A.lean": {PRIVATE: 4}, "proofs/B.lean": {PRIVATE: 2, TEST_IMPORT: 2}}
-        self.known.write_text(json.dumps(before))
+        self.known.write_text(json.dumps(known))
         git(self.root, "init", "-b", "main")
         git(self.root, "add", ".")
         git(self.root, "commit", "-m", "a")
-        self.assertEqual(CHECK["raised"](self.root, "main"), [])
-        self.known.write_text(
-            json.dumps({"proofs/A.lean": {PRIVATE: 1}, "proofs/B.lean": {PRIVATE: 3}})
+
+    def test_a_listed_file_may_not_grow_past_the_merge_base(self):
+        before = {"proofs/A.lean": {PRIVATE: 4, TEST_IMPORT: 3}, "proofs/B.lean": {PRIVATE: 2}}
+        self.commit(before)
+        self.assertEqual(self.raised(before), "")
+        self.assertEqual(self.raised({"proofs/A.lean": {PRIVATE: 1}}), "")
+        for path, rules in before.items():
+            for rule, count in rules.items():
+                other = {name: {key: 1 for key in row} for name, row in before.items()}
+                with self.subTest(path, rule=rule):
+                    self.assertIn(
+                        f"{path}: {rule} listed at {count + 1}, {count} at the merge base.",
+                        self.raised(other | {path: other[path] | {rule: count + 1}}),
+                    )
+
+    def test_a_new_file_may_not_join_a_count_while_another_shrinks(self):
+        self.commit(
+            {"proofs/A.lean": {PRIVATE: 4, TEST_IMPORT: 3}, "proofs/B.lean": {"comment": 9}}
         )
-        self.assertEqual(
-            CHECK["raised"](self.root, "main"),
-            [f"proofs/B.lean: {PRIVATE} listed at 3, 2 at the merge base."],
-        )
-        self.known.write_text(json.dumps(before | {"proofs/C.lean": {TEST_IMPORT: 1}}))
+        for rule in (PRIVATE, TEST_IMPORT):
+            for path in ("proofs/B.lean", "proofs/C.lean"):
+                with self.subTest(rule, path=path):
+                    self.assertIn(f"{path}: a new file may not", self.raised({path: {rule: 1}}))
+
+    def test_a_new_rule_total_is_compared_with_the_real_script(self):
+        self.commit({"proofs/A.lean": {PRIVATE: 4}})
+        for rule in RULES:
+            with self.subTest(rule):
+                known = {"proofs/A.lean": {PRIVATE: 4}, "proofs/C.lean": {rule: 5}}
+                self.assertIn(f"known-hits.json: {rule} ", self.raised(known))
+
+    def test_named_parts_may_share_the_count_of_the_divided_file(self):
+        self.commit({"proofs/A.lean": {PRIVATE: 4}})
+        parts = {"proofs/A.lean": ["proofs/A/One.lean", "proofs/A/Two.lean"]}
+        one, two = ({name: {PRIVATE: 2}} for name in parts["proofs/A.lean"])
+        self.assertEqual(self.raised(one | two, parts), "")
         self.assertIn(
-            f"{TEST_IMPORT} 3, 2 at the merge base", CHECK["raised"](self.root, "main")[0]
+            "proofs/A.lean: private-reach listed at 5, 4",
+            self.raised(one | two | {"proofs/A.lean": {PRIVATE: 1}}, parts),
         )
-        self.known.write_text(json.dumps(before))
-        self.excuse({CORE: ["Noctium.Backend.Zkir"]})
-        (line,) = CHECK["raised"](self.root, "main")
-        self.assertIn(f"{CORE} -> Noctium.Backend.Zkir is new since the merge base", line)
+        self.assertIn("a new file may not", self.raised(one, {"proofs/Gone.lean": [*one]}))
+
+    def test_a_new_exception_fails_at_the_merge_base(self):
+        self.commit({})
+        for exceptions in ({CORE: ["Noctium.Backend.Zkir"]}, {"Noctium/IR.lean": [IMPACT]}):
+            with self.subTest(exceptions):
+                self.excuse(exceptions)
+                self.assertIn("is new since the merge base", self.raised({}))
+        self.excuse({})
+        self.assertEqual(self.raised({}), "")
 
     def test_no_wrong_import_is_a_known_hit(self):
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())

@@ -21,12 +21,11 @@ from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
 from code_rules.lean import all_file_hits
-from code_rules.lean_coupling import EXCEPTIONS, IMPORT, PRIVATE, STALE, TEST_IMPORT, UNPLACED
-from code_rules.lean_coupling import added_exceptions, coupling_hits
+from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
-from code_rules.source_size import RULE as OVERSIZED, size_hits
+from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
 from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax_hits
 
@@ -36,11 +35,11 @@ KNOWN = "scripts/code_rules/known-hits.json"
 RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
 COUPLING = {
-    IMPORT: "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
-    STALE: f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
-    UNPLACED: "Give it an area in scripts/code_rules/lean_coupling.py, so that the rules hold.",
-    TEST_IMPORT: "A proof needs no test or script. Move what they share out of tests/.",
-    PRIVATE: "It opens a private name of another module. Use or state a public interface there.",
+    "wrong-import": "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
+    "stale-import-exception": f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
+    "unplaced-module": "Give it an area in scripts/code_rules/lean_coupling.py, so that the rules hold.",
+    "proof-imports-test": "A proof needs no test or script. Move what they share out of tests/.",
+    "private-reach": "It opens a private name of another module. Use or state a public interface there.",
 }
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
@@ -75,10 +74,9 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
-    OVERSIZED: "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
+    "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
     **COUPLING,
 }
-NO_FILE_GROWS = (OVERSIZED, TEST_IMPORT, PRIVATE)
 Counts = dict[str, dict[str, int]]
 
 
@@ -131,7 +129,7 @@ def changes(found: Counts, known: Counts) -> tuple[list[tuple], list[tuple]]:
         now, before = found.get(path, {}), known.get(path, {})
         for rule in sorted(now.keys() | before.keys()):
             row = (path, rule, now.get(rule, 0), before.get(rule, 0))
-            if row[2] != row[3]:
+            if row[2] != row[3] or rule not in now:
                 (grown if row[2] > row[3] else shrunk).append(row)
     return grown, shrunk
 
@@ -209,14 +207,9 @@ def listed(text: str) -> Counter[str]:
     return total
 
 
-def grown_files(before: Counts, now: Counts) -> list[str]:
-    """Describe each file whose listed count rose for a rule that lets no file grow."""
-    return [
-        f"{path}: {rule} listed at {rules[rule]}, {before[path][rule]} at the merge base."
-        for path, rules in sorted(now.items())
-        for rule in NO_FILE_GROWS
-        if rules.get(rule, 0) > before.get(path, {}).get(rule, rules.get(rule, 0))
-    ]
+def divided_files(root: Path) -> dict[str, list[str]]:
+    """Return the parts of each divided file, by the file that they come from."""
+    return json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
 
 
 def raised(root: Path, base: str) -> list[str]:
@@ -243,10 +236,12 @@ def raised(root: Path, base: str) -> list[str]:
             limit = recorded.get(path, {}).get("count", 0)
             if entry["count"] > limit:
                 problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
-    problems += grown_files(json.loads(base_list), json.loads(now_list))
+    if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
+        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
     if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):
         allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
         problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())
+        problems += raised_counts(json.loads(base_list), json.loads(now_list), divided_files(root))
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)

@@ -11,6 +11,7 @@ import re
 
 from code_rules.hits import Hit
 from code_rules.lean import DECLARATION, blanked, spans
+from code_rules.source_size import DIVIDED
 
 IMPORT = "wrong-import"
 STALE = "stale-import-exception"
@@ -252,3 +253,36 @@ def added_exceptions(before: str, now: str) -> list[str]:
         for module in modules
         if (path, module) not in known
     ]
+
+
+def raised_counts(
+    before: Mapping[str, Mapping[str, int]],
+    now: Mapping[str, Mapping[str, int]],
+    divided: Mapping[str, list[str]],
+) -> list[str]:
+    """Describe each count of a shrinking rule that the merge base does not allow.
+
+    A new path is allowed only as a named part of a file that the base lists for the rule. What is
+    left of that file and all its named parts must together not count more than the file did.
+    """
+    problems = []
+    for rule in SHRINKING:
+        old = {path: rules[rule] for path, rules in before.items() if rule in rules}
+        new = {path: rules[rule] for path, rules in now.items() if rule in rules}
+        owners = {part: source for source, parts in divided.items() for part in parts}
+        sums = dict.fromkeys(old, 0)
+        for path, count in sorted(new.items()):
+            source = path if path in old else owners.get(path)
+            if source in sums:
+                sums[source] += count
+            else:
+                problems.append(
+                    f"{path}: a new file may not join the list for {rule}. Only a part that "
+                    f"{DIVIDED} names may, when the merge base lists the divided file."
+                )
+        problems += [
+            f"{path}: {rule} listed at {total}, {old[path]} at the merge base."
+            for path, total in sums.items()
+            if total > old[path]
+        ]
+    return problems
