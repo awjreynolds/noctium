@@ -1,4 +1,8 @@
-pub use super::{project_session, store::DirectoryJournal};
+pub use super::store::DirectoryJournal;
+
+pub mod project_session {
+    pub use crate::localnet::project_session::*;
+}
 
 #[cfg(all(test, unix))]
 mod tests {

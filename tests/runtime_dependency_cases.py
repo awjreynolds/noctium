@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,17 @@ USES = {
 
 class RuntimeDependencies(unittest.TestCase):
     """The reader of runtime modules sees each way to name an item of another module."""
+
+    def test_localnet_public_exports(self):
+        source = (Path(__file__).resolve().parents[1] / "runtime/src/localnet.rs").read_text()
+        exports = set(re.findall(r"^pub (?:mod|struct|enum|type|trait|fn|const) (\w+)", source, re.M))
+        for tree in re.findall(r"^pub use ([^;]+);", source, re.M):
+            exports.update(name for _, name in DEPENDENCIES.imports(tree))
+        self.assertEqual(exports, {
+            "journal", "FinalizedContractState", "Error", "WitnessPreparationError",
+            "DevelopmentFunding", "DEVELOPMENT_GENESIS", "Metadata", "Node",
+            "ObservedInclusion", "ObservedSnapshot", "ProofCache", "Rpc", "ExplicitSeal",
+        })
 
     def graph(self, **changed: str) -> dict:
         with tempfile.TemporaryDirectory() as folder:

@@ -14,7 +14,7 @@ mod observation_tests;
 #[path = "localnet_store/config.rs"]
 mod project_config;
 #[path = "localnet_store/project_session.rs"]
-pub mod project_session;
+mod project_session;
 mod proof_cache;
 mod replay;
 mod rpc;
