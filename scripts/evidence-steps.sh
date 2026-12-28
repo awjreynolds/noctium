@@ -358,7 +358,7 @@ case "$step" in
   R9d-All)
     proof replay-sdk-hosts --host rust --host node --archive "$SDK_ARCHIVE" ;;
   R6-i3)
-    proof check-literals ;;
+    proof check-literals --before-host-recovery ;;
   R9d-deployment)
     require_input CLAIM_AUTHORITY_DIR CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_HELPER
     cargo +1.100.0 build --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features localnet --example claim_initialization
@@ -460,6 +460,7 @@ case "$step" in
     measure 'ok [0-9]+ - the Chrome run recovered one lost answer' node --test --test-reporter=tap sdk/web/tests/fresh-reply.test.mjs
     python3 -B scripts/localnet/check-host-recovery.py ;;
   R8-run-review)
+    proof check-literals
     report="$work/../R8.current/report"
     python3 -B "$T/check-scalar-runs.py" "$report"
     proof sdk-operation-coverage "$report" --policy sdk-development-v1

@@ -374,12 +374,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4, help="programs to run at once")
     parser.add_argument("checkers", nargs="*", help="run only these and skip the coverage check")
+    parser.add_argument("--before-host-recovery", action="store_true",
+                        help="defer SDKDeploymentReplies until the mandatory full run after R14")
     args = parser.parse_args()
+    if args.before_host_recovery and args.checkers:
+        parser.error("the pre-recovery pass requires the full checker inventory")
     os.chdir(ROOT)
     lean_files = load_lean_runner()
     files = lean_files.repository_files(ROOT)
     graph = lean_files.imports(ROOT, {name for name in files if name.endswith(".lean")})
     names = args.checkers or sorted(CHECKERS)
+    running_names = names.copy()
+    if args.before_host_recovery:
+        running_names.remove("SDKDeploymentReplies")
+        print("SDKDeploymentReplies waits for R14. The full run follows host recovery.")
     readers = {f"scripts/proofs/{name}.lean" for name in names}
     if not args.checkers:
         readers |= {name for name in graph if name.startswith("proofs/")
@@ -401,7 +409,7 @@ def main() -> int:
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             running = [pool.submit(run_checker, lean, name,
                                    [argument.format_map(emitted) for argument in CHECKERS[name]])
-                       for name in names]
+                       for name in running_names]
             for future in running:
                 name, code, output, seconds = future.result()
                 print(f"{'FAIL' if code else 'ok'} {seconds:.1f}s {name}: {output[-300:]}",
@@ -412,7 +420,7 @@ def main() -> int:
             faults = coverage_faults(graph, jobs, readers, literals, scratch)
             faults += assumption_faults(lean, graph, cited, words, names, emitted, scratch, args.jobs)
     print("\n".join(faults), file=sys.stderr)
-    print(f"{len(names)} checkers, {failures} failed. {len(literals)} files with literals, "
+    print(f"{len(running_names)} checkers, {failures} failed. {len(literals)} files with literals, "
           f"{len(faults)} differences from {UNCHECKED.name} and {UNSUPPORTED.name}.")
     return 1 if failures or faults else 0
 
