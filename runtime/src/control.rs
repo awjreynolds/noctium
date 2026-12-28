@@ -8414,6 +8414,28 @@ mod completed_invocation_tests {
         }
     }
 
+    #[test]
+    fn pinned_identity() {
+        let pin: Json =
+            serde_json::from_str(include_str!("../../tests/boundaries/identity.json")).unwrap();
+        assert_eq!(crate::profile::target_json(), pin["profile"]);
+        assert_eq!(crate::profile::zkir_version(), pin["zkirVersion"]);
+        let versions = &pin["protocolVersions"];
+        let mut session = source_map_session();
+        let binding = session.plan.binding.as_mut().unwrap();
+        binding["circuitName"] = json!("identity");
+        binding["target"] = json!({"kind":"standalone"});
+        assert_eq!(
+            session.advance().unwrap()["abiVersion"],
+            versions["abiVersion"]
+        );
+        let completion = session.private_completion(&json!({})).unwrap();
+        assert_eq!(
+            completion["protocolVersion"],
+            versions["witnessProtocolVersion"]
+        );
+    }
+
     fn run_host_plan(plan: Json) -> Json {
         let parsed = Plan::parse(&plan, None).unwrap();
         let context = source_context(&parsed, &"d".repeat(64));
