@@ -32,3 +32,9 @@ noctium_contract RejectPathPastCounter where
     read ledgerMap[owner][bucket] as selected
   end
 end
+
+/-- error: unsupported Noctium type -/
+#guard_msgs in
+run_cmd do
+  let tuple ← `(nltype| [Native, Bool])
+  discard (Noctium.readTy tuple)

@@ -4,10 +4,10 @@ import shutil
 import subprocess
 
 
-def lean(*args, cwd=None):
+def lean(*args, cwd=None, free_gib=60):
     """Return the finished run. A crash is no answer and raises an error."""
-    if shutil.disk_usage(".").free < 60 * 2**30:
-        raise RuntimeError("less than 60 GiB free")
+    if shutil.disk_usage(".").free < free_gib * 2**30:
+        raise RuntimeError(f"less than {free_gib} GiB free")
     result = subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
     if result.returncode not in (0, 1):
         source = args[-1] if args else "no file"

@@ -1,10 +1,12 @@
 import argparse
+import json
 import os
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path
 
-from lean_answer import lean
+import lean_answer
 
 faults = {}
 suites = {}
@@ -159,6 +161,9 @@ group("upgrade", "Migration", [
     ("migration.prior.length == migration.next.length", "true"),
     ("holdsOpaqueBytes migration.priorState == holdsOpaqueBytes migration.nextState", "true"),
 ])
+for key in ("upgrade2", "upgrade4", "upgrade6"):
+    suites[key] = "MigrationMarkers"
+
 group("field", "Field", [
     (">=", ">", "if n «HERE» modulus then throw \"noncanonical Native field value\""),
     (">= modulus", ">= modulus - 1", "if n «HERE» then throw \"noncanonical Native field value\""),
@@ -426,7 +431,7 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("ForeignTransport", "curve values require explicit typed conversions", "throwErrorAt stx \"«HERE»\"\n    if target.isBytes || source.isBytes then"),
     ("ByteCastBoundary", "byte strings do not support scalar casts", "throwErrorAt stx \"«HERE»\"\n    pure (target, ← `(Noctium.Expr.cast $(← tyTerm target) $value))"),
     ("ReadableDefaults", "byte default exceeds the materialization budget", "throwErrorAt stx \"«HERE»\""),
-    ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    unless index.getNat < length do"),
+    ("FrontendDiagnostics", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    unless index.getNat < length do"),
     ("LazyBoolean", "andThen requires a Bool right operand"),
     ("ByteHashes", "sha512 requires a Bytes expression"),
     ("ByteHashes", "keccak256 requires a Bytes, Native, or Secp256k1Point expression"),
@@ -434,7 +439,7 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("WidePublicBytes", "byte literal exceeds the materialization budget"),
     ("FixedByteSlice", "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}"),
     ("ContractInterfaces", "contract '{contract}' does not implement interface '{interfaceName}'"),
-    ("ContractInterfaceWidth", "interface '{interfaceName}' has no entry '{entrypoint.getString}'"),
+    ("ContractInterfaces", "interface '{interfaceName}' has no entry '{entrypoint.getString}'"),
     ("ContractInterfaces", "callCommitment requires a declared callee contract"),
     ("ScalarTransientHash", "transientHashValue requires Native, Bool or UInt"),
     ("ForeignOperations", "foreignAdd requires matching curve and role"),
@@ -447,8 +452,8 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands"),
     ("EnumState", "enum values must match the declared enum type. Use an explicit cast to store an ordinal"),
     ("NominalUInt", "nominal UInt values require an explicit cast and must match the target type"),
-    ("NominalField", "nominal Field arithmetic requires matching nominal operands"),
-    ("InitializationScopes", "nominal Field values require an explicit cast and must match the target type"),
+    ("OrdinaryNominalField", "nominal Field arithmetic requires matching nominal operands"),
+    ("OrdinaryNominalField", "nominal Field values require an explicit cast and must match the target type"),
     ("ContractInterfaceWidth", "contract reference must match the declared interface"),
     ("AggregateState", "ledger record field count does not match its checked layout"),
     ("NestedStateBounds", "nested map path continues through a Counter value"),
@@ -458,7 +463,7 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("Frontend", "duplicate Noctium output '{id.getId}'"),
     ("SourceFormCoverage", "a `when` form needs its condition directly after `when`"),
     ("AddressOutputTypes", "{operation} cannot determine one address type for this value"),
-    ("TypedPublicAddress", "{operation} expects {expected.displayName}, got {actual.displayName}"),
+    ("FrontendDiagnostics", "{operation} expects {expected.displayName}, got {actual.displayName}"),
     ("AddressTypeForms", "PublicAddress.{branch} requires a nominal {expected.displayName} value"),
     ("TypedPublicAddress", "PublicAddress.{branch} expects {expected.displayName}, got {actual.displayName}"),
     ("AddressOutputTypes", "claimUnshieldedCoinSpend cannot use a ZswapCoinPublicKey recipient"),
@@ -579,8 +584,8 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("ReadableLinkedHelpers", "nominal Field helper arguments require the declared alias or an explicit cast"),
     ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", "| throwErrorAt argument \"«HERE»\""),
     ("ReadableUnitBindings", "witness callback argument type mismatch"),
-    ("SourceFunctions", "{operation.operationName} argument count mismatch", "| .error message => throwErrorAt stx message\n    unless arguments.length == expected.length do\n      throwErrorAt stx s!\"«HERE»\""),
-    ("ReadableUnitBindings", "{operation.operationName} argument type mismatch", "throwErrorAt stx s!\"«HERE»\"\n    let term := Noctium.Helpers.Term.bytes operation (values.map (·.term))"),
+    ("FrontendDiagnostics", "{operation.operationName} argument count mismatch", "| .error message => throwErrorAt stx message\n    unless arguments.length == expected.length do\n      throwErrorAt stx s!\"«HERE»\""),
+    ("FrontendDiagnostics", "{operation.operationName} argument type mismatch", "throwErrorAt stx s!\"«HERE»\"\n    let term := Noctium.Helpers.Term.bytes operation (values.map (·.term))"),
     ("Frontend", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
     ("NominalField", "nominal Field arithmetic requires matching nominal operands", "throwErrorAt stx \"«HERE»\"\n      let some nominalField := left.nominalField"),
     ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands", "throwErrorAt stx \"«HERE»\"\n      let some nominalUInt := left.nominalUInt"),
@@ -596,7 +601,7 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("TypedWitnessResultCodec", "witness result '{signature.name}' requires codec '{required.codec}' in this circuit's using clause"),
     ("TypedWitnessResultCodec", "witness result '{signature.name}' has conflicting codecs '{required.codec}' and '{candidateName}' in this circuit's using clause"),
     ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' requires codec '{required.codec}' in this circuit's using clause"),
-    ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' codec payload identity mismatch"),
+    ("FrontendDiagnostics", "witness parameter '{signature.name}.{parameter.name}' codec payload identity mismatch"),
     ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' has conflicting codecs '{required.codec}' and '{candidateName}' in this circuit's using clause"),
     ("SourceFunctions", "function inputs and result belong in the signature"),
     ("ReadableIteration", "cannot infer the type of empty tuple item '{surfaceName}'. Use a typed binding or loop annotation"),
@@ -681,6 +686,13 @@ def mutate(module, old, new, context=None):
     return line, source[:offset] + new + source[offset + len(old):]
 
 
+MIN_FREE_GIB = 60
+
+
+def lean(*args, cwd=None):
+    return lean_answer.lean(*args, cwd=cwd, free_gib=MIN_FREE_GIB)
+
+
 def build_dependencies(source, base):
     for module in re.findall(r"^import (Noctium[.\w]*)", source.read_text(), re.M):
         path = Path(module.replace(".", "/"))
@@ -695,44 +707,133 @@ def build_dependencies(source, base):
             raise RuntimeError(result.stdout + result.stderr)
 
 
-def check(test, directory="tests", frontend=False):
+def load_checks(path):
+    checks = {}
+    for row in path.read_text().splitlines():
+        key, anchor, reason = row.split("\t")
+        if not anchor or not reason or key in checks:
+            raise ValueError(f"invalid detector: {row}")
+        checks[key] = (anchor, reason.replace(r"\n", "\n"))
+    if checks.keys() != faults.keys():
+        raise ValueError(f"missing or extra detectors: {checks.keys() ^ faults.keys()}")
+    return checks
+
+
+checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"))
+
+
+def load_secondary(path):
+    secondary = {key: {} for key in faults}
+    for row in path.read_text().splitlines():
+        keys, anchor, reason = row.split("\t")
+        for key in keys.split(","):
+            if not anchor or not reason or anchor == checks[key][0] or anchor in secondary[key]:
+                raise ValueError(f"invalid secondary detector: {row}")
+            secondary[key][anchor] = reason.replace(r"\n", "\n")
+    return secondary
+
+
+secondary = load_secondary(Path(__file__).with_name("lean-mutation-secondary.tsv"))
+proof_checks = {
+    "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
+    "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
+}
+PROOF = "ByteTotalMigration"
+EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
+MISMATCH = "❌️ Docstring on `#guard_msgs` does not match generated message:"
+
+
+def location(source, anchor):
+    pattern = "^" + re.escape(anchor).replace(r"\ ", r"\s+") + r"(?=\s|$)"
+    matches = list(re.finditer(pattern, source, re.M))
+    if len(matches) != 1:
+        raise ValueError(f"expected one check named {anchor!r}, found {len(matches)}")
+    return source.count("\n", 0, matches[0].start()) + 1
+
+
+def diagnostics(result, path):
+    errors = []
+    for line in result.stdout.splitlines():
+        message = json.loads(line)
+        if message["severity"] == "error":
+            if message["fileName"] != path:
+                raise RuntimeError(line)
+            data = re.sub(rf"(?m)^(error: )?(?:{re.escape(path)}:\d+:\d+|:1:1): ", r"\1", message["data"].strip())
+            data = re.sub(rf"{re.escape(path)}:\d+:\d+", path, data)
+            errors.append((message["pos"]["line"], data))
+    return errors
+
+
+def classify(result, path, source, expected, permitted=None):
+    output = result.stdout + result.stderr
+    if not result.returncode:
+        if path.endswith("/Field.lean") and "canonical Native encoding checks passed" not in output:
+            raise RuntimeError(output)
+        return "pass"
+    if result.returncode != 1 or expected is None:
+        raise RuntimeError(output)
+    anchor, reason = expected
+    line = location(source, anchor)
+    errors = diagnostics(result, path)
+    if result.stderr or not errors:
+        if not errors and anchor == "def main" and result.stderr.strip() == "uncaught exception: " + reason:
+            return reason
+        raise RuntimeError(output)
+    lines = source.splitlines()
+    found = False
+    allowed = {line: reason}
+    for site, text in (permitted or {}).items():
+        number = location(source, site)
+        if number in allowed:
+            raise ValueError(f"duplicate detector at {path}:{number}")
+        allowed[number] = text
+    reported = Counter()
+    actual_errors = Counter()
+    for number, message in errors:
+        command = lines[number - 1]
+        if anchor.startswith("theorem "):
+            owner = next((text for text in reversed(lines[:number]) if text and not text[0].isspace()), "")
+            if not owner.startswith(anchor + " ") or not " ".join(message.split()).startswith(reason):
+                raise RuntimeError(output)
+            if anchor == "theorem migrate_exact" and "Step.ByteTotal.next.reverse" not in message:
+                raise RuntimeError(output)
+            found = True
+            continue
+        if (command.startswith("#guard ") and message.startswith("Expression\n")
+                and message.endswith("\ndid not evaluate to `true`")):
+            actual = "false"
+        elif command.startswith("#guard_msgs") and message.startswith(MISMATCH):
+            actual = message.removeprefix(MISMATCH).strip() or "accepted"
+            if actual.startswith("error: "):
+                reported[actual.removeprefix("error: ")] += 1
+        else:
+            actual_errors[message] += 1
+            continue
+        if allowed.pop(number, None) != actual:
+            raise RuntimeError(f"unexpected failure at {path}:{number}: {actual}\n{output}")
+        if number == line:
+            found = True
+    if reported != actual_errors:
+        raise RuntimeError(output)
+    if not found:
+        raise RuntimeError(f"{path}: expected {anchor} ({reason})\n{output}")
+    return f"{path}:{line} {anchor} ({reason})".replace("\n", " ").replace("|", "∣")
+
+
+def check(test, directory="tests", expected=None, permitted=None):
     path = f"{directory}/{test}.lean"
-    executable = test in {"Field", "Zkir", "ImpactVmGroups", "Impact"}
+    args = ["--json", "-Dguard_msgs.diff=false"]
+    if test in EXECUTABLES:
+        args.append("--run")
+    source = Path(path).read_text()
     if directory not in ("tests", "proofs") and test in frontend_suites.values():
         with tempfile.TemporaryDirectory(dir="build/experiments") as root:
             (Path(root) / "tests").symlink_to(Path(directory).resolve())
             path = f"tests/{test}.lean"
-            result = lean(path, cwd=root)
+            result = lean(*args, path, cwd=root)
     else:
-        result = lean(*(["--run"] if executable else []), path)
-    output = result.stdout + result.stderr
-    if not result.returncode:
-        if test == "Field" and "canonical Native encoding checks passed" not in output:
-            raise RuntimeError(output)
-        return "pass"
-    if executable and "uncaught exception:" in output:
-        return output.split("uncaught exception:")[-1].strip()
-    errors = [s for s in output.splitlines() if ": error" in s]
-    if errors and all(s.startswith(path + ":") for s in errors):
-        if frontend:
-            mismatches = []
-            for error in errors:
-                if "Docstring on `#guard_msgs`" not in error:
-                    continue
-                diff = output.split(error, 1)[1].splitlines()
-                actual = next((line for line in diff[:5] if line.startswith("+")), None)
-                if actual == "+":
-                    return error + " accepted"
-                if actual and actual.startswith("+ error: "):
-                    mismatches.append(error + " " + actual[9:].replace("|", "∣"))
-            if mismatches:
-                return mismatches[0]
-        first = errors[0]
-        if directory == "proofs" or any(marker in first for marker in (
-            ": error: Expression", "Docstring on `#guard_msgs`", "this migration could run on its own result"
-        )):
-            return first
-    raise RuntimeError(output)
+        result = lean(*args, path)
+    return classify(result, path, source, expected, permitted)
 
 
 def require_proof(proof, stage):
@@ -742,12 +843,18 @@ def require_proof(proof, stage):
         raise RuntimeError(result)
 
 
+def caught(key, detector, evidence):
+    if detector in ("pass", "-"):
+        return False
+    return key not in proof_checks or evidence not in ("pass", "-")
+
+
 def run(base, selected, work, original, fresh):
     os.environ["LEAN_PATH"] = str(base)
     suite_for = suites | frontend_suites
     tests = sorted({suite_for[key] for key in selected})
-    proof = "ByteTotalMigration"
-    compare_order = {"order3", "order4"}.intersection(selected)
+    proof = PROOF
+    compare_order = proof_checks.keys() & set(selected)
     if fresh:
         for test in tests:
             build_dependencies(Path(f"tests/{test}.lean"), base)
@@ -786,14 +893,18 @@ def run(base, selected, work, original, fresh):
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
             try:
                 suite = suite_for[key]
-                before = check(suite, original, key in frontend_suites) if original else "-"
-                detector = check(suite, frontend=key in frontend_suites)
-                evidence = check(proof, "proofs") if key in compare_order else "-"
+                before = check(suite, original, checks[key], secondary[key]) if original else "-"
+                detector = check(suite, expected=checks[key], permitted=secondary[key])
+                evidence = check(proof, "proofs", proof_checks[key]) if key in compare_order else "-"
+            except (ValueError, RuntimeError) as error:
+                print(key, "unexpected failure", error, flush=True)
+                missed.append(key)
+                break
             finally:
                 os.environ["LEAN_PATH"] = str(base)
             change = f"{old!r} -> {new!r}".replace("|", "∣")
             print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
-            if detector == "pass":
+            if not caught(key, detector, evidence):
                 missed.append(key)
     for test in tests:
         result = check(test)
@@ -808,10 +919,16 @@ def run(base, selected, work, original, fresh):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run from the repository root via heavy.py, one named compiler fault at a time")
-    parser.add_argument("--original", help="optional directory of unmodified test files")
+    parser.add_argument("--original", help="compare unmodified tests with identical suite layout, assignments and check names")
+    parser.add_argument("--field-smoke", action="store_true", help="run only field1 in isolation with a 1 GiB reserve")
     parser.add_argument("--lib", help="matching compiled dependencies, default build from source in isolation")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
+    if args.field_smoke:
+        if args.names or args.lib or args.original:
+            parser.error("--field-smoke runs alone")
+        args.names = ["field1"]
+        MIN_FREE_GIB = 1
     for key, case in faults.items():
         try:
             mutate(*case)

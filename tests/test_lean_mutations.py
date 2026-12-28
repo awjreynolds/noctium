@@ -1,11 +1,14 @@
+import json
 import os
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/lean-mutations.py"
@@ -15,6 +18,166 @@ mutate = catalog["mutate"]
 
 
 class LeanMutationTests(unittest.TestCase):
+    def test_real_field_fault_requires_its_own_refusal(self):
+        budget = """
+import runpy, shutil, sys
+usage = shutil.disk_usage(".")
+shutil.disk_usage = lambda path: usage._replace(free=min(usage.free, 14_000_000_000))
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        source = Path("tests/Field.lean").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "lean-toolchain").write_text(Path("lean-toolchain").read_text())
+            shutil.copytree("Noctium", root / "Noctium")
+            (root / "tests").mkdir()
+            test = root / "tests/Field.lean"
+            test.write_text(source)
+            full = subprocess.run(
+                [sys.executable, "-B", "-c", budget, SCRIPT, "field1"], cwd=root,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(full.returncode, 0)
+            self.assertIn("less than 60 GiB free", full.stderr)
+            for reason, status in (("modulus accepted", 0), ("different refusal", 1), ("pass", 1)):
+                with self.subTest(reason=reason):
+                    if reason == "pass":
+                        test.write_text(source.replace("failed (encode modulus)", "failed (encode (modulus + 1))"))
+                    else:
+                        test.write_text(source.replace("modulus accepted", reason))
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-c", budget, SCRIPT, "--field-smoke"], cwd=root,
+                        capture_output=True, text=True,
+                    )
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode, status, output)
+                    self.assertIn("control Field pass", output)
+                    self.assertIn("restored Field pass", output)
+                    self.assertIn(reason, output)
+                    if reason == "pass":
+                        self.assertIn("field1 | Field:", output)
+                        self.assertIn("| pass | -", output)
+                    if status:
+                        self.assertIn("Uncaught or invalid: field1", output)
+                    else:
+                        self.assertIn("field1 | Field:", output)
+
+    def test_each_fault_names_one_check(self):
+        suites = catalog["suites"] | catalog["frontend_suites"]
+        for key, (anchor, reason) in catalog["checks"].items():
+            with self.subTest(key=key):
+                source = Path(f"tests/{suites[key]}.lean").read_text()
+                catalog["location"](source, anchor)
+                self.assertTrue(reason)
+                for site in catalog["secondary"][key]:
+                    catalog["location"](source, site)
+        for anchor, _ in catalog["proof_checks"].values():
+            catalog["location"](Path("proofs/ByteTotalMigration.lean").read_text(), anchor)
+
+    def test_ambiguous_or_missing_guard(self):
+        for source in ("#guard other", "#guard firstOther", "#guard first\n#guard first"):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                catalog["location"](source, "#guard first")
+
+    def test_wrong_guard_and_unrelated_errors_are_not_catches(self):
+        source = "#guard first\n#guard second\n"
+        failure = "Expression\n  first\ndid not evaluate to `true`"
+        for errors in ([(1, failure)], [(2, "unknown identifier")],
+                       [(2, failure), (1, "unknown identifier")]):
+            with self.subTest(errors=errors), self.assertRaises(RuntimeError):
+                self.classify(source, ("#guard second", "false"), errors)
+
+        for key, unrelated, suite, message in (
+            ("privacy1", "privacy6", "Disclosure", failure),
+            ("frontTypes2", "frontTypes3", "Frontend", catalog["MISMATCH"]),
+        ):
+            source = Path(f"tests/{suite}.lean").read_text()
+            errors = [(catalog["location"](source, catalog["checks"][name][0]), message)
+                      for name in (key, unrelated)]
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                self.classify(source, catalog["checks"][key], errors, key)
+
+    def test_permitted_secondary_never_replaces_primary(self):
+        source = Path("tests/MigrationDeclaration.lean").read_text()
+        expected = catalog["checks"]["order1"]
+        failure = "Expression\n  test\ndid not evaluate to `true`"
+        primary = (catalog["location"](source, expected[0]), failure)
+        secondary = (catalog["location"](source, "#guard storedForms Widen"), failure)
+        self.classify(source, expected, [secondary, primary], "order1")
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [secondary], "order1")
+
+    def test_secondary_message_requires_its_own_reason(self):
+        key = "frontLiteral1"
+        source = Path("tests/NumberLiterals.lean").read_text()
+        expected = catalog["checks"][key]
+        primary = catalog["location"](source, expected[0])
+        site = catalog["location"](source, "#guard_msgs in noctium_witness_circuit readableLiteralPastTheField")
+        mismatch = catalog["MISMATCH"]
+        message = "noncanonical helper native constant"
+        self.classify(source, expected, [(primary, mismatch), (site, mismatch + "\n\nerror: " + message),
+                                         (site + 1, message)], key)
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [(primary, mismatch), (site, mismatch)], key)
+
+    def test_unexpected_failure_stops_before_next_fault_and_restores(self):
+        run = catalog["run"]
+        compiler = Mock(return_value=subprocess.CompletedProcess([], 0))
+        check = Mock(side_effect=["pass", RuntimeError("unexpected guard"), "pass", "pass"])
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ), patch("builtins.print"), patch.dict(
+            run.__globals__, lean=compiler, check=check
+        ):
+            base = Path(work) / "lib"
+            (base / "Noctium").mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: field1"):
+                run(base, ["field1", "field2"], work, None, False)
+            compiler.assert_called_once()
+            self.assertEqual(check.call_count, 3)
+            self.assertEqual(check.call_args.kwargs, {})
+
+    def test_order_requires_both_checks(self):
+        for key in ("order3", "order4"):
+            with self.subTest(key=key):
+                self.assertTrue(catalog["caught"](key, "guard", "proof"))
+                self.assertFalse(catalog["caught"](key, "pass", "proof"))
+                self.assertFalse(catalog["caught"](key, "guard", "pass"))
+                self.assertFalse(catalog["caught"](key, "guard", "-"))
+
+    def test_proof_requires_the_named_theorem_and_reason(self):
+        source = "theorem entrypoint_effects : A := by\n  rfl\ntheorem impact_operations : B := by\n  rfl"
+        expected = catalog["proof_checks"]["order3"]
+        refusal = expected[1] + ": not definitionally equal"
+        self.classify(source, expected, [(2, refusal)])
+        for errors in ([(4, refusal)], [(2, "timeout")], [(2, refusal), (4, "unknown identifier")]):
+            with self.subTest(errors=errors), self.assertRaises(RuntimeError):
+                self.classify(source, expected, errors)
+
+    def test_guard_messages_require_the_actual_refusal(self):
+        source = "#guard_msgs in\nnoctium_circuit Duplicate where\nend\n"
+        expected = ("#guard_msgs in noctium_circuit Duplicate", "error: invalid declaration")
+        mismatch = catalog["MISMATCH"] + "\n\n"
+        self.classify(source, expected, [(1, mismatch + expected[1]), (2, "invalid declaration")])
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [(1, mismatch + expected[1]), (2, "timeout")])
+        for prefix in (":1:1: ", "tests/Example.lean:2:1: "):
+            message = prefix + "invalid declaration"
+            self.classify(source, expected, [(1, mismatch + "error: " + message), (2, message)])
+        for wrong in ("", "error: timeout", "error: invalid declaration extra"):
+            with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
+                errors = [(1, mismatch + wrong)]
+                if wrong:
+                    errors.append((2, wrong.removeprefix("error: ")))
+                self.classify(source, expected, errors)
+
+    def classify(self, source, expected, errors, key=None):
+        path = "tests/Example.lean"
+        stdout = "\n".join(json.dumps({
+            "severity": "error", "fileName": path, "pos": {"line": line}, "data": message,
+        }) for line, message in errors)
+        result = subprocess.CompletedProcess([], 1, stdout, "")
+        return catalog["classify"](result, path, source, expected, catalog["secondary"].get(key))
+
     def test_every_catalog_entry_changes_its_source(self):
         for key, case in catalog["faults"].items():
             with self.subTest(key=key):
@@ -55,8 +218,7 @@ class LeanMutationTests(unittest.TestCase):
 
     def free_space(self, free):
         usage = SimpleNamespace(free=free)
-        return patch.dict(catalog["lean"].__globals__,
-                          {"shutil": SimpleNamespace(disk_usage=lambda _: usage)})
+        return patch("lean_answer.shutil", SimpleNamespace(disk_usage=lambda _: usage))
 
     def test_a_full_disk_stops_the_run_before_lean_starts(self):
         with (self.free_space(59 * 2**30), patch.dict(os.environ, {"PATH": ""}),
@@ -74,7 +236,8 @@ class LeanMutationTests(unittest.TestCase):
                 with (self.subTest(end=end), self.free_space(60 * 2**30),
                       patch.dict(os.environ, {"PATH": path})):
                     if code == 1:
-                        self.assertEqual(catalog["check"]("Claim"), error)
+                        result = catalog["lean"]("tests/Claim.lean")
+                        self.assertEqual((result.returncode, result.stdout), (1, error + "\n"))
                         continue
                     with self.assertRaisesRegex(RuntimeError, f"code {code} in tests/Claim.lean"):
                         catalog["check"]("Claim")
