@@ -116,14 +116,12 @@ fn bind_arguments(
         "callee argument count mismatch"
     );
     let mut inputs = BTreeMap::new();
-    for ((name, (expected, ty)), value) in plan.call_inputs.iter().zip(parameters).zip(arguments) {
+    for ((name, (_, ty)), value) in plan.call_inputs.iter().zip(parameters).zip(arguments) {
         ensure!(
-            name == expected
-                && plan
-                    .circuit
-                    .inputs
-                    .iter()
-                    .any(|i| i.name == *name && i.ty == *ty)
+            plan.circuit
+                .inputs
+                .iter()
+                .any(|i| i.name == *name && i.ty == *ty)
                 && value.scalar_type() == ScalarType::parse(ty)?,
             "callee argument layout mismatch"
         );

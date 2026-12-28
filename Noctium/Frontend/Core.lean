@@ -196,6 +196,9 @@ private def callAbiShape (fields : List (String × Ty))
 private def CallInterface.singleGroup? (method : CallInterface) : Option String := do
   let [(name, members)] := method.resultViews | none
   guard (members == method.resultFields)
+  guard (members.all fun (_, ty) => match ty with
+    | .native | .bool | .uint _ | .opaqueBytes | .opaqueString => _root_.Bool.true
+    | _ => _root_.Bool.false)
   pure name
 
 private def sameCallInterfaceShape (expected actual : CallInterface) : Bool :=
@@ -2870,11 +2873,18 @@ private unsafe def checkGeneratedContract (name : Name)
             | .ok checked => pure checked
             | .error diagnostic => throwError diagnostic.message
           let members := match checked.value with
-            | .structure _ fields => fields.map Prod.fst
+            | .structure _ fields =>
+              if view.packedBytesFields.isEmpty && fields.all (fun (_, layout) => match layout with
+                | .scalar _ | .opaque _ => _root_.Bool.true
+                | _ => _root_.Bool.false) then fields.map Prod.fst else []
             | _ => []
-          pure ((view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value)), members)
+          let identities := (members.zip view.fields).filterMap fun (logicalName, physical) =>
+            (view.nominalUIntFields.find? (·.path == [logicalName])).map fun identity =>
+              (physical, identity.nominalUInt)
+          pure ((view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value)), members, identities)
         let resultViews := views.map Prod.fst
-        let resultMembers := views.flatMap Prod.snd
+        let resultMembers := views.flatMap (·.2.1)
+        let resultIdentities := views.flatMap (·.2.2)
         modifyEnv fun env => callInterfaceRegistry.addEntry env {
           contract := name, operation := entrypoint.name
           sourceExport? := interfaceRefs.bind (·.sourceExport?)
@@ -2891,7 +2901,7 @@ private unsafe def checkGeneratedContract (name : Name)
           argumentViews := entrypoint.callInputViews.map fun view => (view.name, view.fields)
           resultFields := entrypoint.returns.map fun result => (result.name, result.ty)
           resultContractRefs := (interfaceRefs.map (·.resultContractRefs)).getD []
-          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD []
+          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD [] ++ resultIdentities
           resultNominalFields := (interfaceRefs.map (·.resultNominalFields)).getD []
           resultViews
           resultMembers
@@ -6253,7 +6263,7 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
     throwErrorAt statement "call requires scalar arguments. Use callCommitment for grouped arguments"
   let group := method.singleGroup?
   unless group.isSome || (method.resultViews.isEmpty && method.resultFields.length ≤ 1) do
-    throwErrorAt statement "call requires one named result group, one scalar or unit"
+    throwErrorAt statement "call requires one flat group of scalar or opaque fields, one scalar or unit. Use callCommitment for other layouts"
   unless method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
     throwErrorAt statement "call does not support nominal Field values"
   unless args.size == method.argumentFields.length do
@@ -9258,6 +9268,8 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
       if expected.argumentViews.isEmpty then
         if let some group := expected.singleGroup? then
+          if actual.resultMembers.isEmpty then
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with direct scalar or opaque fields"
           unless actual.resultViews.map Prod.fst == [group] &&
               actual.resultMembers == expected.resultFields.map Prod.fst do
             throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with fields in order: {String.intercalate ", " (expected.resultFields.map Prod.fst)}"

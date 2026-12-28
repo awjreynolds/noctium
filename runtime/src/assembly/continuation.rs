@@ -185,7 +185,7 @@ fn resume_site<T>(
         for (wire, field) in site.wires.iter().cloned().zip(&site.layout.returns) {
             additions
                 .0
-                .insert(wire, crate::constructor::scalar_zero(&field.ty)?);
+                .insert(wire, crate::inactive_read_value(&field.ty)?.public_json());
         }
         None
     };
