@@ -27,7 +27,8 @@ Use the installed release. Review every brief field and every source file before
 
 ```sh
 noctium report . --pack Review --public Contract.lean Tests.lean
-noctium report Review --check Review/report.json
+cd Review
+noctium report . --check report.json
 ```
 
 Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. A match gives no audit or approval. Read four results separately.
@@ -47,4 +48,4 @@ Send the newly created `Review` directory before running a local check, or omit 
 
 Compare the report digest with an independent copy from the author. Review Lean code before running any command. Compilation executes project code. Use a clean writable directory without credentials. From inside the copy, run `noctium report . --check report.json` offline with the same installed release. The command rebuilds the circuits and replays the tests. A mismatch names the first differing field. Someone replacing both evidence and report together needs an independent reference to detect the substitution.
 
-For a local report over every top-level module, use `noctium report . --output report.json`. Checkout reports depend on the same built checkout. For release review, repeat the [independent model pin and export replay](../development/proof-registration.md#independent-model-pin-and-fresh-replay). Account numbers still prove no ownership. Anyone chooses the payout and public totals reveal part of the private split.
+Checkout reports depend on the same built checkout. For release review, repeat the [independent model pin and export replay](../development/proof-registration.md#independent-model-pin-and-fresh-replay). Account numbers still prove no ownership. Anyone chooses the payout and public totals reveal part of the private split.
