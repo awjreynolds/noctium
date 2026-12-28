@@ -16,7 +16,8 @@ use crate::{
 };
 pub use crate::{
     chain_view::{
-        CallOrigin, ChainIdentity, ContractEvent, FinalizedReceipt, NetworkPolicy, Snapshot,
+        CallOrigin, ChainIdentity, ContractEvent, FinalizedReceipt, Inclusion, NetworkPolicy,
+        Snapshot,
     },
     client_error::Error,
 };
@@ -958,6 +959,34 @@ impl BoundTransaction {
         )?;
         Ok(prefix)
     }
+    fn check_inclusion(
+        &self,
+        inclusion: &Inclusion,
+    ) -> std::result::Result<(), ReceiptCheckReason> {
+        self.data
+            .policy
+            .check(&inclusion.chain)
+            .map_err(|error| match error {
+                Error::Policy => ReceiptCheckReason::ChainPolicy,
+                _ => ReceiptCheckReason::ChainIdentity,
+            })?;
+        if inclusion.height <= self.data.after_height
+            || inclusion.height > inclusion.finalized_height
+        {
+            return Err(ReceiptCheckReason::InclusionHeight);
+        }
+        // A transaction observed at the finalized height names the finalized block itself.
+        // When finality has advanced, inclusion and head hashes identify different blocks.
+        if (inclusion.height == inclusion.finalized_height)
+            != (inclusion.block_hash == inclusion.finalized_hash)
+        {
+            return Err(ReceiptCheckReason::FinalityIdentity);
+        }
+        if !canonical_hash(&inclusion.block_hash) || !canonical_hash(&inclusion.finalized_hash) {
+            return Err(ReceiptCheckReason::TransactionIdentity);
+        }
+        Ok(())
+    }
     fn check_receipt_identity_detailed(
         &self,
         receipt: &FinalizedReceipt,
@@ -1358,7 +1387,7 @@ mod outcome;
 pub use composed_pair::ComposedPair;
 #[cfg(feature = "localnet")]
 pub(crate) use outcome::BLOCK_TIME_ERROR;
-pub use outcome::{Absence, CheckpointEvidence, Inclusion, ObservationReport, OutcomeEvidence};
+pub use outcome::{Absence, CheckpointEvidence, ObservationReport, OutcomeEvidence};
 
 fn composed_subjects(
     bound: &BoundData,

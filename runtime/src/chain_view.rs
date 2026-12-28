@@ -76,6 +76,17 @@ impl Snapshot {
     }
 }
 
+/// A finalized block that holds a transaction, as the chain reported it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Inclusion {
+    pub chain: ChainIdentity,
+    pub block_hash: String,
+    pub height: u64,
+    pub finalized_hash: String,
+    pub finalized_height: u64,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum ContractEvent {
     Deploy,

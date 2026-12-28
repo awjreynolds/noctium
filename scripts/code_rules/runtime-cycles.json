@@ -7,7 +7,6 @@
   "proof::composition"
  ],
  "client": [
-  "client::outcome",
   "localnet",
   "native_ffi",
   "proof"
