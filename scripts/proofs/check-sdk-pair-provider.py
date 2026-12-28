@@ -26,12 +26,22 @@ SUPPORT = {
         "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487",
     "runtime/src/control/limits.rs":
         "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6",
+    "runtime/src/control/operations/bytes.rs":
+        "1b64e610b96e3371980be05f270c61969eb8e73cfa03b89c7124fbf11ef85591",
+    "runtime/src/control/operations/curves.rs":
+        "36c92b57333c804da763e8361de927bc1f63fbb1e0eda23d336592a0d643fc3d",
+    "runtime/src/control/operations/fab.rs":
+        "68609eb7c755ae0109c70c168194a94bc9c9e16341f5615ed104af8c83e97455",
+    "runtime/src/control/operations.rs":
+        "47b58e343f94d08f4293f92eaa434acbdf05a335d25b407c9c0acacbbf9c09b3",
     "runtime/src/control/response.rs":
         "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
     "runtime/src/control/target.rs":
         "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e",
     "runtime/src/control/types.rs":
         "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e",
+    "runtime/src/control/value_wire.rs":
+        "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88",
     "runtime/src/aggregates.rs":
         "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95",
     "scripts/proofs/SDKPairProviderControls.lean":
