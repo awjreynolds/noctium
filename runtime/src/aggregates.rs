@@ -1971,7 +1971,7 @@ impl Schema {
             let Some(text) = value.as_str() else {
                 leaves
                     .iter_mut()
-                    .for_each(crate::host::private_json::wipe_json);
+                    .for_each(crate::wipe::wipe_json);
                 bail!("expected canonical Native return decimal");
             };
             let number = match decimal(text) {
@@ -1979,13 +1979,13 @@ impl Schema {
                 Ok(_) => {
                     leaves
                         .iter_mut()
-                        .for_each(crate::host::private_json::wipe_json);
+                        .for_each(crate::wipe::wipe_json);
                     bail!("Native return outside the field");
                 }
                 Err(error) => {
                     leaves
                         .iter_mut()
-                        .for_each(crate::host::private_json::wipe_json);
+                        .for_each(crate::wipe::wipe_json);
                     return Err(error);
                 }
             };
@@ -1993,7 +1993,7 @@ impl Schema {
                 if number > BigUint::from(1u8) {
                     leaves
                         .iter_mut()
-                        .for_each(crate::host::private_json::wipe_json);
+                        .for_each(crate::wipe::wipe_json);
                     bail!("noncanonical aggregate Boolean return");
                 }
                 leaves.push(serde_json::Value::Bool(number == BigUint::from(1u8)));
@@ -2004,7 +2004,7 @@ impl Schema {
         let rendered = self.from_leaf_json(&leaves);
         leaves
             .iter_mut()
-            .for_each(crate::host::private_json::wipe_json);
+            .for_each(crate::wipe::wipe_json);
         rendered
     }
 
