@@ -1,5 +1,7 @@
 # What you cannot do yet
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
 
 ## Count votes from a separate proof

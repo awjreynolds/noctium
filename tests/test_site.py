@@ -14,7 +14,10 @@ SITE = BUILD.__globals__
 class Site(unittest.TestCase):
     def test_reviewed_guide_sources(self):
         root = SITE["ROOT"]
-        reviewed = json.loads((root / "docs/compatibility/pending-evidence.json").read_text())["reviewed"]
+        inventory = json.loads((root / "docs/compatibility/pending-evidence.json").read_text())
+        reviewed = inventory["reviewed"]
+        evidence = runpy.run_path(str(root / "scripts/pending_evidence.py"))
+        evidence["check_pages"](root, SITE["guide"]()[0], evidence["pending"](inventory["pending"]))
         for name in SITE["guide"]()[0]:
             with self.subTest(name):
                 self.assertEqual(reviewed[name], SITE["fingerprint"]((root / name).read_bytes()))
