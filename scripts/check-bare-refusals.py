@@ -33,6 +33,10 @@ BARE = re.compile(
     r"|\bErr\(\s*(?:_\w*|\.\.)\s*\)\s*=>\s*(?:\{\s*\}|\(\s*\))"
     r"|\bif\s+(?!!)[^;]*?\.is_ok\(\s*\)\s*\{\s*(?:\w+::)*(?:panic|unreachable|bail)!"
 )
+STORED_SUCCESS = re.compile(
+    r"\blet\s+(\w+)\s*=\s*[^;{}]*?\.is_ok\(\s*\)\s*;"
+    r"(?:(?!\blet\s+\1\b)[^{}])*?\bassert!\s*\(\s*!\s*\1\s*[,)]"
+)
 TAKEN_ERROR = re.compile(r"\.(?:unwrap_err\(\s*\)|expect_err\((?:[^()]|\([^()]*\))*\))\s*;")
 USED_VALUE = re.compile(r"(?:\s|\"\")*(?:let\s+(?!_\s*=)|return\b|(?!_\s*=)[\w.*\[\]]+\s*=(?!=))")
 IF_ACCEPTED = re.compile(r"\bif\s+let\s+Ok\s*\(")
@@ -81,6 +85,7 @@ def rust_bare_refusals(source: str) -> list[int]:
     dropped = [taken for taken in TAKEN_ERROR.finditer(code)
                if not USED_VALUE.match(code, statement_start(code, taken.start()))]
     places = [match.start() for match in BARE.finditer(code)] + [match.start() for match in dropped]
+    places.extend(match.start() for match in STORED_SUCCESS.finditer(code))
     return sorted(code.count("\n", 0, at) + 1 for at in places + skipped_refusals(code)
                   + compared_success(code))
 

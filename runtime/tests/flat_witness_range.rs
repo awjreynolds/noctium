@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -7,6 +9,7 @@ use noctium_runtime::{
     host::{self, Capability, Context, Limits, Operation, Provider},
     load_circuit, prepare,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -176,7 +179,10 @@ fn check_range(root: &std::path::Path, entry: &str, count: u32) -> Result<()> {
     let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let attempt = "c".repeat(64);
     let budget = count as usize + 1;
-    assert!(session_with_budget(&control, &attempt, MAX_TYPED_REQUESTS + 1).is_err());
+    refused(
+        session_with_budget(&control, &attempt, MAX_TYPED_REQUESTS + 1),
+        "host limit exceeded",
+    );
     let mut accepted = session_with_budget(&control, &attempt, budget)
         .context("start session with the full request budget")?;
     let mut seen = Vec::with_capacity(count as usize);

@@ -69,6 +69,20 @@ class BareRefusals(unittest.TestCase):
                        'assert_eq!(left, right, "{}", call().is_ok());'):
             self.assertEqual(bare_refusals(source), 0)
 
+    def test_storing_success_before_demanding_failure_still_needs_a_reason(self):
+        for source in (
+            "let accepted = run().is_ok(); assert!(!accepted);",
+            'let valid = call(a, b)\n.is_ok(); record(valid); assert!(!valid, "case");',
+        ):
+            self.assertEqual(CHECK["rust_bare_refusals"](source), [1])
+        for source in (
+            "let valid = run().is_ok(); assert!(valid);",
+            "let valid = run().is_ok(); assert!(!other);",
+            "let valid = run().is_ok(); let valid = false; assert!(!valid);",
+            "fn a() { let valid = run().is_ok(); } fn b() { assert!(!valid); }",
+        ):
+            self.assertEqual(bare_refusals(source), 0)
+
     def test_rust_record_requires_a_nonempty_reason(self):
         check = CHECK["check_rust"]
         with tempfile.TemporaryDirectory() as directory:

@@ -297,14 +297,13 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         "WitnessGateShortCircuit.chooseGate",
     )?;
     let private_first = true_session.private_request()?;
-    assert!(
-        true_session
-            .resume_typed(reply(
-                &first["request"],
-                &true_attempt,
-                json!({"kind":"bool","value":7})
-            )?)
-            .is_err()
+    refused(
+        true_session.resume_typed(reply(
+            &first["request"],
+            &true_attempt,
+            json!({"kind":"bool","value":7}),
+        )?),
+        "expected Boolean value",
     );
     assert_eq!(true_session.advance()?, first);
     assert_eq!(true_session.private_request()?, private_first);

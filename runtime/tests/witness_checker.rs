@@ -268,7 +268,10 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, CheckedC
         assert_eq!(failed["status"], "failed");
         assert_eq!(failed["error"]["code"], "execution_rejected");
         assert!(failed["hostWrites"].is_null());
-        assert!(session.private_completion(&relation).is_err());
+        refusal::refused(
+            session.private_completion(&relation),
+            "native witness inputs require a completed bound execution",
+        );
     }
     let mut session = respond("f", "14", true)?;
     assert_eq!(session.advance()?["status"], "completed");
@@ -276,7 +279,10 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, CheckedC
     let instructions = repeated["instructions"].as_array_mut().unwrap();
     assert_eq!(instructions[1]["op"], "constrain_bits");
     instructions.insert(2, instructions[1].clone());
-    assert!(session.private_completion(&repeated).is_err());
+    refusal::refused(
+        session.private_completion(&repeated),
+        "native witness relation mismatch",
+    );
     let completion = session.private_completion(&relation)?;
     assert_eq!(completion["hostWrites"]["cache/last"]["value"], "14");
     assert_eq!(
@@ -321,7 +327,15 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     for (slot, changed) in [(2, 13u64), (3, 0)] {
         let original = execution.preimage.private_transcript[slot];
         execution.preimage.private_transcript[slot] = Fr::from(changed);
-        assert!(check(&execution, &circuit).is_err());
+        refusal::refused_in(
+            slot,
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
+        refusal::refused(
+            check(&execution, &circuit),
+            "native circuit assertion or preimage check failed",
+        );
         execution.preimage.private_transcript[slot] = original;
     }
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
@@ -476,37 +490,53 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     for (slot, changed) in [256u64, 0, 0, 13, 0, 13].into_iter().enumerate() {
         let original = execution.preimage.private_transcript[slot];
         execution.preimage.private_transcript[slot] = Fr::from(changed);
-        let accepted = check(&execution, &circuit).is_ok();
+        let result = check(&execution, &circuit);
         changes.push(change(
             "privateTape",
             slot,
             execution.preimage.private_transcript[slot],
-            accepted,
+            result.is_ok(),
         ));
-        assert!(!accepted, "accepted private slot {slot}");
+        refusal::refused(
+            execution.preimage.check(&circuit),
+            if slot == 0 {
+                "is not 8-bit"
+            } else {
+                "Failed direct assertion"
+            },
+        );
+        refusal::refused(result, "native circuit assertion or preimage check failed");
         execution.preimage.private_transcript[slot] = original;
     }
     execution.preimage.public_transcript_outputs[0] = Fr::from(13u64);
-    let accepted = check(&execution, &circuit).is_ok();
+    let result = check(&execution, &circuit);
     changes.push(change(
         "publicOutputs",
         0,
         execution.preimage.public_transcript_outputs[0],
-        accepted,
+        result.is_ok(),
     ));
-    assert!(!accepted);
+    refusal::refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
+    refusal::refused(result, "native circuit assertion or preimage check failed");
     execution.preimage.public_transcript_outputs[0] = Fr::from(14u64);
     for slot in 0..20 {
         let original = execution.preimage.public_transcript_inputs[slot];
         execution.preimage.public_transcript_inputs[slot] = original - one;
-        let accepted = check(&execution, &circuit).is_ok();
+        let result = check(&execution, &circuit);
         changes.push(change(
             "publicInputs",
             slot,
             execution.preimage.public_transcript_inputs[slot],
-            accepted,
+            result.is_ok(),
         ));
-        assert!(!accepted, "accepted Impact field {slot}");
+        refusal::refused(
+            execution.preimage.check(&circuit),
+            &format!("Public transcript input mismatch for input {slot};"),
+        );
+        refusal::refused(result, "native circuit assertion or preimage check failed");
         execution.preimage.public_transcript_inputs[slot] = original;
     }
     check(&execution, &circuit)?;
@@ -588,11 +618,9 @@ fn verify_claim(
     for slot in changed_positions {
         let original = statement[slot];
         statement[slot] = original - Fr::from(1u64);
-        let accepted = vk
-            .verify(&verifier_params, &proof, statement.iter().copied())
-            .is_ok();
-        changes.push(change("statement", slot, statement[slot], accepted));
-        assert!(!accepted, "accepted changed proof statement field {slot}");
+        let result = vk.verify(&verifier_params, &proof, statement.iter().copied());
+        changes.push(change("statement", slot, statement[slot], result.is_ok()));
+        refusal::refused_in(slot, result, "Invalid outer proof");
         statement[slot] = original;
     }
     Ok((proved, changes, key))

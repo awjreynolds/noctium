@@ -460,15 +460,24 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
     assert_eq!(service.calls.load(Ordering::SeqCst), 1);
 
     let descriptor = serde_json::to_vec(&descriptor()).unwrap();
-    assert!(proved.start_call_client(b"{}").is_err());
+    assert!(matches!(
+        proved.start_call_client(b"{}"),
+        Err(Error::InvalidClientDescriptor)
+    ));
     let deploy_context = deployment_context(&"c".repeat(64));
     let setup = serde_json::to_vec(&json!({"hostContext":deploy_context,"stages":[]})).unwrap();
     let mut deploy_client = proved.start_deployment_client(&descriptor, &setup).unwrap();
     assert!(deploy_client.status().is_object());
-    assert!(proved.start_deployment_client(&descriptor, &setup).is_err());
+    assert!(matches!(
+        proved.start_deployment_client(&descriptor, &setup),
+        Err(Error::State)
+    ));
     let mut call_client = proved.start_call_client(&descriptor).unwrap();
     assert!(call_client.status().is_object());
-    assert!(proved.start_call_client(&descriptor).is_err());
+    assert!(matches!(
+        proved.start_call_client(&descriptor),
+        Err(Error::Client(noctium_runtime::client::Error::State))
+    ));
     assert!(call_client.detachable());
     let _ = (&mut deploy_client, &mut call_client);
 

@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -5,6 +7,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use serialize::{Serializable, Tagged, tagged_serialize};
 use std::{
@@ -221,50 +224,72 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         deployment_state(&plan, &config.state)
     };
     // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
-    for state in [
-        r#"null"#,
-        r#"[]"#,
-        // Duplicate names must fail before a BTreeMap loses a member.
-        r#"{"seedValue":"19","seedValue":"20"}"#,
-        r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+    for (state, column, reason) in [
+        (r#"null"#, 25, "invalid type: null"),
+        (r#"[]"#, 21, "invalid type: sequence"),
+        (
+            r#"{"seedValue":"19","seedValue":"20"}"#,
+            50,
+            "duplicate configuration member",
+        ),
+        (
+            r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+            55,
+            "duplicate configuration member",
+        ),
     ] {
-        assert!(parse(state).is_err(), "parsed invalid raw state {state}");
-    }
-    for state in [
-        r#"{}"#,
-        r#"{"initialAmount":"19"}"#,
-        // The SDK projects this extra field from an object. Rust receives a
-        // raw map and requires an exact set of constructor arguments.
-        r#"{"seedValue":"19","spent":false}"#,
-    ] {
-        assert!(
-            deployment_state(&plan, &parse(state)?.state).is_err(),
-            "accepted invalid constructor argument map {state}"
+        let raw = format!(r#"{{"inputs":{{}},"state":{state}}}"#);
+        refused_in(
+            state,
+            serde_json::from_str::<noctium_runtime::Config>(&raw),
+            reason,
+        );
+        refused_in(
+            state,
+            parse(state),
+            &format!("invalid private configuration (line 1, column {column})"),
         );
     }
-    for value in [
-        Json::Null,
-        json!(true),
-        json!(19),
-        json!([]),
-        json!({}),
-        json!(""),
-        json!("-1"),
-        json!("+1"),
-        json!("01"),
-        json!(" 19"),
-        json!("19 "),
-        json!("19.0"),
-        json!("1e1"),
-        json!("0xff"),
-        json!("65536"),
-        json!("9".repeat(78)),
+    for (state, reason) in [
+        (r#"{}"#, "missing constructor argument"),
+        (r#"{"initialAmount":"19"}"#, "missing constructor argument"),
+        (
+            r#"{"seedValue":"19","spent":false}"#,
+            "constructor argument schema mismatch",
+        ),
     ] {
-        let state = json!({"seedValue": value}).to_string();
-        assert!(
-            deployment_state(&plan, &parse(&state)?.state).is_err(),
-            "accepted invalid constructor argument value {value}"
-        );
+        refused_in(state, deployment_state(&plan, &parse(state)?.state), reason);
+    }
+    for (reason, values) in [
+        (
+            "unsigned input requires decimal string",
+            vec![Json::Null, json!(true), json!(19), json!([]), json!({})],
+        ),
+        (
+            "expected canonical unsigned decimal string",
+            vec![
+                json!(""),
+                json!("-1"),
+                json!("+1"),
+                json!("01"),
+                json!(" 19"),
+                json!("19 "),
+                json!("19.0"),
+                json!("1e1"),
+                json!("0xff"),
+                json!("9".repeat(78)),
+            ],
+        ),
+        ("unsigned value outside declared type", vec![json!("65536")]),
+    ] {
+        for value in values {
+            let state = json!({"seedValue": value}).to_string();
+            refused_in(
+                value,
+                deployment_state(&plan, &parse(&state)?.state),
+                reason,
+            );
+        }
     }
     let bytes = |data| {
         let mut state = ContractState::<Db>::default();
@@ -518,19 +543,26 @@ fn inspect_once(
     initial: &onchain_runtime::state::ChargedState<Db>,
 ) -> anyhow::Result<noctium_runtime::Execution> {
     let inspect = |state, allow: bool| {
-        let execution = prepare(
+        prepare(
             plan,
             &BTreeMap::from([("allowCall".into(), json!(allow))]),
             state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )?;
-        assert_eq!(check(&execution, circuit)?, [None; 11]);
-        Ok::<_, anyhow::Error>(execution)
+        )
     };
-    assert!(inspect(initial, false).is_err());
     let execution = inspect(initial, true)?;
-    assert!(inspect(&execution.after.state, true).is_err());
+    assert_eq!(check(&execution, circuit)?, [None; 11]);
+    for rejected in [
+        inspect(initial, false)?,
+        inspect(&execution.after.state, true)?,
+    ] {
+        refused(rejected.preimage.check(circuit), "Failed direct assertion");
+        refused(
+            check(&rejected, circuit),
+            "native circuit assertion or preimage check failed",
+        );
+    }
     Ok(execution)
 }
 
@@ -615,8 +647,11 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
         )
     };
-    assert!(initialize(65536).is_err());
-    assert!(deployment_state(&plan, &BTreeMap::new()).is_err());
+    refused(initialize(65536), "unsigned value outside declared type");
+    refused(
+        deployment_state(&plan, &BTreeMap::new()),
+        "missing constructor argument",
+    );
     // prepare uses a zero binding and opening in its offline diagnostic context.
     let statement = |allow: u64, amount: u64, spent: u64| {
         let commitment =
@@ -663,18 +698,22 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
 
         // Keep each public read and return commitment consistent when exercising
         // native guard and width checks, including a valid alternate amount.
-        for (allow, amount, spent, valid) in [
-            (0, seed, 0, false),
-            (1, seed, 1, false),
-            (1, 65536, 0, false),
-            (1, seed ^ 1, 0, true),
+        for (allow, amount, spent, refusal) in [
+            (0, seed, 0, Some("Failed direct assertion")),
+            (1, seed, 1, Some("Failed direct assertion")),
+            (1, 65536, 0, Some("is not 16-bit")),
+            (1, seed ^ 1, 0, None),
         ] {
             let fields = statement(allow, amount, spent);
             let mut changed = preimage.clone();
             changed.public_transcript_outputs = [allow, amount, spent].map(f).to_vec();
             changed.public_transcript_inputs = fields[2..].to_vec();
             changed.communications_commitment = Some((fields[1], f(0)));
-            assert_eq!(changed.check(circuit.as_ir()).is_ok(), valid);
+            if let Some(reason) = refusal {
+                refused(changed.check(circuit.as_ir()), reason);
+            } else {
+                changed.check(circuit.as_ir())?;
+            }
         }
 
         let (proof, proved, activity) =
@@ -697,10 +736,10 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
         ] {
             let mut changed = expected;
             changed[slot] = value;
-            assert!(
-                vk.verify(&verifier_params, &proof, changed.into_iter())
-                    .is_err(),
-                "slot {slot}"
+            refused_in(
+                slot,
+                vk.verify(&verifier_params, &proof, changed.into_iter()),
+                "Invalid outer proof",
             );
         }
     }

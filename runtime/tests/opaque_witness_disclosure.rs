@@ -179,14 +179,19 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         pending["request"]["schema"] == "OpaqueString",
         "wrong provider schema: {pending}"
     );
-    for invalid_value in [
-        json!({"kind":"opaqueBytes", "values":[1]}),
-        json!({"kind":"opaqueString", "value":"trailing\0"}),
+    for (invalid_value, reason) in [
+        (
+            json!({"kind":"opaqueBytes", "values":[1]}),
+            "invalid opaque string object",
+        ),
+        (
+            json!({"kind":"opaqueString", "value":"trailing\0"}),
+            "opaque string has trailing zero bytes",
+        ),
     ] {
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], invalid_value))
-                .is_err()
+        refused(
+            session.resume_typed(response(&pending["request"], invalid_value)),
+            reason,
         );
         assert_eq!(
             session.advance()?,

@@ -243,9 +243,9 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
             assert_eq!(count + 1, 1026, "the typed session needs one spare request");
             let _maximum_budget =
                 session_with_budget(&control, entrypoint, &attempt, MAX_TYPED_REQUESTS)?;
-            assert!(
-                session_with_budget(&control, entrypoint, &attempt, MAX_TYPED_REQUESTS + 1)
-                    .is_err()
+            refused(
+                session_with_budget(&control, entrypoint, &attempt, MAX_TYPED_REQUESTS + 1),
+                "host limit exceeded",
             );
         }
         let (mut accepted, seen) = replay(&control, entrypoint, &attempt, count, None)?;

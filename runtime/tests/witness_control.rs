@@ -62,10 +62,9 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
         ]});
         let mut malformed = payload.clone();
         malformed["fields"][2]["value"]["value"] = json!("65536");
-        assert!(
-            session
-                .resume_typed(reply(request, &attempt, "value", Some(malformed)))
-                .is_err()
+        refused(
+            session.resume_typed(reply(request, &attempt, "value", Some(malformed))),
+            "aggregate scalar outside declared range",
         );
         assert_eq!(session.advance()?, pending);
         session.resume_typed(reply(request, &attempt, "value", Some(payload)))?;
@@ -1499,10 +1498,9 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     assert_eq!(pending["status"], "need_host");
     let request = &pending["request"];
     let wrong_curve = json!({"kind":"foreign", "type":"Secp256r1Point", "bytes": vec![0; 33]});
-    assert!(
-        session
-            .resume_typed(reply(request, &attempt, "value", Some(wrong_curve)))
-            .is_err()
+    refused(
+        session.resume_typed(reply(request, &attempt, "value", Some(wrong_curve))),
+        "invalid foreign value object",
     );
     assert_eq!(session.advance()?, pending);
     let point = json!({"kind":"foreign", "type":"Secp256k1Point", "bytes": hex::decode(
@@ -1943,15 +1941,34 @@ fn typed_private_cells_bind_distinct_read_types() {
         }),
     )
     .unwrap();
-    for (key, schema, response, invalid) in [
-        ("saved", "UIntRange<256>", json!("1"), json!(true)),
-        ("enabled", "Bool", json!(true), json!("1")),
-        ("secret", "JubjubScalar", scalar("7"), scalar("07")),
+    for (key, schema, response, invalid, reason) in [
+        (
+            "saved",
+            "UIntRange<256>",
+            json!("1"),
+            json!(true),
+            "expected canonical unsigned decimal",
+        ),
+        (
+            "enabled",
+            "Bool",
+            json!(true),
+            json!("1"),
+            "expected Boolean value",
+        ),
+        (
+            "secret",
+            "JubjubScalar",
+            scalar("7"),
+            scalar("07"),
+            "Native input must be a canonical decimal string",
+        ),
         (
             "recipient",
             "JubjubPoint",
             point(recipient),
             json!({"kind":"jubjubPoint", "x":"0", "y":"0"}),
+            "invalid Jubjub point",
         ),
         (
             "receipt",
@@ -1961,8 +1978,15 @@ fn typed_private_cells_bind_distinct_read_types() {
                 {"name":"okay", "value":{"kind":"bool","value":true}}
             ]}),
             json!({"kind":"struct", "id":"MeterReceipt", "fields":[]}),
+            "aggregate field arity mismatch",
         ),
-        ("amount", "Native", json!("19"), json!("019")),
+        (
+            "amount",
+            "Native",
+            json!("19"),
+            json!("019"),
+            "Native input must be a canonical decimal string",
+        ),
     ] {
         let pending = session.advance().unwrap();
         let request = &pending["request"];
@@ -1972,10 +1996,10 @@ fn typed_private_cells_bind_distinct_read_types() {
             session.private_request().unwrap()["arguments"]["key"],
             format!("noctium/PrivateStateMixed.Wallet/{key}")
         );
-        assert!(
-            session
-                .resume_typed(reply(request, &attempt, "value", Some(invalid)))
-                .is_err()
+        refused_in(
+            key,
+            session.resume_typed(reply(request, &attempt, "value", Some(invalid))),
+            reason,
         );
         assert_eq!(session.advance().unwrap(), pending);
         session
@@ -2441,16 +2465,25 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
         Some((commitment, Fr::from(101u64)))
     );
     // Recommit each altered request so the native width checks stand on their own.
-    for (amount, okay, valid) in [(6, 1, true), (7, 0, true), (256, 1, false), (7, 2, false)] {
+    for (amount, okay, reason) in [
+        (6, 1, None),
+        (7, 0, None),
+        (256, 1, Some("is not 8-bit")),
+        (7, 2, Some("is not 1-bit")),
+    ] {
         let mut changed = preimage.clone();
         changed.inputs = [amount, okay].map(Fr::from).to_vec();
         changed.communications_commitment = Some((commit(amount, okay, 14, 101), Fr::from(101u64)));
-        assert_eq!(changed.check(circuit.as_ir()).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     for (slot, value) in [(0, 13u64), (1, 0)] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = Fr::from(value);
-        assert!(changed.check(circuit.as_ir()).is_err());
+        refused(changed.check(circuit.as_ir()), "Failed direct assertion");
     }
 
     let srs = fs::read(env::var("NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS")?)?;
@@ -2506,9 +2539,10 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     {
         let mut changed = statement;
         changed[slot] = value;
-        assert!(
-            vk.verify(&verifier_params, &proof, changed.into_iter())
-                .is_err()
+        refused_in(
+            slot,
+            vk.verify(&verifier_params, &proof, changed.into_iter()),
+            "Invalid outer proof",
         );
     }
     if let Some(srs) = caller_srs {
@@ -2618,32 +2652,40 @@ fn prove_pair_caller(
     let mut limit = [0u8; 32];
     limit[31] = 1;
     let limit = Fr::from_le_bytes(&limit).unwrap();
-    for (hi, lo, valid) in [
-        (f(255), limit - f(1), true),
-        (f(256), route_lo, false),
-        (route_hi, limit, false),
+    for (hi, lo, reason) in [
+        (f(255), limit - f(1), None),
+        (f(256), route_lo, Some("is not 8-bit")),
+        (route_hi, limit, Some("is not 248-bit")),
     ] {
         let mut changed = preimage.clone();
         changed.public_transcript_outputs.copy_from_slice(&[hi, lo]);
         for offset in [8, 23] {
             changed.public_transcript_inputs[offset..offset + 2].copy_from_slice(&[hi, lo]);
         }
-        assert_eq!(changed.check(circuit.as_ir()).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     // Recompute the linked digest to distinguish a range error from a
     // mismatch with the original public claim. No new callee is assembled.
-    for (slot, value, valid) in [
-        (1, 255, true),
-        (1, 256, false),
-        (2, 0, true),
-        (2, 2, false),
-        (3, 255, true),
-        (3, 256, false),
+    for (slot, value, reason) in [
+        (1, 255, None),
+        (1, 256, Some("is not 8-bit")),
+        (2, 0, None),
+        (2, 2, Some("Expected boolean, found: 02")),
+        (3, 255, None),
+        (3, 256, Some("is not 8-bit")),
     ] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = f(value);
         changed.public_transcript_inputs[27] = transient_hash(&changed.private_transcript);
-        assert_eq!(changed.check(circuit.as_ir()).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     for lane in 0..4 {
         let mut changed = preimage.clone();
@@ -2653,12 +2695,23 @@ fn prove_pair_caller(
             2 => changed.public_transcript_outputs.push(f(0)),
             _ => changed.public_transcript_inputs.push(f(0)),
         }
-        assert!(changed.check(circuit.as_ir()).is_err());
+        refused_in(
+            lane,
+            changed.check(circuit.as_ir()),
+            if lane == 0 {
+                "Expected 0 raw inputs, received 1"
+            } else {
+                "Transcripts not fully consumed"
+            },
+        );
     }
     for (slot, value) in [(0, 102), (1, 6), (2, 0), (3, 13)] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = f(value);
-        assert!(changed.check(circuit.as_ir()).is_err());
+        refused(
+            changed.check(circuit.as_ir()),
+            "Public transcript input mismatch for input 27;",
+        );
     }
     assert_eq!(circuit.k(), 9);
     let params = TrustedParameters::from_bytes(
@@ -2694,9 +2747,10 @@ fn prove_pair_caller(
     {
         let mut changed = statement;
         changed[slot] = value;
-        assert!(
-            vk.verify(&verifier_params, &proof, changed.into_iter())
-                .is_err()
+        refused_in(
+            slot,
+            vk.verify(&verifier_params, &proof, changed.into_iter()),
+            "Invalid outer proof",
         );
     }
     if let Some(path) = std::env::var_os("NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE") {

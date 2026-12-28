@@ -6,6 +6,8 @@
 
 #[path = "common/constraints.rs"]
 mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use coin_structure::contract::ContractAddress;
 use constraints::Relation;
@@ -143,10 +145,11 @@ impl Call {
         );
         let wide = BigUint::from(1u8) << maximum.bits();
         if wide != maximum + 1u8 {
-            let accepted = alter(&wide)
-                .check(self.relation.without(&[]).as_ir())
-                .is_ok();
-            assert!(!accepted, "accepted: {name} above its width");
+            refusal::refused_in(
+                name,
+                alter(&wide).check(self.relation.without(&[]).as_ir()),
+                &format!("is not {}-bit", maximum.bits()),
+            );
         }
     }
 

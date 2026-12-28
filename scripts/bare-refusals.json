@@ -19,13 +19,9 @@
   "count": 2,
   "reason": "Overlaps codex/batch20-binder-names."
  },
- "runtime/src/assembly.rs": {
-  "count": 1,
-  "reason": "The unsigned fixture rejects even 510 on state alignment. Its replacement belongs to codex/batch20-client-answers."
- },
  "runtime/src/client.rs": {
-  "count": 12,
-  "reason": "Overlaps codex/batch20-client-answers."
+  "count": 8,
+  "reason": "Seven journal calls and one localnet-only submission view expose only HostFailure, without a cause."
  },
  "runtime/src/client/competing_attempts.rs": {
   "count": 2,
@@ -36,8 +32,8 @@
   "reason": "Overlaps codex/batch20-binder-names."
  },
  "runtime/src/lib.rs": {
-  "count": 11,
-  "reason": "Overlaps codex/batch20-binder-names."
+  "count": 1,
+  "reason": "Production branch marks a failed preparation step."
  },
  "runtime/src/localnet.rs": {
   "count": 8,
@@ -60,24 +56,16 @@
   "reason": "Seven filesystem tests receive only HostFailure. Two matches are production lock and write branches."
  },
  "runtime/src/native_client.rs": {
-  "count": 13,
-  "reason": "Overlaps codex/batch20-approval-intent."
- },
- "runtime/src/native_client/approval_tests.rs": {
-  "count": 1,
-  "reason": "Overlaps codex/batch20-approval-intent."
- },
- "runtime/src/native_client/lifecycle_tests.rs": {
-  "count": 8,
-  "reason": "Overlaps codex/night-client-compiler."
+  "count": 2,
+  "reason": "Production branches handle command failure and cancellation."
  },
  "runtime/src/native_client/persistence_tests.rs": {
   "count": 3,
   "reason": "Requires Lean-generated pre-broadcast traces."
  },
  "runtime/src/proof.rs": {
-  "count": 8,
-  "reason": "Overlaps codex/batch20-client-answers."
+  "count": 7,
+  "reason": "Staged installation and rotation require the externally pinned confidential-token bundle index and checked keys."
  },
  "runtime/src/proof/ir_maintenance/tests/sequence.rs": {
   "count": 28,
@@ -85,11 +73,11 @@
  },
  "runtime/src/proof/layout_migration.rs": {
   "count": 2,
-  "reason": "Overlaps codex/batch20-client-answers."
+  "reason": "Production branches classify stored layouts and check whether new state fits."
  },
  "runtime/src/witness_execution.rs": {
   "count": 1,
-  "reason": "Overlaps codex/batch20-approval-intent."
+  "reason": "Production branch restores the session after a failed resume."
  },
  "runtime/tests/aggregate_serialization.rs": {
   "count": 4,
@@ -136,8 +124,8 @@
   "reason": "Overlaps codex/batch20-client-answers."
  },
  "runtime/tests/constructor_preflight.rs": {
-  "count": 10,
-  "reason": "requires the generated TypeScript constructor corpus; requires fresh generated SDK constructor and inspection frames; requires fresh NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR and pinned K9 NOCTIUM_CONSTRUCTOR_PROOF_SRS"
+  "count": 1,
+  "reason": "The inspection worker stops sending frames when its receiver closes. The test checks the total processed."
  },
  "runtime/tests/counter_reset_increment.rs": {
   "count": 2,
@@ -175,10 +163,6 @@
   "count": 3,
   "reason": "requires fresh artifacts in NOCTIUM_ETHEREUM_ZERO_PREFIX_DIR"
  },
- "runtime/tests/finite_witness_loop_depth.rs": {
-  "count": 1,
-  "reason": "requires fresh FiniteWitnessLoopDepth artifacts in NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR"
- },
  "runtime/tests/fixed_byte_collection_keys.rs": {
   "count": 2,
   "reason": "requires Noctium artifacts generated from tests/FixedByteCollectionKeys.lean"
@@ -186,10 +170,6 @@
  "runtime/tests/flat_record_cell.rs": {
   "count": 10,
   "reason": "requires fresh artifacts in NOCTIUM_TYPED_RECORD_CELL_DIR; requires fresh artifacts in NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR; requires fresh RecordConstructor.inspect artifacts in NOCTIUM_RECORD_CONSTRUCTOR_DIR"
- },
- "runtime/tests/flat_witness_range.rs": {
-  "count": 1,
-  "reason": "requires fresh FlatWitnessRange artifacts in NOCTIUM_FLAT_WITNESS_RANGE_DIR"
  },
  "runtime/tests/foreign_field_neg_inv.rs": {
   "count": 1,
@@ -315,10 +295,6 @@
   "count": 1,
   "reason": "requires fresh NativeMapDefault outputs and pinned Compact boundary JSON"
  },
- "runtime/tests/native_proof.rs": {
-  "count": 2,
-  "reason": "requires authenticated source claim bundle, private config, and trusted native SRS"
- },
  "runtime/tests/native_set.rs": {
   "count": 8,
   "reason": "Requires fresh typed, nested and fixed-byte record set artifacts and native set plans."
@@ -402,10 +378,6 @@
  "runtime/tests/opaque_string_snapshot_ffi.rs": {
   "count": 1,
   "reason": "requires fresh Lean artifacts in NOCTIUM_OPAQUE_CELLS_DIR"
- },
- "runtime/tests/opaque_witness_disclosure.rs": {
-  "count": 1,
-  "reason": "requires fresh OpaqueWitnessDisclosure Lean artifacts and the pinned Compact oracle"
  },
  "runtime/tests/optional_list_head.rs": {
   "count": 2,
@@ -567,21 +539,9 @@
   "count": 2,
   "reason": "requires fresh VectorMapKeys artifacts in NOCTIUM_VECTOR_MAP_KEYS_DIR"
  },
- "runtime/tests/witness_checker.rs": {
-  "count": 3,
-  "reason": "requires fresh WitnessSource ledger, witness and control artifacts; requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K9 SRS"
- },
- "runtime/tests/witness_control.rs": {
-  "count": 11,
-  "reason": "Requires fresh hash, point and private state plans or WitnessSource caller and callee proofs with pinned K9 parameters."
- },
  "runtime/tests/witness_execution_public.rs": {
-  "count": 8,
-  "reason": "Requires authenticated public intent bundles, packaged client reports and pinned proof parameters."
- },
- "runtime/tests/witness_gate_short_circuit.rs": {
-  "count": 1,
-  "reason": "requires fresh WitnessGateShortCircuit artifacts in NOCTIUM_WITNESS_GATE_SHORT_CIRCUIT_DIR"
+  "count": 5,
+  "reason": "One comparison needs fresh Node and Chrome public intents. Four belong to paused C++ and Swift comparisons."
  },
  "runtime/tests/zero_byte_fab_hash_to_curve.rs": {
   "count": 1,
