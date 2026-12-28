@@ -46,7 +46,7 @@ impl ContractClientRegistration {
 
     fn reserve_replacing_witness(witness: u64) -> Result<Self, i32> {
         registry(|r| {
-            let owner = r.contract_witnesses.get(&witness).ok_or(INVALID_HANDLE)?;
+            let owner = r.contract_witness(witness).ok_or(INVALID_HANDLE)?;
             if !owner.busy || owner.witness.is_some() {
                 return Err(INVALID_STATE);
             }

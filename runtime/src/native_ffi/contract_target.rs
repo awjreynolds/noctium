@@ -430,10 +430,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_check_keys(
 pub extern "C" fn noctium_native_contract_target_free(target: u64) -> i32 {
     guard(|| {
         release(|r| {
-            if r.contract_witnesses
-                .values()
-                .any(|witness| witness.target_token == target)
-            {
+            if r.has_witness_for_target(target) {
                 return Err(INVALID_STATE);
             }
             if r.contract_target(target).ok_or(INVALID_HANDLE)?.busy {

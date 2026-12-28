@@ -1,8 +1,11 @@
 use super::slots::{
-    CompositionOwnerSlot, ContractStateSlot, ContractTargetSlot, ContractWitnessSlot, PendingCall,
-    Private, ServiceRequest, ServiceResponse, Session, TargetContext,
+    CompositionOwnerSlot, ContractStateSlot, ContractTargetSlot, ContractWitness,
+    ContractWitnessSlot, PendingCall, Private, ServiceRequest, ServiceResponse, Session,
+    TargetContext,
 };
-use super::status::{INTERNAL, LIMIT, MAX_BYTES, MAX_RESULTS, MAX_WORK};
+use super::status::{
+    INTERNAL, INVALID_HANDLE, INVALID_STATE, LIMIT, MAX_BYTES, MAX_RESULTS, MAX_WORK,
+};
 use std::{
     collections::BTreeMap,
     sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
@@ -16,7 +19,7 @@ pub(super) struct Registry {
     composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
     contract_targets: BTreeMap<u64, ContractTargetSlot>,
     contract_states: BTreeMap<u64, ContractStateSlot>,
-    pub(super) contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
+    contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
     pub(super) contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
     pub(super) results: BTreeMap<u64, Vec<u8>>,
     pub(super) private: BTreeMap<u64, Private>,
@@ -171,6 +174,53 @@ impl Registry {
 
     pub(super) fn remove_contract_state(&mut self, token: u64) -> Option<ContractStateSlot> {
         self.contract_states.remove(&token)
+    }
+}
+
+impl Registry {
+    pub(super) fn replace_state_with_witness(
+        &mut self,
+        state: u64,
+        token: u64,
+        witness: &mut Option<ContractWitness>,
+    ) -> Result<(), i32> {
+        let state_slot = self.contract_states.get(&state).ok_or(INVALID_HANDLE)?;
+        if !state_slot.busy || state_slot.current.is_some() {
+            return Err(INVALID_STATE);
+        }
+        let slot = self.contract_witnesses.get_mut(&token).ok_or(INTERNAL)?;
+        if !slot.busy
+            || slot.witness.is_some()
+            || slot.target_token != witness.as_ref().ok_or(INTERNAL)?.target_token
+        {
+            return Err(INTERNAL);
+        }
+        self.contract_states.remove(&state);
+        slot.witness = witness.take();
+        slot.busy = false;
+        Ok(())
+    }
+
+    pub(super) fn contract_witness(&self, token: u64) -> Option<&ContractWitnessSlot> {
+        self.contract_witnesses.get(&token)
+    }
+
+    pub(super) fn contract_witness_mut(&mut self, token: u64) -> Option<&mut ContractWitnessSlot> {
+        self.contract_witnesses.get_mut(&token)
+    }
+
+    pub(super) fn has_witness_for_target(&self, target: u64) -> bool {
+        self.contract_witnesses
+            .values()
+            .any(|witness| witness.target_token == target)
+    }
+
+    pub(super) fn insert_contract_witness(&mut self, token: u64, value: ContractWitnessSlot) {
+        self.contract_witnesses.insert(token, value);
+    }
+
+    pub(super) fn remove_contract_witness(&mut self, token: u64) -> Option<ContractWitnessSlot> {
+        self.contract_witnesses.remove(&token)
     }
 }
 

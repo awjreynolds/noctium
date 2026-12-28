@@ -54,7 +54,7 @@ impl ContractWitnessRegistration {
                 return Err(INVALID_STATE);
             }
             let token = r.token()?;
-            r.contract_witnesses.insert(
+            r.insert_contract_witness(
                 token,
                 ContractWitnessSlot {
                     witness: None,
@@ -74,23 +74,7 @@ impl ContractWitnessRegistration {
         state: &mut ContractStateReservation,
         witness: &mut Option<ContractWitness>,
     ) -> Result<u64, i32> {
-        let result = registry(|r| {
-            let state_slot = r.contract_state(state.token).ok_or(INVALID_HANDLE)?;
-            if !state_slot.busy || state_slot.current.is_some() {
-                return Err(INVALID_STATE);
-            }
-            let slot = r.contract_witnesses.get_mut(&self.token).ok_or(INTERNAL)?;
-            if !slot.busy
-                || slot.witness.is_some()
-                || slot.target_token != witness.as_ref().ok_or(INTERNAL)?.target_token
-            {
-                return Err(INTERNAL);
-            }
-            r.remove_contract_state(state.token);
-            slot.witness = witness.take();
-            slot.busy = false;
-            Ok(())
-        });
+        let result = registry(|r| r.replace_state_with_witness(state.token, self.token, witness));
         match result {
             Ok(()) => {
                 state.replaced = true;
@@ -106,7 +90,7 @@ impl Drop for ContractWitnessRegistration {
     fn drop(&mut self) {
         if !self.committed {
             let _ = release(|r| {
-                r.contract_witnesses.remove(&self.token).ok_or(INTERNAL)?;
+                r.remove_contract_witness(self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
         }
@@ -122,7 +106,7 @@ pub(super) struct ContractWitnessLease {
 impl ContractWitnessLease {
     pub(super) fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
-            let slot = r.contract_witnesses.get_mut(&token).ok_or(INVALID_HANDLE)?;
+            let slot = r.contract_witness_mut(token).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
             }
@@ -145,14 +129,11 @@ impl ContractWitnessLease {
 
     pub(super) fn finish(mut self) -> Result<(), i32> {
         registry(|r| {
-            let slot = r
-                .contract_witnesses
-                .get(&self.token)
-                .ok_or(INVALID_HANDLE)?;
+            let slot = r.contract_witness(self.token).ok_or(INVALID_HANDLE)?;
             if !slot.busy || slot.witness.is_some() {
                 return Err(INVALID_STATE);
             }
-            r.contract_witnesses.remove(&self.token).ok_or(INTERNAL)?;
+            r.remove_contract_witness(self.token).ok_or(INTERNAL)?;
             r.revoke_private(self.token);
             Ok(())
         })?;
@@ -169,7 +150,7 @@ impl Drop for ContractWitnessLease {
         }
         if let Some(witness) = self.witness.take() {
             let _ = release(|r| {
-                let slot = r.contract_witnesses.get_mut(&self.token).ok_or(INTERNAL)?;
+                let slot = r.contract_witness_mut(self.token).ok_or(INTERNAL)?;
                 slot.witness = Some(witness);
                 slot.busy = false;
                 Ok(())
