@@ -506,7 +506,8 @@ class CollectingPass(unittest.TestCase):
         self.assertEqual(complete - first, retained + finality)
         self.assertEqual(first - complete, Counter([
             early, *(call + " --produce" for call in registrations),
-            *(call + " --first-pass" for call in review),
+            *(call + " --first-pass" for call in review if "check-scalar-profile.py" not in call),
+            "sdk/typescript/test/check-scalar-profile.py report --first-pass run/first",
             "scripts/proofs/write-sdk-readbacks.py run --first-pass", coverage + "--source-only " + policy,
         ]))
         self.assertEqual(complete - records, finality)
@@ -544,7 +545,7 @@ class CollectingPass(unittest.TestCase):
         self.assertIn("tests/check-sdk-scalar-edition.py", calls[-1])
         result, calls, failed, made = self.replay("--first-pass")
         self.assertEqual((result.returncode, failed, made), (1, [], True), result.stderr)
-        self.assertTrue(calls[-1].endswith("--first-pass"))
+        self.assertRegex(calls[-1], r"check-scalar-profile[.]py .* --first-pass .*/first$")
         self.assertIn("the first pass did not end with an error", result.stderr)
 
     def test_one_failed_check_stops_the_ordinary_pass_and_fails_the_first_pass(self):

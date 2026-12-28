@@ -505,7 +505,7 @@ cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 if [[ $# == 2 ]]; then
   complete=true
-  python3 -B sdk/typescript/test/check-scalar-profile.py "$1" --first-pass
+  python3 -B sdk/typescript/test/check-scalar-profile.py "$1" --first-pass "$scratch/first"
   echo "the first pass did not end with an error" >&2
   exit 1
 fi

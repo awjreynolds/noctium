@@ -35,6 +35,16 @@ class Profile(unittest.TestCase):
         subject = scalar_review.source_subject(self.report, checker["REPORT_PIN"], self.operation_pin, registry)
         self.review = {**synthetic.SOURCE_PART, **subject}
 
+    def test_source_review_requires_the_exact_generated_operation(self):
+        raw = synthetic.operation_raw(operation_of(self.report))
+        check = checker["checked_operation_subject"]
+        self.assertEqual(check(self.report, registry, raw)["operationProfileSha256"], self.operation_pin)
+        with self.assertRaisesRegex(ValueError, "unexpected development operation profile"):
+            check(self.report, registry, raw + b" ")
+        crossed = synthetic.operation_raw({**operation_of(self.report), "bindingSha256": "0" * 64})
+        with synthetic.pinned_operation(checker, crossed), self.assertRaisesRegex(ValueError, "crossed SDK identity"):
+            check(self.report, registry, crossed)
+
     def check_live(self, rows, **changes):
         with synthetic.signed_parts({**self.review, **changes}):
             return checker["check_live"](directory, rows)
