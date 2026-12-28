@@ -54,7 +54,7 @@ KERNEL_PATHS = ("Noctium/", "proofs/")
 COMPLETE_MATCHES = {
     "Noctium/Backend/Impact.lean": ("sourceNames",),
     "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
-    "Noctium/IR.lean": ("Effect.writeTarget",),
+    "Noctium/IR/Effect.lean": ("Effect.writeTarget",),
 }
 BINDER = r"(?:[^\W\d][\w'!?]*)"
 CATCH_ALL = re.compile(

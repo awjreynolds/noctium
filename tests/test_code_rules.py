@@ -90,8 +90,8 @@ REFUSED = {
         'def name := s!"${stem}{stx.raw.getPos?.getD 0}"\n',
         {"positioned-name": 1},
     ),
-    "Noctium/IR.lean": (
-        "def Effect.writeTarget : Effect → Option String\n  | .write a => some a\n  | _ => none\n",
+    "Noctium/IR/Effect.lean": (
+        "def Effect.writeTarget : Effect → Option String\n  | .put a => a\n  | _ => none\n",
         {"silent-default": 1},
     ),
     "proofs/Line.lean": ("import Lean\n-- why\ndef a := 1\n", {"comment": 1}),

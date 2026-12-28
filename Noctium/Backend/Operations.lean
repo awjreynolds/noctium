@@ -1,4 +1,5 @@
-import Noctium.IR
+import Noctium.IR.Effect
+import Noctium.IR.HashLayout
 
 namespace Noctium.Backend.Impact
 

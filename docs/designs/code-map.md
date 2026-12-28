@@ -4,7 +4,7 @@ For a worked contract, open examples/openzeppelin/ConfidentialToken.lean. For on
 
 ## From Lean to two files
 
-Under Noctium, Frontend/Core.lean turns syntax into typed terms. Authoring.lean and Helpers.lean supply source forms. Look in IR.lean for the representation, Types/ for composite values, Disclosure.lean for release policy and Passes.lean for pruning. Evaluation.lean and Semantics.lean describe execution on the source side.
+Under Noctium, Frontend/Core.lean turns syntax into typed terms. Authoring.lean and Helpers.lean supply source forms. Look in [IR/](../../Noctium/IR/README.md) for the representation, Types/ for composite values, Disclosure.lean for release policy and Passes.lean for pruning. Evaluation.lean and Semantics.lean describe execution on the source side.
 
 Compiler.lean owns artifact selection, plan JSON and file writes. Follow compileArtifacts into Backend/README.md for the circuit and ledger plan. Witness/ and Control.lean describe host requests. RustBinding.lean and TypeScriptBinding.lean produce client interfaces. Cli.lean and Testing.lean serve project authors.
 

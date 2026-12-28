@@ -1,4 +1,4 @@
-import Noctium.IR
+import Noctium.IR.Expression
 
 open Lean
 

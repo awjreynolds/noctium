@@ -26,7 +26,7 @@ elab "open_native_meaning " names:ident+ : command => do
 
 /-- The same for source layout validation. -/
 elab "open_source " names:ident+ : command => do
-  openPrivate `Noctium.IR `Noctium names
+  openPrivate `Noctium.IR.HashLayout `Noctium names
 
 /-- The same for the composite type encoding and its layout. -/
 elab "open_composite " names:ident+ : command => do

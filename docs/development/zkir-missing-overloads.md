@@ -24,7 +24,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 
 | File | Edit |
 | --- | --- |
-| `Noctium/IR.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
+| `Noctium/IR/Expression.lean`, `Noctium/IR/ExpressionValidation.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
 | `Noctium/Semantics.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
 | `Noctium/Frontend/Core.lean` | Syntax near line 409, the operand scan near line 1375 and `expression` near line 1948 |
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
@@ -57,7 +57,7 @@ Tests:
 
 ## Selection of Jubjub values
 
-Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR.lean`. No test in the overload table executes the helper form.
+Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR/ExpressionValidation.lean`. No test in the overload table executes the helper form.
 
 To accept the replacement:
 

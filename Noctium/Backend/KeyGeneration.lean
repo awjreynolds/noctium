@@ -1,4 +1,4 @@
-import Noctium.IR
+import Noctium.IR.Expression
 import Std.Data.TreeMap
 import Std.Data.TreeSet
 

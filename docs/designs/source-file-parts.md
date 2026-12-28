@@ -4,15 +4,7 @@ Line numbers at `2f8b76694`, 28 December 2026. The reasons and the graph are in 
 
 A number is the first line of a piece. The piece ends before the next number, whatever part that belongs to. A part with several numbers collects them in this order. An attribute, a doc text and a `set_option … in` go with the declaration below them.
 
-**`Noctium/IR.lean`** → `Noctium/IR/`
-
-- Term (expressions, ledger value types, constructor values): 7, 568, 994, 1039
-- FabHashLayout: 187
-- Program (inputs, outputs, state, effects, entrypoint, contract, capabilities): 408, 529, 983, 1004, 1168, 1506
-- ExprValidation: 1551, 1578, 2003, 2073
-- ConstructorValidation: 1501, 1571, 2075
-- CircuitValidation: 2517
-- EntrypointValidation: 487, 1980, 2054, 2818
+**`Noctium/IR.lean`** → [14 parts](../../Noctium/IR/README.md) and **`Noctium/Modules.lean`** → [10 internal parts](../../Noctium/Modules/README.md). Done. The first plan of `IR` had 7 parts and exposed 9 names. The code allowed 3: the record-map lookups stay with the effect check, their only user, and the bind lemma with the entrypoint check. For `Modules` the script proposed 3 parts with 22 names, but they mixed concepts. The 10 parts share 32 names, at most 8 from one part, behind a namespace that the code rules guard.
 
 **`Noctium/Backend/Impact.lean`** → `Noctium/Backend/Impact/`
 
@@ -61,7 +53,6 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | --- | --- | --- | --- |
 | `Noctium/Semantics.lean` | 153 | 1 (15) · 328 (45) · 1166 (2) · 1219 (45) · 2012 (45) · 2842 (1) | 19 |
 | `proofs/ConfidentialTokenTransferConservation.lean` | 114 | 1 (25) · 551 (44) · 1437 (44) | 9 |
-| `Noctium/Modules.lean` | 110 | 1 (34) · 801 (35) · 1429 (41) | 22 |
 | `proofs/EffectCallWalk.lean` | 99 | 1 (30) · 663 (37) · 1391 (32) | 7 |
 | `Noctium/Verification/GuardedScalarWitnessAssembly.lean` | 97 | 1 (25) · 504 (45) · 1263 (29) | 12 |
 | `Noctium/Verification/RangeDedupAcceptedArray.lean` | 94 | 1 (45) · 849 (43) · 1621 (5) | 2 |
@@ -99,7 +90,7 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 ## What makes a move hard
 
-- **Private names.** Lean ties a private name to its module. `open_lowering` gives 72 names of `Zkir.lean` to 37 files through [one module name](../../Noctium/Verification/ReuseAccess.lean), and `open_source` does so for one name of `IR.lean`. `open_source` must point to `IR.FabHashLayout`.
+- **Private names.** Lean ties a private name to its module. `open_lowering` gives 72 names of `Zkir.lean` to 37 files through [one module name](../../Noctium/Verification/ReuseAccess.lean), and `open_source` does so for one name of `IR.lean`. `open_source` points to `IR.HashLayout`.
 - **Recursion and syntax.** A mutual block moves whole. Syntax must be imported before a file can quote it. Options, `open` lines and `set_option … in` do not cross files.
 - **Rust tests.** They move to child modules, which may use private items of the parent. Their paths get one more segment, and `runtime-suites.json`, `native-row-checks.txt` and scripts name them.
 - **The evidence register.** 83 files name one of the 16 largest files. Update `known-hits.json`, `bare-refusals.json`, `core-promises.txt`, `runtime-suites.json`, the feature matrices and `reviewed-inputs.json`. Hashes in records of past runs stay. The compiler digest covers all of `Noctium/`, so **every Lean move makes the evidence stale although the output is the same**. Do them in one batch.

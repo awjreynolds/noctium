@@ -40,7 +40,8 @@ Many small files that all reach into each other are no better than one large fil
 | File | Private names | Exposed: first plan → best found | Verdict |
 | --- | --- | --- | --- |
 | `Backend/Impact.lean`, 187 KB | 146 | 71 → **6**, no circle | Divide: 6 parts |
-| `IR.lean`, 183 KB | 40 | 17 → **9**, no circle | Divide: 7 parts |
+| `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divided: 14 parts and the root, see [its page](../../Noctium/IR/README.md) |
+| `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
 | `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
 | `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Both ends leave (3 names). 308 KB wait |
 | `Helpers.lean`, 267 KB | 195 | 102 → 80 | `Program` leaves (0 names). 242 KB wait |
@@ -61,12 +62,19 @@ Many small files that all reach into each other are no better than one large fil
 ```mermaid
 flowchart LR
   subgraph IR
-    FabHashLayout --> Term
-    Program --> Term
-    ExprValidation --> FabHashLayout & Program
-    ConstructorValidation --> ExprValidation
-    CircuitValidation --> ConstructorValidation
-    EntrypointValidation --> CircuitValidation
+    HashLayout --> Expression
+    LedgerValue --> Expression
+    Circuit --> Expression
+    Effect --> LedgerValue
+    Contract --> Circuit & Effect
+    ExpressionValidation --> HashLayout & ValidationBasis
+    LedgerValidation --> ExpressionValidation & LedgerValue
+    CircuitValidation --> Circuit & ExpressionValidation
+    ConstructorValidation --> Contract & LedgerValidation
+    EffectValidation --> Contract & LedgerValidation
+    ReturnValidation --> Contract & ExpressionValidation
+    EntrypointValidation --> CircuitValidation & EffectValidation & ReturnValidation
+    IR.lean --> ConstructorValidation & EntrypointValidation
   end
   subgraph Impact
     PlanChecks --> FieldGroups
@@ -81,17 +89,14 @@ The picture leaves out an arrow when a longer path exists.
 
 | Part | Size | Private names it exposes | To change it, read |
 | --- | --- | --- | --- |
-| IR `Term` · `FabHashLayout` · `Program` | 38 · 11 · 23 KB | none | 38 · 21 · 36 KB |
-| IR `ExprValidation` | 25 KB | `validateStateScalar`, `validateCellOrKeyScalar`, `resolveRecordMap` and 3 more record-map lookups | 39 KB |
-| IR `ConstructorValidation` · `CircuitValidation` | 27 · 15 KB | `Constructor.validate`, `Ty.validateTransport` · `except_bind_ok` | 39 · 36 KB |
-| IR `EntrypointValidation` | 43 KB | none | 59 KB |
+| IR, 14 parts | 2 to 30 KB | `validateStateScalar`, `validateCellOrKeyScalar`, `Constructor.validate` | the part and the types it names |
 | Impact `FieldGroups` | 32 KB | `alignedByteChunkCount`, `alignedByteChunkWidth`, `ledgerFieldPayloads`, `nativeRead` | 32 KB |
 | Impact `PlanChecks` | 25 KB | `Plan.validateGuardConstraints`, `exceptBindOk` | 31 KB |
 | Impact `PublicInputs` · `AppendEffect` · `GuardedEffects` · `Lowering` | 14 · 46 · 41 · 28 KB | none | 20 · 52 · 41 · 35 KB |
 
-"Read" is the part and the signatures of the names it uses. **Before, an agent loads 183 and 187 KB. After, on average 42 and 38 KB**, weighted by code. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
+"Read" is the part and the signatures of the names it uses. **Before, an agent loads 183 and 187 KB. After the first plan, on average 42 and 38 KB**, weighted by code. The 14 parts of `IR` are smaller than the 7 of that plan. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
 
-The 9 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`. A name that loses `private` is part of the interface from then on and needs a reason in the commit.
+The 3 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`. A name that loses `private` is part of the interface from then on and needs a reason in the commit.
 
 ## What the entangled files need
 

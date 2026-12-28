@@ -132,6 +132,7 @@ WARNING = re.compile(r"^\S+:\d+:\d+: warning(?:\([\w.]+\))?: (.*)$", re.MULTILIN
 OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
 TIMED_OUT = 124
+RESULTS: set[str] = set()
 
 
 def repository_files(root: Path) -> list[str]:
@@ -374,6 +375,7 @@ def compile_jobs(
                 code, output, seconds = future.result()
                 wrong = problem(job[1], code, output, expected.get(job[1], {}).get("errors", []))
                 print(f"{'FAIL' if wrong else 'ok'} {seconds:.1f}s {job[1]}", flush=True)
+                RESULTS.add(job[1])
                 if wrong:
                     failures += 1
                     print(f"{job[1]}: {wrong}", file=sys.stderr, flush=True)
