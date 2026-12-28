@@ -56,7 +56,7 @@ def replace_notice(page, before, old, waiting):
     text = before.decode()
     marker = evidence.page_notice(ROOT, page, old, text)
     expected = evidence.page_notice(ROOT, page, waiting, text)
-    markers = [line for line in text.splitlines() if line.startswith("> Current qualification needs evidence")]
+    markers = [line for line in text.splitlines() if line.startswith((evidence.NOTICE, "> Current qualification"))]
     if not marker and not expected and not markers:
         return before
     if not marker or markers != [marker]:

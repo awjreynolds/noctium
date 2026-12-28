@@ -185,20 +185,20 @@ class Reconciliation(unittest.TestCase):
 
     def test_only_the_notice_line_changes_and_holds_survive(self):
         page = "page.md"
-        first = evidence.notice(page, {"R5", "R8"})
+        first = evidence.notice(page)
         old = {"a": {"step": "R5"}, "b": {"step": "R8"}}
         remaining = {"b": old["b"]}
         body = b"# Heading\r\n\r\n"
         end = b"\r\n\r\n[one](a) and [two](b)\r\n"
         raw = body + first.encode() + end
-        expected = body + evidence.notice(page, {"R8"}).encode() + end
+        expected = body + evidence.notice(page).encode() + end
         self.assertEqual(self.writer.replace_notice(page, raw, old, remaining), expected)
         self.assertEqual(self.writer.replace_notice(page, raw, old, {}), body + end)
         self.assertEqual(self.writer.replace_notice(page, body + end, {}, {}), body + end)
         for invalid in (first.encode(), b"> Current qualification needs evidence from R5."):
             with self.assertRaisesRegex(ValueError, "restart notice"):
                 self.writer.replace_notice(page, body + invalid + end, {}, {})
-        for broken in (raw + raw, raw.replace(b"R5", b"R1"), body + end, raw + b"> Current qualification needs evidence.\n"):
+        for broken in (raw + raw, raw.replace(b"Ledger", b"Other"), body + end, raw + b"> Current qualification needs evidence.\n"):
             with self.assertRaisesRegex(ValueError, "missing restart notice"):
                 self.writer.replace_notice(page, broken, old, remaining)
 
@@ -206,10 +206,10 @@ class Reconciliation(unittest.TestCase):
         from unittest.mock import patch
         page = "page.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
-        original = (evidence.notice(page, {"R5"}) + "\n[run](a)\n").encode()
+        original = (evidence.notice(page) + "\n[run](a)\n").encode()
         doc = {"pending": [{"record": "a", "digest": "1" * 64, "step": "R5", "reason": "held"}],
                "reviewed": {page: evidence.digest(original)}}
-        with patch.object(evidence, "read", return_value={"page": [page]}), \
+        with patch.object(evidence, "read", return_value={"page": [page], **evidence.read(evidence.ROOT / evidence.TARGET)}), \
                 patch.object(self.writer, "committed", side_effect=[original, original + b"extra\n"]):
             with self.assertRaisesRegex(ValueError, "page changed since restart"):
                 self.writer.notices(graph, doc, doc, {}, "current", "restart")
@@ -218,11 +218,11 @@ class Reconciliation(unittest.TestCase):
         from unittest.mock import patch
         page = "docs/compatibility/native-220.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
-        summary = (evidence.notice(page, {"R12"}) + "\nThe table currently lists 0 accepted rows, "
+        summary = (evidence.notice(page) + "\nThe table currently lists 0 accepted rows, "
                    "219 open rows and 1 paused row.\n").encode()
         held = dict(record=page, digest="1" * 64, step="R12", reason="held source awaits reading")
         doc = {"pending": [held], "reviewed": {}}
-        with patch.object(evidence, "read", return_value={"page": [page]}), \
+        with patch.object(evidence, "read", return_value={"page": [page], **evidence.read(evidence.ROOT / evidence.TARGET)}), \
                 patch.object(self.writer, "committed", return_value=summary):
             with self.assertRaisesRegex(ValueError, "wrong restart page"):
                 self.writer.notices(graph, doc, doc, {}, "next", "next")
