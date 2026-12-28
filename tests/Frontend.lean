@@ -134,14 +134,16 @@ private def expectedCommands : List Noctium.Effect := [
 
 #guard reprStr (CommandOrder.entrypoints.flatMap (·.effects)) == reprStr expectedCommands
 
-/-- error: duplicate Noctium state -/
+/-- error: State 'marker' is already declared.
+help: Give each state declaration a unique name and update its uses. -/
 #guard_msgs in
 noctium_contract RepeatedState where
   cell marker : Native
   cell marker : Bool
 end
 
-/-- error: duplicate Noctium entrypoint -/
+/-- error: Entry 'issue' is already declared.
+help: Give each entry a unique name and update its callers. -/
 #guard_msgs in
 noctium_contract RepeatedEntrypoint where
   entry issue uses commandInputs where
@@ -150,7 +152,8 @@ noctium_contract RepeatedEntrypoint where
   end
 end
 
-/-- error: duplicate constructor initializer for 'marker' -/
+/-- error: The constructor sets 'marker' twice.
+help: Combine both initial values in one 'initialize marker' statement. -/
 #guard_msgs in
 noctium_contract RepeatedInitializer where
   cell marker : Native

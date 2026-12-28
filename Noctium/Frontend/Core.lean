@@ -1683,7 +1683,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     if ta.isBytes || tb.isBytes then do
       if ta == .bytes 32 || tb == .bytes 32 then do
         unless ta == .bytes 32 && tb == .bytes 32 do
-          throwErrorAt stx "Bytes32 equality requires two Bytes32 expressions"
+          let mismatch := if ta == .bytes 32 then right else left
+          throwErrorAt mismatch s!"eq compares {diagnosticType ta} with {diagnosticType tb}.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."
         let aHigh ← `(Noctium.Expr.bytesField $a 0)
         let bHigh ← `(Noctium.Expr.bytesField $b 0)
         let aLow ← `(Noctium.Expr.bytesField $a 1)
@@ -1765,10 +1766,10 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let b ← expected env b .native
     pure (.native, ← `(Noctium.Expr.poseidon2 $domain $a $b))
   | `(nlexpr| persistentHash32($value)) => do
-    let (valueTy, value) ← expression env value
+    let (valueTy, term) ← expression env value
     unless valueTy == .bytes 32 do
-      throwErrorAt stx "persistentHash32 requires a Bytes32 expression"
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $value))
+      throwErrorAt value s!"persistentHash32 expects Bytes32, found {diagnosticType valueTy}.\nhelp: Pass the 32-byte value you want to hash."
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $term))
   | `(nlexpr| sha256($value)) => do
     let (valueTy, value) ← expression env value
     let .bytes _ := valueTy
@@ -4555,6 +4556,8 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     (operation : String) (path : TSyntax `nlpath) (destination : TSyntax `ident)
     (depth : Nat) (guard : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
+  let keyError := fun (keyTy : Ty) =>
+    s!"Map '{storage.getId}' needs one key, found {sourceKeys.length}.\nhelp: Use '{operation} {storage.getId}[key] as {destination.getId}' with a {diagnosticType keyTy} key."
   match operation with
   | "length" => elaborateListLength schema path destination depth state
   | "isEmpty" => do
@@ -4611,7 +4614,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     match schema.lookup storage.getId.toString with
     | some (.cell ty) => do
       unless sourceKeys.isEmpty do
-        throwErrorAt path "cell reads do not accept a key path"
+        throwErrorAt path s!"Cell '{storage.getId}' holds one value.\nhelp: Read the cell as 'read {storage.getId} as {destination.getId}'."
       let (readName, updated) ← freshReadName depth state destination
       let term ← `(Noctium.Effect.readCell
         $(stringTerm storage.getId.toString) $(stringTerm readName) $(← tyTerm ty))
@@ -4627,7 +4630,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
         | some field => (destination.getId.toString, some field) :: updated.nominalFieldBindings
         contractRefBindings := bindContractRef updated.contractRefBindings destination.getId.toString contractRef}
     | some (.map keyTy valueTy) => do
-      let [key] := sourceKeys | throwErrorAt path "map reads require exactly one key"
+      let [key] := sourceKeys | throwErrorAt path (keyError keyTy)
       let (readName, updated) ← freshReadName depth state destination
       let loweredKey ← checkedRootMapKey state storage key keyTy
       let term ← `(Noctium.Effect.readMap
@@ -4646,7 +4649,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
   | "member" =>
     match schema.lookup storage.getId.toString with
     | some (.map keyTy valueTy) => do
-      let [key] := sourceKeys | throwErrorAt path "map membership requires exactly one key"
+      let [key] := sourceKeys | throwErrorAt path (keyError keyTy)
       let (readName, updated) ← freshReadName depth state destination
       let loweredKey ← checkedRootMapKey state storage key keyTy
       let term ← `(Noctium.Effect.readMember
@@ -7241,6 +7244,9 @@ private def cellReads (source : Syntax) : List String := Id.run do
       names := name.getString :: names
   return names
 
+private def duplicateInitializer (destination : String) : String :=
+  s!"The constructor sets '{destination}' twice.\nhelp: Combine both initial values in one 'initialize {destination}' statement."
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -7457,7 +7463,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       let some (.tree (.composite environment type)) := schema.lookup destination
         | throwErrorAt stateName "constructor fields initialization requires a root record Cell"
       if initializedNames.contains destination then
-        throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+        throwErrorAt initializer (duplicateInitializer destination)
       let fields ← match LedgerValueType.cellRecordFields environment type with
         | .ok fields => pure fields
         | .error message => throwErrorAt payload message
@@ -7605,7 +7611,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         unless maximum == 2 ^ 64 - 1 do
           throwErrorAt stateName "counter snapshot requires a UInt64 Cell"
         if initializedNames.contains destination then
-          throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+          throwErrorAt initializer (duplicateInitializer destination)
         initializedNames := destination :: initializedNames
         orderedActionTerms := orderedActionTerms.push
           (← `(Noctium.ConstructorAction.initializeCellFromCounter
@@ -7789,8 +7795,16 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
             let typeTerm ← `(Noctium.ConstructorType.scalar $(← tyTerm ty))
             let valueTerm ← `(Noctium.ConstructorValue.scalar $expression)
             pure (destination, typeTerm, valueTerm)
+          | some (_, .map ..) =>
+            throwErrorAt stateName s!"'initialize' needs a cell. '{destination}' is a map.\nhelp: Set one map entry with 'insert {destination}[key] := value'."
           | some _ => throwErrorAt stateName "constructor initializers must target cells"
-          | none => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
+          | none =>
+            let cells := schema.filterMap fun
+              | (name, .cell _) | (name, .opaqueString) => some name
+              | _ => none
+            let hint := spellingHint destination cells
+            let help := if hint.isEmpty then "\nhelp: Match the name after 'initialize' to a cell declaration." else hint
+            throwErrorAt stateName s!"Unknown constructor cell '{destination}'.{help}"
         | `(nlconstructorinit| initialize $stateName:ident := $literal:str) => do
           let destination := stateName.getId.toString
           match schema.find? (·.1 == destination) with
@@ -7802,7 +7816,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           | none => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
         | _ => throwErrorAt initializer "unsupported constructor initializer"
       if initializedNames.contains destination then
-        throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+        throwErrorAt initializer (duplicateInitializer destination)
       if orderedActionTerms.any fun term => (cellReads term.raw).contains destination then
         throwErrorAt initializer s!"a step above reads '{destination}', but `initialize {destination}` runs before every step, so that step sees the new value. Put `initialize {destination}` above the step that reads it"
       initializedNames := destination :: initializedNames
@@ -8199,6 +8213,10 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
 
 /-- Use the same resolved circuit for the source checks and the emitted entry.
 Registry insertion order does not reflect namespace shadowing. -/
+private def checkEntryName (names : List Name) (id : Ident) : CommandElabM Unit := do
+  if names.contains id.getId then
+    throwErrorAt id s!"Entry '{id.getId}' is already declared.\nhelp: Give each entry a unique name and update its callers."
+
 private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
   let name ← try liftCoreM <| resolveGlobalConstNoOverload circuit
     catch _ => throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
@@ -8814,7 +8832,8 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
                 (Noctium.LedgerValueType.map $innerTerm
                   (Noctium.LedgerValueType.scalar $valueTerm)))))
         | _ => throwErrorAt state "unsupported Noctium state declaration"
-      if schema.any (fun p => p.1 == id.getId.toString) then throwErrorAt id "duplicate Noctium state"
+      if schema.any (fun p => p.1 == id.getId.toString) then
+        throwErrorAt id s!"State '{id.getId}' is already declared.\nhelp: Give each state declaration a unique name and update its uses."
       schema := schema ++ [(id.getId.toString, kind)]
       let isSealed := startsWith "sealed" state
       concreteSchema := concreteSchema ++
@@ -8892,7 +8911,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
       | `(nlentry| entry $id:ident uses $circuit:ident $argumentKeyword:ident [$args,*] where $statements:nlstatement* $returns:nlreturn* end) =>
         unless argumentKeyword.getId == `arguments do
           throwErrorAt argumentKeyword "expected 'arguments' before the call input list"
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let info ← entryCircuit circuit
         unless args.getElems.size ≤ 256 && uniqueNames (args.getElems.toList.map (·.getId.toString)) do
@@ -8964,7 +8983,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
           [$callInputTerms,*] [$callInputViews,*] [$lowered.terms,*] [$lowered.returns,*] [$lowered.returnViews,*] $entrySpan
           [$lowered.spans,*] [$lowered.guards,*] [$lowered.sites,*]))
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let info ← entryCircuit circuit
         let env ← addReferences [] (info.readableInputs ++ info.outputs)
@@ -9014,7 +9033,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         let circuitTerm ← `({$circuitTerm with inputs := ($circuitTerm).inputs ++ List.flatMap Noctium.CallContinuation.inputs [$lowered.sites,*]})
         entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, continuations := [$lowered.sites,*], effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
         let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
