@@ -55,6 +55,7 @@ SUPPLEMENT = (
     "runtime/src/primitives.rs",
     "runtime/src/private_config.rs",
     "runtime/src/private_config_tests.rs",
+    "runtime/src/return_views.rs",
     "runtime/src/shared_binding_tests.rs",
     "runtime/src/shielded_claim_tests.rs",
     "runtime/src/stored_number_width_tests.rs",
