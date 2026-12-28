@@ -65,6 +65,30 @@ class Families(unittest.TestCase):
                             [(path, len(added), f"import {folder}.{name}")],
                         )
 
+    def test_a_nested_file_belongs_to_the_family_above_it(self):
+        nested = f"{CORE}.Bytes.Helpers"
+        path = "Noctium/Frontend/Core/Expression/Bytes/Helpers.lean"
+        self.assertEqual(self.found({**CLEAN, nested: [f"{SURFACE}.Bytes"]}), [])
+        self.assertEqual(self.found({**CLEAN, nested: [f"{SURFACE}.Number"]}),
+                         [(path, 1, f"import {SURFACE}.Number")])
+        for target in (f"{SURFACE}.Number.Helpers", f"{CORE}.Number.Helpers"):
+            found = self.found({**CLEAN, f"{CORE}.Bytes": [target]})
+            self.assertEqual(found, [("Noctium/Frontend/Core/Expression/Bytes.lean", 1,
+                                      f"import {target}")])
+
+    def test_a_longer_family_name_is_a_family_of_its_own(self):
+        longer = {
+            **CLEAN,
+            f"{SURFACE}.Form": [*CLEAN[f"{SURFACE}.Form"], f"{SURFACE}.NumberTheory"],
+            f"{SURFACE}.NumberTheory": ["Noctium.Frontend.Syntax"],
+            f"{CORE}.NumberTheory": [f"{SURFACE}.NumberTheory"],
+        }
+        self.assertEqual(self.found(longer), [])
+        found = self.found({**longer, f"{CORE}.NumberTheory": [f"{CORE}.Number"]})
+        self.assertEqual([text for _, _, text in found], [f"import {CORE}.Number"])
+        found = self.found({**longer, f"{CORE}.Number": [f"{CORE}.NumberTheory"]})
+        self.assertEqual([text for _, _, text in found], [f"import {CORE}.NumberTheory"])
+
     def test_the_common_form_is_refused_in_a_family(self):
         found = self.found({**CLEAN, f"{CORE}.Bytes": [f"{SURFACE}.Form"]})
         self.assertEqual([text for _, _, text in found], [f"import {SURFACE}.Form"])

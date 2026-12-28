@@ -17,15 +17,20 @@ SHARED = ("Shared", "SourceText")
 
 
 def inside(module: str) -> str | None:
-    """Return the name of a module inside one of the folders of families."""
-    folder, _, name = module.rpartition(".")
-    return name if folder in FOLDERS else None
+    """Return the first name of a module below one of the folders of families."""
+    for folder in FOLDERS:
+        if module.startswith(f"{folder}."):
+            return module.removeprefix(f"{folder}.").split(".")[0]
+    return None
 
 
 def family(module: str, families: list[str]) -> str | None:
-    """Return the family of a module. `NumberJoin` belongs to `Number`."""
+    """Return the family of a module. `NumberJoin` belongs to `Number`.
+
+    The longest family name wins, so `NumberTheory` is its own family beside `Number`.
+    """
     name = inside(module) or ""
-    return next((family for family in families if name.startswith(family)), None)
+    return max((found for found in families if name.startswith(found)), key=len, default=None)
 
 
 def family_hits(root: Path, files: list[str]) -> Iterator[Hit]:
