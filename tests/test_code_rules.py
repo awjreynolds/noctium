@@ -999,7 +999,7 @@ class RunRecords(unittest.TestCase):
 
             git("init", "-b", "main")
             paths = ["docs/development/" + name + ".json" for name in
-                     ("sdk-supplement", "confidential-token-mint-case", "third")]
+                     ("sdk-supplement", "confidential-token-mint-case", "sdk-initializer-deployment", "third")]
             (root / paths[0]).parent.mkdir(parents=True)
             old = b'{"command":"old","recordedOn":"2026-12-01"}'
             new = b'{"command":"new","recordedOn":"2026-12-01"}'
@@ -1011,38 +1011,46 @@ class RunRecords(unittest.TestCase):
             table.parent.mkdir(parents=True)
             rows = {path: dict(base=hashlib.sha256(old).hexdigest(),
                                new=hashlib.sha256(new).hexdigest(), reason="reviewed")
-                    for path in paths[:2]}
+                    for path in paths[:-1]}
             table.write_text(json.dumps(rows))
 
             def hits():
                 return [hit.path for hit in RUNS.relabelled_hits(root, "main")]
 
-            for path in paths[:2]:
+            for path in paths[:-1]:
                 (root / path).write_bytes(new)
             self.assertEqual(hits(), [])
-            for path in paths[:2]:
+            table.write_text(json.dumps({k: v for k, v in rows.items() if k != paths[2]}))
+            self.assertEqual(hits(), [paths[2]])
+            table.write_text(json.dumps(rows))
+            for path in paths[:-1]:
                 (root / path).write_bytes(new + b" ")
                 self.assertEqual(hits(), [path])
                 (root / path).write_bytes(new)
-            (root / paths[2]).write_bytes(new)
-            self.assertEqual(hits(), [paths[2]])
-            table.write_text(json.dumps({**rows, paths[2]: rows[paths[0]]}))
-            self.assertEqual(hits(), [paths[2]])
+            (root / paths[-1]).write_bytes(new)
+            self.assertEqual(hits(), [paths[-1]])
+            table.write_text(json.dumps({**rows, paths[-1]: rows[paths[2]]}))
+            self.assertEqual(hits(), [paths[-1]])
             table.write_text(json.dumps(rows))
-            (root / paths[2]).write_bytes(old)
-            (root / paths[0]).write_bytes(old + b" ")
-            git("commit", "-m", "changed base", "--", paths[0])
-            (root / paths[0]).write_bytes(new)
-            self.assertEqual(hits(), [paths[0]])
-
+            (root / paths[-1]).write_bytes(old)
+            for path in paths[:-1]:
+                (root / path).write_bytes(old + b" ")
+                git("commit", "-m", "changed base", "--", path)
+                (root / path).write_bytes(new)
+                self.assertEqual(hits(), [path])
+                (root / path).write_bytes(old)
+                git("commit", "-m", "restore base", "--", path)
+                (root / path).write_bytes(new)
 
             git("commit", "-am", "reviewed files now on main")
             with contextlib.redirect_stdout(io.StringIO()) as messages:
                 self.assertEqual(hits(), [])
-            self.assertEqual(messages.getvalue().count("no longer needed"), 2)
-            (root / paths[0]).write_bytes(old)
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(hits(), [paths[0]])
+            self.assertEqual(messages.getvalue().count("no longer needed"), 3)
+            for path in paths[:-1]:
+                (root / path).write_bytes(old)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hits(), [path])
+                (root / path).write_bytes(new)
 
     def test_replacing_a_named_case_needs_a_run_outside_the_cases(self):
         passed = {"name": "a", "seconds": 1, "result": "passed"}

@@ -311,7 +311,8 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
     reviewed = json.loads(table.read_bytes()) if table.exists() else {}
     approved = set()
     eligible = {"docs/development/sdk-supplement.json",
-                "docs/development/confidential-token-mint-case.json"}
+                "docs/development/confidential-token-mint-case.json",
+                "docs/development/sdk-initializer-deployment.json"}
     for path in sorted(eligible.intersection(reviewed)):
         review = reviewed[path]
         blob = subprocess.run(["git", "show", f"{start}:{path}"], cwd=root, capture_output=True)
