@@ -4,6 +4,9 @@ mod call_relation;
 #[path = "common/exact.rs"]
 mod exact;
 #[cfg(feature = "localnet")]
+#[path = "common/grouped_call.rs"]
+mod grouped_call;
+#[cfg(feature = "localnet")]
 #[path = "common/node_refusal.rs"]
 mod node_refusal;
 #[cfg(feature = "localnet")]
@@ -924,6 +927,7 @@ enum LocalCase {
     Independent,
     Registry,
     Caller,
+    GroupedResult,
     TypedCaller,
     TypedReference,
     Aggregate,
@@ -1034,6 +1038,7 @@ fn run_local_composition(case: LocalCase) {
             | LocalCase::Aggregate
             | LocalCase::Interface => {}
             LocalCase::Registry => return qualify_registry(&node, deploy, submit).await,
+            LocalCase::GroupedResult => return grouped_call::qualify(&node, deploy, submit).await,
             LocalCase::Caller => return qualify_caller(&node, deploy, submit).await,
             LocalCase::TypedCaller => return qualify_typed_caller(&node, deploy, submit).await,
             LocalCase::TypedReference => {
