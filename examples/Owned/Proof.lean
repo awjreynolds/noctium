@@ -36,13 +36,11 @@ private theorem credit (book : Book) (who : Account) (n : Nat)
   change n + total (book.filter fun row => !(row.1 == who)) + balance book who = _
   omega
 
-private theorem other (a b : Account) (ne : a ≠ b) (n : Nat) (book : Book) :
-    balance (updateAssoc b n book) a = balance book a := by
-  unfold balance updateAssoc
-  rw [List.lookup_cons, beq_false_of_ne ne]
+private theorem untouched {α β : Type} [BEq α] [LawfulBEq α] (a b : α) (ne : a ≠ b) (value : β)
+    (entries : List (α × β)) : (updateAssoc b value entries).lookup a = entries.lookup a := by
+  rw [updateAssoc, List.lookup_cons, beq_false_of_ne ne]
   dsimp only
-  congr 1
-  induction book with
+  induction entries with
   | nil => rfl
   | cons row rest ih =>
     obtain ⟨k, v⟩ := row
@@ -50,6 +48,15 @@ private theorem other (a b : Account) (ne : a ≠ b) (n : Nat) (book : Book) :
     · subst k
       simp [List.lookup_cons, beq_false_of_ne ne, ih]
     · simp [List.lookup_cons, same, ih]
+
+private theorem other (a b : Account) (ne : a ≠ b) (n : Nat) (book : Book) :
+    balance (updateAssoc b n book) a = balance book a := by
+  rw [balance, untouched a b ne, balance]
+
+private theorem newBalance (book : Book) (who : Account) (n : Nat) :
+    balance (updateAssoc who n book) who = n := by
+  rw [balance, updateAssoc, List.lookup_cons, beq_self_eq_true]
+  rfl
 
 private theorem distinct (book : Book) (who : Account) (n : Nat)
     (unique : (book.map Prod.fst).Nodup) :
@@ -387,33 +394,52 @@ private theorem issueStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     {issued : Nat} {v : Expr coin} {result : EvalEnv × LedgerState}
     (stored : Stored state book issued)
     (h : runEffectWithEnv ctx (.writeCell "supply" coin v) env state = .ok result) :
-    ∃ n after, v.eval ctx env = .ok n ∧ result = (env, after) ∧ Stored after book n := by
+    ∃ n after, v.eval ctx env = .ok n ∧ result = (env, after) ∧ Stored after book n ∧
+      after.cells.lookup "owner" = state.cells.lookup "owner" := by
   cases value : v.eval ctx env with
   | error =>
     simp [runEffectWithEnv, value, stored.supply, Value.as, Bind.bind, Except.bind] at h
   | ok n =>
     simp [runEffectWithEnv, value, stored.supply, Value.as, Bind.bind, Except.bind,
       Pure.pure, Except.pure] at h
-    exact ⟨n, _, rfl, h.symm, ⟨stored.balances, updated _ _ _⟩⟩
+    exact ⟨n, _, rfl, h.symm, ⟨stored.balances, updated _ _ _⟩,
+      untouched _ _ (by decide) _ _⟩
+
+private theorem cellStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+    {name d : String} {ty : Ty} {result : EvalEnv × LedgerState}
+    (h : runEffectWithEnv ctx (.readCell name d ty) env state = .ok result) :
+    ∃ raw value, state.cells.lookup name = some raw ∧ raw.as ty = some value ∧
+      result = ((d, Value.pack ty value) :: env, state) := by
+  simp only [runEffectWithEnv] at h
+  repeat' split at h
+  all_goals first
+    | contradiction
+    | exact ⟨_, _, by assumption, by assumption, (Except.ok.inj h).symm⟩
 
 private theorem supplyStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
     {issued : Nat} {result : EvalEnv × LedgerState} (stored : Stored state book issued)
     (h : runEffectWithEnv ctx (.readCell "supply" "before" coin) env state = .ok result) :
     result = (("before", .uint 4294967295 issued) :: env, state) := by
-  simp [runEffectWithEnv, stored.supply, Value.as, Value.pack, Bind.bind, Except.bind,
-    Pure.pure, Except.pure] at h
-  split at h <;> try contradiction
-  exact (Except.ok.inj h).symm
+  obtain ⟨raw, value, found, shown, is⟩ := cellStep h
+  cases Option.some.inj (stored.supply.symm.trans found)
+  simp only [Value.as, beq_self_eq_true, ite_true] at shown
+  cases shown
+  exact is
 
 private theorem ownerStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {result : EvalEnv × LedgerState}
     (h : runEffectWithEnv ctx (.readCell "owner" "expected" key) env state = .ok result) :
-    ∃ owner, result = (("expected", owner) :: env, state) := by
-  simp only [runEffectWithEnv] at h
-  repeat' split at h
-  all_goals first
-    | contradiction
-    | exact ⟨_, (Except.ok.inj h).symm⟩
+    ∃ digest, state.cells.lookup "owner" = some (.bytes 32 digest) ∧
+      result = (("expected", .bytes 32 digest) :: env, state) := by
+  obtain ⟨raw, value, found, shown, is⟩ := cellStep h
+  cases raw <;> try contradiction
+  simp only [Value.as] at shown
+  split at shown <;> try contradiction
+  rename_i width
+  simp only [Bool.and_eq_true, beq_iff_eq] at width
+  obtain ⟨⟨rfl, _⟩, _⟩ := width
+  cases shown
+  exact ⟨_, found, is⟩
 
 private theorem guardedRead {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {book : Book} {issued : Nat} {d guard : String} {k : Expr key}
@@ -523,7 +549,9 @@ theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after
       (Expr.ref (ty := coin) "into").eval ctx env = .ok (balance book b) ∧
       amount.eval ctx env = .ok n ∧
       Writes ctx env (transfer.effects.drop 6) book issued book' issued ∧
-      Stored after book' issued := by
+      Stored after book' issued ∧ sender.eval ctx inputs = .ok a ∧
+      receiver.eval ctx inputs = .ok b ∧ amount.eval ctx inputs = .ok n ∧
+      after.cells = before.cells := by
   obtain ⟨last, he⟩ := entered transferShape.2.2.2 h
   replace stored : Stored before.resetCallEffects book issued := ⟨stored.balances, stored.supply⟩
   rw [transferShape.2.1, transferShape.2.2.1] at he
@@ -550,9 +578,9 @@ theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after
       .ok _root_.Bool.true := by
     rw [← enough]
     simp [covered, Expr.eval, List.lookup_cons]
-  obtain ⟨a', left, middle, fromKey', debit, rfl, stored', _⟩ :=
+  obtain ⟨a', left, middle, fromKey', debit, rfl, stored', cells⟩ :=
     active stored on (by simpa [runEffectsWithGuardsAndEnv] using seven)
-  obtain ⟨b', right, _, toKey', credit, final, stored'', _⟩ := writeStep stored' eight
+  obtain ⟨b', right, _, toKey', credit, final, stored'', cells'⟩ := writeStep stored' eight
   cases final
   dsimp only at fromKey toKey fromKey' toKey'
   obtain rfl : a' = a := Except.ok.inj
@@ -565,7 +593,8 @@ theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after
   obtain ⟨x, available, _⟩ := acceptedBind spent
   cases newest ((skip rfl).symm.trans ((skip rfl).symm.trans available))
   refine ⟨_, _, _, n, _, different fromKey ((skip rfl).symm.trans toKey) apart, fromKey', toKey',
-    ?_, into, paid, ?_, stored''⟩
+    ?_, into, paid, ?_, stored'', fromKey, (skip rfl).symm.trans toKey,
+    by rw [← paid, skip, skip, skip] <;> rfl, cells'.trans cells⟩
   · rw [available, balance, found]
     rfl
   · rw [transferShape.2.1]
@@ -583,11 +612,39 @@ theorem transferSound {ctx : EvalContext} {inputs outputs : EvalEnv} {before aft
     {book : Book} {issued : Nat} (sound : Sound before book issued)
     (h : transfer.run ctx inputs before = .ok (outputs, after)) :
     ∃ book', Sound after book' issued := by
-  obtain ⟨env, a, b, n, book', apart, fromKey, toKey, available, prior, paid, writes, stored⟩ :=
+  obtain ⟨env, a, b, n, book', apart, fromKey, toKey, available, prior, paid, writes, stored, _⟩ :=
     transferRun sound.toStored h
   exact ⟨book', stored, writesUnique writes sound.unique,
     (transferConserves sound.unique sound.balanced apart fromKey toKey available prior paid
       writes).1⟩
+
+theorem transferMoves {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    {book : Book} {issued : Nat} (sound : Sound before book issued)
+    (h : transfer.run ctx inputs before = .ok (outputs, after)) :
+    ∃ a b n book', sender.eval ctx inputs = .ok a ∧ receiver.eval ctx inputs = .ok b ∧
+      amount.eval ctx inputs = .ok n ∧ a ≠ b ∧ n ≤ balance book a ∧ Sound after book' issued ∧
+      balance book' a = balance book a - n ∧ balance book' b = balance book b + n ∧
+      ∀ who, who ≠ a → who ≠ b → balance book' who = balance book who := by
+  obtain ⟨env, a, b, n, book', apart, fromKey, toKey, available, prior, paid, writes, stored,
+    asked, asked', asked'', _⟩ := transferRun sound.toStored h
+  have kept := (transferConserves sound.unique sound.balanced apart fromKey toKey available prior
+    paid writes).1
+  have unique := writesUnique writes sound.unique
+  rw [transferShape.2.1] at writes
+  cases writes with
+  | put debitKey debit rest =>
+    cases Except.ok.inj (fromKey.symm.trans debitKey)
+    cases rest with
+    | put creditKey credit final =>
+      cases Except.ok.inj (toKey.symm.trans creditKey)
+      cases final
+      obtain ⟨enough, spent⟩ := subtracted available paid debit
+      cases spent
+      cases added prior paid credit
+      refine ⟨a, b, n, _, asked, asked', asked'', apart, enough, ⟨stored, unique, kept⟩, ?_,
+        newBalance _ _ _, fun who notSender notReceiver => ?_⟩
+      · rw [other _ _ apart, newBalance]
+      · rw [other _ _ notReceiver, other _ _ notSender]
 
 theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
     {book : Book} {issued : Nat} (stored : Stored before book issued)
@@ -597,7 +654,8 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
       supply.eval ctx env = .ok issued ∧ amount.eval ctx env = .ok n ∧
       amount.eval ctx inputs = .ok n ∧
       Writes ctx env (mint.effects.drop 6) book issued book' (issued + n) ∧
-      Stored after book' (issued + n) := by
+      Stored after book' (issued + n) ∧
+      after.cells.lookup "owner" = before.cells.lookup "owner" := by
   obtain ⟨last, he⟩ := entered mintShape.2.2.2 h
   replace stored : Stored before.resetCallEffects book issued := ⟨stored.balances, stored.supply⟩
   rw [mintShape.2.1, mintShape.2.2.1] at he
@@ -605,7 +663,7 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
     runGuardedEffectStep_unguarded_require, runGuardedEffectStep_unguarded_readCell,
     runGuardedEffectStep_unguarded_readMember, runEffectsWithEnv_singleton] at he
   obtain ⟨_, one, he⟩ := acceptedBind he
-  obtain ⟨owner, rfl⟩ := ownerStep one
+  obtain ⟨owner, _, rfl⟩ := ownerStep one
   obtain ⟨_, two, he⟩ := acceptedBind he
   obtain rfl := supplyStep stored two
   obtain ⟨_, three, he⟩ := acceptedBind he
@@ -620,16 +678,16 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
   obtain ⟨_, seven, eight⟩ := acceptedBind he
   have on : fits.eval ctx (("old", .uint 4294967295 (balance book to)) ::
       ("known", .bool (book.lookup to).isSome) :: ("before", .uint 4294967295 issued) ::
-      ("expected", owner) :: inputs) = .ok _root_.Bool.true := by
+      ("expected", .bytes 32 owner) :: inputs) = .ok _root_.Bool.true := by
     rw [← enough]
     simp [fits, Expr.eval, List.lookup_cons]
-  obtain ⟨to', n', middle, toKey', credit, rfl, stored', _⟩ :=
+  obtain ⟨to', n', middle, toKey', credit, rfl, stored', cells⟩ :=
     active stored on (by simpa [runEffectsWithGuardsAndEnv] using seven)
   have issue := runEffectsWithGuardsAndEnv_singleton_active_writeCell ctx _ middle "supply" coin
     (plus "before") fits on
   rw [show runEffectsWithGuardsAndEnv ctx [.writeCell "supply" coin (plus "before")] [some fits] _
     middle = .ok (last, after) by simpa [runEffectsWithGuardsAndEnv] using eight] at issue
-  obtain ⟨next, _, raised, final, stored''⟩ := issueStep stored' issue.symm
+  obtain ⟨next, _, raised, final, stored'', owner'⟩ := issueStep stored' issue.symm
   cases final
   cases Except.ok.inj (toKey'.symm.trans ((skip rfl).trans ((skip rfl).trans toKey)))
   obtain ⟨x, n, old, paid⟩ := summands credit
@@ -639,7 +697,7 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
   cases added prior paid raised
   have asked : amount.eval ctx inputs = .ok n := by
     rw [← paid, skip, skip, skip, skip] <;> rfl
-  refine ⟨_, to, n, _, toKey', old, prior, paid, asked, ?_, stored''⟩
+  refine ⟨_, to, n, _, toKey', old, prior, paid, asked, ?_, stored'', owner'.trans (by rw [cells]; rfl)⟩
   rw [mintShape.2.1]
   exact .put toKey' credit (.issue raised .done)
 
@@ -647,7 +705,7 @@ theorem mintSound {ctx : EvalContext} {inputs outputs : EvalEnv} {before after :
     {book : Book} {issued : Nat} (sound : Sound before book issued)
     (h : mint.run ctx inputs before = .ok (outputs, after)) :
     ∃ book' n, amount.eval ctx inputs = .ok n ∧ Sound after book' (issued + n) := by
-  obtain ⟨env, to, n, book', target, old, prior, paid, asked, writes, stored⟩ :=
+  obtain ⟨env, to, n, book', target, old, prior, paid, asked, writes, stored, _⟩ :=
     mintRun sound.toStored h
   exact ⟨book', n, asked, stored, writesUnique writes sound.unique,
     mintConserves sound.unique sound.balanced target old prior paid writes⟩
@@ -694,5 +752,179 @@ theorem alwaysBalanced {state : LedgerState} (reached : Reached state) :
       exact ⟨book', issued + n, kept⟩
     · obtain ⟨book', kept⟩ := transferSound sound ran
       exact ⟨book', issued, kept⟩
+
+abbrev secret : Expr key := .ref "secret"
+
+def IsKey (bytes : Account) := bytes.length = 32 ∧ ∀ byte ∈ bytes, byte < 256
+
+private def packed (part : List Nat) : Nat := Id.run do
+  let mut result := 0
+  for (value, index) in part.zipIdx do
+    result := result + value * 256 ^ index
+  return result
+
+private def number : List Nat → Nat
+  | [] => 0
+  | byte :: rest => byte + 256 * number rest
+
+private theorem packedFrom (part : List Nat) (start result : Nat) :
+    (part.zipIdx start).foldl (fun sum row => sum + row.1 * 256 ^ row.2) result =
+      result + 256 ^ start * number part := by
+  induction part generalizing start result with
+  | nil => simp [number]
+  | cons byte rest ih =>
+    rw [List.zipIdx_cons, List.foldl_cons, ih, number, Nat.pow_succ, Nat.mul_add]
+    dsimp only
+    rw [Nat.mul_comm byte, Nat.mul_assoc]
+    omega
+
+private theorem packedNumber (part : List Nat) : packed part = number part := by
+  have h := packedFrom part 0 0
+  simp only [Nat.zero_add, Nat.pow_zero, Nat.one_mul] at h
+  rw [← h]
+  simp [packed]
+
+private theorem numberSame {left right : List Nat} (long : left.length = right.length)
+    (small : ∀ byte ∈ left, byte < 256) (small' : ∀ byte ∈ right, byte < 256)
+    (h : number left = number right) : left = right := by
+  induction left generalizing right with
+  | nil => exact (List.length_eq_zero_iff.mp long.symm).symm
+  | cons a left ih =>
+    cases right with
+    | nil => contradiction
+    | cons b right =>
+      obtain ⟨ha, left'⟩ := List.forall_mem_cons.mp small
+      obtain ⟨hb, right'⟩ := List.forall_mem_cons.mp small'
+      simp only [number] at h
+      rw [ih (Nat.succ.inj long) left' right' (by omega), show a = b by omega]
+
+private theorem equalBytes {ctx : EvalContext} {env : EvalEnv} {a b : Expr key} {x y : Account}
+    (left : a.eval ctx env = .ok x) (right : b.eval ctx env = .ok y) (kx : IsKey x)
+    (ky : IsKey y) (h : (equalKey a b).eval ctx env = .ok _root_.Bool.true) : x = y := by
+  have part {index : Nat}
+      (h : (Expr.eq (.bytesField a index) (.bytesField b index)).eval ctx env =
+        .ok _root_.Bool.true) :
+      packed ((x.drop ((1 - index) * 31)).take (min 31 (32 - (1 - index) * 31))) =
+        packed ((y.drop ((1 - index) * 31)).take (min 31 (32 - (1 - index) * 31))) := by
+    rw [Expr.eval, Expr.eval, Expr.eval, left, right] at h
+    obtain ⟨p, one, h⟩ := acceptedBind h
+    obtain ⟨q, two, h⟩ := acceptedBind h
+    obtain ⟨_, is, one⟩ := acceptedBind one
+    obtain ⟨_, is', two⟩ := acceptedBind two
+    cases is
+    cases is'
+    dsimp only at one two
+    split at one <;> try contradiction
+    split at two <;> try contradiction
+    have alike : p = q := by
+      rw [sameValue_native_eq] at h
+      exact beq_iff_eq.mp (Except.ok.inj h)
+    exact (Except.ok.inj one).trans (alike.trans (Except.ok.inj two).symm)
+  unfold equalKey at h
+  rw [Expr.eval] at h
+  obtain ⟨c, first, h⟩ := acceptedBind h
+  obtain ⟨d, second, h⟩ := acceptedBind h
+  obtain ⟨_, literal, h⟩ := acceptedBind h
+  rw [Expr.eval] at literal
+  cases literal
+  obtain ⟨rfl, rfl⟩ : c = _root_.Bool.true ∧ d = _root_.Bool.true := by
+    cases c <;> cases d <;> simp_all [Pure.pure, Except.pure]
+  have top := part first
+  have rest := part second
+  simp only [packedNumber] at top rest
+  have within {z : Account} (k : IsKey z) (from_ count : Nat) :
+      ∀ byte ∈ (z.drop from_).take count, byte < 256 :=
+    fun byte inside => k.2 byte (List.mem_of_mem_drop (List.mem_of_mem_take inside))
+  have top := numberSame (by simp [kx.1, ky.1]) (within kx _ _) (within ky _ _) top
+  have rest := numberSame (by simp [kx.1, ky.1]) (within kx _ _) (within ky _ _) rest
+  simp only [Nat.sub_self, Nat.zero_mul, List.drop_zero, Nat.sub_zero, Nat.one_mul] at top rest
+  have whole (z : Account) (k : IsKey z) : z = z.take 31 ++ (z.drop 31).take 1 := by
+    rw [List.take_of_length_le (l := z.drop 31) (by simp [k.1]), List.take_append_drop]
+  rw [whole x kx, whole y ky]
+  exact congr (congrArg _ rest) top
+
+private theorem refKey {ctx : EvalContext} {env : EvalEnv} {name : String} {bytes : Account}
+    (h : (Expr.ref (ty := key) name).eval ctx env = .ok bytes) : IsKey bytes := by
+  rw [Expr.eval] at h
+  repeat' split at h
+  all_goals try contradiction
+  cases h
+  rename_i good
+  simp only [canonical_eq, Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, beq_iff_eq,
+    List.all_eq_true, decide_eq_true_eq] at good
+  exact ⟨good.1, fun byte inside => Nat.lt_succ_of_le (good.2 byte inside)⟩
+
+private theorem hashed {ctx : EvalContext} {env : EvalEnv} {digest : Account}
+    (h : (Expr.persistentHash32 secret).eval ctx env = .ok digest) :
+    ∃ s, secret.eval ctx env = .ok s ∧ ctx.persistentHash32 s = .ok digest ∧ IsKey digest := by
+  rw [Expr.eval] at h
+  obtain ⟨s, known, h⟩ := acceptedBind h
+  obtain ⟨d, hash, h⟩ := acceptedBind h
+  split at h <;> try contradiction
+  rename_i good
+  cases h
+  simp only [Bool.or_eq_true, bne_iff_ne, Bool.not_eq_true', not_or, Decidable.not_not,
+    Bool.not_eq_false, List.all_eq_true, decide_eq_true_eq] at good
+  exact ⟨s, known, hash, good.1, fun byte inside => Nat.lt_succ_of_le (good.2 byte inside)⟩
+
+private theorem operands {ctx : EvalContext} {env : EvalEnv} {a b : Expr key} {v : _root_.Bool}
+    (h : (equalKey a b).eval ctx env = .ok v) :
+    ∃ x y, a.eval ctx env = .ok x ∧ b.eval ctx env = .ok y := by
+  unfold equalKey at h
+  rw [Expr.eval] at h
+  obtain ⟨_, first, _⟩ := acceptedBind h
+  rw [Expr.eval, Expr.eval, Expr.eval] at first
+  obtain ⟨_, left, first⟩ := acceptedBind first
+  obtain ⟨_, right, _⟩ := acceptedBind first
+  obtain ⟨x, left, _⟩ := acceptedBind left
+  obtain ⟨y, right, _⟩ := acceptedBind right
+  exact ⟨x, y, left, right⟩
+
+private theorem newestKey {ctx : EvalContext} {env : EvalEnv} {d : String} {bytes v : Account}
+    (h : (Expr.ref (ty := key) d).eval ctx ((d, .bytes 32 bytes) :: env) = .ok v) :
+    v = bytes := by
+  rw [Expr.eval, List.lookup_cons, beq_self_eq_true] at h
+  simp only [Value.as] at h
+  repeat' split at h
+  all_goals try contradiction
+  rename_i shown _
+  split at shown <;> try contradiction
+  cases shown
+  exact (Except.ok.inj h).symm
+
+theorem mintAuthorized {ctx : EvalContext} {inputs outputs : EvalEnv}
+    {before after : LedgerState} (h : mint.run ctx inputs before = .ok (outputs, after)) :
+    ∃ s owner, secret.eval ctx inputs = .ok s ∧ ctx.persistentHash32 s = .ok owner ∧
+      before.cells.lookup "owner" = some (.bytes 32 owner) := by
+  obtain ⟨_, he⟩ := entered mintShape.2.2.2 h
+  rw [mintShape.2.1, mintShape.2.2.1] at he
+  simp [runEffectsWithGuardsAndEnv, mintEffects, mintGuards, List.zipIdx,
+    runGuardedEffectStep_unguarded_require, runGuardedEffectStep_unguarded_readCell,
+    runEffectsWithEnv_singleton] at he
+  obtain ⟨_, one, he⟩ := acceptedBind he
+  obtain ⟨owner, stored, rfl⟩ := ownerStep one
+  obtain ⟨_, two, he⟩ := acceptedBind he
+  obtain ⟨_, _, _, _, rfl⟩ := cellStep two
+  obtain ⟨_, three, _⟩ := acceptedBind he
+  obtain ⟨matched, _⟩ := requireStep three
+  dsimp only at matched
+  obtain ⟨_, _, hash, known⟩ := operands matched
+  have kept := refKey known
+  cases newestKey ((skip rfl).symm.trans known)
+  obtain ⟨s, given, hashes, digest⟩ := hashed hash
+  cases equalBytes hash known digest kept matched
+  exact ⟨s, owner, by rw [← given, skip, skip] <;> rfl, hashes, stored⟩
+
+theorem ownerKept {ctx : EvalContext} {call : Entrypoint} {inputs outputs : EvalEnv}
+    {before after : LedgerState} {book : Book} {issued : Nat} (sound : Sound before book issued)
+    (listed : call ∈ Mine.entrypoints) (h : call.run ctx inputs before = .ok (outputs, after)) :
+    after.cells.lookup "owner" = before.cells.lookup "owner" := by
+  rw [operations, List.mem_cons, List.mem_singleton] at listed
+  rcases listed with rfl | rfl
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, kept⟩ := mintRun sound.toStored h
+    exact kept
+  · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cells⟩ :=
+      transferRun sound.toStored h
+    rw [cells]
 
 end Mine.Accounting
