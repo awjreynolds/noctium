@@ -112,6 +112,7 @@ SUPPORT = {
     "runtime/src/aggregates/render.rs": "c2a012ec5a5852ebd3e25669cb9bcbb1cf513845fa5f4e2e0cb278383b41aacb",
     "runtime/src/aggregates/source.rs": "5c3b00dcfea296f929b3c1f111ada1252548a786818f9bdcd5fec0299de35ee5",
     "runtime/src/aggregates/tests.rs": "6fa1e7ddaa51ee7e133b9419ae4cde185974b8f5f25c81c77faa081b917db15a",
+    "runtime/src/aggregates/wire.rs": "e62f178a70c4d32ead35437f35a074174516fc7f768ae97b7231975a02bfc8b7",
     "runtime/src/wipe.rs": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad",
     "runtime/src/aggregates.rs":
         "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95",
