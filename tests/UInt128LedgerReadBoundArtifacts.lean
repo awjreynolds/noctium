@@ -1,3 +1,4 @@
+import Noctium.Backend.LedgerReadOptimization
 import Noctium.Compiler
 import Noctium.Verification.NativeRelationJson
 import tests.UInt128BoundProbe
@@ -15,10 +16,9 @@ private def exactUInt128ReadArtifacts : IO Unit := do
   let operation ← match Backend.LedgerReadOptimization.lower
       UInt128BoundProbe "readSupply" "totalSupply" "current" with
     | .ok operation => pure operation
-    | .error error => throw (IO.userError s!"production UInt128 read lowering failed: {error}")
+    | .error error => throw (IO.userError s!"research UInt128 read lowering failed: {error}")
   let stem := "UInt128BoundProbe.readSupply"
   checkArtifact s!"{directory}/strict/{stem}.zkir" operation.strict.pretty
-  checkArtifact s!"{directory}/optimized/{stem}.zkir" operation.optimized.pretty
   let some sourceEntry := UInt128BoundProbe.entrypoints.find? (·.name == "readSupply")
     | throw (IO.userError "UInt128BoundProbe is missing readSupply")
   let expectedImpact := Compiler.nativePlanJson TargetProfile.current
@@ -26,7 +26,6 @@ private def exactUInt128ReadArtifacts : IO Unit := do
     UInt128BoundProbe.constructor (Passes.pruneEntrypoint sourceEntry) operation.plan
     _root_.Bool.false
   checkArtifact s!"{directory}/strict/{stem}.impact.json" expectedImpact.compress
-  checkArtifact s!"{directory}/optimized/{stem}.impact.json" expectedImpact.compress
   let strictRelation ← match Verification.NativeRelationJson.decode operation.strict with
     | .ok relation => pure relation
     | .error error => throw (IO.userError s!"fresh strict ZKIR was rejected: {error}")

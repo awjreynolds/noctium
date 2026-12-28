@@ -1,3 +1,4 @@
+import Noctium.Compiler
 import proofs.LedgerReadTranscript
 import tests.UInt128BoundProbe
 import tests.NestedRecordKeyByteValues
@@ -72,20 +73,16 @@ def main (args : List String) : IO Unit := do
   let op ← IO.ofExcept (lowerRecordMap NestedRecordKeyByteValues "lookup" "profile")
   let stem := "/NestedRecordKeyByteValues.lookup"
   let raw := dir ++ "/raw"
-  let checked := dir ++ "/checked"
-  for (path, expected) in [(raw, op.strict), (checked, op.optimized)] do
-    unless (← IO.FS.readFile (path ++ stem ++ ".zkir")) == expected.pretty ++ "\n" do
-      throw (IO.userError "record lookup differs from certified relation")
-  unless (← IO.FS.readBinFile (raw ++ stem ++ ".impact.json")) ==
-      (← IO.FS.readBinFile (checked ++ stem ++ ".impact.json")) do
+  unless (← IO.FS.readFile (raw ++ stem ++ ".zkir")) == op.strict.pretty ++ "\n" do
+    throw (IO.userError "record lookup differs from strict relation")
+  let some sourceEntry := NestedRecordKeyByteValues.entrypoints.find? (·.name == "lookup")
+    | throw (IO.userError "missing record lookup")
+  let expected := Compiler.nativePlanJson TargetProfile.current
+    (Lean.Name.mkSimple "NestedRecordKeyByteValues") NestedRecordKeyByteValues.state
+    NestedRecordKeyByteValues.constructor (Passes.pruneEntrypoint sourceEntry) op.plan _root_.Bool.false
+  unless (← IO.FS.readFile (raw ++ stem ++ ".impact.json")) == expected.compress ++ "\n" do
     throw (IO.userError "record lookup Impact changed")
+  unless ((← lookup raw).getObjVal? "ledgerReadBound").toOption.isNone do
+    throw (IO.userError "record lookup manifest assumes a ledger bound")
   let cert := op.certificate
-  let expected := Lean.Json.mkObj [
-    ("stateMap", .str cert.stateName), ("destination", .str cert.destination),
-    ("popeqGroup", Lean.toJson cert.popeqGroup), ("fieldWidths", Lean.toJson cert.fieldWidths),
-    ("chunks", Lean.toJson (cert.chunks.map fun (name, width) =>
-      Lean.Json.mkObj [("input", .str name), ("bits", Lean.toJson width)]))]
-  unless ((← lookup raw).getObjVal? "ledgerReadBound").toOption.isNone &&
-      ((← lookup checked).getObjVal? "ledgerReadBound").toOption == some expected do
-    throw (IO.userError "record lookup manifest differs from certificate")
   IO.println s!"Record lookup verified group {cert.popeqGroup} and {cert.chunks.length} chunk bounds"

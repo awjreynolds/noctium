@@ -1,7 +1,6 @@
 import Noctium.NativeExpression
 import Noctium.Frontend
 import Noctium.Backend.Migration
-import Noctium.Backend.LedgerReadOptimization
 import Noctium.Backend.KeyGeneration
 import Noctium.EntryPointHash
 import Noctium.Target
@@ -1529,16 +1528,9 @@ elab "#noctium_check_target" profileJson:str : command => do
 /-- Reject an unsupported target before writing the selected artifacts. -/
 private def compileArtifacts (directory : String) (profile : TargetProfile)
     (displayDirectory : String := directory) (roles : List ArtifactRole := [])
-    (rustBindings dedupRangeChecks : _root_.Bool := Bool.false)
-    (ledgerReadBound : String := "") (typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
+    (rustBindings typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
   checkRequiredTarget profile
-  if !ledgerReadBound.isEmpty then
-    if dedupRangeChecks then
-      throwError "--ledger-read-bound and --dedup-range-checks require separate builds"
-  let rewrites : Backend.Zkir.Rewrites :=
-    if dedupRangeChecks then .includingComparisons
-    else if ledgerReadBound.isEmpty then .rangeAndAssertions
-    else .disabled
+  let rewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
   let moduleOutputs ← unsafe rebuildModuleOutputs
   let (circuits, contracts, migrations, hosted) ← unsafe inspectWithModules moduleOutputs rewrites
   if typescriptBindings && !migrations.isEmpty then
@@ -1550,7 +1542,6 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let entryCircuits := contracts.toList.flatMap fun (_, contract) => contract.entrypoints.map (·.circuit.name)
   -- Lower and validate the requested products before publishing files.
   let mut lowered : Array (ArtifactRole × String × String) := #[]
-  let mut ledgerReadAssumptions : Std.HashMap String Json := {}
   let sourceEnv ← getEnv
   let circuitInfos := circuitRegistry.getState sourceEnv
   let controls := if emit .control then
@@ -1619,37 +1610,6 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         match migration.lower rewrites with
         | .error diagnostic => failDiagnostic diagnostic
         | .ok artifacts => pure artifacts
-      else if !ledgerReadBound.isEmpty && s!"{name}.{ep.name}" == ledgerReadBound then do
-        let reads := ep.effects.zipIdx.filterMap fun (effect, index) =>
-          match effect with
-          | .readCell stateName destination (.uint maximum) =>
-            if maximum == 2 ^ 128 - 1 && (ep.effectGuardAt index).isNone then
-              some (some stateName, destination) else none
-          | .readRecordMapComposite _ destination _ _ _ _ => some (none, destination)
-          | _ => none
-        let [(sourceCell, destination)] := reads
-          | throwError "--ledger-read-bound requires one eligible UInt128 cell or fixed-byte record Map read in '{ledgerReadBound}'"
-        let (plan, relation, assumption) ← match sourceCell with
-          | some stateName =>
-            match Backend.LedgerReadOptimization.lower contract ep.name stateName destination with
-            | .error reason => throwError "ledger-bound lowering for '{ledgerReadBound}': {reason}"
-            | .ok optimized => pure (optimized.plan, optimized.optimized, Json.mkObj [
-                ("input", toJson optimized.proofInput), ("stateCell", toJson stateName),
-                ("encoding", toJson ("Bytes(16)" : String))])
-          | none =>
-            match Backend.LedgerReadOptimization.lowerRecordMap contract ep.name destination with
-            | .error reason => throwError "ledger-bound lowering for '{ledgerReadBound}': {reason}"
-            | .ok optimized =>
-              let certificate := optimized.certificate
-              pure (optimized.plan, optimized.optimized, Json.mkObj [
-                ("stateMap", toJson certificate.stateName),
-                ("destination", toJson certificate.destination),
-                ("popeqGroup", toJson certificate.popeqGroup),
-                ("fieldWidths", toJson certificate.fieldWidths),
-                ("chunks", toJson (certificate.chunks.map fun (input, bits) => Json.mkObj [
-                  ("input", toJson input), ("bits", toJson bits)]))])
-        ledgerReadAssumptions := ledgerReadAssumptions.insert (nativeCircuitFile name ep) assumption
-        pure (plan, relation)
       else
         match Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites with
         | .error d => failDiagnostic d
@@ -1707,8 +1667,6 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       let file := nativePlanFile name ep
       let content := if emit .standalone then planJson.pretty else planJson.compress
       lowered := lowered.push (.ledger, file, content)
-  if !ledgerReadBound.isEmpty && ledgerReadAssumptions.isEmpty then
-    throwError "no emitted ledger entrypoint matches '{ledgerReadBound}'"
   if lowered.isEmpty then throwError "source has no artifacts for the selected roles"
   if typescriptBindings && !(lowered.any (·.1 == .typescriptBinding)) then
     throwError "--bindings typescript requires a ledger entrypoint"
@@ -1761,10 +1719,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         | throwError "no digest for the circuit of entrypoint '{ep.name}'"
       let digestFields : List (String × Json) := [
         ("nativePlanSha256", toJson planDigest), ("nativeCircuitSha256", toJson circuitDigest)]
-      let boundFields := (ledgerReadAssumptions[nativeCircuitFile name ep]?).toList.map
-        fun assumption => ("ledgerReadBound", assumption)
       let checks := diagnostics ep.circuit.name.toName none ++ diagnostics name (some ep.name)
-      pure (Json.mkObj (baseFields ++ diagnosticFields checks ++ digestFields ++ boundFields ++ callInputFields ++
+      pure (Json.mkObj (baseFields ++ diagnosticFields checks ++ digestFields ++ callInputFields ++
         callInputViewFields ++ returnFields ++ returnViewFields))
     let constructorFields ← match contract.constructor with
       | none => pure []
@@ -1827,7 +1783,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     logInfo m!"emitted {controls.size} host-only control plan(s), {standaloneCount} circuit relation(s), and {nativeCount} native entrypoint relation(s) to {displayDirectory}; structured native guards unavailable"
 
 elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(str)? selection:(str)?
-    bindings:(str)? optimization:(str)? ledgerReadBound:(str)? : command => do
+    bindings:(str)? extra:str* : command => do
+  unless extra.isEmpty do throwError "unexpected compile argument"
   if ← hasFailedDeclaration then return
   let profile ← parseTargetProfile profileJson.getString
   let selection ← match selection with
@@ -1839,13 +1796,10 @@ elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(s
   let target := (bindings.map (·.getString)).getD ""
   if !target.isEmpty && target != "rust" && target != "typescript" then throwError "unsupported binding target '{target}'"
   let rustBindings := target == "rust"
-  let mode := (optimization.map (·.getString)).getD ""
-  if !mode.isEmpty && mode != "dedup-range-checks" then throwError "unsupported optimization '{mode}'"
   match ArtifactRole.validateSelection selection rustBindings (target == "typescript") with
   | .ok _ =>
     let display := (displayDirectory.map (·.getString)).getD directory.getString
-    compileArtifacts directory.getString profile display selection rustBindings (mode == "dedup-range-checks")
-      ((ledgerReadBound.map (·.getString)).getD "") (target == "typescript")
+    compileArtifacts directory.getString profile display selection rustBindings (target == "typescript")
   | .error message => throwError "{message}"
 
 end Noctium.Compiler

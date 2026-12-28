@@ -16,23 +16,9 @@ for module in proofs/LedgerReadTranscript tests/UInt128BoundProbe tests/NestedRe
   lean -o "$scratch/oleans/$module.olean" "$module.lean"
 done
 lean tests/UInt128LedgerReadBound.lean
-emit_probe() {
-  local dest=$1
-  shift
-  lean --run NoctiumMain.lean compile tests/UInt128BoundProbe.lean \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
-    "$@" --output "$scratch/$dest"
-}
-emit_probe strict
-emit_probe optimized --ledger-read-bound UInt128BoundProbe.readSupply
+lean --run NoctiumMain.lean compile tests/UInt128BoundProbe.lean \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output "$scratch/strict"
 NOCTIUM_UINT128_READ_BOUND_ARTIFACT_DIR="$scratch" lean tests/UInt128LedgerReadBoundArtifacts.lean
-emit_record() {
-  local dest=$1
-  shift
-  lean --run NoctiumMain.lean compile tests/NestedRecordKeyByteValues.lean \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
-    "$@" --output "$scratch/$dest"
-}
-emit_record raw
-emit_record checked --ledger-read-bound NestedRecordKeyByteValues.lookup
+lean --run NoctiumMain.lean compile tests/NestedRecordKeyByteValues.lean \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output "$scratch/raw"
 lean --run scripts/proofs/LedgerReadTranscript.lean "$scratch"
