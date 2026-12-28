@@ -3967,7 +3967,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "76e9c32a223744c0615ac546894b3da2fd15be1df2e8feea3d79b292581a7ca9"
+      "digest": "b58f66c0f49ed177d86f68e8999b77d3c75bc5556282f8e57987cf4231af0d8d"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -3979,13 +3979,13 @@
       "record": "tests/test_sdk_initializer_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "32fc9e9763944bb14be99553a83e159ae373be5e4504ec7dd70f9cc3878ca056"
+      "digest": "c9b147cbe8cdee249ff130e1f48959236facaad8bdc97db968f364b6a4dcaf04"
     },
     {
       "record": "tests/test_sdk_inspection_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "0d439c78e8fb05f2b4a563b15e86655769130793f952ffbce80b8b3e604177e1"
+      "digest": "b6005f5233db10daa85530118dc177c1b15e27a3c5f724a3b6930489c08b5196"
     },
     {
       "record": "tests/test_sdk_module_quotation_rebuild.py",
@@ -3997,7 +3997,7 @@
       "record": "tests/test_sdk_pair_host_evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "1937a18227fd80dfe699093bbd6272b4a27b15c4edcc87f28552b2b40353452c"
+      "digest": "e369f19d82a113c7c88d799e7cd63747b2586a6820a37a4b4bb841fd3047eb97"
     }
   ]
 }
