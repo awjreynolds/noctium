@@ -1,6 +1,7 @@
 import Noctium.Backend.StateJson
 import Noctium.CallContinuations
 import Noctium.EntryPointHash
+import Noctium.Migration
 import Noctium.StateLayout
 import Noctium.Target
 import Std.Data.TreeMap.Raw.Lemmas
@@ -149,6 +150,10 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ] ++ constructorFields ++ callInputFields ++ returnFields ++ returnViewFields ++ [
     ("reads", toJson reads),
     ("guards", toJson (plan.guards.map NativeExpression.toJson))])
+
+def withPriorState (migration : Migration) : Json → Json
+  | .obj fields => .obj (fields.insert "priorState" (toJson (migration.priorState.map stateJson)))
+  | plan => plan
 
 private def checkContinuations (ep : Entrypoint) : Except String Unit := do
   if ep.continuations.isEmpty then return

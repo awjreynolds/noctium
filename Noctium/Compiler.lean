@@ -151,10 +151,6 @@ private def validateArtifactStem (text : String) : CommandElabM Unit := do
 private def validateArtifactName (name : Name) : CommandElabM Unit :=
   validateArtifactStem (artifactName name)
 
-private def withPriorState (migration : Migration) : Json → Json
-  | .obj fields => .obj (fields.insert "priorState" (toJson (migration.priorState.map stateJson)))
-  | plan => plan
-
 private def migrationUnit (migration : Migration) : Contract where
   name := migration.name
   state := migration.nextState
