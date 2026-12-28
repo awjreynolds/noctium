@@ -104,6 +104,7 @@ case "$step" in
     "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
     measure 'rejectedSubstitutions' proof check-confidential-token-mint --artifacts "$work/mint" ;;
   R4)
+    bash scripts/check-clippy.sh
     measure 'Lean files checked, .* 0 wrong,' bash scripts/check-lean.sh
     for options in "--lib" "--features localnet --lib" "--features localnet --example native_client"; do
       read -ra flags <<< "$options"

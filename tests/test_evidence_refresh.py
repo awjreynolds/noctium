@@ -155,7 +155,7 @@ class EvidenceRefresh(unittest.TestCase):
                                    ("R6-records", "R6-i"), ("R6-i", "R9d-Initializer"), ("R6-i", "R9d-Pairs")):
             self.assertIn(producer, graph[consumer]["after"])
         self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
-        for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
+        for name in ("scripts/check-lean.sh", "bash scripts/check-clippy.sh", "--features localnet --example native_client",
                      "tests/project-dishonest.py", "tests/test_guide_examples.py"):
             self.assertIn(name, shell.split("  R4)")[1].split("  R5)")[0])
         self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
