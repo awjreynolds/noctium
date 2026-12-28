@@ -678,8 +678,9 @@ fn reads_match_their_source_calls() -> anyhow::Result<()> {
         ] {
             assert!(preimage.check(circuit.as_ir()).is_ok());
             preimage.communications_commitment = other.communications_commitment;
-            assert!(
-                preimage.check(circuit.as_ir()).is_err(),
+            assert_eq!(
+                preimage.check(circuit.as_ir()).unwrap_err().to_string(),
+                "Communications commitment mismatch",
                 "{entry} returned the answer of another state"
             );
         }

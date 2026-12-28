@@ -150,8 +150,9 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
         }
         if amount == 2 {
             let stale = execute(&args, after)?;
-            assert!(
-                check(&stale, &circuit).is_err(),
+            assert_eq!(
+                check(&stale, &circuit).unwrap_err().to_string(),
+                "native circuit assertion or preimage check failed",
                 "accepted the prior ciphertext after a positive debit"
             );
             let current = ciphertext(after, "balances");
@@ -168,8 +169,9 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
                 Some(json!("12"))
             );
             let wrong_balance = execute(&changed, &state)?;
-            assert!(
-                check(&wrong_balance, &circuit).is_err(),
+            assert_eq!(
+                check(&wrong_balance, &circuit).unwrap_err().to_string(),
+                "native circuit assertion or preimage check failed",
                 "accepted changed plaintext"
             );
         }
