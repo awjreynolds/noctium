@@ -114,7 +114,10 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
         (home / kit.name).symlink_to(kit)
         cache = home / "Library/Caches/noctium/parameters"
         run("empty cache", trial, "NOCTIUM_OFFLINE=1 " + fetch, "offline, missing dust/11/spend.bzkir", reject=True)
-        if source:
+        if label == "first" and source:
+            shutil.copytree(source, cache)
+            print("Restored first-fetch cache for offline retry", flush=True)
+        elif source:
             shutil.copytree(source, trial / "parameters")
             run("offline import", trial, offline_import.replace("/path/to/parameters", "parameters"),
                 "Verified proving parameters")
