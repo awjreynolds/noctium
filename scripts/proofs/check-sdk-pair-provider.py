@@ -102,6 +102,7 @@ SUPPORT = {
         "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88",
     "runtime/src/control/witness_artifacts.rs":
         "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb",
+    "runtime/src/aggregates/buffers.rs": "bc4132dce658a07491c7d277c39201fce08f00e76466d552e3045d53b73ef866",
     "runtime/src/aggregates/flatten.rs": "e0d31031e125d1e96089b90c08f1c3258299e304c6b80e40816faa95c373854f",
     "runtime/src/aggregates/hash.rs": "72c8b18b3eae9604a81e92318bcf3714ef5f2041b2c1921e41b83bec9c6a09bf",
     "runtime/src/aggregates/json.rs": "47f7a58e5927e87544e08f89dc5ccc4da0779af065a1acda833b71b7145f6fa6",
