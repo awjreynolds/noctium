@@ -1469,6 +1469,7 @@ inductive ConstructorAction where
 structure ConstructorWitness where
   name : String
   type : Ty
+  circuit : String
   control : String
   deriving Repr
 

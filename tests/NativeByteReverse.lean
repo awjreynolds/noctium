@@ -1,3 +1,4 @@
+import Noctium.Backend.Zkir
 import Noctium.Frontend
 import Noctium.Backend.NativeMeaning
 import Noctium.Backend.NativeProducer

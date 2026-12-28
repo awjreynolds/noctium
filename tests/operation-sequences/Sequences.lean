@@ -1,3 +1,4 @@
+import Noctium.Passes
 import Noctium.Verification.GenericStateOps
 import Noctium.Verification.GenericStateEncoding
 import examples.PrivateClaim

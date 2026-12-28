@@ -74,7 +74,7 @@ private def parse (env : Environment) (file source : String) : IO (Except String
   let (names, state, messages) := Parser.parseCommand input context state messages
   let (opened, state, messages) := Parser.parseCommand input context state messages
   let (scope, state, messages) := Parser.parseCommand input context state messages
-  unless tokens header.raw == ["import", "Noctium.Frontend"] &&
+  unless tokens header.raw == ["import", "Noctium.Compile.Witness", "import", "Noctium.Frontend"] &&
       tokens names == ["open", "Noctium", "Noctium.Helpers"] &&
       tokens opened == ["open", "scoped", "Noctium"] do
     return .error "unexpected source imports"

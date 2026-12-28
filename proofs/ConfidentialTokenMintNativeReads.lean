@@ -1,3 +1,4 @@
+import Noctium.Backend.Impact
 import proofs.ConfidentialTokenMintNativeMeaning
 import proofs.ConfidentialTokenMintImpactPlan
 

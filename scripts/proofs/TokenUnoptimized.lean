@@ -1,3 +1,4 @@
+import Noctium.Backend.Zkir
 import examples.openzeppelin.ConfidentialToken
 
 /-! Emit every ConfidentialToken relation before the range, assertion and

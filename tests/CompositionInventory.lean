@@ -1,3 +1,4 @@
+import Noctium.Compile.Witness
 import Noctium.Control
 import Noctium.Verification.GenericStateConverseCompleteness
 import Noctium.Verification.GenericStateLedgerWitness
@@ -6,7 +7,6 @@ import Noctium.Verification.HelperCertificate
 import Noctium.Verification.RangeDedupAcceptedEntrypoint
 import Noctium.Verification.RangeDedupKernel
 import Noctium.Verification.ScalarCircuitWitness
-import Noctium.Witness
 
 /-!
 Derive the composition inventory from the compiler. `probes%` reads the constructors of the typed

@@ -6,7 +6,7 @@ import Noctium.Helpers
 import Noctium.Helpers.Specialization
 import Noctium.ComponentDisclosure
 import Noctium.Control
-import Noctium.Compile.Witness
+import Noctium.Witness
 import Noctium.Modules
 import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
@@ -7152,14 +7152,14 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
         declaration.nominalFieldParameters.lookup formal.name == actual.nominalField.map (·.name) &&
         actual.nominalEnum.isNone && actual.contractRef.isNone do
       throwErrorAt source "constructor witness requires matching public scalar parameters"
-  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with
-    | .ok compiled => pure compiled
+  let prepared ← match Witness.prepare program info.exportName circuitName.toString info.outputName with
+    | .ok prepared => pure prepared
     | .error diagnostic => throwErrorAt source diagnostic.message
-  let [result] := compiled.circuit.outputs
+  let [result] := prepared.circuit.outputs
     | throwErrorAt source "constructor witness must return one disclosed scalar"
   unless result.ty == ty do throwErrorAt source "constructor witness result type mismatch"
   `(some (Noctium.ConstructorWitness.mk $(stringTerm name) $(← tyTerm ty)
-    $(stringTerm compiled.plan.compress)))
+    $(stringTerm circuitName.toString) $(stringTerm prepared.plan.compress)))
 
 -- The caller is always absent at deployment. Resolve the four components
 -- locally so the deployer cannot supply them as constructor arguments.

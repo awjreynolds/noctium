@@ -1,3 +1,4 @@
+import Noctium.Compile.Witness
 import Noctium.Authoring
 import Noctium.Backend.Zkir
 

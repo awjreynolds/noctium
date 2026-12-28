@@ -1,3 +1,4 @@
+import Noctium.Compile.Witness
 import Noctium.Frontend
 
 /-! A number literal has type UInt, with its own value as the maximum. It is Native only beside a

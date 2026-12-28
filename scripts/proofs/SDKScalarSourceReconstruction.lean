@@ -49,7 +49,7 @@ private def parse (env : Environment) (file source : String) : IO (Except String
   let (contract, _, messages) := Parser.parseCommand input context state messages
   return do
     unless !messages.hasErrors do throw "source parser reported an error"
-    unless tokens header.raw == ["import", "Noctium.Frontend"] &&
+    unless tokens header.raw == ["import", "Noctium.Compile.Witness", "import", "Noctium.Frontend"] &&
         tokens names == ["open", "Noctium", "Noctium.Helpers"] &&
         tokens opened == ["open", "scoped", "Noctium"] do throw "unexpected source imports"
     decode scope program witnessCmd contract

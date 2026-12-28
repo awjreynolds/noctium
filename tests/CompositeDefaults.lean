@@ -1,3 +1,4 @@
+import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Types.Either
 
