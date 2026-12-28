@@ -3,8 +3,8 @@ import Noctium.Verification.NativeRelation
 /-! A model of the ledger VM for the instructions that state effects publish.
 
 `decode` reads one instruction from the fields of one Impact row, and `step` runs it. The
-model follows onchain-vm/src/ops.rs and vm.rs at a2b3012: opcode numbers, operand order,
-value strength and rejection. Stored maps are association lists in which an update moves the
+comparison with onchain-vm/src/ops.rs and vm.rs at e95ea68 is in
+docs/compatibility/effect-machine.md. The model covers only selected operand shapes. Stored maps are association lists in which an update moves the
 entry to the front, as in the source evaluator. Gas, cache hits, the stack height limit and
 the size limits of cells and logs are not modeled. Instructions outside the model do not
 decode, so no accepted execution contains one.
