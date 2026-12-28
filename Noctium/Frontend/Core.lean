@@ -1124,7 +1124,7 @@ private def foreignCurveTerm : Foreign.Curve → CommandElabM (TSyntax `term)
   | .secp256r1 => `(Noctium.Foreign.Curve.secp256r1)
   | .curve25519 => `(Noctium.Foreign.Curve.curve25519)
 
-private def foreignKindTerm : Foreign.Kind → CommandElabM (TSyntax `term)
+def foreignKindTerm : Foreign.Kind → CommandElabM (TSyntax `term)
   | .base curve => do
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.Kind.base $curve)
@@ -1143,7 +1143,7 @@ private def foreignFieldKindTerm : Foreign.FieldKind → CommandElabM (TSyntax `
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.FieldKind.scalar $curve)
 
-private def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term)
+def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term)
   | .neg kind => do
     let kind ← foreignKindTerm kind
     `(Noctium.Foreign.UnaryOp.neg $kind)
@@ -1160,7 +1160,7 @@ private def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.UnaryOp.y $curve)
 
-private def foreignBinaryOpTerm : Foreign.BinaryOp → CommandElabM (TSyntax `term)
+def foreignBinaryOpTerm : Foreign.BinaryOp → CommandElabM (TSyntax `term)
   | .add kind => do
     let kind ← foreignKindTerm kind
     `(Noctium.Foreign.BinaryOp.add $kind)
