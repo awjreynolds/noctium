@@ -16,12 +16,17 @@ FOLDERS = (SURFACE, "Noctium.Frontend.Core.Expression", "Noctium.Authoring.Expre
 SHARED = ("Shared", "SourceText")
 
 
-def inside(module: str) -> str | None:
-    """Return the first name of a module below one of the folders of families."""
+def below(module: str) -> list[str]:
+    """Return the names of a module below one of the folders of families."""
     for folder in FOLDERS:
         if module.startswith(f"{folder}."):
-            return module.removeprefix(f"{folder}.").split(".")[0]
-    return None
+            return module.removeprefix(f"{folder}.").split(".")
+    return []
+
+
+def inside(module: str) -> str | None:
+    """Return the first name of a module below one of the folders of families."""
+    return next(iter(below(module)), None)
 
 
 def family(module: str, families: list[str]) -> str | None:
@@ -37,7 +42,8 @@ def family_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """Report each family file, and each shared file, that imports another family.
 
     The families are the modules that the common form imports. The common form knows them all,
-    so a family file may not import it either.
+    so a family file may not import it either. A file below another file is refused: it would
+    be a helper that no rule counts.
     """
     if FORM_FILE not in files:
         return
@@ -48,6 +54,8 @@ def family_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         name = inside(module)
         if not path.endswith(".lean") or name is None or module == FORM:
             continue
+        if len(below(module)) > 1:
+            yield Hit(RULE, path, 1, f"{module} lies below a family; put it beside the family")
         own = family(module, families)
         if own is None and name not in SHARED:
             yield Hit(RULE, path, 1, f"{name} belongs to no family that {FORM} imports")

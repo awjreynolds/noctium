@@ -65,12 +65,19 @@ class Families(unittest.TestCase):
                             [(path, len(added), f"import {folder}.{name}")],
                         )
 
-    def test_a_nested_file_belongs_to_the_family_above_it(self):
+    def test_a_file_below_a_family_or_a_shared_file_is_refused(self):
+        for nested in (f"{CORE}.Bytes.Helpers", f"{SURFACE}.Number.Helpers",
+                       f"{CORE}.Shared.Helpers", f"{AUTHORING}.Shared.Helpers"):
+            with self.subTest(nested=nested):
+                path = f"{nested.replace('.', '/')}.lean"
+                text = f"{nested} lies below a family; put it beside the family"
+                self.assertEqual(self.found({**CLEAN, nested: []}), [(path, 1, text)])
+
+    def test_an_import_from_or_of_a_nested_file_is_refused(self):
         nested = f"{CORE}.Bytes.Helpers"
         path = "Noctium/Frontend/Core/Expression/Bytes/Helpers.lean"
-        self.assertEqual(self.found({**CLEAN, nested: [f"{SURFACE}.Bytes"]}), [])
-        self.assertEqual(self.found({**CLEAN, nested: [f"{SURFACE}.Number"]}),
-                         [(path, 1, f"import {SURFACE}.Number")])
+        self.assertIn((path, 1, f"import {SURFACE}.Number"),
+                      self.found({**CLEAN, nested: [f"{SURFACE}.Number"]}))
         for target in (f"{SURFACE}.Number.Helpers", f"{CORE}.Number.Helpers"):
             found = self.found({**CLEAN, f"{CORE}.Bytes": [target]})
             self.assertEqual(found, [("Noctium/Frontend/Core/Expression/Bytes.lean", 1,
