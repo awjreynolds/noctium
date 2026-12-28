@@ -50,7 +50,7 @@ pub(super) struct ClientLease {
 impl ClientLease {
     pub(super) fn take(token: u64) -> Result<Self, i32> {
         registry(|r| {
-            let slot = r.clients.get_mut(&token).ok_or(INVALID_HANDLE)?;
+            let slot = r.client_mut(token).ok_or(INVALID_HANDLE)?;
             let driver = slot.take().ok_or(INVALID_STATE)?;
             Ok(Self {
                 token,
@@ -67,7 +67,7 @@ impl Drop for ClientLease {
     fn drop(&mut self) {
         let value = self.driver.take();
         let _ = release(|r| {
-            let slot = r.clients.get_mut(&self.token).ok_or(INTERNAL)?;
+            let slot = r.client_mut(self.token).ok_or(INTERNAL)?;
             *slot = value;
             Ok(())
         });
@@ -81,8 +81,7 @@ fn client_poll(token: u64, _work: &Work) -> Result<serde_json::Value, i32> {
     let status = lease.driver()?.status();
     drop(lease);
     registry(|r| {
-        if r.clients
-            .get(&token)
+        if r.client(token)
             .and_then(Option::as_ref)
             .and_then(|d| d.request())
             .is_none()
@@ -120,8 +119,7 @@ impl ClientCall {
 fn service_request(r: &Registry, token: u64) -> Result<ServiceRequest, i32> {
     let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
     let current = r
-        .clients
-        .get(&q.owner)
+        .client(q.owner)
         .and_then(Option::as_ref)
         .and_then(|d| d.request())
         .ok_or(INVALID_STATE)?;
@@ -278,7 +276,7 @@ pub unsafe extern "C" fn noctium_client_start(
                     .map_err(|_| INTERNAL)?;
             }
             let token = r.token()?;
-            r.clients.insert(token, Some(driver));
+            r.insert_client(token, Some(driver));
             r.session_mut(source).ok_or(INTERNAL)?.client_started[kind as usize] = true;
             unsafe { out_client.write(token) }
             Ok(())
@@ -329,7 +327,7 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
                 .require_deployed_state(proved_state)
                 .map_err(|_| INTERNAL)?;
             session.client_started[1] = true;
-            r.clients.insert(token, Some(driver));
+            r.insert_client(token, Some(driver));
             unsafe { out_client.write(token) };
             Ok(())
         })
@@ -373,7 +371,7 @@ unsafe fn register_recovery(
             return Err(LIMIT);
         }
         let token = r.token()?;
-        r.clients.insert(token, Some(driver));
+        r.insert_client(token, Some(driver));
         unsafe { out_client.write(token) }
         Ok(())
     })
@@ -442,8 +440,7 @@ unsafe fn client_request(client: u64, out_request: *mut u64, out_reply: Option<*
         }
         registry(|r| {
             let request = r
-                .clients
-                .get(&client)
+                .client(client)
                 .ok_or(INVALID_HANDLE)?
                 .as_ref()
                 .ok_or(INVALID_STATE)?
@@ -496,8 +493,7 @@ pub unsafe extern "C" fn noctium_client_resume(
         let call = ClientCall::reserve();
         registry(|r| {
             let d = r
-                .clients
-                .get(&client)
+                .client(client)
                 .ok_or(INVALID_HANDLE)?
                 .as_ref()
                 .ok_or(INVALID_STATE)?;
@@ -527,8 +523,7 @@ pub unsafe extern "C" fn noctium_client_resume(
                 .remove(&reply)
                 .and_then(|q| q.value)
                 .ok_or(INTERNAL)?;
-            r.clients
-                .get(&client)
+            r.client(client)
                 .and_then(Option::as_ref)
                 .ok_or(INVALID_STATE)?
                 .complete(id, value)
@@ -577,8 +572,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
                 return Err(LIMIT);
             }
             let current = r
-                .clients
-                .get(&q.owner)
+                .client(q.owner)
                 .and_then(Option::as_ref)
                 .and_then(|d| d.request())
                 .ok_or(INVALID_STATE)?;
@@ -624,15 +618,14 @@ pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
     guard(|| {
         release(|r| {
             let d = r
-                .clients
-                .get(&client)
+                .client(client)
                 .ok_or(INVALID_HANDLE)?
                 .as_ref()
                 .ok_or(INVALID_STATE)?;
             if !d.detachable() {
                 return Err(INVALID_STATE);
             }
-            r.clients.remove(&client);
+            r.remove_client(client);
             r.remove_contract_client_target(client);
             client_revoke(r, client);
             Ok(())
@@ -702,8 +695,7 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
             }
             let token = r.token()?;
             let context = r
-                .clients
-                .get(&client)
+                .client(client)
                 .ok_or(INVALID_HANDLE)?
                 .as_ref()
                 .and_then(crate::native_client::Driver::recovery_context)

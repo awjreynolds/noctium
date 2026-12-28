@@ -251,13 +251,13 @@ fn a_busy_runtime_changes_no_client_state() {
     let driver = crate::native_client::tests::prepared_driver();
     let client = registry(|r| {
         let token = r.token()?;
-        r.clients.insert(token, Some(driver));
+        r.insert_client(token, Some(driver));
         Ok(token)
     })
     .unwrap();
     let current = || {
         registry(|r| {
-            let driver = r.clients[&client].as_ref().ok_or(INVALID_STATE)?;
+            let driver = r.client(client).unwrap().as_ref().ok_or(INVALID_STATE)?;
             Ok((driver.status(), driver.request()))
         })
         .unwrap()
@@ -389,7 +389,7 @@ fn a_busy_runtime_changes_no_client_state() {
         assert_eq!(noctium_native_result_free(token), OK);
     }
     registry(|r| {
-        r.clients.remove(&client);
+        r.remove_client(client);
         client_revoke(r, client);
         Ok(())
     })
@@ -424,14 +424,13 @@ fn a_poisoned_registry_still_releases_handles() {
     let (result, idle, submitting) = registry(|r| {
         let result = r.result(vec![1])?;
         let idle = r.token()?;
-        r.clients
-            .insert(idle, Some(crate::native_client::tests::settled_driver()));
+        r.insert_client(idle, Some(crate::native_client::tests::settled_driver()));
         let submitting = r.token()?;
         let mut driver = crate::native_client::tests::prepared_driver();
         driver
             .command(crate::native_client::Command::Submit)
             .map_err(|_| INTERNAL)?;
-        r.clients.insert(submitting, Some(driver));
+        r.insert_client(submitting, Some(driver));
         Ok((result, idle, submitting))
     })
     .unwrap();
@@ -555,7 +554,7 @@ fn a_client_start_needs_the_profile_of_the_library() {
         let mut client = 99;
         let status = session.start_client(descriptor.to_string().as_bytes(), &mut client);
         session.remove();
-        let started = registry(|r| Ok(r.clients.remove(&client).is_some())).unwrap();
+        let started = registry(|r| Ok(r.remove_client(client).is_some())).unwrap();
         assert_eq!(
             (status, client != 0, started),
             (expected, expected == OK, expected == OK),
@@ -591,7 +590,7 @@ fn wallet_requests_bind_the_proof_result_and_refuse_crossed_replies_before_consu
     );
     assert_eq!(noctium_native_result_free(result), OK);
     let mut metadata = registry(|r| {
-        let driver = r.clients.get_mut(&client).unwrap().as_mut().unwrap();
+        let driver = r.client_mut(client).unwrap().as_mut().unwrap();
         assert_eq!(
             driver.answer_snapshot(&session.deployment, false),
             Some("funding.native.v1")
@@ -644,11 +643,11 @@ fn a_session_call_on_a_replaced_state_never_asks_the_wallet() {
         assert_eq!(prepare(&mut result), OK);
         assert_eq!(noctium_native_result_free(result), OK);
         let (asked, status) = registry(|r| {
-            let driver = r.clients.get_mut(&client).ok_or(INVALID_HANDLE)?;
+            let driver = r.client_mut(client).ok_or(INVALID_HANDLE)?;
             let driver = driver.as_mut().ok_or(INVALID_STATE)?;
             let asked = driver.answer_snapshot(&deployment, changed);
             let status = driver.status();
-            r.clients.remove(&client);
+            r.remove_client(client);
             Ok((asked, status))
         })
         .unwrap();

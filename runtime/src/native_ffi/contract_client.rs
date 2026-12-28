@@ -36,7 +36,7 @@ impl ContractClientRegistration {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.clients.insert(token, None);
+            r.insert_client(token, None);
             Ok(Self {
                 token,
                 committed: false,
@@ -54,7 +54,7 @@ impl ContractClientRegistration {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.clients.insert(token, None);
+            r.insert_client(token, None);
             Ok(Self {
                 token,
                 committed: false,
@@ -70,7 +70,7 @@ impl ContractClientRegistration {
         deployment_start: bool,
     ) -> Result<u64, i32> {
         registry(|r| {
-            if !r.clients.contains_key(&self.token) {
+            if !r.has_client(self.token) {
                 return Err(INTERNAL);
             }
             if deployment_start {
@@ -79,7 +79,7 @@ impl ContractClientRegistration {
                     return Err(INVALID_STATE);
                 }
             }
-            *r.clients.get_mut(&self.token).ok_or(INTERNAL)? = Some(driver);
+            *r.client_mut(self.token).ok_or(INTERNAL)? = Some(driver);
             r.insert_contract_client_target(self.token, target);
             if deployment_start {
                 r.contract_target_mut(target_token)
@@ -97,7 +97,7 @@ impl Drop for ContractClientRegistration {
     fn drop(&mut self) {
         if !self.committed {
             let _ = release(|r| {
-                r.clients.remove(&self.token).ok_or(INTERNAL)?;
+                r.remove_client(self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
         }

@@ -144,7 +144,7 @@ pub unsafe extern "C" fn noctium_native_contract_state_take(
         unsafe { output(out_state)? };
         let _work = Work::reserve()?;
         registry(|r| {
-            if !r.clients.contains_key(&client) {
+            if !r.has_client(client) {
                 return Err(INVALID_HANDLE);
             }
             if !r.has_contract_client_target(client) {
