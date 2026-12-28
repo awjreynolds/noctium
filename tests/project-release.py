@@ -421,6 +421,14 @@ class Release(unittest.TestCase):
         (folder / "params/bls_midnight_2p9").write_text("other")
         self.pack_refused(folder, "must not contain params/", rehearsal=True)
 
+    def test_the_packer_refuses_a_renamed_parameter(self):
+        folder = self.copy_folder()
+        (folder / "unrelated").write_bytes(b"parameter")
+        pins = ARCHIVE["release_pins"]()
+        pins["bls_midnight_2p9"]["sha256"] = ARCHIVE["inspect"](folder, [])[1]["unrelated"]
+        with patch.dict(ARCHIVE["pack"].__globals__, release_pins=lambda: pins):
+            self.pack_refused(folder, "bundled proving parameter at unrelated", rehearsal=True)
+
     def test_uncommitted_changes_are_a_problem(self):
         clone = self.work / "clone"
         clone.mkdir()

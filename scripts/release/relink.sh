@@ -8,17 +8,19 @@ root=$(pwd -P)
 work=$(mktemp -d "$root/.relink.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 unset LEAN_PATH LEAN_SYSROOT CFLAGS CXXFLAGS LDFLAGS
+export MACOSX_DEPLOYMENT_TARGET=13.5
 (
-  cd "$work"
-  "$source_dir/configure" --disable-shared --enable-static --disable-assembly --with-pic
+  cp -R "$source_dir" "$work/source"
+  cd "$work/source"
+  ./configure --disable-shared --enable-static --disable-assembly --with-pic
   make -j3
 ) > "$work/build.log" 2>&1 || { tail -50 "$work/build.log" >&2; exit 1; }
 if [[ $# == 2 ]]; then
   touch "$work/githash.h"
   /usr/bin/clang++ -std=c++20 -O2 -DNDEBUG -DLEAN_MULTI_THREAD -DLEAN_USE_GMP \
-    -I"$work" -I"$src" -Itoolchain/include -c "$src/util/shell.cpp" -o relink/shell.o
+    -I"$work" -I"$work/source" -I"$src" -Itoolchain/include -c "$src/util/shell.cpp" -o relink/shell.o
 fi
-cp "$work/.libs/libgmp.a" toolchain/lib/libgmp.a
+cp "$work/source/.libs/libgmp.a" toolchain/lib/libgmp.a
 (
   cd toolchain/lib/lean
   /usr/bin/clang++ -dynamiclib -Wl,-install_name,@rpath/libleanshared.dylib \
