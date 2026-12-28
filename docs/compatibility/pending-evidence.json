@@ -1,5 +1,5 @@
 {
-  "sources": "7204ae4c580e35321c80632457f89650d1e1a2bc38ff6921f20889b3b157f301",
+  "sources": "0cd9261d334c06568015c732361dc6d2a5724e06aac7dcebd340f1c4e8946feb",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -64,7 +64,7 @@
     "docs/development/composite-values.md": "9c08759dcc9df7faefd6dd57a4f71d02002284d7ef16b4ffd88bfba27b73451c",
     "docs/development/composite-witness-generated-binding.md": "0725fa82e46cbf5184bd3d650be575e2a7cfacebc002eef60cbc0a7a7c5053f0",
     "docs/development/composition-evidence.md": "e9f967d46313c103d2f710d0b26aa0243f903383056333524f1fb1c710f8f52d",
-    "docs/development/constructors.md": "fcd4f9309b0bcc308cbedca341db693d39aa485593cadbac0e3a3b21f2018f0c",
+    "docs/development/constructors.md": "eb199c914e35841bf8c4f7096d62936d9a7cf13a50a70dabd583be5d9f61887e",
     "docs/development/curve-group-parity.md": "a8fbb1a953ef1eeb228bbd0b3438952568915a56801237f221dbf801c50817cc",
     "docs/development/curve25519-scalar-arithmetic.md": "d072a42bc8fc8e6def20515a8bb8501a89ba4aa5d740d1b65b0ec14fa79ec58c",
     "docs/development/curve25519.md": "bc07849bc9154823fdabfa587a1b06b641b4fbe021184f350e0be455b18268df",
@@ -189,7 +189,7 @@
     "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
-    "docs/guide/limits.md": "45177309e1e028e82b26852db7ecdfad77f40f7c1be79c0b37c983df431b4840",
+    "docs/guide/limits.md": "230123a97b6d3b4f8db58de44a7718ff84c1d92409f29a71047d1747b09166b1",
     "docs/guide/localnet.md": "3b8e2f447ff3c73ec581331f6220ad97ec720ed8ab278fce28c375de405d46f0",
     "docs/guide/owner.md": "ad0e71a645ff514e4bd54463a68e8985d91f0def9836c0c8e29a91e3352caf2f",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
@@ -877,7 +877,7 @@
       "record": "docs/compatibility/native-220.md",
       "step": "R12",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "0c6c7a3094146cbe67f7a2727e8862e6b0a7d3a6b9b29f661c6699c108e0fe2c"
+      "digest": "26cecdab47965800f2c8cad9a79263ce9985a241cbc3905a7928a96687da3188"
     },
     {
       "record": "docs/compatibility/native-collections.json",
@@ -919,7 +919,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "b1705b9ff31dbaa61c586db5ab030e70bdcfb2194d1634d1977aa4a809bb0587"
+      "digest": "07c6c3d334a7e3291144bae15766de666813480494c7610b2f429df3dd1935ff"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -935,7 +935,7 @@
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
-      "step": "R11",
+      "step": "R9d-Private-claim",
       "reason": "held source awaits reading",
       "digest": "65697b4e042524c6014d41f9f71a7a028cb5bfc74276e398fe75994d68a286a9"
     },
@@ -943,7 +943,7 @@
       "record": "docs/development/assurance.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "fb5fbf03f2d9c2281de1fa5b5091fb5aa693b5d99a1bc0f8457bd1d5763967b7"
+      "digest": "9833464518f6c102d82abc2ee988d90a3b14a41ccf6f21f095dd398f90acf58c"
     },
     {
       "record": "docs/development/bounded-scalars-elaboration.json",
@@ -961,13 +961,13 @@
       "record": "docs/development/bounded-scalars-policy.md",
       "step": "R16-review",
       "reason": "The compiler no longer produces the second relation needed for exchanged-key rejection or paired timing.",
-      "digest": "64c55b99cca8ef0e9864d9d95dbae9168aeb62c2269370fe2edc5f739d5403fe"
+      "digest": "0ebcc1a964a7a2b04f1e485bbe1e2ad48f2c4906c4d40724ae43ae5a15f80ee5"
     },
     {
       "record": "docs/development/byte-storage.md",
       "step": "R16-review",
       "reason": "The old record lookup proof and row figures used removed result checks. Recheck the default keyed bundle and both stale record controls.",
-      "digest": "46239172f62af52690dda2919c6de74b3d54435ac1d8e527c73bcd873fbafbed"
+      "digest": "9e4b7681d7dd6910c7282678a979f14a67e8f7453dd958f14e94ecb89cf333f2"
     },
     {
       "record": "docs/development/coin-claims-localnet-receipt-v2.json",
@@ -991,7 +991,7 @@
       "record": "docs/development/confidential-token.md",
       "step": "R16-review",
       "reason": "The old token directory comparison used a removed compiler mode. Replay the default transfer and burn histories.",
-      "digest": "418015ec4332d769ea018da2b1b72982f6a8440fb533db0006c4e542feb17c52"
+      "digest": "b1e79f14220832beb6bf5ca4acbeb07e4887e20e75d8b6c5db55b716a5d42dc3"
     },
     {
       "record": "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
@@ -1015,7 +1015,7 @@
       "record": "docs/development/eligibility-escrow.md",
       "step": "R16-review",
       "reason": "Directory equality used a removed compiler mode. Recheck the default registry and vault proof slots.",
-      "digest": "2ae64f492844d79b99866806f44791be2b29273f9ddcf67564afd0a1ff52d52e"
+      "digest": "47d7f1a6c593ce26eaae04c5e7890b4fa562b7d021a207dcd1bf14de60924106"
     },
     {
       "record": "docs/development/escrow-atomic-pair-evidence-candidate.json",
@@ -1081,7 +1081,7 @@
       "record": "docs/development/guarded-witnesses.md",
       "step": "R16-review",
       "reason": "The guarded replay now binds one emission. Recheck the default provider, proof and journal cases.",
-      "digest": "a47e8435015a24250fe2c38ff2b26360a24859353d5e036b5d2d09254186105f"
+      "digest": "a84ea3309ac2dbbdbf340c25fbace2068ee6d984ab2b704195e91e2981fb4d3d"
     },
     {
       "record": "docs/development/historic-merkle-clear-localnet-receipt.json",
@@ -1159,7 +1159,7 @@
       "record": "docs/development/mint-proof.md",
       "step": "R16-review",
       "reason": "The mint history and processor certificates now read one emission. Replay the four default histories before crediting proof counts.",
-      "digest": "a074a40f925c98ba4ecdc70ea7a8b72f267570cbd0d8ff90039417134c49edf3"
+      "digest": "b80800cde5a1343cd8f8ae4c9cd72a2e01db1190e18061c26a5f28883d5576f9"
     },
     {
       "record": "docs/development/mint-replays-2026-12-26.json",
@@ -1195,7 +1195,7 @@
       "record": "docs/development/native-call-claims.md",
       "step": "R16-review",
       "reason": "Both default Impact plan digests differ from the named-interface receipt. R9b must settle the new plans.",
-      "digest": "816806644d3f599b1e7bc75b3ad509b3dac4b796cf46c702fb0b418f73b2e44b"
+      "digest": "f81d021be2725a8fe8b64ebe3e110ece674b18612e8befe66d1e593176deb9b0"
     },
     {
       "record": "docs/development/native-caller-receipt.json",
@@ -1237,7 +1237,7 @@
       "record": "docs/development/native-contract.md",
       "step": "R16-review",
       "reason": "The release getter retains its UInt128 range check. The read-bound theorem does not qualify the default supply observation.",
-      "digest": "487c8b0b15c09dd1af0c086cc967e93cfcf5cca00bfe5e04f7e8cf5dc30b0a68"
+      "digest": "9cb98bfb9ffe1c4dc13d75f9824f3200ed94ea85e57bed69f80853420f358157"
     },
     {
       "record": "docs/development/native-counter-amounts-localnet-receipt.json",
@@ -1423,7 +1423,7 @@
       "record": "docs/development/private-claim-proofs.md",
       "step": "R16-review",
       "reason": "The old two-mode size comparison used ZKIR 3.2.1. Recheck the default audit and duplicate rejection.",
-      "digest": "bf376a9e47e7f3f24ca0ce64b5d632535db4b9f59eac20e62847f72ece2bd5ba"
+      "digest": "f7c753b7b0055334131ebde94f27d99fb4e159741b65f5429262e09aac187fb4"
     },
     {
       "record": "docs/development/private-claim-rust-offline.json",
@@ -1459,7 +1459,7 @@
       "record": "docs/development/proof-profiles.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "4658b6019333cafbed902b2a202a5fb5545b3bb67cbf183f45a1040ce71d4891"
+      "digest": "791c0f21165f7303a88718bda3e5f3890b99372f22d3788fc6ba3065f983acac"
     },
     {
       "record": "docs/development/record-constructor-localnet-receipt.json",
@@ -1489,7 +1489,7 @@
       "record": "docs/development/roadmap-local-qualification-2026-12-15.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "a01288d297c81be9035b72a5dedaa115ced98f0049bed8e9ebfadcd52648cf9c"
+      "digest": "7c42fe68d9cb130c99bda705c398cb84025c7e8196c3f1f60ca9c28423dd4246"
     },
     {
       "record": "docs/development/root-fixed-byte-record-set-localnet-receipt.json",
@@ -1753,7 +1753,7 @@
       "record": "docs/development/sdk-rewrite-measurements.md",
       "step": "R16-review",
       "reason": "The old SDK comparison and paired timing required a removed compiler mode. Check the five default operations.",
-      "digest": "7597456fe6448857da09203de3ed6453fc96c59960b1882c26d6766934a59e64"
+      "digest": "2db8068f3000b60440115f40a643283d7cf6a87b03dff9ddf59c35adab9bfe3c"
     },
     {
       "record": "docs/development/sdk-scalar-body.json",
@@ -1781,7 +1781,7 @@
     },
     {
       "record": "docs/development/sdk-scalar-bundle-manifest.json",
-      "step": "R8",
+      "step": "R8-rebuild",
       "reason": "held source awaits reading",
       "digest": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739"
     },
@@ -1799,7 +1799,7 @@
     },
     {
       "record": "docs/development/sdk-scalar-edition-bigbang-19.json",
-      "step": "R8",
+      "step": "R8-write",
       "reason": "held source awaits reading",
       "digest": "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
     },
@@ -1957,7 +1957,7 @@
       "record": "docs/development/shielded-role-gate.md",
       "step": "R16-review",
       "reason": "The historical sharing figures lack a current paired build. Check the default Impact size limit and authorization cases.",
-      "digest": "ead1c3eb972abbf52a13f0f9afc149b49ed23439b3c2686ae47cc86cf3c429fd"
+      "digest": "24e058ce29113176b98ee0e839acc1fc7dc41dadf16c746b933402de18fb49f3"
     },
     {
       "record": "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json",
@@ -2005,19 +2005,19 @@
       "record": "docs/development/zkir-optimization-readiness.md",
       "step": "R16-review",
       "reason": "The release no longer emits comparison copies or ledger-bound variants. Review only default passes and their controls.",
-      "digest": "bb2ffcdecfb334f4f0bf98f43fabbdbd7956ebe1fc1935464e623f3e496f0fcc"
+      "digest": "bf71f8ccf24ea9e645b0d9b2dedabae78c0fff48ebe0bd502bab0259f1804c15"
     },
     {
       "record": "docs/research/compiler-optimisation-strategy.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "188af69e1b229417b830a129efa5cbfd23b61f86e623385a7e958dd192b24d43"
+      "digest": "832b8db43c3de2c4af7584ebee80d36541d1c288588122918925002c51d0d979"
     },
     {
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "df9838c7533888517da2581d4e04fdfa6a368ec17c8440a19a6283961ffbb4b7"
+      "digest": "d29e90a82e4283249ff787d3f4d167ecd1ec98fcf0ee8c46b10ff4c23d2e016f"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2053,13 +2053,13 @@
       "record": "runtime/examples/sdk_private_claim_localnet.rs",
       "step": "R9d-receipts",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "784e9a1b3d2cab3c18b782f2f5973ce192d17f1ea43ba25bc6e81e6c26397d9c"
+      "digest": "f078178aa472dca5c7b45c9b343b609ad7806956e7bb4cb1e06a87960be806fc"
     },
     {
       "record": "runtime/examples/sdk_private_claim_proof.rs",
       "step": "R9d-receipts",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "a9dee57503b0c76380ac332c7b40ba5456b4ae4b5e993faf9eb032d8177fca3c"
+      "digest": "3ea47a28b28e027e4df5bfbb549b9ae83b6e4e36036800eee5c319d7aade37ea"
     },
     {
       "record": "runtime/examples/sdk_private_claim_receipt_audit.rs",
@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, and retired comparison checks changed it. Review the list.",
-      "digest": "1eab34298c9fd86b7398a3db2255f2f65d373783d1c57ac41bb864aa236e3e60"
+      "digest": "80e191451df8250f88c375ee21cf2e02e8e40f162d6c8eaa03b29a76d42989de"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -2755,7 +2755,7 @@
       "record": "scripts/proofs/check-bounded-observed-history.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "ca94b75eebb3d39f2a78dbf08f243a8db5d5a4315eda21f7f6c00a01d1fb0c69"
+      "digest": "8366d0bd5a110fdcd4d619ed1f304bb2088d065aec896cace0d8aa28937e27c4"
     },
     {
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
@@ -2791,7 +2791,7 @@
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "39cfd284ae364aa8ecede6475ffa130643f961f60582290d1cc2b3b0ac97dbe7"
+      "digest": "15021640a240432c172ba4d149a226c2a74355ac48dd0267e1ef7b95d54d1508"
     },
     {
       "record": "scripts/proofs/check-foundation-source-profile.py",
@@ -2851,7 +2851,7 @@
       "record": "scripts/proofs/check-native-workload-evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "36dac96906264e6938423ee4c39047021f4e515b462a087c0a67bee54e24adf5"
+      "digest": "2952d29b544ae9bb0ecca81be0a06bd157d2613bd22b25562faefd84c85ff252"
     },
     {
       "record": "scripts/proofs/check-observer-export.py",
@@ -2887,7 +2887,7 @@
       "record": "scripts/proofs/check-sdk-boundaries.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "f3bb05e5a5594e2cecb139a0f2e5e255cce6943e01258b7f415ed9ffab8e7d5f"
+      "digest": "fcabd3c3e97f71cc04254192a2045adfba47f2fe9386305b0ad86e50e8fe535b"
     },
     {
       "record": "scripts/proofs/check-sdk-caller-readback.py",
@@ -3055,13 +3055,13 @@
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "b176701a103d1370ef2f1aab1916ef56b724dd36bf6d22c2ec1d7fdc9e55d926"
+      "digest": "1f612bf5a6298cc66fa24aadf48d93e69fae5e5fa103572c87558f1056a26727"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "4337c49d19836fc677369e6769a37abdb973452f4d435d7554a06d85849e3104"
+      "digest": "2a61470ab6065f6af3afa5a7522e7d8b230255f16700c28f57fc2a6472a108d9"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",
@@ -3163,7 +3163,7 @@
       "record": "scripts/proofs/foundation-bounded-completeness.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "02fdedfad163cb1f754734b3e7e2908768e8baca5760f7b0d67e038a2df3fe2d"
+      "digest": "a9ddf74646a7225d37b7764ec00dd7d1d38121eadad99685e46ed1f1595c590e"
     },
     {
       "record": "scripts/proofs/native/burn_from_proof.rs",
@@ -3217,7 +3217,7 @@
       "record": "scripts/proofs/rebuild-sdk-scalar.py",
       "step": "R8-rebuild",
       "reason": "held source awaits reading",
-      "digest": "af07c7e64f0adb0e5f752c2c9f4fe0816df92e79941ec1d63cdae098472fd5d9"
+      "digest": "58e5aca4699c7d5e4e5a82497874201a6e02cd9356e684d182823cd65e9ded95"
     },
     {
       "record": "scripts/proofs/replay-bounded-scalars-cost.sh",
@@ -3283,7 +3283,7 @@
       "record": "scripts/proofs/replay-private-claim-hosts.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "37d621da2769a488f72bb1b1da77788986e42ec6bd39f56e976d0925a5a2dd64"
+      "digest": "bf691159238dff6026950b1cbcdcf36247ae06e2d3c589f7ccb88f81d03cb2c5"
     },
     {
       "record": "scripts/proofs/replay-private-counter-finality.py",
@@ -3355,7 +3355,7 @@
       "record": "scripts/proofs/report-bounded-scalars.py",
       "step": "R6-i5",
       "reason": "held source awaits reading",
-      "digest": "0ff567f3d0f00ab47bfdad53c5d38cf8bbbf535ab07f59691716190a75d5f950"
+      "digest": "baba29eb80e24a62bd0fff814f87d2306182fa739358df88f4cdfcd73ed56250"
     },
     {
       "record": "scripts/proofs/report-eligibility-registry.py",
@@ -3373,7 +3373,7 @@
       "record": "scripts/proofs/sdk-operation-coverage.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5ba090924c56be555dd4c97a1a46aa6898a2c462e009a5c3ec0763ad1891c1d4"
+      "digest": "940bf2b07b36705a183d746e9708ce64f2eb17033e38b519dedba3ff5ee887a1"
     },
     {
       "record": "scripts/proofs/sdk_host_conformance.py",
@@ -3403,7 +3403,7 @@
       "record": "scripts/proofs/verify-proof-profile.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "94b2b23ebb5c6dc667eec33a2e99d9dfc8f76070d6ae18e2f70d9e0d024dc244"
+      "digest": "a36ad463491c2d9c084ef48e79dc9dbe391a789863a795356ac18da2b859c472"
     },
     {
       "record": "scripts/record-pins/bounded.json",
@@ -3829,7 +3829,7 @@
       "record": "tests/modules/check-operation-coverage.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "ee13279c1891aa2f15ce1e961dc886d89b6c00cd77584625e4b7c76a7b13b672"
+      "digest": "ba56490e6a6bec8073c52ff9709d6da5186fb1a669eda633ebd6f50fa4384b69"
     },
     {
       "record": "tests/native-ir-maintenance-localnet-evidence.json",
@@ -3895,7 +3895,7 @@
       "record": "tests/proof-corpus/corpus.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "32dcb782d8a4ebfa5bc203b77f38dc6c0e2bb095ecf09bb36336eb1f380c2027"
+      "digest": "e1308cb09205458800a7bd1d273bb2951d5d1fbc8e965d787aedb2a9da1f461f"
     },
     {
       "record": "tests/proof-corpus/corpus.py",
@@ -3967,7 +3967,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "bd85e9b45287d66b69c5655d231bcacb4f45429161b78cd2d2511520686d0351"
+      "digest": "76e9c32a223744c0615ac546894b3da2fd15be1df2e8feea3d79b292581a7ca9"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
