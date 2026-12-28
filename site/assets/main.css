@@ -53,6 +53,8 @@ p{color:var(--sub)}
 h2{font-size:clamp(32px,2.85vw,43px);margin:0 0 17px}
 .demo p,.more p{font-size:17px;line-height:1.7}
 #slider+.inline{margin-top:22px}
+article figure{margin:0 0 26px}article figure img{width:100%;height:auto;display:block}article figcaption{display:none}
+.text{color:var(--violet);text-decoration:underline;text-underline-offset:3px}
 .also{display:flex;flex-wrap:wrap;gap:14px 30px}
 .editor>[id]+[id]{border-top:1px solid #302e3c}
 .tabs:not([hidden])~[id]{border:0}

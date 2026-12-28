@@ -18,6 +18,7 @@
   "limits": ["What you cannot do yet", "Look up", "docs/guide/limits.md", "LANG-ORDER STATE-ENUM LANG-LEDGER-LOCAL CONTRACT-CALL-EXPRESSION CONTRACT-CALL STDLIB-SERIALIZE STDLIB-DESERIALIZE TOOL-SOURCE-MAP"],
   "examples": ["Contract examples", "Look up", "site/pages/examples.md", "LANG-UINT ADT-MAP-INSERT LANG-ASSERT PRIVATE-DISCLOSURE PRIVATE-STATE PRIVATE-WITNESS"],
   "clients": ["Applications", "Look up", "site/pages/clients.md", "SDK-INTEGRATION SDK-MAINTENANCE"],
+  "how-it-works": ["How it works", "Project", "docs/compiler.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER LANG-ASSERT PRIVATE-DISCLOSURE"],
   "guarantees": ["Guarantees and limits", "Project", "site/pages/guarantees.md", "PRIVATE-DISCLOSURE LANG-ASSERT ARTIFACT-ZKIR ARTIFACT-LEDGER SDK-INTEGRATION"],
   "roadmap": ["Roadmap", "Project", "docs/ROADMAP.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER SDK-INTEGRATION"],
   "agents": ["AI and contributors", "Project", "site/pages/agents.md", "LANG-ASSERT ADT-MAP-MEMBER"],

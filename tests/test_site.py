@@ -50,6 +50,10 @@ class Site(unittest.TestCase):
         self.assertIn("import Noctium.Verification.Payout", text["proof/index.html"])
         self.assertIn("expected refusal:", text["localnet/index.html"])
         self.assertIn("noctium_circuit boundedRelation", text["index.html"])
+        self.assertIn('<img src="../assets/compiler.svg"', files["how-it-works/index.html"])
+        for name in ("how-it-works/index.html", "guarantees/index.html"):
+            self.assertIn("The compiler does not run this check today.", text[name])
+        self.assertIn("One row is one thing that a contract or its host can do", text["guarantees/index.html"])
         for name in ("index.html", "guarantees/index.html"):
             self.assertIn("0 of 220", text[name])
             self.assertIn("refresh", text[name])
@@ -116,6 +120,15 @@ class Site(unittest.TestCase):
 
     def test_unknown_command(self):
         self.check_page_fault("```sh\nnoctium publish Faucet\n```", "untested command .*noctium publish")
+
+    def test_compiler_command_outside_the_workflow(self):
+        self.check_page_fault("```sh\nbash scripts/check-lean.sh\n```", "untested command on how-it-works",
+                              "how-it-works")
+
+    def test_missing_picture(self):
+        with patch.dict(SITE, PICTURES=()):
+            with self.assertRaisesRegex(ValueError, "dead (?:source )?link on how-it-works|unreviewed|without reviewed"):
+                BUILD()
 
     def test_command_added_inside_walkthrough(self):
         pages, commands = SITE["sources"]()

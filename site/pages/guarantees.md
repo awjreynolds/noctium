@@ -1,16 +1,20 @@
 # Guarantees and limits
 
-Noctium is a research preview. Each result covers one operation of one contract. Nobody outside the project has reviewed the compiler, and nothing here approves a contract for real funds.
+Noctium is a research preview. Most results cover one operation of one contract. Nobody outside the project has reviewed the compiler, and nothing here approves a contract for real funds.
 
 ## Current evidence
 
-0 of 220 rows in the [native register](../../docs/compatibility/native-220.md) have current evidence. The next step is to refresh the evidence for 219 open rows. One row is paused.
+Noctium keeps a [list of 220 rows](../../docs/compatibility/native-220.md). One row is one thing that a contract or its host can do on Midnight. For example, one row is "set a cell back to its default value". The row says what must work, what must be refused, and which test shows it.
+
+A row counts only when its tests ran for the present code and the present Midnight versions, and a second reader accepted the result. 0 of 220 rows count today. 219 rows wait for a refresh of their evidence. One row is paused.
+
+This does not mean that nothing works. It means that no result is recent enough to count. The code and the target changed after the earlier runs.
 
 ## Source and compiled behaviour
 
 A Lean theorem covers every call that its rule describes. In the guide, [one rule](../../docs/guide/proof.md) covers every successful claim in the source. You decide what the rule says, so a wrong rule gives a correct proof of the wrong thing.
 
-The compiler turns the source into a circuit. The [test command](../../docs/guide/testing.md) replays your calls through the circuit. It then changes values as a dishonest caller might and reports each change that passes. This is a sample. Some operations in the repository have their own proof from source to circuit, such as this [mint](../../proofs/ConfidentialTokenMintPreservation.lean). There is no such proof for the whole compiler.
+The compiler turns the source into a circuit. The [test command](../../docs/guide/testing.md) replays your calls through the circuit. It then changes values as a dishonest caller might and reports each change that passes. This is a sample. Some operations in the repository have their own proof from source to circuit, such as this [mint](../../proofs/ConfidentialTokenMintPreservation.lean). A more general theorem covers any call that passes one check of the finished circuit. The compiler does not run this check today. [How the compiler works](../../docs/compiler.md) gives the theorem and its limits. There is no proof for the whole compiler.
 
 ## Public observations
 

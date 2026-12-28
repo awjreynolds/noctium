@@ -13,13 +13,14 @@ from string import Template
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 GUIDE = ROOT / "docs/guide"
+PICTURES = (ROOT / "docs/assets/compiler.svg",)
 OUTPUT = ROOT / "build/noctium-site"
 TEST = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))
 FENCE = TEST["FENCE"]
 PAGES = json.loads((SITE / "pages.json").read_text())
 BASE = "https://awjreynolds.github.io/noctium/"
 SOURCE = "https://github.com/awjreynolds/noctium"
-NAV = {"start": "Docs", "examples": "Examples", "guarantees": "Guarantees", "roadmap": "Roadmap"}
+NAV = {"start": "Docs", "how-it-works": "How it works", "examples": "Examples", "guarantees": "Guarantees", "roadmap": "Roadmap"}
 STATUS = "Research preview · Local net only · No audit"
 NOTICE = "There is no public download yet."
 OLD_PAGES = ("start", "language", "examples", "proof", "guarantees", "roadmap", "audit", "clients",
@@ -115,6 +116,9 @@ def sources():
     for name, (_, _, path, _) in PAGES.items():
         pages[name] = documents.pop(path, None) or (ROOT / path).read_text()
     pages["errors"] += "\n" + "\n\n".join(m[0] for m in list(FENCE.finditer(diagnostics))[:4])
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    commands.update(line for kind, body in FENCE.findall(pages["how-it-works"]) if kind == "sh"
+                    for line in body.splitlines() if f"run: {line}\n" in workflow)
     if documents:
         raise ValueError(f"guide page without a site page: {', '.join(documents)}")
     pages["index"] = home()
@@ -185,6 +189,8 @@ def relink(page, name):
             return match[0]
         path, mark, fragment = href.partition("#")
         found = (here / path).resolve()
+        if found in PICTURES:
+            return f"](../assets/{found.name})"
         if found in slugs:
             return f"](../{slugs[found]}/{mark}{fragment})"
         if not found.exists():
@@ -342,7 +348,7 @@ def search_index(pages):
 def assets():
     text = (".css", ".js", ".svg", ".txt")
     return {f"assets/{path.name}": path.read_text() if path.suffix in text else path.read_bytes()
-            for path in sorted((SITE / "assets").iterdir())}
+            for path in [*sorted((SITE / "assets").iterdir()), *PICTURES]}
 
 
 def render():

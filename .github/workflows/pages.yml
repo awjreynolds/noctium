@@ -9,6 +9,8 @@ on:
       - 'scripts/build-site.py'
       - 'docs/guide/**'
       - 'docs/ROADMAP.md'
+      - 'docs/compiler.md'
+      - 'docs/assets/compiler.svg'
       - 'examples/BoundedScalars.lean'
       - 'LICENSE'
       - 'docs/compatibility/compact-feature-matrix.json'
