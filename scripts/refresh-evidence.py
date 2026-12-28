@@ -213,6 +213,10 @@ def step_command(name, node, helpers, work, board):
     if name == "R6-j":
         save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    if name == "R6-a":
+        if "R9d-Bounded" not in board.writer_passes:
+            raise ValueError("Foundation requires a passed R9d-Bounded from this round")
+        env["NOCTIUM_BOUNDED_PASS"] = json.dumps(board.writer_passes["R9d-Bounded"], sort_keys=True)
     if name == "R16-pending":
         raw = (json.dumps(board.writer_passes, indent=2) + "\n").encode()
         (work / "writers.json").write_bytes(raw)
@@ -245,6 +249,9 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name == "R6-a":
+        from review_foundation_profiles import verify_result as verify_profiles
+        verify_profiles(work, start_head, allowed, board.writer_passes["R9d-Bounded"])
     if name in ("R8-rebuild", "R8-write"):
         scalar = runpy.run_path(str(ROOT / "scripts/review_scalar_records.py"))
         scalar["verify_result"](name, work, start_head, allowed)
@@ -268,6 +275,8 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         board.writer_passes[name] = dict(work=work.name, inputs=key, outputs=paths_digest(node["outputs"]),
                                          log=sha(log.read_bytes()), open=list(still_open),
                                          prepared={p: sha((ROOT / p).read_bytes()) for p in node.get("prepare", [])})
+        if name == "R9d-Bounded":
+            board.writer_passes[name]["proofHead"] = start_head
     return "PASS", str(log), seconds
 
 

@@ -1338,12 +1338,16 @@
       "R6-a5",
       "R9d-Bounded"
     ],
-    "outputs": [],
-    "seconds": "709 repeat",
-    "overlap": [
-      "tree"
+    "outputs": [
+      "scripts/record-pins/foundation-profiles.json"
     ],
-    "compares": true
+    "seconds": "709 repeat",
+    "review": true,
+    "exclusive": true,
+    "products": [
+      "profiles",
+      "completeness"
+    ]
   },
   "R6-R6d-mint": {
     "after": [

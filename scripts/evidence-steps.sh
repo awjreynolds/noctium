@@ -406,7 +406,7 @@ case "$step" in
     python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/../R9d-deployment.current/run" ;;
   R6-a)
-    bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
+    NOCTIUM_FOUNDATION_WORK="$work" bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
   R6-R6d-mint)
     "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
     capture case proof replay-confidential-token-mint-case

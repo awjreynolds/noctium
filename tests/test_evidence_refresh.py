@@ -23,6 +23,104 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_foundation_rejects_a_missing_pass_and_a_crossed_compiler(self):
+        import review_foundation_profiles as profiles
+        board = RUN["Board"]()
+        with self.assertRaisesRegex(ValueError, "passed R9d-Bounded from this round"):
+            RUN["step_command"]("R6-a", node(), ROOT, ROOT, board)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state"
+            work = state / "R9d-Bounded.attempt"
+            work.mkdir(parents=True)
+            (state / "R9d-Bounded.current").symlink_to(work.name)
+            log = work / "step.log"
+            log.write_bytes(b"completed R9d-Bounded\n")
+            (root / "scripts").mkdir()
+            (root / "scripts/evidence-graph.json").write_text('{"R9d-Bounded":{"outputs":["receipt"]}}')
+            receipt = root / profiles.RECEIPT
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text(json.dumps({"compilerRevision": "a" * 40}))
+            passed = dict(work=work.name, inputs="key", outputs="outputs", log=profiles.evidence.digest(log.read_bytes()),
+                          open=[], proofHead="a" * 40)
+            saved = dict(passed, log=str(log.relative_to(state)), sha256=passed["log"], session=RUN["digest"]("session"))
+            checkpoint = state / "R9d-Bounded.json"
+            checkpoint.write_text(json.dumps(saved))
+            with patch.object(profiles, "ROOT", root), patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="session"), \
+                    patch.dict(profiles.REFRESH, STATE=state, paths_digest=lambda paths: "outputs"):
+                self.assertEqual(profiles.bounded_pass(passed)[0]["compilerRevision"], "a" * 40)
+                for field in ("inputs", "outputs", "log", "proofHead"):
+                    with self.assertRaisesRegex(ValueError, "wrong current R9d-Bounded"):
+                        profiles.bounded_pass({**passed, field: "stale"})
+                receipt.write_text(json.dumps({"compilerRevision": "b" * 40}))
+                with self.assertRaisesRegex(ValueError, "wrong funded compiler revision"):
+                    profiles.bounded_pass(passed)
+
+    def test_foundation_permits_only_the_exact_funded_fields_to_vary(self):
+        import review_foundation_profiles as profiles
+
+        def body(block, revision, digest, pin, claim="open"):
+            report = {"roles": [{"provenance": {"relatedEvidenceSha256": {"fundedReceipt": digest}}}],
+                      "gates": [{"name": "funded-receipt-reference", "status": claim,
+                                 "evidence": f"at block {block} from compiler revision {revision}."}]}
+            receipt = {"inclusionHeight": block, "compilerRevision": revision}
+            return profiles.bounded_body(report, receipt, pin)
+
+        first = body(1, "a", "f", "f")
+        self.assertEqual(first, body(7, "b", "g", "g"))
+        self.assertNotEqual(first, body(7, "b", "g", "g", "checked"))
+        with self.assertRaisesRegex(ValueError, "wrong BoundedScalars funded receipt"):
+            body(7, "b", "g", "f")
+
+    def test_foundation_pair_is_reviewed_before_both_offline_checks(self):
+        import review_foundation_profiles as profiles
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = graph["R6-a"]
+        self.assertEqual(step["outputs"], [profiles.HOLDER])
+        self.assertTrue(step["exclusive"] and step["review"])
+        self.assertIn("R9d-Bounded", step["after"])
+        self.assertEqual(step["products"], ["profiles", "completeness"])
+        replay = (ROOT / "scripts/proofs/replay-foundation-source-profile.sh").read_text()
+        self.assertLess(replay.index("scripts/review_foundation_profiles.py"), replay.index("tests/check-retained-proof-profiles.py"))
+        accept = (ROOT / "scripts/refresh-evidence.py").read_text().split("def accept(")[1].split("def execute(")[0]
+        self.assertLess(accept.index("verify_profiles(work, start_head, allowed, board.writer_passes["), accept.index('git("commit"'))
+        self.assertEqual(set(json.loads((ROOT / profiles.HOLDER).read_bytes())), {
+            f"{operation}.{extension}" for operation in ("PrivateClaim.claim", "BoundedScalars.apply")
+            for extension in ("json", "md")})
+
+    def test_foundation_record_substitution_is_refused_under_lock(self):
+        import review_foundation_profiles as profiles
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            request = dict(revision="head", session="fresh", proposed="x", run="attempt", receipt="receipt",
+                           support={"strict-completeness.json": profiles.evidence.digest(b"complete")})
+            decision = dict(request, decision="approved", reviewer="reader")
+            approval = work / "approval.json"
+            holder = work / profiles.HOLDER
+            holder.parent.mkdir(parents=True)
+            holder.write_bytes(b"{}\n")
+            (work / "completeness").write_bytes(b"complete")
+            with patch.object(profiles, "ROOT", work), patch.object(
+                    profiles, "proposal", return_value=(b"previous", holder.read_bytes(), request)):
+                def check():
+                    profiles.verify_result(work, "head", [profiles.HOLDER], {})
+
+                with self.assertRaisesRegex(ValueError, "missing or invalid"):
+                    check()
+                for key in decision:
+                    approval.write_text(json.dumps({**decision, key: ""}))
+                    with self.assertRaisesRegex(ValueError, "approve this Foundation"):
+                        check()
+                approval.write_text(json.dumps(decision))
+                check()
+                for path in (holder, work / "completeness"):
+                    old = path.read_bytes()
+                    path.write_bytes(old + b" ")
+                    with self.assertRaisesRegex(ValueError, "changed before commit"):
+                        check()
+                    path.write_bytes(old)
+                check()
+
     def test_private_claim_profile_requests_the_checked_report(self):
         body = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R6-i5)\n", 1)[1].split(";;", 1)[0]
         command, = [shlex.split(line) for line in body.splitlines() if "check-private-claim-audit" in line]
@@ -176,7 +274,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 76)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 729)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 730)
         self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
@@ -618,7 +716,7 @@ class EvidenceRefresh(unittest.TestCase):
                               'pathlib.Path(p).write_text(json.dumps({n:hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in (a,b)}))\n'
                               'PY\nfi\necho completed "$1"\n')
             names = json.loads(RUN["GRAPH"].read_bytes())["R6-a1"]["outputs"]
-            graph = {"R6-a1": node(light=True, outputs=names), "R6-a": node("R6-a1", light=True)}
+            graph = {"R6-a1": node(light=True, outputs=names), "reader": node("R6-a1", light=True)}
             for name in names:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text("{}")

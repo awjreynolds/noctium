@@ -216,6 +216,7 @@
     "targetProfileSha256"
   ],
   "records": [
+    "scripts/record-pins/foundation-profiles.json",
     "scripts/record-pins/private-claim-manifest.sha256",
     "scripts/record-pins/sdk-edition.json",
     "scripts/record-pins/sdk-rebuild.json",
