@@ -264,8 +264,12 @@ impl DirectoryJournal {
         }
         let result = action(&mut state)?;
         if write {
+            #[cfg(all(test, unix))]
+            let limit = project_session::BYTE_LIMIT.get();
+            #[cfg(not(all(test, unix)))]
+            let limit = MAX_FILE;
             let bytes = private_json_bytes(&state).map_err(|_| HostFailure)?;
-            if bytes.len() > MAX_FILE {
+            if bytes.len() > limit {
                 return Err(HostFailure);
             }
             self.remove_stale_writes()?;

@@ -688,6 +688,7 @@ pub async fn run<'a>(
 
 #[cfg(all(test, unix))]
 thread_local! {
+    pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(super::MAX_FILE) };
     pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 

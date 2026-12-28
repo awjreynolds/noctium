@@ -405,13 +405,20 @@ fn restart_reset_and_deployment_identity() {
         p.run(READ, &restart).unwrap().deployment.transaction,
         deployed.transaction
     );
-    for height in [21, 23] {
+    restart.height.set(23);
+    assert_eq!(p.run(READ, &restart).err(), Some(RESET));
+    restart.height.set(24);
+    for height in [21, 23, 24] {
         restart.altered.set(Some(height));
         for args in [READ, CALL, DEPLOY] {
             assert_eq!(p.run(args, &restart).err(), Some(RESET));
         }
     }
     restart.altered.set(None);
+    restart.height.set(30);
+    p.run(READ, &restart).unwrap();
+    restart.height.set(29);
+    assert_eq!(p.run(CALL, &restart).err(), Some(RESET));
     restart.inner.identity.borrow_mut().genesis = "a".repeat(64);
     assert_eq!(p.run(READ, &restart).err(), Some(RESET));
     assert_eq!(restart.preparations.get(), 0);
@@ -561,6 +568,7 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
     let p = Project::new();
     let chain = Fixture::new();
     p.run(DEPLOY, &chain).unwrap();
+    p.run(CALL, &chain).unwrap();
     let journal = p.journal();
     let tx = bound();
     let mut host = runtime('c', tx.contract_address(), "14");
@@ -568,6 +576,10 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
     assert!(block_on(journal.persist(attempt.record(), None)).is_err());
     let path = p.0.join("journal/state.json");
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut lost = saved.clone();
+    lost["attempts"].as_object_mut().unwrap().remove(&"b".repeat(64)).unwrap();
+    fs::write(&path, lost.to_string()).unwrap();
+    assert!(block_on(session::audit_record(&p.0.join("journal"))).is_err());
     for pointer in ["/namespaces/test/revision", "/receipts", "/attempts"] {
         let mut broken = saved.clone();
         *broken.pointer_mut(pointer).unwrap() = if pointer.ends_with("revision") {
@@ -576,6 +588,7 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
             serde_json::json!({})
         };
         fs::write(&path, broken.to_string()).unwrap();
+        assert!(block_on(session::audit_record(&p.0.join("journal"))).is_err());
         assert_eq!(
             p.run(READ, &chain).err(),
             Some("Project journal unavailable or inconsistent.")
@@ -943,4 +956,55 @@ fn deployment_record_checks_each_field() {
         fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
         assert!(p.run(READ, &chain).is_err());
     });
+}
+
+#[test]
+fn positional_networks_are_refused() {
+    let n = serde_json::to_value(Network::default()).unwrap();
+    for v in [serde_json::json!([[n]]),serde_json::json!({"networks":[n]}),serde_json::json!({"networks":{"local":[n["genesis"],n["rpc"],n["ledger"],n["zkir"]]}})] {
+        assert!(Network::parse(&serde_json::to_vec(&v).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn rolled_back_private_cas_preserves_pending_on_first_read() {
+    for n in [6,7] {
+        let p = Project::new();
+        let chain = Fixture::new();
+        p.run(DEPLOY,&chain).unwrap();
+        let path=p.0.join("journal/state.json");
+        let old: serde_json::Value=serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(p.child(&format!("call:{n}")).output().unwrap().status.signal(),Some(libc::SIGKILL));
+        let mut saved: serde_json::Value=serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["namespaces"]["test"]["revision"],2);
+        saved["namespaces"]=old["namespaces"].clone();
+        fs::write(&path,saved.to_string()).unwrap();
+        chain.height.set(24);
+        assert!(p.run(READ,&chain).is_err());
+        let after: serde_json::Value=serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(after["project"]["record"]["pending"].is_object());
+    }
+}
+
+#[test]
+fn settlement_space_is_reserved_before_sending() {
+    let p=Project::new();
+    let chain=Fixture::new();
+    p.run(DEPLOY,&chain).unwrap();
+    let path=p.0.join("journal/state.json");
+    let old=fs::read(&path).unwrap();
+    let probe=Fixture::new();
+    probe.height.set(22);
+    probe.inner.unaccepted.set(Some(|| Observation::Pending));
+    assert_eq!(p.run(CALL,&probe).err(),Some(PENDING));
+    let limit=fs::metadata(&path).unwrap().len() as usize + 32;
+    fs::write(&path,old).unwrap();
+    let chain=Fixture::new();
+    chain.height.set(22);
+    session::BYTE_LIMIT.set(limit);
+    let result=p.run(CALL,&chain);
+    session::BYTE_LIMIT.set(128*1024*1024);
+    assert!(result.is_err());
+    assert!(chain.inner.sent.borrow().is_empty());
+    p.run(READ,&chain).unwrap();
 }
