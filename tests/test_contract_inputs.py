@@ -23,10 +23,22 @@ class ContractInputs(unittest.TestCase):
         recorded = json.loads(REPLAY["BUNDLE_DIGESTS"].read_bytes())
         check(inputs, recorded)
         for key in recorded:
-            with self.subTest(key=key), self.assertRaisesRegex(REPLAY["ReplayError"], "bundle keys"):
-                check(inputs, recorded.keys() - {key})
-        with self.assertRaisesRegex(REPLAY["ReplayError"], "bundle keys"):
-            check(inputs, recorded.keys() | {"extra"})
+            missing = recorded.keys() - {key}
+            extra = {key + ".extra"}
+            for keys in (missing, missing | extra, recorded.keys() | extra):
+                with self.subTest(key=key, size=len(keys)), self.assertRaisesRegex(
+                        REPLAY["ReplayError"], "bundle keys"):
+                    check(inputs, keys)
+
+    def test_runner_rejects_key_drift_before_setup(self):
+        runner = REPLAY["Runner"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "digests.json"
+            path.write_text("{}")
+            with patch.dict(runner.__init__.__globals__, BUNDLE_DIGESTS=path), \
+                    patch.object(runner, "find_external", side_effect=AssertionError("started setup")), \
+                    self.assertRaisesRegex(REPLAY["ReplayError"], "bundle keys"):
+                runner(REPLAY["Inventory"](), path.parent)
 
     def test_rust_reads_shared_contracts(self):
         for test, fixture in (("constructor_preflight", "ConstructorPreflight"),
