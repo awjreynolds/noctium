@@ -589,14 +589,9 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
     let (bundle, parameters) = fixture();
     let plan: Json = serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
     let mut rng = OsRng;
-    let target = WitnessTarget::from_state_config(
-        &bundle,
-        br#"{"state":{}}"#,
-        &parameters,
-        TTL,
-        &mut rng,
-    )
-    .unwrap();
+    let target =
+        WitnessTarget::from_state_config(&bundle, br#"{"state":{}}"#, &parameters, TTL, &mut rng)
+            .unwrap();
     let attempt = "a".repeat(64);
     let (inputs, context) = source_inputs_and_context(&plan, "14", &attempt);
     let mut rust = WitnessExecution::from_target(

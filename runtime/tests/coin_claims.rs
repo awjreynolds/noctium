@@ -484,7 +484,10 @@ fn a_circuit_hashes_each_coin_once() -> Result<()> {
         let hashes = hashes(entry)?;
         assert_eq!(hashes.len(), count, "{entry}");
         for (at, hash) in hashes.iter().enumerate() {
-            assert!(!hashes[..at].contains(hash), "{entry} repeats the hash {hash}");
+            assert!(
+                !hashes[..at].contains(hash),
+                "{entry} repeats the hash {hash}"
+            );
         }
     }
     Ok(())
@@ -493,12 +496,18 @@ fn a_circuit_hashes_each_coin_once() -> Result<()> {
 fn positions_of_claims_on(program: &Program, coin: &Info) -> Vec<usize> {
     let commitment = AlignedValue::from(coin.commitment(&own()).0);
     let names = |op: &Op<ResultModeVerify, Db>| {
-        let Op::Push { value: StateValue::Cell(cell), .. } = op else {
+        let Op::Push {
+            value: StateValue::Cell(cell),
+            ..
+        } = op
+        else {
             return false;
         };
         AlignedValue::from((**cell).clone()) == commitment
     };
-    (0..program.len()).filter(|at| names(&program[*at])).collect()
+    (0..program.len())
+        .filter(|at| names(&program[*at]))
+        .collect()
 }
 
 #[test]
@@ -506,7 +515,9 @@ fn positions_of_claims_on(program: &Program, coin: &Info) -> Vec<usize> {
 fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
     let [a, b, other] = [6, 7, 8].map(|nonce| coin(nonce, VALUE));
     let empty = empty()?;
-    let both = run("store", &offers(&[("a", &a), ("b", &b)]), &empty)?.after.state;
+    let both = run("store", &offers(&[("a", &a), ("b", &b)]), &empty)?
+        .after
+        .state;
     let user = Recipient::User(PAYEE);
     let merged = sent(&a, 2 * VALUE);
     let calls = [

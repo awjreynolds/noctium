@@ -1,5 +1,7 @@
 use anyhow::{Result, ensure};
-use noctium_runtime::{Plan, constructor::deployment_state, create_state, deployment_audit::encode};
+use noctium_runtime::{
+    Plan, constructor::deployment_state, create_state, deployment_audit::encode,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io};

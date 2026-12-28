@@ -340,9 +340,8 @@ fn inactive_spend_cannot_replace_an_active_send() -> Result<()> {
 fn rejected_assertion_produces_no_call_intent_or_state_files() -> Result<()> {
     let digest = env::var("NOCTIUM_EVENT_ROLLBACK_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(&root()?.join("bundle"), Some(&digest))?;
-    let config = |allowed: bool| {
-        serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{}}))
-    };
+    let config =
+        |allowed: bool| serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{}}));
     let parameters = noctium_runtime::circuit_keys::local_parameters()?;
     let mut chain_parameters = Vec::new();
     serialize::tagged_serialize(&INITIAL_PARAMETERS, &mut chain_parameters)?;

@@ -684,7 +684,10 @@ impl Trial<'_> {
                 &[commitment],
             ];
             let change = identity(STATEMENT, &fields, &self.call.before)?;
-            let reason = changed.check(self.circuit.as_ir()).err().map(|e| e.to_string());
+            let reason = changed
+                .check(self.circuit.as_ir())
+                .err()
+                .map(|e| e.to_string());
             self.count(change, reason.is_some());
             let names = [STATEMENT.into()];
             match reason.as_deref() {
