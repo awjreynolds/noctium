@@ -191,7 +191,8 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     let mut invalid_bytes = expected_bytes;
     invalid_bytes[1] = 0x28;
     assert_eq!(invalid_bytes.len(), expected_bytes.len());
-    assert!(std::str::from_utf8(&invalid_bytes).is_err());
+    let error = std::str::from_utf8(&invalid_bytes).unwrap_err();
+    assert_eq!((error.valid_up_to(), error.error_len()), (0, Some(1)));
     // Change only the text slot. The other slots include the marker of the byte codec.
     let mut changed: Vec<StateValue<Db>> = slots.iter().map(|slot| (*slot).clone()).collect();
     changed[0] = StateValue::Cell(Sp::new(compressed(&invalid_bytes)));

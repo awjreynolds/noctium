@@ -5,6 +5,8 @@ mod input;
 #[path = "common/scalar_matrix_prover.rs"]
 mod scalar_matrix_prover;
 
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context as _, Result, ensure};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
@@ -380,9 +382,9 @@ impl<'a> Row<'a> {
                     session.private_trace()["events"] == json!(trace),
                     "cache refusal changed trace"
                 );
-                ensure!(
-                    session.private_completion(&claim.relation).is_err(),
-                    "cache refusal exposed a completion"
+                exact::refused(
+                    session.private_completion(&claim.relation),
+                    "native witness inputs require a completed bound execution",
                 );
                 return Ok(());
             }
@@ -401,10 +403,7 @@ impl<'a> Row<'a> {
             session.advance()? == terminal,
             "host terminal result changed"
         );
-        ensure!(
-            session.private_request().is_err(),
-            "terminal session exposed a private request"
-        );
+        exact::refused(session.private_request(), "invalid control lifecycle state");
         let completion = session.private_completion(&claim.relation);
         if self.status == "completed" {
             trace.push("stage".into());
@@ -423,9 +422,9 @@ impl<'a> Row<'a> {
                 terminal["error"]["code"] == "execution_rejected",
                 "wrong lookup failure: {terminal}"
             );
-            ensure!(
-                completion.is_err(),
-                "failed lookup exposed a completion or writes"
+            exact::refused(
+                completion,
+                "native witness inputs require a completed bound execution",
             );
         }
         ensure!(

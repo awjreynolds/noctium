@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -73,17 +75,41 @@ fn scalar_serialization_matches_pinned_reference_and_native_checks() -> Result<(
     );
     let noncanonical = serialized(&little_endian(&field_modulus, 34));
     let other_version = [&[0, 1], &expected_scalar[2..]].concat();
-    for (name, input) in [
-        ("flagFrame", bytes(&[0, 0, 2, 0, 0])),
-        ("flagFrame", bytes(&[1, 0, 1, 0, 0])),
-        ("countFrame", bytes(&[0, 0, 45, 1, 0])),
-        ("fieldFrame", bytes(&noncanonical)),
-        ("scalarFrame", bytes(&other_version)),
-        ("byteFrame", bytes(&[0, 1, 12, 42, 0])),
+    for (name, input, reason) in [
+        (
+            "flagFrame",
+            bytes(&[0, 0, 2, 0, 0]),
+            "unsigned value outside declared type",
+        ),
+        (
+            "flagFrame",
+            bytes(&[1, 0, 1, 0, 0]),
+            "helper assertion failed",
+        ),
+        (
+            "countFrame",
+            bytes(&[0, 0, 45, 1, 0]),
+            "unsigned value outside declared type",
+        ),
+        (
+            "fieldFrame",
+            bytes(&noncanonical),
+            "helper assertion failed",
+        ),
+        (
+            "scalarFrame",
+            bytes(&other_version),
+            "helper assertion failed",
+        ),
+        (
+            "byteFrame",
+            bytes(&[0, 1, 12, 42, 0]),
+            "helper assertion failed",
+        ),
     ] {
         let mut invalid = inputs.clone();
         invalid.insert(name.into(), input);
-        assert!(run(&invalid).is_err(), "{name}");
+        exact::refused(run(&invalid), reason);
     }
 
     let scalar_order = serialized(&little_endian(&secp256k1_order, 32));

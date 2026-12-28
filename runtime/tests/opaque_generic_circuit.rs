@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -64,7 +66,10 @@ fn assert_tampered_output_rejected(mut execution: Execution, circuit: &CheckedCi
     assert_eq!(execution.preimage.public_transcript_outputs.len(), 1);
     let output = &mut execution.preimage.public_transcript_outputs[0];
     *output = *output + Fr::from(1u64);
-    assert!(check(&execution, circuit).is_err());
+    exact::refused(
+        check(&execution, circuit),
+        "native circuit assertion or preimage check failed",
+    );
 }
 
 #[test]
@@ -146,31 +151,31 @@ fn generic_opaque_echoes_preserve_typed_values_and_bind_the_return() -> Result<(
     );
     assert_tampered_output_rejected(bytes_execution, &bytes_circuit);
 
-    assert!(
+    exact::refused(
         prepare(
             &string_plan,
             &BTreeMap::from([(
                 "value".into(),
-                Value::OpaqueBytes(BYTES.to_vec()).public_json()
+                Value::OpaqueBytes(BYTES.to_vec()).public_json(),
             )]),
             &string_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'value': invalid opaque string object",
     );
-    assert!(
+    exact::refused(
         prepare(
             &bytes_plan,
             &BTreeMap::from([(
                 "value".into(),
-                Value::OpaqueString(TEXT.into()).public_json()
+                Value::OpaqueString(TEXT.into()).public_json(),
             )]),
             &bytes_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'value': invalid opaque byte object",
     );
     Ok(())
 }

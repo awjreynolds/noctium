@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/input.rs"]
 mod input;
 use anyhow::{Context as _, Result};
@@ -88,7 +90,7 @@ fn checked_call() -> Result<CheckedCall> {
     ]);
     let mut wrong_kind = inputs.clone();
     wrong_kind.insert("textValue".into(), inputs["bytesValue"].clone());
-    assert!(start(wrong_kind).is_err());
+    exact::refused(start(wrong_kind), "invalid opaque string object");
     let mut session = start(inputs)?;
     let result = session.advance()?;
     assert_eq!(result["status"], "completed", "witness result: {result}");
@@ -144,7 +146,10 @@ fn checked_call() -> Result<CheckedCall> {
         execution.preimage.communications_commitment,
         changed.preimage.communications_commitment,
     );
-    assert!(check(&changed, &circuit).is_err());
+    exact::refused(
+        check(&changed, &circuit),
+        "native circuit assertion or preimage check failed",
+    );
     Ok(CheckedCall {
         circuit,
         execution,
@@ -207,11 +212,9 @@ fn opaque_maybe_proof_rejects_a_changed_return() -> Result<()> {
         .communications_commitment
         .context("missing changed commitment")?;
     statement[1] = changed_commitment;
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .is_err(),
-        "the proof must reject the changed opaque return"
+    exact::refused(
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()),
+        "Invalid outer proof",
     );
     Ok(())
 }

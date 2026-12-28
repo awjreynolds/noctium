@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, Value, check,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
@@ -191,14 +193,14 @@ fn foreign_keys_work_in_maps_sets_nested_paths_and_merkle_reads() {
         second_tree.prehashed_path(0, [0xb2; 32]).unwrap().root(),
         second_view.root
     );
-    assert!(
+    exact::refused(
         merkle_tree_at(
             &plan.state,
             &state,
             "claimTrees",
             &[Value::Foreign(first[1].clone())],
-        )
-        .is_err()
+        ),
+        "ledger path key type mismatch",
     );
 
     let mut wrong_key_type = plan.clone();

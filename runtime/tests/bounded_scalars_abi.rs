@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -145,7 +147,8 @@ fn bounded_scalars_abi_matches_lean_projection() {
             &BTreeMap::from([("total".into(), json!(case.prior.to_string()))]),
         );
         if case.prior > 510 {
-            assert!(initial.is_err() && case.fields.is_none() && !case.accepted);
+            assert!(case.fields.is_none() && !case.accepted);
+            exact::refused(initial, "unsigned value outside declared type");
             // Exercise a pre-existing cell independently of the initializer.
             // An invalid argument would trigger the same unsigned-range error.
             noctium_runtime::environment(&plan, &case.inputs)
@@ -181,10 +184,20 @@ fn bounded_scalars_abi_matches_lean_projection() {
             ContractAddress::default(),
         );
         let Some(fields) = case.fields else {
-            assert!(
-                prepared.is_err() && !case.accepted,
-                "unexpected projection at {index}"
-            );
+            assert!(!case.accepted, "unexpected projection at {index}");
+            let expected = match index {
+                7 | 26 => "invalid input 'expected': unsigned value outside declared type",
+                8 => "invalid input 'left': unsigned value outside declared type",
+                9 => "invalid input 'right': unsigned value outside declared type",
+                11 => "complete preparation is missing circuit inputs: right",
+                12 | 13 => "input schema mismatch (missing or unknown input)",
+                14 => "invalid input 'expected': unsigned input requires decimal string",
+                15 => "invalid input 'left': unsigned input requires decimal string",
+                16 => "invalid input 'right': unsigned input requires decimal string",
+                17..=25 => "invalid input 'expected': expected canonical unsigned decimal string",
+                _ => panic!("unclassified malformed ABI case {index}"),
+            };
+            exact::refused(prepared, expected);
             malformed += 1;
             continue;
         };

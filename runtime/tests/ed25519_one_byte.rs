@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
@@ -182,14 +184,13 @@ fn check_one_byte(directory: &std::path::Path, r: &str, s: &str, key: &str) -> a
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     );
     let (mut malformed, malformed_pending, malformed_binding) = start(&control, inputs, &attempt)?;
-    assert!(
-        malformed
-            .resume_typed(response(
-                &malformed_pending["request"],
-                &attempt,
-                signature(r, noncanonical_s),
-            ))
-            .is_err()
+    exact::refused(
+        malformed.resume_typed(response(
+            &malformed_pending["request"],
+            &attempt,
+            signature(r, noncanonical_s),
+        )),
+        "foreign bytes are not canonical",
     );
     assert_eq!(malformed.advance()?, malformed_pending);
     refused(

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -313,7 +315,14 @@ fn readable_either_input_preserves_a_nested_maybe_payload() -> Result<()> {
         assert_eq!(execution.after.state.get_ref(), expected_after.get_ref());
     }
     for row in examples["rejected"].as_array().unwrap() {
-        assert!(wire_session(&control, "echoNested", typed(row)).is_err());
+        exact::refused(
+            wire_session(&control, "echoNested", typed(row)),
+            if row["right"]["is_some"].is_boolean() {
+                "aggregate scalar outside declared range"
+            } else {
+                "aggregate Boolean is not a JSON boolean"
+            },
+        );
     }
     Ok(())
 }

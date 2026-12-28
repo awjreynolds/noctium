@@ -214,15 +214,17 @@ fn hash_conversion_proof_binds_disclosed_results() -> anyhow::Result<()> {
 
     let mut changed_result = digest;
     changed_result[0] = 0;
-    assert!(
+    assert_eq!(
         prepare(changed_result, &field)?
             .verify_response(&parameters, &proof, 1_048_576)
-            .is_err()
+            .err(),
+        Some(noctium_runtime::proof::Error::InvalidProof)
     );
-    assert!(
+    assert_eq!(
         prepare(digest, "0")?
             .verify_response(&parameters, &proof, 1_048_576)
-            .is_err()
+            .err(),
+        Some(noctium_runtime::proof::Error::InvalidProof)
     );
     Ok(())
 }

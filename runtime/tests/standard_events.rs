@@ -1,5 +1,7 @@
 //! Focused checks against freshly compiled event artifacts.
 
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -199,7 +201,10 @@ fn standard_event_from_checked_helper_preserves_activity_and_order() -> Result<(
         }
     );
     for width in [31, 33] {
-        assert!(execute(true, &vec![1; width]).is_err());
+        exact::refused(
+            execute(true, &vec![1; width]),
+            "invalid input 'nullifier': byte input length mismatch",
+        );
     }
     active.preimage.public_transcript_inputs = execute(true, &[42; 32])?
         .preimage
@@ -353,16 +358,21 @@ fn standard_event_catalog_matches_pinned_reference_payloads() -> Result<()> {
         bytes.resize(length as usize, 0);
         assert_eq!(hex::encode(Sha256::digest(bytes)), digest, "{kind:?}");
     }
-    for (name, malformed) in [
-        ("memo", bytes(255, 2)),
-        ("value", json!("340282366920938463463374607431768211456")),
+    for (name, malformed, reason) in [
+        (
+            "memo",
+            bytes(255, 2),
+            "invalid input 'memo': byte input length mismatch",
+        ),
+        (
+            "value",
+            json!("340282366920938463463374607431768211456"),
+            "invalid input 'value': unsigned value outside declared type",
+        ),
     ] {
         let mut bad = inputs.clone();
         bad.insert(name.into(), malformed);
-        assert!(
-            execute(&bad).is_err(),
-            "{name} must meet the declared input type"
-        );
+        exact::refused(execute(&bad), reason);
     }
 
     for (name, replacement, event) in [

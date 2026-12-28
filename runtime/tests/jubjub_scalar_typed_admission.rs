@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
@@ -121,9 +123,9 @@ fn direct_typed_scalar_admission_matches_compact_and_binds_native_relation() -> 
         .expect("selected scalar result binding");
     assert_eq!(*output, Fr::from(37u64));
     *output = *output + Fr::from(1u64);
-    assert!(
-        check(&admitted, &circuit).is_err(),
-        "altered result binding must fail"
+    exact::refused(
+        check(&admitted, &circuit),
+        "native circuit assertion or preimage check failed",
     );
     Ok(())
 }

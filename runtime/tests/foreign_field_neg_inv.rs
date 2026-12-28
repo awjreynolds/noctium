@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::{refused, refused_in};
@@ -220,18 +222,22 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
             json!({"kind":"foreign", "type":format!("{family}{opposite}"), "bytes":inputs[name]["bytes"]}),
             json!({"kind":"foreign", "type":format!("{family}Point"), "bytes":identity}),
         ] {
+            let expected = if invalid["type"] == source_name {
+                "foreign bytes are not canonical"
+            } else {
+                "invalid foreign value object"
+            };
             let mut malformed = inputs.clone();
             malformed.insert(name.into(), invalid.clone());
-            assert!(
+            exact::refused(
                 prepare(
                     &plan,
                     &malformed,
                     &state,
                     &ledger::structure::INITIAL_PARAMETERS,
-                    address
-                )
-                .is_err(),
-                "{name} accepted {invalid}"
+                    address,
+                ),
+                &format!("invalid input '{name}': {expected}"),
             );
         }
         for (target, replacement) in [(neg, inv), (inv, neg)] {

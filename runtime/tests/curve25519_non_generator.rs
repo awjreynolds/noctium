@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -145,7 +147,10 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             "kind":"foreign", "type":"Curve25519Scalar", "bytes":vec![0; 31]
         }),
     );
-    assert!(run(&wrong_width).is_err(), "31-byte scalar entered the ABI");
+    exact::refused(
+        run(&wrong_width),
+        "invalid input 'scalar': foreign byte length mismatch",
+    );
     let mut noncanonical = inputs;
     let mut noncanonical_point = vec![0xff; 32];
     noncanonical_point[0] = 0xed;
@@ -156,9 +161,9 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             "kind":"foreign", "type":"Curve25519Point", "bytes":noncanonical_point
         }),
     );
-    assert!(
-        run(&noncanonical).is_err(),
-        "noncanonical compressed point entered the ABI"
+    exact::refused(
+        run(&noncanonical),
+        "invalid input 'point': Invalid Curve25519Point encoding",
     );
     Ok(())
 }

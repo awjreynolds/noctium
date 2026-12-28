@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Context;
@@ -142,7 +144,10 @@ fn empty_fab_bytes_preserve_hashes_and_assertions() -> anyhow::Result<()> {
     }
 
     inputs.insert("mustPass".into(), json!(false));
-    assert!(prepare(&plan, &inputs, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &inputs, &initial, parameters, address),
+        "helper assertion failed",
+    );
     Ok(())
 }
 

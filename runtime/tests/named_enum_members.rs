@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -201,10 +203,7 @@ fn module_enum_comparison_and_cast_preserve_wire_ids() -> anyhow::Result<()> {
             ("selected".into(), choice(TYPE_ID, "Contract")),
         ]),
     );
-    assert!(
-        wrong_input.is_err(),
-        "the wire ABI rejects the other module's enum ID"
-    );
+    exact::refused(wrong_input, "aggregate nominal type mismatch");
     Ok(())
 }
 

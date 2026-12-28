@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -150,12 +152,24 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
 
     let mut bad_outer = nested(false, false, 0);
     bad_outer["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, bad_outer).is_err());
+    exact::refused(
+        wire_session(&control, bad_outer),
+        "aggregate Boolean is not a JSON boolean",
+    );
     let mut bad_inner = nested(true, false, 0);
     bad_inner["fields"][1]["value"]["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, bad_inner).is_err());
-    assert!(wire_session(&control, nested(true, true, 256)).is_err());
-    assert!(wire_session(&control, nested(false, false, 256)).is_err());
+    exact::refused(
+        wire_session(&control, bad_inner),
+        "aggregate Boolean is not a JSON boolean",
+    );
+    exact::refused(
+        wire_session(&control, nested(true, true, 256)),
+        "aggregate scalar outside declared range",
+    );
+    exact::refused(
+        wire_session(&control, nested(false, false, 256)),
+        "aggregate scalar outside declared range",
+    );
     assert_eq!(
         oracle["rejected"],
         json!([

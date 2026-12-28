@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::load_circuit;
@@ -210,16 +212,15 @@ fn lazy_boolean_gates_skip_inactive_uint1_narrowing() -> anyhow::Result<()> {
         (false, false, false, false),
         (false, true, true, false),
     ] {
-        assert!(
+        exact::refused(
             prepare(
                 &plan,
                 &lazy_boolean_inputs(and_enabled, or_enabled, nested_outer, nested_inner, 2),
                 &initial,
                 parameters,
                 address,
-            )
-            .is_err(),
-            "active UInt1 narrowing must reject amount 2"
+            ),
+            "unsigned value outside declared type",
         );
     }
     Ok(())
@@ -281,9 +282,9 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
         (1, false, false, 0u64, "elseResult"),
     ] {
         let active_inputs = inputs(active_then, active_else, "3");
-        assert!(
-            prepare(&plan, &active_inputs, &initial, parameters, address).is_err(),
-            "host preparation rejects active {result_name} narrowing"
+        exact::refused(
+            prepare(&plan, &active_inputs, &initial, parameters, address),
+            "unsigned value outside declared type",
         );
         let mut forged = prepare(&plan, &accepted_inputs, &initial, parameters, address).unwrap();
         forged.preimage.private_transcript[private_index] = Fr::from(active_value);
@@ -292,9 +293,9 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
             json!(true),
             "active invalid narrowing keeps the accepted result"
         );
-        assert!(
-            check(&forged, &circuit).is_err(),
-            "native relation rejects active UInt1 narrowing for {result_name}"
+        exact::refused(
+            check(&forged, &circuit),
+            "native circuit assertion or preimage check failed",
         );
     }
 }

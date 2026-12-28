@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -195,14 +197,26 @@ fn private_leaf_commitments_bind_only_the_three_digests() -> anyhow::Result<()> 
     );
     assert_eq!(after["flagResult"], digests["flagResult"]);
 
-    for (name, value) in [
-        ("transientOpening", json!(MODULUS)),
-        ("persistentOpening", bytes(&[3; 31])),
-        ("count", json!("7")),
+    for (name, value, expected) in [
+        (
+            "transientOpening",
+            json!(MODULUS),
+            "invalid input 'transientOpening': Native input out of range",
+        ),
+        (
+            "persistentOpening",
+            bytes(&[3; 31]),
+            "invalid input 'persistentOpening': byte input length mismatch",
+        ),
+        (
+            "count",
+            json!("7"),
+            "invalid input 'count': unsigned value outside declared type",
+        ),
     ] {
         let mut bad = inputs.clone();
         bad.insert(name.into(), value);
-        assert!(prepare_call(&plan, &bad).is_err());
+        exact::refused(prepare_call(&plan, &bad), expected);
     }
     Ok(())
 }

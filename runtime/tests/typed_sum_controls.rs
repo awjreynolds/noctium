@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -223,9 +225,13 @@ fn opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm() -> Re
             if tag { "binary" } else { "text" }.into(),
             if tag { text.clone() } else { bytes.clone() },
         );
-        assert!(
-            start(&control, "echo", wrong).is_err(),
-            "accepted wrong inactive opaque kind"
+        exact::refused(
+            start(&control, "echo", wrong),
+            if tag {
+                "invalid opaque byte object"
+            } else {
+                "invalid opaque string object"
+            },
         );
         let inputs = native_inputs(&control, "echo", args)?;
         let initial = state(!tag)?;

@@ -1,5 +1,7 @@
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
+#[path = "common/exact.rs"]
+mod exact;
 
 use anyhow::{Context as _, Result, ensure};
 use base_crypto::fab::AlignedValue;
@@ -443,10 +445,9 @@ fn generated_pair_claims_reject_each_wrong_reply() -> Result<()> {
             let bad = pair(reply_amount, reply_okay);
             let mut session = claim.session(expected, input, &row.attempt())?;
             let pending = request(&mut session, provider)?;
-            assert!(
-                session
-                    .resume_typed(reply(&alternate_request, &provider["reply"])?)
-                    .is_err()
+            exact::refused(
+                session.resume_typed(reply(&alternate_request, &provider["reply"])?),
+                "invalid typed control host response",
             );
             assert_eq!(request(&mut session, provider)?, pending);
 
@@ -463,8 +464,11 @@ fn generated_pair_claims_reject_each_wrong_reply() -> Result<()> {
             assert!(terminal["hostWrites"].is_null());
             assert_eq!(session.private_trace()["events"], json!(["witness:pair"]));
             assert_eq!(session.advance()?, terminal);
-            assert!(session.private_request().is_err());
-            assert!(session.private_completion(&claim.relation).is_err());
+            exact::refused(session.private_request(), "invalid control lifecycle state");
+            exact::refused(
+                session.private_completion(&claim.relation),
+                "native witness inputs require a completed bound execution",
+            );
             let bad_execution = claim.prepare(&row.native_inputs(reply_amount, reply_okay))?;
             assert_eq!(
                 check(&bad_execution, &claim.circuit)

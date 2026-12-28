@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use noctium_runtime::{Plan, artifacts, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -81,7 +83,10 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
         assert!(!execution.preimage.public_transcript_outputs.is_empty());
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(check(&execution, &circuit).is_err());
+        exact::refused(
+            check(&execution, &circuit),
+            "native circuit assertion or preimage check failed",
+        );
     }
     for (label, short_front, short_source) in [
         ("front", &front[..30], &[0, 32][..]),

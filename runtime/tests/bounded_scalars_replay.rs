@@ -114,17 +114,14 @@ fn bounded_scalars_history_matches_the_lean_model() {
         assert!(execution.returns().is_empty() && execution.returns_json().is_empty());
 
         let checked = check(&execution, &circuit);
-        assert_eq!(
-            checked.is_ok(),
-            row.accepted,
-            "history step {index} decision"
-        );
-        match checked {
-            Ok(activity) => {
+        match (row.accepted, checked) {
+            (true, Ok(activity)) => {
                 assert_eq!(activity, vec![None; 8], "history step {index} activity");
                 state = execution.after.state;
             }
-            Err(error) => {
+            (true, Err(error)) => panic!("history step {index} failed: {error}"),
+            (false, Ok(_)) => panic!("history step {index} unexpectedly succeeded"),
+            (false, Err(error)) => {
                 assert_eq!(
                     error.to_string(),
                     "native circuit assertion or preimage check failed",

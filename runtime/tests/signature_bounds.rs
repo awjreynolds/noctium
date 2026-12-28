@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::{Context as _, Result, ensure};
@@ -55,10 +57,11 @@ fn witness_inputs(
         }),
     )?;
     let completed = session.advance()?;
-    ensure!(
-        completed["status"] == "completed",
-        "incomplete control plan"
-    );
+    if completed["status"] != "completed" {
+        ensure!(completed["status"] == "failed");
+        ensure!(completed["error"]["code"] == "execution_rejected");
+        anyhow::bail!("execution_rejected");
+    }
     assert_eq!(completed["result"], expected);
     let completion = session.private_completion(&binding["nativeRelation"])?;
     Ok(serde_json::from_value(completion["inputs"].clone())?)
@@ -116,15 +119,28 @@ fn run_case(
     for (name, value) in invalid {
         let mut inputs = original.clone();
         inputs.insert((*name).into(), value.clone());
+        let expected = match *name {
+            "message" => "byte input length mismatch",
+            "r" => "Invalid Curve25519Point encoding",
+            "s" => "foreign bytes are not canonical",
+            "announcement" => "invalid JubjubPoint object",
+            "response" => "invalid JubjubScalar object",
+            "key" => "helper assertion failed",
+            _ => anyhow::bail!("unexpected malformed input {name}"),
+        };
         if let Some(control) = &control {
-            assert!(
-                witness_inputs(control.clone(), entry, inputs, true).is_err(),
-                "{entry} admitted invalid {name}"
-            );
+            let reason = if *name == "key" {
+                "execution_rejected"
+            } else {
+                expected
+            };
+            exact::refused(witness_inputs(control.clone(), entry, inputs, true), reason);
+        } else if *name == "key" {
+            exact::refused(invoke(&plan, &inputs), expected);
         } else {
-            assert!(
-                invoke(&plan, &inputs).is_err(),
-                "{entry} admitted invalid {name}"
+            exact::refused(
+                invoke(&plan, &inputs),
+                &format!("invalid input '{name}': {expected}"),
             );
         }
     }

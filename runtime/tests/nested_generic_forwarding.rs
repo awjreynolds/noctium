@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -151,7 +153,10 @@ fn nested_type_and_natural_forwarding_matches_compact() -> Result<()> {
         );
         let mut excessive = inputs.clone();
         excessive.insert("bound".into(), json!((spec.maximum + 1).to_string()));
-        assert!(run(&plan, &excessive).is_err());
+        exact::refused(
+            run(&plan, &excessive),
+            "invalid input 'bound': unsigned value outside declared type",
+        );
 
         let mut changed = plan.clone();
         changed.returns[1].expression = Expr::Constant {

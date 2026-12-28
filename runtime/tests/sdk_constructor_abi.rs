@@ -1,6 +1,8 @@
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result, ensure};
 use cell_snapshot::Snapshot;
 use noctium_runtime::{
@@ -75,10 +77,12 @@ fn check_native_inputs(plan: &Plan, impact: &[u8]) -> Result<()> {
     ] {
         let config = parse_frame(&format!(r#"{{"seedValue":{value}}}"#))
             .context("expected malformed constructor value to parse as JSON")?;
-        assert!(
-            deployment_state(plan, &config.state).is_err(),
-            "constructor accepted seedValue {value}"
-        );
+        let expected = match value {
+            "null" | "true" | "19" | "[]" | "{}" => "unsigned input requires decimal string",
+            r#""65536""# => "unsigned value outside declared type",
+            _ => "expected canonical unsigned decimal string",
+        };
+        exact::refused(deployment_state(plan, &config.state), expected);
     }
 
     let snapshot = |frame| -> Result<Snapshot> {

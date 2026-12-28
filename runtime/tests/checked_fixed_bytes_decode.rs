@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -165,7 +167,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let seven = BigUint::from(7u8);
     let paid = run(&pay_plan, &pay_circuit, note(&seven), &credited.after.state)?;
     assert_eq!(paid.returns_json()["paid"], json!("50"));
-    assert!(run(&pay_plan, &pay_circuit, note(&seven), &paid.after.state).is_err());
+    exact::refused(
+        run(&pay_plan, &pay_circuit, note(&seven), &paid.after.state),
+        "native circuit assertion or preimage check failed",
+    );
 
     // A witness from a decoder that reduces pays the same credit again. Only the constraints stand
     // between such a witness and the ledger.
@@ -177,7 +182,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let mut encoding = &seven + &modulus;
     let mut refused = 0;
     while encoding.bits() <= 256 {
-        assert!(run(&pay_plan, &pay_circuit, note(&encoding), &paid.after.state).is_err());
+        exact::refused(
+            run(&pay_plan, &pay_circuit, note(&encoding), &paid.after.state),
+            "helper assertion failed",
+        );
         let second = prepare(
             &reducing,
             &note(&encoding),
@@ -186,7 +194,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
             ContractAddress::default(),
         )?;
         assert_eq!(second.returns_json()["paid"], json!("50"));
-        assert!(check(&second, &pay_circuit).is_err(), "note {encoding}");
+        exact::refused(
+            check(&second, &pay_circuit),
+            "native circuit assertion or preimage check failed",
+        );
         encoding += &modulus;
         refused += 1;
     }

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
@@ -100,15 +102,15 @@ fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -
         );
     }
 
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &BTreeMap::from([("amount".into(), json!("256"))]),
             &state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'amount': unsigned value outside declared type",
     );
     Ok(())
 }

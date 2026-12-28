@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 #[path = "common/wire_frames.rs"]
@@ -192,7 +194,7 @@ fn aggregate_wire_matches_compact_reference() -> Result<()> {
     for (offset, value) in [(0, 45), (2, 2), (5, 2)] {
         let mut invalid = frame.clone();
         invalid[offset] = value;
-        assert!(run(&invalid).is_err(), "invalid byte at offset {offset}");
+        exact::refused(run(&invalid), "unsigned value outside declared type");
         assert_eq!(
             wire_session(&control, "transcode", frame_inputs(&invalid))?.advance()?["status"],
             "failed"
@@ -411,15 +413,14 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
     assert!(execution.preimage.public_transcript_inputs.is_empty());
     assert_eq!(statement, [execution.preimage.binding_input, commitment]);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+    let mut wrong = statement.clone();
+    wrong[1] = Fr::from(0u64);
+    assert_ne!(wrong, statement);
+    exact::refused(
+        verifier_key.verify(&verifier_parameters, &proof, wrong.into_iter()),
+        "Invalid outer proof",
+    );
     if matches!(trial, PaymentTrial::Prove) {
-        let mut wrong = statement.clone();
-        wrong[1] = Fr::from(0u64);
-        assert_ne!(wrong, statement);
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, wrong.into_iter())
-                .is_err()
-        );
         let mut bytes = Vec::new();
         for field in &statement {
             tagged_serialize(field, &mut bytes)?;
@@ -559,7 +560,7 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
     for (offset, value) in [(2, 0), (4, 0), (5, 1)] {
         let mut denied = frame.clone();
         denied[offset] = value;
-        assert!(run(&denied).is_err());
+        exact::refused(run(&denied), "helper assertion failed");
         assert_eq!(
             wire_session(&control, "authorize", frame_inputs(&denied))?.advance()?["status"],
             "failed"
@@ -625,7 +626,10 @@ fn private_vector_index_is_bounded_and_binds_the_selected_result() -> Result<()>
         );
         assert_eq!(host(position)?["status"], "failed");
         last.preimage.private_transcript[0] = Fr::from(position);
-        assert!(check(&last, &circuit).is_err());
+        exact::refused(
+            check(&last, &circuit),
+            "native circuit assertion or preimage check failed",
+        );
     }
     last.preimage.private_transcript[0] = Fr::from(1u64);
     refused(

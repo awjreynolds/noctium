@@ -132,7 +132,10 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
 
     let srs = fs::read(env::var("NOCTIUM_PAIR_WITNESS_PROOF_SRS")?)?;
     let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
-    ensure!(TrustedParameters::from_bytes(&srs, 10, SRS_SHA).is_err());
+    assert_eq!(
+        TrustedParameters::from_bytes(&srs, 10, SRS_SHA).err(),
+        Some(noctium_runtime::proof::Error::InvalidParameters)
+    );
     let vk = verifier(&zkir, &parameters)?;
     let crossed = verifier(&other, &parameters)?;
     for (bytes, total, swapped) in [(DEPLOY, 0, 14), (CALL, 14, 0)] {
@@ -143,7 +146,12 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         ensure!(wrong_total.to_string() == "different ledger state");
         let mut trailing = bytes.to_vec();
         trailing.push(0);
-        ensure!(check_state(&trailing, total, &plan, &vk).is_err());
+        assert_eq!(
+            check_state(&trailing, total, &plan, &vk)
+                .unwrap_err()
+                .to_string(),
+            "Not all bytes read deserializing 'midnight:contract-state[v9]:'; 1 bytes remaining"
+        );
     }
     Ok(())
 }

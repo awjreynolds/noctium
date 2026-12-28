@@ -204,10 +204,11 @@ fn token_color_proof_binds_the_exact_public_arguments() -> anyhow::Result<()> {
         block_on(prepared.local_response(&params, max_response, StdRng::from_seed([22; 32])))?;
     prepared.verify_response(&params, &proof, max_response)?;
     for (domain, address) in [(1, 255), (0, 254)] {
-        assert!(
+        assert_eq!(
             prepare(domain, address)?
                 .verify_response(&params, &proof, max_response)
-                .is_err()
+                .err(),
+            Some(noctium_runtime::proof::Error::InvalidProof)
         );
     }
     Ok(())

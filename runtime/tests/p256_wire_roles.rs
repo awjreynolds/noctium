@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -81,14 +83,17 @@ fn p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs() -> Result<()> {
         assert_eq!(expected_scalar.len(), 35);
         assert_eq!(expected_scalar[34], 0);
 
-        assert_eq!(
-            ForeignValue::from_bytes(base_type, &encoding).is_ok(),
-            base_host_accepts
-        );
-        assert_eq!(
-            ForeignValue::from_bytes(scalar_type, &encoding).is_ok(),
-            scalar_host_accepts
-        );
+        for (ty, accepts) in [
+            (base_type, base_host_accepts),
+            (scalar_type, scalar_host_accepts),
+        ] {
+            let decoded = ForeignValue::from_bytes(ty, &encoding);
+            if accepts {
+                decoded?;
+            } else {
+                exact::refused(decoded, "foreign bytes are not canonical");
+            }
+        }
         refused(
             prepare(
                 &plan,

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::refused;
@@ -74,7 +76,10 @@ fn native_secp_points_scalars_and_affine_coordinates_match_compact() -> anyhow::
 
     let mut invalid = reference.inputs;
     invalid.insert("kPoint".into(), invalid["rPoint"].clone());
-    assert!(prepare(&plan, &invalid, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &invalid, &initial, parameters, address),
+        "invalid input 'kPoint': invalid foreign value object",
+    );
     Ok(())
 }
 

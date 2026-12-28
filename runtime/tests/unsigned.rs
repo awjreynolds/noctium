@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::refused;
@@ -71,7 +73,14 @@ fn unsigned_type_and_decimal_boundaries() {
         "UIntRange<>",
         "UInt<8>",
     ] {
-        assert!(ScalarType::parse(malformed).is_err());
+        exact::refused(
+            ScalarType::parse(malformed),
+            match malformed {
+                "UIntRange<0>" => "unsigned exclusive bound outside target range",
+                "UIntRange<2> " | "UInt<8>" => "unsupported scalar type",
+                _ => "expected canonical unsigned decimal string",
+            },
+        );
     }
 }
 
@@ -92,29 +101,37 @@ fn unsigned_arithmetic_obeys_inferred_type_ranges() {
             ScalarType::UInt(maximum.parse().unwrap())
         );
     }
-    assert!(
-        eval(json!({"tag":"uadd","maximum":"511","left":uint("255","0"),"right":uint("255","0")}))
-            .is_err()
+    exact::refused(
+        eval(json!({"tag":"uadd","maximum":"511","left":uint("255","0"),"right":uint("255","0")})),
+        "unsigned result bound mismatch",
     );
-    assert!(
-        eval(json!({"tag":"usub","maximum":"255","left":uint("255","3"),"right":uint("255","5")}))
-            .is_err()
+    exact::refused(
+        eval(json!({"tag":"usub","maximum":"255","left":uint("255","3"),"right":uint("255","5")})),
+        "unsigned subtraction underflow",
     );
     let max = max_uint().to_string();
-    assert!(
-        eval(json!({"tag":"uadd","maximum":max,"left":uint(&max,"0"),"right":uint("1","0")}))
-            .is_err()
+    exact::refused(
+        eval(json!({"tag":"uadd","maximum":max,"left":uint(&max,"0"),"right":uint("1","0")})),
+        "unsigned result type exceeds target maximum",
     );
-    assert!(
-        eval(json!({"tag":"umul","maximum":max,"left":uint(&max,"0"),"right":uint("2","0")}))
-            .is_err()
+    exact::refused(
+        eval(json!({"tag":"umul","maximum":max,"left":uint(&max,"0"),"right":uint("2","0")})),
+        "unsigned result type exceeds target maximum",
     );
-    assert!(eval(json!({"tag":"uadd","maximum":"1","left":{"tag":"bool","value":true},"right":uint("0","0")})).is_err());
-    assert!(
-        eval(json!({"tag":"add","left":uint("255","1"),"right":{"tag":"constant","value":"1"}}))
-            .is_err()
+    exact::refused(
+        eval(
+            json!({"tag":"uadd","maximum":"1","left":{"tag":"bool","value":true},"right":uint("0","0")}),
+        ),
+        "unsigned arithmetic requires unsigned operands",
     );
-    assert!(eval(uint("255", "256")).is_err());
+    exact::refused(
+        eval(json!({"tag":"add","left":uint("255","1"),"right":{"tag":"constant","value":"1"}})),
+        "expected Native value",
+    );
+    exact::refused(
+        eval(uint("255", "256")),
+        "unsigned value outside declared type",
+    );
 }
 
 #[test]
@@ -138,14 +155,17 @@ fn checked_scalar_conversions_match_policy() {
         .public_json(),
         json!("255")
     );
-    assert!(
+    exact::refused(
         eval(cast(
             "UIntRange<256>",
-            json!({"tag":"constant","value":"256"})
-        ))
-        .is_err()
+            json!({"tag":"constant","value":"256"}),
+        )),
+        "unsigned value outside declared type",
     );
-    assert!(eval(cast("UIntRange<1>", json!({"tag":"bool","value":true}))).is_err());
+    exact::refused(
+        eval(cast("UIntRange<1>", json!({"tag":"bool","value":true}))),
+        "unsigned value outside declared type",
+    );
     assert_eq!(
         eval(cast("UIntRange<1>", json!({"tag":"bool","value":false})))
             .unwrap()
@@ -156,7 +176,10 @@ fn checked_scalar_conversions_match_policy() {
         eval(cast("Native", uint("255", "255"))).unwrap(),
         Value::Native(canonical_field("255").unwrap())
     );
-    assert!(eval(cast("UIntRange<16>", uint("255", "16"))).is_err());
+    exact::refused(
+        eval(cast("UIntRange<16>", uint("255", "16"))),
+        "unsigned value outside declared type",
+    );
     assert_eq!(
         eval(cast("UIntRange<256>", uint("15", "15")))
             .unwrap()
@@ -169,38 +192,72 @@ fn checked_scalar_conversions_match_policy() {
 #[test]
 fn unsigned_input_output_and_storage_types_are_exact() {
     let mut p = plan("UIntRange<256>");
-    for bad in [
-        json!(256),
-        json!(true),
-        json!("256"),
-        json!("0255"),
-        json!("-1"),
+    for (bad, reason) in [
+        (
+            json!(256),
+            "invalid input 'value': unsigned input requires decimal string",
+        ),
+        (
+            json!(true),
+            "invalid input 'value': unsigned input requires decimal string",
+        ),
+        (
+            json!("256"),
+            "invalid input 'value': unsigned value outside declared type",
+        ),
+        (
+            json!("0255"),
+            "invalid input 'value': expected canonical unsigned decimal string",
+        ),
+        (
+            json!("-1"),
+            "invalid input 'value': expected canonical unsigned decimal string",
+        ),
     ] {
-        assert!(environment(&p, &BTreeMap::from([("value".into(), bad)])).is_err());
+        exact::refused(
+            environment(&p, &BTreeMap::from([("value".into(), bad)])),
+            reason,
+        );
     }
     let inputs = BTreeMap::from([("value".into(), json!("255"))]);
     assert!(environment(&p, &inputs).is_ok());
     p.circuit.outputs.push(serde_json::from_value(json!({"visibility":"public","type":"UIntRange<16>","name":"out","expression":{"tag":"reference","name":"value"}})).unwrap());
-    assert!(environment(&p, &inputs).is_err());
+    exact::refused(environment(&p, &inputs), "output type mismatch");
     p.circuit.outputs[0].ty = "UIntRange<256>".into();
     assert!(environment(&p, &inputs).is_ok());
     p.circuit.outputs[0].visibility = "private".into();
-    assert!(environment(&p, &inputs).is_err());
+    exact::refused(environment(&p, &inputs), "unsupported output visibility");
     p.state = serde_json::from_value(json!([{"name":"amount","kind":{"cell":"UIntRange<256>"}}]))
         .unwrap();
     assert!(create_state(&p, &BTreeMap::from([("amount".into(), json!("255"))])).is_ok());
-    assert!(create_state(&p, &BTreeMap::from([("amount".into(), json!("256"))])).is_err());
+    exact::refused(
+        create_state(&p, &BTreeMap::from([("amount".into(), json!("256"))])),
+        "unsigned value outside declared type",
+    );
 }
 
 #[test]
 fn unsigned_equality_and_eager_selection_reject_type_confusion() {
-    assert!(eval(json!({"tag":"eq","left":uint("255","1"),"right":uint("15","1")})).is_err());
-    assert!(
-        eval(json!({"tag":"eq","left":uint("255","1"),"right":{"tag":"constant","value":"1"}}))
-            .is_err()
+    exact::refused(
+        eval(json!({"tag":"eq","left":uint("255","1"),"right":uint("15","1")})),
+        "equality type mismatch",
     );
-    assert!(eval(json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":uint("255","1"),"no":uint("15","1")})).is_err());
-    assert!(eval(json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":uint("255","1"),"no":cast("UIntRange<256>",json!({"tag":"constant","value":"256"}))})).is_err());
+    exact::refused(
+        eval(json!({"tag":"eq","left":uint("255","1"),"right":{"tag":"constant","value":"1"}})),
+        "equality type mismatch",
+    );
+    exact::refused(
+        eval(
+            json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":uint("255","1"),"no":uint("15","1")}),
+        ),
+        "selection type mismatch",
+    );
+    exact::refused(
+        eval(
+            json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":uint("255","1"),"no":cast("UIntRange<256>",json!({"tag":"constant","value":"256"}))}),
+        ),
+        "unsigned value outside declared type",
+    );
 }
 
 #[test]
@@ -228,7 +285,10 @@ fn source_generated_unsigned_plan_passes_official_checker() {
     );
     let mut out_of_range = inputs.clone();
     out_of_range.insert("left".into(), json!("256"));
-    assert!(noctium_runtime::prepare(&p, &out_of_range, &state, params, address).is_err());
+    exact::refused(
+        noctium_runtime::prepare(&p, &out_of_range, &state, params, address),
+        "invalid input 'left': unsigned value outside declared type",
+    );
     refused(
         noctium_runtime::prepare(&p, &inputs, &execution.after.state, params, address)
             .and_then(|e| noctium_runtime::check(&e, &ir)),
@@ -307,7 +367,13 @@ fn a_plan_with_an_invalid_schema_is_refused() {
     };
     let invalid = json!({"invalidSchema":"unknown structure 'Missing'"});
     assert!(plan(json!({})).is_ok());
-    assert!(plan(json!({"state":[invalid]})).is_err());
-    assert!(plan(json!({"returnViews":invalid})).is_err());
-    assert!(plan(json!({"constructor":invalid})).is_err());
+    exact::refused(plan(json!({"state":[invalid]})), "missing field `name`");
+    exact::refused(
+        plan(json!({"returnViews":invalid})),
+        "invalid type: map, expected a sequence",
+    );
+    refused(
+        plan(json!({"constructor":invalid})),
+        "unknown field `invalidSchema`",
+    );
 }

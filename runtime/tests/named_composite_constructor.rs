@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
@@ -59,26 +61,59 @@ fn named_composite_constructor_preserves_one_checked_argument() -> Result<()> {
         })
     );
 
-    for (path, value) in [
-        ("/id", json!("WrongPayload")),
-        ("/fields/0/value/fields/0/value/value", json!("seventeen")),
-        ("/fields/0/value/fields/0/value/value", json!("256")),
-        ("/fields/0/value/fields/1/value/value", json!("true")),
-        ("/fields/0/value/fields/2/value/value", json!("240.0")),
-        ("/fields/0/value/fields/2/value/value", json!("256")),
-        ("/fields/1/value/items/0/value", json!("65536")),
-        ("/fields/1/value/items/1/value", json!("241.0")),
-        ("/fields/1/value/items/1/value", json!("256")),
+    for (path, value, reason) in [
+        (
+            "/id",
+            json!("WrongPayload"),
+            "aggregate nominal type mismatch",
+        ),
+        (
+            "/fields/0/value/fields/0/value/value",
+            json!("seventeen"),
+            "expected canonical aggregate scalar decimal",
+        ),
+        (
+            "/fields/0/value/fields/0/value/value",
+            json!("256"),
+            "aggregate scalar outside declared range",
+        ),
+        (
+            "/fields/0/value/fields/1/value/value",
+            json!("true"),
+            "aggregate Boolean is not a JSON boolean",
+        ),
+        (
+            "/fields/0/value/fields/2/value/value",
+            json!("240.0"),
+            "expected canonical aggregate scalar decimal",
+        ),
+        (
+            "/fields/0/value/fields/2/value/value",
+            json!("256"),
+            "aggregate scalar outside declared range",
+        ),
+        (
+            "/fields/1/value/items/0/value",
+            json!("65536"),
+            "aggregate scalar outside declared range",
+        ),
+        (
+            "/fields/1/value/items/1/value",
+            json!("241.0"),
+            "expected canonical aggregate scalar decimal",
+        ),
+        (
+            "/fields/1/value/items/1/value",
+            json!("256"),
+            "aggregate scalar outside declared range",
+        ),
     ] {
         let mut invalid = arguments.clone();
         *invalid
             .get_mut("seed")
             .and_then(|seed| seed.pointer_mut(path))
             .expect("path in seed fixture") = value;
-        assert!(
-            construct_state(&plan, &invalid).is_err(),
-            "native constructor accepted invalid argument at {path}"
-        );
+        exact::refused(construct_state(&plan, &invalid), reason);
     }
     Ok(())
 }

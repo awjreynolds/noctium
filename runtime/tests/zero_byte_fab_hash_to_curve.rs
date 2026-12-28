@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{Expr, FabHashInput, Plan, check, create_state, load_circuit, prepare};
@@ -98,7 +100,10 @@ fn zero_width_byte_fab_hash_matches_compact_and_rejects_changes() -> anyhow::Res
         );
         let mut malformed = supplied;
         malformed.insert("empty".into(), json!({"kind":"bytes", "values":[7]}));
-        assert!(prepare(&plan, &malformed, &initial, parameters, address).is_err());
+        exact::refused(
+            prepare(&plan, &malformed, &initial, parameters, address),
+            "invalid input 'empty': byte input length mismatch",
+        );
 
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =

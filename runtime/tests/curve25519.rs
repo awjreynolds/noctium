@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::refused;
@@ -181,10 +183,13 @@ fn check_operations(plan: Plan, circuit: CheckedCircuit) {
     );
     let mut active = supplied.clone();
     active.insert("decodeGuard".into(), json!(true));
-    assert!(execute(&active).is_err());
+    exact::refused(execute(&active), "Invalid Curve25519Point encoding");
     let mut zero_inverse = supplied.clone();
     zero_inverse.insert("base".into(), Value::Foreign(zero).public_json());
-    assert!(execute(&zero_inverse).is_err());
+    exact::refused(
+        execute(&zero_inverse),
+        "cannot invert zero of type Curve25519Base",
+    );
 }
 
 /// Valid inputs with a payload of 64 nonzero bytes.

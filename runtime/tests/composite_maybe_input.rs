@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -152,13 +154,19 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
 
     let mut malformed_tag = maybe("CompositeMaybeInput.MaybeLimits", false, zero.clone());
     malformed_tag["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, "echo", malformed_tag).is_err());
+    exact::refused(
+        wire_session(&control, "echo", malformed_tag),
+        "aggregate Boolean is not a JSON boolean",
+    );
     let malformed_fixed_bytes = maybe(
         "CompositeMaybeInput.MaybeLimits",
         false,
         limits("17", true, &[0, 1, 2]),
     );
-    assert!(wire_session(&control, "echo", malformed_fixed_bytes).is_err());
+    exact::refused(
+        wire_session(&control, "echo", malformed_fixed_bytes),
+        "aggregate byte length mismatch",
+    );
 
     let before = create_state(&plan, &BTreeMap::from([("seen".into(), json!(true))]))?;
     let mut invalid_enabled = boundary.clone();

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 
@@ -248,7 +250,10 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     );
-    assert!(overflow.is_err(), "2^128 must reject before a state change");
+    exact::refused(
+        overflow,
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     assert_cells(&explicit, u128::MAX, 9);
 
     let enabled_zero = prepare(

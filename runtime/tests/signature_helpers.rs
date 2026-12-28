@@ -1,5 +1,7 @@
 #[path = "common/constraints.rs"]
 mod constraints;
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 
@@ -733,23 +735,22 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
     assert_eq!(schnorr_session.advance()?, schnorr_pending);
     let mut malformed = schnorr_signature.clone();
     malformed["fields"].as_array_mut().unwrap().pop();
-    let mut refused = vec![malformed];
+    let mut refused = vec![(malformed, "aggregate field arity mismatch")];
     let encodings = unreduced_encodings(&supplied["jResponse"]);
     assert!(!encodings.is_empty());
     for encoding in encodings {
         let mut unreduced = schnorr_signature.clone();
         unreduced["fields"][1]["value"] = jubjub_scalar(encoding.to_str_radix(10));
-        refused.push(unreduced);
+        refused.push((unreduced, "Jubjub scalar out of range"));
     }
-    for value in refused {
-        assert!(
-            schnorr_session
-                .resume_typed(signature_provider_response(
-                    schnorr_request,
-                    &schnorr_attempt,
-                    value,
-                ))
-                .is_err()
+    for (value, reason) in refused {
+        exact::refused(
+            schnorr_session.resume_typed(signature_provider_response(
+                schnorr_request,
+                &schnorr_attempt,
+                value,
+            )),
+            reason,
         );
         assert_eq!(schnorr_session.advance()?, schnorr_pending);
     }
@@ -986,24 +987,36 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
     ] {
         let mut wrong_identity = signatures.clone();
         wrong_identity.get_mut(name).unwrap()["id"] = signatures[other]["id"].clone();
-        assert!(
-            start(entry, &control, &pin, wrong_identity).is_err(),
-            "{name} admitted another nominal record"
+        exact::refused(
+            start(entry, &control, &pin, wrong_identity),
+            "aggregate nominal type mismatch",
         );
         let mut wrong_curve = signatures.clone();
         wrong_curve.get_mut(name).unwrap()["fields"][0]["value"] = values[wrong_role].clone();
-        assert!(
-            start(entry, &control, &pin, wrong_curve).is_err(),
-            "{name} admitted another curve"
+        exact::refused(
+            start(entry, &control, &pin, wrong_curve),
+            if name == "schnorr" {
+                "unknown or missing aggregate field"
+            } else {
+                "aggregate curve value type mismatch"
+            },
         );
+        if name == "schnorr" {
+            let mut wrong_kind = signatures.clone();
+            wrong_kind.get_mut(name).unwrap()["fields"][0]["value"]["kind"] = json!("foreign");
+            exact::refused(
+                start(entry, &control, &pin, wrong_kind),
+                "aggregate curve value type mismatch",
+            );
+        }
         let mut missing = signatures.clone();
         missing.get_mut(name).unwrap()["fields"]
             .as_array_mut()
             .unwrap()
             .pop();
-        assert!(
-            start(entry, &control, &pin, missing).is_err(),
-            "{name} admitted a missing field"
+        exact::refused(
+            start(entry, &control, &pin, missing),
+            "aggregate field arity mismatch",
         );
     }
     for (name, order) in [
@@ -1016,9 +1029,9 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
     ] {
         let mut invalid = signatures.clone();
         invalid.get_mut(name).unwrap()["fields"][1]["value"]["bytes"] = json!(scalar_le(order));
-        assert!(
-            start(entry, &control, &pin, invalid).is_err(),
-            "{name} admitted a noncanonical scalar"
+        exact::refused(
+            start(entry, &control, &pin, invalid),
+            "foreign bytes are not canonical",
         );
     }
 
@@ -1461,13 +1474,17 @@ fn check_signature_vectors(plan: &Plan, circuit: &CheckedCircuit) {
     for encoding in encodings {
         let mut unreduced = supplied.clone();
         unreduced.insert("jResponse".into(), jubjub_scalar(encoding.to_str_radix(10)));
-        assert!(prepare(plan, &unreduced, &initial, params, address).is_err());
+        exact::refused(
+            prepare(plan, &unreduced, &initial, params, address),
+            "invalid input 'jResponse': Jubjub scalar out of range",
+        );
         let mut altered = execution.preimage.clone();
         altered.private_transcript[position] =
             noctium_runtime::canonical_field(&encoding.to_str_radix(10)).unwrap();
-        assert!(
-            altered.check(circuit.as_ir()).is_err(),
-            "response {encoding}"
+        refusal::refused_in(
+            format_args!("response {encoding}"),
+            altered.check(circuit.as_ir()),
+            "Equality constraint failed: Native(",
         );
     }
 
@@ -1505,9 +1522,10 @@ fn check_signature_vectors(plan: &Plan, circuit: &CheckedCircuit) {
     assert_eq!(changed.returns_json(), returns(false, false, false));
 
     let rejects = |name: &str, invalid: &BTreeMap<String, Json>| {
-        assert!(
-            prepare(plan, invalid, &initial, params, address).is_err(),
-            "{name} should abort during prepare"
+        exact::refused_in(
+            name,
+            prepare(plan, invalid, &initial, params, address),
+            "helper assertion failed",
         );
     };
     let mut zero_k_r = supplied.clone();

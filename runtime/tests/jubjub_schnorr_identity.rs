@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -185,10 +187,9 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
             &case["response"],
             "Noctium.Crypto.Ed25519Signature",
         );
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], &attempt, wrong))
-                .is_err()
+        exact::refused(
+            session.resume_typed(response(&pending["request"], &attempt, wrong)),
+            "aggregate nominal type mismatch",
         );
         assert_eq!(session.advance()?, pending);
         let reduced = signature(
@@ -196,10 +197,9 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
             &case["reducedResponse"],
             "Noctium.Crypto.JubjubSchnorrSignature",
         );
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], &attempt, reduced))
-                .is_err()
+        exact::refused(
+            session.resume_typed(response(&pending["request"], &attempt, reduced)),
+            "Jubjub scalar out of range",
         );
         assert_eq!(session.advance()?, pending);
         let signed = signature(

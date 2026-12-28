@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -57,15 +59,15 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
             );
         }
     }
-    assert!(
+    exact::refused(
         prepare(
             &table_plan,
             &BTreeMap::from([("left".into(), json!(1)), ("right".into(), json!(false))]),
             &table_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'left': Bool input requires boolean",
     );
 
     let (convert_plan, convert) = artifact("convert")?;
@@ -114,7 +116,10 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
     let zero = narrow_flag(json!(false))?;
     check(&zero, &narrow)?;
     assert_eq!(zero.returns_json()["zero"], "0");
-    assert!(narrow_flag(json!(true)).is_err());
+    exact::refused(
+        narrow_flag(json!(true)),
+        "unsigned value outside declared type",
+    );
     let mut forged = zero;
     forged.preimage.public_transcript_outputs[0] = Fr::from(1u64);
     refused(

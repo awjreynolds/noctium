@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -160,11 +162,13 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
                 .as_array_mut()
                 .unwrap()
                 .pop();
-            for invalid in [wrong_nominal, short] {
-                assert!(
-                    session
-                        .resume_typed(response(&pending["request"], invalid))
-                        .is_err()
+            for (invalid, reason) in [
+                (wrong_nominal, "aggregate nominal type mismatch"),
+                (short, "aggregate byte length mismatch"),
+            ] {
+                exact::refused(
+                    session.resume_typed(response(&pending["request"], invalid)),
+                    reason,
                 );
                 assert_eq!(session.advance()?, pending);
             }

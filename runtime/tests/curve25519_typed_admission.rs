@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -228,10 +230,11 @@ fn direct_curve25519_typed_admission_matches_compact_and_binds_results() -> Resu
         } else {
             assert_eq!(case["stage"], "typed argument admission");
             assert!(case["error"].as_str().unwrap().starts_with("type error:"));
-            ensure!(
-                foreign(role, &bytes).is_err(),
-                "native codec admitted {name}/{expected_label}"
-            );
+            let reason = match role {
+                ForeignRole::Point => "Invalid Curve25519Point encoding",
+                ForeignRole::Base | ForeignRole::Scalar => "foreign bytes are not canonical",
+            };
+            exact::refused(foreign(role, &bytes), reason);
             let abi_error = match run() {
                 Ok(_) => anyhow::bail!("native typed ABI admitted {name}/{expected_label}"),
                 Err(error) => error,

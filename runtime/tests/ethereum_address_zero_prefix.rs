@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -153,7 +155,7 @@ fn fixed_width_keccak_differs_from_truncation_and_sha3() -> Result<()> {
         generator.returns_json()["address"],
         json!({"kind":"bytes","values":hex::decode("7e5f4552091a69125d5dfcb7b8c2659029395bdf")?})
     );
-    assert!(run(vec![0; 33]).is_err());
+    exact::refused(run(vec![0; 33]), "helper assertion failed");
     Ok(())
 }
 
@@ -261,16 +263,14 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
 
     let mut malformed = case["point"].clone();
     malformed["bytes"][0] = json!(4);
-    assert!(
-        session
-            .resume_typed(response(&pending["request"], &attempt, malformed))
-            .is_err()
+    exact::refused(
+        session.resume_typed(response(&pending["request"], &attempt, malformed)),
+        "Invalid Secp256k1Point encoding",
     );
     assert_eq!(session.advance()?, pending);
-    assert!(
-        session
-            .resume_typed(response(&pending["request"], &attempt, noncanonical))
-            .is_err()
+    exact::refused(
+        session.resume_typed(response(&pending["request"], &attempt, noncanonical)),
+        "Invalid Secp256k1Point encoding",
     );
     assert_eq!(session.advance()?, pending);
     session.resume_typed(response(

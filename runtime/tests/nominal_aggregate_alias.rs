@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -68,7 +70,7 @@ fn nominal_vector_cast_preserves_uint16_order_and_checks_index() -> Result<()> {
         run(&plan, 3, 257)?.preimage.check(relation.as_ir()),
         "Failed direct assertion",
     );
-    assert!(run(&plan, 1, 65536).is_err());
+    exact::refused(run(&plan, 1, 65536), "unsigned value outside declared type");
 
     let mut reordered = plan.clone();
     let (first, rest) = reordered.returns.split_first_mut().unwrap();

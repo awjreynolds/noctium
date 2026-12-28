@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -159,9 +161,13 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
     ] {
         let mut source = inputs(false, true, "255", &[1, 2, 3, 4]);
         source.insert("memo".into(), memo.clone());
-        assert!(
-            wire_session(&control, source).is_err(),
-            "accepted right arm {memo}"
+        exact::refused(
+            wire_session(&control, source),
+            if memo["kind"] == "bytes" {
+                "byte input length mismatch"
+            } else {
+                "invalid bytes object"
+            },
         );
     }
     let malformed = wire_session(&control, inputs(true, true, "256", &[1, 2, 3, 4]));
