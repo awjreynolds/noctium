@@ -1,0 +1,75 @@
+{
+  "Noctium/Frontend/Core.lean#elaborateCompositePathWrite": [
+    3,
+    4,
+    5,
+    6,
+    13,
+    17,
+    18,
+    20
+  ],
+  "Noctium/Backend/Impact.lean#pathWriteCompositeOps": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "Noctium/Backend/Impact.lean#compositeWritePathOps": [
+    3,
+    9,
+    14,
+    16,
+    17,
+    23
+  ],
+  "Noctium/Compiler.lean#nativePlanJsonChecked": [
+    5,
+    8,
+    12,
+    15,
+    16
+  ],
+  "Noctium/Compiler.lean#compileArtifacts": [
+    3,
+    5,
+    6
+  ],
+  "runtime/src/lib.rs#execute_next": [
+    20,
+    21,
+    338,
+    1847,
+    1854
+  ],
+  "runtime/src/lib.rs#finish": [
+    1,
+    2,
+    25,
+    27,
+    149
+  ],
+  "runtime/src/witness_execution.rs#advance": [
+    2,
+    4,
+    8,
+    10,
+    12,
+    18,
+    19,
+    22
+  ],
+  "runtime/src/proof.rs#verify_service_response": [
+    7,
+    8,
+    9,
+    10,
+    12,
+    14,
+    15,
+    18,
+    19,
+    20
+  ]
+}
