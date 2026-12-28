@@ -358,6 +358,24 @@ def theorem_errors(root):
     return errors
 
 
+def model_limit_errors(root):
+    """Require the missing size limits on each page while the model lacks them, and not after."""
+    missing = "the size limits of cells and logs are not modeled" in " ".join(
+        (root / MACHINE).read_text().split()
+    )
+    errors = []
+    for page in (README, TRUST, THEOREMS):
+        text = (root / page).read_text()
+        said = [
+            "two size limits" in text,
+            "not yet shown that no accepted contract reaches" in text,
+            "repair is under way" in text,
+        ]
+        if said != [missing] * 3:
+            errors.append(f"{page}: say whether the ledger model lacks the two size limits")
+    return errors
+
+
 def assumption_errors(root):
     """Refuse an absolute claim about the proof system or the hashes."""
     errors = []
@@ -505,6 +523,7 @@ def errors(root=ROOT):
         *trust_errors(root),
         *theorem_errors(root),
         *assumption_errors(root),
+        *model_limit_errors(root),
         *proof_index_errors(root),
         *contribution_errors(root),
         *compiler_errors(root),

@@ -18,12 +18,19 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
-| Ledger instructions, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `a2b3012` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
+| Ledger instructions, without two size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `a2b3012` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
 | ZKIR rows, [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
 The two ledger commits differ. Their `onchain-vm/src` and `onchain-runtime/src` directories are identical, so the instructions that were read are the ones in the build.
 
-The ledger model leaves out gas, the stack limit, and the size limits of cells and events. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
+We ran the ledger model and Midnight's code on the same programs. They agreed on 360,001 generated programs and differed on five that we wrote by hand. In three of the five the model is stricter than the ledger. In the other two it is more generous, because it does not know two size limits:
+
+- The ledger refuses an equality test on values above a size limit. The model runs the test.
+- The ledger writes no event when the payload is above a size limit. The model writes the event.
+
+So the main theorem is about the model, and these two limits are missing in it. We have not yet shown that no accepted contract reaches the limits. A repair is under way.
+
+The ledger model also leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
 ## Midnight and the host
 

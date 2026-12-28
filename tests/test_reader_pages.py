@@ -340,6 +340,25 @@ class ReaderPages(unittest.TestCase):
             page, r"(starts with no events, mints or coin claims)", "is valid", "first state"
         )
 
+    def test_the_missing_size_limits_of_the_ledger_model(self):
+        message = "lacks the two size limits"
+        for page in (README, CHECK["TRUST"], CHECK["THEOREMS"]):
+            text = (self.root / page).read_text()
+            for part in (
+                "two size limits",
+                "not yet shown that no accepted contract reaches",
+                "repair is under way",
+            ):
+                with self.subTest(page=page, part=part):
+                    found = self.refused(page, text.replace(part, ""))
+                    self.assertIn(f"{page}: say whether the ledger model {message}", found)
+        source = (ROOT / CHECK["MACHINE"]).read_text()
+        repaired = re.sub(r"are\s+not\s+modeled", "are modeled", source)
+        self.assertNotEqual(source, repaired)
+        self.assertEqual(
+            self.with_changed_folder("proofs", CHECK["MACHINE"], repaired).count(message), 3
+        )
+
     def test_no_absolute_claim_about_midnight(self):
         page = CHECK["TRUST"]
         for subject in ("Midnight's proof system", "Hash and curve functions"):
