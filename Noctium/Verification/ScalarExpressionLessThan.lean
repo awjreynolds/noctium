@@ -9,8 +9,7 @@ open ScalarAllocationOutputFrame ScalarInstructionEncoding ScalarWitness
 
 private def lessThan (width : Nat) (left right : String) : StateM Zkir.LowerState String := do
   let output ← Zkir.fresh
-  Zkir.emit "less_than" [("a", toJson left), ("b", toJson right), ("bits", toJson width),
-    ("output", toJson output)]
+  Zkir.emit (.lessThan left right width output)
   pure output
 
 private def lessThanState (state : Zkir.LowerState) (width : Nat) (left right : String) :

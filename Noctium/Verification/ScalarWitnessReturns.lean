@@ -421,16 +421,16 @@ theorem completes_entrypoint_returns_output_row (ctx : EvalContext) (hash : Hash
       LowerAliasAgreement hash inputs witness normalAliases state.aliases values →
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2.next ≤
+        Zkir.emit (.output returned)).run state).2.next ≤
           Native.maxInstructions * Native.maxVectorLength →
       ∃ extension : PrefixExtension hash witness state
           ((do
             let returned ← Zkir.lowerReturnFields entry.returns
-            Zkir.emit "output" [("vals", toJson returned)]).run state).2,
+            Zkir.emit (.output returned)).run state).2,
         ∃ operands,
           ((do
             let returned ← Zkir.lowerReturnFields entry.returns
-            Zkir.emit "output" [("vals", toJson returned)]).run state).2.instructions =
+            Zkir.emit (.output returned)).run state).2.instructions =
             ((Zkir.lowerReturnFields entry.returns).run state).2.instructions.push
               (Zkir.instruction "output"
                 [("vals", toJson ((Zkir.lowerReturnFields entry.returns).run state).1)]) ∧
@@ -444,17 +444,17 @@ theorem completes_entrypoint_returns_output_row (ctx : EvalContext) (hash : Hash
   intro witness state meaning aliasAgreement lowerAliasAgreement budget
   have outputFrame (returned : List String) :
       Zkir.PreservesOutputCapacityFrame
-        (Zkir.emit "output" [("vals", toJson returned)]) :=
-    Zkir.emit_preservesOutputCapacityFrame _ _
+        (Zkir.emit (.output returned)) :=
+    Zkir.emit_preservesOutputCapacityFrame _
   have fieldsBudget : (Zkir.lowerReturnFields entry.returns).run state |>.2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     let returned := (Zkir.lowerReturnFields entry.returns).run state |>.1
     let fieldsState := (Zkir.lowerReturnFields entry.returns).run state |>.2
-    have outputBudget : (Zkir.emit "output" [("vals", toJson returned)]).run fieldsState |>.2.next ≤
+    have outputBudget : (Zkir.emit (.output returned)).run fieldsState |>.2.next ≤
         Native.maxInstructions * Native.maxVectorLength := by
       change ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2.next ≤ _ at budget
+        Zkir.emit (.output returned)).run state).2.next ≤ _ at budget
       rw [stateRunBind] at budget
       simpa [returned, fieldsState] using budget
     exact Nat.le_trans (outputFrame returned fieldsState).next outputBudget
@@ -469,27 +469,27 @@ theorem completes_entrypoint_returns_output_row (ctx : EvalContext) (hash : Hash
   have combinedRun :
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state) =
-      (Zkir.emit "output" [("vals", toJson returned)]).run fieldsState := by
+        Zkir.emit (.output returned)).run state) =
+      (Zkir.emit (.output returned)).run fieldsState := by
     rw [stateRunBind]
   have rowMeaning : LowerStateMeaning hash returnsPrefix.witness
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2 := by
+        Zkir.emit (.output returned)).run state).2 := by
     rw [combinedRun]
     exact emit_output hash returnsPrefix.witness fieldsState returnsPrefix.meaning
       returned scopes
   have rowAliases :
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2.aliases = state.aliases := by
+        Zkir.emit (.output returned)).run state).2.aliases = state.aliases := by
     rw [combinedRun]
     change fieldsState.aliases = state.aliases
     exact returnsPrefix.aliases
   let extension : PrefixExtension hash witness state
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2 :=
+        Zkir.emit (.output returned)).run state).2 :=
     { witness := returnsPrefix.witness
       meaning := rowMeaning
       aliases := rowAliases
@@ -497,7 +497,7 @@ theorem completes_entrypoint_returns_output_row (ctx : EvalContext) (hash : Hash
   have outputRowAppended :
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2.instructions =
+        Zkir.emit (.output returned)).run state).2.instructions =
         fieldsState.instructions.push (Zkir.instruction "output" [("vals", toJson returned)]) := by
     rw [combinedRun]
     rfl
@@ -523,12 +523,12 @@ theorem completes_entrypoint_returns (ctx : EvalContext) (hash : Hash)
       LowerAliasAgreement hash inputs witness normalAliases state.aliases values →
       ((do
         let returned ← Zkir.lowerReturnFields entry.returns
-        Zkir.emit "output" [("vals", toJson returned)]).run state).2.next ≤
+        Zkir.emit (.output returned)).run state).2.next ≤
           Native.maxInstructions * Native.maxVectorLength →
       Nonempty (PrefixExtension hash witness state
         ((do
           let returned ← Zkir.lowerReturnFields entry.returns
-          Zkir.emit "output" [("vals", toJson returned)]).run state).2) := by
+          Zkir.emit (.output returned)).run state).2) := by
   intro witness state meaning aliasAgreement lowerAliasAgreement budget
   obtain ⟨extension, operands, _, _, _, _⟩ :=
     completes_entrypoint_returns_output_row ctx hash implementation entry values inputs types

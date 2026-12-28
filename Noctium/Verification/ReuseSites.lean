@@ -16,6 +16,7 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
 open ReuseCompiled (fabLayout fabLayouts)
 open ShippedRewrites (rewrittenRows)
 
+open Noctium.Zkir (Lane)
 open Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
   insertAlias lowerBytes rejectLowering packBytes lowerFixedSlice lowerFixedConcat lowerFixedByteAt
   lowerReversedBytes32ByteAt lowerFixedReverse)
@@ -29,7 +30,7 @@ still_helper still_inputRead lowerInputRead a b c d
 still_helper still_inputReads lowerInputReads a b c
 still_helper still_bindPublic bindPublic a
 
-theorem still_requirements (op : String) (raw : _root_.Bool) :
+theorem still_requirements (op : Lane) (raw : _root_.Bool) :
     ∀ specs, Still (lowerInputRequirements op raw specs)
   | [] => still_pure _
   | spec :: rest => by
@@ -39,7 +40,7 @@ theorem still_requirements (op : String) (raw : _root_.Bool) :
     exact still_requirements op raw rest
 
 /-- Each required byte input is range checked. -/
-theorem small_requirements (op : String) (raw : _root_.Bool) :
+theorem small_requirements (op : Lane) (raw : _root_.Bool) :
     ∀ {specs : List Native.InputRequirement} {state : LowerState}, Traced layout state →
       (∀ spec ∈ specs, External spec.identifier) → ∀ spec ∈ specs, ∀ maximum, maximum ≤ 255 →
         spec.ty = .uint maximum →
@@ -66,7 +67,7 @@ theorem small_requirements (op : String) (raw : _root_.Bool) :
     · exact small_requirements op raw middle others spec later maximum narrow typed
 
 /-- Each required chunk is range checked to its width. -/
-theorem known_requirements (op : String) (raw : _root_.Bool) {evaluate : Evaluator}
+theorem known_requirements (op : Lane) (raw : _root_.Bool) {evaluate : Evaluator}
     {limit : Nat} (sizes : Sizes evaluate limit) :
     ∀ {specs : List Native.InputRequirement} {state : LowerState}, Traced layout state →
       (∀ spec ∈ specs, External spec.identifier) → ∀ spec ∈ specs, ∀ width, 0 < width →
@@ -95,7 +96,7 @@ theorem known_requirements (op : String) (raw : _root_.Bool) {evaluate : Evaluat
     · exact known_requirements op raw sizes middle others spec later width some_ fits typed
 
 /-- A chunked byte input holds one byte string, lowest chunk first. -/
-theorem whole_requirements (op : String) (raw : _root_.Bool) {length : Nat}
+theorem whole_requirements (op : Lane) (raw : _root_.Bool) {length : Nat}
     {specs : List Native.InputRequirement} {state : LowerState} (traced : Traced layout state)
     (external : ∀ spec ∈ specs, External spec.identifier)
     (count : specs.length = bytesChunkCount length)
@@ -117,7 +118,7 @@ theorem whole_requirements (op : String) (raw : _root_.Bool) {length : Nat}
     typed
 
 /-- The checks of a chunked byte input, highest chunk first. -/
-theorem whole_chunkRequirements (op : String) (raw : _root_.Bool) (input : Input) {length : Nat}
+theorem whole_chunkRequirements (op : Lane) (raw : _root_.Bool) (input : Input) {length : Nat}
     {names : List String} {state : LowerState} (traced : Traced layout state)
     (external : ∀ text ∈ names, External text) (count : names.length = bytesChunkCount length) :
     let specs := byteChunkRequirements input length names
@@ -185,17 +186,16 @@ theorem entered_named {input : Input} {operation : StateM LowerState Unit}
 theorem bit_constrained (value : String) (state : LowerState) :
     Bit ((constrainType .bool value).run state).2 value := by
   refine .inr (.checked ?_)
-  show _ ∈ (state.instructions.push _).toList
-  simp
+  exact last_row (rows := state.instructions)
 
 theorem byteInput_entered (input : Input) (raw : _root_.Bool) {state : LowerState}
     (traced : Traced layout state) :
     Entered input state ((lowerByteInput input raw).run state).2 := by
   have requirement := fun raw specs =>
-    still_requirements (if input.visibility == .«public» then "public_input" else "private_input")
+    still_requirements (if input.visibility == .«public» then .publicLane else .privateLane)
       raw specs state
   have checked := fun (specs : List Native.InputRequirement) external => small_requirements
-    (if input.visibility == .«public» then "public_input" else "private_input") false
+    (if input.visibility == .«public» then .publicLane else .privateLane) false
     (specs := specs) traced external
   have external := requirements_external input
   obtain ⟨name, ty, visibility, span⟩ := input
@@ -262,7 +262,7 @@ theorem byteInput_entered (input : Input) (raw : _root_.Bool) {state : LowerStat
     exact entered_named (names_bind (still_inputRead _ _ _ _) fun _ =>
       names_bind (still_lowerJubjubScalarFromNative _) fun _ =>
         names_bind (still_lowerJubjubScalarToNative _) fun _ =>
-          names_bind (still_emit _ _) fun _ => names_insert _ _)
+          names_bind (still_emit _) fun _ => names_insert _ _)
       (by simp) (by simp) (by simp) state
   | jubjubPoint =>
     simp only [lowerByteInput]
@@ -458,8 +458,7 @@ theorem constraint_sites (fab : FabLayouts layout) {caps : Capabilities} {env : 
   | [], state, final, here, _, _ => ⟨here, by simp⟩
   | condition :: rest, state, final, here, valid, grows => by
     have split : ((lowerConstraints (condition :: rest)).run state).2 =
-        ((lowerConstraints rest).run ((emit "assert" [("cond", toJson
-          ((lowerExpr condition).run state).1)]).run ((lowerExpr condition).run state).2).2).2 := by
+        ((lowerConstraints rest).run ((emit (.assert (((lowerExpr condition).run state).1))).run ((lowerExpr condition).run state).2).2).2 := by
       unfold lowerConstraints
       rw [List.forIn_cons]
       rfl
@@ -646,7 +645,7 @@ theorem circuit_sites (fab : FabLayouts layout) {caps : Capabilities} (jubjub : 
       circuit.constraints).run ((lowerCircuitInputs circuit.inputs).run {}).2).2).2 final := by
     show Grows _ ((do
       if !(_ : List String).isEmpty then bindPublic _
-      emit "output" [("vals", toJson _)] : StateM LowerState Unit).run _).2
+      emit (.output _) : StateM LowerState Unit).run _).2
     split
     · exact (grows_push _ (Nat.le_refl _) fun _ member => member).trans
         (grows_push _ (Nat.le_refl _) fun _ member => member)
@@ -677,7 +676,7 @@ theorem entrypoint_sites (fab : FabLayouts layout) {caps : Capabilities} {entry 
     lowerConstraints plan.guards
     lowerLedgerOperations plan
     let returned ← lowerReturnFields entry.returns
-    emit "output" [("vals", toJson returned)]
+    emit (.output returned)
   have keeps : Keeps True layout [] rest := by
     unfold rest lowerLedgerReads
     exact Keeps.bind (keeps_entrypointAliases fab _) fun _ =>

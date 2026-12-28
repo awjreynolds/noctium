@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 theorem lowerBytes_reverse_preservesOutputCapacityFrame {length : Nat}
     (value : Expr (.bytes length))
@@ -179,7 +180,7 @@ theorem lowerExpr_boolAnd_preservesOutputCapacityFrame (left right : Expr .bool)
   intro a
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
-  exact lowerBoolGate_preservesOutputCapacityFrame "and" a b ⟨by decide, by decide, by decide⟩
+  exact lowerBoolGate_preservesOutputCapacityFrame .and a b
 
 theorem lowerExpr_boolOr_preservesOutputCapacityFrame (left right : Expr .bool)
     (leftFrame : PreservesOutputCapacityFrame (lowerExpr left))
@@ -190,7 +191,7 @@ theorem lowerExpr_boolOr_preservesOutputCapacityFrame (left right : Expr .bool)
   intro a
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
-  exact lowerBoolGate_preservesOutputCapacityFrame "or" a b ⟨by decide, by decide, by decide⟩
+  exact lowerBoolGate_preservesOutputCapacityFrame .or a b
 
 theorem lowerExpr_boolXor_preservesOutputCapacityFrame (left right : Expr .bool)
     (leftFrame : PreservesOutputCapacityFrame (lowerExpr left))
@@ -202,9 +203,9 @@ theorem lowerExpr_boolXor_preservesOutputCapacityFrame (left right : Expr .bool)
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
   split
-  · exact ordinaryUnary_preservesOutputCapacityFrame "not" b ⟨by decide, by decide, by decide⟩
-  · exact ordinaryUnary_preservesOutputCapacityFrame "not" a ⟨by decide, by decide, by decide⟩
-  · exact lowerBoolGate_preservesOutputCapacityFrame "xor" a b ⟨by decide, by decide, by decide⟩
+  · exact ordinaryUnary_preservesOutputCapacityFrame .not b
+  · exact ordinaryUnary_preservesOutputCapacityFrame .not a
+  · exact lowerBoolGate_preservesOutputCapacityFrame .xor a b
 
 theorem lowerExpr_cast_preservesOutputCapacityFrame (target : Ty) (value : Expr source)
     (valueFrame : PreservesOutputCapacityFrame (lowerExpr value)) :
@@ -215,10 +216,9 @@ theorem lowerExpr_cast_preservesOutputCapacityFrame (target : Ty) (value : Expr 
   cases target <;> try exact rejectThenPure_preservesOutputCapacityFrame _ _
   · exact pure_preservesOutputCapacityFrame output
   · apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryBinary_preservesOutputCapacityFrame "test_eq" output "0x00"
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryBinary_preservesOutputCapacityFrame .testEq output "0x00")
     intro zero
-    exact ordinaryUnary_preservesOutputCapacityFrame "not" zero ⟨by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame .not zero
   · apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame _ output)
     intro _
     exact pure_preservesOutputCapacityFrame output
@@ -231,26 +231,27 @@ theorem lowerExpr_inv_preservesOutputCapacityFrame (value : Expr ty)
   intro operand
   have tailFrame (nonzeroOperand : String) := bind_preservesOutputCapacityFrame _
     (fun isZero => do
-      let isNonzero ← unary "not" isZero
-      emit "assert" [("cond", toJson isNonzero)]
-      unary "inv" operand)
-    (ordinaryBinary_preservesOutputCapacityFrame "test_eq" nonzeroOperand "0x00"
-      ⟨by decide, by decide, by decide⟩) (by
+      let isNonzero ← unary .not isZero
+      emit (.assert isNonzero)
+      unary .inv operand)
+    (ordinaryBinary_preservesOutputCapacityFrame .testEq nonzeroOperand "0x00"
+     ) (by
         intro isZero
         apply bind_preservesOutputCapacityFrame _ _
-          (ordinaryUnary_preservesOutputCapacityFrame "not" isZero ⟨by decide, by decide, by decide⟩)
+          (ordinaryUnary_preservesOutputCapacityFrame .not isZero)
         intro isNonzero
         apply bind_preservesOutputCapacityFrame _ _
-          (emit_preservesOutputCapacityFrame "assert" [("cond", toJson isNonzero)])
+          (emit_preservesOutputCapacityFrame _)
         intro _
-        exact ordinaryUnary_preservesOutputCapacityFrame "inv" operand ⟨by decide, by decide, by decide⟩)
+        exact ordinaryUnary_preservesOutputCapacityFrame .inv operand)
   cases ty
   all_goals
     first
     | simpa only [pure_bind] using tailFrame operand
     | exact bind_preservesOutputCapacityFrame _ _
         (lowerJubjubScalarToNative_preservesOutputCapacityFrame operand) tailFrame
-    | apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+    | apply bind_preservesOutputCapacityFrame _ _
+        (rejectLowering_preservesOutputCapacityFrame _)
       intro _
       simpa only [pure_bind] using tailFrame operand
 
@@ -262,12 +263,7 @@ theorem lowerExpr_hashToCurve_preservesOutputCapacityFrame (values : List (Expr 
     (lowerNativeVectorFields_preservesOutputCapacityFrame values members)
   intro operands
   apply cachedScalarOutput_preservesOutputCapacityFrame
-  intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
+  exact fun _ => rfl
 
 theorem lowerExpr_transientHash_preservesOutputCapacityFrame (values : List (Expr .native))
     (members : ∀ value ∈ values, PreservesOutputCapacityFrame (lowerExpr value)) :
@@ -277,12 +273,7 @@ theorem lowerExpr_transientHash_preservesOutputCapacityFrame (values : List (Exp
     (lowerNativeVectorFields_preservesOutputCapacityFrame values members)
   intro operands
   apply cachedScalarOutput_preservesOutputCapacityFrame
-  intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
+  exact fun _ => rfl
 
 theorem lowerExpr_foreignUnary_preservesOutputCapacityFrame (op : Foreign.UnaryOp)
     (value : Expr (.foreign op.inputKind))
@@ -315,15 +306,14 @@ theorem lowerExpr_foreignEncodedField_preservesOutputCapacityFrame {kind : Forei
   · exact rejectThenPure_preservesOutputCapacityFrame _ _
 
 theorem Internal.cachedJubjubOutput_preservesOutputCapacityFrame
-    (key : ExpressionKey) (opcode : String) (fields : String → List (String × Json))
-    (outputCount : ∀ output,
-      Native.outputDefinitionsInInstruction (instruction opcode (fields output)) = 1) :
+    (key : ExpressionKey) (row : String → WrittenRow)
+    (outputCount : ∀ output, (row output).outputs.length = 1) :
     PreservesOutputCapacityFrame (do
       if let some existing := (← get).expressions.lookup key then return existing
       let output ← fresh
-      emit opcode (fields output)
+      emit (row output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output) := by
-  exact cachedScalarOutput_preservesOutputCapacityFrame key opcode fields outputCount
+  exact cachedScalarOutput_preservesOutputCapacityFrame key row outputCount
 
 end Noctium.Backend.Zkir

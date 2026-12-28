@@ -21,9 +21,7 @@ theorem PlainScalarLedgerRead.bindings (read : Impact.Read)
   cases scalarType <;> rfl
 
 private def ledgerReadEmit (name : String) : StateM Zkir.LowerState Unit :=
-  Zkir.emit "public_input"
-    [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-      ("output", toJson ("%input_" ++ name))]
+  Zkir.emit (.input .publicLane none "Scalar<BLS12-381>" ("%input_" ++ name))
 
 private def ledgerReadBody (name : String) (ty : Ty) : StateM Zkir.LowerState Unit := do
   ledgerReadEmit name
@@ -82,9 +80,8 @@ theorem completes_lowerLedgerRead_plain (hash : Hash) (inputs : NativeRelation.A
     simpa [ledgerReadEmit, input, publicVisibility] using
       (completes_emit_input hash inputs input identifier :
         Completes hash inputs
-          (Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-            [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-              ("output", toJson ("%input_" ++ input.name))]) (fun _ => True))
+          (Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))) (fun _ => True))
   have constrained : Completes hash inputs
       (Zkir.constrainType read.ty ("%input_" ++ read.name)) (fun _ => True) :=
     completes_scalar_constraint hash inputs read.name value scalarType canonical binding
@@ -93,7 +90,7 @@ theorem completes_lowerLedgerRead_plain (hash : Hash) (inputs : NativeRelation.A
     simpa [ledgerReadBody] using
       (completes_bind hash inputs (ledgerReadEmit read.name)
         (fun _ => Zkir.constrainType read.ty ("%input_" ++ read.name))
-        (Zkir.emit_preservesOutputCapacityFrame _ _)
+        (Zkir.emit_preservesOutputCapacityFrame _)
         (fun _ => Zkir.constrainType_preservesOutputCapacityFrame _ _)
         emitted (fun _ => constrained) :
         Completes hash inputs

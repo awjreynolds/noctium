@@ -6,12 +6,13 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
-open Noctium.Backend.Zkir.Internal (rejectLowering selectOperands encodeBytes32Fresh lowerPersistentHashFresh
-  encodeBytes32 lowerPersistentHash lowerToBytes32 bytes32Chunks lowerBytesFromChunks byteChunks
-  lowerFixedBytesFromChunks encodeFixedBytes lowerAlignedDigestFresh lowerAlignedDigest
-  lowerFixedByteHash lowerForeignToBytes lowerForeignFromBytes nativeTypeName lowerFromBytes32
-  lowerFromBytes bytes32Alignment nativeFieldAlignment bytes32VectorAlignment
-  nativeFieldVectorAlignment assertEqual lowerForeignConstant lowerJubjubScalarFromNative)
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (rejectLowering selectOperands encodeBytes32Fresh
+  lowerPersistentHashFresh encodeBytes32 lowerPersistentHash lowerToBytes32 bytes32Chunks
+  lowerBytesFromChunks byteChunks lowerFixedBytesFromChunks encodeFixedBytes
+  lowerAlignedDigestFresh lowerAlignedDigest lowerFixedByteHash lowerForeignToBytes
+  lowerForeignFromBytes nativeTypeName lowerFromBytes32 lowerFromBytes assertEqual
+  lowerForeignConstant lowerJubjubScalarFromNative)
 
 variable {layout : String → Json} {a b c a' b' c' : String} {first second : ByteOperands}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}
@@ -75,20 +76,19 @@ theorem twin_digestRow {clean : Prop} {algorithm name : String} {number : Option
     simp only [List.mem_cons, List.not_mem_nil, or_false] at known
     rcases known with rfl | rfl | rfl <;> plain_row
 
-theorem twin_alignedDigest {clean : Prop} {algorithm name : String} {number : Option Nat}
-    (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) (length : Nat)
-    {alignment : Json} {operands others : List String}
+theorem twin_alignedDigest {clean : Prop} {algorithm : Digest} {name : String}
+    {number : Option Nat} (length : Nat) {alignment : List Atom} {operands others : List String}
     (single : compound (name, operands, number) = false ∧ position (name, operands, number) = 0)
     (lone : width (name, operands, number) = 1) (ordinary : family name ≠ "load_constant")
-    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)])
-    (again : clean → ∀ out, keyRow layout (name, others, number) [out] = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson others), ("output", toJson out)]) :
+    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson operands), ("output", toJson out)])
+    (again : clean → ∀ out, keyRow layout (name, others, number) [out] = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson others), ("output", toJson out)]) :
     Twin layout Anywhere (Hashed clean operands others)
       (lowerAlignedDigest algorithm length alignment operands (name, operands, number))
       (ReuseFree.lowerAlignedDigest algorithm length alignment others (name, others, number)) := by
   rw [alignedDigest_shape, ReuseFree.alignedDigest_shape]
-  exact Twin.bind (twin_digestRow known single lone ordinary reads again) fun _ _ => by twin
+  exact Twin.bind (twin_digestRow (digest_known _) single lone ordinary reads again) fun _ _ => by twin
 
 theorem digest_width (algorithm : String)
     (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) (operands : List String)
@@ -98,8 +98,7 @@ theorem digest_width (algorithm : String)
   simp only [width]
   decide
 
-@[twin_rule] theorem twin_fixedByteHash (algorithm : String) (length outputLength : Nat)
-    (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) :
+@[twin_rule] theorem twin_fixedByteHash (algorithm : Digest) (length outputLength : Nat) :
     Twin layout Anywhere (Operand first second)
       (lowerFixedByteHash algorithm length outputLength first)
       (ReuseFree.lowerFixedByteHash algorithm length outputLength second) := by
@@ -109,63 +108,63 @@ theorem digest_width (algorithm : String)
     (fun _ _ _ _ => trivial) (fun state _ => byteChunks_count length first state)
     (fun _ _ _ held grows => held.imp_left (·.grows grows)) fun chunks paired => ?_
   same_length count chunks paired
-  have wide := digest_width algorithm known
-  refine (twin_alignedDigest (clean := chunks.length = bytesChunkCount length) known outputLength
-    (digest_single algorithm known _ _) (wide _ _).1 (wide [] none).2 (fun packed out => ?_)
+  have wide := digest_width algorithm.opcode (digest_known _)
+  refine (twin_alignedDigest (clean := chunks.length = bytesChunkCount length) outputLength
+    (digest_single algorithm.opcode (digest_known _) _ _) (wide _ _).1 (wide [] none).2 (fun packed out => ?_)
     (fun packed out => ?_)).weaken fun pairs state held => ⟨held.1.reverse, held.2.1⟩
   all_goals
-    rw [digest_row layout out _ algorithm known, digestAlignment_bytes _ _ _ (by
+    rw [digest_row layout out _ algorithm.opcode (digest_known _), digestAlignment_bytes _ _ _ (by
       simpa [count] using packed)]
     rfl
 
 theorem twin_pointDigest (operands others : List String) : Twin layout Anywhere
     (fun pairs state => Each (Linked pairs) operands others ∧
       (Rejected state ∨ operands.length = 5))
-    (lowerAlignedDigest "keccak256" 32 pointAlignment operands ("keccak256", operands, some 96))
-    (ReuseFree.lowerAlignedDigest "keccak256" 32 pointAlignment others
+    (lowerAlignedDigest .keccak256 32 pointAlignment operands ("keccak256", operands, some 96))
+    (ReuseFree.lowerAlignedDigest .keccak256 32 pointAlignment others
       ("keccak256", others, some 96)) := by
   same_length count operands others
   have wide := digest_width "keccak256" (by decide)
-  refine twin_alignedDigest (clean := operands.length = 5) (by decide) 32
+  refine twin_alignedDigest (clean := operands.length = 5) 32
     (digest_single _ (by decide) _ _) (wide _ _).1 (wide [] none).2 (fun five out => ?_)
     (fun five out => ?_)
-  · rw [digest_row layout out _ _ (by decide), digestAlignment_point _ five]
-  · rw [digest_row layout out _ _ (by decide), digestAlignment_point _ (count.trans five)]
+  · rw [digest_row layout out _ _ (by decide), digestAlignment_point _ five]; rfl
+  · rw [digest_row layout out _ _ (by decide), digestAlignment_point _ (count.trans five)]; rfl
 
 section Fab
 
-variable {clean : Prop} (fingerprint : String) (alignment : Json) (operands others : List String)
+variable {clean : Prop} (fingerprint : String) (alignment : List Atom) (operands others : List String)
 
-theorem twin_sha512Fab (same : clean → layout ("fab:" ++ fingerprint) = alignment) :
+theorem twin_sha512Fab (same : clean → layout ("fab:" ++ fingerprint) = printed alignment) :
     Twin layout Anywhere (Hashed clean operands others)
-      (lowerAlignedDigest "sha512" 64 alignment operands
+      (lowerAlignedDigest .sha512 64 alignment operands
         ("sha512_fab:" ++ fingerprint, operands, none))
-      (ReuseFree.lowerAlignedDigest "sha512" 64 alignment others
+      (ReuseFree.lowerAlignedDigest .sha512 64 alignment others
         ("sha512_fab:" ++ fingerprint, others, none)) := by
   have named := (tagged fingerprint "sha512_fab" (by decide)).1
-  refine twin_alignedDigest (clean := clean) (by decide) 64
+  refine twin_alignedDigest (clean := clean) 64
     (single_key (stem := "sha512_fab") named (by decide))
     (width_single (stem := "sha512_fab") named (by decide))
     (fun held => absurd (named.symm.trans held) (by decide)) (fun holds out => ?_)
     (fun holds out => ?_)
-  all_goals rw [sha512Fab_row, same holds]
+  all_goals rw [sha512Fab_row, same holds]; rfl
 
-theorem twin_keccak256Fab (same : clean → layout ("fab:" ++ fingerprint) = alignment) :
+theorem twin_keccak256Fab (same : clean → layout ("fab:" ++ fingerprint) = printed alignment) :
     Twin layout Anywhere (Hashed clean operands others)
-      (lowerAlignedDigest "keccak256" 32 alignment operands
+      (lowerAlignedDigest .keccak256 32 alignment operands
         ("keccak256_fab:" ++ fingerprint, operands, none))
-      (ReuseFree.lowerAlignedDigest "keccak256" 32 alignment others
+      (ReuseFree.lowerAlignedDigest .keccak256 32 alignment others
         ("keccak256_fab:" ++ fingerprint, others, none)) := by
   have named := (tagged fingerprint "keccak256_fab" (by decide)).1
-  refine twin_alignedDigest (clean := clean) (by decide) 32
+  refine twin_alignedDigest (clean := clean) 32
     (single_key (stem := "keccak256_fab") named (by decide))
     (width_single (stem := "keccak256_fab") named (by decide))
     (fun held => absurd (named.symm.trans held) (by decide)) (fun holds out => ?_)
     (fun holds out => ?_)
-  all_goals rw [keccak256Fab_row, same holds]
+  all_goals rw [keccak256Fab_row, same holds]; rfl
 
 theorem twin_persistentHash (kind : String)
-    (same : clean → persistentAlignment layout kind = alignment) :
+    (same : clean → persistentAlignment layout kind = printed alignment) :
     Twin layout Anywhere (Hashed clean operands others)
       (lowerPersistentHash kind alignment operands)
       (ReuseFree.lowerPersistentHash kind alignment others) := by
@@ -187,31 +186,31 @@ section Hashes
 variable (operands others : List String)
 
 @[twin_rule] theorem twin_hash32 : Twin layout Anywhere (Many operands others)
-    (lowerPersistentHash "bytes32" bytes32Alignment operands)
-    (ReuseFree.lowerPersistentHash "bytes32" bytes32Alignment others) :=
+    (lowerPersistentHash "bytes32" [.bytes 32] operands)
+    (ReuseFree.lowerPersistentHash "bytes32" [.bytes 32] others) :=
   (twin_persistentHash (clean := True) _ _ _ _ fun _ => alignment_bytes32 layout).weaken
     fun _ _ held => ⟨held, .inr trivial⟩
 
 @[twin_rule] theorem twin_hashNative : Twin layout Anywhere (Many operands others)
-    (lowerPersistentHash "native-field" nativeFieldAlignment operands)
-    (ReuseFree.lowerPersistentHash "native-field" nativeFieldAlignment others) :=
+    (lowerPersistentHash "native-field" [.field] operands)
+    (ReuseFree.lowerPersistentHash "native-field" [.field] others) :=
   (twin_persistentHash (clean := True) _ _ _ _ fun _ => alignment_nativeField layout).weaken
     fun _ _ held => ⟨held, .inr trivial⟩
 
 @[twin_rule] theorem twin_hash32Vector (count : Nat) : Twin layout Anywhere (Many operands others)
-    (lowerPersistentHash ("bytes32-vector:" ++ toString count) (bytes32VectorAlignment count)
+    (lowerPersistentHash ("bytes32-vector:" ++ toString count) (List.replicate count (.bytes 32))
       operands)
     (ReuseFree.lowerPersistentHash ("bytes32-vector:" ++ toString count)
-      (bytes32VectorAlignment count) others) :=
+      (List.replicate count (.bytes 32)) others) :=
   (twin_persistentHash (clean := True) _ _ _ _ fun _ =>
     alignment_bytes32Vector layout count).weaken fun _ _ held => ⟨held, .inr trivial⟩
 
 @[twin_rule] theorem twin_hashNativeVector (count : Nat) :
     Twin layout Anywhere (Many operands others)
       (lowerPersistentHash ("native-field-vector:" ++ toString count)
-        (nativeFieldVectorAlignment count) operands)
+        (List.replicate count .field) operands)
       (ReuseFree.lowerPersistentHash ("native-field-vector:" ++ toString count)
-        (nativeFieldVectorAlignment count) others) :=
+        (List.replicate count .field) others) :=
   (twin_persistentHash (clean := True) _ _ _ _ fun _ =>
     alignment_nativeVector layout count).weaken fun _ _ held => ⟨held, .inr trivial⟩
 

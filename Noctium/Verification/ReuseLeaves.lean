@@ -136,8 +136,9 @@ theorem runs_encodeFixed (rules : ByteRows evaluate limit) {xs : List Nat} (byte
         have group := group_key (key := ("encode_bytes32", [bytes], some 1)) named (by decide) rfl
         exact ⟨group.1, group.2, fun outs => encodeBytes32_row layout bytes outs 1⟩
     rw [encodeBytes32_shape, bind_assoc]
-    refine (runs_group (keeps_group _ _ _ _ members (by simp [fieldTexts, texts_string]))
-      members plain (by decide) (by simp [keys, chunkValues, two]) gives).chain
+    refine (runs_group (keeps_group _ "bytes_into_natives" "bytes" (toJson bytes) _ (fun _ => rfl)
+        members (by simp [fieldTexts, texts_string]))
+      members (fun _ => rfl) plain (by decide) (by simp [keys, chunkValues, two]) gives).chain
       fun outs length => ⟨outs, _, fun _ member => .inl member, fun _ left _ => left, ?_⟩
     match outs, length with
     | [low, high], _ =>
@@ -153,10 +154,11 @@ theorem runs_encodeFixed (rules : ByteRows evaluate limit) {xs : List Nat} (byte
         (rest := toString xs.length) (name := "encode_bytes:" ++ toString xs.length)
         (stem := "encode_bytes") (by rfl) (by decide)
       exact ⟨group.1, group.2, fun outs => encodeBytes_row layout bytes outs xs.length index⟩
-    refine (runs_group (keeps_group _ _ _ _ members (by
+    refine (runs_group (keeps_group _ "bytes_into_natives" "bytes" (toJson bytes) _ (fun _ => rfl)
+        members (by
         intro text member
         change text ∈ [bytes] ++ [] at member
-        simpa using member)) members plain (by decide)
+        simpa using member)) members (fun _ => rfl) plain (by decide)
       (by simp [keys, chunkValues]) gives).chain
       fun outs length => ⟨outs, _, fun _ member => .inl member, fun _ left _ => left, ?_⟩
     exact Runs.pure ⟨rfl, by simpa [keys, Counted] using length⟩ (fun _ member => .inl member)

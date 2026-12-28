@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 theorem Internal.lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame
     (name : String) (value : LowerM String)
@@ -135,7 +136,7 @@ theorem lowerExpr_assertE_preservesOutputCapacityFrame {ty : Ty}
   apply bind_preservesOutputCapacityFrame _ _ conditionFrame
   intro lowered
   apply bind_preservesOutputCapacityFrame _ _
-    (emit_preservesOutputCapacityFrame "assert" [("cond", toJson lowered)])
+    (emit_preservesOutputCapacityFrame _)
   intro _
   exact bodyFrame
 
@@ -148,7 +149,7 @@ theorem lowerBytes_assertE_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ conditionFrame
   intro lowered
   apply bind_preservesOutputCapacityFrame _ _
-    (emit_preservesOutputCapacityFrame "assert" [("cond", toJson lowered)])
+    (emit_preservesOutputCapacityFrame _)
   intro _
   exact bodyFrame
 
@@ -161,7 +162,7 @@ theorem lowerOpaqueBytes_assertE_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ conditionFrame
   intro lowered
   apply bind_preservesOutputCapacityFrame _ _
-    (emit_preservesOutputCapacityFrame "assert" [("cond", toJson lowered)])
+    (emit_preservesOutputCapacityFrame _)
   intro _
   exact bodyFrame
 
@@ -174,7 +175,7 @@ theorem lowerOpaqueString_assertE_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ conditionFrame
   intro lowered
   apply bind_preservesOutputCapacityFrame _ _
-    (emit_preservesOutputCapacityFrame "assert" [("cond", toJson lowered)])
+    (emit_preservesOutputCapacityFrame _)
   intro _
   exact bodyFrame
 
@@ -225,24 +226,23 @@ theorem Internal.lowerExpr_eq_preservesOutputCapacityFrame {ty : Ty}
     intro leftValue
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
-    exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .testEq leftValue rightValue
+
   | opaqueString =>
     simp only [lowerExpr]
     apply bind_preservesOutputCapacityFrame _ _ leftFrame
     intro leftValue
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
-    exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .testEq leftValue rightValue
+
   | native | bool | uint _ | bytes _ | jubjubScalar | jubjubPoint | foreign _ =>
     simp only [lowerExpr]
     apply bind_preservesOutputCapacityFrame _ _ leftFrame
     intro leftValue
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
-    exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .testEq leftValue rightValue
 
 /-- SHA-512 allocates from the actual digest and packed outputs, for any
 fixed-width preimage whose lowering has an output capacity frame. -/
@@ -253,8 +253,7 @@ theorem lowerBytes_sha512_preservesOutputCapacityFrame {length : Nat}
   simp only [lowerBytes]
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operand
-  exact lowerFixedByteHash_preservesOutputCapacityFrame "sha512" length 64 operand
-    ⟨by decide, by decide, by decide⟩
+  exact lowerFixedByteHash_preservesOutputCapacityFrame .sha512 length 64 operand
 
 /-- Lowering a fixed-byte literal allocates no SSA names, including the
 zero-width literal consumed by the circuit output preflight. -/
@@ -322,7 +321,7 @@ theorem lowerBytes_persistentHash32_preservesOutputCapacityFrame (value : Expr (
   intro chunks
   obtain ⟨highByte, low31⟩ := chunks
   apply bind_preservesOutputCapacityFrame _ _
-    (lowerPersistentHash_preservesOutputCapacityFrame "bytes32" bytes32Alignment [highByte, low31])
+    (lowerPersistentHash_preservesOutputCapacityFrame "bytes32" [.bytes 32] [highByte, low31])
   intro result
   exact pure_preservesOutputCapacityFrame _
 
@@ -369,31 +368,21 @@ theorem lowerExpr_poseidon2_preservesOutputCapacityFrame (domain : Nat)
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro rightValue
   apply cachedScalarOutput_preservesOutputCapacityFrame
-  intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
+  exact fun _ => rfl
 
 theorem Internal.hashOperands_preservesOutputCapacityFrame
-    (opcode : String) (operands : List String)
-    (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates") :
+    (opcode : String) (row : List String → String → WrittenRow)
+    (outputCount : ∀ operands output, (row operands output).outputs.length = 1)
+    (operands : List String) :
     PreservesOutputCapacityFrame (do
       let key : ExpressionKey := (opcode, operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
       let output ← fresh
-      emit opcode [("inputs", toJson operands), ("output", toJson output)]
+      emit (row operands output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output) := by
   apply cachedScalarOutput_preservesOutputCapacityFrame
-  intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ordinary _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
+  exact outputCount operands
 
 theorem Internal.rejectUnless_preservesOutputCapacityFrame
     (condition : Prop) [Decidable condition] (message : String) (next : LowerM α)
@@ -403,7 +392,7 @@ theorem Internal.rejectUnless_preservesOutputCapacityFrame
   split
   · exact frame
   · exact bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering" [("message", toJson message)])
+      (rejectLowering_preservesOutputCapacityFrame message)
       (fun _ => frame)
 
 theorem Internal.persistentCommitFields_preservesOutputCapacityFrame
@@ -415,8 +404,7 @@ theorem Internal.persistentCommitFields_preservesOutputCapacityFrame
       let openingBytes ← lowerBytes opening
       let (openingHighByte, openingLow31) ← alignedBytes32Value opening openingBytes.values
       let payloadOperands ← lowerFabHashFields fields values
-      let alignment := Json.arr (#[bytesAlignmentAtom 32] ++
-        (fields.flatMap (fun field => fabHashAlignmentAtoms field.2)).toArray)
+      let alignment := .bytes 32 :: fields.flatMap fun field => fabHashAlignmentAtoms field.2
       let result ← lowerPersistentHash ("fab-commit:" ++ type.fingerprint environment) alignment
         ([openingHighByte, openingLow31] ++ payloadOperands)
       pure ({values := result, packed := true} : ByteOperands)) := by

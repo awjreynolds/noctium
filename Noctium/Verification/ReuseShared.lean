@@ -7,6 +7,7 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinates
   lowerPointFromCoordinatesFresh lowerTypedBoolConstant lowerNativeToBool lowerBoolGate)
 
@@ -372,48 +373,48 @@ private theorem gate_parts (traced : Traced layout one) {opcode left right out :
       show ¬"typed_bool" = family "from_coordinates_jubjub"
       decide)
 
-theorem freeGate_run (opcode left right : String) (before : LowerState) :
-    (ReuseFree.boolGateTail opcode left right).run before = (freshName (before.next + 1),
+theorem freeGate_run (kind : Gate) (left right : String) (before : LowerState) :
+    (ReuseFree.boolGateTail kind left right).run before = (freshName (before.next + 1),
       {before with
         next := before.next + 2
         instructions := (before.instructions.push
-          ((gateBody opcode left right).row (renames [0] before.next))).push
+          ((gateBody kind.opcode left right).row (renames [0] before.next))).push
             ((encodeBody (freshName before.next)).row (renames [0] (before.next + 1)))
-        expressions := [(("typed_bool:" ++ opcode, [left, right], none),
+        expressions := [(("typed_bool:" ++ kind.opcode, [left, right], none),
           freshName (before.next + 1))]}) := rfl
 
-@[twin_rule] theorem twin_boolGateTail (opcode : String) (known : opcode ∈ ["and", "or", "xor"]) :
-    Twin layout Anywhere (Two a a' b b') (boolGateTail opcode a b)
-      (ReuseFree.boolGateTail opcode a' b') := by
-  refine Twin.reused (key := ("typed_bool:" ++ opcode, [a, b], none)) (inputs := [a, b])
-    (keeps_boolGateTail opcode a b known) (fun _ _ held text member => ?_)
-    (by lookup_shape boolGateTail ("typed_bool:" ++ opcode, [a, b], none)) ?_ ?_
+@[twin_rule] theorem twin_boolGateTail (kind : Gate) :
+    Twin layout Anywhere (Two a a' b b') (boolGateTail kind a b)
+      (ReuseFree.boolGateTail kind a' b') := by
+  refine Twin.reused (key := ("typed_bool:" ++ kind.opcode, [a, b], none)) (inputs := [a, b])
+    (keeps_boolGateTail kind a b) (fun _ _ held text member => ?_)
+    (by lookup_shape boolGateTail ("typed_bool:" ++ kind.opcode, [a, b], none)) ?_ ?_
   · rcases List.mem_cons.mp member with rfl | member
     · exact ⟨a', held.1⟩
     · rw [List.mem_singleton.mp member]
       exact ⟨b', held.2⟩
   · intro one two pairs out traced matched held allocated justified
     obtain ⟨middle, first, last, second, rfl, rows⟩ := gate_parts traced allocated justified
-    have one_ := matched.again (body := gateBody opcode a b) (other := gateBody opcode a' b')
-      rfl rfl (.cons (.list (.cons held.1 (.cons held.2 .nil))) .nil) (gateBody_plain known ..)
-      (gateBody_plain known ..) (olds := [middle]) (by simpa using first)
+    have one_ := matched.again (body := gateBody kind.opcode a b) (other := gateBody kind.opcode a' b')
+      rfl rfl (.cons (.list (.cons held.1 (.cons held.2 .nil))) .nil) (gateBody_plain (gate_known kind) ..)
+      (gateBody_plain (gate_known kind) ..) (olds := [middle]) (by simpa using first)
       (rows.imp id And.left) (.inr rfl) [] []
     have two_ := one_.again (body := encodeBody (freshName middle))
       (other := encodeBody (freshName two.next)) rfl rfl
       (.cons (.text (.fresh (renewed_here (old := middle) (next := two.next)))) .nil)
       (encodeBody_plain _) (encodeBody_plain _) (olds := [last]) (by simpa using second)
       (rows.imp id And.right) (.inr rfl)
-      [(("typed_bool:" ++ opcode, [a', b'], none), freshName (two.next + 1))] two.pointCoordinates
+      [(("typed_bool:" ++ kind.opcode, [a', b'], none), freshName (two.next + 1))] two.pointCoordinates
     rw [freeGate_run]
     exact ⟨_, fun _ member => List.mem_append_right _ (List.mem_append_right _ member), two_,
       .fresh renewed_here⟩
   · intro one two pairs traced matched holds
     have gates : Twin layout Anywhere (Two a a' b b') (do
         let result ← fresh
-        emit opcode [("inputs", toJson [a, b]), ("output", toJson result)]
+        emit (.gate kind [a, b] result)
         Pure.pure result) (do
         let result ← fresh
-        emit opcode [("inputs", toJson [a', b']), ("output", toJson result)]
+        emit (.gate kind [a', b'] result)
         Pure.pure result) := by twin
     obtain ⟨more, subset, first, grown, held, link⟩ := gates one two pairs trivial traced matched
       holds
@@ -430,17 +431,17 @@ theorem freeGate_run (opcode left right : String) (before : LowerState) :
       exact .inr (.inr fun simple => absurd simple (by simp [gate_compound]))
     · exact .inl old
 
-@[twin_rule] theorem twin_boolGate (opcode : String) (known : opcode ∈ ["and", "or", "xor"]) :
-    Twin layout Anywhere (Two a a' b b') (lowerBoolGate opcode a b)
-      (ReuseFree.lowerBoolGate opcode a' b') := by
-  have shape : lowerBoolGate opcode a b = (do
+@[twin_rule] theorem twin_boolGate (kind : Gate) :
+    Twin layout Anywhere (Two a a' b b') (lowerBoolGate kind a b)
+      (ReuseFree.lowerBoolGate kind a' b') := by
+  have shape : lowerBoolGate kind a b = (do
       let left ← lowerNativeToBool a
       let right ← lowerNativeToBool b
-      boolGateTail opcode left right) := rfl
-  have other : ReuseFree.lowerBoolGate opcode a' b' = (do
+      boolGateTail kind left right) := rfl
+  have other : ReuseFree.lowerBoolGate kind a' b' = (do
       let left ← ReuseFree.lowerNativeToBool a'
       let right ← ReuseFree.lowerNativeToBool b'
-      ReuseFree.boolGateTail opcode left right) := rfl
+      ReuseFree.boolGateTail kind left right) := rfl
   rw [shape, other]
   twin
 
@@ -505,11 +506,11 @@ theorem freeOpen_run (point : String) (before : LowerState) :
     have opens : Twin layout Anywhere (One a a') (do
         let x ← fresh
         let y ← fresh
-        emit "into_coordinates" [("point", toJson a), ("outputs", toJson [x, y])]
+        emit (.intoCoordinates a (x, y))
         Pure.pure (x, y)) (do
         let x ← fresh
         let y ← fresh
-        emit "into_coordinates" [("point", toJson a'), ("outputs", toJson [x, y])]
+        emit (.intoCoordinates a' (x, y))
         Pure.pure (x, y)) := by twin
     obtain ⟨more, subset, _, _, held, link⟩ := opens one two pairs trivial traced matched holds
     have run : (lowerPointCoordinates a).run one =

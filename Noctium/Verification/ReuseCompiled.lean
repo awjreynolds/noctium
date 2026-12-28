@@ -22,7 +22,7 @@ theorem unshares_same {shared apart : List Json} (steps : Unshares shared apart)
 
 section Fab
 
-open Noctium.Backend.Zkir.Internal (fabHashAlignmentAtoms bytesAlignmentAtom)
+open Noctium.Backend.Zkir.Internal (fabHashAlignmentAtoms)
 open_source validateFabHashLayoutUsing
 
 private theorem layout_checked {limit : Nat}
@@ -52,15 +52,14 @@ inductive Aligned : String → Json → Prop
       (valid : validateFabHashLayout environment type values = .ok compiled)
       (flat : fabHashLayoutFields compiled = .ok fields) :
       Aligned ("fab:" ++ type.fingerprint environment)
-        (Json.arr (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray)
+        (printed (fields.flatMap fun field => fabHashAlignmentAtoms field.2))
   | commit {environment : Types.CompositeEnv} {type : Types.CompositeType}
       {values : List (Sigma Expr)} {compiled : Types.Layout}
       {fields : List (String × Types.Layout)}
       (valid : validateFabCommitLayout environment type values = .ok compiled)
       (flat : fabCommitHashLayoutFields compiled = .ok fields) :
       Aligned ("fab-commit:" ++ type.fingerprint environment)
-        (Json.arr (#[bytesAlignmentAtom 32] ++
-          (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray))
+        (printed (.bytes 32 :: fields.flatMap fun field => fabHashAlignmentAtoms field.2))
 
 private theorem layouts_equal {limit other : Nat}
     {fields others : Types.Layout → Except String (List (String × Types.Layout))}

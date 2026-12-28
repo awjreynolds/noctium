@@ -8,10 +8,11 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCod
   ReuseTrace
   ReuseTactic
 
-open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
-  lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
-  lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
-  encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs
+  lowerJubjubScalarFromNative lowerJubjubScalarToNative lowerPointCoordinates
+  lowerPointFromCoordinatesFresh lowerPointFromCoordinatesFinish lowerPointFromCoordinates
+  lowerForeignConstant encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
   lowerForeignBinary lowerTypedBoolConstant selectOperands lowerNativeToBool lowerBoolGate
   scalePackedBytes packBytesRecAux packBytesRec packBytes encodeBytes32Fresh
   lowerPersistentHashFresh encodeBytes32 lowerPersistentHash encodeByte lowerToBytes32Bytes
@@ -19,8 +20,7 @@ open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCach
   encodeFixedBytes lowerAlignedDigestFresh lowerAlignedDigest lowerFixedByteHash
   lowerForeignToBytes lowerForeignFromBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  nativeTypeName lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value
-  bytesAlignmentAtom)
+  nativeTypeName lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value)
 
 variable {layout : String → Json} {inputs : List String} {clean : Prop}
 
@@ -66,28 +66,35 @@ theorem keeps_single {key : Zkir.ExpressionKey} {row : String → Json}
     Keeps clean layout inputs operation :=
   shape ▸ keeps_keyRow single.1 single.2 reads names built
 
-@[keep_rule] theorem keeps_binary (op a b : String) (known : op ∈ ["add", "mul", "test_eq"]) :
+@[keep_rule] theorem keeps_binary (op : Binary) (a b : String) :
     Keeps clean layout [a, b] (binary op a b) := by
-  refine keeps_single (key := (op, [a, b], none)) (row := fun out => instruction op
-    [("a", toJson a), ("b", toJson b), ("output", toJson out)]) rfl ?_
-    (fun _ out => binary_row layout a b out op known) (by row_names)
-  revert known op
-  simp only [compound, position]
-  decide
+  have row : ∀ stem ∈ ["add", "mul", "test_eq"], binary op a b = cachedRow (stem, [a, b], none)
+      (fun out => instruction stem [("a", toJson a), ("b", toJson b), ("output", toJson out)]) →
+      Keeps clean layout [a, b] (binary op a b) := fun stem known shape =>
+    keeps_single shape (by clear shape; revert known stem; simp only [compound, position]; decide)
+      (fun _ out => binary_row layout a b out stem known) (by row_names)
+  cases op
+  · exact row "add" (by decide) rfl
+  · exact row "mul" (by decide) rfl
+  · exact row "test_eq" (by decide) rfl
 
-@[keep_rule] theorem keeps_unary (op a : String) (known : op ∈ ["neg", "inv", "not"]) :
-    Keeps clean layout [a] (unary op a) := by
-  refine keeps_single (key := (op, [a], none)) (row := fun out => instruction op
-    [("a", toJson a), ("output", toJson out)]) rfl ?_
-    (fun _ out => unary_row layout a out op known) (by row_names)
-  revert known op
-  simp only [compound, position]
-  decide
-
-@[keep_rule] theorem keeps_copy (a : String) : Keeps clean layout [a] (unary "copy" a "val") :=
+theorem keeps_copy (a : String) : Keeps clean layout [a] (unary .copy a) :=
   keeps_single (key := ("copy", [a], none)) (row := fun out => instruction "copy"
     [("val", toJson a), ("output", toJson out)]) rfl (by plain_key "copy")
     (fun _ out => copy_row layout a out) (by row_names)
+
+@[keep_rule] theorem keeps_unary (op : Unary) (a : String) :
+    Keeps clean layout [a] (unary op a) := by
+  have row : ∀ stem ∈ ["neg", "inv", "not"], unary op a = cachedRow (stem, [a], none)
+      (fun out => instruction stem [("a", toJson a), ("output", toJson out)]) →
+      Keeps clean layout [a] (unary op a) := fun stem known shape =>
+    keeps_single shape (by clear shape; revert known stem; simp only [compound, position]; decide)
+      (fun _ out => unary_row layout a out stem known) (by row_names)
+  cases op
+  · exact row "neg" (by decide) rfl
+  · exact row "inv" (by decide) rfl
+  · exact row "not" (by decide) rfl
+  · exact keeps_copy a
 
 @[keep_rule] theorem keeps_nativeAdd (leftZero rightZero : _root_.Bool) (a b : String) :
     Keeps clean layout [a, b] (nativeAdd leftZero rightZero a b) := by
@@ -286,7 +293,7 @@ private theorem coordinates_shape (point : String) : lowerPointCoordinates point
     | none => do
       let x ← fresh
       let y ← fresh
-      emit "into_coordinates" [("point", toJson point), ("outputs", toJson [x, y])]
+      emit (.intoCoordinates point (x, y))
       modify fun state => {state with pointCoordinates := (point, (x, y)) :: state.pointCoordinates}
       pure (x, y)) := by
   funext state
@@ -379,30 +386,32 @@ private theorem coordinates_shape (point : String) : lowerPointCoordinates point
       · exact first
       · exact second
 
-theorem fresh_run (opcode inputField : String) (value : Json)
+theorem fresh_run (row : List String → WrittenRow)
     (keys : List Zkir.ExpressionKey) (state : LowerState) :
     let outs := (List.range keys.length).map fun index => freshName (state.next + index)
-    (encodeFreshOutputs opcode inputField value keys).run state = (outs, {state with
+    (encodeFreshOutputs row keys).run state = (outs, {state with
       next := state.next + keys.length
-      instructions := state.instructions.push
-        (instruction opcode [(inputField, value), ("outputs", toJson outs)])
+      instructions := state.instructions.push (row outs).write
       expressions := keys.zip outs ++ state.expressions}) := by
   simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
   rfl
 
 /-- A multi-output row records one key per output. All keys read back to it. -/
-theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zkir.ExpressionKey)
+theorem keeps_group (row : List String → WrittenRow) (opcode inputField : String) (value : Json)
+    (keys : List Zkir.ExpressionKey)
+    (shape : ∀ outs, (row outs).write =
+      instruction opcode [(inputField, value), ("outputs", toJson outs)])
     (each : ∀ index (inside : index < keys.length), compound keys[index] = false ∧
       position keys[index] = index ∧ ∀ outs, keyRow layout keys[index] outs =
         instruction opcode [(inputField, value), ("outputs", toJson outs)])
     (names : ∀ text ∈ fieldTexts [(inputField, value)], text ∈ inputs) :
-    Keeps clean layout inputs (encodeCachedOutputs opcode inputField value keys) := by
+    Keeps clean layout inputs (encodeCachedOutputs row keys) := by
   suffices moves : Advances clean layout inputs
-      (encodeCachedOutputs opcode inputField value keys) by
+      (encodeCachedOutputs row keys) by
     unfold Keeps
     refine ⟨moves, Covers.rows (keys := keys) (next := fun cached =>
       if cached.all Option.isSome then pure (cached.filterMap id)
-      else encodeFreshOutputs opcode inputField value keys) (fun found => .blind ?_) ?_⟩
+      else encodeFreshOutputs row keys) (fun found => .blind ?_) ?_⟩
     · split
       · exact blind_pure _
       · intro state
@@ -415,7 +424,7 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
         exact grows_push _ (by omega) fun _ member => List.mem_append_right _ member
   intro state traced _ below
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
-  · have run : (encodeCachedOutputs opcode inputField value keys).run state =
+  · have run : (encodeCachedOutputs row keys).run state =
         ((keys.map fun key => state.expressions.lookup key).filterMap id, state) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit, ite_true]
       rfl
@@ -428,12 +437,13 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
       (ScalarValidationMeaning.lookup_member (lookup.trans same))).below
   · let outs := (List.range keys.length).map fun index => freshName (state.next + index)
     let raw := instruction opcode [(inputField, value), ("outputs", toJson outs)]
-    have run : (encodeCachedOutputs opcode inputField value keys).run state = (outs, {state with
+    have run : (encodeCachedOutputs row keys).run state = (outs, {state with
         next := state.next + keys.length
         instructions := state.instructions.push raw
         expressions := keys.zip outs ++ state.expressions}) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
-      exact fresh_run opcode inputField value keys state
+      rw [show raw = (row outs).write from (shape outs).symm]
+      exact fresh_run row keys state
     rw [run]
     have le : state.next ≤ state.next + keys.length := by omega
     have allocated : ∀ text ∈ outs, Allocated (state.next + keys.length) text := by
@@ -466,7 +476,7 @@ theorem keeps_group (opcode inputField : String) (value : Json) (keys : List Zki
     rw [facts.2.1, List.getElem?_eq_getElem bounds.2]
 
 theorem encodeBytes32_shape (bytes : String) : encodeBytes32 bytes = (do
-    let outs ← encodeCachedOutputs "bytes_into_natives" "bytes" (toJson bytes)
+    let outs ← encodeCachedOutputs (.bytesIntoNatives bytes)
       [("encode_bytes32", [bytes], some 0), ("encode_bytes32", [bytes], some 1)]
     pure (outs.headD "", (outs.drop 1).headD "")) := by
   funext state
@@ -486,7 +496,8 @@ theorem headD_mem (names : List String) :
 @[keep_rule] theorem keeps_encodeBytes32 (bytes : String) :
     Keeps clean layout [bytes] (encodeBytes32 bytes) := by
   rw [encodeBytes32_shape]
-  refine Keeps.bind (keeps_group _ _ _ _ ?_ (by simp [fieldTexts, texts_string])) fun outs => ?_
+  refine Keeps.bind (keeps_group _ "bytes_into_natives" "bytes" (toJson bytes) _ (fun _ => rfl)
+      ?_ (by simp [fieldTexts, texts_string])) fun outs => ?_
   · intro index inside
     have named : family "encode_bytes32" = "encode_bytes32" := by decide
     have cases : index = 0 ∨ index = 1 := by simp at inside; omega
@@ -511,7 +522,7 @@ theorem tagged_group {stem rest name : String} {operands : List String} {index :
 
 @[keep_rule] theorem keeps_encodeForeign (kind : Foreign.Kind) (value : String) :
     Keeps clean layout [value] (encodeForeign kind value) := by
-  refine keeps_group _ _ _ _ ?_ (by simp [fieldTexts, texts_string])
+  refine keeps_group _ "encode" "input" (toJson value) _ (fun _ => rfl) ?_ (by simp [fieldTexts, texts_string])
   intro index inside
   simp only [List.getElem_map, List.getElem_range]
   have group := tagged_group (operands := [value]) (index := index) (rest := kind.nativeName)
@@ -523,7 +534,8 @@ theorem tagged_group {stem rest name : String} {operands : List String} {index :
   unfold encodeFixedBytes
   split
   · keep
-  · refine Keeps.bind (keeps_group _ _ _ _ ?_ ?_) fun outs => Keeps.pure (by held_names)
+  · refine Keeps.bind (keeps_group _ "bytes_into_natives" "bytes" (toJson bytes) _ (fun _ => rfl)
+      ?_ ?_) fun outs => Keeps.pure (by held_names)
     · intro index inside
       simp only [List.getElem_map, List.getElem_range]
       have group := tagged_group (operands := [bytes]) (index := index) (rest := toString length)
@@ -597,8 +609,7 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       let yes ← lowerTypedBoolConstant true
       let no ← lowerTypedBoolConstant false
       let output ← fresh
-      emit "cond_select" [("bit", toJson value), ("a", toJson yes),
-        ("b", toJson no), ("output", toJson output)]
+      emit (.select value yes no output)
       modify fun state => {state with
         expressions := (("native_to_bool", [value], none), output) :: state.expressions}
       pure output) (by lookup_shape lowerNativeToBool ("native_to_bool", [value], none)) ?_ moves⟩
@@ -606,8 +617,7 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       (keeps_boolConstant (clean := clean) (layout := layout) (inputs := names) value)
     have last : ∀ (yes no : String) state, Grows state ((do
         let output ← fresh
-        emit "cond_select" [("bit", toJson value), ("a", toJson yes),
-          ("b", toJson no), ("output", toJson output)]
+        emit (.select value yes no output)
         modify fun state => {state with
           expressions := (("native_to_bool", [value], none), output) :: state.expressions}
         pure output : StateM LowerState String).run state).2 := fun yes no state =>
@@ -672,37 +682,39 @@ private theorem constant_present (value : _root_.Bool) (state : LowerState)
       exact Below.fresh (Nat.lt_succ_self _)
 
 /-- The gate after both operands are converted. -/
-def boolGateTail (opcode left right : String) : StateM LowerState String := do
-  let key : Zkir.ExpressionKey := ("typed_bool:" ++ opcode, [left, right], none)
+def boolGateTail (kind : Gate) (left right : String) : StateM LowerState String := do
+  let key : Zkir.ExpressionKey := ("typed_bool:" ++ kind.opcode, [left, right], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let result ← fresh
-  emit opcode [("inputs", toJson [left, right]), ("output", toJson result)]
+  emit (.gate kind [left, right] result)
   let output ← fresh
-  emit "encode" [("input", toJson result), ("outputs", toJson [output])]
+  emit (.encode result [output])
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
-theorem keeps_boolGateTail (opcode left right : String)
-    (known : opcode ∈ ["and", "or", "xor"]) :
-    Keeps clean layout [left, right] (boolGateTail opcode left right) := by
-  suffices moves : Advances clean layout [left, right] (boolGateTail opcode left right) by
+theorem gate_known (kind : Gate) : kind.opcode ∈ ["and", "or", "xor"] := by
+  cases kind <;> decide
+
+theorem keeps_boolGateTail (kind : Gate) (left right : String) :
+    Keeps clean layout [left, right] (boolGateTail kind left right) := by
+  suffices moves : Advances clean layout [left, right] (boolGateTail kind left right) by
     unfold Keeps
-    exact ⟨moves, .cached (key := ("typed_bool:" ++ opcode, [left, right], none)) (found := id)
+    exact ⟨moves, .cached (key := ("typed_bool:" ++ kind.opcode, [left, right], none)) (found := id)
       (miss := do
         let result ← fresh
-        emit opcode [("inputs", toJson [left, right]), ("output", toJson result)]
+        emit (.gate kind [left, right] result)
         let output ← fresh
-        emit "encode" [("input", toJson result), ("outputs", toJson [output])]
+        emit (.encode result [output])
         modify fun state => {state with
-          expressions := (("typed_bool:" ++ opcode, [left, right], none), output) ::
+          expressions := (("typed_bool:" ++ kind.opcode, [left, right], none), output) ::
             state.expressions}
         pure output)
-      (by lookup_shape boolGateTail ("typed_bool:" ++ opcode, [left, right], none))
+      (by lookup_shape boolGateTail ("typed_bool:" ++ kind.opcode, [left, right], none))
       (.blind fun _ => rfl) moves⟩
   intro state traced _ below
-  cases hit : state.expressions.lookup ("typed_bool:" ++ opcode, [left, right], none) with
+  cases hit : state.expressions.lookup ("typed_bool:" ++ kind.opcode, [left, right], none) with
   | some output =>
-    have run : (boolGateTail opcode left right).run state = (output, state) := by
+    have run : (boolGateTail kind left right).run state = (output, state) := by
       simp [boolGateTail, hit]
       rfl
     rw [run]
@@ -710,17 +722,17 @@ theorem keeps_boolGateTail (opcode left right : String)
     rw [List.mem_singleton.mp member]
     exact (traced.results _ output (ScalarValidationMeaning.lookup_member hit)).below
   | none =>
-    let gate := instruction opcode [("inputs", toJson [left, right]),
+    let gate := instruction kind.opcode [("inputs", toJson [left, right]),
       ("output", toJson (freshName state.next))]
     let middle : LowerState := {state with
       next := state.next + 1
       instructions := state.instructions.push gate}
     let raw := instruction "encode" [("input", toJson (freshName state.next)),
       ("outputs", toJson [freshName middle.next])]
-    have run : (boolGateTail opcode left right).run state = (freshName middle.next, {middle with
+    have run : (boolGateTail kind left right).run state = (freshName middle.next, {middle with
         next := middle.next + 1
         instructions := middle.instructions.push raw
-        expressions := (("typed_bool:" ++ opcode, [left, right], none), freshName middle.next) ::
+        expressions := (("typed_bool:" ++ kind.opcode, [left, right], none), freshName middle.next) ::
           middle.expressions}) := by
       simp only [boolGateTail, StateT.run_bind, StateT.run_get, pure_bind, hit]
       rfl
@@ -747,7 +759,7 @@ theorem keeps_boolGateTail (opcode left right : String)
       rcases shown with rfl | rfl
       · exact Below.fresh (by simp only [middle]; omega)
       · exact Below.fresh (Nat.lt_succ_self _)
-    · refine .boolGate (result := freshName state.next) known ⟨_, rfl⟩ (grown.member ?_) ?_
+    · refine .boolGate (result := freshName state.next) (gate_known kind) ⟨_, rfl⟩ (grown.member ?_) ?_
       · simp [middle, gate]
       · rw [encodeByte_row]
         exact here
@@ -755,16 +767,15 @@ theorem keeps_boolGateTail (opcode left right : String)
       rw [List.mem_singleton.mp member]
       exact Below.fresh (Nat.lt_succ_self _)
 
-@[keep_rule] theorem keeps_boolGate (opcode left right : String)
-    (known : opcode ∈ ["and", "or", "xor"] := by simp) :
-    Keeps clean layout [left, right] (lowerBoolGate opcode left right) := by
-  have shape : lowerBoolGate opcode left right = (do
+@[keep_rule] theorem keeps_boolGate (kind : Gate) (left right : String) :
+    Keeps clean layout [left, right] (lowerBoolGate kind left right) := by
+  have shape : lowerBoolGate kind left right = (do
       let left ← lowerNativeToBool left
       let right ← lowerNativeToBool right
-      boolGateTail opcode left right) := rfl
+      boolGateTail kind left right) := rfl
   rw [shape]
   refine Keeps.bind (by keep) fun first => Keeps.bind (by keep) fun second => ?_
-  refine (keeps_boolGateTail opcode first second known).weaken ?_
+  refine (keeps_boolGateTail kind first second).weaken ?_
   held_names
 
 @[keep_rule] theorem keeps_scalePackedBytes (zeros : Nat) (value : String) :
@@ -850,18 +861,18 @@ theorem byteChunks_count (length : Nat) (bytes : ByteOperands) (state : LowerSta
     · exact .inl (rejects _ state)
     · exact .inr (by rw [mapM_length, List.length_range])
 
-theorem persistentHash_shape (kind : String) (alignment : Json) (operands : List String) :
+theorem persistentHash_shape (kind : String) (alignment : List Atom) (operands : List String) :
     lowerPersistentHash kind alignment operands = (do
       let output ← cachedRow ("persistent_hash:" ++ kind, operands, none) fun out =>
-        instruction "persistent_hash" [("alignment", alignment), ("inputs", toJson operands),
-          ("output", toJson out)]
+        instruction "persistent_hash" [("alignment", printed alignment),
+          ("inputs", toJson operands), ("output", toJson out)]
       let chunks ← encodeBytes32 output
       pure [chunks.1, chunks.2]) := by
   unfold lowerPersistentHash lowerPersistentHashFresh
   cached_shape ("persistent_hash:" ++ kind, operands, none)
 
-theorem keeps_persistentHash (kind : String) (alignment : Json) (operands : List String)
-    (same : clean → persistentAlignment layout kind = alignment) :
+theorem keeps_persistentHash (kind : String) (alignment : List Atom) (operands : List String)
+    (same : clean → persistentAlignment layout kind = printed alignment) :
     Keeps clean layout operands (lowerPersistentHash kind alignment operands) := by
   rw [persistentHash_shape]
   refine Keeps.bind (keeps_fixedRow (stem := "persistent_hash") (rest := kind) (by rfl) (by decide)
@@ -872,20 +883,20 @@ theorem keeps_persistentHash (kind : String) (alignment : Json) (operands : List
     grind
   · keep
 
-theorem alignedDigest_shape (algorithm : String) (outputLength : Nat) (alignment : Json)
+theorem alignedDigest_shape (algorithm : Digest) (outputLength : Nat) (alignment : List Atom)
     (operands : List String) (key : Zkir.ExpressionKey) :
     lowerAlignedDigest algorithm outputLength alignment operands key = (do
-      let output ← cachedRow key fun out => instruction algorithm [("alignment", alignment),
+      let output ← cachedRow key fun out => instruction algorithm.opcode [("alignment", printed alignment),
         ("inputs", toJson operands), ("output", toJson out)]
       encodeFixedBytes outputLength output) := by
   unfold lowerAlignedDigest lowerAlignedDigestFresh
   cached_shape key
 
-theorem keeps_alignedDigest (algorithm : String) (outputLength : Nat) (alignment : Json)
+theorem keeps_alignedDigest (algorithm : Digest) (outputLength : Nat) (alignment : List Atom)
     (operands : List String) (key : Zkir.ExpressionKey)
     (single : compound key = false ∧ position key = 0)
-    (reads : clean → ∀ out, keyRow layout key [out] = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)]) :
+    (reads : clean → ∀ out, keyRow layout key [out] = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson operands), ("output", toJson out)]) :
     Keeps clean layout operands
       (lowerAlignedDigest algorithm outputLength alignment operands key) := by
   rw [alignedDigest_shape]
@@ -895,6 +906,9 @@ theorem keeps_alignedDigest (algorithm : String) (outputLength : Nat) (alignment
     simp [fieldTexts, texts_string, texts_list] at shown
     grind
   · keep
+
+theorem digest_known (kind : Digest) : kind.opcode ∈ ["persistent_hash", "sha512", "keccak256"] := by
+  cases kind <;> decide
 
 theorem digest_single (algorithm : String)
     (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) (operands : List String)
@@ -906,23 +920,23 @@ theorem digest_single (algorithm : String)
   · plain_key "sha512"
   · plain_key "keccak256"
 
-@[keep_rule] theorem keeps_fixedByteHash (algorithm : String) (length outputLength : Nat)
-    (value : ByteOperands)
-    (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) :
+@[keep_rule] theorem keeps_fixedByteHash (algorithm : Digest) (length outputLength : Nat)
+    (value : ByteOperands) :
     Keeps clean layout value.values (lowerFixedByteHash algorithm length outputLength value) := by
   unfold lowerFixedByteHash
   refine Keeps.bindKnown (fact := fun chunks => chunks.length = bytesChunkCount length)
     (keeps_byteChunks length value) (byteChunks_count length value) fun chunks => ?_
   refine (keeps_alignedDigest algorithm outputLength _ chunks.reverse _
-    (digest_single algorithm known _ _) fun packed out => ?_).fewer (by held_names)
-  rw [digest_row layout out _ algorithm known, digestAlignment_bytes _ _ _ (by simpa using packed)]
+    (digest_single algorithm.opcode (digest_known _) _ _) fun packed out => ?_).fewer (by held_names)
+  rw [digest_row layout out _ algorithm.opcode (digest_known _), digestAlignment_bytes _ _ _ (by simpa using packed)]
   rfl
 
 theorem keeps_pointDigest (operands : List String) :
     Keeps (operands.length = 5) layout operands
-      (lowerAlignedDigest "keccak256" 32 pointAlignment operands
+      (lowerAlignedDigest .keccak256 32 pointAlignment operands
         ("keccak256", operands, some 96)) :=
   keeps_alignedDigest _ _ _ _ _ (digest_single _ (by decide) _ _) fun five out => by
     rw [digest_row layout out _ _ (by decide), digestAlignment_point _ five]
+    rfl
 
 end Noctium.Verification.ReuseHelpers

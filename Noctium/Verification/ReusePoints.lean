@@ -87,8 +87,8 @@ theorem Traced.remember {state : LowerState} (traced : Traced layout state)
 /-- The checks that follow a reconstruction, before it enters the cache. -/
 def pointChecks (x y point : String) : StateM LowerState Unit := do
   let (actualX, actualY) ← lowerPointCoordinates point
-  emit "constrain_eq" [("a", toJson x), ("b", toJson actualX)]
-  emit "constrain_eq" [("a", toJson y), ("b", toJson actualY)]
+  emit (.equal x actualX)
+  emit (.equal y actualY)
 
 theorem keeps_pointChecks (x y point : String) :
     Keeps clean layout [x, y, point] (pointChecks x y point) := by

@@ -261,25 +261,25 @@ private theorem uint_add_step (hash : Hash) (inputs witness : NativeRelation.Ass
       exact ⟨by simpa [uintAddTerm, leftZero, rightZero] using result⟩
     | false =>
       have runEq : Zkir.nativeUIntAdd maximum false false left right = (do
-          let output ← Zkir.binary "add" left right
+          let output ← Zkir.binary .add left right
           Zkir.constrainUnsigned maximum output
           pure output) := by
         simp [Zkir.nativeUIntAdd, Zkir.nativeAdd]
-      have binaryFrame : Zkir.PreservesOutputCapacityFrame (Zkir.binary "add" left right) :=
-        Zkir.ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide⟩
+      have binaryFrame : Zkir.PreservesOutputCapacityFrame (Zkir.binary .add left right) :=
+        Zkir.ordinaryBinary_preservesOutputCapacityFrame .add left right
       have suffixFrame (output : String) : Zkir.PreservesOutputCapacityFrame (do
           Zkir.constrainUnsigned maximum output
           pure output) :=
         Zkir.bind_preservesOutputCapacityFrame _ _
           (Zkir.constrainUnsigned_preservesOutputCapacityFrame maximum output)
           (fun _ => Zkir.pure_preservesOutputCapacityFrame output)
-      have binaryBudget : ((Zkir.binary "add" left right).run state).2.next ≤
+      have binaryBudget : ((Zkir.binary .add left right).run state).2.next ≤
           Native.maxInstructions * Native.maxVectorLength := by
         have tailBudget := budget
         rw [leftZero, rightZero] at tailBudget
         rw [runEq] at tailBudget
         exact Nat.le_trans
-          (bind_middle_next (Zkir.binary "add" left right)
+          (bind_middle_next (Zkir.binary .add left right)
             (fun output => do Zkir.constrainUnsigned maximum output; pure output) state suffixFrame)
           tailBudget
       obtain ⟨binary⟩ := ScalarWitnessConstruction.binary_add_step hash inputs witness state

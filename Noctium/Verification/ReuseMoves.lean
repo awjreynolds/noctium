@@ -21,17 +21,19 @@ theorem advance [Texts α] {clean : Prop} {inputs : List String} {operation : St
     (link.below matched).1
   ⟨moved.1, moved.2.1⟩
 
-/-- Both sides emit one row with paired fields. -/
-theorem Twin.emitted {op : String} {first second : List (String × Json)}
+abbrev push (raw : Json) : StateM LowerState Unit :=
+  modify fun state => {state with instructions := state.instructions.push raw}
+
+theorem Twin.pushed {op : String} {first second : List (String × Json)}
     (linked : ∀ pairs state, context pairs state → Each (FieldLinked pairs) first second) :
-    Twin layout start context (Zkir.emit op first) (Zkir.emit op second) := by
+    Twin layout start context (push (instruction op first)) (push (instruction op second)) := by
   intro one two pairs _ traced matched holds
   have mirror := Mirror.row (op := op)
     (linked _ _ (holds pairs one (List.Subset.refl _) (.refl _)))
   refine ⟨pairs, List.Subset.refl _, ?_⟩
-  have grows : Grows one ((emit op first).run one).2 :=
+  have grows : Grows one ((push (instruction op first)).run one).2 :=
     grows_push _ (Nat.le_refl _) fun _ member => member
-  have after : Traced layout ((emit op first).run one).2 :=
+  have after : Traced layout ((push (instruction op first)).run one).2 :=
     traced.extend (instruction op first) ⟨_, _, rfl⟩ (Nat.le_refl _) (fun name shown =>
       have ⟨_, link⟩ := mirror.names.1 name shown
       (link.below matched).1) [] (by simp)
@@ -48,6 +50,16 @@ theorem Twin.emitted {op : String} {first second : List (String × Json)}
   · show Behaves pairs (one.instructions.push _).toList (two.instructions.push _).toList
     rw [Array.toList_push, Array.toList_push]
     exact behaves.emit mirror
+
+theorem Twin.emitted {first second : Noctium.Zkir.WrittenRow}
+    (linked : ∀ pairs state, context pairs state →
+      Each (FieldLinked pairs) first.fields second.fields)
+    (same : second.name = first.name := by rfl) :
+    Twin layout start context (Zkir.emit first) (Zkir.emit second) := by
+  have shown : Zkir.emit second = push (instruction first.name second.fields) :=
+    congrArg (fun name => push (instruction name second.fields)) same
+  rw [shown]
+  exact Twin.pushed linked
 
 theorem Matched.next_plain {pairs : Pairs} {one two : LowerState}
     (matched : Matched layout pairs one two) :
@@ -332,10 +344,10 @@ theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
 
 open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
 
-theorem free_group (opcode field : String) (value : Json) (keys : List Zkir.ExpressionKey)
+theorem free_group (row : List String → Noctium.Zkir.WrittenRow) (keys : List Zkir.ExpressionKey)
     (some_ : 0 < keys.length) :
-    ReuseFree.encodeCachedOutputs opcode field value keys =
-      ReuseFree.encodeFreshOutputs opcode field value keys := by
+    ReuseFree.encodeCachedOutputs row keys =
+      ReuseFree.encodeFreshOutputs row keys := by
   funext state
   have none : (keys.map fun key => (ReuseStrip.noEntries state).lookup key).all Option.isSome =
       false := by
@@ -364,11 +376,16 @@ def Grouped (layout : String → Json) (name opcode field : String) (value : Jso
         instruction opcode [(field, value), ("outputs", toJson outs)]
 
 /-- The shared side may return a whole cached group of results. -/
-theorem Twin.grouped {name opcode field : String} {value other : Json}
+theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenRow}
+    {name opcode field : String} {value other : Json}
     {first second : List String} {count : Nat} (some_ : 0 < count)
     (grouped : Grouped layout name opcode field value first count)
     (again : Grouped layout name opcode field other second count)
-    (keeps : Keeps True layout first (encodeCachedOutputs opcode field value
+    (firstShape : ∀ outs, (firstRow outs).write =
+      instruction opcode [(field, value), ("outputs", toJson outs)])
+    (secondShape : ∀ outs, (secondRow outs).write =
+      instruction opcode [(field, other), ("outputs", toJson outs)])
+    (keeps : Keeps True layout first (encodeCachedOutputs firstRow
       ((List.range count).map fun index => (name, first, some index))))
     (known : ∀ pairs state, context pairs state → Each (Linked pairs) first second ∧
       ∀ more, pairs ⊆ more → FieldLinked more (field, value) (field, other))
@@ -376,16 +393,16 @@ theorem Twin.grouped {name opcode field : String} {value other : Json}
     (plain : ∀ (value : Json) (outs : List String),
       Plainly (instruction opcode [(field, value), ("outputs", toJson outs)]) outs := by plain_row) :
     Twin layout start context
-      (encodeCachedOutputs opcode field value
+      (encodeCachedOutputs firstRow
         ((List.range count).map fun index => (name, first, some index)))
-      (ReuseFree.encodeCachedOutputs opcode field other
+      (ReuseFree.encodeCachedOutputs secondRow
         ((List.range count).map fun index => (name, second, some index))) := by
   intro one two pairs _ traced matched holds
   obtain ⟨linked, row⟩ := known _ _ (holds pairs one (List.Subset.refl _) (.refl _))
   obtain ⟨after, grows⟩ := advance keeps traced matched (.inr trivial) fun text member =>
     have ⟨partner, _, link⟩ := linked.partner member
     ⟨partner, link⟩
-  rw [free_group _ _ _ _ (by simpa using some_), ReuseFree.fresh_run]
+  rw [free_group _ _ (by simpa using some_), ReuseFree.fresh_run, secondShape]
   simp only [List.length_map, List.length_range]
   let keys := (List.range count).map fun index => ((name, first, some index) : Zkir.ExpressionKey)
   by_cases hit : (keys.map fun key => one.expressions.lookup key).all Option.isSome
@@ -404,7 +421,7 @@ theorem Twin.grouped {name opcode field : String} {value other : Json}
       simp only [old, inside, dite_true]
       exact (found index inside).choose_spec
     let made : Pairs := (List.range count).map fun index => (old index, two.next + index)
-    have run : (encodeCachedOutputs opcode field value keys).run one =
+    have run : (encodeCachedOutputs firstRow keys).run one =
         ((List.range count).map fun index => freshName (old index), one) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit, ite_true]
       show ((keys.map fun key => one.expressions.lookup key).filterMap id, one) = _
@@ -467,11 +484,11 @@ theorem Twin.grouped {name opcode field : String} {value other : Json}
         rw [Option.some.inj (first.symm.trans second), List.getElem?_map, held]
         simp [made, inside]
       · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by simp [made]; omega)]
-  · have run : (encodeCachedOutputs opcode field value keys).run one =
-        (encodeFreshOutputs opcode field value keys).run one := by
+  · have run : (encodeCachedOutputs firstRow keys).run one =
+        (encodeFreshOutputs firstRow keys).run one := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
       rfl
-    rw [run, fresh_run] at after grows ⊢
+    rw [run, fresh_run, firstShape] at after grows ⊢
     simp only [keys, List.length_map, List.length_range] at after grows ⊢
     let more := taken one.next two.next count ++ pairs
     have paired : Each (Linked more)

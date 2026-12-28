@@ -8,10 +8,10 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseCompiled
 
-open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
-  lowerBytes32VectorFields lowerNativeVectorFields rejectLowering fabHashAlignmentAtoms
-  bytesAlignmentAtom lowerPersistentHash lowerAlignedDigest selectOperands encodeForeign
-  byteChunks alignedBytes32Value)
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes
+  lowerFabHashField lowerFabHashFields lowerBytes32VectorFields lowerNativeVectorFields
+  rejectLowering fabHashAlignmentAtoms lowerPersistentHash lowerAlignedDigest selectOperands
+  encodeForeign byteChunks alignedBytes32Value)
 
 theorem ok_bind {value : α} {next : α → Except ε β} :
     (.ok value : Except ε α) >>= next = next value := rfl

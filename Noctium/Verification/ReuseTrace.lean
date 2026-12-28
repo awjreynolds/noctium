@@ -440,22 +440,31 @@ theorem Traced.extend {state : LowerState} (traced : Traced layout state) (raw :
     · exact traced.built found old
     · exact List.mem_singleton.mp new ▸ built
 
-theorem keeps_emit (op : String) (fields : List (String × Json))
-    (known : ∀ name ∈ mentions (instruction op fields), name ∈ inputs ∨ ∀ next, Below next name) :
-    Keeps clean layout inputs (emit op fields) := by
+theorem last_row {rows : Array Json} {raw : Json} : raw ∈ (rows.push raw).toList := by
+  simp
+
+theorem keeps_push {raw : Json} (built : Built raw)
+    (known : ∀ name ∈ mentions raw, name ∈ inputs ∨ ∀ next, Below next name) :
+    Keeps clean layout inputs (modify fun state : LowerState =>
+      {state with instructions := state.instructions.push raw}) := by
   refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced sound below
-  have named : ∀ name ∈ mentions (instruction op fields), Below state.next name := by
+  have named : ∀ name ∈ mentions raw, Below state.next name := by
     intro name member
     rcases known name member with given | always
     · exact below name given
     · exact always _
   refine ⟨?_, ?_, by simp [texts]⟩
-  · exact traced.extend (instruction op fields) ⟨_, _, rfl⟩ (Nat.le_refl _) named [] (by simp)
+  · exact traced.extend raw built (Nat.le_refl _) named [] (by simp)
   · exact grows_push _ (Nat.le_refl _) fun entry member => member
 
+theorem keeps_emit (row : Noctium.Zkir.WrittenRow)
+    (known : ∀ name ∈ mentions row.write, name ∈ inputs ∨ ∀ next, Below next name) :
+    Keeps clean layout inputs (emit row) :=
+  keeps_push ⟨_, _, rfl⟩ known
+
 theorem keeps_reject (message : String) : Keeps clean layout inputs (rejectLowering message) := by
-  refine keeps_emit _ _ fun name member => ?_
+  refine keeps_push ⟨_, _, rfl⟩ fun name member => ?_
   change name ∈ ([] : List String) at member
   simp at member
 

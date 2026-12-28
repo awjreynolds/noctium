@@ -310,10 +310,10 @@ theorem fromBytes32_shape (target : Ty) (values : List String) :
           ("type", toJson (nativeTypeName target)), ("output", toJson out)]
       if target == .jubjubPoint then do
         let (roundtripLow, roundtripHigh) ← lowerToBytes32 output
-        let highEq ← binary "test_eq" highByte roundtripHigh
-        emit "assert" [("cond", toJson highEq)]
-        let lowEq ← binary "test_eq" low31 roundtripLow
-        emit "assert" [("cond", toJson lowEq)]
+        let highEq ← binary .testEq highByte roundtripHigh
+        emit (.assert highEq)
+        let lowEq ← binary .testEq low31 roundtripLow
+        emit (.assert lowEq)
       pure output) := by
   unfold lowerFromBytes32
   refine bind_congr fun chunks => bind_congr fun bytes => ?_
@@ -331,8 +331,7 @@ theorem fromBytesRow_shape (type : String) (length : Nat) (chunks : List String)
       | some existing => pure existing
       | none => do
         let output ← fresh
-        emit "from_bytes" [("bytes", toJson bytes), ("type", toJson type),
-          ("output", toJson output)]
+        emit (.fromBytes bytes type output)
         modify fun state => {state with expressions := (key, output) :: state.expressions}
         pure output : StateM LowerState String) = (do
       let bytes ← lowerFixedBytesFromChunks length chunks

@@ -4,6 +4,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 /-- Emit the two Native limbs of one Bytes32 value. The native validator reads
 both names from this instruction's `outputs` vector. -/
@@ -12,7 +13,7 @@ def Internal.encodeBytes32Fresh (bytes : String) : LowerM (String × String) := 
   let highKey : ExpressionKey := ("encode_bytes32", [bytes], some 1)
   let low ← fresh
   let high ← fresh
-  emit "bytes_into_natives" [("bytes", toJson bytes), ("outputs", toJson [low, high])]
+  emit (.bytesIntoNatives bytes [low, high])
   modify fun state => {state with expressions :=
     (lowKey, low) :: (highKey, high) :: state.expressions}
   pure (low, high)
@@ -20,81 +21,27 @@ def Internal.encodeBytes32Fresh (bytes : String) : LowerM (String × String) := 
 private theorem encodeBytes32Fresh_preservesOutputCapacityFrame (bytes : String) :
     PreservesOutputCapacityFrame (encodeBytes32Fresh bytes) := by
   intro state
-  simp [encodeBytes32Fresh, fresh, emit, StateT.run_bind, StateT.run_get,
-    StateT.run_modify, StateT.run_set, toJson, List.toJson, Array.toJson]
-  let low := "%v" ++ state.next.repr
-  let high := "%v" ++ (state.next + 1).repr
-  let emitted := instruction "bytes_into_natives"
-    [("bytes", Json.str bytes), ("outputs", Json.arr #[Json.str low, Json.str high])]
-  change OutputCapacityFrame state
-    {state with
-      next := state.next + 1 + 1
-      instructions := state.instructions.push emitted
-      expressions := (("encode_bytes32", [bytes], some 0), low) ::
-        (("encode_bytes32", [bytes], some 1), high) :: state.expressions}
-  have emittedCount : Native.outputDefinitionsInInstruction emitted = 2 := by
-    have count := bytesIntoNativesInstruction_outputDefinitions bytes [low, high]
-    simpa [emitted, low, high, toJson, List.toJson, Array.toJson] using count
-  apply OutputCapacityFrame.of_instruction_push emitted
-  · change state.next ≤ state.next + 2
+  refine OutputCapacityFrame.of_instruction_push (Zkir.Row.write (.bytesIntoNatives bytes
+    [s!"%v{state.next}", s!"%v{state.next + 1}"])) ?_ rfl ?_
+  · change state.next ≤ state.next + 1 + 1
     omega
-  · rfl
-  · rw [emittedCount]
+  · rw [written_outputs]
     change state.next + 1 + 1 - state.next ≤ 2
     omega
 
 /-- Emit the one native SHA-256 result before encoding its Bytes32 chunks. -/
-def Internal.lowerPersistentHashFresh (alignment : Json) (operands : List String)
+def Internal.lowerPersistentHashFresh (alignment : List Atom) (operands : List String)
     (hashKey : ExpressionKey) : LowerM String := do
   let output ← fresh
-  emit "persistent_hash" [
-    ("alignment", alignment),
-    ("inputs", toJson operands),
-    ("output", toJson output)]
+  emit (.digest .persistent alignment operands output)
   modify fun state => {state with expressions := (hashKey, output) :: state.expressions}
   pure output
 
 private theorem lowerPersistentHashFresh_preservesOutputCapacityFrame
-    (alignment : Json) (operands : List String) (hashKey : ExpressionKey) :
-    PreservesOutputCapacityFrame (lowerPersistentHashFresh alignment operands hashKey) := by
-  intro state
-  simp [lowerPersistentHashFresh, fresh, emit, StateT.run_bind, StateT.run_get,
-    StateT.run_modify, StateT.run_set, toJson, List.toJson, Array.toJson]
-  let output := "%v" ++ state.next.repr
-  let fields := [
-    ("alignment", alignment),
-    ("inputs", toJson operands),
-    ("output", toJson output)]
-  let emitted := instruction "persistent_hash"
-    [("alignment", alignment), ("inputs", Json.arr (operands.map Json.str).toArray),
-      ("output", Json.str output)]
-  change OutputCapacityFrame state
-    {state with
-      next := state.next + 1
-      instructions := state.instructions.push emitted
-      expressions := (hashKey, output) :: state.expressions}
-  have opcodeOk : Native.stringField (instruction "persistent_hash" fields) "op" =
-      .ok "persistent_hash" := by
-    simp [fields, Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-      Lean.ToJson.toJson]
-    rfl
-  have outputOk : (Native.stringField (instruction "persistent_hash" fields) "output").isOk =
-      true := by
-    simp [fields, Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson]
-    rfl
-  have outputCount := instruction_scalarOutputDefinitions "persistent_hash" fields
-    opcodeOk ⟨by decide, by decide, by decide⟩ outputOk
-  have emittedCount : Native.outputDefinitionsInInstruction emitted = 1 := by
-    simpa [emitted, fields, output, toJson, List.toJson, Array.toJson] using outputCount
-  apply OutputCapacityFrame.of_instruction_push emitted
-  · change state.next ≤ state.next + 1
-    omega
-  · rfl
-  · rw [emittedCount]
-    change state.next + 1 - state.next ≤ 1
-    omega
+    (alignment : List Atom) (operands : List String) (hashKey : ExpressionKey) :
+    PreservesOutputCapacityFrame (lowerPersistentHashFresh alignment operands hashKey) :=
+  freshEmit_bind_preservesOutputCapacityFrame (.digest .persistent alignment operands)
+    (fun _ => rfl) _ fun _ _ => OutputCapacityFrame.of_sameInstructions rfl rfl
 
 def Internal.encodeBytes32 (bytes : String) : LowerM (String × String) := do
   let lowKey : ExpressionKey := ("encode_bytes32", [bytes], some 0)
@@ -130,7 +77,7 @@ theorem Internal.encodeBytes32_preservesOutputCapacityFrame (bytes : String) :
 /-- Emit/reuse one typed aligned SHA-256 operation and its typed byte-packing outputs.
 The key includes the preimage kind, so identical field strings under different
 FAB alignments never share a digest. The returned chunks use Encode order. -/
-def Internal.lowerPersistentHash (preimageKind : String) (alignment : Json)
+def Internal.lowerPersistentHash (preimageKind : String) (alignment : List Atom)
     (operands : List String) : LowerM (List String) := do
   let hashKey : ExpressionKey := ("persistent_hash:" ++ preimageKind, operands, none)
   let hashOutput ← match (← get).expressions.lookup hashKey with
@@ -140,7 +87,7 @@ def Internal.lowerPersistentHash (preimageKind : String) (alignment : Json)
   pure [chunks.1, chunks.2]
 
 theorem Internal.lowerPersistentHash_preservesOutputCapacityFrame (preimageKind : String)
-    (alignment : Json) (operands : List String) :
+    (alignment : List Atom) (operands : List String) :
     PreservesOutputCapacityFrame (lowerPersistentHash preimageKind alignment operands) := by
   intro state
   let hashKey : ExpressionKey := ("persistent_hash:" ++ preimageKind, operands, none)
@@ -174,7 +121,7 @@ def Internal.encodeByte (byte : String) : LowerM String := do
   let key : ExpressionKey := ("encode_byte", [byte], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "encode" [("input", toJson byte), ("outputs", toJson [output])]
+  emit (.encode byte [output])
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -184,7 +131,7 @@ def Internal.lowerToBytes32Bytes (value : String) : LowerM String := do
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "to_bytes" [("input", toJson value), ("output", toJson output)]
+      emit (.toBytes value output)
       modify fun state => {state with expressions := (bytesKey, output) :: state.expressions}
       pure output
 
@@ -204,10 +151,7 @@ def Internal.lowerBytesFromChunks (low31 highByte : String) : LowerM String := d
   let key : ExpressionKey := ("bytes_from_natives", [low31, highByte], some 32)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "bytes_from_natives" [
-    ("inputs", toJson [low31, highByte]),
-    ("len", toJson (32 : Nat)),
-    ("output", toJson output)]
+  emit (.bytesFromNatives [low31, highByte] 32 output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -268,8 +212,8 @@ private theorem packBytesRecAux_preservesOutputCapacityFrame (zeroCount : Nat)
           simp [equal]
         simp [suffixNe]
         apply bind_preservesOutputCapacityFrame _ _
-          (ordinaryBinary_preservesOutputCapacityFrame "mul" "0x0001" suffix
-            ⟨by decide, by decide, by decide⟩)
+          (ordinaryBinary_preservesOutputCapacityFrame .mul "0x0001" suffix
+           )
         intro shifted
         apply bind_preservesOutputCapacityFrame _ _
           (binaryAdd_preservesOutputCapacityFrame byte shifted)
@@ -289,8 +233,7 @@ theorem Internal.packBytes_preservesOutputCapacityFrame (bytes : List String) :
 
 theorem Internal.rejectThenPure_preservesOutputCapacityFrame (message : String) (value : α) :
     PreservesOutputCapacityFrame (do rejectLowering message; pure value) := by
-  unfold rejectLowering
-  apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+  apply bind_preservesOutputCapacityFrame _ _ (rejectLowering_preservesOutputCapacityFrame message)
   intro _
   exact pure_preservesOutputCapacityFrame value
 

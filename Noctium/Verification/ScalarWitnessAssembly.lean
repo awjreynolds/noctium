@@ -13,10 +13,16 @@ theorem emit_input (hash : Hash) (witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) (meaning : LowerStateMeaning hash witness state)
     (input : Input) (valid : validIdentifier ("%input_" ++ input.name) = true) :
     LowerStateMeaning hash witness
-      ((Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
+      ((Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))).run state).2 := by
+  have shown : (Zkir.emit (.input (if input.visibility == .«public» then .publicLane
+      else .privateLane) none "Scalar<BLS12-381>" ("%input_" ++ input.name))).run state =
+      ((), {state with instructions := state.instructions.push (Zkir.instruction
+        (if input.visibility == .«public» then "public_input" else "private_input")
         [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-          ("output", toJson ("%input_" ++ input.name))]).run state).2 := by
-  change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+          ("output", toJson ("%input_" ++ input.name))])}) := by
+    cases input.visibility <;> rfl
+  rw [shown]
   apply meaning.append
   · exact ScalarInstructionEncoding.decode_input _ _ valid
   · trivial
@@ -63,7 +69,7 @@ theorem emit_impact (hash : Hash) (witness : NativeRelation.Assignment)
 theorem emit_output (hash : Hash) (witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) (meaning : LowerStateMeaning hash witness state)
     (texts : List String) (scopes : ∀ text ∈ texts, TextScope state.next text) :
-    LowerStateMeaning hash witness ((Zkir.emit "output" [("vals", toJson texts)]).run state).2 := by
+    LowerStateMeaning hash witness ((Zkir.emit (.output texts)).run state).2 := by
   obtain ⟨operands, parsed, scope⟩ := scoped_operands state.next texts scopes
   change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
   exact LowerStateMeaning.append hash witness state meaning _ _
@@ -73,7 +79,7 @@ theorem emit_assert (hash : Hash) (witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) (meaning : LowerStateMeaning hash witness state)
     (text : String) (scope : TextScope state.next text)
     (value : ∃ operand, decodeOperand (toJson text) = .ok operand ∧ operand.read witness = one) :
-    LowerStateMeaning hash witness ((Zkir.emit "assert" [("cond", toJson text)]).run state).2 := by
+    LowerStateMeaning hash witness ((Zkir.emit (.assert text)).run state).2 := by
   obtain ⟨operand, parsed, value⟩ := value
   obtain ⟨found, decoded, identifiers⟩ := scope
   rw [parsed] at decoded
@@ -117,9 +123,8 @@ theorem completes_emit_input (hash : Hash) (inputs : NativeRelation.Assignment) 
     (valid : validIdentifier ("%input_" ++ input.name) = true)
     {aliasRequirement : List (String × String) → Prop} :
     Completes hash inputs
-      (Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-        [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-          ("output", toJson ("%input_" ++ input.name))]) aliasRequirement := by
+      (Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))) aliasRequirement := by
   intro witness state meaning inputFrame aliases budget
   exact ⟨{witness, meaning := emit_input hash witness state meaning input valid, aliases := rfl, frame := by intro name _; rfl}⟩
 

@@ -6,10 +6,10 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
-open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
-  lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
-  lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
-  encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
+open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs
+  lowerJubjubScalarFromNative lowerJubjubScalarToNative lowerPointCoordinates
+  lowerPointFromCoordinatesFresh lowerPointFromCoordinatesFinish lowerPointFromCoordinates
+  lowerForeignConstant encodeForeign assertEqual assertForeignNonzero lowerForeignUnary
   lowerForeignBinary lowerTypedBoolConstant selectOperands lowerNativeToBool lowerBoolGate
   scalePackedBytes packBytesRecAux packBytesRec packBytes encodeBytes32Fresh
   lowerPersistentHashFresh encodeBytes32 lowerPersistentHash encodeByte lowerToBytes32Bytes
@@ -17,8 +17,7 @@ open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCach
   encodeFixedBytes lowerAlignedDigestFresh lowerAlignedDigest lowerFixedByteHash
   lowerForeignToBytes lowerForeignFromBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  nativeTypeName lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value
-  bytesAlignmentAtom)
+  nativeTypeName lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value)
 
 variable {layout : String → Json} {context : Pairs → LowerState → Prop} {a b c a' b' c' : String}
 
@@ -35,37 +34,52 @@ abbrev Many (first second : List String) (pairs : Pairs) (_ : LowerState) : Prop
 /-- Nothing is known. -/
 abbrev Nothing (_ : Pairs) (_ : LowerState) : Prop := True
 
-@[twin_rule] theorem twin_binary (op : String) (known : op ∈ ["add", "mul", "test_eq"]) :
-    Twin layout Anywhere (Two a a' b b') (binary op a b) (ReuseFree.binary op a' b') := by
+private theorem twin_two (op : String) (known : op ∈ ["add", "mul", "test_eq"])
+    (keeps : Keeps True layout [a, b] (cachedRow (op, [a, b], none) fun out =>
+      instruction op [("a", toJson a), ("b", toJson b), ("output", toJson out)])) :
+    Twin layout Anywhere (Two a a' b b')
+      (cachedRow (op, [a, b], none) fun out =>
+        instruction op [("a", toJson a), ("b", toJson b), ("output", toJson out)])
+      (ReuseFree.cachedRow (op, [a', b'], none) fun out =>
+        instruction op [("a", toJson a'), ("b", toJson b'), ("output", toJson out)]) := by
   refine Twin.cached (name := op) (op := op) (number := none) (first := [a, b])
     (second := [a', b']) (clean := True)
-    (fields := fun out => [("a", toJson a), ("b", toJson b), ("output", toJson out)])
-    (others := fun out => [("a", toJson a'), ("b", toJson b'), ("output", toJson out)])
-    ?_ ?_ (keeps_binary op a b known) (fun _ out => binary_row layout a b out op known)
+    ?_ ?_ keeps (fun _ out => binary_row layout a b out op known)
     (fun _ out => binary_row layout a' b' out op known) ?_ ?_
-  · revert known op; simp only [compound, position]; decide
-  · revert known op; simp only [width]; decide
+  · clear keeps; revert known op; simp only [compound, position]; decide
+  · clear keeps; revert known op; simp only [width]; decide
   · intro pairs state held
     refine ⟨.inr trivial, fun _ named => absurd named ?_, by links,
       fun more subset out other fresh => by links⟩
-    revert known op; decide
+    clear keeps; revert known op; decide
   · intro out
     simp only [List.mem_cons, List.not_mem_nil, or_false] at known
     rcases known with rfl | rfl | rfl <;> plain_row
 
-@[twin_rule] theorem twin_unary (op : String) (known : op ∈ ["neg", "inv", "not"]) :
-    Twin layout Anywhere (One a a') (unary op a) (ReuseFree.unary op a') := by
+@[twin_rule] theorem twin_binary (op : Binary) :
+    Twin layout Anywhere (Two a a' b b') (binary op a b) (ReuseFree.binary op a' b') := by
+  cases op
+  · exact twin_two "add" (by decide) (keeps_binary .add a b)
+  · exact twin_two "mul" (by decide) (keeps_binary .mul a b)
+  · exact twin_two "test_eq" (by decide) (keeps_binary .testEq a b)
+
+private theorem twin_one (op : String) (known : op ∈ ["neg", "inv", "not"])
+    (keeps : Keeps True layout [a] (cachedRow (op, [a], none) fun out =>
+      instruction op [("a", toJson a), ("output", toJson out)])) :
+    Twin layout Anywhere (One a a')
+      (cachedRow (op, [a], none) fun out =>
+        instruction op [("a", toJson a), ("output", toJson out)])
+      (ReuseFree.cachedRow (op, [a'], none) fun out =>
+        instruction op [("a", toJson a'), ("output", toJson out)]) := by
   refine Twin.cached (name := op) (op := op) (number := none) (first := [a]) (second := [a'])
-    (clean := True) (fields := fun out => [("a", toJson a), ("output", toJson out)])
-    (others := fun out => [("a", toJson a'), ("output", toJson out)])
-    ?_ ?_ (keeps_unary op a known) (fun _ out => unary_row layout a out op known)
+    (clean := True) ?_ ?_ keeps (fun _ out => unary_row layout a out op known)
     (fun _ out => unary_row layout a' out op known) ?_ ?_
-  · revert known op; simp only [compound, position]; decide
-  · revert known op; simp only [width]; decide
+  · clear keeps; revert known op; simp only [compound, position]; decide
+  · clear keeps; revert known op; simp only [width]; decide
   · intro pairs state held
     refine ⟨.inr trivial, fun _ named => absurd named ?_, by links,
       fun more subset out other fresh => by links⟩
-    revert known op; decide
+    clear keeps; revert known op; decide
   · intro out
     simp only [List.mem_cons, List.not_mem_nil, or_false] at known
     rcases known with rfl | rfl | rfl <;> plain_row
@@ -76,12 +90,25 @@ macro "plain_twin " stem:str : tactic => `(tactic|
     (width_single (stem := $stem) (by show family $stem = $stem; decide) (by decide))
     ?_ ?_ ?_ (by links_row (by decide)))
 
-@[twin_rule] theorem twin_copy : Twin layout Anywhere (One a a') (unary "copy" a "val")
-    (ReuseFree.unary "copy" a' "val") := by
+theorem twin_copy : Twin layout Anywhere (One a a') (unary .copy a)
+    (ReuseFree.unary .copy a') := by
+  change Twin layout Anywhere (One a a')
+    (cachedRow ("copy", [a], none) fun out =>
+      instruction "copy" [("val", toJson a), ("output", toJson out)])
+    (ReuseFree.cachedRow ("copy", [a'], none) fun out =>
+      instruction "copy" [("val", toJson a'), ("output", toJson out)])
   plain_twin "copy"
   · exact keeps_copy a
   · exact fun _ out => copy_row layout a out
   · exact fun _ out => copy_row layout a' out
+
+@[twin_rule] theorem twin_unary (op : Unary) :
+    Twin layout Anywhere (One a a') (unary op a) (ReuseFree.unary op a') := by
+  cases op
+  · exact twin_one "neg" (by decide) (keeps_unary .neg a)
+  · exact twin_one "inv" (by decide) (keeps_unary .inv a)
+  · exact twin_one "not" (by decide) (keeps_unary .not a)
+  · exact twin_copy
 
 @[twin_rule] theorem twin_jubjubFromNative : Twin layout Anywhere (One a a')
     (lowerJubjubScalarFromNative a) (ReuseFree.lowerJubjubScalarFromNative a') := by
@@ -124,9 +151,8 @@ macro "plain_twin " stem:str : tactic => `(tactic|
   · exact fun _ out => bytesFromNatives_row layout out [a', b'] 32
 
 @[twin_rule] theorem twin_reject (message : String) :
-    Twin layout Anywhere Nothing (rejectLowering message) (rejectLowering message) := by
-  unfold rejectLowering
-  twin
+    Twin layout Anywhere Nothing (rejectLowering message) (rejectLowering message) :=
+  Twin.pushed fun _ _ _ => .cons (.constant _ _) .nil
 
 @[twin_rule] theorem twin_fixedBytes (length : Nat) (first second : List String) :
     Twin layout Anywhere (Many first second) (lowerFixedBytesFromChunks length first)

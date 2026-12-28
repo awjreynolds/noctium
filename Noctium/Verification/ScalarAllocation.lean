@@ -26,9 +26,9 @@ theorem modify_preserves (update : Zkir.LowerState → Zkir.LowerState)
     PreservesFrame (modify update) :=
   preserves
 
-theorem emit_preserves (opcode : String) (fields : List (String × Lean.Json)) :
-    PreservesFrame (Zkir.emit opcode fields) :=
-  Zkir.emit_preservesOutputCapacityFrame opcode fields
+theorem emit_preserves (row : Noctium.Zkir.WrittenRow) :
+    PreservesFrame (Zkir.emit row) :=
+  Zkir.emit_preservesOutputCapacityFrame row
 
 theorem constrainType_preserves (ty : Ty) (value : String) :
     PreservesFrame (Zkir.constrainType ty value) :=
@@ -36,7 +36,7 @@ theorem constrainType_preserves (ty : Ty) (value : String) :
 
 theorem bindPublic_preserves (values : List String) :
     PreservesFrame (Zkir.bindPublic values) :=
-  Zkir.emit_preservesOutputCapacityFrame _ _
+  Zkir.emit_preservesOutputCapacityFrame _
 
 theorem lowerExpr_preserves (expression : Expr ty) :
     PreservesFrame (Zkir.lowerExpr expression) :=

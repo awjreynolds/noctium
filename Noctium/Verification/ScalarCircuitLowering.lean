@@ -102,7 +102,7 @@ theorem completes_condition (ctx : EvalContext) (hash : Hash)
     (success : condition.eval ctx values = .ok true) :
     Completes hash inputs (do
       let text ← Zkir.lowerExpr condition
-      Zkir.emit "assert" [("cond", toJson text)]) := by
+      Zkir.emit (.assert text)) := by
   exact ScalarWitnessConstruction.completes_condition ctx hash implementation circuit values
     inputs admitted identifiers condition (complete _ condition) valid success
 

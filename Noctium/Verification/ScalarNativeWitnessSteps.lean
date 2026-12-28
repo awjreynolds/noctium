@@ -171,8 +171,8 @@ theorem binary_add_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     (leftMeaning : OperandMeaning hash inputs witness left leftTerm)
     (rightMeaning : OperandMeaning hash inputs witness right rightTerm)
     (leftScope : TextScope state.next left) (rightScope : TextScope state.next right)
-    (budget : ((Zkir.binary "add" left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
-    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary "add" left right)
+    (budget : ((Zkir.binary .add left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
+    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary .add left right)
       (.binary "add" leftTerm rightTerm)) := by
   rcases leftMeaning with ⟨leftOperand, leftDecoded, leftValue⟩
   rcases rightMeaning with ⟨rightOperand, rightDecoded, rightValue⟩
@@ -181,14 +181,14 @@ theorem binary_add_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
   cases hit : state.expressions.lookup ("add", [left, right], none) with
   | some output =>
     exact cached_step hash inputs witness state _ _ _ output stateMeaning hit
-      (binary_cache_hit state "add" left right output hit)
+      (binary_cache_hit state .add left right output hit)
       (cached_add_meaning hash inputs witness state stateMeaning left right output leftTerm rightTerm
         ⟨leftOperand, leftDecoded, leftValue⟩ ⟨rightOperand, rightDecoded, rightValue⟩ hit) budget
   | none =>
-    have run := binary_cache_miss state "add" left right hit
+    have run := binary_cache_miss state .add left right hit
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.binary "add" left right)
+    apply fresh_step hash inputs witness state (Zkir.binary .add left right)
       (.binary "add" leftTerm rightTerm)
       (Zkir.instruction "add" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
       ("add", [left, right], none) (.add leftOperand rightOperand (freshName state.next))
@@ -208,8 +208,8 @@ theorem binary_mul_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     (leftMeaning : OperandMeaning hash inputs witness left leftTerm)
     (rightMeaning : OperandMeaning hash inputs witness right rightTerm)
     (leftScope : TextScope state.next left) (rightScope : TextScope state.next right)
-    (budget : ((Zkir.binary "mul" left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
-    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary "mul" left right)
+    (budget : ((Zkir.binary .mul left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
+    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary .mul left right)
       (.binary "mul" leftTerm rightTerm)) := by
   rcases leftMeaning with ⟨leftOperand, leftDecoded, leftValue⟩
   rcases rightMeaning with ⟨rightOperand, rightDecoded, rightValue⟩
@@ -218,14 +218,14 @@ theorem binary_mul_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
   cases hit : state.expressions.lookup ("mul", [left, right], none) with
   | some output =>
     exact cached_step hash inputs witness state _ _ _ output stateMeaning hit
-      (binary_cache_hit state "mul" left right output hit)
+      (binary_cache_hit state .mul left right output hit)
       (cached_mul_meaning hash inputs witness state stateMeaning left right output leftTerm rightTerm
         ⟨leftOperand, leftDecoded, leftValue⟩ ⟨rightOperand, rightDecoded, rightValue⟩ hit) budget
   | none =>
-    have run := binary_cache_miss state "mul" left right hit
+    have run := binary_cache_miss state .mul left right hit
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.binary "mul" left right)
+    apply fresh_step hash inputs witness state (Zkir.binary .mul left right)
       (.binary "mul" leftTerm rightTerm)
       (Zkir.instruction "mul" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
       ("mul", [left, right], none) (.mul leftOperand rightOperand (freshName state.next))
@@ -245,8 +245,8 @@ theorem binary_testEq_step (hash : Hash) (inputs witness : NativeRelation.Assign
     (leftMeaning : OperandMeaning hash inputs witness left leftTerm)
     (rightMeaning : OperandMeaning hash inputs witness right rightTerm)
     (leftScope : TextScope state.next left) (rightScope : TextScope state.next right)
-    (budget : ((Zkir.binary "test_eq" left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
-    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary "test_eq" left right)
+    (budget : ((Zkir.binary .testEq left right).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
+    Nonempty (NativeStepResult hash inputs witness state (Zkir.binary .testEq left right)
       (.binary "test_eq" leftTerm rightTerm)) := by
   rcases leftMeaning with ⟨leftOperand, leftDecoded, leftValue⟩
   rcases rightMeaning with ⟨rightOperand, rightDecoded, rightValue⟩
@@ -255,14 +255,14 @@ theorem binary_testEq_step (hash : Hash) (inputs witness : NativeRelation.Assign
   cases hit : state.expressions.lookup ("test_eq", [left, right], none) with
   | some output =>
     exact cached_step hash inputs witness state _ _ _ output stateMeaning hit
-      (binary_cache_hit state "test_eq" left right output hit)
+      (binary_cache_hit state .testEq left right output hit)
       (ScalarCache.cached_testEq_meaning hash inputs witness state stateMeaning left right output leftTerm rightTerm
         ⟨leftOperand, leftDecoded, leftValue⟩ ⟨rightOperand, rightDecoded, rightValue⟩ hit) budget
   | none =>
-    have run := binary_cache_miss state "test_eq" left right hit
+    have run := binary_cache_miss state .testEq left right hit
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.binary "test_eq" left right)
+    apply fresh_step hash inputs witness state (Zkir.binary .testEq left right)
       (.binary "test_eq" leftTerm rightTerm)
       (Zkir.instruction "test_eq" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
       ("test_eq", [left, right], none) (.testEq leftOperand rightOperand (freshName state.next))
@@ -281,21 +281,21 @@ theorem unary_neg_step (hash : Hash) (inputs witness : NativeRelation.Assignment
     (stateMeaning : LowerStateMeaning hash witness state)
     (meaning : OperandMeaning hash inputs witness text term)
     (scope : TextScope state.next text)
-    (budget : ((Zkir.unary "neg" text).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
-    Nonempty (NativeStepResult hash inputs witness state (Zkir.unary "neg" text) (.unary "neg" term)) := by
+    (budget : ((Zkir.unary .neg text).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
+    Nonempty (NativeStepResult hash inputs witness state (Zkir.unary .neg text) (.unary "neg" term)) := by
   rcases meaning with ⟨operand, decoded, operandValue⟩
   have names := TextScope.identifiers scope decoded
   cases hit : state.expressions.lookup ("neg", [text], none) with
   | some output =>
     exact cached_step hash inputs witness state _ _ _ output stateMeaning hit
-      (unary_cache_hit state "neg" text output hit)
+      (unary_cache_hit state .neg text output hit)
       (ScalarCache.cached_neg_meaning hash inputs witness state stateMeaning text output term
         ⟨operand, decoded, operandValue⟩ hit) budget
   | none =>
-    have run := unary_cache_miss state "neg" text hit
+    have run := unary_cache_miss state .neg text hit
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.unary "neg" text) (.unary "neg" term)
+    apply fresh_step hash inputs witness state (Zkir.unary .neg text) (.unary "neg" term)
       (Zkir.instruction "neg" [("a", toJson text), ("output", toJson (freshName state.next))])
       ("neg", [text], none) (.neg operand (freshName state.next))
       (scalar (Field.modulus - (operand.read witness).val)) stateMeaning run (decode_unary_instruction_neg decoded valid)
@@ -312,8 +312,8 @@ theorem unary_not_step (hash : Hash) (inputs witness : NativeRelation.Assignment
     (meaning : OperandMeaning hash inputs witness text term)
     (scope : TextScope state.next text)
     (boolean : interpret hash inputs term = zero ∨ interpret hash inputs term = one)
-    (budget : ((Zkir.unary "not" text).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
-    Nonempty (NativeStepResult hash inputs witness state (Zkir.unary "not" text) (.unary "not" term)) := by
+    (budget : ((Zkir.unary .not text).run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength) :
+    Nonempty (NativeStepResult hash inputs witness state (Zkir.unary .not text) (.unary "not" term)) := by
   rcases meaning with ⟨operand, decoded, operandValue⟩
   have names := TextScope.identifiers scope decoded
   have operandBoolean : operand.read witness = zero ∨ operand.read witness = one := by
@@ -323,14 +323,14 @@ theorem unary_not_step (hash : Hash) (inputs witness : NativeRelation.Assignment
   cases hit : state.expressions.lookup ("not", [text], none) with
   | some output =>
     exact cached_step hash inputs witness state _ _ _ output stateMeaning hit
-      (unary_cache_hit state "not" text output hit)
+      (unary_cache_hit state .not text output hit)
       (ScalarCache.cached_not_meaning hash inputs witness state stateMeaning text output term
         ⟨operand, decoded, operandValue⟩ hit) budget
   | none =>
-    have run := unary_cache_miss state "not" text hit
+    have run := unary_cache_miss state .not text hit
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.unary "not" text) (.unary "not" term)
+    apply fresh_step hash inputs witness state (Zkir.unary .not text) (.unary "not" term)
       (Zkir.instruction "not" [("a", toJson text), ("output", toJson (freshName state.next))])
       ("not", [text], none) (.not operand (freshName state.next))
       (if operand.read witness = zero then one else zero) stateMeaning run (decode_unary_instruction_not decoded valid)

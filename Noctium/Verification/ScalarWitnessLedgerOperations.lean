@@ -272,8 +272,7 @@ private theorem lowerLedgerFieldGroup_frame (fields : List Impact.Scalar)
   apply Zkir.bind_preservesOutputCapacityFrame _ _ (lowerFields_frame fields admitted)
   intro texts
   simpa only [bindPublicGuarded_true, Zkir.bindPublic] using
-    Zkir.emit_preservesOutputCapacityFrame "impact"
-      [("guard", toJson ("0x01" : String)), ("inputs", toJson texts)]
+    Zkir.emit_preservesOutputCapacityFrame _
 
 private theorem lowerLedgerFieldGroup_complete (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (inputs : Assignment)
@@ -290,8 +289,7 @@ private theorem lowerLedgerFieldGroup_complete (ctx : EvalContext) (hash : Hash)
   have impactFrame (texts : List String) :
       Zkir.PreservesOutputCapacityFrame (Zkir.bindPublicGuarded (.bool true) texts) := by
     simpa only [bindPublicGuarded_true, Zkir.bindPublic] using
-      Zkir.emit_preservesOutputCapacityFrame "impact"
-        [("guard", toJson ("0x01" : String)), ("inputs", toJson texts)]
+      Zkir.emit_preservesOutputCapacityFrame _
   have fieldsBudget : (fields.mapM Zkir.lowerExpr).run state |>.2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     apply outputCapacity_first_stage_budget state (fields.mapM Zkir.lowerExpr)
@@ -341,8 +339,7 @@ private theorem lowerLedgerOperationGroups_frame (operation : Impact.Op)
   intro texts
   apply Zkir.bind_preservesOutputCapacityFrame _ _
   · simpa [Zkir.bindPublicGuarded, Zkir.lowerExpr] using
-      Zkir.emit_preservesOutputCapacityFrame "impact"
-        [("guard", toJson ("0x01" : String)), ("inputs", toJson texts)]
+      Zkir.emit_preservesOutputCapacityFrame _
   · intro _
     exact Zkir.pure_preservesOutputCapacityFrame _
 

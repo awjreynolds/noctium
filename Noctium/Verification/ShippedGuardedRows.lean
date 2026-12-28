@@ -43,10 +43,9 @@ theorem Blind.bind {first : StateM Zkir.LowerState α} {next : α → StateM Zki
     rw [run, ← Array.append_assoc]
     exact moreRun
 
-theorem Blind.emit (op : String) (fields : List (String × Json)) :
-    Blind (Zkir.emit op fields) := by
+theorem Blind.emit (row : Noctium.Zkir.WrittenRow) : Blind (Zkir.emit row) := by
   intro state kept
-  refine ⟨#[Zkir.instruction op fields], ?_, ?_⟩
+  refine ⟨#[row.write], ?_, ?_⟩
   · change state.instructions.push _ = _
     simp
   · change ((), {state with instructions := kept.push _}) =
@@ -112,22 +111,21 @@ private theorem Blind.cached (key : Zkir.ExpressionKey)
     | some existing => exact .of_pure existing
     | none => exact created
 
-private theorem Blind.produce (key : Zkir.ExpressionKey) (op : String)
-    (fields : String → List (String × Json)) :
+private theorem Blind.produce (key : Zkir.ExpressionKey)
+    (row : String → Noctium.Zkir.WrittenRow) :
     Blind (do
       let output ← Zkir.fresh
-      Zkir.emit op (fields output)
+      Zkir.emit (row output)
       _root_.modify fun state => {state with expressions := (key, output) :: state.expressions}
       return output) :=
-  .bind .fresh fun _ => .bind (.emit _ _) fun _ =>
+  .bind .fresh fun _ => .bind (.emit _) fun _ =>
     .bind (.modify _ (fun _ => rfl) fun _ _ => rfl) fun _ => .of_pure _
 
-theorem Blind.binary (op a b : String) : Blind (Zkir.binary op a b) :=
-  .cached _ (.produce _ op fun output =>
-    [("a", toJson a), ("b", toJson b), ("output", toJson output)])
+theorem Blind.binary (op : Zkir.Binary) (a b : String) : Blind (Zkir.binary op a b) :=
+  .cached _ (.produce _ (op.row a b))
 
-theorem Blind.unary (op a field : String) : Blind (Zkir.unary op a field) :=
-  .cached _ (.produce _ op fun output => [(field, toJson a), ("output", toJson output)])
+theorem Blind.unary (op : Zkir.Unary) (a : String) : Blind (Zkir.unary op a) :=
+  .cached _ (.produce _ (op.row a))
 
 theorem Blind.nativeAdd (leftIsZero rightIsZero : Bool) (left right : String) :
     Blind (Zkir.nativeAdd leftIsZero rightIsZero left right) := by
@@ -142,17 +140,17 @@ theorem Blind.constrainUnsigned (maximum : Nat) (value : String) :
     Blind (Zkir.constrainUnsigned maximum value) := by
   unfold Zkir.constrainUnsigned
   split
-  · exact .emit _ _
-  · refine .bind (.emit _ _) fun _ => ?_
+  · exact .emit _
+  · refine .bind (.emit _) fun _ => ?_
     split
     · exact .of_pure _
-    · exact .bind .fresh fun _ => .bind (.emit _ _) fun _ => .emit _ _
+    · exact .bind .fresh fun _ => .bind (.emit _) fun _ => .emit _
 
 theorem Blind.constrainType {ty : Ty} (scalarType : ScalarType ty) (value : String) :
     Blind (Zkir.constrainType ty value) := by
   cases scalarType with
   | native => exact .of_pure _
-  | bool => exact .emit _ _
+  | bool => exact .emit _
   | uint maximum => exact .constrainUnsigned maximum value
 
 private theorem Blind.select (bit yes no : String) : Blind (do
@@ -160,14 +158,12 @@ private theorem Blind.select (bit yes no : String) : Blind (do
     let key : Zkir.ExpressionKey := ("cond_select", [bit, yes, no], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← Zkir.fresh
-    Zkir.emit "cond_select" [("bit", toJson bit), ("a", toJson yes),
-      ("b", toJson no), ("output", toJson output)]
+    Zkir.emit (.select bit yes no output)
     _root_.modify fun state => {state with expressions := (key, output) :: state.expressions}
     return output) := by
   split
   · exact .of_pure _
-  · exact .cached _ (.produce _ "cond_select" fun output =>
-      [("bit", toJson bit), ("a", toJson yes), ("b", toJson no), ("output", toJson output)])
+  · exact .cached _ (.produce _ (.select bit yes no))
 
 /-- Lowering an admitted scalar expression is blind. -/
 theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expression) :
@@ -187,14 +183,14 @@ theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expr
     exact .bind left fun _ => .bind right fun _ => .binary _ _ _
   | sub _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
-    exact .bind left fun _ => .bind right fun _ => .bind (.unary _ _ _) fun _ => .binary _ _ _
+    exact .bind left fun _ => .bind right fun _ => .bind (.unary _ _) fun _ => .binary _ _ _
   | uadd _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
     exact .bind left fun _ => .bind right fun _ => .bind (.nativeAdd _ _ _ _) fun _ =>
       .bind (.constrainUnsigned _ _) fun _ => .of_pure _
   | usub _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
-    exact .bind left fun _ => .bind right fun _ => .bind (.unary _ _ _) fun _ =>
+    exact .bind left fun _ => .bind right fun _ => .bind (.unary _ _) fun _ =>
       .bind (.binary _ _ _) fun _ => .bind (.constrainUnsigned _ _) fun _ => .of_pure _
   | umul _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
@@ -203,11 +199,11 @@ theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expr
   | ult _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
     exact .bind left fun _ => .bind right fun _ => .bind .fresh fun _ =>
-      .bind (.emit _ _) fun _ => .of_pure _
+      .bind (.emit _) fun _ => .of_pure _
   | cast value sourceType targetType _ value =>
     cases targetType <;> simp only [Zkir.lowerExpr]
     · exact .bind value fun _ => .of_pure _
-    · exact .bind value fun _ => .bind (.binary _ _ _) fun _ => .unary _ _ _
+    · exact .bind value fun _ => .bind (.binary _ _ _) fun _ => .unary _ _
     · exact .bind value fun _ => .bind (.constrainUnsigned _ _) fun _ => .of_pure _
   | letE name value body sourceScalar _ _ value body =>
     cases sourceScalar <;> simp only [Zkir.lowerExpr] <;>
@@ -216,10 +212,10 @@ theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expr
           .bind (.modify _ (fun _ => rfl) fun _ _ => rfl) fun _ => .of_pure _
   | assertE _ _ _ _ condition body =>
     simp only [Zkir.lowerExpr]
-    exact .bind condition fun _ => .bind (.emit _ _) fun _ => body
+    exact .bind condition fun _ => .bind (.emit _) fun _ => body
   | copyValue _ _ value =>
     simp only [Zkir.lowerExpr]
-    exact .bind value fun _ => .unary _ _ _
+    exact .bind value fun _ => .unary _ _
   | disclose _ _ _ value =>
     simp only [Zkir.lowerExpr]
     exact value
@@ -232,8 +228,7 @@ theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expr
   | poseidon2 domain _ _ _ _ left right =>
     simp only [Zkir.lowerExpr]
     exact .bind left fun a => .bind right fun b => .cached _
-      (.produce _ "transient_hash" fun output =>
-        [("inputs", toJson [Zkir.fieldImmediate domain, a, b]), ("output", toJson output)])
+      (.produce _ (.transientHash [Zkir.fieldImmediate domain, a, b]))
 
 /-- A row that only transcript preprocessing observes. -/
 def TranscriptRow (raw : Json) : Prop :=
@@ -313,10 +308,10 @@ theorem Continues.mapM {items : List α} {body : α → StateM Zkir.LowerState �
       (ih fun item inside => each item (List.mem_cons_of_mem _ inside)).bind fun _ => .of_pure _
 
 /-- A transcript row adds no ordinary constraint. -/
-theorem Continues.transcript {op : String} {fields : List (String × Json)}
-    (transcript : TranscriptRow (Zkir.instruction op fields)) :
-    Continues hash inputs normalAliases values (Zkir.emit op fields) := by
-  refine ⟨Zkir.emit_preservesOutputCapacityFrame _ _, ?_⟩
+theorem Continues.transcript {row : Noctium.Zkir.WrittenRow}
+    (transcript : TranscriptRow row.write) :
+    Continues hash inputs normalAliases values (Zkir.emit row) := by
+  refine ⟨Zkir.emit_preservesOutputCapacityFrame _, ?_⟩
   rintro witness state ⟨⟨kept, covered, meaning⟩, frame, aliases⟩ _
   refine ⟨witness, ⟨kept, ?_, meaning⟩, frame, aliases⟩
   intro raw inside
@@ -373,7 +368,7 @@ theorem Blind.lowerConstraints {conditions : List (Expr .bool)}
     (admitted : ∀ condition ∈ conditions, ScalarExpression condition) :
     Blind (Zkir.lowerConstraints conditions) :=
   .forIn (fun condition inside _ => .bind (.lowerExpr (admitted condition inside)) fun _ =>
-    .bind (.emit _ _) fun _ => .of_pure _) ()
+    .bind (.emit _) fun _ => .of_pure _) ()
 
 theorem Continues.lowerConstraints {ctx : EvalContext} {types : TypeEnv}
     (implementation : HashAgreement ctx hash)
@@ -403,9 +398,7 @@ private theorem lowerLedgerRead_shape (descriptor : Impact.Read)
         | none => pure none
         | some guard => do pure (some (← Zkir.lowerExpr guard)) :
           StateM Zkir.LowerState (Option String))
-      Zkir.emit "public_input" [("guard", (activity.map toJson).getD Json.null),
-        ("type", toJson ("Scalar<BLS12-381>" : String)),
-        ("output", toJson ("%input_" ++ descriptor.name))]
+      Zkir.emit (.input .publicLane activity "Scalar<BLS12-381>" ("%input_" ++ descriptor.name))
       Zkir.constrainType descriptor.ty ("%input_" ++ descriptor.name)
       Zkir.lowerConstraints descriptor.inactiveDefaultConstraints) := by
   obtain ⟨name, ty, components, schema, guard⟩ := descriptor
@@ -506,15 +499,15 @@ theorem Continues.returns {ctx : EvalContext} {types : TypeEnv}
     (sourceAliases : AliasAgreement hash inputs normalAliases values) {ep : Entrypoint}
     (capacity : Zkir.PreservesOutputCapacityFrame (do
       let returned ← Zkir.lowerReturnFields ep.returns
-      Zkir.emit "output" [("vals", toJson returned)]))
+      Zkir.emit (.output returned)))
     (admitted : ∀ item ∈ ep.returns, ∃ _ : ScalarType item.ty, ScalarExpression item.value)
     (valid : ∀ item ∈ ep.returns,
       item.value.validate Capabilities.crypto types = .ok ())
     (evaluated : ∃ result, ep.returns.mapM (evalOutput ctx values) = .ok result) :
     Continues hash inputs normalAliases values (do
       let returned ← Zkir.lowerReturnFields ep.returns
-      Zkir.emit "output" [("vals", toJson returned)]) := by
-  refine .of_strict (.bind (.returnFields admitted) fun _ => .emit _ _) capacity ?_
+      Zkir.emit (.output returned)) := by
+  refine .of_strict (.bind (.returnFields admitted) fun _ => .emit _) capacity ?_
   intro witness state meaning _ aliases budget
   exact completes_entrypoint_returns ctx hash implementation ep values inputs types normalAliases
     admitted valid evaluated witness state meaning sourceAliases aliases budget
@@ -626,7 +619,7 @@ theorem guarded_body_complete (ctx : EvalContext) (hash : Hash)
     Zkir.lowerConstraints plan.guards
     Zkir.lowerLedgerOperations plan
     let returned ← Zkir.lowerReturnFields ep.returns
-    Zkir.emit "output" [("vals", toJson returned)]
+    Zkir.emit (.output returned)
   have finalBudget : (suffix.run afterAliases).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := capacity
   have frames := ScalarAllocationOutputFrame.scalarEntrypointStageFrames ep plan circuitAdmission

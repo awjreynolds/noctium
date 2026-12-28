@@ -22,7 +22,7 @@ class LeanMutationTests(unittest.TestCase):
         found = catalog["dependents"]("Backend/Zkir/State")
         self.assertEqual(found[-1], front)
         self.assertEqual(
-            {*found, front / "Checks", front / "State"},
+            {*found, front / "Checks", front / "Outputs", front / "State"},
             {front, *(part.with_suffix("") for part in front.glob("*.lean"))},
         )
         for part in found:

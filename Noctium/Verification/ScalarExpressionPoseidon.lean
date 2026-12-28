@@ -24,8 +24,7 @@ private def hashSuffix (domain : Nat) (left right : String) : StateM Zkir.LowerS
   let key : ExpressionKey := ("transient_hash", [Zkir.fieldImmediate domain, left, right], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← Zkir.fresh
-  Zkir.emit "transient_hash" [("inputs", toJson [Zkir.fieldImmediate domain, left, right]),
-    ("output", toJson output)]
+  Zkir.emit (.transientHash [Zkir.fieldImmediate domain, left, right] output)
   modify fun s => {s with expressions := (key, output) :: s.expressions}
   return output
 

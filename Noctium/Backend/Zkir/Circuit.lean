@@ -4,9 +4,10 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 def bindPublic (values : List String) : LowerM Unit :=
-  emit "impact" [("guard", toJson ("0x01" : String)), ("inputs", toJson values)]
+  emit (.impact "0x01" values)
 
 /-- The public fixed-byte input prefix used by `lowerBody`, including its
 Impact binding. It keeps the original input record and source span. -/
@@ -28,10 +29,7 @@ theorem lowerPublicFixedBytesInputPrefix_preservesOutputCapacityFrame
   by_cases empty : length = 0
   · simpa [empty, bindPublic] using pure_preservesOutputCapacityFrame ()
   · simpa [empty, bindPublic] using
-      (emit_preservesOutputCapacityFrame "impact"
-        [("guard", toJson ("0x01" : String)),
-          ("inputs", toJson (Input.nativeIdentifiers
-            {name, ty := .bytes length, visibility := .«public», span}))])
+      (emit_preservesOutputCapacityFrame _)
 
 private theorem bindPublicInputs_preservesOutputCapacityFrame (identifiers : List String) :
     PreservesOutputCapacityFrame (do
@@ -39,8 +37,7 @@ private theorem bindPublicInputs_preservesOutputCapacityFrame (identifiers : Lis
   apply forIn_preservesOutputCapacityFrame
   intro identifier _
   apply bind_preservesOutputCapacityFrame _ _
-    (emit_preservesOutputCapacityFrame "impact"
-      [("guard", toJson ("0x01" : String)), ("inputs", toJson [identifier])])
+    (emit_preservesOutputCapacityFrame _)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
@@ -67,7 +64,7 @@ theorem lowerPublicForeignInputPrefix_preservesOutputCapacityFrame
 
 /-- Emit an impact row with the given guard expression and ordered input wires. -/
 def bindPublicGuarded (guard : Expr .bool) (values : List String) : LowerM Unit := do
-  emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]
+  emit (.impact (← lowerExpr guard) values)
 
 def lowerCircuitInput (input : Input) : LowerM Unit := do
   if input.visibility == .«public» then
@@ -124,7 +121,7 @@ theorem lowerCircuitInputs_preservesOutputCapacityFrame (inputs : List Input) :
 def lowerConstraints (constraints : List (Expr .bool)) : LowerM Unit := do
   for condition in constraints do
     let value ← lowerExpr condition
-    emit "assert" [("cond", toJson value)]
+    emit (.assert value)
 
 theorem lowerConstraints_preservesOutputCapacityFrame
     (constraints : List (Expr .bool))
@@ -135,7 +132,7 @@ theorem lowerConstraints_preservesOutputCapacityFrame
   intro condition member _
   apply bind_preservesOutputCapacityFrame _ _ (frames condition member)
   intro result
-  apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+  apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
@@ -216,7 +213,7 @@ def lowerBody (c : Circuit) : LowerM Unit := do
   lowerConstraints c.constraints
   let outputs ← lowerReturnFields c.outputs
   if !outputs.isEmpty then bindPublic outputs
-  emit "output" [("vals", toJson outputs)]
+  emit (.output outputs)
 
 /-- Compose the actual standalone circuit stages. The expression premises
 apply to the circuit's constraints and to its emitted return projections. -/
@@ -237,11 +234,10 @@ theorem lowerBody_preservesOutputCapacityFrame (c : Circuit)
   intro outputs
   split
   · apply bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "impact"
-        [("guard", toJson ("0x01" : String)), ("inputs", toJson outputs)])
+      (emit_preservesOutputCapacityFrame _)
     intro _
-    exact emit_preservesOutputCapacityFrame _ _
-  · exact emit_preservesOutputCapacityFrame _ _
+    exact emit_preservesOutputCapacityFrame _
+  · exact emit_preservesOutputCapacityFrame _
 
 private def loweringCapabilities : Capabilities :=
   { poseidon2 := true, persistentHash32 := true,

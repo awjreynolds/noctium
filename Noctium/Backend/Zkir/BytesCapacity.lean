@@ -4,6 +4,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 theorem Internal.lowerFixedBytesFromChunks_preservesOutputCapacityFrame
     (length : Nat) (chunks : List String) :
@@ -13,21 +14,15 @@ theorem Internal.lowerFixedBytesFromChunks_preservesOutputCapacityFrame
   · exact rejectThenPure_preservesOutputCapacityFrame _ _
   · apply cachedScalarOutput_preservesOutputCapacityFrame
     intro output
-    exact instruction_scalarOutputDefinitions "bytes_from_natives"
-      [("inputs", toJson chunks), ("len", toJson length), ("output", toJson output)]
-      (by rfl) ⟨by decide, by decide, by decide⟩ (by
-        simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-          Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-        rfl)
+    rfl
 
 private theorem encodeByte_preservesOutputCapacityFrame (byte : String) :
     PreservesOutputCapacityFrame (encodeByte byte) := by
   unfold encodeByte
   refine cachedScalarOutput_preservesOutputCapacityFrame
-    ("encode_byte", [byte], none) "encode"
-    (fun output => [("input", toJson byte), ("outputs", toJson [output])]) ?_
+    ("encode_byte", [byte], none) (fun output => .encode byte [output]) ?_
   intro output
-  exact encodeInstruction_outputDefinitions byte [output]
+  exact rfl
 
 theorem Internal.lowerFixedReverse_preservesOutputCapacityFrame (length : Nat)
     (value : ByteOperands) :
@@ -42,17 +37,8 @@ theorem Internal.lowerFixedReverse_preservesOutputCapacityFrame (length : Nat)
       (lowerFixedBytesFromChunks_preservesOutputCapacityFrame length chunks)
     intro input
     let key : ExpressionKey := ("reverse", [input], none)
-    exact cachedScalarOutput_match_bind_preservesOutputCapacityFrame key "reverse"
-      (fun output => [("bytes", toJson input), ("output", toJson output)])
-      (by
-        intro output
-        exact instruction_scalarOutputDefinitions "reverse"
-          [("bytes", toJson input), ("output", toJson output)] (by rfl)
-          ⟨by decide, by decide, by decide⟩ (by
-            simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-              Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-              Lean.ToJson.toJson]
-            rfl))
+    exact cachedScalarOutput_match_bind_preservesOutputCapacityFrame key (fun output => .reverse input output)
+      (fun _ => rfl)
       (fun output => encodeFixedBytes length output)
       (by intro output; exact encodeFixedBytes_preservesOutputCapacityFrame length output)
 
@@ -75,19 +61,8 @@ theorem Internal.lowerFixedSlice_preservesOutputCapacityFrame
           (lowerFixedBytesFromChunks_preservesOutputCapacityFrame length chunks)
         intro input
         let key : ExpressionKey := ("slice:" ++ toString start, [input], some (end_ - start))
-        exact cachedScalarOutput_match_bind_preservesOutputCapacityFrame key "slice"
-          (fun output => [("bytes", toJson input), ("start", toJson start),
-            ("len", toJson (end_ - start)), ("output", toJson output)])
-          (by
-            intro output
-            exact instruction_scalarOutputDefinitions "slice"
-              [("bytes", toJson input), ("start", toJson start),
-                ("len", toJson (end_ - start)), ("output", toJson output)] (by rfl)
-              ⟨by decide, by decide, by decide⟩ (by
-                simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-                  Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-                  Lean.ToJson.toJson]
-                rfl))
+        exact cachedScalarOutput_match_bind_preservesOutputCapacityFrame key (fun output => .slice input start (end_ - start) output)
+          (fun _ => rfl)
           (fun output => encodeFixedBytes (end_ - start) output)
           (by intro output; exact encodeFixedBytes_preservesOutputCapacityFrame (end_ - start) output)
 
@@ -124,37 +99,18 @@ theorem Internal.lowerFixedConcat_preservesOutputCapacityFrame
       (lowerFixedBytesFromChunks_preservesOutputCapacityFrame rightLength rightChunks)
     intro rightBytes
     apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame
-      ("concat", [leftBytes, rightBytes], none) "concat"
-      (fun output => [("inputs", toJson [leftBytes, rightBytes]), ("output", toJson output)])
+      ("concat", [leftBytes, rightBytes], none) (fun output => .concat [leftBytes, rightBytes] output)
       ?_ (fun output => encodeFixedBytes (leftLength + rightLength) output)
       (fun output => encodeFixedBytes_preservesOutputCapacityFrame (leftLength + rightLength) output)
-    intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-    all_goals
-      simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-        Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-        Lean.ToJson.toJson]
-      rfl
+    exact fun _ => rfl
 
 private theorem lowerByteAtFromBytes_preservesOutputCapacityFrame
     (index : Nat) (bytes : String) :
     PreservesOutputCapacityFrame (lowerByteAtFromBytes index bytes) := by
   unfold lowerByteAtFromBytes
   exact cachedScalarOutput_match_bind_preservesOutputCapacityFrame
-    ("nth", [bytes], some index) "nth"
-    (fun output => [
-      ("bytes", toJson bytes),
-      ("index", toJson index),
-      ("output", toJson output)])
-    (by
-      intro output
-      exact instruction_scalarOutputDefinitions "nth"
-        [("bytes", toJson bytes), ("index", toJson index), ("output", toJson output)]
-        (by rfl) ⟨by decide, by decide, by decide⟩ (by
-          simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-            Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-            Lean.ToJson.toJson]
-          rfl))
+    ("nth", [bytes], some index) (fun output => .nth bytes index output)
+    (fun _ => rfl)
     encodeByte encodeByte_preservesOutputCapacityFrame
 
 theorem Internal.lowerFixedByteAt_preservesOutputCapacityFrame
@@ -211,16 +167,9 @@ theorem Internal.lowerForeignToBytes_preservesOutputCapacityFrame
     (kind : Foreign.Kind) (value : String) :
     PreservesOutputCapacityFrame (lowerForeignToBytes kind value) := by
   unfold lowerForeignToBytes
-  apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame _ "to_bytes"
-    (fun output => [("input", toJson value), ("output", toJson output)])
+  apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame _ (fun output => .toBytes value output)
   · intro output
-    exact instruction_scalarOutputDefinitions "to_bytes"
-      [("input", toJson value), ("output", toJson output)]
-      (by rfl) ⟨by decide, by decide, by decide⟩ (by
-        simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-          Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-          Lean.ToJson.toJson]
-        rfl)
+    rfl
   · intro output
     exact encodeFixedBytes_preservesOutputCapacityFrame kind.byteLength output
 

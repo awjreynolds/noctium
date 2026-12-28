@@ -23,9 +23,9 @@ def group(prefix, module, cases, suite=None):
         faults[key] = fault(module, *case)
 
 
-def divided(module, parts):
+def divided(parts):
     """Name the part of a divided module that holds each case."""
-    return [(old, new, context, f"{module}/{part}") for part, cases in parts
+    return [(old, new, context, part) for part, cases in parts
             for old, new, context in ((*case, None)[:3] for case in cases)]
 
 
@@ -250,8 +250,8 @@ group("vmroot", "Backend/Impact", [
     ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
 ], "StateLayoutPaths")
 ZKIR = runpy.run_path(str(Path(__file__).with_name("zkir_mutation_cases.py")))
-group("zkops", "Backend/Zkir", divided("Backend/Zkir", ZKIR["OPERATIONS"]), "Zkir")
-group("zkbytes", "Backend/Zkir", divided("Backend/Zkir", ZKIR["BYTES"]), "Zkir")
+group("zkops", "Backend/Zkir", divided(ZKIR["OPERATIONS"]), "Zkir")
+group("zkbytes", "Backend/Zkir", divided(ZKIR["BYTES"]), "Zkir")
 group("vmjson", "Backend/Impact", [
     ("slotValue :: keyValues", "keyValues ++ [slotValue]"),
     ("toJson pushPath", "toJson false", "(\"cached\", Lean.toJson false), (\"pushPath\", Lean.«HERE»),\n      (\"path\", Lean.Json.arr path.toArray)])])"),

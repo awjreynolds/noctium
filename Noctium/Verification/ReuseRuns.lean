@@ -9,6 +9,7 @@ namespace Noctium.Verification.ReuseRuns
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers
 
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
 
 /-- Same value for every name the allocator had already handed out. -/
@@ -502,11 +503,13 @@ private theorem fill_new (assignment : Values) : ∀ {results : List Value} {sta
     exact fill_new _ _
 
 /-- One cached row with a key per output. -/
-theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir.ExpressionKey}
-    (keeps : Keeps True layout names (encodeCachedOutputs opcode inputField value keys))
+theorem runs_group {row : List String → WrittenRow} {opcode inputField : String} {value : Json} {keys : List Zkir.ExpressionKey}
+    (keeps : Keeps True layout names (encodeCachedOutputs row keys))
     (each : ∀ index (inside : index < keys.length), compound keys[index] = false ∧
       position keys[index] = index ∧ ∀ outs, keyRow layout keys[index] outs =
         instruction opcode [(inputField, value), ("outputs", toJson outs)])
+    (shape : ∀ outs, (row outs).write =
+      instruction opcode [(inputField, value), ("outputs", toJson outs)])
     (plain : Body.Plain ⟨opcode, [(inputField, value)], true⟩)
     (ordinary : opcode ≠ "noctium_invalid_lowering")
     (width : results.length = keys.length)
@@ -514,7 +517,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
       evaluate (parameters (instruction opcode [(inputField, value), ("outputs", toJson outs)]))
         (operands assignment
           (instruction opcode [(inputField, value), ("outputs", toJson outs)])) = some results) :
-    Runs evaluate layout names values (encodeCachedOutputs opcode inputField value keys) results
+    Runs evaluate layout names values (encodeCachedOutputs row keys) results
       fun outs => outs.length = keys.length := by
   let body : Body := ⟨opcode, [(inputField, value)], true⟩
   have spelled : ∀ outs : List String, instruction opcode
@@ -531,7 +534,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
   intro state traced clean below
   obtain ⟨after, grows, known⟩ := keeps.at state traced (.inr trivial) below
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
-  · have run : (encodeCachedOutputs opcode inputField value keys).run state =
+  · have run : (encodeCachedOutputs row keys).run state =
         ((keys.map fun key => state.expressions.lookup key).filterMap id, state) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit, ite_true]
       rfl
@@ -560,12 +563,13 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     rw [same, ReuseReroute.readText_fresh]
   · let outs := (List.range keys.length).map fun index => freshName (state.next + index)
     let raw := instruction opcode [(inputField, value), ("outputs", toJson outs)]
-    have run : (encodeCachedOutputs opcode inputField value keys).run state = (outs, {state with
+    have run : (encodeCachedOutputs row keys).run state = (outs, {state with
         next := state.next + keys.length
         instructions := state.instructions.push raw
         expressions := keys.zip outs ++ state.expressions}) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
-      change (encodeFreshOutputs opcode inputField value keys).run state = _
+      change (encodeFreshOutputs row keys).run state = _
+      rw [show raw = (row outs).write from (shape outs).symm]
       simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
       rfl
     rw [run] at after grows known ⊢

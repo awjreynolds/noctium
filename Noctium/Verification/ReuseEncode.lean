@@ -41,7 +41,7 @@ abbrev Operand (first second : ByteOperands) (pairs : Pairs) (_ : LowerState) : 
     refine ⟨group.1, group.2, ?_, fun outs => encodeForeign_row layout value outs _ index⟩
     simp only [width, named.1, named.2, foreignWidth_kind]
   refine Twin.grouped (by cases kind with | base c | scalar c | point c => cases c <;> decide)
-    (grouped a) (grouped a') (keeps_encodeForeign kind a) (fun pairs state held =>
+    (grouped a) (grouped a') (fun _ => rfl) (fun _ => rfl) (keeps_encodeForeign kind a) (fun pairs state held =>
       ⟨by links, fun more subset => by links⟩) ?_
   rw [named.1]
   decide
@@ -57,13 +57,15 @@ theorem bytes32_grouped (value : String) : Grouped layout "encode_bytes32" "byte
 @[twin_rule] theorem twin_encodeBytes32 : Twin layout Anywhere (One a a')
     (encodeBytes32 a) (ReuseFree.encodeBytes32 a') := by
   rw [encodeBytes32_shape, ReuseFree.encodeBytes32_shape]
-  refine Twin.bind (?_ : Twin layout Anywhere _ (encodeCachedOutputs "bytes_into_natives" "bytes"
-      (toJson a) ((List.range 2).map fun index => ("encode_bytes32", [a], some index)))
-    (ReuseFree.encodeCachedOutputs "bytes_into_natives" "bytes" (toJson a')
+  refine Twin.bind (?_ : Twin layout Anywhere _ (encodeCachedOutputs
+      (.bytesIntoNatives a) ((List.range 2).map fun index => ("encode_bytes32", [a], some index)))
+    (ReuseFree.encodeCachedOutputs (.bytesIntoNatives a')
       ((List.range 2).map fun index => ("encode_bytes32", [a'], some index)))) fun _ _ => by twin
-  refine Twin.grouped (by decide) (bytes32_grouped a) (bytes32_grouped a') ?_
+  refine Twin.grouped (by decide) (bytes32_grouped a) (bytes32_grouped a')
+    (fun _ => rfl) (fun _ => rfl) ?_
     (fun pairs state held => ⟨by links, fun more subset => by links⟩) (by decide)
-  refine keeps_group _ _ _ _ (fun index inside => ?_) (by simp [fieldTexts, texts_string])
+  refine keeps_group _ "bytes_into_natives" "bytes" (toJson a) _ (fun _ => rfl)
+    (fun index inside => ?_) (by simp [fieldTexts, texts_string])
   simp only [List.getElem_map, List.getElem_range]
   have facts := bytes32_grouped (layout := layout) a index (by simpa using inside)
   exact ⟨facts.1, facts.2.1, facts.2.2.2⟩
@@ -88,9 +90,10 @@ theorem bytes32_grouped (value : String) : Grouped layout "encode_bytes32" "byte
         (name := "encode_bytes:" ++ toString length) (stem := "encode_bytes") (by rfl) (by decide)
       refine ⟨group.1, group.2, ?_, fun outs => encodeBytes_row layout value outs length index⟩
       simp only [width, named.1, named.2, toNat_toString, Option.getD_some]
-  refine Twin.grouped (by omega) (grouped a) (grouped a') ?_ (fun pairs state held =>
+  refine Twin.grouped (by omega) (grouped a) (grouped a') (fun _ => rfl) (fun _ => rfl) ?_ (fun pairs state held =>
       ⟨by links, fun more subset => by links⟩) (by rw [named.1]; decide)
-  refine keeps_group _ _ _ _ (fun index inside => ?_) fun text member => by
+  refine keeps_group _ "bytes_into_natives" "bytes" (toJson a) _ (fun _ => rfl)
+    (fun index inside => ?_) fun text member => by
     change text ∈ [a] ++ [] at member
     simpa using member
   simp only [List.getElem_map, List.getElem_range]

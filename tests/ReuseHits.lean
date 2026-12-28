@@ -44,12 +44,12 @@ private theorem pair_after (state : LowerState) :
 private def before : StateM LowerState Unit := do
   lowerCircuitInputs twice.inputs
   let value ← lowerExpr pair
-  emit "assert" [("cond", toJson value)]
+  emit (.assert value)
 
 private def rest : StateM LowerState Unit := do
   let value ← lowerExpr pair
-  emit "assert" [("cond", toJson value)]
-  emit "output" [("vals", toJson ([] : List String))]
+  emit (.assert value)
+  emit (.output [])
 
 private theorem twice_split : lowerBody twice = before >>= fun _ => rest := by
   simp [lowerBody, before, rest, twice, lowerConstraints, lowerReturnFields,
@@ -78,7 +78,7 @@ private theorem here_earlier : Earlier fabLayout here final := by
       exact Keeps.forIn fun input _ _ => Keeps.bind (keeps_circuitInput input) fun _ => by keep)
       fun _ => Keeps.bind ((keeps_lowerExpr fabLayouts pair).weaken (by simp)) fun _ => by keep
   have ends : ∀ names : List String, Keeps True fabLayout names
-      (emit "output" [("vals", toJson names)]) := fun names => by keep
+      (emit (.output names)) := fun names => by keep
   have more : Keeps True fabLayout [] rest :=
     Keeps.bind ((keeps_lowerExpr fabLayouts pair).weaken (by simp)) fun _ =>
       Keeps.bind (by keep) fun _ => (ends []).weaken (by simp)

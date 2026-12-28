@@ -589,39 +589,41 @@ theorem lowerExpr_ref_run (state : Zkir.LowerState) (ty : Ty)
       (state.aliases.lookup name |>.getD ("%input_" ++ name), state) := by
   cases supported <;> simp [Zkir.lowerExpr] <;> rfl
 
-theorem binary_cache_hit (state : Zkir.LowerState) (opcode left right result : String)
-    (hit : state.expressions.lookup (opcode, [left, right], none) = some result) :
-    (Zkir.binary opcode left right).run state = (result, state) := by
+theorem binary_cache_hit (state : Zkir.LowerState) (op : Zkir.Binary)
+    (left right result : String)
+    (hit : state.expressions.lookup (op.name, [left, right], none) = some result) :
+    (Zkir.binary op left right).run state = (result, state) := by
   simp [Zkir.binary, hit]
   rfl
 
-theorem unary_cache_hit (state : Zkir.LowerState) (opcode operand result : String)
-    (hit : state.expressions.lookup (opcode, [operand], none) = some result) :
-    (Zkir.unary opcode operand).run state = (result, state) := by
+theorem unary_cache_hit (state : Zkir.LowerState) (op : Zkir.Unary)
+    (operand result : String)
+    (hit : state.expressions.lookup (op.name, [operand], none) = some result) :
+    (Zkir.unary op operand).run state = (result, state) := by
   simp [Zkir.unary, hit]
   rfl
 
-theorem binary_cache_miss (state : Zkir.LowerState) (opcode left right : String)
-    (miss : state.expressions.lookup (opcode, [left, right], none) = none) :
-    (Zkir.binary opcode left right).run state =
+theorem binary_cache_miss (state : Zkir.LowerState) (op : Zkir.Binary) (left right : String)
+    (miss : state.expressions.lookup (op.name, [left, right], none) = none) :
+    (Zkir.binary op left right).run state =
       (freshName state.next, { state with
         next := state.next + 1,
-        instructions := state.instructions.push (Zkir.instruction opcode
+        instructions := state.instructions.push (Zkir.instruction op.name
           [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))]),
-        expressions := ((opcode, [left, right], none), freshName state.next) :: state.expressions }) := by
-  simp [Zkir.binary, miss, Zkir.fresh, Zkir.emit, Zkir.instruction, freshName,
+        expressions := ((op.name, [left, right], none), freshName state.next) :: state.expressions }) := by
+  simp [Zkir.binary, miss, Zkir.fresh, Zkir.emit, Zkir.Binary.row_write, freshName,
     StateT.run_get]
   rfl
 
-theorem unary_cache_miss (state : Zkir.LowerState) (opcode operand : String)
-    (miss : state.expressions.lookup (opcode, [operand], none) = none) :
-    (Zkir.unary opcode operand).run state =
+theorem unary_cache_miss (state : Zkir.LowerState) (op : Zkir.Unary) (operand : String)
+    (miss : state.expressions.lookup (op.name, [operand], none) = none) :
+    (Zkir.unary op operand).run state =
       (freshName state.next, { state with
         next := state.next + 1,
-        instructions := state.instructions.push (Zkir.instruction opcode
-          [("a", toJson operand), ("output", toJson (freshName state.next))]),
-        expressions := ((opcode, [operand], none), freshName state.next) :: state.expressions }) := by
-  simp [Zkir.unary, miss, Zkir.fresh, Zkir.emit, Zkir.instruction, freshName,
+        instructions := state.instructions.push (Zkir.instruction op.name
+          [(op.field, toJson operand), ("output", toJson (freshName state.next))]),
+        expressions := ((op.name, [operand], none), freshName state.next) :: state.expressions }) := by
+  simp [Zkir.unary, miss, Zkir.fresh, Zkir.emit, Zkir.Unary.row_write, freshName,
     StateT.run_get]
   rfl
 

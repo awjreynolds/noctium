@@ -12,8 +12,7 @@ private def selectSuffix (condition yes no : String) : StateM Zkir.LowerState St
   let key : ExpressionKey := ("cond_select", [condition, yes, no], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← Zkir.fresh
-  Zkir.emit "cond_select" [
-    ("bit", toJson condition), ("a", toJson yes), ("b", toJson no), ("output", toJson output)]
+  Zkir.emit (.select condition yes no output)
   modify fun state => {state with expressions := (("cond_select", [condition, yes, no], none), output) :: state.expressions}
   pure output
 

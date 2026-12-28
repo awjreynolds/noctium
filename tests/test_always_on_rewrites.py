@@ -46,7 +46,8 @@ class Baseline(unittest.TestCase):
         seen = set()
         for name in REPLAY["lowerer_parts"]():
             imports = REPLAY["IMPORT"].findall(REPLAY["module_path"](name).read_text())
-            self.assertLessEqual({found for found in imports if ".Zkir." in found}, seen)
+            parts = {found for found in imports if found.startswith(f"{REPLAY['LOWERER']}.")}
+            self.assertLessEqual(parts, seen)
             seen.add(name)
 
     def test_a_lost_or_added_target_of_each_edit_is_refused(self):

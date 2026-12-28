@@ -67,7 +67,7 @@ theorem completes_scalar_ledger_body (ctx : EvalContext) (hash : Hash)
     Zkir.lowerConstraints plan.guards
     Zkir.lowerLedgerOperations plan
     let returned ← Zkir.lowerReturnFields entry.returns
-    Zkir.emit "output" [("vals", toJson returned)]
+    Zkir.emit (.output returned)
   have finalBudget : (suffix.run afterAliases).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := capacity
   have frames := scalarEntrypointStageFrames entry plan circuitAdmission planAdmission

@@ -55,9 +55,9 @@ variable {evaluate : Evaluator} {layout : String → Json}
 
 theorem runs_binary (rules : Arithmetic evaluate) {left right : String} {x y : Nat}
     (small : x < Field.modulus) (little : y < Field.modulus) :
-    Runs evaluate layout [left, right] [.native x, .native y] (binary "add" left right)
+    Runs evaluate layout [left, right] [.native x, .native y] (binary .add left right)
         [.native ((x + y) % Field.modulus)] (fun _ => True) ∧
-      Runs evaluate layout [left, right] [.native x, .native y] (binary "mul" left right)
+      Runs evaluate layout [left, right] [.native x, .native y] (binary .mul left right)
         [.native (x * y % Field.modulus)] fun _ => True := by
   have gives : ∀ (op : String) (value : Nat) (assignment : Values) (out : String),
       evaluate {op := some (.str op)} {a := some [.native x], b := some [.native y]} =
@@ -76,13 +76,17 @@ theorem runs_binary (rules : Arithmetic evaluate) {left right : String} {x y : N
     congr 1 <;>
       simp [operands, readField, instruction, field_mkObj, texts_string, read_single,
         first, second] <;> rfl
-  exact ⟨runs_row (keeps_binary "add" left right (by simp))
+  exact ⟨runs_row (key := ("add", [left, right], none)) (row := fun out => instruction "add"
+        [("a", toJson left), ("b", toJson right), ("output", toJson out)])
+      (keeps_binary .add left right)
       (single_key (stem := "add") (by show family "add" = _; decide) (by decide))
       (fun out => binary_row layout left right out "add" (by simp))
       (fun assignment out given => gives "add" _ assignment out (rules.add x y small little) given)
       (fun _ => ordinary_instruction (by simp) (by decide))
       fun _ => instruction_real _ _,
-    runs_row (keeps_binary "mul" left right (by simp))
+    runs_row (key := ("mul", [left, right], none)) (row := fun out => instruction "mul"
+        [("a", toJson left), ("b", toJson right), ("output", toJson out)])
+      (keeps_binary .mul left right)
       (single_key (stem := "mul") (by show family "mul" = _; decide) (by decide))
       (fun out => binary_row layout left right out "mul" (by simp))
       (fun assignment out given => gives "mul" _ assignment out (rules.mul x y small little) given)

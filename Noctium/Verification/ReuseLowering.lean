@@ -6,10 +6,9 @@ namespace Noctium.Verification.ReuseLowering
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers ReuseTactic
 
-open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
-  lowerBytes32VectorFields lowerNativeVectorFields rejectLowering fabHashAlignmentAtoms
-  bytesAlignmentAtom lowerPersistentHash bytes32Alignment nativeFieldAlignment
-  bytes32VectorAlignment nativeFieldVectorAlignment lowerAlignedDigest)
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes
+  lowerFabHashField lowerFabHashFields lowerBytes32VectorFields lowerNativeVectorFields
+  rejectLowering fabHashAlignmentAtoms lowerPersistentHash lowerAlignedDigest)
 
 variable {layout : String → Json}
 
@@ -21,13 +20,12 @@ structure FabLayouts (layout : String → Json) : Prop where
     validateFabHashLayout environment type values = .ok compiled →
     fabHashLayoutFields compiled = .ok fields →
     layout ("fab:" ++ type.fingerprint environment) =
-      Json.arr (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray
+      printed (fields.flatMap fun field => fabHashAlignmentAtoms field.2)
   commit : ∀ environment type values compiled fields,
     validateFabCommitLayout environment type values = .ok compiled →
     fabCommitHashLayoutFields compiled = .ok fields →
     layout ("fab-commit:" ++ type.fingerprint environment) =
-      Json.arr (#[bytesAlignmentAtom 32] ++
-        (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray)
+      printed (.bytes 32 :: fields.flatMap fun field => fabHashAlignmentAtoms field.2)
 
 /-- Finish with a helper's own lemma. -/
 macro "ends " rule:term : tactic => `(tactic| (refine Keeps.weaken $rule ?_; held_names))

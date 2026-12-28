@@ -1,12 +1,11 @@
 import Noctium.Backend.Zkir.Checks
+import Noctium.Backend.Zkir.Outputs
 
 namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
-
-def instruction (op : String) (fields : List (String × Json)) : Json :=
-  Json.mkObj (("op", toJson op) :: fields)
+open Noctium.Zkir (WrittenRow)
 
 /-- ZKIR field immediates use little-endian bytes, including leading zero bytes. -/
 def fieldImmediate (n : Nat) : String :=
@@ -188,48 +187,95 @@ theorem OutputCapacityFrame.next_le_producerCapacity
 
 abbrev Internal.LowerM := StateM LowerState
 
-def emit (op : String) (fields : List (String × Json)) : LowerM Unit :=
-  modify fun s => { s with instructions := s.instructions.push (instruction op fields) }
+def emit (row : WrittenRow) : LowerM Unit :=
+  modify fun s => { s with instructions := s.instructions.push row.write }
 
-theorem emit_preservesOutputCapacityFrame (op : String)
-    (fields : List (String × Json)) :
-    PreservesOutputCapacityFrame (emit op fields) := by
+theorem emit_preservesOutputCapacityFrame (row : WrittenRow) :
+    PreservesOutputCapacityFrame (emit row) := by
   intro state
-  apply OutputCapacityFrame.of_instruction_push (instruction op fields)
+  apply OutputCapacityFrame.of_instruction_push row.write
   · change state.next ≤ state.next
     exact Nat.le_refl _
   · rfl
-  · change state.next - state.next ≤ Native.outputDefinitionsInInstruction (instruction op fields)
+  · change state.next - state.next ≤ Native.outputDefinitionsInInstruction row.write
     omega
 
 /-- Keep the state-only lowering monad total. The mandatory native validator refuses this
 instruction, and `loweringRefusal?` gives its message to the author. -/
 def Internal.rejectLowering (message : String) : LowerM Unit :=
-  emit "noctium_invalid_lowering" [("message", toJson message)]
+  modify fun s => { s with
+    instructions := s.instructions.push
+      (instruction "noctium_invalid_lowering" [("message", toJson message)]) }
+
+theorem Internal.rejectLowering_preservesOutputCapacityFrame (message : String) :
+    PreservesOutputCapacityFrame (rejectLowering message) := by
+  intro state
+  apply OutputCapacityFrame.of_instruction_push
+    (instruction "noctium_invalid_lowering" [("message", toJson message)])
+  · change state.next ≤ state.next
+    exact Nat.le_refl _
+  · rfl
+  · change state.next - state.next ≤ _
+    omega
 
 def fresh : LowerM String := do
   let s ← get
   set { s with next := s.next + 1 }
   return s!"%v{s.next}"
 
-def binary (op a b : String) : LowerM String := do
-  let key : ExpressionKey := (op, [a, b], none)
+inductive Binary where | add | mul | testEq deriving DecidableEq
+
+def Binary.name : Binary → String
+  | .add => "add" | .mul => "mul" | .testEq => "test_eq"
+
+def Binary.row (op : Binary) (a b output : String) : WrittenRow :=
+  match op with
+  | .add => .add a b output
+  | .mul => .mul a b output
+  | .testEq => .testEq a b output
+
+theorem Binary.row_write (op : Binary) (a b output : String) : (op.row a b output).write =
+    instruction op.name [("a", toJson a), ("b", toJson b), ("output", toJson output)] := by
+  cases op <;> rfl
+
+def binary (op : Binary) (a b : String) : LowerM String := do
+  let key : ExpressionKey := (op.name, [a, b], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit op [("a", toJson a), ("b", toJson b), ("output", toJson output)]
+  emit (op.row a b output)
   modify fun s => {s with expressions := (key, output) :: s.expressions}
   return output
 
 /-- Lower Native addition while retaining both operands' eager lowering effects.
 Literal-zero operands need no ZKIR `add` instruction. -/
 def nativeAdd (leftIsZero rightIsZero : Bool) (left right : String) : LowerM String :=
-  if leftIsZero then pure right else if rightIsZero then pure left else binary "add" left right
+  if leftIsZero then pure right else if rightIsZero then pure left else binary .add left right
 
-def unary (op a : String) (operandField : String := "a") : LowerM String := do
-  let key : ExpressionKey := (op, [a], none)
+inductive Unary where | neg | inv | not | copy deriving DecidableEq
+
+def Unary.name : Unary → String
+  | .neg => "neg" | .inv => "inv" | .not => "not" | .copy => "copy"
+
+def Unary.field : Unary → String
+  | .copy => "val"
+  | .neg | .inv | .not => "a"
+
+def Unary.row (op : Unary) (a output : String) : WrittenRow :=
+  match op with
+  | .neg => .neg a output
+  | .inv => .inv a output
+  | .not => .not a output
+  | .copy => .copy a output
+
+theorem Unary.row_write (op : Unary) (a output : String) : (op.row a output).write =
+    instruction op.name [(op.field, toJson a), ("output", toJson output)] := by
+  cases op <;> rfl
+
+def unary (op : Unary) (a : String) : LowerM String := do
+  let key : ExpressionKey := (op.name, [a], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit op [(operandField, toJson a), ("output", toJson output)]
+  emit (op.row a output)
   modify fun s => {s with expressions := (key, output) :: s.expressions}
   return output
 
@@ -237,15 +283,14 @@ def unary (op a : String) (operandField : String := "a") : LowerM String := do
 compare against a constant fitting the same width. Power-of-two limits need no comparison. -/
 def constrainUnsigned (maximum : Nat) (value : String) : LowerM Unit := do
   if maximum == 0 then
-    emit "constrain_eq" [("a", toJson value), ("b", toJson ("0x00" : String))]
+    emit (.equal value "0x00")
   else
     let bits := maximum.log2 + 1
-    emit "constrain_bits" [("val", toJson value), ("bits", toJson bits)]
+    emit (.bits value bits)
     unless maximum + 1 == 2 ^ bits do
       let output ← fresh
-      emit "less_than" [("a", toJson value), ("b", toJson (fieldImmediate (maximum + 1))),
-        ("bits", toJson bits), ("output", toJson output)]
-      emit "assert" [("cond", toJson output)]
+      emit (.lessThan value (fieldImmediate (maximum + 1)) bits output)
+      emit (.assert output)
 
 /-- Lower bounded unsigned addition. The output keeps the source sum bound even
 when a literal-zero operand lets the arithmetic instruction disappear. -/
@@ -258,7 +303,7 @@ def nativeUIntAdd (maximum : Nat) (leftIsZero rightIsZero : Bool)
 def constrainType (ty : Ty) (value : String) : LowerM Unit :=
   match ty with
   | .native => pure ()
-  | .bool => emit "constrain_to_boolean" [("val", toJson value)]
+  | .bool => emit (.boolean value)
   | .uint maximum => constrainUnsigned maximum value
   | .bytes _ => rejectLowering "Bytes32 must be expanded into byte inputs"
   | .opaqueBytes => pure ()
