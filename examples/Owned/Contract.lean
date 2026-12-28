@@ -29,8 +29,8 @@ noctium_contract Mine where
     assert add(before, amount) <= 4294967295, "supply overflow"
     member balances[to] as known
     when known read balances[to] as old
-    insert balances[to] := cast(UInt 32, add(old, amount))
-    write supply := cast(UInt 32, add(before, amount))
+    when add(before, amount) <= 4294967295 insert balances[to] := cast(UInt 32, add(old, amount))
+    when add(before, amount) <= 4294967295 write supply := cast(UInt 32, add(before, amount))
   end
   entry transfer uses transferInputs where
     assert eq(persistentHash32(secret), sender), "wrong spender"
