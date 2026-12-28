@@ -27,7 +27,7 @@ cp scripts/release/{relink.sh,RELINK.md,InstalledMain.lean.in} "$kit/"
 objects=()
 while IFS= read -r path; do
   [[ $path != */NoctiumMain.c.o.export ]] || continue
-  objects+=("$path")
+  objects+=(".lake/build/ir/${path#*/.lake/build/ir/}")
 done < <(sed -n 's/^"\(.*\.c\.o\.export\)"$/\1/p' .lake/build/bin/noctium.rsp)
 (( ${#objects[@]} > 0 ))
 "$stage/toolchain/bin/llvm-ar" rcs "$kit/libNoctium.a" "${objects[@]}"
