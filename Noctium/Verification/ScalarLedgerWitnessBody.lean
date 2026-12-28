@@ -118,7 +118,8 @@ theorem completes_scalar_ledger_body (ctx : EvalContext) (hash : Hash)
   obtain ⟨completed⟩ := completes_scalar_ledger_suffix ctx hash implementation inputs entry plan
     outputFrame.1 (outputs ++ values) readValues aliasWitness afterAliases aliasMeaning aliasInputs
     aliasAgreement sourceWithReads planAdmission frames suffixReadAliases readsPlain readsSeeded readIdentifiers
-    (lower_plan_guard_members_validated declarations entry plan planAccepted) guardsTrue activity
+    (lower_plan_guard_members_validated declarations entry plan planAccepted) guardsTrue
+    (Impact.lower_aligned planAccepted) activity
     (lower_operation_group_members_validated declarations entry plan planAccepted) fieldsEvaluated
     returnsValid returnsEvaluated finalBudget
   exact ⟨completed.witness,

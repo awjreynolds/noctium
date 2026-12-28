@@ -1,6 +1,6 @@
 # Core promise checks
 
-The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements. Python checks the nine text pins separately. No kernel checks those pins.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus one new property, `guardsAligned`. Python checks the nine text pins separately. No kernel checks those pins.
 
 Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner copies the challenge verbatim as CoreChallenge.lean. No solution imports the challenge.
 
@@ -24,9 +24,9 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | appendEffect | Extend the plan for one effect or return a lowering error. | appendCheckpoint covers only checkpoint. |
 | lowerWithEffectBoundaries | Return a checked plan with the exclusive operation end for each effect or reject the entry. | checkedNames excludes the reserved prefix. No check of effect ends or validation. |
 | lower | Return the validated logical plan for an entry or its diagnostic. | lowerBody checks projection only. A separate theorem, lower_validated, proves validation. |
-| nestPlan | Place logical operations in the contract root or report a layout error. | nestPlanBody copies the call and error location. No check of guard preservation. |
+| nestPlan | Place logical operations in the contract root or report a layout error. | nestPlanBody copies the call and error location. guardsAligned proves an empty schedule or one slot per nested operation after successful ledger lowering. No guard identity claim. |
 | bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering and ordered inputs. |
-| lowerLedgerOperations | Bind each opcode group under its operation guard, defaulting to true. | ledgerOperationsBody copies the group loop. A missing guard defaults to true. |
+| lowerLedgerOperations | Reject a mismatched schedule or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule check and group loop. Empty schedules and explicit absent guards mean true. |
 | lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages. |
 | lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
 | validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |

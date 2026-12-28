@@ -116,3 +116,26 @@ private def packedChunk (index : Nat) (values : List String) :=
   | [("payload", bytes)] => bytes.packed &&
       bytes.values == ["%input__noctium_bytes_payload_1", "%input__noctium_bytes_payload_0"]
   | _ => false
+
+private def shortSchedule : Backend.Impact.Plan :=
+  {operations := [.dup, .checkpoint], activityGuards := [some (.bool false)]}
+
+private def longSchedule : Backend.Impact.Plan :=
+  {operations := [.dup], activityGuards := [none, none]}
+
+private def rejectsLayout (total : Nat) (plan : Backend.Impact.Plan) : Bool :=
+  match plan.nestRoot total with
+  | .error "native activity guard schedule length mismatch" => true
+  | _ => false
+
+private def rejectsBinding (plan : Backend.Impact.Plan) : Bool :=
+  emitted (lowerLedgerOperations plan)
+    r#"[{"op":"noctium_invalid_lowering","message":"native activity guard schedule length mismatch"}]"#
+
+#guard rejectsLayout 2 shortSchedule
+#guard rejectsLayout 16 shortSchedule
+#guard rejectsLayout 16 longSchedule
+#guard rejectsBinding shortSchedule
+#guard rejectsBinding longSchedule
+#guard emitted (lowerLedgerOperations {operations := [.dup]})
+  r#"[{"op":"impact","guard":"0x01","inputs":["0x30"]}]"#

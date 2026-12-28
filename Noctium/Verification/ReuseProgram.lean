@@ -389,6 +389,8 @@ theorem keeps_ledgerRead (fab : FabLayouts layout) (read : Impact.Read) :
 theorem keeps_ledgerOperations (fab : FabLayouts layout) (plan : Impact.Plan) :
     Keeps True layout inputs (lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations
+  split
+  case isFalse => exact keeps_reject _
   refine Keeps.forIn fun item _ _ => ?_
   refine Keeps.bind (Keeps.forIn fun fields _ _ => ?_) fun _ => by keep
   refine Keeps.bind (Keeps.mapTexts fun field _ => (keeps_lowerExpr fab field).weaken (by simp))

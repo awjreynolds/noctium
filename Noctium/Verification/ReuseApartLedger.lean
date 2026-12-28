@@ -774,11 +774,12 @@ theorem step_guarded {guard : Expr .bool} (valid : guard.validate caps env = .ok
   exact Twin.anywhere (Twin.emitted fun _ _ held =>
     .cons (.text held.1) (.cons (.list held.2) .nil))
 
-theorem step_operations {plan : Impact.Plan}
+theorem step_operations {plan : Impact.Plan} (aligned : plan.Aligned)
     (run : plan.operations.zipIdx.foldlM (operationScope caps plan) before = some after) :
     Step layout before after context (plan.operations.zipIdx.flatMap (operationParts plan))
       (lowerLedgerOperations plan) (ReuseFree.lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations ReuseFree.lowerLedgerOperations
+  rw [if_pos aligned]
   refine Step.done (Step.each (fun item _ before after run => ?_) (fun _ =>
     ⟨Yields.bind fun _ => .pure, Yields.bind fun _ => .pure⟩) run)
   obtain ⟨operation, index⟩ := item
@@ -863,7 +864,7 @@ theorem entrypoint_inputs {entry : Entrypoint}
 theorem call_step (fab : FabLayouts layout) {other : Capabilities}
     (jubjub : caps.jubjub = true) (foreign_ : caps.foreignValues = true) {entry : Entrypoint}
     {plan : Impact.Plan} (valid : entry.circuit.validate other = .ok ())
-    (inScope : wellScoped caps entry plan = true) :
+    (aligned : plan.Aligned) (inScope : wellScoped caps entry plan = true) :
     let final := ((lowerEntrypointBody entry plan).run {}).2
     (∃ pairs, Matched layout pairs final ((ReuseFree.lowerEntrypointBody entry plan).run {}).2) ∧
       ∀ part ∈ callParts entry plan, Visited layout final part := by
@@ -882,7 +883,7 @@ theorem call_step (fab : FabLayouts layout) {other : Capabilities}
   have rest := Step.chain (context := Nothing) (step_constraints fab (constraint_scope conditions))
     fun _ _ => Step.chain (step_aliases fab outputs) fun _ _ => Step.chain (step_reads fab reads)
       fun _ _ => Step.chain (step_constraints fab guards) fun _ _ => Step.chain
-        (step_operations fab operations) fun _ _ => (Step.chain (step_returns fab jubjub foreign_
+        (step_operations fab aligned operations) fun _ _ => (Step.chain (step_returns fab jubjub foreign_
           returned) fun values others => Step.still (still_emit "output" [("vals", toJson values)])
             (Twin.anywhere (Twin.emitted (second := [("vals", toJson others)]) fun _ _ held =>
               .cons (.list held.1) .nil))).weaken (fewer := entry.returns.flatMap returnParts)
@@ -906,7 +907,8 @@ theorem entrypoint_unshared {state : List StateDecl} {entry : Entrypoint} {progr
   obtain ⟨plan, planned, rows, traced, clean⟩ := entrypoint_shipped accepted
   refine ⟨plan, _, planned, rows, fun inScope evaluate lawful range => ?_⟩
   obtain ⟨⟨_, matched⟩, _⟩ := call_step fabLayouts rfl rfl
-    (GenericStateEffectValidation.lowerLedger_circuit_validated_source state _ plan planned) inScope
+    (GenericStateEffectValidation.lowerLedger_circuit_validated_source state _ plan planned)
+    (Impact.lowerLedger_aligned planned) inScope
   exact (same_unshared (passes_same range traced.built).1).trans
     ((matched.behaves.resolve_left clean).unshared lawful)
 
@@ -919,7 +921,7 @@ theorem entrypoint_visits {state : List StateDecl} {entry : Entrypoint} {plan : 
       Visited fabLayout ((lowerEntrypointBody entry plan).run {}).2 part :=
   (call_step fabLayouts rfl rfl
     (GenericStateEffectValidation.lowerLedger_circuit_validated_source state _ plan planned)
-      inScope).2
+      (Impact.lowerLedger_aligned planned) inScope).2
 
 end Call
 

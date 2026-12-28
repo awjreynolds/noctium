@@ -22,6 +22,11 @@ theorem nestPlanBody (state : List StateDecl) (ep : Entrypoint) (plan : Plan) :
     nestPlan state ep plan =
       (plan.nestRoot state.length).mapError fun message => {span := ep.span, message} := rfl
 
+theorem guardsAligned (state : List StateDecl) (ep : Entrypoint) (nested : Plan)
+    (ok : lowerLedger state ep = .ok nested) :
+    nested.activityGuards = [] ∨ nested.activityGuards.length = nested.operations.length := by
+  exact (lowerLedger_aligned ok).imp List.isEmpty_iff.mp id
+
 end Noctium.Backend.Impact
 
 namespace Noctium.Backend.Native
@@ -51,11 +56,13 @@ theorem bindPublicGuardedBody (guard : Expr .bool) (values : List String) :
       emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]) := rfl
 
 theorem ledgerOperationsBody (plan : Impact.Plan) :
-    lowerLedgerOperations plan = (do
-      for (op, index) in plan.operations.zipIdx do
-        let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
-        for fields in op.fieldGroups do
-          bindPublicGuarded guard (← fields.mapM lowerExpr)) := rfl
+    lowerLedgerOperations plan =
+      if plan.Aligned then do
+        for (op, index) in plan.operations.zipIdx do
+          let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
+          for fields in op.fieldGroups do
+            bindPublicGuarded guard (← fields.mapM lowerExpr)
+      else emit "noctium_invalid_lowering" [("message", toJson "native activity guard schedule length mismatch")] := rfl
 
 theorem entrypointBodyStages (ep : Entrypoint) (plan : Impact.Plan) :
     lowerEntrypointBody ep plan = (do

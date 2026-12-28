@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,22 +15,39 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from code_rules.promises import check
 
 
+def check_selection(name, pin, rows, line):
+    offsets = [int(key) for key in pin["lines"]]
+    if not offsets or offsets != sorted(set(offsets)) or min(offsets) <= 0:
+        raise ValueError(name)
+    if line + max(offsets) >= len(rows):
+        raise ValueError(name)
+    actual = {str(offset): rows[line + offset].strip() for offset in offsets}
+    if pin["lines"] != actual:
+        raise ValueError(f"{name} differs at {pin['source']}")
+
+
 def check_text_pins(project):
     pins = json.loads((REVIEW / "lines.json").read_text())
     if len(pins) != 9:
         raise ValueError("expected nine text pins")
     for name, pin in pins.items():
-        citation = pin["source"]
-        file, line = check(project, project, citation, True)
-        rows = (project / file).read_text().splitlines()
-        offsets = [int(key) for key in pin["lines"]]
-        if name != citation.split("#")[1] + "Text" or not offsets or min(offsets) <= 0:
-            raise ValueError(citation)
-        if offsets != sorted(set(offsets)):
-            raise ValueError(citation)
-        for offset, expected in zip(offsets, pin["lines"].values(), strict=True):
-            if rows[line + offset].strip() != expected:
-                raise ValueError(f"{name} differs at {file}:{line + offset + 1}")
+        if set(pin) != {"source", "lines"} or name != pin["source"].split("#")[-1] + "Text":
+            raise ValueError(name)
+        file, line = check(project, project, pin["source"], True)
+        check_selection(name, pin, (project / file).read_text().splitlines(), line)
+
+
+def check_config(config, challenge):
+    names = []
+    for namespace, body in re.findall(r"^namespace (\S+)\n(.*?)^end \1$", challenge, re.M | re.S):
+        names.extend(f"{namespace}.{name}" for name in re.findall(r"^theorem (\w+)", body, re.M))
+    if len(set(names)) != 16 or config != {
+        "challenge_module": "CoreChallenge",
+        "solution_module": "Noctium.CoreSolution",
+        "theorem_names": names,
+        "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+    }:
+        raise ValueError("unexpected comparator configuration or challenge inventory")
 
 
 def prepare(project):
@@ -52,10 +70,7 @@ def prepare(project):
     shutil.copyfile(REVIEW / "Challenge.lean.in", project / "CoreChallenge.lean")
     shutil.copyfile(REVIEW / "Solution.lean", project / "Noctium/CoreSolution.lean")
     config = json.loads((REVIEW / "comparator.json").read_text())
-    if config["permitted_axioms"] != ["propext", "Classical.choice", "Quot.sound"]:
-        raise ValueError("unexpected axiom policy")
-    if len(config["theorem_names"]) != 15 or len(set(config["theorem_names"])) != 15:
-        raise ValueError("expected 15 distinct Lean targets")
+    check_config(config, (project / "CoreChallenge.lean").read_text())
     shutil.copyfile(REVIEW / "comparator.json", project / "comparator.json")
 
 
@@ -107,7 +122,7 @@ def main():
         if args.definitions:
             definitions(project, args.definitions)
     print(f"Original 24: 3 general properties, 9 body copies, 3 single cases, 9 text pins. "
-          f"Comparator: 15 Lean statements, {time.monotonic()-start:.1f}s")
+          f"Comparator: 16 Lean statements including guardsAligned, {time.monotonic()-start:.1f}s")
 
 
 if __name__ == "__main__":

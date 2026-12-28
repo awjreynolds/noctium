@@ -5740,14 +5740,14 @@ theorem lowerLedgerReads_preservesOutputCapacityFrame (entry : Entrypoint)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
-/-- Bind each opcode group under its operation guard, defaulting to true. -/
-def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit := do
-  -- The ledger consumes one activity entry per VM opcode. Compound Impact
-  -- operations split their field vectors at each native opcode.
-  for (operation, index) in plan.operations.zipIdx do
-    let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
-    for fields in operation.fieldGroups do
-      bindPublicGuarded guard (← fields.mapM lowerExpr)
+/-- Reject a mismatched schedule or bind each opcode group under its operation guard. -/
+def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit :=
+  if plan.Aligned then do
+    for (operation, index) in plan.operations.zipIdx do
+      let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
+      for fields in operation.fieldGroups do
+        bindPublicGuarded guard (← fields.mapM lowerExpr)
+  else rejectLowering "native activity guard schedule length mismatch"
 
 theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
     (fieldsFrame : ∀ item ∈ plan.operations.zipIdx, ∀ fields ∈ item.1.fieldGroups,
@@ -5756,6 +5756,8 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
       (lowerExpr (((plan.activityGuards[item.2]?).getD none).getD (.bool true)))) :
     PreservesOutputCapacityFrame (lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations
+  split
+  case isFalse => exact emit_preservesOutputCapacityFrame _ _
   apply forIn_preservesOutputCapacityFrame_of_mem
   intro operationIndex member _
   obtain ⟨operation, index⟩ := operationIndex

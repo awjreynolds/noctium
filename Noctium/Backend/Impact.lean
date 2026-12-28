@@ -922,22 +922,70 @@ private def nestOperations (total : Nat) : List Op → Except String (List (List
   | operation :: rest => do
     pure ([← operation.nestRoot total] :: (← nestOperations total rest))
 
+abbrev Plan.Aligned (plan : Plan) : Prop :=
+  plan.activityGuards.isEmpty = Bool.true ∨ plan.activityGuards.length = plan.operations.length
+
+private def expandGuards (operations : List (List Op)) (guards : List (Option (Expr .bool))) :=
+  (operations.zip guards).flatMap fun (nested, guard) => nested.map fun _ => guard
+
+private theorem expandGuards_length (operations : List (List Op)) (guards : List (Option (Expr .bool)))
+    (same : operations.length = guards.length) :
+    (expandGuards operations guards).length = operations.flatten.length := by
+  induction operations generalizing guards with
+  | nil => simp [expandGuards]
+  | cons head tail ih =>
+    cases guards with
+    | nil => simp at same
+    | cons guard rest =>
+      have step := ih rest (Nat.succ.inj same)
+      simp [expandGuards] at step ⊢
+      exact step
+
 /-- The operations that the ledger runs. A plan names each field by its declaration,
 and its JSON keeps that form for the hosts. The circuit binds the nested paths. -/
 def Plan.nestRoot (total : Nat) (plan : Plan) : Except String Plan :=
-  if total ≤ rootSegmentLength then pure plan
+  if ¬plan.Aligned then .error "native activity guard schedule length mismatch"
+  else if total ≤ rootSegmentLength then pure plan
   else if total > maxRootFields then
     throw s!"a contract has {total} ledger fields; the limit is {maxRootFields}"
   else do
     let operations ← nestOperations total plan.operations
-    let activityGuards := if plan.activityGuards.isEmpty then []
-      else (operations.zip plan.activityGuards).flatMap fun (nested, guard) =>
-        nested.map fun _ => guard
-    pure {plan with operations := operations.flatten, activityGuards}
+    if operations.length = plan.operations.length then
+      let activityGuards := if plan.activityGuards.isEmpty then []
+        else expandGuards operations plan.activityGuards
+      pure {plan with operations := operations.flatten, activityGuards}
+    else throw "nested operation schedule length mismatch"
 
-theorem Plan.nestRoot_flat {total : Nat} (small : total ≤ rootSegmentLength) (plan : Plan) :
-    plan.nestRoot total = .ok plan := by
-  simp only [Plan.nestRoot, small, ite_true]
+theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
+    (ok : plan.nestRoot total = .ok nested) : nested.Aligned := by
+  unfold Plan.nestRoot at ok
+  split at ok
+  · cases ok
+  rename_i valid
+  have aligned := Classical.byContradiction valid
+  split at ok
+  · cases ok
+    exact aligned
+  split at ok
+  · cases ok
+  cases h : nestOperations total plan.operations with
+  | error message => simp [h, bind, Except.bind] at ok
+  | ok operations =>
+    simp only [h, bind, Except.bind] at ok
+    split at ok
+    case isFalse => cases ok
+    rename_i count
+    cases ok
+    by_cases empty : plan.activityGuards.isEmpty = Bool.true
+    · exact Or.inl (by simp only [if_pos empty, List.isEmpty_nil])
+    · right
+      simp only [if_neg empty]
+      exact expandGuards_length operations plan.activityGuards
+        (count.trans (aligned.resolve_left empty).symm)
+
+theorem Plan.nestRoot_flat {total : Nat} (small : total ≤ rootSegmentLength) (plan : Plan)
+    (aligned : plan.Aligned) : plan.nestRoot total = .ok plan := by
+  simp only [Plan.nestRoot, aligned, not_true_eq_false, ite_false, small, ite_true]
   rfl
 
 def jubjubScalarProjectionName (input : String) : String :=
@@ -3311,16 +3359,32 @@ theorem lowerLedgerWithCapabilities_ok (caps : Capabilities) (state : List State
 
 /-- A plan with at most fifteen root fields is the sequence that the ledger runs. -/
 theorem nestPlan_flat {state : List StateDecl} (small : state.length ≤ rootSegmentLength)
-    (entry : Entrypoint) (plan : Plan) : nestPlan state entry plan = .ok plan := by
-  rw [nestPlan, Plan.nestRoot_flat small]
+    (entry : Entrypoint) (plan : Plan) (aligned : plan.Aligned) :
+    nestPlan state entry plan = .ok plan := by
+  rw [nestPlan, Plan.nestRoot_flat small plan aligned]
   rfl
+
+theorem lower_aligned {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
+    (ok : lower state entry = .ok plan) : plan.Aligned :=
+  (plan.validate_activity_success entry (lower_validated state entry plan ok)).1
+
+theorem lowerLedger_aligned {state : List StateDecl} {entry : Entrypoint} {nested : Plan}
+    (ok : lowerLedger state entry = .ok nested) : nested.Aligned := by
+  obtain ⟨plan, _, accepted⟩ := (lowerLedger_ok _ _ _).mp ok
+  unfold nestPlan at accepted
+  cases h : plan.nestRoot state.length with
+  | error message => simp [h, Except.mapError] at accepted
+  | ok result =>
+    rw [h] at accepted
+    cases accepted
+    exact Plan.nestRoot_aligned h
 
 theorem lowerLedger_flat {state : List StateDecl} (small : state.length ≤ rootSegmentLength)
     (entry : Entrypoint) : lowerLedger state entry = lower state entry := by
   unfold lowerLedger
-  cases lower state entry with
+  cases h : lower state entry with
   | error _ => rfl
-  | ok plan => exact nestPlan_flat small entry plan
+  | ok plan => exact nestPlan_flat small entry plan (lower_aligned h)
 
 private def fieldAlignmentJson : Lean.Json :=
   Lean.Json.mkObj [("tag", Lean.toJson ("field" : String))]
