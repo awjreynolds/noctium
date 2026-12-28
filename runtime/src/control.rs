@@ -6126,7 +6126,7 @@ impl Session {
         Ok(None)
     }
     fn consume_trailing_inactive_native_calls(&mut self) -> Result<()> {
-        while self.next_native_active_call()?.is_some() {
+        if self.next_native_active_call()?.is_some() {
             bail!("required native witness call was not executed");
         }
         Ok(())
