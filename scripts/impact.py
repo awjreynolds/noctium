@@ -12,11 +12,15 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 EVERYTHING = re.compile(
-    r"lean-toolchain|lakefile\.lean|lake-manifest\.json|midnight-releases\.json|profiles/.*"
-    r"|\.github/workflows/.*|(?:.*/)?(?:rust-toolchain(?:\.toml)?|Cargo\.toml|Cargo\.lock|package(?:-lock)?\.json)"
-    r"|\.gitattributes|\.cargo/.*|runtime/\.cargo/.*|scripts/(?:noctium-dev-env\.sh|cargo-target\.sh"
-    r"|evidence-graph\.json|evidence-steps\.sh|refresh-evidence\.py|evidence_\w+\.py|impact\.py"
-    r"|run-python-tests\.py|check-unrun-lean\.py)|tests/lean-expected-failures\.json")
+    r"lean-toolchain|lakefile\.lean|midnight-releases\.json|profiles/.*|\.github/workflows/.*"
+    r"|(?:.*/)?(?:rust-toolchain(?:\.toml)?|Cargo\.toml|package\.json|tsconfig[\w.]*\.json|pyproject\.toml"
+    r"|ruff\.toml|sgconfig\.yml|\.gitattributes|[\w-]*[.-]lock|[\w-]*-lock\.(?:json|yaml)|lake-manifest\.json)"
+    r"|(?:.*/)?\.cargo/.*|scripts/(?:run-[\w-]+\.\w+|check-(?:unrun-lean|runtime-suites)\.py"
+    r"|check-(?:lean|source)\.sh|rehearse-quick[\w-]*\.\w+|replay-native-220\.py|native_preflight\.py"
+    r"|noctium-dev-env\.sh|cargo-target\.sh|evidence-graph\.json|evidence-steps\.sh|refresh-evidence\.py"
+    r"|evidence_\w+\.py|impact\.py|proofs/(?:pin_review\.py|reviewed-inputs\.json))"
+    r"|tests/lean-expected-failures\.json")
+UNREAD = re.compile(r".*\.md|(?:site|docs)/.*\.(?:txt|svg|png)|Noctium/.*\.lean")
 TEXT = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 TESTS = {
     "lean": re.compile(r"(?:tests|proofs|examples|scripts|sdk)/.*\.lean"),
@@ -34,7 +38,7 @@ STARTS = re.compile(r"\bProcess\.")
 OUTSIDE = re.compile(r"\bIO\.getEnv\b|\breadDir\b|\bwalkDir\b")
 OUTPUT = "output:committed"
 RUNNERS = {"python": "scripts/run-python-tests.py", "lean": "scripts/check-unrun-lean.py"}
-PROSE = re.compile(r".*\.md|site/.*|docs/.*\.(?:txt|svg|png)")
+BUILT = re.compile(r"\bdist/|@noctium/")
 
 
 def tracked(root, *args):
@@ -52,18 +56,22 @@ class Map:
             for folder in Path(name).parents[:-1]:
                 self.folders.setdefault(str(folder), set()).add(name)
         self.facts = {fact: {name for name, text in self.text.items() if form.search(text)}
-                      for fact, form in (("starts", STARTS), ("cargo", CARGO), ("compiles", COMPILES), ("scans", SCANS),
+                      for fact, form in (("starts", STARTS), ("cargo", CARGO), ("compiles", COMPILES), ("scans", SCANS), ("built", BUILT),
                                          ("outside", OUTSIDE))}
+        self.modules = cache(self.imported)
         self.next = cache(self.links)
         self.words = cache(self.mentions)
         self.library = cache(self.rust_library)
+        self.sdk = {file for file in files if file.startswith("sdk/")}
 
-    def modules(self, name):
+    def imported(self, name):
+        found = set()
         for line in LEAN_IMPORT.findall(self.text[name]):
             for module in re.findall(r"[\w«».']+", line.split("--")[0]):
                 path = module.replace("«", "").replace("»", "").replace(".", "/") + ".lean"
-                yield from (place for place in (path, "tests/" + path, str(Path(name).parent / path))
-                            if place in self.text)
+                found.update(place for place in (path, "tests/" + path, str(Path(name).parent / path))
+                             if place in self.text)
+        return found
 
     def mentions(self, name):
         found = set()
@@ -78,7 +86,7 @@ class Map:
 
     def links(self, name):
         if name.endswith(".lean"):
-            return set(self.modules(name)) | {path for path in self.mentions(name) if not path.endswith(".lean")}
+            return self.modules(name) | self.mentions(name)
         found = self.words(name)
         for line in IMPORTED.findall(self.text[name]):
             found = found.union(*(self.named.get(f"{word}.py", ()) for word in re.findall(r"\w+", line)))
@@ -92,59 +100,73 @@ class Map:
                 for place in (f"{folder}/{word}.rs", f"{folder}/{word}/mod.rs") if place in self.files}
 
     def inputs(self, name):
-        waiting, found = {name}, set()
+        """Return the files that a check runs or imports, and with them the files that it only names."""
+        waiting, run, read = {name}, set(), set()
         while waiting:
             file = waiting.pop()
-            found.add(file)
+            run.add(file)
             if file in self.text:
                 links = self.next(file)
                 if file.endswith(".lean") and file not in self.facts["starts"]:
-                    found |= {path for path in links if not path.endswith(".lean")}
-                    links = {path for path in links if path.endswith(".lean")}
-                waiting |= links - found
-        return found
+                    read |= links
+                    links = self.modules(file)
+                waiting |= links - run
+        return run, run | read
 
     def rust_library(self):
-        return set().union(*(self.inputs(name) for name in self.folders.get("runtime/src", ())))
+        return set().union(*(self.inputs(name)[1] for name in self.folders.get("runtime/src", ())))
 
     def built(self, kind, name):
-        found = self.inputs(name)
+        """Return the files that a check reads, and whether it takes input that no name shows."""
+        run, read = self.inputs(name)
         if kind == "python":
-            found = found | self.inputs(RUNNERS[kind])
-        outside = kind == "lean" and any(not file.startswith("Noctium/") for file in found & self.facts["outside"])
-        if kind == "lean" and not found & self.facts["starts"]:
-            return found, outside
-        scripts = {name for name in found if not name.endswith((".lean", ".rs"))}
+            runner = self.inputs(RUNNERS[kind])
+            run, read = run | runner[0], read | runner[1]
+        outside = kind == "lean" and any(not file.startswith("Noctium/") for file in run & self.facts["outside"])
+        if kind == "lean" and not run & self.facts["starts"]:
+            return read, outside
+        scripts = {file for file in run if not file.endswith((".lean", ".rs"))}
+        if kind == "node" and (name.startswith("sdk/") or run & self.facts["built"]):
+            read = read | self.sdk
         if kind == "rust" or scripts & self.facts["cargo"]:
-            found = found | self.library()
+            read = read | self.library()
         if scripts & self.facts["compiles"]:
-            found = found.union(self.folders.get("Noctium", ()), {"NoctiumMain.lean", "Noctium.lean"})
-        return found, outside or bool(scripts & self.facts["scans"])
+            read = read.union(self.folders.get("Noctium", ()), {"NoctiumMain.lean", "Noctium.lean"})
+        return read, outside or bool(scripts & self.facts["scans"])
 
     def checks(self):
         return {f"{kind}:{name}": (kind, name) for name in sorted(self.text)
                 for kind, form in TESTS.items() if form.fullmatch(name)}
 
 
+def full_reason(changed, present, covered):
+    """Say why everything must run, or return an empty text."""
+    if deciding := sorted(name for name in changed if EVERYTHING.fullmatch(name)):
+        return f"{deciding[0]} decides what every test does"
+    if gone := sorted(changed - present - covered):
+        return f"{gone[0]} is gone, so nothing says who read it"
+    if unread := sorted(name for name in changed & present - covered if not UNREAD.fullmatch(name)):
+        return f"no rule covers {unread[0]}"
+    return ""
+
+
+def decide(reads, changed, present):
+    """Choose from the inputs of each check. A full run takes every check."""
+    found = {check: changed if always else changed & read for check, (read, always) in reads.items()}
+    covered = set().union(*(changed & read for read, _ in reads.values()))
+    full = full_reason(changed, present, covered)
+    if full:
+        found = dict.fromkeys(found, changed)
+    if emitted := changed if full else {name for name in changed if name.endswith(".lean")}:
+        found[OUTPUT] = emitted
+    return full, {check: set(names) for check, names in found.items() if names}
+
+
 def reached(root, changed):
     """Return why everything must run, or "", and the changed paths that reach each test."""
     present = {name for name in changed if (root / name).is_file()}
     known = Map(root, tracked(root, "ls-files") | present)
-    full = next((f"{name} decides what every test does" for name in sorted(changed) if EVERYTHING.fullmatch(name)), "")
-    found, covered = {}, set()
-    for check, (kind, name) in known.checks().items():
-        read, always = known.built(kind, name)
-        covered |= changed & read
-        if hit := changed if always else changed & read:
-            found[check] = set(hit)
-    if emitted := {name for name in changed if name.endswith(".lean")}:
-        found[OUTPUT] = emitted
-    if gone := sorted(changed - present - covered):
-        full = full or f"{gone[0]} is gone, so nothing says who read it"
-    if uncovered := sorted(name for name in changed & present - covered
-                           if not PROSE.fullmatch(name) and not name.startswith("Noctium/")):
-        full = full or f"no rule covers {uncovered[0]}"
-    return full, found
+    return decide({check: known.built(*test) for check, test in known.checks().items()}, set(changed), present)
 
 
 def changed_since(root, base):
@@ -153,19 +175,23 @@ def changed_since(root, base):
 
 
 def run_lean(names, jobs):
-    """Build the library with Lake and compile the chosen files with the checks of the full sweep."""
+    """Compile the chosen files with the checks of the full sweep. Return 3 when another job must still run."""
     sweep = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
     os.chdir(ROOT)
     graph = sweep["imports"](ROOT, {name for name in sweep["repository_files"](ROOT) if name.endswith(".lean")})
-    expected = json.loads((ROOT / sweep["EXPECTED"]).read_text())
-    chosen = sorted((sweep["every"](graph) | expected.keys()) & set(names))
-    print(f"{len(chosen)} of {len(sweep['every'](graph) | expected.keys())} Lean files chosen", flush=True)
-    if not chosen:
-        return 0
-    wrong = sweep["check"](sweep["jobs_for"](chosen, graph), {name: expected[name] for name in chosen
-                                                              if name in expected}, jobs)
-    print(f"{len(chosen)} Lean files checked, {wrong} wrong")
-    return int(bool(wrong))
+    expected = sweep["preflight"](ROOT, graph)
+    every = sweep["every"](graph) | expected.keys()
+    chosen = sorted(every & set(names))
+    print(f"{len(chosen)} of {len(every)} Lean files chosen", flush=True)
+    wrong = chosen and sweep["check"](sweep["jobs_for"](chosen, graph),
+                                      {name: expected[name] for name in chosen if name in expected}, jobs)
+    print(f"{len(chosen)} Lean files checked, {wrong or 0} wrong")
+    separate = sweep["separate_jobs"](set(names) - every)
+    for name, job in sorted(separate.items()):
+        print(f"NOT RUN {name}, job {job} runs it")
+    if unknown := sorted(set(names) & graph.keys() - every - separate.keys()):
+        raise SystemExit(f"no job compiles {unknown}")
+    return 1 if wrong else 3 if separate else 0
 
 
 def main():
@@ -176,7 +202,7 @@ def main():
     args = parser.parse_args()
     full, found = reached(ROOT, changed_since(ROOT, args.base))
     chosen = {kind: [] for kind in [*TESTS, "output"]}
-    for check in sorted(set(Map(ROOT, tracked(ROOT, "ls-files")).checks()) | {OUTPUT} if full else found):
+    for check in sorted(found):
         kind, name = check.split(":", 1)
         chosen[kind].append(name)
     print(f"Everything must run: {full}" if full else "Chosen from the changed files")

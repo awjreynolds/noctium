@@ -334,8 +334,7 @@ jobs:
           python3 -B tests/operation-policy/edits.py claim
       - name: Compile the Lean files that no other step runs
         run: |
-          python3 -B -m unittest tests/test_unrun_lean.py
-          python3 -B -m unittest tests/test_lean_mutations.py
+          python3 -B -m unittest tests/test_unrun_lean.py tests/test_lean_mutations.py tests/test_impact_run.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs

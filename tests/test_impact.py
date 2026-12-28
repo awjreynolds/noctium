@@ -31,6 +31,14 @@ FILES = {
     "runtime/tests/fixtures/case.json": "{}\n",
     "tests/view.test.mjs": 'import "../sdk/view.mjs";\n',
     "sdk/view.mjs": "export const view = 1;\n",
+    "sdk/typescript/src/transaction.ts": "export const approvals = 1;\n",
+    "sdk/typescript/test/approval.test.mjs": 'import "../dist/transaction.js";\n',
+    "sdk/web/plain.test.mjs": "const name = 1;\n",
+    "tests/built.test.mjs": 'import "../sdk/typescript/dist/other.js";\n',
+    "tests/ReadsLean.lean": '#eval IO.FS.readFile "tests/Alone.lean"\n',
+    "scripts/code_rules/uv.lock": "x\n",
+    "scripts/check-runtime-suites.py": "import json\n",
+    "tests/names_all.test.mjs": 'const a = ["scripts/code_rules/uv.lock", "scripts/check-runtime-suites.py"];\n',
     "docs/note.md": "A note.\n",
     "tools/unnamed.cfg": "x\n",
     "lean-toolchain": "v1\n",
@@ -64,6 +72,7 @@ class ImpactTest(unittest.TestCase):
     def test_an_import_of_an_import_reaches_the_test(self):
         self.assertEqual(self.reach("Noctium/Base.lean"), ("", {"lean:tests/Deep.lean"}))
         self.assertEqual(self.reach("Noctium/Alone.lean"), ("", {"lean:tests/Alone.lean"}))
+        self.assertEqual(self.reach("tests/Alone.lean"), ("", {"lean:tests/Alone.lean", "lean:tests/ReadsLean.lean"}))
 
     def test_a_bare_import_reaches_the_file_beside_it(self):
         self.assertEqual(self.reach("tests/pair/Left.lean"),
@@ -91,13 +100,38 @@ class ImpactTest(unittest.TestCase):
         self.assertNotIn("output:committed", IMPACT["reached"](self.root, {"docs/note.md"})[1])
 
     def test_a_node_test_reads_its_module(self):
-        self.assertEqual(self.reach("sdk/view.mjs"), ("", {"node:tests/view.test.mjs"}))
+        self.assertEqual(self.reach("sdk/view.mjs"),
+                         ("", {"node:tests/view.test.mjs", "node:tests/built.test.mjs",
+                               "node:sdk/typescript/test/approval.test.mjs", "node:sdk/web/plain.test.mjs"}))
+        self.assertEqual(self.reach("tests/view.test.mjs"), ("", {"node:tests/view.test.mjs"}))
+
+    def test_built_javascript_stands_for_every_sdk_source(self):
+        self.assertEqual(self.reach("sdk/typescript/src/transaction.ts"),
+                         ("", {"node:sdk/typescript/test/approval.test.mjs", "node:sdk/web/plain.test.mjs",
+                               "node:tests/built.test.mjs"}))
+
+    def test_locks_runners_and_unread_files_run_everything(self):
+        self.write("Noctium/unknown.cfg", "x\n")
+        self.write("site/tool.js", "x\n")
+        for name in ("scripts/code_rules/uv.lock", "scripts/check-runtime-suites.py", "Noctium/unknown.cfg", "site/tool.js"):
+            full, found = IMPACT["reached"](self.root, {name})
+            self.assertTrue(full, name)
+            self.assertLessEqual({"lean:tests/Deep.lean", "rust:runtime/tests/first.rs", "output:committed"}, set(found))
+
+    def test_a_full_run_keeps_a_new_test(self):
+        self.write("tests/New.lean", "broken\n")
+        self.write("lean-toolchain", "v2\n")
+        full, found = IMPACT["reached"](self.root, IMPACT["changed_since"](self.root, "HEAD"))
+        self.assertIn("decides", full)
+        self.assertIn("lean:tests/New.lean", found)
 
     def test_a_python_runner_is_an_input_of_its_tests(self):
         self.write("tests/test_scan.py", "import unittest\n")
         self.write("scripts/run-python-tests.py", "import helper\n")
         self.write("scripts/helper.py", "import unittest\n")
-        self.assertIn("python:tests/test_scan.py", IMPACT["reached"](self.root, {"scripts/helper.py"})[1])
+        full, found = IMPACT["reached"](self.root, {"scripts/helper.py"})
+        self.assertEqual(full, "")
+        self.assertIn("python:tests/test_scan.py", found)
 
     def test_what_the_map_cannot_judge_runs_everything(self):
         self.write("new.cfg", "x\n")

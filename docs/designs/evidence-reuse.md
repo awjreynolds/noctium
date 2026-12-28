@@ -5,7 +5,7 @@ Status: design with measurements on `e6579e6f0`. Stage 1, the choice of Lean tes
 ## Decision
 
 1. **Do not carry evidence from one version to the next with a fingerprint for each step.** Over the last ten merges it would have saved 6 to 20 hours of 206, and 3 hours once the forced cases below apply. It needs a complete list of what each step reads, and 18 of 19 traced steps read files that the best derived list does not name.
-2. **Choose tests by reach during development.** A wrong choice there costs a late failure, because the full run still follows. Over the last 339 commits, 24% of the Lean test runs would have been needed.
+2. **Choose tests by reach during development.** A wrong choice there costs a late failure, because the full run still follows. Over the last 339 commits, 34% of the Lean test runs would have been needed.
 3. **Later, inside one refresh session only:** after a repair, keep the passed steps whose measured inputs did not change. Build it with the sandbox described below, or not at all.
 
 A step that runs again without need costs time. A step that is kept without right makes a false claim. The second is worse, so every doubtful case below runs again.
@@ -30,9 +30,11 @@ Each step ran in its own clone. Two independent recorders watched it: the librar
 
 Compared with: the derived list of `reached` in `scripts/evidence_touch.py` from Night 228. It follows the script names in the step, the names of tracked files in those scripts, the compiler and the runtime. It names the toolchain files, workflows, driver and graph as reasons to run everything, so they are not counted as missing.
 
-### Declared and measured
+### Derived map and recorder events
 
-| Step | Kind | End of the trace | Read | Derived | Read, not derived |
+The graph declares no source input, so the table cannot compare a declaration with a measurement. It compares the derived map with the opens that the recorder saw. Files known only from their access time are left out. Samples from a clone that two runs shared were discarded for access times. Every count of files read is a lower bound, also for a complete trace: another machine state or another branch of a program can read more.
+
+| Step | Kind | End of the trace | Opened | Derived | Opened, not derived |
 | --- | --- | --- | --- | --- | --- |
 | R2 | Lean, Python | complete | 692 | 1,022 | 24: `Main.lean`, Rust test files, fixtures |
 | R3 | Lean, Python | complete | 76 | 576 | 3 driver files |
@@ -56,7 +58,14 @@ Compared with: the derived list of `reached` in `scripts/evidence_touch.py` from
 
 The driver files are `scripts/proofs/pin_review.py`, `scripts/proofs/reviewed-inputs.json` and `scripts/cargo-target.sh`. The driver starts them for every step. A trace that ends early shows a lower bound.
 
-Both directions are wrong. The derived list is often five to eight times too long, because one shared script names many files. It is also incomplete, because programs read lists: a JSON file, a glob, `git ls-files`. **11 of the last 339 commits changed a file that R3 or R6-c1 read, while the derived list said that nothing had changed.** Each is a false "still valid".
+Both directions are wrong. The derived list is often five to eight times too long, because one shared script names many files. It is also incomplete, because programs read lists: a JSON file, a glob, `git ls-files`. **11 of the last 339 commits changed a file that R3 or R6-c1 opened, while the derived map named nothing.** These are 11 missed dependencies. No step ran again, so they do not show 11 changed results. A fingerprint over the derived map would have kept the step each time.
+
+What stays unknown:
+
+- 56 of the 75 steps have no trace, so their inputs are known only from the derived map.
+- 13 of the 19 traces ended early.
+- The 1,431 files of R12-list are counted by folder only.
+- Reads by `stat`, by a macOS program and inside a container are not in the lists.
 
 Not traced: any step with Docker, a ledger or a proof. 18 steps have a ledger port. Their node, indexer and proof server run in a virtual machine that neither recorder can see. R12-list and R7-b are the only traces with Cargo. Both were stopped during the build, because this study allowed none.
 
@@ -71,7 +80,8 @@ A Lean file names everything it imports. For all 21 complete Lean traces, the `.
 | Files | measured list of the last pass | hash of each content, and of the kind and mode |
 | Folders | listed folders | hash of the sorted names, so that a new file counts |
 | Absent files | failed opens | "absent" is a value, so that a file that appears counts |
-| Git tree | a call of `git` that reads the tree or `HEAD` | the whole tree is the input |
+| Answers of Git | every call of `git`, with its arguments | hash of the answer. Two commits with one tree give different answers for `HEAD`. Without the answer the step is never reused |
+| Answers of `stat` | every probe for existence, size or time | the answer is a value, also "absent". A probe leaves no open, so today's recorder misses it. Without it the step is never reused |
 | Step text | the `case` body and the driver text outside all bodies | not the whole driver file |
 | Graph entry | already in the key | keep |
 | Earlier steps | hash of the outputs and products used | an order edge needs a pass, not a value |
@@ -99,6 +109,8 @@ The two silent cases read a file, failed, and went on. So a pass counts only if 
 3. The kernel log holds no `Sandbox: ... deny` line for the step. This also covers macOS programs. A probe with `cat file || true` exited with 0, and the log named the file.
 
 A missing recorder, an incomplete trace or a gap in the log means that the step has no key and runs again.
+
+The recorder does not see `stat` or the answers of Git today. The experiment removed files that a test opens. It says nothing about these two. Until both are recorded, a step that calls Git or probes for a file has no key. The driver itself asks Git for the common folder, so this is every step.
 
 ### Steps that can never be reused
 
@@ -142,13 +154,15 @@ Single commits differ. For the 339 commits of batch 23, half reach at most 22 st
 
 | Level | Rule | Effect on 339 commits |
 | --- | --- | --- |
-| Lean, 1,588 files | import closure, named data files. 206 files that take a variable or list a folder always run | 24% of the file runs, 13% without the files that always run |
+| Lean, 1,588 files | import closure, every named file. 206 files that take a variable or list a folder always run | 34% of the file runs |
 | Library `Noctium` | `lake build` decides | incremental |
-| Rust, 450 test programs and the library | any change in `runtime/src` reaches all. Else modules, paths and named files | 19% of the program runs. Cargo decides what to compile |
-| Python, 217 files | always all | 0% saved |
-| Node, 54 files | imports and named files. Four always run | not measured |
+| Rust, 450 test programs and the library | any change in `runtime/src`, or in a file that it names, reaches all | 92% of the program runs. The library names files in the whole repository. Cargo decides what to compile |
+| Python, 218 files | always all | 0% saved |
+| Node, 54 files | imports and named files. Any file in `sdk/` reaches each SDK test, because they import built files. Four always run | 31% of the file runs |
 | 20 quick steps | always all | 0% saved |
 | Generated output | any changed Lean file reaches the comparison with the committed files | CI job `lean`, `native_preflight.py` |
+
+The shares come from the production function `decide` with the changed files of each commit. The inventory is fixed: the files of `b82d04b81`, not those of each commit. 71 commits force a full run: 47 by a deciding file, 21 by a file that no rule covers and 3 by a file that is gone.
 
 Python gains nothing because their runner and most helpers list folders. With measured lists, 103 traced tests would fall from 809 to 223 seconds for each commit. That is not worth a stored list that can be wrong.
 
@@ -156,10 +170,10 @@ A change to a central compiler file still selects 1,427 to 1,537 of 1,582 Lean f
 
 ## Cases that force a full run
 
-1. Lean, Rust, Node or Python version, `lakefile.lean`, a lock or package file.
+1. Lean, Rust, Node or Python version, `lakefile.lean`, any lock, package or tool settings file.
 2. `midnight-releases.json`, a target profile, an image digest.
 3. A workflow file, a test runner, `evidence-graph.json`, `evidence-steps.sh`, the scheduler, `impact.py`.
-4. A changed or new file that no rule covers, except prose.
+4. A changed or new file that no check reads. Only prose and the Lean files of the library are exempt. Lake builds those.
 5. A deleted or renamed file that no remaining file names.
 6. An undeclared read in any run.
 7. Before a release, and before a page says that a version is checked.
@@ -213,7 +227,7 @@ Weak points of this proof: for most compiler faults the choice contains over 90%
 | Order edge taken for a data edge | change only the output of a parent | needed for stage 3 |
 | Old `.lake` or Cargo target with another version | copy a changed build | `lake build --no-build`, own target for each checkout |
 
-All 18 faults planted in `impact.py` failed a named test. This includes the six kinds in the table.
+26 faults planted in `impact.py` and 6 in the runner each failed a named test. This includes the first six kinds in the table.
 
 ## Stages
 
@@ -221,7 +235,7 @@ All 18 faults planted in `impact.py` failed a named test. This includes the six 
 | --- | --- | --- | --- |
 | 1 | Choice of Lean tests before a push. The full run stays before a merge | built | use it |
 | 2 | Evidence steps through Night 228's command. It took in the undeclared reads above after this measurement. Advice only | built on `codex/night-228` | join it |
-| 3 | Reuse after a repair inside one session: order and data edges apart, sandbox, recorder, kernel log, keys. First for the 27 steps without ledger and review | largest: a first full refresh with traces makes the lists | only if repairs keep restarting refreshes. First group repairs |
+| 3 | Reuse after a repair inside one session: order and data edges apart, sandbox, recorder, kernel log, keys. First for the 27 steps without ledger and review | 6 to 10 engineer-days, an estimate: 2 to 3 for sandbox and kernel log, 2 to 3 for a recorder with `stat` and Git answers, 2 to 4 for keys, edges and planted faults. One full refresh with traces comes on top | only if repairs keep restarting refreshes. First group repairs |
 | 4 | Reuse of evidence between versions | after 3 | do not build |
 
 Cheaper than stage 3, and safe today: put the review stops first, collect all failures of a round, repair once, and refresh once for each version.
@@ -233,4 +247,4 @@ python3 -B scripts/impact.py --base main
 python3 /path/to/heavy-wide.py python3 -B scripts/impact.py --base main --run-lean
 ```
 
-The first command lists the chosen tests of each kind. The second builds the library and compiles the chosen Lean files with the checks of the full sweep. When the map cannot tell, both take everything.
+The first command lists the chosen tests of each kind. The second builds the library and compiles the chosen Lean files with the checks of the full sweep. When the map cannot tell, both take everything. Exit 0 means that all chosen files passed, 1 that one failed, and 3 that they passed but a named CI job must still compile a chosen file that needs preparation.
