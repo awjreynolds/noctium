@@ -38,7 +38,7 @@ fn check_approval_digest(expected: Option<&str>, supplied: &Json) -> Result<(), 
 
 pub(super) fn client_revoke(r: &mut Registry, owner: u64) {
     r.revoke_requests(owner);
-    r.replies.retain(|_, q| q.owner != owner);
+    r.revoke_replies(owner);
     r.revoke_private(owner);
 }
 
@@ -130,7 +130,7 @@ fn service_request(r: &Registry, token: u64) -> Result<ServiceRequest, i32> {
 }
 
 fn existing_reply(r: &Registry, owner: u64, id: u64) -> Result<Option<u64>, i32> {
-    for (&token, response) in &r.replies {
+    for (&token, response) in r.replies() {
         if response.owner == owner && response.request_id == id {
             return response
                 .value
@@ -147,8 +147,8 @@ pub(crate) struct ReplySlot(u64);
 impl Drop for ReplySlot {
     fn drop(&mut self) {
         let mut r = lock().unwrap_or_else(PoisonError::into_inner);
-        if r.replies.get(&self.0).is_some_and(|q| q.value.is_none()) {
-            r.replies.remove(&self.0);
+        if r.reply(self.0).is_some_and(|q| q.value.is_none()) {
+            r.remove_reply(self.0);
         }
     }
 }
@@ -160,11 +160,11 @@ impl ReplySlot {
             if let Some(token) = existing_reply(r, q.owner, q.request.id)? {
                 return Ok((Self(token), None));
             }
-            if r.replies.len() >= MAX_SERVICES {
+            if r.reply_count() >= MAX_SERVICES {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.replies.insert(
+            r.insert_reply(
                 token,
                 ServiceResponse {
                     owner: q.owner,
@@ -190,7 +190,7 @@ impl ReplySlot {
             return Err(INVALID_RESPONSE);
         }
         registry(|r| {
-            r.replies.get_mut(&self.0).ok_or(INVALID_HANDLE)?.value = Some(value);
+            r.reply_mut(self.0).ok_or(INVALID_HANDLE)?.value = Some(value);
             Ok(())
         })
     }
@@ -498,7 +498,7 @@ pub unsafe extern "C" fn noctium_client_resume(
                 .as_ref()
                 .ok_or(INVALID_STATE)?;
             let q = d.request().ok_or(INVALID_STATE)?;
-            let response = r.replies.get_mut(&reply).ok_or(INVALID_HANDLE)?;
+            let response = r.reply_mut(reply).ok_or(INVALID_HANDLE)?;
             if m.abi_version != 1
                 || m.profile != crate::profile::NAME
                 || m.operation != q.operation
@@ -519,8 +519,7 @@ pub unsafe extern "C" fn noctium_client_resume(
                 return Err(*code);
             }
             let value = r
-                .replies
-                .remove(&reply)
+                .remove_reply(reply)
                 .and_then(|q| q.value)
                 .ok_or(INTERNAL)?;
             r.client(client)
@@ -558,7 +557,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
         unsafe { output(out_payload)? };
         let _work = Work::reserve()?;
         let q = registry(|r| {
-            if r.replies.len() >= MAX_SERVICES {
+            if r.reply_count() >= MAX_SERVICES {
                 return Err(LIMIT);
             }
             service_request(r, request)
@@ -597,7 +596,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
 pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
     guard(|| {
         release(|r| {
-            if let Some(response) = r.replies.get(&token) {
+            if let Some(response) = r.reply(token) {
                 if response.retry {
                     return Ok(());
                 }
@@ -605,7 +604,7 @@ pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
                     return Err(INVALID_HANDLE);
                 }
             }
-            if r.remove_request(token).is_none() && r.replies.remove(&token).is_none() {
+            if r.remove_request(token).is_none() && r.remove_reply(token).is_none() {
                 return Err(INVALID_HANDLE);
             }
             Ok(())

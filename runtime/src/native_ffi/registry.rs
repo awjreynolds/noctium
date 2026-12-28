@@ -26,7 +26,7 @@ pub(super) struct Registry {
     pub(super) active_work: usize,
     clients: BTreeMap<u64, Option<crate::native_client::Driver>>,
     requests: BTreeMap<u64, ServiceRequest>,
-    pub(super) replies: BTreeMap<u64, ServiceResponse>,
+    replies: BTreeMap<u64, ServiceResponse>,
 }
 
 impl Default for Registry {
@@ -332,6 +332,36 @@ impl Registry {
 
     pub(super) fn revoke_requests(&mut self, owner: u64) {
         self.requests.retain(|_, q| q.owner != owner);
+    }
+}
+
+impl Registry {
+    pub(super) fn insert_reply(&mut self, token: u64, value: ServiceResponse) {
+        self.replies.insert(token, value);
+    }
+
+    pub(super) fn remove_reply(&mut self, token: u64) -> Option<ServiceResponse> {
+        self.replies.remove(&token)
+    }
+
+    pub(super) fn replies(&self) -> impl Iterator<Item = (&u64, &ServiceResponse)> {
+        self.replies.iter()
+    }
+
+    pub(super) fn reply(&self, token: u64) -> Option<&ServiceResponse> {
+        self.replies.get(&token)
+    }
+
+    pub(super) fn reply_count(&self) -> usize {
+        self.replies.len()
+    }
+
+    pub(super) fn reply_mut(&mut self, token: u64) -> Option<&mut ServiceResponse> {
+        self.replies.get_mut(&token)
+    }
+
+    pub(super) fn revoke_replies(&mut self, owner: u64) {
+        self.replies.retain(|_, q| q.owner != owner);
     }
 }
 
