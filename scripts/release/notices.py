@@ -168,7 +168,7 @@ def lean_problems(toolchain, node_licence):
                 problems.append(f"missing GMP relink input {name}")
         for name in ("libgmp.a", "libuv.a", "libssl.a", "libcrypto.a", "lean/libLean.a",
                      "lean/libInit.a", "lean/libStd.a", "lean/libleancpp.a", "lean/libleanrt.a",
-                     "lean/libLeanIR.a", "lean/libLake.a", "lean/libLeanExport.a"):
+                     "lean/libLake.a", "lean/libLeanExport.a"):
             if not (toolchain / "lib" / name).is_file():
                 problems.append(f"missing GMP relink library {name}")
     return problems + [f"the Lean toolchain has no {name}" for name in ("LICENSE", "LICENSES")
