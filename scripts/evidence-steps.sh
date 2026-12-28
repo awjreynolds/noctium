@@ -116,6 +116,7 @@ case "$step" in
     python3 -B tests/project-authority.py
     python3 -B tests/project-dishonest.py
     node tests/project-report.ts
+    python3 -B tests/project-review-pack.py
     python3 -B tests/test_guide_examples.py
     python3 -B tests/test_package_bindings.py ;;
   R5)
