@@ -400,7 +400,7 @@ pub unsafe extern "C" fn noctium_native_advance(session: u64, out_result: *mut u
             output(out_result)?;
         }
         registry(|r| {
-            if let Some(call) = r.typed_calls.get(&session) {
+            if let Some(call) = r.typed_call(session) {
                 let result = r.result(call.summary.clone())?;
                 unsafe { out_result.write(result) };
                 return Ok(());
@@ -441,7 +441,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
             if r.private.len() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
-            let source = if let Some(call) = r.typed_calls.get(&session) {
+            let source = if let Some(call) = r.typed_call(session) {
                 &call.outputs
             } else {
                 let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
@@ -606,7 +606,7 @@ pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
 pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     guard(|| {
         release(|r| {
-            if r.typed_calls.remove(&session).is_some() {
+            if r.remove_typed_call(session).is_some() {
                 r.revoke_private(session);
                 return Ok(());
             }

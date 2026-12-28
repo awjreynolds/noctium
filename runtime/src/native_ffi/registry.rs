@@ -9,7 +9,7 @@ use std::{
 };
 
 pub(super) struct Registry {
-    pub(super) typed_calls: BTreeMap<u64, PendingCall>,
+    typed_calls: BTreeMap<u64, PendingCall>,
     next: u64,
     pub(super) sessions: BTreeMap<u64, Session>,
     pub(super) targets: BTreeMap<u64, TargetContext>,
@@ -64,6 +64,21 @@ pub(super) fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Re
 /// and refusing it would keep private bytes and slots until the process ends.
 pub(super) fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
     f(&mut lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+impl Registry {
+    #[cfg(feature = "localnet")]
+    pub(super) fn insert_typed_call(&mut self, token: u64, value: PendingCall) {
+        self.typed_calls.insert(token, value);
+    }
+
+    pub(super) fn remove_typed_call(&mut self, token: u64) -> Option<PendingCall> {
+        self.typed_calls.remove(&token)
+    }
+
+    pub(super) fn typed_call(&self, token: u64) -> Option<&PendingCall> {
+        self.typed_calls.get(&token)
+    }
 }
 
 impl Registry {

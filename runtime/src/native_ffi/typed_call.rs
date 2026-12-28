@@ -103,7 +103,7 @@ impl PendingCall {
                 return Err(LIMIT);
             }
             let id = r.token()?;
-            r.typed_calls.insert(id, self);
+            r.insert_typed_call(id, self);
             Ok(id)
         })
     }
@@ -111,7 +111,7 @@ impl PendingCall {
 
 pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
     registry(|r| {
-        let call = r.typed_calls.remove(&token).ok_or(INVALID_HANDLE)?;
+        let call = r.remove_typed_call(token).ok_or(INVALID_HANDLE)?;
         r.revoke_private(token);
         Ok(call)
     })
