@@ -1,6 +1,6 @@
 # Moving stored state to a new layout
 
-> Current qualification needs evidence from R5, R9d-Layout. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R5, R9d-Layout. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Ledger maintenance changes a contract's verifiers and its authority. It never
 changes contract data. The ledger also does not record which layout the data

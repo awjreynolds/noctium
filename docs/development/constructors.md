@@ -1,6 +1,6 @@
 # Constructors and sealed deployment cells
 
-> Current qualification needs evidence from R12, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R12, R16-review, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 A contract may declare public constructor arguments and typed cell initializers:
 

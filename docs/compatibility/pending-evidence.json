@@ -1,5 +1,5 @@
 {
-  "sources": "7204ae4c580e35321c80632457f89650d1e1a2bc38ff6921f20889b3b157f301",
+  "sources": "ba2ee63633b10806195c8283b1e2c5ff458035e5ab17f7bfcef579fe76a82952",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -64,7 +64,7 @@
     "docs/development/composite-values.md": "3c2a1050b230dde946637836d70d6dd30107b2360b8db6183fe1599163367373",
     "docs/development/composite-witness-generated-binding.md": "0725fa82e46cbf5184bd3d650be575e2a7cfacebc002eef60cbc0a7a7c5053f0",
     "docs/development/composition-evidence.md": "e9f967d46313c103d2f710d0b26aa0243f903383056333524f1fb1c710f8f52d",
-    "docs/development/constructors.md": "fcd4f9309b0bcc308cbedca341db693d39aa485593cadbac0e3a3b21f2018f0c",
+    "docs/development/constructors.md": "63ee12d1a6aae6037e26d3a5da2cfe3d6d7317c1fadaa1f278426bc13fe153d5",
     "docs/development/curve-group-parity.md": "a8fbb1a953ef1eeb228bbd0b3438952568915a56801237f221dbf801c50817cc",
     "docs/development/curve25519-scalar-arithmetic.md": "d072a42bc8fc8e6def20515a8bb8501a89ba4aa5d740d1b65b0ec14fa79ec58c",
     "docs/development/curve25519.md": "348324b40b61a7d270f1c4aa1986e6f1b6649e4c87499d2b18ec3bbd6262a64e",
@@ -95,7 +95,7 @@
     "docs/development/jubjub-scalar-boundary.md": "e5b660756d6ab17a2859d20c4141ff84b2fe1acda18d480d9b37d8255260ef22",
     "docs/development/jubjub-scalar-serialize-probe.md": "b6d95496ad3e82de3004968d5c52e2e549724263d00239664568b9a48287d459",
     "docs/development/jubjub-storage.md": "3f85118a3c7557fe26f0fcbcd1694c7507bdbefcd96dd40fd5b42cd43d04b089",
-    "docs/development/layout-migration.md": "90f4869cb10ad91953c5190c2195c3c9dde31851c33f1897aca1c37a1c78074c",
+    "docs/development/layout-migration.md": "08b672225bed3a931baebd4727b5a476661e69dcb41d4839d9186b0c13d730ad",
     "docs/development/live-outcome-evidence.md": "8bdb1753fd58aeb5211f48227b093d1a71b495df94192bfa0413a7c26a0a72f1",
     "docs/development/local-claim.md": "291e9c993af602c6706ccf1fca242c5919c11225b2ac1b16080a3d64146a9391",
     "docs/development/maximum-uint-multiply-bit-proof.md": "4402b7f08fb5ca803e4021e2e72f7ef75040ffc71cccf1f02dee50b03de68406",
@@ -241,14 +241,9 @@
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
-    "runtime/src/host.rs": "18705f85e072b1bc2aada6b135a552c86a4714903eb9d25e778207b469791163",
     "runtime/src/lifecycle.rs": "7a3f020ba351559458479fad148df9879f8667bb3080a05cf22f9dc897166ce2",
-    "runtime/src/localnet/aggregate_state_test.rs": "839a1a3f8afb81356e1c5e16828204f60b362367058dc6d0b1a7d277c8aade5e",
-    "runtime/src/localnet/staged_upgrade_node.rs": "5f7b7511e20353a1a985e2e47e685d3a82df1759453d3a692267538392dc3f21",
-    "runtime/src/localnet_ffi.rs": "05917e9d7ab42a6af8b22681d0adb32aebe2ca19758cdf2d8f1c9ccb1eee3e37",
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": "75b041e456939eb9621c5841be13d06d62fbf590750dc8850a83eca7592ebe65",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs": "304ad3c361a98b7c2b4c01f52724a007535a5ec64f9a93bb29789d7be8973106",
-    "runtime/src/proof/layout_migration/tests.rs": "8196278f2312f3c2c7e72c9db00c8e90ebd1c0775aee8464a9a2c09921df0b3e",
     "runtime/tests/fixtures/aggregates/README.md": "20fcf2d91ba598338d9f301c00fc0f710c8054a43c6c8bb9084aedfa965f44f8",
     "runtime/tests/fixtures/aggregates/leaves.json": "01cc977baa786b3b96451c776cf30e51fb8273ad29aac83317012b4c6f831e27",
     "runtime/tests/fixtures/aggregates/schema.json": "a8cb8362f96bb44df87a15efcb9b46a346abacd98358efdbce4d37ddab4edcdf",
@@ -669,7 +664,6 @@
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir": "810c33b281364162cdf9ad344590bb71ad2fe982de0e43ede364651c558928a5",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json": "069663dcdd68b2c9b47cee1603fc88dafb1848a406a8d9ff1af591049b03598b",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir": "f7dffa6a55ca57d36beb482db0a0406c7cc7dd9b397c109a3077b4166c854d20",
-    "runtime/tests/sealed_nested_bytes40_localnet.rs": "a3ffbf5fb40eef12eaed8cf712f6ede266434d92aa3ea7100f187bc2b22b799f",
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
@@ -2078,16 +2072,40 @@
       "digest": "05366e84efa438955cf2f6545746495d9bd14be37fb6b5f4bb588fa93fa46da2"
     },
     {
+      "record": "runtime/src/host.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "fe8dac4c87624a905342db48a395c05633bc3e714d4d21346bca8c2a6d180b64"
+    },
+    {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "bcb9ecde1bba507485500cae722b279c82766b2ade798924febaf9970e261402"
     },
     {
+      "record": "runtime/src/localnet/aggregate_state_test.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "afe201b59706678db984a78f69e7ceaa6f6b671d378c6bf362df96b6079c2619"
+    },
+    {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
       "digest": "2561b056ba6f49b555bc91cfd73087e3cc8801650c0d3a2b91a6caddd7935e08"
+    },
+    {
+      "record": "runtime/src/localnet/staged_upgrade_node.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "e115c03814183af706ff34aeed2101463b6aaf87bd4144bad0e0226e0ba6e792"
+    },
+    {
+      "record": "runtime/src/localnet_ffi.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "c866a87cda53ec6f88515e80a28f7e0e574f5331df331f6d113d3edb17087547"
     },
     {
       "record": "runtime/src/proof.rs",
@@ -2100,6 +2118,12 @@
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "6d807cc80fe9522f5f22700e0f40084d450902efc9ee370eceea76f34efca6cd"
+    },
+    {
+      "record": "runtime/src/proof/layout_migration/tests.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "c51f4f4eac69fb774dc263ca97276d837315dc4a33a81260472fa42c8bfec0c5"
     },
     {
       "record": "runtime/src/witness_execution.rs",
@@ -2525,7 +2549,7 @@
       "record": "runtime/tests/sdk_initializer_finality.rs",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "47e138f23458950fa41f4f930576d9976bfddcee62364b15c917521c053e4c06"
+      "digest": "4355b2b7031d768e6b6c75e16d6a19de10139092ef49eb6e55966267203956c8"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/call.rs",
@@ -2537,7 +2561,7 @@
       "record": "runtime/tests/sdk_initializer_finality/channel.rs",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "4444bfd9729f68e081676b679b31a308b70e4144425a2714960045eee381e3f4"
+      "digest": "52f6f4a586c7adae62573975e4fdc5525c181b106445ad8d59abb8d193d9d58a"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/read.rs",
@@ -2562,6 +2586,12 @@
       "step": "R6-i",
       "reason": "held source awaits reading",
       "digest": "dcdb907878be95836358c6f1973f509908c4cb2517123a5905803e7969ffe08c"
+    },
+    {
+      "record": "runtime/tests/sealed_nested_bytes40_localnet.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "bb1fefe9adeedb136860561526089e3becf251a471cc2a745d50f525166b7c01"
     },
     {
       "record": "runtime/tests/secp256r1_scalar_snapshot_path_abi.rs",
@@ -2627,19 +2657,19 @@
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "e0e1d60a0c257a0542f08a224914334264387f09499f5f19394a3726bf7e6315"
+      "digest": "491357a395f8e28bb8952dc3746395a32809e52dbb1e8103edf2a7889c07fa82"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/guarded.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "3df58e1c62abc5882e4ba06bae48cc3e1fdc9c5d17ebc701af1ed280ef946e9c"
+      "digest": "c8a016996ec9536374878c14027010c2bf8652b8f313b0b9f8a60ddecfc6df84"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "508221f8ad02259ba68d5e48d1553e8ac4b0900f0bbb0393fb137336311e8b9d"
+      "digest": "ee9e4dcf0a6d112faa06e6c2e498a98b0d287cc88244deca86c46b6c327f6bef"
     },
     {
       "record": "runtime/tests/witness_checker.rs",
