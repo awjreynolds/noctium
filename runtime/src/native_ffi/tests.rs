@@ -446,7 +446,7 @@ fn a_poisoned_registry_still_releases_handles() {
     let Err(poisoned) = REGISTRY.get().unwrap().lock() else {
         panic!("expected a poisoned registry")
     };
-    assert_eq!(poisoned.into_inner().active_work, 0);
+    assert_eq!(poisoned.into_inner().active_work(), 0);
 }
 
 #[test]
@@ -701,5 +701,5 @@ fn live_work_slots_survive_cancellation_and_free_until_owned_work_returns() {
     assert!(matches!(Work::reserve(), Err(LIMIT)));
     drop(second);
     drop(replacement);
-    assert_eq!(registry(|r| Ok(r.active_work)), Ok(0));
+    assert_eq!(registry(|r| Ok(r.active_work())), Ok(0));
 }

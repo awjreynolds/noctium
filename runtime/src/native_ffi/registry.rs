@@ -23,7 +23,7 @@ pub(super) struct Registry {
     contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
     results: BTreeMap<u64, Vec<u8>>,
     private: BTreeMap<u64, Private>,
-    pub(super) active_work: usize,
+    active_work: usize,
     clients: BTreeMap<u64, Option<crate::native_client::Driver>>,
     requests: BTreeMap<u64, ServiceRequest>,
     replies: BTreeMap<u64, ServiceResponse>,
@@ -362,6 +362,13 @@ impl Registry {
 
     pub(super) fn revoke_replies(&mut self, owner: u64) {
         self.replies.retain(|_, q| q.owner != owner);
+    }
+}
+
+impl Registry {
+    #[cfg(test)]
+    pub(super) fn active_work(&self) -> usize {
+        self.active_work
     }
 }
 
