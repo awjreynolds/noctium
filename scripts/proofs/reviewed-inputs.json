@@ -68,7 +68,7 @@
   ["R6-i0", "runtime/src/collection_ffi.rs", "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/collection_ffi.rs", "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430", "scripts/proofs/check-sdk-pair-readback.py"],
   ["R6-i0", "runtime/src/constructor.rs", "4fceabcd73ef678a8bdfb7dee3e5a6bc4523f8d13c17b6bcaf4b29cd30b744c4", "scripts/proofs/check-sdk-constructor-conformance.py"],
-  ["R6-i0", "runtime/src/control.rs", "af41bbc3754eb0069f3acb0ecefba6184712e733f79e3da248d6d1bbd4ee7139", "scripts/proofs/check-sdk-pair-provider.py"],
+  ["R6-i0", "runtime/src/control.rs", "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/lib.rs", "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/native_ffi.rs", "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/tests/sdk_pair_cell.rs", "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02", "scripts/proofs/check-sdk-pair-readback.py"],
