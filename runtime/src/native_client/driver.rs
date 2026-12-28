@@ -259,56 +259,78 @@ impl Driver {
     }
 
     pub fn command(&mut self, command: Command) -> Result<(), client::Error> {
+        let prepared_submit = self.check_recovery_scope(command)?;
+        if self.handle_running_command(command)? {
+            return Ok(());
+        }
+        if self.handle_idle_command(command, prepared_submit)? {
+            return Ok(());
+        }
+        self.start_command(command, prepared_submit)
+    }
+
+    fn check_recovery_scope(&self, command: Command) -> Result<bool, client::Error> {
         let scope = self.recovery.as_ref().map(|recovery| &recovery.scope);
         if scope.is_some_and(|scope| !scope.allows_command(command)) {
             return Err(client::Error::State);
         }
-        let prepared_submit =
-            command == Command::Submit && scope.is_some_and(RecoveryScope::requires_prepared);
-        if self.task.is_some() {
-            if command == Command::Cancel && self.mode == Some(Command::Prepare) {
-                self.cancel_prepare = true;
-                if let Some(q) = self.request() {
-                    self.complete(q.id, ServiceReply::Failure)?;
-                }
-                return Ok(());
+        Ok(command == Command::Submit && scope.is_some_and(RecoveryScope::requires_prepared))
+    }
+
+    fn handle_running_command(&mut self, command: Command) -> Result<bool, client::Error> {
+        if self.task.is_none() {
+            return Ok(false);
+        }
+        if command == Command::Cancel && self.mode == Some(Command::Prepare) {
+            self.cancel_prepare = true;
+            if let Some(request) = self.request() {
+                self.complete(request.id, ServiceReply::Failure)?;
             }
+            return Ok(true);
+        }
+        Err(client::Error::State)
+    }
+
+    fn handle_idle_command(
+        &mut self,
+        command: Command,
+        prepared_submit: bool,
+    ) -> Result<bool, client::Error> {
+        let state = self.state.as_mut().ok_or(client::Error::State)?;
+        if prepared_submit && (self.prepared_submit_dispatched || !state.durable) {
             return Err(client::Error::State);
         }
-        let s = self.state.as_mut().ok_or(client::Error::State)?;
-        if prepared_submit && (self.prepared_submit_dispatched || !s.durable) {
-            return Err(client::Error::State);
-        }
-        if s.cancelled {
+        if state.cancelled {
             return Err(client::Error::State);
         }
         if command == Command::Cancel
-            && s.attempt
-                .as_ref()
-                .is_some_and(|a| !matches!(a.phase(), Ok(Phase::Prepared | Phase::Cancelled)))
+            && state.attempt.as_ref().is_some_and(|attempt| {
+                !matches!(attempt.phase(), Ok(Phase::Prepared | Phase::Cancelled))
+            })
         {
             return Err(client::Error::CancellationAfterBroadcast);
         }
-        if command == Command::Prepare && s.contract.is_none() {
+        if command == Command::Prepare && state.contract.is_none() {
             return Err(client::Error::State);
         }
-        if command == Command::Cancel && s.attempt.is_none() {
-            s.runtime
+        if command == Command::Cancel && state.attempt.is_none() {
+            state
+                .runtime
                 .as_mut()
                 .ok_or(client::Error::State)?
                 .cancel()
                 .map_err(|_| client::Error::State)?;
-            s.cancelled = true;
+            state.cancelled = true;
             self.last = json!({"status":"cancelled"});
-            return Ok(());
+            return Ok(true);
         }
-        if command == Command::Prepare && s.attempt.is_some() {
+        if command == Command::Prepare && state.attempt.is_some() {
             return Err(client::Error::State);
         }
-        if command != Command::Prepare && command != Command::Reload && s.attempt.is_none() {
+        if command != Command::Prepare && command != Command::Reload && state.attempt.is_none() {
             return Err(client::Error::State);
         }
-        if let Some(attempt) = &s.attempt {
+        if let Some(attempt) = &state.attempt {
             let phase = attempt.phase()?;
             let allowed = match command {
                 Command::Discard => {
@@ -318,7 +340,7 @@ impl Driver {
                     )?;
                     self.state = None;
                     self.last = json!({"status":"step_done"});
-                    return Ok(());
+                    return Ok(true);
                 }
                 Command::Prepare => false,
                 Command::Submit => {
@@ -335,10 +357,12 @@ impl Driver {
                         | Phase::Committed
                         | Phase::Conflicted
                 ),
-                Command::Commit => matches!(
-                    phase,
-                    Phase::AwaitingCas | Phase::Committed | Phase::Conflicted
-                ),
+                Command::Commit => {
+                    matches!(
+                        phase,
+                        Phase::AwaitingCas | Phase::Committed | Phase::Conflicted
+                    )
+                }
                 Command::Cancel => matches!(phase, Phase::Prepared | Phase::Cancelled),
                 Command::Deadline => matches!(
                     phase,
@@ -350,9 +374,16 @@ impl Driver {
                 return Err(client::Error::State);
             }
         }
+        Ok(false)
+    }
+
+    fn start_command(
+        &mut self,
+        command: Command,
+        prepared_submit: bool,
+    ) -> Result<(), client::Error> {
         self.adapter.begin_command()?;
         let state = self.state.take().ok_or(client::Error::State)?;
-        // A loaded Prepared record authorizes one dispatch through this handle.
         self.prepared_submit_dispatched |= prepared_submit;
         self.mode = Some(command);
         self.task = Some(Box::pin(step(
@@ -363,6 +394,7 @@ impl Driver {
         )));
         Ok(())
     }
+
     pub fn poll(&mut self) -> Result<(), client::Error> {
         for _ in 0..3 {
             if self.cancel_prepare

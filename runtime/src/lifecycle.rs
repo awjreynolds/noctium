@@ -188,27 +188,29 @@ impl Lifecycle {
     /// persistence and submission evidence, accepted host evidence, and a
     /// validated CAS revision different from the immutable base revision.
     pub fn invariant(&self) -> bool {
-        if !is_canonical_hash(&self.attempt_id)
-            || !is_revision(&self.base_revision)
-            || self
-                .transaction_id
-                .as_deref()
-                .is_some_and(|id| !is_canonical_hash(id))
-        {
-            return false;
-        }
+        self.identifiers_are_valid() && self.revisions_are_valid() && self.phase_is_consistent()
+    }
 
+    fn identifiers_are_valid(&self) -> bool {
+        is_canonical_hash(&self.attempt_id)
+            && is_revision(&self.base_revision)
+            && self.transaction_id.as_deref().is_none_or(is_canonical_hash)
+    }
+
+    fn revisions_are_valid(&self) -> bool {
+        let committed_valid = self.committed_revision.as_deref().is_none_or(|revision| {
+            is_revision(revision) && revision != self.base_revision.as_str()
+        });
+        let conflict_valid = self.conflict_revision.as_deref().is_none_or(|revision| {
+            is_revision(revision) && revision != self.base_revision.as_str()
+        });
+        committed_valid && conflict_valid
+    }
+
+    fn phase_is_consistent(&self) -> bool {
         let has_transaction = self.transaction_id.is_some();
         let has_commit = self.committed_revision.is_some();
         let has_conflict = self.conflict_revision.is_some();
-        if self.committed_revision.as_deref().is_some_and(|revision| {
-            !is_revision(revision) || revision == self.base_revision.as_str()
-        }) || self.conflict_revision.as_deref().is_some_and(|revision| {
-            !is_revision(revision) || revision == self.base_revision.as_str()
-        }) {
-            return false;
-        }
-
         match self.phase {
             Phase::Open => {
                 !self.successful_execution
@@ -305,192 +307,219 @@ impl Lifecycle {
     /// before mutating state.
     pub fn apply(&mut self, event: Event) -> Result<Effect, Error> {
         match event {
-            Event::ExecutionSucceeded => match self.phase {
-                Phase::Open => {
-                    self.successful_execution = true;
-                    self.phase = Phase::Prepared;
-                    Ok(Effect::None)
-                }
-                Phase::Prepared if self.successful_execution => Ok(Effect::None),
-                _ => Err(Error::InvalidState),
-            },
-            Event::ExecutionFailed => match self.phase {
-                Phase::Open => {
-                    self.phase = Phase::Failed;
-                    Ok(Effect::DropJournal)
-                }
-                Phase::Failed => Ok(Effect::None),
-                _ => Err(Error::InvalidState),
-            },
-            Event::Cancel => match self.phase {
-                Phase::Open | Phase::Prepared => {
-                    self.phase = Phase::Cancelled;
-                    Ok(Effect::DropJournal)
-                }
-                Phase::Cancelled => Ok(Effect::None),
-                _ => Err(Error::InvalidState),
-            },
-            Event::Bind { transaction_id } => {
-                if !is_canonical_hash(&transaction_id) {
-                    return Err(Error::Identity);
-                }
-                if let Some(bound_id) = self.transaction_id.as_deref() {
-                    return if bound_id == transaction_id.as_str() {
-                        Ok(Effect::None)
-                    } else {
-                        Err(Error::Identity)
-                    };
-                }
-                if self.phase != Phase::Prepared {
-                    return Err(Error::InvalidState);
-                }
-                self.transaction_id = Some(transaction_id);
-                Ok(Effect::None)
-            }
+            Event::ExecutionSucceeded => self.execution_succeeded(),
+            Event::ExecutionFailed => self.execution_failed(),
+            Event::Cancel => self.cancel(),
+            Event::Bind { transaction_id } => self.bind(transaction_id),
             Event::Persisted {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                if self.persisted {
-                    return Ok(Effect::None);
-                }
-                if self.phase != Phase::Prepared {
-                    return Err(Error::InvalidState);
-                }
-                self.persisted = true;
-                Ok(Effect::None)
-            }
+            } => self.persisted_event(&transaction_id, &attempt_id),
             Event::Submitted {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                if self.submitted {
-                    return Ok(Effect::None);
-                }
-                if self.phase != Phase::Prepared || !self.persisted {
-                    return Err(Error::InvalidState);
-                }
-                self.submitted = true;
-                self.phase = Phase::Submitted;
-                Ok(Effect::None)
-            }
+            } => self.submitted_event(&transaction_id, &attempt_id),
             Event::Uncertain {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                match self.phase {
-                    Phase::Submitted => {
-                        self.phase = Phase::Uncertain;
-                        Ok(Effect::None)
-                    }
-                    Phase::Uncertain | Phase::AwaitingCas => Ok(Effect::None),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.uncertain_event(&transaction_id, &attempt_id),
             Event::Accepted {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                match self.phase {
-                    Phase::Submitted | Phase::Uncertain => {
-                        self.accepted_host_evidence = true;
-                        self.phase = Phase::AwaitingCas;
-                        Ok(Effect::RequestCas)
-                    }
-                    Phase::AwaitingCas => Ok(Effect::RequestCas),
-                    Phase::Committed => Ok(Effect::None),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.accepted_event(&transaction_id, &attempt_id),
             Event::Rejected {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                match self.phase {
-                    Phase::Submitted | Phase::Uncertain => {
-                        self.phase = Phase::Rejected;
-                        Ok(Effect::DropJournal)
-                    }
-                    Phase::Rejected => Ok(Effect::None),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.rejected_event(&transaction_id, &attempt_id),
             Event::PartiallyAccepted {
                 transaction_id,
                 attempt_id,
-            } => {
-                self.validate_identity(&transaction_id, &attempt_id)?;
-                match self.phase {
-                    Phase::Submitted | Phase::Uncertain => {
-                        self.phase = Phase::PartiallyAccepted;
-                        Ok(Effect::None)
-                    }
-                    Phase::PartiallyAccepted => Ok(Effect::None),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.partial_event(&transaction_id, &attempt_id),
             Event::CasCommitted {
                 transaction_id,
                 attempt_id,
                 base_revision,
                 revision,
-            } => {
-                self.validate_cas_response(
-                    &transaction_id,
-                    &attempt_id,
-                    &base_revision,
-                    &revision,
-                )?;
-                match self.phase {
-                    Phase::AwaitingCas if self.cas_evidence_ready() => {
-                        self.committed_revision = Some(revision);
-                        self.phase = Phase::Committed;
-                        Ok(Effect::DropJournal)
-                    }
-                    Phase::AwaitingCas => Err(Error::InvalidState),
-                    Phase::Committed
-                        if self.committed_revision.as_deref() == Some(revision.as_str()) =>
-                    {
-                        Ok(Effect::None)
-                    }
-                    Phase::Committed => Err(Error::InvalidResponse),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.cas_result(&transaction_id, &attempt_id, &base_revision, revision, true),
             Event::CasConflict {
                 transaction_id,
                 attempt_id,
                 base_revision,
                 revision,
-            } => {
-                self.validate_cas_response(
-                    &transaction_id,
-                    &attempt_id,
-                    &base_revision,
-                    &revision,
-                )?;
-                match self.phase {
-                    Phase::AwaitingCas if self.cas_evidence_ready() => {
-                        self.conflict_revision = Some(revision);
-                        self.phase = Phase::Conflicted;
-                        Ok(Effect::DropJournal)
-                    }
-                    Phase::AwaitingCas => Err(Error::InvalidState),
-                    Phase::Conflicted
-                        if self.conflict_revision.as_deref() == Some(revision.as_str()) =>
-                    {
-                        Ok(Effect::None)
-                    }
-                    Phase::Conflicted => Err(Error::InvalidResponse),
-                    _ => Err(Error::InvalidState),
-                }
-            }
+            } => self.cas_result(
+                &transaction_id,
+                &attempt_id,
+                &base_revision,
+                revision,
+                false,
+            ),
         }
+    }
+
+    fn execution_succeeded(&mut self) -> Result<Effect, Error> {
+        match self.phase {
+            Phase::Open => {
+                self.successful_execution = true;
+                self.phase = Phase::Prepared;
+                Ok(Effect::None)
+            }
+            Phase::Prepared if self.successful_execution => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn execution_failed(&mut self) -> Result<Effect, Error> {
+        match self.phase {
+            Phase::Open => {
+                self.phase = Phase::Failed;
+                Ok(Effect::DropJournal)
+            }
+            Phase::Failed => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn cancel(&mut self) -> Result<Effect, Error> {
+        match self.phase {
+            Phase::Open | Phase::Prepared => {
+                self.phase = Phase::Cancelled;
+                Ok(Effect::DropJournal)
+            }
+            Phase::Cancelled => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn bind(&mut self, transaction_id: String) -> Result<Effect, Error> {
+        if !is_canonical_hash(&transaction_id) {
+            return Err(Error::Identity);
+        }
+        if let Some(bound_id) = self.transaction_id.as_deref() {
+            return if bound_id == transaction_id.as_str() {
+                Ok(Effect::None)
+            } else {
+                Err(Error::Identity)
+            };
+        }
+        if self.phase != Phase::Prepared {
+            return Err(Error::InvalidState);
+        }
+        self.transaction_id = Some(transaction_id);
+        Ok(Effect::None)
+    }
+
+    fn persisted_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        if self.persisted {
+            return Ok(Effect::None);
+        }
+        if self.phase != Phase::Prepared {
+            return Err(Error::InvalidState);
+        }
+        self.persisted = true;
+        Ok(Effect::None)
+    }
+
+    fn submitted_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        if self.submitted {
+            return Ok(Effect::None);
+        }
+        if self.phase != Phase::Prepared || !self.persisted {
+            return Err(Error::InvalidState);
+        }
+        self.submitted = true;
+        self.phase = Phase::Submitted;
+        Ok(Effect::None)
+    }
+
+    fn uncertain_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        match self.phase {
+            Phase::Submitted => {
+                self.phase = Phase::Uncertain;
+                Ok(Effect::None)
+            }
+            Phase::Uncertain | Phase::AwaitingCas => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn accepted_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        match self.phase {
+            Phase::Submitted | Phase::Uncertain => {
+                self.accepted_host_evidence = true;
+                self.phase = Phase::AwaitingCas;
+                Ok(Effect::RequestCas)
+            }
+            Phase::AwaitingCas => Ok(Effect::RequestCas),
+            Phase::Committed => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn rejected_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        match self.phase {
+            Phase::Submitted | Phase::Uncertain => {
+                self.phase = Phase::Rejected;
+                Ok(Effect::DropJournal)
+            }
+            Phase::Rejected => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn partial_event(&mut self, transaction_id: &str, attempt_id: &str) -> Result<Effect, Error> {
+        self.validate_identity(transaction_id, attempt_id)?;
+        match self.phase {
+            Phase::Submitted | Phase::Uncertain => {
+                self.phase = Phase::PartiallyAccepted;
+                Ok(Effect::None)
+            }
+            Phase::PartiallyAccepted => Ok(Effect::None),
+            _ => Err(Error::InvalidState),
+        }
+    }
+
+    fn cas_result(
+        &mut self,
+        transaction_id: &str,
+        attempt_id: &str,
+        base_revision: &str,
+        revision: String,
+        committed: bool,
+    ) -> Result<Effect, Error> {
+        self.validate_cas_response(transaction_id, attempt_id, base_revision, &revision)?;
+        if self.phase == Phase::AwaitingCas {
+            if !self.cas_evidence_ready() {
+                return Err(Error::InvalidState);
+            }
+            if committed {
+                self.committed_revision = Some(revision);
+                self.phase = Phase::Committed;
+            } else {
+                self.conflict_revision = Some(revision);
+                self.phase = Phase::Conflicted;
+            }
+            return Ok(Effect::DropJournal);
+        }
+        if committed && self.phase == Phase::Committed {
+            return if self.committed_revision.as_deref() == Some(revision.as_str()) {
+                Ok(Effect::None)
+            } else {
+                Err(Error::InvalidResponse)
+            };
+        }
+        if !committed && self.phase == Phase::Conflicted {
+            return if self.conflict_revision.as_deref() == Some(revision.as_str()) {
+                Ok(Effect::None)
+            } else {
+                Err(Error::InvalidResponse)
+            };
+        }
+        Err(Error::InvalidState)
     }
 
     fn validate_transaction(&self, transaction_id: &str) -> Result<(), Error> {
