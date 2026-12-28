@@ -1,0 +1,85 @@
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+
+root = Path(__file__).resolve().parents[1]
+common = Path(subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                      cwd=root, text=True).strip()).parent
+policy = f'(version 1)(allow default)(deny network*)(deny file-read* file-write* (subpath "{root.parent}") (subpath "{common}"))'
+
+
+def page(name):
+    return re.findall(r"^```([^\n]*)\n(.*?)^```$", (root / f"docs/guide/{name}.md").read_text(), re.M | re.S)
+
+
+def run(stage, cwd, script, *expected, reject=False):
+    start = time.monotonic()
+    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", policy, "/bin/bash", "-euo", "pipefail", "-c", script],
+                            env={"HOME": str(home), "TMPDIR": str(tmp) + "/", "PATH": f"{kit}/bin:/usr/bin:/bin"},
+                            cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    elapsed = time.monotonic() - start
+    size = subprocess.check_output(["du", "-sk", cwd], text=True).split()[0]
+    print(f"{stage} {elapsed:.2f}s {size} KiB {cwd.name}", flush=True)
+    if (result.returncode != 0) != reject or any(line not in result.stdout for line in expected):
+        raise RuntimeError(f"{stage} exit {result.returncode}, expected {expected}\n{result.stdout}")
+    print(result.stdout, flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as folder:
+    work = Path(folder)
+    home, tmp, downloads = (work / name for name in ("home", "tmp", "downloads"))
+    kit = home / "noctium-macos-arm64"
+    for path in (home, tmp, downloads):
+        path.mkdir()
+    archive, = (root / "build/release").glob("*-rehearsal-macos-arm64.tar.xz")
+    subprocess.run(["cp", "-c", archive, downloads], check=True)
+    key = work / "TEST-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "TEST", "-f", key], check=True)
+    (work / "signers").write_text('noctium-release namespaces="noctium-release" ' + key.with_suffix(".pub").read_text())
+    subprocess.run([root / "scripts/release/sign.sh", "--rehearsal", downloads, key], check=True)
+    key.unlink()
+    run("install", home, 'cd ../downloads\nbash install.sh --rehearsal install . ../signers "$HOME/noctium-macos-arm64"', "INSTALLED")
+    run("deny checkout", work, f'cat "{root}/lean-toolchain"', "Operation not permitted", reject=True)
+    faucet = work / "Faucet"
+    run("create faucet", work, "noctium new Faucet", "Created Faucet")
+    (faucet / "Contract.lean").write_text(page("checks")[0][1])
+    run("faucet compile", faucet, page("checks")[2][1])
+    (faucet / "Tests.lean").write_text(page("testing")[0][1])
+    run("faucet cost", faucet, page("testing")[1][1], "Token.claim rows=", "PASS compiled circuit replay (6 calls)")
+    project = work / "Owned"
+    review = work / "OwnedReview"
+    (_, new), (_, source), (_, suite), (_, check), (_, proof), (_, prove), (_, brief), (_, pack) = page("owner")
+    run("new", work, new.removeprefix("cd ..\n"), "Created Owned")
+    (project / "Tests.lean").write_text(suite)
+    (project / "Contract.lean").write_text(source)
+    shutil.copyfile(root / "examples/Owned/Proof.lean", project / "Proof.lean")
+    proof = proof.removeprefix("cd ../Owned\n")
+    setup = "\n".join(proof.splitlines()[:2]) + "\n"
+    check = check.removesuffix("cd ../Faucet\n")
+    counts = ("6 passed, 0 failed", "PASS compiled circuit replay (13 calls)",
+              "Mine.mint compiled replay: 6 accepted, 2 refused", "Mine.transfer compiled replay: 2 accepted, 3 refused")
+    run("test", project, check, *counts)
+    run("proof", project, proof)
+    (project / "Contract.lean").write_text(re.sub(r'^.*"wrong spender".*\n', '', source, flags=re.M))
+    run("broken test", project, "noctium test", "expected refusal: wrong spender, actual: accepted", reject=True)
+    run("broken proof", project, proof, "transfer.effectGuards = transferGuards", reject=True)
+    (project / "Contract.lean").write_text(source)
+    run("restored proof", project, proof)
+    run("restored test", project, "noctium test", *counts)
+    compile_cost, create = prove.split("cp Tests.lean", 1)
+    run("compile and cost", project, setup + compile_cost, "Mine.transfer rows=", "Mine.mint rows=")
+    run("prove", project, setup + "cp Tests.lean" + create, "PASS offline proof Mine.transfer", "changed commitment rejected")
+    (project / "Brief.json").write_text(brief)
+    create, verify = pack.split("cd ../OwnedReview\n")
+    run("pack", project, create)
+    report = json.loads((review / "report.json").read_text())
+    if "Proof.Mine.Accounting.transferAuthorized" not in report["theoremAxioms"] or (review / "return.json").exists():
+        raise RuntimeError("missing authorization proof or exposed proof input")
+    start = time.monotonic()
+    shutil.rmtree(project)
+    print(f"removed original {time.monotonic() - start:.3f}s")
+    run("check copy", review, verify, "Verification report matches local evidence.")

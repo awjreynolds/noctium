@@ -4,7 +4,7 @@ Mint 45 tokens for Alice. Send 15 to Bob, then send all 15 back. Try the first t
 
 Deployment status: needs evidence. This example tracks public balances inside one contract. No wallet coins move.
 
-Keep the faucet for the [next proof](proof.md). Start from inside `Faucet`.
+Keep the faucet for the [next proof](proof.md). Start from inside `Faucet`. For a standalone exercise, skip the first and last `cd` commands below and start in an empty folder.
 
 ```sh
 cd ..
@@ -132,7 +132,7 @@ noctium test
 cd ../Faucet
 ```
 
-Look for six passing tests. In `send 3 2 3 15`, Bob presents his own secret and tries to spend Alice’s 15 tokens. Change only the first argument to 2 and the transfer succeeds. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
+Look for six passing tests and `PASS compiled circuit replay (13 calls)`. Mint accepts six calls and refuses two. Transfer accepts two and refuses three. In `send 3 2 3 15`, Bob presents his own secret and tries to spend Alice’s 15 tokens. Change only the first argument to 2 and the transfer succeeds. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
 
 ## Check the rule
 
@@ -141,5 +141,70 @@ From a repository checkout with Noctium built, run `bash tests/owned.sh` to chec
 The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contract’s reads, assertions and writes. `transferAuthorized` proves every accepted source transfer passed the hash comparison. Remove the line containing `"wrong spender"` from the example and the wrong-spender test reports an accepted call. Lean also rejects `transferShape`, which the authorization proof needs. Restore the line before continuing.
 
 `mintConserves` and `transferConserves` start with one row per account and supply equal to the sum of balances. Given the matching reads and successful evaluation of the write expressions, mint increases both totals by the same amount. Transfer between distinct accounts preserves the sum. The proof uses the source evaluator’s map update function. It assumes the read values match the map and does not prove the full sequence from deployment, the compiled circuit or a ledger transaction.
+
+## Repeat with the installed tools
+
+Skip this section to continue with the faucet. Otherwise return to the sibling `Owned` directory. Save the linked [Lean proof](../../examples/Owned/Proof.lean) as `Proof.lean` beside `Contract.lean`. Review all three sources first. The following commands use the Lean compiler inside the installation from the [start page](README.md).
+
+```sh
+cd ../Owned
+export kit="$HOME/noctium-macos-arm64"
+export LEAN_PATH=".:$kit/noctium/.lake/build/lib/lean"
+"$kit/toolchain/bin/lean" -o Contract.olean Contract.lean
+"$kit/toolchain/bin/lean" Proof.lean
+```
+
+A successful proof check prints no errors. Remove only the assertion ending in `"wrong spender"` from Contract.lean. Run the test again and expect “actual: accepted”. Repeat both Lean commands above. Rebuilding Contract.olean matters because the proof imports the compiled module. Expect an error about `transfer.effectGuards = transferGuards`. Restore the assertion, repeat both Lean commands and rerun the six tests before continuing.
+
+## Prove one transfer offline
+
+Use the fourth call of the first test. Bob sends 15 back to Alice. Both accounts exist, so every guarded operation runs. The installed proof tool requires one accepted call with no skipped operations. Start with a fresh output directory. Keep the two exports above in this shell.
+
+```sh
+noctium compile Contract.lean
+noctium cost build/noctium
+cp Tests.lean Return.lean
+cat >> Return.lean <<'LEAN'
+
+#eval do
+  let some first := tests.head? | throw (IO.userError "missing first test")
+  let (_, rows) ← IO.ofExcept (first.check.run #[])
+  let some row := rows[3]? | throw (IO.userError "missing return transfer")
+  IO.FS.writeFile "return.json" (Lean.Json.arr #[row.json]).compress
+LEAN
+"$kit/toolchain/bin/lean" Return.lean
+MIDNIGHT_PP="$kit/params" MIDNIGHT_PARAM_SOURCE=file:///unavailable/ "$kit/libexec/noctium-replay" prove-one build/noctium < return.json
+```
+
+Expect a pass for `Mine.transfer` and rejection of a changed commitment. This proves one call from a supplied starting state. No node checked the balances. Keep return.json private. The file contains the test secret.
+
+## Give a reviewer a separate copy
+
+Use these answers in Brief.json for the offline exercise. Use only the public test keys from this page.
+
+```json
+{
+  "purpose": "Check mint authority and spending from the named account",
+  "actors": "Owner, Alice and Bob",
+  "assets": "Public test balances inside Mine",
+  "privilegedRoles": "Only the owner mints",
+  "circuitReplacement": "Undecided, no deployment",
+  "privacy": "Public accounts, amounts and balances",
+  "knownRisks": "Everyone knows the example secrets",
+  "outOfScope": "Real assets and ledger settlement",
+  "securityContact": "Local exercise author"
+}
+```
+
+Review the named files before sharing. Create a fresh sibling folder so the copy survives removal of the project.
+
+```sh
+noctium report . --pack ../OwnedReview --public Contract.lean Tests.lean Proof.lean
+cd ../OwnedReview
+shasum -a 256 report.json
+noctium report . --check report.json
+```
+
+Expect `Verification report matches local evidence.` Compare the digest independently as described in [review](audit.md). The check recompiles Proof.lean and repeats the tests. These theorems have no registered operation policy. The pack omits the offline proof run, deployment receipt and verifier keys. Return to the sibling Faucet directory for the next page.
 
 [Next, prove a rule about the faucet](proof.md)

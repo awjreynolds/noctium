@@ -164,7 +164,7 @@ class TokenGuide(unittest.TestCase):
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
-        "owner": ["sh", "lean", "lean tests", "sh"],
+        "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
         "localnet": ["sh"],
@@ -228,6 +228,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
+                    if name == "owner" and index >= 4:
+                        continue
                     if name in ("localnet", "audit") and not trial:
                         continue
                     if kind == "json":
