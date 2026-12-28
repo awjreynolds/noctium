@@ -1,14 +1,18 @@
 use super::{bytes, observed_transfer};
-use anyhow::{Result, ensure};
-use base_crypto::hash::HashOutput;
+use anyhow::ensure;
+type Result<T> = std::result::Result<T, Error>;
+use base_crypto::{cost_model::CostDuration, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
-use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned, Transaction};
+use ledger::structure::{
+    ContractCall, INITIAL_PARAMETERS, ProofKind, ProofPreimageVersioned, Transaction,
+};
 use noctium_runtime::{
     Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     circuit_keys::local_parameters,
     construct_state, field_decimal, prepare,
+    proof::Error,
     zkir::IrSource,
 };
 use onchain_runtime::{
@@ -25,10 +29,13 @@ use std::{
     time::Instant,
 };
 use transient_crypto::{
+    commitment::Pedersen,
     curve::Fr,
     hash::transient_hash,
     proofs::{PARAMS_VERIFIER, Zkir},
 };
+
+include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/preview.rs"));
 
 struct Sample {
     name: String,
@@ -38,7 +45,7 @@ struct Sample {
     opening: u64,
 }
 
-fn sample(dir: &Path, name: &str) -> Result<Sample> {
+fn sample(dir: &Path, name: &str) -> anyhow::Result<Sample> {
     let read = |suffix: &str| fs::read(dir.join(format!("{name}.{suffix}")));
     let plan: Plan = serde_json::from_slice(&read("impact.json")?)?;
     let circuit = IrSource::load(read("zkir")?.as_slice())?;
@@ -108,19 +115,19 @@ fn sample(dir: &Path, name: &str) -> Result<Sample> {
     })
 }
 
-fn size(value: &(impl Serializable + Tagged)) -> Result<usize> {
+fn size(value: &(impl Serializable + Tagged)) -> anyhow::Result<usize> {
     let mut data = Vec::new();
     tagged_serialize(value, &mut data)?;
     Ok(data.len())
 }
 
 #[test]
-fn measure() -> Result<()> {
+fn measure() -> anyhow::Result<()> {
     let dir = PathBuf::from(env::var("NOCTIUM_COST_DIR")?);
     let samples = env::var("NOCTIUM_COST_ENTRIES")?
         .split(',')
         .map(|name| sample(&dir, name))
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<anyhow::Result<Vec<_>>>()?;
     let calls = samples
         .iter()
         .map(|s| CheckedNativeCall {
@@ -145,7 +152,17 @@ fn measure() -> Result<()> {
             anyhow::bail!("expected V2")
         };
         let mut preimage = (**raw).clone();
-        let mut expected = call.public_inputs(intent.binding_commitment.into())?;
+        let preview = preview_call_activity(
+            call,
+            &s.execution.activity_schedule,
+            intent.binding_commitment.into(),
+            &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
+        )?;
+        let mut expected = preview.statement;
+        ensure!(
+            expected[1] == preview.call.communication_commitment,
+            "unexpected call commitment"
+        );
         preimage.binding_input = expected[0];
         let start = Instant::now();
         let (pk, vk) = block_on(circuit.keygen(&parameters))?;

@@ -39,6 +39,10 @@ def driver(work):
         shutil.copy(ROOT / "runtime" / name, runtime)
     for name in ("src", "web", "examples", "tests/common", "tests/fixtures"):
         (runtime / name).symlink_to(ROOT / "runtime" / name)
+    proof = (ROOT / "runtime/src/proof.rs").read_text()
+    preview = proof.index("struct CallPreview<")
+    end_preview = proof.index("#[derive(serde::Deserialize)]", preview)
+    (tests / "preview.rs").write_text(proof[preview:end_preview])
     fixture = (ROOT / "runtime/tests/confidential_token.rs").read_text()
     start = fixture.index("    let alice_account_secret", fixture.index("fn confidential_token_transfer_native_observation()"))
     end = fixture.index("    let output = serde_json::to_string(&result)?;", start)
