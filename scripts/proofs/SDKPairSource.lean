@@ -98,7 +98,7 @@ private def parse (env : Environment) (file : String) (helpers : List String × 
     unless !messages.hasErrors do throw "source parser reported an error"
     let [names, opened, scope, _, _, _, pairType, program, witnessCmd, first, second] := commands.toList
       | throw "expected the pair declaration prefix"
-    unless tokens header.raw == ["import", "Noctium.Frontend"] &&
+    unless tokens header.raw == ["import", "Noctium.Compile.Witness", "import", "Noctium.Frontend"] &&
         tokens names == ["open", "Noctium", "Noctium.Helpers"] &&
         tokens opened == ["open", "scoped", "Noctium"] do throw "unexpected source imports"
     let `(namespace $ns:ident) := scope | throw "expected a namespace"

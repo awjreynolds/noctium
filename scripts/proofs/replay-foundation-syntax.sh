@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/foundation-syntax.XXXXXX")
@@ -51,10 +52,7 @@ audit_elaboration() {
 expect_refusal() {
   local expected=$1
   shift
-  if audit_elaboration "$@" > "$scratch/refused.out" 2> "$scratch/refused.err"; then
-    printf 'Expected Foundation audit refusal: %s\n' "$expected" >&2
-    return 1
-  fi
+  refused "$scratch/refused.out" "$scratch/refused.err" audit_elaboration "$@"
   if [[ -s "$scratch/refused.out" ]] ||
       ! cmp -s "$scratch/refused.err" - <<<"uncaught exception: $expected"; then
     printf 'Unexpected Foundation audit response. Expected %s\n' "$expected" >&2

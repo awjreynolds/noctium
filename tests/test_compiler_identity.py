@@ -119,7 +119,7 @@ class CompilerIdentityTests(unittest.TestCase):
                    "theorem unused (n : Nat) : n + 0 = n := by simp only [Nat.add_zero, Nat.zero_add]\n")
         result = subprocess.run(["lake", "build", "Noctium.Unused"], cwd=self.root,
                                 text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("unusedSimpArgs", result.stdout + result.stderr)
 
     def test_native_inputs_require_review(self):
@@ -145,7 +145,7 @@ class CompilerIdentityTests(unittest.TestCase):
                 self.commit()
                 check = subprocess.run(["lake", "script", "run", "compilerInputs"], input="",
                                        cwd=self.root, text=True, capture_output=True)
-                self.assertNotEqual(check.returncode, 0)
+                self.assertEqual(check.returncode, 1)
                 self.assertIn(reason, check.stderr)
                 with self.assertRaisesRegex(ValueError, "Lake refused compiler inputs"):
                     self.emission()

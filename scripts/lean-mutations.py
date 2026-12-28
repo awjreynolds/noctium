@@ -1,10 +1,10 @@
 import argparse
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 from pathlib import Path
+
+from lean_answer import lean
 
 faults = {}
 suites = {}
@@ -509,7 +509,7 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("OneOwnerNestedRecordList", "nested named records require a root List or one-owner Bytes32 List"),
     ("NamedCompositeConstructor", "unknown constructor record pattern field '{key}'"),
     ("Initialization", "constructor witness result type mismatch", "throwErrorAt source \"«HERE»\"\n  unless exported.compositeInputs.isEmpty && exported.inputs.length == declaration.parameters.length do"),
-    ("Initialization", "constructor witness requires matching public scalar parameters", "throwErrorAt source \"«HERE»\"\n  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with"),
+    ("Initialization", "constructor witness requires matching public scalar parameters", "throwErrorAt source \"«HERE»\"\n  let prepared ← match Witness.prepare program info.exportName circuitName.toString info.outputName with"),
     ("ConstructorCaller", "duplicate constructor binding '{name}'"),
     ("ConstructorMerkle", "insertField requires a Native MerkleTree leaf", "throwErrorAt id \"«HERE»\""),
     ("ConstructorBytePattern", "byte constructor patterns require a fixed Bytes parameter", "| throwErrorAt parameter \"«HERE»\""),
@@ -684,12 +684,6 @@ def mutate(module, old, new, context=None):
     offset = start + len(before)
     line = source.count("\n", 0, offset) + 1
     return line, source[:offset] + new + source[offset + len(old):]
-
-
-def lean(*args, cwd=None):
-    if shutil.disk_usage(".").free < 60 * 2**30:
-        raise RuntimeError("less than 60 GiB free")
-    return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
 
 
 def build_dependencies(source, base):

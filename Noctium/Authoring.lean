@@ -1,4 +1,5 @@
 import Noctium.Frontend.Core
+import Noctium.Authoring.Expression.Number
 import Noctium.Helpers.Wire
 import Noctium.Helpers.Iteration
 import Noctium.Types.Maybe
@@ -6,7 +7,7 @@ import Noctium.Types.Maybe
 namespace Noctium.Authoring
 
 open Lean Elab Command
-open Noctium
+open Noctium Noctium.Authoring.Internal
 open Noctium.Helpers
 
 structure PrivateStateField where
@@ -62,18 +63,6 @@ structure ObservationMetadata where
   assertionDiagnostics : List AuthoredAssertionDiagnostic := []
   deriving Repr, Inhabited
 
-private def typeName : Ty → String
-  | .native => "Native"
-  | .bool => "Bool"
-  | .uint maximum => s!"UIntRange {maximum + 1}"
-  | .bytes 32 => "Bytes32"
-  | .bytes length => s!"Bytes {length}"
-  | .opaqueBytes => "OpaqueBytes"
-  | .opaqueString => "OpaqueString"
-  | .jubjubScalar => "JubjubScalar"
-  | .jubjubPoint => "JubjubPoint"
-  | .foreign kind => kind.sourceName
-
 private def inputJson (input : ObservationInput) : Json := Json.mkObj [
   ("name", Lean.toJson input.name), ("type", Lean.toJson input.type),
   ("visibility", Lean.toJson (if input.visibility == .public then "public" else "private"))]
@@ -126,8 +115,8 @@ namespace Noctium
 
 open Lean Elab Command
 open Noctium
-open Noctium.Helpers
-open Noctium.Authoring
+open Noctium.Helpers hiding Lowered
+open Noctium.Authoring Noctium.Authoring.Internal
 open scoped Noctium
 
 declare_syntax_cat noctium_witness_input_type
@@ -148,45 +137,6 @@ scoped syntax "Payload" ident : noctium_witness_result
 scoped syntax nltype : noctium_witness_result
 scoped syntax (name := noctiumWitnessDeclarationCommand) "noctium_witness" ident
   "(" noctium_witness_parameter,* ")" ":" noctium_witness_result : command
-
-scoped syntax "witness" ident "(" nlexpr,* ")" : nlexpr
-scoped syntax "hashToCurveValue(" nlexpr ")" : nlexpr
-scoped syntax "if" nlexpr "then" nlexpr "else" nlexpr : nlexpr
-scoped syntax "cast(" "Payload" ident "," nlexpr ")" : nlexpr
-declare_syntax_cat noctium_callback_step
-scoped syntax "let" ident ":=" nlexpr : noctium_callback_step
-scoped syntax "assert" nlexpr "," str : noctium_callback_step
-scoped syntax "do" noctium_callback_step* "return" nlexpr "end" : nlexpr
-scoped syntax "map(" "[" nlexpr,* "]" "," "fun" ident* "=>" nlexpr ")" : nlexpr
-scoped syntax "fold(" nlexpr "," "[" nlexpr,* "]" "," "fun" ident* "=>" nlexpr ")" : nlexpr
-scoped syntax "encode(" ident "," nlexpr ")" : nlexpr
-scoped syntax "decode(" ident "," nlexpr ")" : nlexpr
-scoped syntax "deserialize(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "default(" "Payload" ident ")" : nlexpr
-declare_syntax_cat noctium_record_field
-scoped syntax ident ":=" nlexpr : noctium_record_field
-scoped syntax ".." nlexpr : noctium_record_field
-scoped syntax "record(" "Payload" ident "," "{" noctium_record_field,* "}" ")" : nlexpr
-declare_syntax_cat noctium_tuple_item
-scoped syntax nlexpr : noctium_tuple_item
-scoped syntax ".." nlexpr : noctium_tuple_item
-scoped syntax "tuple(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax (name := readablePackBytes) "packBytes(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax (name := readableVector) "vector(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax "vector(" "Payload" ident "," "[" noctium_tuple_item,* "]" ")" : nlexpr
-scoped syntax "some(" nlexpr ")" : nlexpr
-scoped syntax "none(" "Payload" ident ")" : nlexpr
-scoped syntax "none(" nltype ")" : nlexpr
-scoped syntax "none(" ident ")" : nlexpr
-scoped syntax "either(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax (name := readableEitherLeft) "left(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "right(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "field(" nlexpr "," ident ")" : nlexpr
-scoped syntax "elementAt(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax (name := readableSequenceSlice) "slice(" nlexpr "," num "," num ")" : nlexpr
-scoped syntax "enumTag(" nlexpr ")" : nlexpr
-scoped syntax "enumMember(" ident "," ident ")" : nlexpr
-scoped syntax notFollowedBy(&"assertThen" <|> &"assertUnit") ident "(" nlexpr,* ")" : nlexpr
 
 declare_syntax_cat noctium_witness_statement
 scoped syntax "public" ident ":" noctium_witness_input_type ("as" noctium_bind_pattern)? :
@@ -214,31 +164,6 @@ scoped syntax "for" ident (":" nltype)? "in" nlexpr "do" noctium_witness_stateme
 scoped syntax (name := noctiumAuthoredWitnessCircuitCommand) "noctium_witness_circuit" ident
   ("using" ident,+)? ("with" ident,*)? ("expose" ident)? "where"
   noctium_witness_statement* "end" : command
-
-private abbrev SurfaceEnv := List
-  (String × ResultType × Noctium.Helpers.Term ×
-    (Option NominalUIntType × Option String) ×
-    List (List String × NominalUIntType))
-
-private structure Lowered where
-  type : ResultType
-  term : Noctium.Helpers.Term
-  nominalUInt : Option NominalUIntType := none
-  nominalField : Option String := none
-  /-- Source-only nominal UInt labels attached to aggregate leaf paths. -/
-  nominalUIntFields : List (List String × NominalUIntType) := []
-  shapeOnly : _root_.Bool := _root_.Bool.false
-  before : List Statement := []
-  signatures : List WitnessSignature := []
-  witnessNames : List String := []
-  generatedValidity : List String := []
-
-private def Lowered.layoutType (value : Lowered) : Types.CompositeType :=
-  match value.type with
-  | .unit => .unit
-  | .scalar (.bytes length) => .bytes length
-  | .scalar ty => .scalar ty
-  | .composite type => type
 
 private def prefixNominalUIntFields (segment : String)
     (fields : List (List String × NominalUIntType)) : List (List String × NominalUIntType) :=
@@ -269,25 +194,6 @@ private def selectNominalUIntFields (fields : List (List String × NominalUIntTy
         if path.isEmpty then none else some (path, nominalUInt)
   return (nominalUInt, nestedFields)
 
-private structure IterationParameter where
-  reference : String
-  surfaceName : String
-  views : List (String × ResultType) := []
-  deriving Inhabited
-
-private structure AuthoringExprState where
-  codecs : List (Name × Helpers.Wire.Codec) := []
-  composites : Types.CompositeEnv := {}
-  iterationProgram : Option Helpers.Program := none
-  iterationWitnesses : List Helpers.WitnessSignature := []
-  requiresOutputViews : _root_.Bool := _root_.Bool.false
-  nextCall : Nat := 0
-  nextLet : Nat := 0
-  iterationParameters : List IterationParameter := []
-  shapeOnlyRefs : List String := []
-  allowAssertThen : _root_.Bool := _root_.Bool.false
-  deriving Inhabited
-
 private inductive LogicalAliasSource where
   | expression (value : TSyntax `nlexpr)
   | call (site : String)
@@ -310,14 +216,6 @@ private def AuthoredOutput.bindingName (item : AuthoredOutput) : String :=
 
 private def AuthoredOutput.layoutType (item : AuthoredOutput) : Types.CompositeType :=
   item.value.layoutType
-
-private abbrev ExprM := StateT AuthoringExprState CommandElabM
-
-private def freshIterationRef (kind : String) : ExprM String := do
-  let state ← get
-  let name := s!"__noctium:{kind}:{state.nextLet}"
-  modify fun state => {state with nextLet := state.nextLet + 1}
-  pure name
 
 private def unresolvedIterationParameter (surfaceName : String) : ExprM String := do
   let reference ← freshIterationRef "iteration-parameter"
@@ -397,11 +295,6 @@ private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
   `({ file := $(stringTerm file), line := $(natTerm pos.line),
       column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
 
-private def spanValue (stx : Syntax) : CommandElabM SourceSpan := do
-  let fileMap ← getFileMap
-  let pos := fileMap.toPosition (stx.getPos?.getD 0)
-  pure {file := (← getFileName), line := pos.line, column := pos.column + 1}
-
 private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (List AuthoredAssertionDiagnostic) := do
   let message? := match stx with
     | `(nlexpr| assert($_:nlexpr, $message:str))
@@ -424,11 +317,6 @@ private def quoteSpan (span : SourceSpan) : CommandElabM (TSyntax `term) := do
     file := $(stringTerm span.file),
     line := $(natTerm span.line),
     column := $(natTerm span.column) : Noctium.SourceSpan }))
-
-private def readSourceScalarType (stx : TSyntax `nltype) : CommandElabM CircuitSourceType := do
-  if let `(nltype| ContractRef $_:ident) := stx then
-    throwErrorAt stx "unsupported readable witness scalar type"
-  readCircuitSourceType stx (allowNominalField := _root_.Bool.true)
 
 private def nominalUIntByName (name : String) : CommandElabM NominalUIntType := do
   let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
@@ -562,50 +450,11 @@ private def quoteField (field : PrivateStateField) : CommandElabM (TSyntax `term
   `(Noctium.Authoring.PrivateStateField.mk $(stringTerm field.name)
     $(stringTerm field.key) $(stringTerm field.capability) $signature $codec)
 
-private def unnamedForm : String := "<unsupported-expression>"
-
-private partial def renderType : TSyntax `nltype → String
-  | `(nltype| Native) => "Native"
-  | `(nltype| Bool) => "Bool"
-  | `(nltype| UInt $bits:num) => s!"UInt {bits.getNat}"
-  | `(nltype| UIntRange $exclusive:num) => s!"UIntRange {exclusive.getNat}"
-  | `(nltype| Bytes32) => "Bytes32"
-  | `(nltype| Bytes $length:num) => s!"Bytes {length.getNat}"
-  | `(nltype| OpaqueBytes) => "OpaqueBytes"
-  | `(nltype| OpaqueString) => "OpaqueString"
-  | `(nltype| JubjubScalar) => "JubjubScalar"
-  | `(nltype| JubjubPoint) => "JubjubPoint"
-  | `(nltype| Secp256k1Base) => "Secp256k1Base"
-  | `(nltype| Secp256k1Scalar) => "Secp256k1Scalar"
-  | `(nltype| Secp256k1Point) => "Secp256k1Point"
-  | `(nltype| Secp256r1Base) => "Secp256r1Base"
-  | `(nltype| Secp256r1Scalar) => "Secp256r1Scalar"
-  | `(nltype| Secp256r1Point) => "Secp256r1Point"
-  | `(nltype| Curve25519Base) => "Curve25519Base"
-  | `(nltype| Curve25519Scalar) => "Curve25519Scalar"
-  | `(nltype| Curve25519Point) => "Curve25519Point"
-  | `(nltype| $name:ident) => name.getId.toString
-  | _ => unnamedForm
-
 private def recordField (field : TSyntax `noctium_record_field) :
     Option (Option (TSyntax `ident) × TSyntax `nlexpr) :=
   match field with
   | `(noctium_record_field| $name:ident := $source:nlexpr) => some (some name, source)
   | `(noctium_record_field| ..$source:nlexpr) => some (none, source)
-  | _ => none
-
-private def tupleItem (item : TSyntax `noctium_tuple_item) :
-    Option (_root_.Bool × TSyntax `nlexpr) :=
-  match item with
-  | `(noctium_tuple_item| ..$source:nlexpr) => some (_root_.Bool.true, source)
-  | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
-  | _ => none
-
-private def callbackStep (step : TSyntax `noctium_callback_step) :
-    Option (Option Ident × TSyntax `nlexpr) :=
-  match step with
-  | `(noctium_callback_step| let $id:ident := $value:nlexpr) => some (some id, value)
-  | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
   | _ => none
 
 private def isMapExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
@@ -618,72 +467,6 @@ private def isConditionalExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
   | `(nlexpr| ite($_condition, $_yes, $_no))
   | `(nlexpr| if $_condition then $_yes else $_no) => _root_.Bool.true
   | _ => _root_.Bool.false
-
-private partial def resultReferenceNamesIn (aliases : List (String × List String))
-    (stx : TSyntax `nlexpr) : List String :=
-  match stx with
-  | `(nlexpr| $id:ident) =>
-    (aliases.find? (·.1 == id.getId.toString)).map Prod.snd |>.getD [id.getId.toString]
-  | `(nlexpr| ite($_condition, $yes, $no))
-  | `(nlexpr| if $_condition then $yes else $no) =>
-    (resultReferenceNamesIn aliases yes ++ resultReferenceNamesIn aliases no).eraseDups
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
-    let name := id.getId.toString
-    let valueNames := resultReferenceNamesIn aliases value
-    let bodyAliases := (name, valueNames) :: aliases.filter (·.1 != name)
-    resultReferenceNamesIn bodyAliases body
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => Id.run do
-    let mut localAliases := aliases
-    for step in steps do
-      let some (binder, value) := callbackStep step | continue
-      if let some binder := binder then
-        let name := binder.getId.toString
-        let valueNames := resultReferenceNamesIn localAliases value
-        localAliases := (name, valueNames) :: localAliases.filter (·.1 != name)
-    return resultReferenceNamesIn localAliases result
-  | _ => []
-
-private def resultReferenceNames (stx : TSyntax `nlexpr) : List String :=
-  (resultReferenceNamesIn [] stx).eraseDups
-
-private def unresolvedIterationDiagnostic (surfaceName : String) : String :=
-  s!"cannot infer the type of empty tuple item '{surfaceName}'. Use a typed binding or loop annotation"
-
-private def hasUnresolvedIterationReferenceNames (env : SurfaceEnv)
-    (state : AuthoringExprState) (names : List String) : _root_.Bool :=
-  names.any fun name =>
-    match env.find? (·.1 == name) with
-    | some (_, _, .ref reference, _, _) =>
-      (state.iterationParameters.find? (·.reference == reference)).any (·.views.isEmpty)
-    | _ => _root_.Bool.false
-
-private def hasUnresolvedIterationResultReference (env : SurfaceEnv)
-    (state : AuthoringExprState) (stx : TSyntax `nlexpr) : _root_.Bool :=
-  hasUnresolvedIterationReferenceNames env state (resultReferenceNames stx)
-
-private def isUnresolvedIterationDiagnostic (state : AuthoringExprState)
-    (error : Exception) : CommandElabM _root_.Bool := do
-  let message ← liftIO error.toMessageData.toString
-  pure <| state.iterationParameters.any fun parameter =>
-    message == unresolvedIterationDiagnostic parameter.surfaceName
-
-private def probeIterationResultType (action : ExprM Lowered)
-    (authoringState : AuthoringExprState) : ExprM (Option ResultType) := do
-  let probe : Except Exception (Lowered × AuthoringExprState) ← liftM do
-    let commandState : Command.State ← get
-    let result : Except Exception (Lowered × AuthoringExprState) ←
-      try
-        pure (.ok (← action.run authoringState))
-      catch error =>
-        pure (.error error)
-    modifyThe Command.State fun _ => commandState
-    pure result
-  match probe with
-  | .ok (value, _) => pure (some value.type)
-  | .error error =>
-    if ← liftM (isUnresolvedIterationDiagnostic authoringState error) then
-      pure none
-    else throw error
 
 private def aliasAfterBinding (aliases : List String) (binder : String)
     (source : TSyntax `nlexpr) : List String :=
@@ -855,200 +638,6 @@ private def hasFollowingShapeEqualityUse (name : String)
       aliases := aliasAfterBinding aliases id.getId.toString value
   return _root_.Bool.false
 
-private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
-  match stx with
-  | `(nlexpr| $id:ident) => id.getId.toString
-  | `(nlexpr| $n:num) => toString n.getNat
-  | `(nlexpr| true) => "true"
-  | `(nlexpr| false) => "false"
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
-    s!"let {id.getId} := {renderExpr value} in {renderExpr body}"
-  | `(nlexpr| assert($condition, $_:str, $body)) =>
-    s!"assert({renderExpr condition}, {renderExpr body})"
-  | `(nlexpr| assert($condition, $message:str)) =>
-    s!"assert({renderExpr condition}, {message.getString})"
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) =>
-    let lines := (steps.toList.filterMap callbackStep).map fun
-      | (some id, value) => s!"let {id.getId} := {renderExpr value}"
-      | (none, condition) => s!"assert {renderExpr condition}"
-    "do " ++ String.intercalate " " (lines ++ [s!"return {renderExpr result} end"])
-  | `(nlexpr| add($left, $right)) => s!"add({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| sub($left, $right)) => s!"sub({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| mul($left, $right)) => s!"mul({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| uint($n:num)) => s!"uint({n.getNat})"
-  | `(nlexpr| cast($ty:nltype, $value:nlexpr)) =>
-    s!"cast({renderType ty}, {renderExpr value})"
-  | `(nlexpr| cast(Payload $codec:ident, $value:nlexpr)) =>
-    s!"cast(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| disclose($value)) => s!"disclose({renderExpr value})"
-  | `(nlexpr| encode($codec:ident, $value)) => s!"encode({codec.getId}, {renderExpr value})"
-  | `(nlexpr| decode($codec:ident, $value)) => s!"decode({codec.getId}, {renderExpr value})"
-  | `(nlexpr| deserialize(Payload $codec:ident, $value)) =>
-    s!"deserialize(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| left(Payload $codec:ident, $value)) =>
-    s!"left(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| right(Payload $codec:ident, $value)) =>
-    s!"right(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| default(Payload $codec:ident)) => s!"default(Payload {codec.getId})"
-  | `(nlexpr| default($type:nltype)) => s!"default({renderType type})"
-  | `(nlexpr| record(Payload $codec:ident, { $fields,* })) =>
-    let rendered := (fields.getElems.toList.filterMap recordField).map fun
-      | (some name, value) => s!"{name.getId} := {renderExpr value}"
-      | (none, value) => ".." ++ renderExpr value
-    "record(Payload " ++ codec.getId.toString ++ ", {" ++ String.intercalate ", " rendered ++ "})"
-  | `(nlexpr| tuple($items,*)) | `(nlexpr| packBytes($items,*))
-  | `(nlexpr| vector($items,*)) | `(nlexpr| vector(Payload $_:ident, [$items,*])) =>
-    let rendered := (items.getElems.toList.filterMap tupleItem).map fun (spread, value) =>
-      (if spread then ".." else "") ++ renderExpr value
-    let arguments := String.intercalate ", " rendered
-    match stx with
-    | `(nlexpr| vector(Payload $codec:ident, [$_items,*])) =>
-      s!"vector(Payload {codec.getId}, [{arguments}])"
-    | _ =>
-      let name := if stx.raw.getKind == ``readablePackBytes then "packBytes"
-        else if stx.raw.getKind == ``readableVector then "vector" else "tuple"
-      name ++ "(" ++ arguments ++ ")"
-  | `(nlexpr| some($value)) => s!"some({renderExpr value})"
-  | `(nlexpr| none(Payload $codec:ident)) => s!"none(Payload {codec.getId})"
-  | `(nlexpr| none($type:nltype)) => s!"none({renderType type})"
-  | `(nlexpr| none($type:ident)) => s!"none({type.getId})"
-  | `(nlexpr| either($tag, $left, $right)) =>
-    s!"either({renderExpr tag}, {renderExpr left}, {renderExpr right})"
-  | `(nlexpr| field($value, $name:ident)) => s!"field({renderExpr value}, {name.getId})"
-  | `(nlexpr| elementAt($value, $index)) => s!"elementAt({renderExpr value}, {renderExpr index})"
-  | `(nlexpr| slice($value, $start:num, $stop:num)) =>
-    s!"slice({renderExpr value}, {start.getNat}, {stop.getNat})"
-  | `(nlexpr| enumTag($value)) => s!"enumTag({renderExpr value})"
-  | `(nlexpr| enumMember($codec:ident, $variantName:ident)) =>
-    s!"enumMember({codec.getId}, {variantName.getId})"
-  | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) =>
-    s!"{renderExpr left} {op.raw[0].getAtomVal} {renderExpr right}"
-  | `(nlexpr| eq($left, $right)) => s!"eq({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolAnd($left, $right)) => s!"boolAnd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolOr($left, $right)) => s!"boolOr({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| andThen($left, $right)) => s!"andThen({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| orElse($left, $right)) => s!"orElse({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolNot($value)) => s!"boolNot({renderExpr value})"
-  | `(nlexpr| boolXor($left, $right)) => s!"boolXor({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| select($condition, $yes, $no)) =>
-    s!"select({renderExpr condition}, {renderExpr yes}, {renderExpr no})"
-  | `(nlexpr| ite($condition, $yes, $no))
-  | `(nlexpr| if $condition then $yes else $no) =>
-    s!"if {renderExpr condition} then {renderExpr yes} else {renderExpr no}"
-  | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
-    s!"poseidon2({domain.getNat}, {renderExpr left}, {renderExpr right})"
-  | `(nlexpr| persistentHash32($value)) => s!"persistentHash32({renderExpr value})"
-  | `(nlexpr| sha256($value)) => s!"sha256({renderExpr value})"
-  | `(nlexpr| sha512($value)) => s!"sha512({renderExpr value})"
-  | `(nlexpr| keccak256($value)) => s!"keccak256({renderExpr value})"
-  | `(nlexpr| bytes32($literal:str)) => s!"bytes32({(toJson literal.getString).compress})"
-  | `(nlexpr| nativeToken()) => "nativeToken()"
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    s!"tokenType({renderExpr domain}, {renderExpr contractAddress})"
-  | `(nlexpr| bytes($length:num, $literal:str)) =>
-    s!"bytes({length.getNat}, {(toJson literal.getString).compress})"
-  | `(nlexpr| byteAt($value, $index:num)) =>
-    s!"byteAt({renderExpr value}, {index.getNat})"
-  | `(nlexpr| persistentHashVector32([$values,*])) =>
-    s!"persistentHashVector32([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentHashFab($environment:ident, $type:ident, [$values,*])) =>
-    s!"persistentHashFab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| hashToCurveValue($value)) => s!"hashToCurveValue({renderExpr value})"
-  | `(nlexpr| hashToCurveFab($environment:ident, $type:ident, [$values,*])) =>
-    s!"hashToCurveFab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| sha512Fab($environment:ident, $type:ident, [$values,*])) =>
-    s!"sha512Fab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| keccak256Fab($environment:ident, $type:ident, [$values,*])) =>
-    s!"keccak256Fab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    s!"persistentCommitFab({environment.getId}, {type.getId}, {renderExpr opening}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    s!"transientCommitFab({environment.getId}, {type.getId}, {renderExpr opening}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentHashNative($value)) => s!"persistentHashNative({renderExpr value})"
-  | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    s!"persistentHashNativeVector([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    s!"transientHashNativeVector([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientHashValue($value)) => s!"transientHashValue({renderExpr value})"
-  | `(nlexpr| persistentHashPoint($point)) => s!"persistentHashPoint({renderExpr point})"
-  | `(nlexpr| reverseBytes32($value)) => s!"reverseBytes32({renderExpr value})"
-  | `(nlexpr| reverseBytes($value)) => s!"reverseBytes({renderExpr value})"
-  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) =>
-    s!"sliceBytes({renderExpr value}, {start.getNat}, {stop.getNat})"
-  | `(nlexpr| concatBytes($left, $right)) =>
-    s!"concatBytes({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| toBytes($value, $width:num)) =>
-    s!"toBytes({renderExpr value}, {width.getNat})"
-  | `(nlexpr| degradeToNative($value)) => s!"degradeToNative({renderExpr value})"
-  | `(nlexpr| upgradeFromNative($value)) => s!"upgradeFromNative({renderExpr value})"
-  | `(nlexpr| toBytes32($value)) => s!"toBytes32({renderExpr value})"
-  | `(nlexpr| serialize($value, $length:num)) =>
-    s!"serialize({renderExpr value}, {length.getNat})"
-  | `(nlexpr| deserialize($type:nltype, $value)) =>
-    s!"deserialize({renderType type}, {renderExpr value})"
-  | `(nlexpr| reduceToJubjubScalar($value)) => s!"reduceToJubjubScalar({renderExpr value})"
-  | `(nlexpr| jubjubScalarToNative($value)) => s!"jubjubScalarToNative({renderExpr value})"
-  | `(nlexpr| jubjubMulGenerator($value)) => s!"jubjubMulGenerator({renderExpr value})"
-  | `(nlexpr| jubjubMul($point, $scalar)) => s!"jubjubMul({renderExpr point}, {renderExpr scalar})"
-  | `(nlexpr| jubjubAdd($left, $right)) => s!"jubjubAdd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| jubjubNeg($point)) => s!"jubjubNeg({renderExpr point})"
-  | `(nlexpr| jubjubX($point)) => s!"jubjubX({renderExpr point})"
-  | `(nlexpr| jubjubY($point)) => s!"jubjubY({renderExpr point})"
-  | `(nlexpr| jubjubFromCoordinates($x, $y)) =>
-    s!"jubjubFromCoordinates({renderExpr x}, {renderExpr y})"
-  | `(nlexpr| secp256k1Base($value:num)) => s!"secp256k1Base({value.getNat})"
-  | `(nlexpr| secp256k1Scalar($value:num)) => s!"secp256k1Scalar({value.getNat})"
-  | `(nlexpr| secp256k1Point($x:num, $y:num)) =>
-    s!"secp256k1Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| secp256k1Identity()) => "secp256k1Identity()"
-  | `(nlexpr| secp256r1Base($value:num)) => s!"secp256r1Base({value.getNat})"
-  | `(nlexpr| secp256r1Scalar($value:num)) => s!"secp256r1Scalar({value.getNat})"
-  | `(nlexpr| secp256r1Point($x:num, $y:num)) =>
-    s!"secp256r1Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| secp256r1Identity()) => "secp256r1Identity()"
-  | `(nlexpr| curve25519Base($value:num)) => s!"curve25519Base({value.getNat})"
-  | `(nlexpr| curve25519Scalar($value:num)) => s!"curve25519Scalar({value.getNat})"
-  | `(nlexpr| curve25519Point($x:num, $y:num)) =>
-    s!"curve25519Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| curve25519Identity()) => "curve25519Identity()"
-  | `(nlexpr| hashToCurve([$values,*])) =>
-    s!"hashToCurve([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| foreignAdd($left, $right)) => s!"foreignAdd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignSub($left, $right)) => s!"foreignSub({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignMul($left, $right)) => s!"foreignMul({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignNeg($value)) => s!"foreignNeg({renderExpr value})"
-  | `(nlexpr| foreignInv($value)) => s!"foreignInv({renderExpr value})"
-  | `(nlexpr| curveMul($point, $scalar)) =>
-    s!"curveMul({renderExpr point}, {renderExpr scalar})"
-  | `(nlexpr| curveMulGenerator($scalar)) => s!"curveMulGenerator({renderExpr scalar})"
-  | `(nlexpr| curveX($point)) => s!"curveX({renderExpr point})"
-  | `(nlexpr| curveY($point)) => s!"curveY({renderExpr point})"
-  | `(nlexpr| secp256k1EthereumAddress($key)) => s!"secp256k1EthereumAddress({renderExpr key})"
-  | `(nlexpr| secp256k1EcdsaVerify($digest, $r, $s, $key)) =>
-    s!"secp256k1EcdsaVerify({renderExpr digest}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| secp256r1EcdsaVerify($digest, $r, $s, $key)) =>
-    s!"secp256r1EcdsaVerify({renderExpr digest}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| jubjubSchnorrVerify([$messages,*], $announcement, $response, $key)) =>
-    s!"jubjubSchnorrVerify([{String.intercalate ", " (messages.getElems.toList.map renderExpr)}], {renderExpr announcement}, {renderExpr response}, {renderExpr key})"
-  | `(nlexpr| ed25519Verify($message, $r, $s, $key)) =>
-    s!"ed25519Verify({renderExpr message}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| curveFromCoordinates($x, $y)) =>
-    s!"curveFromCoordinates({renderExpr x}, {renderExpr y})"
-  | `(nlexpr| foreignToBytes($value)) => s!"foreignToBytes({renderExpr value})"
-  | `(nlexpr| fromBytes($type:nltype, $value)) =>
-    s!"fromBytes({renderType type}, {renderExpr value})"
-  | `(nlexpr| reduceBytes($type:nltype, $value)) =>
-    s!"reduceBytes({renderType type}, {renderExpr value})"
-  | `(nlexpr| $function:ident($args:nlexpr,*)) =>
-    s!"{function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
-  | `(nlexpr| witness $function:ident($args:nlexpr,*)) =>
-    s!"witness {function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
-  | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
-    s!"map([{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
-  | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>
-    s!"fold({renderExpr initial}, [{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
-  | _ => unnamedForm
-
 private def collectReportTexts (extract : Syntax → Option String) (stx : Syntax) :
     List String := Id.run do
   let mut texts := #[]
@@ -1059,59 +648,15 @@ private def collectReportTexts (extract : Syntax → Option String) (stx : Synta
 
 private def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   collectReportTexts (fun
-    | `(nlexpr| disclose($value)) => some (renderExpr value)
+    | `(nlexpr| disclose($value)) => some (Surface.sourceText value)
     | _ => none) stx.raw
 
 private def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   collectReportTexts (fun
     | `(nlexpr| assert($condition, $_:str, $_))
     | `(nlexpr| assert($condition, $_:str))
-    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (renderExpr condition)
+    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (Surface.sourceText condition)
     | _ => none) stx.raw
-
-def disclosureReportError? (texts : List String) : Option String := do
-  let text ← texts.find? (·.contains unnamedForm)
-  return s!"the disclosure report has no name for a form in '{text}'"
-
-private def commonType := sourceScalarJoin "readable witness expression type mismatch"
-
-private def numeralValue (site : TSyntax `num) (type : Ty) : CommandElabM Lowered := do
-  let value ← checkedNumeral site type
-  pure {type := .scalar type, term := match type with
-    | .uint maximum => .uint maximum value
-    | _ => .native value}
-
-/-- Give a literal operand the type it takes beside the type of the other operand. -/
-private def besideType (source : TSyntax `nlexpr) (operand : Lowered) (other : ResultType) :
-    CommandElabM Lowered := do
-  let `(nlexpr| $number:num) := source | return operand
-  let .scalar other := other | return operand
-  numeralValue number (numeralTypeBeside number.getNat other)
-
-private def conditionalCommonType (left right : ResultType) : Option (ResultType × _root_.Bool) := do
-  match left, right with
-  | .composite source, .composite target =>
-    let common ←
-      if Helpers.sequenceSubtype source target then some target
-      else if Helpers.sequenceSubtype target source then some source
-      else none
-    -- Only mixed tuple/vector layouts need rebuilding before lowering.
-    pure (.composite common, (source.leastUpperBound? target).isNone)
-  | _, _ => pure (← Helpers.commonType left right, _root_.Bool.false)
-
-private def coerce (stx : Syntax) (value : Lowered) (target : Ty) : CommandElabM Lowered := do
-  if value.nominalField.isSome then
-    throwErrorAt stx "nominal Field values require an explicit cast before raw scalar conversion"
-  if value.nominalUInt.isSome then
-    throwErrorAt stx "nominal UInt values require an explicit cast before raw scalar conversion"
-  let .scalar found := value.type | throwErrorAt stx "Unit cannot be used as a scalar expression"
-  if found == target then return value
-  match found, target with
-  | .uint m, .uint n =>
-    unless m ≤ n do throwErrorAt stx "readable witness type narrowing needs an explicit cast"
-    pure {value with type := .scalar target, term := .cast target value.term}
-  | .uint _, .native => pure {value with type := .scalar .native, term := .cast .native value.term}
-  | _, _ => throwErrorAt stx "readable witness expression type mismatch"
 
 private def coerceSourceType (stx : Syntax) (value : Lowered)
     (target : CircuitSourceType) : CommandElabM Lowered := do
@@ -1127,129 +672,15 @@ private def rejectNominalFieldErasure (stx : Syntax) (boundary : String) (value 
   if value.nominalField.isSome then
     throwErrorAt stx s!"nominal Field values require an explicit cast to Native before {boundary}"
 
-private def uniqueWitnesses (signatures : List WitnessSignature) : List WitnessSignature :=
-  signatures.foldl (fun acc item => if acc.any (·.name == item.name) then acc else acc ++ [item]) []
-
-private def mergeLowered (type : ResultType) (term : Noctium.Helpers.Term) (values : List Lowered) : Lowered := {
-  type, term, before := values.flatMap (·.before),
-  signatures := uniqueWitnesses (values.flatMap (·.signatures)),
-  witnessNames := values.flatMap (·.witnessNames) |>.eraseDups,
-  generatedValidity := values.flatMap (·.generatedValidity) |>.eraseDups
-}
-
-private def iterationProgram (stx : Syntax) (programName : String)
-    (signatures : List WitnessSignature) : ExprM Helpers.Program := do
-  let state ← get
-  let program ← match state.iterationProgram with
-    | some program => pure program
-    | none =>
-      match Helpers.Wire.attach {
-        declarations := [{
-          id := ⟨0, 0⟩, name := programName, result := .unit, body := [.return none]
-        }]
-        witnesses := state.iterationWitnesses
-      } (state.codecs.map (·.2)) with
-      | .ok program => pure program
-      | .error message => throwErrorAt stx message
-  let state ← get
-  pure {program with
-    composites := {
-      program.composites with
-      structures := (program.composites.structures ++ state.composites.structures).eraseDups
-      enumerations := (program.composites.enumerations ++ state.composites.enumerations).eraseDups},
-    witnesses := uniqueWitnesses (program.witnesses ++ signatures)}
-
-private def iterationEnvironment (env : SurfaceEnv)
-    (staged : List (String × ResultType))
-    (parameters : List IterationParameter) : Helpers.Environment :=
-  let unresolved := parameters.map (·.reference)
-  let locals := env.filterMap fun (_, type, term, _, _) =>
-    match term with
-    | .ref name => if unresolved.contains name then none else some (name, type)
-    | _ => none
-  locals ++ parameters.flatMap (·.views) ++ staged
-
-private def stageIterationValues (callPrefix : String) (env : SurfaceEnv)
-    (span : SourceSpan) (values : List Lowered) :
-    ExprM (List Statement × List Helpers.Term × List (String × ResultType)) := do
-  let mut statements := []
-  let mut terms := []
-  let mut staged := []
-  for value in values do
-    let state ← get
-    let mut suffix := state.nextLet
-    let pathPrefix := String.intercalate "_" (callPrefix.splitOn ".")
-    let mut name := s!"__noctium_iteration_value_{pathPrefix}_{suffix}"
-    while env.any (fun item => item.1 == name) ||
-        staged.any (fun item => item.1 == name) ||
-        ((state.iterationProgram.map fun program =>
-          program.declarations.any (fun declaration => declaration.name == name))
-          |>.getD _root_.Bool.false) do
-      suffix := suffix + 1
-      name := s!"__noctium_iteration_value_{pathPrefix}_{suffix}"
-    modify fun state => {state with nextLet := suffix + 1}
-    statements := statements ++ value.before ++ [.bind name value.type (.at span value.term)]
-    terms := terms ++ [.ref name]
-    staged := staged ++ [(name, value.type)]
-  pure (statements, terms, staged)
-
-private def lowerConditionalArm (stx : Syntax) (programName : String) (env : SurfaceEnv)
-    (arm : Lowered) : ExprM Helpers.Term := do
-  if arm.before.isEmpty then return arm.term
-  let program ← iterationProgram stx programName arm.signatures
-  let helperEnv := iterationEnvironment env [] (← get).iterationParameters
-  let span ← liftM (spanValue stx)
-  -- Keep the arm's statements inside the call guarded by the conditional.
-  let operator := Iteration.Operator.anonymous [] (some arm.type)
-    (arm.before ++ [.return (some arm.term)])
-  match Iteration.applyWithLimits {} program 0 helperEnv span operator [] with
-  | .ok (program, term) =>
-    modify fun state => {state with iterationProgram := some program}
-    pure term
-  | .error diagnostic => throwErrorAt stx diagnostic.message
-
 private def selectedCodec (name : TSyntax `ident) : ExprM (Helpers.Wire.Codec × String) := do
   let some ((_, codec), index) := (← get).codecs.zipIdx.find? (fun (candidate, _) => candidate.1 == name.getId)
     | throwErrorAt name s!"add codec '{name.getId}' to the circuit's using clause"
   pure (codec, Helpers.Wire.codecName index)
 
-private def checkedPayloadLayout (site : Syntax) (payload : Types.CompositeType) :
-    ExprM Types.CompiledType := do
-  let composites := (← get).composites
-  match Types.compileType composites payload with
-  | .ok compiled => pure compiled
-  | .error diagnostic => throwErrorAt site diagnostic.message
-
 -- Payload parameters have structural codecs with no nominal UInt leaf labels.
 private def checkPayloadArgument (site : Syntax) (value : Lowered) : ExprM Unit := do
   unless value.nominalUIntFields.isEmpty do
     throwErrorAt site "Payload arguments cannot erase nominal UInt fields"
-
-private def coerceAggregateReference (site : Syntax) (reference : Helpers.Term)
-    (source target : Types.CompositeType) : ExprM Helpers.Term := do
-  if source == target then return reference
-  let sourceLayout ← checkedPayloadLayout site source
-  let targetLayout ← checkedPayloadLayout site target
-  let span ← liftM (spanValue site)
-  let sourceLeaves ← match Helpers.Iteration.flattenResult span (.composite source)
-      sourceLayout.checked.value reference with
-    | .ok leaves => pure leaves
-    | .error diagnostic => throwErrorAt site diagnostic.message
-  let sourceTypes := Helpers.sourceLeafTypes sourceLayout.checked.value
-  let targetTypes := Helpers.sourceLeafTypes targetLayout.checked.value
-  unless sourceLeaves.length == sourceTypes.length &&
-      sourceLeaves.length == targetTypes.length do
-    throwErrorAt site "sequence conversion leaf count mismatch"
-  let leaves ← ((sourceLeaves.zip sourceTypes).zip targetTypes).mapM
-      fun ((term, sourceTy), targetTy) => do
-    if sourceTy == targetTy then pure term
-    else
-      let some joined := Types.scalarLeastUpperBound? sourceTy targetTy
-        | throwErrorAt site "sequence elements have incompatible types"
-      unless joined == targetTy do
-        throwErrorAt site "sequence conversion would narrow an element"
-      pure (.cast targetTy term)
-  pure (.composite target leaves)
 
 -- Convert only references after staging all arguments in source order. Staging
 -- one argument in isolation would move its effects ahead of earlier siblings.
@@ -1268,48 +699,6 @@ private def lowerCallArguments (site : Syntax) (callPrefix : String) (env : Surf
     | .composite source, .composite target => coerceAggregateReference site reference source target
     | _, _ => pure reference
   pure (before, arguments, staged)
-
-private def coerceAggregate (callPrefix : String) (env : SurfaceEnv)
-    (site : Syntax) (value : Lowered) (target : Types.CompositeType) : ExprM Lowered := do
-  let .composite source := value.type
-    | throwErrorAt site "sequence conversion requires an aggregate"
-  if source == target then return value
-  let span ← liftM (spanValue site)
-  -- Stage an effectful source once before projecting its elements.
-  let (before, references, _) ← stageIterationValues callPrefix env span [value]
-  let [reference] := references
-    | throwErrorAt site "aggregate staging failed"
-  let term ← coerceAggregateReference site reference source target
-  let result := mergeLowered (.composite target) term [value]
-  pure {result with before, nominalUIntFields := value.nominalUIntFields}
-
-private def fieldlessEnumMembers? (site : Syntax) (payload : Types.CompositeType) :
-    ExprM (Option (List String)) := do
-  let compiled ← checkedPayloadLayout site payload
-  match compiled.checked.value with
-  | .enumeration _ _ _ 0 _ variants =>
-    pure (if variants.all (·.2.1.isEmpty) then some (variants.map Prod.fst) else none)
-  | _ => pure none
-
-private def checkedFieldlessEnumMembers (site : Syntax) (payload : Types.CompositeType) :
-    ExprM (List String) := do
-  let some members ← fieldlessEnumMembers? site payload
-    | throwErrorAt site "expected a checked fieldless enum"
-  pure members
-
-/-- Compare Compact-style enum names at the source level while preserving the
-checked nominal IDs in lowered values and host-facing schemas. -/
-private def compactFieldlessEnumCompatible (site : Syntax)
-    (left right : Types.CompositeType) : ExprM _root_.Bool := do
-  match left, right with
-  | .enumeration leftId, .enumeration rightId =>
-    if leftId == rightId || (leftId.splitOn ".").getLast? != (rightId.splitOn ".").getLast? then
-      pure _root_.Bool.false
-    else do
-      match (← fieldlessEnumMembers? site left) with
-      | none => pure _root_.Bool.false
-      | some leftMembers => pure ((← fieldlessEnumMembers? site right) == some leftMembers)
-  | _, _ => pure _root_.Bool.false
 
 private def zeroSourceLeaf (site : Syntax) : Ty → ExprM Helpers.Term
   | .native => pure (.native 0)
@@ -1538,66 +927,6 @@ private def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
     | .error diagnostic => throwErrorAt site diagnostic.message
   pure (.composite payload leaves)
 
-/-- The declared field types of a record, or none for another type. -/
-private def recordFieldTypes (type : Types.CompositeType) : ExprM (List Types.CompositeType) := do
-  let .structure id := type | pure []
-  pure (((← get).composites.structures.find? (·.id == id)).elim [] (·.fields.map (·.type)))
-
-/-- An aggregate type for a message, with the payload of a generated Maybe type. -/
-private partial def aggregateTypeName (type : Types.CompositeType) : ExprM String := do
-  match type with
-  | .unit => pure "Unit"
-  | .scalar type => pure (typeName type)
-  | .bytes length => pure (typeName (.bytes length))
-  | .tuple items => pure s!"tuple({", ".intercalate (← items.mapM aggregateTypeName)})"
-  | .vector length element => pure s!"vector of {length} {← aggregateTypeName element}"
-  | .enumeration id => pure id
-  | .structure id =>
-    let some declaration := (← get).composites.structures.find? (·.id == id) | pure id
-    match declaration.fields.map fun field => (field.name, field.type) with
-    | [("is_some", _), ("value", payload)] => pure s!"Maybe({← aggregateTypeName payload})"
-    | _ => pure id
-
-/-- The number literals of an aggregate whose types keep it from another type, with a type that
-each could take there. -/
-private partial def mismatchedLiterals (source : TSyntax `nlexpr)
-    (own other : Types.CompositeType) : ExprM (List (TSyntax `num × String)) := do
-  let elements : Types.CompositeType → List Types.CompositeType
-    | .tuple items => items
-    | .vector length element => List.replicate length element
-    | _ => []
-  match source with
-  | `(nlexpr| $number:num) =>
-    match own, other with
-    | .scalar (.uint _), .scalar .native => pure [(number, "Native")]
-    | .scalar (.uint left), .scalar (.uint right) =>
-      if left == right then pure [] else
-        pure [(number, s!"UInt {max 1 (max left right).log2.succ}")]
-    | _, _ => pure []
-  | `(nlexpr| disclose($value)) => mismatchedLiterals value own other
-  | `(nlexpr| some($value)) =>
-    match ← recordFieldTypes own, ← recordFieldTypes other with
-    | [_, own], [_, other] => mismatchedLiterals value own other
-    | _, _ => pure []
-  | `(nlexpr| tuple($items,*)) | `(nlexpr| vector($items,*)) => do
-    let sources := items.getElems.toList.filterMap tupleItem
-    if sources.any (·.1) then return []
-    ((sources.zip (elements own)).zip (elements other)).flatMapM
-      fun (((_, source), own), other) => mismatchedLiterals source own other
-  | _ => pure []
-
-/-- Refuse two values without a common type. If a number literal is the cause, name both types and
-show the cast. -/
-private def refuseTypes (site : Syntax) (message : String)
-    (left right : TSyntax `nlexpr × Types.CompositeType) : ExprM α := do
-  let literals := (← mismatchedLiterals left.1 left.2 right.2) ++
-    (← mismatchedLiterals right.1 right.2 left.2)
-  let some (number, type) := literals.find? (·.2 == "Native") <|> literals.head?
-    | throwErrorAt site message
-  let found := s!"{← aggregateTypeName left.2} and {← aggregateTypeName right.2}"
-  let fix := s!"a literal has the smallest type for its value; use cast({type}, {number.getNat})"
-  throwErrorAt number s!"{message}, found {found}; {fix}"
-
 private def vectorPayload (site : Syntax) (codecName : Option (TSyntax `ident))
     (items : List (TSyntax `nlexpr × Types.CompositeType)) : ExprM Types.CompositeType := do
   match codecName with
@@ -1710,6 +1039,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   if let some type := expected then
     if let some value ← lowerExpectedIterationRef env type stx then
       return value
+  if let some form := Surface.readNumber stx then
+    return ← lowerNumber (lowerContext programName callPrefix env) expected stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun value => value.1 == id.getId.toString) with
@@ -1729,12 +1060,6 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | none => pure {type, term, nominalUInt, nominalField, nominalUIntFields}
       else pure {type, term, nominalUInt, nominalField, nominalUIntFields}
     | none => throwErrorAt id s!"unknown readable witness value '{id.getId}'"
-  | `(nlexpr| $n:num) => match expected with
-    | some (.scalar .native) => numeralValue n .native
-    | some (.scalar (.uint maximum)) => numeralValue n (.uint maximum)
-    | _ => numeralValue n (.uint n.getNat)
-  | `(nlexpr| true) => pure {type := .scalar .bool, term := .bool _root_.Bool.true}
-  | `(nlexpr| false) => pure {type := .scalar .bool, term := .bool _root_.Bool.false}
   | `(nlexpr| left(Payload $name:ident, $source))
   | `(nlexpr| right(Payload $name:ident, $source)) => do
     let isLeft := stx.raw.getKind == ``readableEitherLeft
@@ -1984,10 +1309,6 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let term ← checkedSequenceTerm stx payload fields
     let nominalUIntFields := indexedNominalUIntFields fields
     pure {mergeLowered (.composite payload) term values with before, nominalUIntFields}
-  | `(nlexpr| uint($n:num)) => do
-    match ScalarPolicy.validate (.uint n.getNat) with
-    | .error message => throwErrorAt stx message
-    | .ok _ => pure {type := .scalar (.uint n.getNat), term := .uint n.getNat n.getNat}
   | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) => do
     let sequenceSources := sequences.getElems.toList
     if sequenceSources.isEmpty then throwErrorAt stx "map requires at least one sequence"
@@ -2264,241 +1585,13 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let result := mergeLowered (.composite codec.payload)
       (.composite codec.payload [tag]) [source]
     pure {result with
-      generatedValidity := (s!"checked enum cast {renderExpr stx}") :: result.generatedValidity}
-  | `(nlexpr| cast($target:nltype, $value:nlexpr)) => do
-    let targetSource ← readSourceScalarType target
-    let target := targetSource.type
-    let value ← lowerTyped programName callPrefix env value target
-    match value.type with
-    | .composite (.enumeration id) => do
-      let _ ← checkedFieldlessEnumMembers stx (.enumeration id)
-      let numericTarget := match target with
-        | .native => _root_.Bool.true
-        | .uint _ => _root_.Bool.true
-        | _ => _root_.Bool.false
-      unless numericTarget do
-        throwErrorAt stx "enum casts require a Native or UInt target"
-      let castTerm := match targetSource.nominalFieldName with
-        | some nominal => Noctium.Helpers.Term.castNominalField nominal
-            (.project value.term .enumTag)
-        | none => .cast target (.project value.term .enumTag)
-      let result := mergeLowered (.scalar target) castTerm [value]
-      pure {result with
-        nominalUInt := targetSource.nominalUInt,
-        nominalField := targetSource.nominalFieldName,
-        generatedValidity := (s!"checked cast {renderExpr stx}") :: result.generatedValidity}
-    | .scalar source => do
-      if source.isJubjub || target.isJubjub then
-        throwErrorAt stx "Jubjub values require an explicitly supported curve route"
-      if source.isBytes || target.isBytes then
-        throwErrorAt stx "byte strings do not support scalar casts"
-      if targetSource.nominalFieldName.isSome && source != .native then
-        throwErrorAt stx "nominal Field casts require a Native source"
-      let castTerm := match targetSource.nominalFieldName with
-        | some nominal => Noctium.Helpers.Term.castNominalField nominal value.term
-        | none => .cast target value.term
-      pure {value with
-        type := .scalar target,
-        term := castTerm,
-        nominalUInt := targetSource.nominalUInt,
-        nominalField := targetSource.nominalFieldName,
-        generatedValidity := (s!"checked cast {renderExpr stx}") :: value.generatedValidity
-      }
-    | _ => throwErrorAt stx "cannot cast Unit"
+      generatedValidity := (s!"checked enum cast {Surface.sourceText stx}") :: result.generatedValidity}
   | `(nlexpr| disclose($value)) => do
     let value ← lowerExpr programName callPrefix env value
     pure {value with term := .disclose (← liftM (spanValue stx)) value.term}
-  | `(nlexpr| add($left, $right)) => lowerArithmetic programName callPrefix env stx .add left right
-  | `(nlexpr| sub($left, $right)) => lowerArithmetic programName callPrefix env stx .sub left right
-  | `(nlexpr| mul($left, $right)) => lowerArithmetic programName callPrefix env stx .mul left right
-  | `(nlexpr| $a:nlexpr $op:nlorder $b:nlexpr) => do
-    let left ← lowerExpr programName callPrefix env a
-    let right ← lowerExpr programName callPrefix env b
-    let (.scalar (.uint _), .scalar (.uint _)) := (left.type, right.type)
-      | throwErrorAt op "order comparison requires UInt operands"
-    unless left.nominalUInt == right.nominalUInt do
-      throwErrorAt stx "order comparison requires matching nominal UInt operands"
-    let (reverse, negate) := orderFlags op
-    let first ← freshIterationRef "order"
-    let left := {left with before := left.before ++ [.bind first left.type left.term]}
-    let test := if reverse then Helpers.Term.ult right.term (.ref first)
-      else Helpers.Term.ult (.ref first) right.term
-    let result := if negate then Helpers.Term.eq test (.bool _root_.Bool.false) else test
-    pure (mergeLowered (.scalar .bool) result [left, right])
-  | `(nlexpr| eq($leftSource, $rightSource)) => do
-    let left ← lowerExpr programName callPrefix env leftSource (allowShapeOnly := _root_.Bool.true)
-    let right ← lowerExpr programName callPrefix env rightSource (allowShapeOnly := _root_.Bool.true)
-    if left.shapeOnly || right.shapeOnly then
-      let isEmptySequence : ResultType → _root_.Bool
-        | .composite (.vector 0 _) | .composite (.tuple []) => _root_.Bool.true
-        | _ => _root_.Bool.false
-      unless isEmptySequence left.type && isEmptySequence right.type do
-        throwErrorAt stx "shape-only empty map equality requires two zero-length sequences"
-      let span ← liftM (spanValue stx)
-      let before := [left, right].flatMap fun value =>
-        value.before ++ [.evaluate (.at span value.term)]
-      return {mergeLowered (.scalar .bool) (.bool _root_.Bool.true) [left, right] with before}
-    match left.type, right.type with
-    | .composite leftType, .composite rightType => do
-      let compactEnumMatch ← compactFieldlessEnumCompatible stx leftType rightType
-      let common := conditionalCommonType left.type right.type
-      unless compactEnumMatch || common.isSome do
-        let message := match leftType, rightType with
-          | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
-          | .structure _, .structure _ => "eq record operands must have the same nominal type"
-          | _, _ => "eq aggregate operands must have compatible checked types"
-        refuseTypes stx message (leftSource, leftType) (rightSource, rightType)
-      unless left.nominalUIntFields == right.nominalUIntFields do
-        throwErrorAt stx "eq aggregate operands must have compatible checked types"
-      modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-      if compactEnumMatch then
-        let leftTag : Helpers.Term := .project left.term .enumTag
-        let rightTag : Helpers.Term := .project right.term .enumTag
-        pure (mergeLowered (.scalar .bool) (.eq leftTag rightTag) [left, right])
-      else match common with
-        | some (.composite target, _root_.Bool.true) => do
-          let span ← liftM (spanValue stx)
-          -- Evaluate both operands in source order before projecting either one.
-          let (before, references, _) ← stageIterationValues callPrefix env span [left, right]
-          let [leftRef, rightRef] := references
-            | throwErrorAt stx "eq aggregate staging failed"
-          let leftTerm ← coerceAggregateReference stx leftRef leftType target
-          let rightTerm ← coerceAggregateReference stx rightRef rightType target
-          let result := mergeLowered (.scalar .bool) (.eq leftTerm rightTerm) [left, right]
-          pure {result with before}
-        | _ =>
-          pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
-    | .composite _, _ | _, .composite _ =>
-      throwErrorAt stx "eq aggregate operands must have compatible checked types"
-    | _, _ => do
-      let .scalar leftTy := left.type | throwErrorAt stx "eq does not accept Unit"
-      let .scalar rightTy := right.type | throwErrorAt stx "eq does not accept Unit"
-      unless left.nominalField == right.nominalField do
-        throwErrorAt stx "eq nominal Field operands must have the same nominal type"
-      unless left.nominalUInt == right.nominalUInt do
-        throwErrorAt stx "eq nominal UInt operands must have the same nominal type"
-      if left.nominalUInt.isSome then
-        unless leftTy == rightTy do
-          throwErrorAt stx "eq nominal UInt operands do not match their declared bound"
-        pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
-      else do
-        let (left, right) := (← besideType leftSource left right.type,
-          ← besideType rightSource right left.type)
-        let .scalar leftTy := left.type | throwErrorAt stx "eq does not accept Unit"
-        let .scalar rightTy := right.type | throwErrorAt stx "eq does not accept Unit"
-        let ty ← commonType stx leftTy rightTy
-        let left ← coerce stx left ty
-        let right ← coerce stx right ty
-        pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
-  | `(nlexpr| boolAnd($left, $right)) => do
-    let left ← lowerExpr programName callPrefix env left
-    let right ← lowerExpr programName callPrefix env right
-    unless left.type == .scalar .bool && right.type == .scalar .bool do
-      throwErrorAt stx "boolAnd operands require Bool"
-    pure (mergeLowered (.scalar .bool) (.boolAnd left.term right.term) [left, right])
-  | `(nlexpr| boolOr($left, $right)) => do
-    let left ← lowerExpr programName callPrefix env left
-    let right ← lowerExpr programName callPrefix env right
-    unless left.type == .scalar .bool && right.type == .scalar .bool do
-      throwErrorAt stx "boolOr operands require Bool"
-    pure (mergeLowered (.scalar .bool) (.boolOr left.term right.term) [left, right])
-  | `(nlexpr| andThen($left, $right)) | `(nlexpr| orElse($left, $right)) => do
-    let leftValue ← lowerExpr programName callPrefix env left
-    let rightValue ← lowerExpr programName callPrefix env right
-    unless leftValue.type == .scalar .bool && rightValue.type == .scalar .bool do
-      throwErrorAt stx "short-circuit operands require Bool"
-    let rightTerm ← lowerConditionalArm right programName env rightValue
-    let term := match stx with
-      | `(nlexpr| andThen($_left, $_right)) => Helpers.Term.andThen leftValue.term rightTerm
-      | _ => Helpers.Term.orElse leftValue.term rightTerm
-    modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-    let result := mergeLowered (.scalar .bool) term [leftValue, rightValue]
-    pure {result with before := leftValue.before}
-  | `(nlexpr| boolXor($left, $right)) => do
-    let left ← lowerExpr programName callPrefix env left
-    let right ← lowerExpr programName callPrefix env right
-    unless left.type == .scalar .bool && right.type == .scalar .bool do
-      throwErrorAt stx "boolXor operands require Bool"
-    pure (mergeLowered (.scalar .bool) (.boolXor left.term right.term) [left, right])
-  | `(nlexpr| boolNot($value)) => do
-    let value ← lowerExpr programName callPrefix env value
-    unless value.type == .scalar .bool do
-      throwErrorAt stx "boolNot operand requires Bool"
-    pure (mergeLowered (.scalar .bool) (.boolXor value.term (.bool Bool.true)) [value])
-  | `(nlexpr| ite($condition, $yes, $no))
-  | `(nlexpr| if $condition then $yes else $no) => do
-    let predicate ← lowerExpr programName callPrefix env condition
-    let predicate ← coerce condition predicate .bool
-    let stateBeforeArms ← get
-    let (unresolvedYes, unresolvedNo) :=
-      if expected.isNone && !stateBeforeArms.iterationParameters.isEmpty then
-        (hasUnresolvedIterationResultReference env stateBeforeArms yes,
-          hasUnresolvedIterationResultReference env stateBeforeArms no)
-      else (_root_.Bool.false, _root_.Bool.false)
-    let siblingHint ←
-      if unresolvedYes && !unresolvedNo &&
-          (resultReferenceNames no).all (fun name => env.any (·.1 == name)) then
-        probeIterationResultType (lowerExpr programName callPrefix env no) stateBeforeArms
-      else pure none
-    let yesValue ← lowerExpr programName callPrefix env yes (expected.or siblingHint)
-    let noExpected := expected.or (if unresolvedNo then some yesValue.type else none)
-    let noValue ← lowerExpr programName callPrefix env no noExpected
-    let (yesValue, noValue) := (← besideType yes yesValue noValue.type,
-      ← besideType no noValue yesValue.type)
-    unless yesValue.nominalField == noValue.nominalField do
-      throwErrorAt stx "conditional branches require the same nominal Field type"
-    unless yesValue.nominalUInt == noValue.nominalUInt do
-      throwErrorAt stx "conditional branches require the same nominal UInt type"
-    unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
-      throwErrorAt stx "conditional branches require the same nominal UInt fields"
-    match yesValue.type, noValue.type with
-    | .scalar .native, .scalar (.uint _)
-    | .scalar (.uint _), .scalar .native =>
-      throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
-    | _, _ => pure ()
-    let some (type, rebuildSequences) := conditionalCommonType yesValue.type noValue.type
-      | refuseTypes stx "conditional branches require a common type"
-          (yes, yesValue.layoutType) (no, noValue.layoutType)
-    unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
-      throwErrorAt stx "conditional branches require the same nominal UInt fields"
-    let (yesValue, noValue) ← if rebuildSequences then do
-      let .composite target := type
-        | throwErrorAt stx "conditional sequence join requires an aggregate result"
-      let yesValue ← coerceAggregate callPrefix env stx yesValue target
-      let noValue ← coerceAggregate callPrefix env stx noValue target
-      pure (yesValue, noValue)
-    else pure (yesValue, noValue)
-    let yesTerm ← lowerConditionalArm yes programName env yesValue
-    let noTerm ← lowerConditionalArm no programName env noValue
-    modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-    let result := mergeLowered type (.ite predicate.term yesTerm noTerm) [predicate, yesValue, noValue]
-    pure {result with
-      before := predicate.before,
-      nominalUInt := yesValue.nominalUInt,
-      nominalField := yesValue.nominalField,
-      nominalUIntFields := yesValue.nominalUIntFields}
-  | `(nlexpr| select($condition, $yes, $no)) => do
-    let condition ← lowerExpr programName callPrefix env condition
-    let condition ← coerce stx condition .bool
-    let yesValue ← lowerExpr programName callPrefix env yes
-    let noValue ← lowerExpr programName callPrefix env no
-    let (yes, no) := (← besideType yes yesValue noValue.type, ← besideType no noValue yesValue.type)
-    let .scalar yesTy := yes.type | throwErrorAt stx "select does not accept Unit"
-    let .scalar noTy := no.type | throwErrorAt stx "select does not accept Unit"
-    unless yes.nominalField == no.nominalField do
-      throwErrorAt stx "select branches require the same nominal Field type"
-    unless yes.nominalUInt == no.nominalUInt do
-      throwErrorAt stx "select branches require the same nominal UInt type"
-    let nominalUInt := yes.nominalUInt
-    let nominalField := yes.nominalField
-    let ty ← commonType stx yesTy noTy
-    let yes ← coerce stx {yes with nominalUInt := none, nominalField := none} ty
-    let no ← coerce stx {no with nominalUInt := none, nominalField := none} ty
-    pure {mergeLowered (.scalar ty) (.select condition.term yes.term no.term) [condition, yes, no] with
-      nominalUInt, nominalField}
   | `(nlexpr| poseidon2($domain:num, $left, $right)) => do
-    let left ← lowerTyped programName callPrefix env left .native >>= (coerce stx · .native)
-    let right ← lowerTyped programName callPrefix env right .native >>= (coerce stx · .native)
+    let left ← lowerAs (lowerContext programName callPrefix env) left .native >>= (coerce stx · .native)
+    let right ← lowerAs (lowerContext programName callPrefix env) right .native >>= (coerce stx · .native)
     pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term) [left, right])
   | `(nlexpr| secp256k1Base($value:num)) =>
     lowerForeignFieldConstant stx (.base .secp256k1) value.getNat
@@ -2575,7 +1668,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| transientHashNativeVector([$values,*])) =>
     lowerBytesOperation programName callPrefix env stx .transientHashNativeVector values.getElems.toList
   | `(nlexpr| transientHashValue($source)) => do
-    let value ← lowerTyped programName callPrefix env source .native
+    let value ← lowerAs (lowerContext programName callPrefix env) source .native
     let (before, operands) ← match value.type with
       | .unit => do
         modify fun state => {state with requiresOutputViews := _root_.Bool.true}
@@ -2757,7 +1850,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let encoded := if target == source then value.term else .cast target value.term
     let result := mergeLowered (.scalar resultType) (.bytes operation [encoded]) [value]
     pure {result with generatedValidity :=
-      (if target == source then [] else [s!"checked byte fit {renderExpr stx}"]) ++
+      (if target == source then [] else [s!"checked byte fit {Surface.sourceText stx}"]) ++
         result.generatedValidity |>.eraseDups}
   | `(nlexpr| deserialize($target:nltype, $value)) => do
     let sourceType ← readSourceScalarType target
@@ -2779,7 +1872,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     pure {result with
       nominalField := sourceType.nominalFieldName
       nominalUInt := sourceType.nominalUInt
-      generatedValidity := s!"checked wire decode {renderExpr stx}" :: result.generatedValidity}
+      generatedValidity := s!"checked wire decode {Surface.sourceText stx}" :: result.generatedValidity}
   | `(nlexpr| deserialize(Payload $target:ident, $value)) => do
     let (codec, helper) ← selectedCodec target
     let members ← checkedFieldlessEnumMembers target codec.payload
@@ -2796,12 +1889,12 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       (.call (helper ++ "Decode") [frame]) [value]
     modify fun state => {state with requiresOutputViews := _root_.Bool.true}
     pure {result with generatedValidity :=
-      (s!"checked fieldless enum decode ({members.length} variants): {renderExpr stx}") ::
+      (s!"checked fieldless enum decode ({members.length} variants): {Surface.sourceText stx}") ::
         result.generatedValidity}
   | `(nlexpr| fromBytes($target:nltype, $value)) => do
     let lowered ← lowerByteDecoding programName callPrefix env stx .fromBytes target value
     pure {lowered with generatedValidity :=
-      s!"checked byte decode {renderExpr stx}" :: lowered.generatedValidity |>.eraseDups}
+      s!"checked byte decode {Surface.sourceText stx}" :: lowered.generatedValidity |>.eraseDups}
   | `(nlexpr| reduceBytes($target:nltype, $value)) =>
     lowerByteDecoding programName callPrefix env stx .reduceBytes target value
   | `(nlexpr| encode($name:ident, $value)) => do
@@ -2816,7 +1909,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     unless value.type == .scalar (.bytes codec.frameBytes) do
       throwErrorAt stx s!"decode requires Bytes {codec.frameBytes} for codec '{name.getId}'"
     let result := mergeLowered (.composite codec.payload) (.call (helper ++ "Decode") [value.term]) [value]
-    pure {result with generatedValidity := s!"checked wire decode {renderExpr stx}" :: result.generatedValidity}
+    pure {result with generatedValidity := s!"checked wire decode {Surface.sourceText stx}" :: result.generatedValidity}
   | `(nlexpr| field($value, $name:ident)) =>
     lowerProjection stx (← lowerExpr programName callPrefix env value) (.field name.getId.toString)
   | `(nlexpr| elementAt($value, $index)) => do
@@ -2834,7 +1927,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .ok type => pure type
       | .error diagnostic => throwErrorAt stx diagnostic.message
     let result := mergeLowered type (.index value.term offset.term) [value, offset]
-    let result := {result with generatedValidity := s!"checked vector index {renderExpr index}" :: result.generatedValidity}
+    let result := {result with generatedValidity := s!"checked vector index {Surface.sourceText index}" :: result.generatedValidity}
     if offset.before.isEmpty then return result
     -- Evaluate the vector before bindings introduced by the index expression.
     let next := (← get).nextLet
@@ -2897,7 +1990,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       type := .scalar (.bytes 20)
       term := .bytes (.sliceBytes 32 12 32) [.bytes (.keccak256 64) [coordinates]]
       before := key.before ++ [.bind name key.type key.term, .assert (.at span nonIdentity)]
-      generatedValidity := s!"non-identity key for {renderExpr stx}" :: key.generatedValidity }
+      generatedValidity := s!"non-identity key for {Surface.sourceText stx}" :: key.generatedValidity }
   | `(nlexpr| secp256k1EcdsaVerify($digest, $r, $s, $key)) =>
     lowerEcdsa programName callPrefix env stx .secp256k1 digest r s key
   | `(nlexpr| secp256r1EcdsaVerify($digest, $r, $s, $key)) =>
@@ -2978,7 +2071,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
               else if parameter.sourceNominalField.isSome then
                 throwErrorAt argument "nominal Field helper arguments cannot infer callback element identity"
               else pure value
-            | none => lowerTyped programName callPrefix env argument parameterTy
+            | none => lowerAs (lowerContext programName callPrefix env) argument parameterTy
           coerceSourceType argument value target
         | .composite parameterType => do
           let value ← lowerExpr programName callPrefix env argument
@@ -3016,13 +2109,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
           [s!"typed witness reply: {signatureName}"]).eraseDups }
   | _ => throwErrorAt stx "unsupported readable witness expression"
 where
-  /-- Lower an operand of a known scalar type, so that a literal takes this type. -/
-  lowerTyped (programName callPrefix : String) (env : SurfaceEnv) (source : TSyntax `nlexpr)
-      (type : Ty) : ExprM Lowered := do
-    if let `(nlexpr| $number:num) := source then
-      if takesNumeral type then return ← numeralValue number type
-    lowerExpr programName callPrefix env source
-
+  lowerContext (programName callPrefix : String) (env : SurfaceEnv) : LowerContext := {
+    programName, callPrefix, env
+    lower := fun source type shapes => lowerExpr programName callPrefix env source type shapes}
   lowerByteDecoding (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
       (decode : Ty → Nat → Noctium.Helpers.BytesOp) (target : TSyntax `nltype)
       (value : TSyntax `nlexpr) : ExprM Lowered := do
@@ -3041,7 +2130,7 @@ where
     unless arguments.length == expected.length do
       throwErrorAt stx s!"{operation.operationName} argument count mismatch"
     let values ← (arguments.zip expected).mapM fun (argument, type) =>
-      lowerTyped programName callPrefix env argument type
+      lowerAs (lowerContext programName callPrefix env) argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -3062,7 +2151,7 @@ where
     unless arguments.length == expected.length do
       throwErrorAt stx s!"{operation.operationName} argument count mismatch"
     let values ← (arguments.zip expected).mapM fun (argument, type) =>
-      lowerTyped programName callPrefix env argument type
+      lowerAs (lowerContext programName callPrefix env) argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -3098,7 +2187,7 @@ where
       before := (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerJubjubSchnorr (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
@@ -3106,7 +2195,7 @@ where
     unless messages.length ≤ maxSchnorrMessageFields do
       throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerTyped programName callPrefix env source expected
+      let value ← lowerAs (lowerContext programName callPrefix env) source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Jubjub Schnorr signature argument type mismatch"
       let name ← freshIterationRef s!"schnorr-argument-{callPrefix}"
@@ -3133,13 +2222,13 @@ where
       before := (staged.flatMap Prod.snd) ++ (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity Jubjub key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity Jubjub key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerEd25519 (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
       (message r s key : TSyntax `nlexpr) : ExprM Lowered := do
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerTyped programName callPrefix env source expected
+      let value ← lowerAs (lowerContext programName callPrefix env) source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Ed25519 signature argument type mismatch"
       let name ← freshIterationRef s!"ed25519-argument-{callPrefix}"
@@ -3164,7 +2253,7 @@ where
       before := (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity Ed25519 key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity Ed25519 key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerForeignUnary (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
@@ -3241,77 +2330,6 @@ where
     let term := Noctium.Helpers.Term.curve operation (values.map (·.term))
     pure {mergeLowered (.scalar result) term values with
       generatedValidity := (values.flatMap (·.generatedValidity) ++ validity).eraseDups}
-
-  lowerArithmetic (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
-      (op : ScalarPolicy.Binary) (leftStx rightStx : TSyntax `nlexpr) : ExprM Lowered := do
-    let leftValue ← lowerExpr programName callPrefix env leftStx
-    let rightValue ← lowerExpr programName callPrefix env rightStx
-    let left ← if rightValue.type == .scalar .native then besideType leftStx leftValue rightValue.type
-      else pure leftValue
-    let right ← if leftValue.type == .scalar .native then besideType rightStx rightValue leftValue.type
-      else pure rightValue
-    let .scalar leftTy := left.type | throwErrorAt stx "arithmetic does not accept Unit"
-    let .scalar rightTy := right.type | throwErrorAt stx "arithmetic does not accept Unit"
-    let result ← match ScalarPolicy.infer op leftTy.scalarKind rightTy.scalarKind with
-      | .ok (.native) => pure .native
-      | .ok (.uint maximum) => pure (.uint maximum)
-      | .ok _ => throwErrorAt stx "unsupported scalar arithmetic result"
-      | .error message => throwErrorAt stx message
-    if left.nominalField.isSome || right.nominalField.isSome then
-      unless left.nominalField == right.nominalField do
-        throwErrorAt stx "nominal Field arithmetic requires matching nominal operands"
-      let some nominalField := left.nominalField
-        | throwErrorAt stx "nominal Field arithmetic requires matching nominal operands"
-      unless leftTy == .native && rightTy == .native do
-        throwErrorAt stx "nominal Field arithmetic operands do not match their field representation"
-      return {
-        type := .scalar .native
-        term := .binary op left.term right.term
-        nominalField := some nominalField
-        before := left.before ++ right.before
-        signatures := uniqueWitnesses (left.signatures ++ right.signatures)
-        witnessNames := (left.witnessNames ++ right.witnessNames).eraseDups
-        generatedValidity := (left.generatedValidity ++ right.generatedValidity).eraseDups
-      }
-    if left.nominalUInt.isSome || right.nominalUInt.isSome then
-      unless left.nominalUInt == right.nominalUInt do
-        throwErrorAt stx "nominal UInt arithmetic requires matching nominal operands"
-      let some nominalUInt := left.nominalUInt
-        | throwErrorAt stx "nominal UInt arithmetic requires matching nominal operands"
-      unless leftTy == .uint nominalUInt.maximum && rightTy == .uint nominalUInt.maximum do
-        throwErrorAt stx "nominal UInt arithmetic operands do not match their declared bound"
-      let term := Noctium.Helpers.Term.cast (.uint nominalUInt.maximum)
-        (.binary op left.term right.term)
-      return {
-        type := .scalar (.uint nominalUInt.maximum)
-        term
-        nominalUInt := some nominalUInt
-        before := left.before ++ right.before
-        signatures := uniqueWitnesses (left.signatures ++ right.signatures)
-        witnessNames := (left.witnessNames ++ right.witnessNames).eraseDups
-        generatedValidity := (left.generatedValidity ++ right.generatedValidity ++
-          [s!"checked nominal UInt bound {nominalUInt.name}"] ++
-          if op == .sub then ["unsigned subtraction underflow"] else []).eraseDups
-      }
-    let left ← match result with
-      | .native => coerce stx left .native
-      | .uint _ => pure left
-      | _ => throwErrorAt stx "unsupported arithmetic result type"
-    let right ← match result with
-      | .native => coerce stx right .native
-      | .uint _ => pure right
-      | _ => throwErrorAt stx "unsupported arithmetic result type"
-    let term := Noctium.Helpers.Term.binary op left.term right.term
-    let underflow := match op, leftTy, rightTy with
-      | .sub, .uint _, .uint _ => ["unsigned subtraction underflow"]
-      | _, _, _ => []
-    pure {
-      type := .scalar result, term,
-      before := left.before ++ right.before,
-      signatures := uniqueWitnesses (left.signatures ++ right.signatures),
-      witnessNames := (left.witnessNames ++ right.witnessNames).eraseDups,
-      generatedValidity := (left.generatedValidity ++ right.generatedValidity ++ underflow).eraseDups
-    }
 
 private def nominalUIntTypeTerm (target : NominalUIntType) : CommandElabM (TSyntax `term) := do
   `(Noctium.NominalUIntType.mk $(stringTerm target.name) $(natTerm target.maximum))
@@ -3548,6 +2566,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
     [$witnesses,*] [$proves,*] [$releases,*] [$validity,*] [$assertionDiagnostics,*])
 
 @[command_elab noctiumPrivateStateCommand] unsafe def elabPrivateState : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_private_state $name:ident where $fields:noctium_private_field* end) => do
     let schemaName ← lowerSchemaName name
@@ -3601,6 +2620,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumWitnessDeclarationCommand] unsafe def elabWitnessDeclaration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness $name:ident ($params:noctium_witness_parameter,*) : $result:noctium_witness_result) => do
     let fullName := ((← getCurrNamespace) ++ name.getId).toString
@@ -4011,7 +3031,7 @@ private partial def lowerReadableStatement (programName path : String)
       {exprState with allowAssertThen := _root_.Bool.true} source
     let value ← coerce source lowered .bool
     let observation := {body.observation with
-      authoredProves := (body.observation.authoredProves ++ [renderExpr source]).eraseDups}
+      authoredProves := (body.observation.authoredProves ++ [Surface.sourceText source]).eraseDups}
     let body := {body with observation}.observe value [source]
     let span ← spanValue statement
     let body := {body with statements := body.statements ++ value.before ++ [.assert (.at span value.term) (some message.getString)]}
@@ -4502,7 +3522,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       match Helpers.Wire.attach program (codecs.map (·.2)) with
       | .ok _ => pure ()
       | .error message => throwErrorAt stx message
-    let describeOutputs (program : Program) (compiled : Witness.Compiled) : CommandElabM _ := do
+    let describeOutputs (program : Program) (prepared : Witness.Prepared) : CommandElabM _ := do
       let mut logicalEnv : List (String × Ty × TSyntax `term) := []
       for input in inputs do
         let value ← `(@Noctium.Expr.ref $(← tyTerm input.ty) $(stringTerm input.name))
@@ -4531,7 +3551,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           | .expression source =>
             Noctium.quoteSourceExpression logicalEnv source binding.ty
           | .call site => do
-            let some call := compiled.calls.find? (·.site == site)
+            let some call := prepared.calls.find? (·.site == site)
               | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
             unless call.result == .scalar binding.ty do
               throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical alias"
@@ -4547,7 +3567,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
             | .expression expression =>
               Noctium.quoteSourceExpression logicalEnv expression fieldType
             | .call site => do
-              let some call := compiled.calls.find? (·.site == site)
+              let some call := prepared.calls.find? (·.site == site)
                 | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
               unless call.result == .scalar fieldType do
                 throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical output"
@@ -4558,7 +3578,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           logicalOutputAliases := logicalOutputAliases ++ [(item.name, fieldType, aliasName)]
       let mut registeredAggregates := []
       if useOutputViews then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"
@@ -4611,7 +3631,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         unless remaining.isEmpty do
           throwErrorAt stx "circuit output layout did not consume the compiled Native fields"
       else if authoredOutputs.any (·.value.nominalUInt.isSome) then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"
@@ -4755,9 +3775,6 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       generatedValidity := observation.generatedValidity ++ inherited.flatMap (·.generatedValidity)
       explicitReleases := observation.explicitReleases ++ inherited.flatMap (·.explicitReleases)
       authoredProves := observation.authoredProves ++ inherited.flatMap (·.authoredProves)}
-    if let some message := disclosureReportError? (observation.explicitReleases ++
-        observation.authoredProves ++ observation.generatedValidity) then
-      throwErrorAt name "{message}"
     if asFunction then
       if let .error diagnostic := Helpers.checkDeclaration program declaration then
         throwErrorAt name diagnostic.message
@@ -4779,13 +3796,14 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumAuthoredWitnessCircuitCommand] unsafe def elabAuthoredWitnessCircuit : CommandElab :=
-  fun stx => elabReadableProgram stx _root_.Bool.false
+  fun stx => checkAsciiNames stx *> elabReadableProgram stx _root_.Bool.false
 
 scoped syntax (name := sourceFunctionCommand) "noctium_function" ident
   "(" noctium_witness_parameter,* ")" ":" nltype ("with" ident,+)? "where"
   noctium_witness_statement* "return" nlexpr "end" : command
 
 @[command_elab sourceFunctionCommand] unsafe def elabSourceFunction : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_function $name:ident ($params:noctium_witness_parameter,*) : $result:nltype
       $[with $libraries:ident,*]? where $body:noctium_witness_statement* return $value:nlexpr end) =>

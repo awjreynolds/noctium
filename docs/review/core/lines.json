@@ -48,11 +48,12 @@
     "source": "Noctium/Compiler.lean#compileArtifacts",
     "lines": {
       "3": "checkRequiredTarget profile",
-      "5": "let moduleOutputs ← unsafe rebuildModuleOutputs",
-      "6": "let (circuits, contracts, migrations, hosted) ← unsafe inspectWithModules moduleOutputs rewrites",
-      "246": "liftIO <| IO.FS.createDirAll path",
-      "249": "for (_, name, content) in lowered do",
-      "250": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
+      "4": "let moduleOutputs ← unsafe rebuildModuleOutputs",
+      "5": "let source ← unsafe evaluatedSource moduleOutputs",
+      "6": "let {circuits, contracts, migrations, controls, hosted, witnesses} ← accepted (Compile.resolve source)",
+      "227": "liftIO <| IO.FS.createDirAll path",
+      "230": "for (_, name, content) in lowered do",
+      "231": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
     }
   },
   "execute_nextText": {

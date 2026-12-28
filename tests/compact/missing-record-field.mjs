@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactBinary, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactBinary && runtimeDirectory && isAbsolute(compactBinary) && isAbsolute(runtimeDirectory),
@@ -73,7 +74,7 @@ function compile(kind, label, generatedSource) {
       '--target', profile, '--emit', 'ledger', '--emit', 'witness', '--output', output]];
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8' });
   assert.ifError(result.error);
-  return { status: result.status, output, diagnostics: result.stdout + result.stderr };
+  return { ...result, output, diagnostics: result.stdout + result.stderr };
 }
 
 function accept(kind, artifacts) {
@@ -84,7 +85,8 @@ function accept(kind, artifacts) {
 
 function reject(kind, label, source, expectedSpan) {
   const result = compile(kind, label, source);
-  assert.ok(result.status > 0, `${kind} ${label} unexpectedly compiled or exited without a status`);
+  if (kind === 'compact') assert.equal(result.status, 255, `${kind} ${label} did not refuse the record`);
+  else refused(result, `${kind} ${label} did not refuse the record`);
   assert.equal(existsSync(result.output), false, `${kind} ${label} created an output directory`);
   const compact = kind === 'compact';
   const first = compact

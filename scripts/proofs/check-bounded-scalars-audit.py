@@ -109,7 +109,7 @@ def audit(model: Path, proofs: Path, functional: str = FUNCTIONAL_PROOF,
 
 def require_rejection(result: subprocess.CompletedProcess[bytes], report: dict,
                       expected_error: str) -> None:
-    if result.returncode == 0 or expected_error not in str(report.get("error", "")):
+    if result.returncode != 1 or expected_error not in str(report.get("error", "")):
         raise AssertionError(f"expected {expected_error!r}, got {result.returncode}: {report}")
 
 

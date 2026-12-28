@@ -64,6 +64,7 @@ The base comparison matches identical documentation across files once per remova
 | `unknown-feature` | a Cargo feature that no crate has, in a workflow, a script or the SDKs | the command fails, and the tests after it never run |
 | `unpinned-rust` | `cargo build` and other build commands without `+1.100.0` in a workflow or a release script | the machine's default compiler builds the package, and nobody knows which one |
 | `vague-refusal` | `assert.throws(call)`, `assert.throws(call, TypeError)`, `assert.throws(call, "text")`, `assertRaises(ValueError)` without a look at the error | the test passes for the wrong reason |
+| `crash-as-refusal` | `returncode != 0`, `status > 0` or `if command > log; then exit 1` as the sign of a refusal | a program that crashes with a signal passes for one that refuses. Require exit code 1, in shell with `refused` from `tests/refused.sh` |
 | `stand-in` | a mock or simulator in a script that is no unit test, or in a record that says it is live | it is no evidence |
 | `comparison-evidence` | a comparison with Compact's in-process runtime that writes to an `evidence` path, or whose result does not say what it is | a comparison in Compact's in-process runtime passes for release evidence |
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
@@ -103,10 +104,10 @@ The check reads the import lines of every Lean file, with the letters that Lean 
 | all of `Noctium/` except `Noctium/Verification/` | `Noctium.Verification.*` |
 | `Noctium/Verification/` | Compiler, Frontend, Authoring, Witness, `Noctium` |
 | IR | Semantics |
-| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend |
+| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend, Compiler |
 | Frontend, except the umbrella `Noctium/Frontend.lean` | Authoring |
 
-Compiler includes `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
+Compiler includes `Compile/`, `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
 
 `scripts/code_rules/import-exceptions.json` names each import that may stay until its repair. Another import in the same file fails. When you repair one, take it out by hand, because a stale exception fails. With `--base`, a new exception fails.
 

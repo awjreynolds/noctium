@@ -1,9 +1,9 @@
+import Noctium.Passes
 import Noctium.Verification.GenericStateOps
 import Noctium.Verification.GenericStateEncoding
 import examples.PrivateClaim
 import examples.EligibilityEscrowComposition
 import examples.openzeppelin.ConfidentialToken
-
 /- Run fixed public sequences through the source entrypoints. This file imports
 the contracts and the general scalar ledger model, so it still runs after an edit
 breaks the proofs of a contract.

@@ -45,6 +45,8 @@ jobs:
             done
       - name: Check project branding
         run: python3 scripts/check-branding.py
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check the code rules
         env:
           UV_LOCKED: 'true'
@@ -233,13 +235,7 @@ jobs:
           # The deployment records are checked against earlier commits.
           fetch-depth: 0
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Review the private claim from its redacted bundle
@@ -262,13 +258,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Run the build steps of the README
@@ -328,8 +318,9 @@ jobs:
         run: |
           python3 -B tests/proof-corpus/corpus.py
           python3 -B tests/operation-policy/edits.py claim
-      - name: Compile the Lean files that no other step runs
+      - name: Check all proofs and unrun files
         run: |
+          lake build Proofs
           python3 -B -m unittest tests/test_unrun_lean.py tests/test_lean_mutations.py tests/test_impact_run.py
           python3 -B scripts/check-unrun-lean.py
   literals:
@@ -343,13 +334,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Compare every literal with fresh compiler output
@@ -365,13 +350,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check the installed Linux Lean toolchain layout
         if: runner.os == 'Linux'
         run: |
@@ -439,7 +418,7 @@ jobs:
           python3 -B tests/check-private-claim-current.py
           python3 -B tests/check-private-claim-restored.py
           python3 scripts/proofs/check-private-claim-audit.py --report
-      - name: Check proof scaffolding and diagnostics through the compiled CLI
+      - name: Check proof scaffolding and CLI diagnostics
         run: |
           lake build Noctium.Verification
           bash tests/proof-workbench.sh .lake/build/bin/noctium

@@ -1,5 +1,5 @@
+import Noctium.Backend.Zkir
 import Noctium.Frontend
-
 open Lean Elab Command
 open scoped Noctium
 open Noctium

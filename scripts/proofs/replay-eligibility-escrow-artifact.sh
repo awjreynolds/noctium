@@ -154,7 +154,7 @@ for artifact, path, duplicate in (
 
 for name, plan_file, call_file, expected in variants:
     trial = subprocess.run([*checker, plan_file, call_file], text=True, capture_output=True)
-    if trial.returncode == 0 or expected not in trial.stdout + trial.stderr:
+    if trial.returncode != 1 or expected not in trial.stdout + trial.stderr:
         raise SystemExit(f"{name}: expected rejection '{expected}', got {trial}")
     print(f"Rejected {name}")
 PY

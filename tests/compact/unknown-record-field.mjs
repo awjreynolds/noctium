@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -69,7 +70,8 @@ function firstCompactDiagnostic(diagnostic) {
 }
 function reject(kind, label, source, expectedLine, expectedColumn) {
   const result = compile(kind, label, source);
-  assert.ok(result.status > 0, `${kind} ${label} unexpectedly compiled`);
+  if (kind === 'compact') assert.equal(result.status, 255, `${kind} ${label} did not refuse the field`);
+  else refused(result, `${kind} ${label} did not refuse the field`);
   assert.equal(existsSync(result.output), false, `${kind} ${label} published output`);
   const first = kind === 'compact'
     ? firstCompactDiagnostic(result.diagnostic)

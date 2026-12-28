@@ -68,7 +68,7 @@ def main() -> int:
             checked = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=180)
             result = json.loads(checked.stdout)
             if expected_error:
-                require(checked.returncode != 0, result)
+                require(checked.returncode == 1, result)
                 require(expected_error in result["error"], result)
             else:
                 require(checked.returncode == 0, result)

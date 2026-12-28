@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 mkdir -p build/experiments
 owned=$(mktemp -d "$PWD/build/experiments/owned.XXXXXXXX")
 trap 'rm -rf -- "$owned"' EXIT
@@ -21,41 +22,41 @@ LEAN
 check_owned "$owned/Run.lean"
 python3 tests/owned-diagnostics.py
 sed 's/insert balances\[to\]/insert balances[secret]/' examples/Owned/Contract.lean > "$owned/Contract.lean"
-if check_owned "$owned/Contract.lean" >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned "$owned/Contract.lean"
 grep -Fq "public map write key 'balances'; the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]." "$report"
 echo 'PASS private map key suggests public account and spender check'
 sed 's/send 2 2 3 15/send 3 2 3 15/' "$owned/Run.lean" > "$owned/Caller.lean"
-if check_owned "$owned/Caller.lean" >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned "$owned/Caller.lean"
 grep -Fq 'unexpected refusal: wrong spender' "$report"
 grep -Fq 'help: Compare the test caller, inputs and starting state with the failing check.' "$report"
 grep -Fq 'Contract.lean:36:5' "$report"
 echo 'PASS wrong caller points to the spender check'
 sed 's/cast(UInt 32, add(old, amount))/cast(UInt 8, add(old, amount))/' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
-if check_owned "$owned/Run.lean" >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned "$owned/Run.lean"
 grep -Fq "private call failed writing map 'balances'." "$report"
 grep -Fq 'help: Check the cast range. Assert the bound and guard the write with the same condition.' "$report"
 grep -Fq 'Contract.lean:32:5' "$report"
 echo 'PASS narrow mint points to the cast'
 sed 's/when known read balances/read balances/' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
-if check_owned "$owned/Run.lean" >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned "$owned/Run.lean"
 grep -Fq "private call failed reading map 'balances'." "$report"
 grep -Fq "help: Check the key. A skipped read gives zero. If a missing entry must fail, assert membership before the read. To allow a new key, use 'member' and guard the read with 'when'." "$report"
 grep -Fq 'Contract.lean:31:5' "$report"
 echo 'PASS missing recipient points to the read'
 sed 's/when add(before, amount) <= 4294967295 write supply/write supply/' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
-if check_owned examples/Owned/Proof.lean >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned examples/Owned/Proof.lean
 grep -Fq 'mint.effectGuards = mintGuards' "$report"
 echo 'PASS removing the supply cast guard breaks the mint proof'
 sed '/"wrong spender"/d' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
-if check_owned "$owned/Run.lean" >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned "$owned/Run.lean"
 grep -Fq 'wrong spender: expected refusal: wrong spender, actual: accepted' "$report"
 grep -Fq 'help: Check the test inputs and confirm the entry asserts the expected rule.' "$report"
 grep -Fq 'Contract.lean:35:3' "$report"
-if check_owned examples/Owned/Proof.lean >"$report" 2>&1; then exit 1; fi
+refused "$report" "$report" check_owned examples/Owned/Proof.lean
 grep -Fq 'transfer.effectGuards = transferGuards' "$report"
 echo 'PASS removing the spender check breaks the transfer test and proof'
 
@@ -71,9 +72,9 @@ fault() {
   LEAN_PATH="$copy:$PWD/.lake/build/lib/lean"
   export LEAN_PATH
   lean --root="$copy" -o "$copy/Contract.olean" "$copy/Contract.lean"
-  if lean examples/Owned/Proof.lean > "$copy/pinned" 2>&1; then return 1; fi
+  refused "$copy/pinned" "$copy/pinned" lean examples/Owned/Proof.lean
   grep -Eq '(transfer|mint).effects = (transfer|mint)Effects' "$copy/pinned"
-  if lean "$copy/Reshaped.lean" > "$copy/reshaped" 2>&1; then return 1; fi
+  refused "$copy/reshaped" "$copy/reshaped" lean "$copy/Reshaped.lean"
   python3 -B - "$copy/Reshaped.lean" "$copy/reshaped" "$theorem" <<'PY'
 import re
 import sys
@@ -89,7 +90,7 @@ broken = {
 if broken != set(expected.split()):
     raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
 PY
-  if lean "$copy/Run.lean" > "$copy/run" 2>&1; then return 1; fi
+  refused "$copy/run" "$copy/run" lean "$copy/Run.lean"
   grep -Fq "$symptom" "$copy/run"
   echo "PASS $name breaks $theorem"
 }

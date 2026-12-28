@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/imports/examples" "$scratch/imports/proofs"
@@ -58,10 +59,8 @@ for mutation in missing-root-guard missing-campaign-guard wrong-nullifier-domain
   directory="$scratch/$mutation"
   lake env lean -o "$directory/imports/examples/PrivateClaim.olean" --stdin examples/PrivateClaim.lean \
     < "$directory/source.lean"
-  if check_proof "$directory/imports" proofs/PrivateClaim.lean > "$directory/rejection.log" 2>&1; then
-    echo "proof package accepted changed contract: $mutation" >&2
-    exit 1
-  fi
+  refused "$directory/rejection.log" "$directory/rejection.log" \
+    check_proof "$directory/imports" proofs/PrivateClaim.lean
   python3 - "$directory" "$mutation" <<'PY'
 from pathlib import Path
 import re

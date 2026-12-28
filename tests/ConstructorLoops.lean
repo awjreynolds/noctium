@@ -76,6 +76,22 @@ noctium_contract HiddenCheckpoint where
   entry inspect uses setupView where read total as count end
 end
 
+/--
+@ +5:15...44
+error: unsupported Noctium expression
+-/
+#guard_msgs (positions := true) in
+noctium_contract WordConditional where
+  counter total
+  constructor() where
+    for i in 0 ..< 1 do
+      let x := if true then sub(2, 1) else 0
+      increment total by 1
+    end
+  end
+  entry inspect uses setupView where read total as count end
+end
+
 /-- unknown Noctium value 'i' -/
 #guard_msgs (substring := true) in
 noctium_contract EscapedIteration where

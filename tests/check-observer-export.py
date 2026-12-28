@@ -48,7 +48,7 @@ def audit(work, model, proofs, rows, expected):
     trial.write_bytes(report(rows))
     result = subprocess.run(["lean", "--run", AUDIT, trial, model, proofs], text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
-    if result.returncode == 0 or expected not in result.stdout:
+    if result.returncode != 1 or expected not in result.stdout:
         raise AssertionError(f"expected rejection {expected!r}, received {result.stdout}")
 
 

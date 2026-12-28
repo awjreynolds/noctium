@@ -12,6 +12,7 @@ files are written where the page says and every `sh` block runs as written.
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REFUSED = runpy.run_path(str(ROOT / "tests/refused.py"))["refused"]
 CASES = ROOT / "tests/guide-cases"
 NOCTIUM = ROOT / ".lake/build/bin/noctium"
 FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
@@ -52,6 +54,8 @@ def check(source, command="check"):
         result = noctium(command, str(path), *extra)
     output = (result.stdout + result.stderr).replace(str(path), "Example.lean")
     module = f"build.experiments.«{path.parent.name}».Example"
+    if result.returncode and not REFUSED(result):
+        raise AssertionError(output)
     return result.returncode, output.replace(module, "Example")
 
 
@@ -205,7 +209,7 @@ class TokenGuide(unittest.TestCase):
                 if trial:
                     for cmd in (f"cat {ROOT}/lean-toolchain", "/usr/bin/python3 -V"):
                         denied = shell(cmd, work, home)
-                        self.assertNotEqual(denied.returncode, 0)
+                        self.assertEqual(denied.returncode, 1)
                         self.assertIn("Operation not permitted", denied.stderr)
                     print("PASS denied checkout and Python", flush=True)
             else:
@@ -260,7 +264,7 @@ class TokenGuide(unittest.TestCase):
                         if trial:
                             print(output, flush=True)
                         if kind == "sh reject":
-                            self.assertNotEqual(result.returncode, 0, output)
+                            self.assertTrue(REFUSED(result), output)
                             self.assertIn("FAIL unit last token: expected an empty reserve", result.stdout + result.stderr)
                             self.assertIn("1 passed, 1 failed", output)
                             self.assertNotIn("PASS compiled circuit replay", output)
@@ -398,7 +402,7 @@ class NewcomerMessages(unittest.TestCase):
             (work / "Tests.lean").write_text(tests)
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
-            self.assertNotEqual(result.returncode, 0, output)
+            self.assertTrue(REFUSED(result), output)
             self.assertIn("PASS unit six claims", result.stdout + result.stderr)
             message = "call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`."
             self.assertIn(message, output)
@@ -411,7 +415,7 @@ class NewcomerMessages(unittest.TestCase):
             (work / "Tests.lean").write_text(tests.replace("claim 7 9 3", "claim 7 300 3"))
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
-            self.assertNotEqual(result.returncode, 0, output)
+            self.assertTrue(REFUSED(result), output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
             self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
@@ -477,7 +481,7 @@ class GuideExamples(unittest.TestCase):
         rule = '    assert eq(current, seen), "counter changed"\n'
         self.assertEqual(contract.count(rule), 1)
         broken = prove(contract.replace(rule, ""), proof, commands)
-        self.assertNotEqual(broken.returncode, 0)
+        self.assertTrue(REFUSED(broken), broken.stdout + broken.stderr)
         self.assertRegex(broken.stdout, r"SharedPriceProof\.lean:\d+:\d+: error")
         self.assertNotIn("Checked source functional proof", broken.stdout)
         lines = proof.splitlines()

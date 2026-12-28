@@ -2,6 +2,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from refused import refused
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
 HEADER = "import Noctium.Frontend\nopen scoped Noctium\n"
@@ -57,7 +59,7 @@ def main():
             path.write_text(HEADER + body)
             result = subprocess.run([CLI, "check", path], cwd=ROOT, capture_output=True, text=True)
             output = result.stdout + result.stderr
-            if not result.returncode or expected not in output:
+            if not refused(result) or expected not in output:
                 failures.append(f"expected {expected!r}, got {output}")
             else:
                 print("PASS", expected)

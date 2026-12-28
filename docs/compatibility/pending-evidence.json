@@ -1,5 +1,5 @@
 {
-  "sources": "40b8234a6df888d49b278c0ad106818374b2209fa02f9937bacd1dd2248dc125",
+  "sources": "e7dba70544d74db00084b16bd1048d0149d9382c714b6a3fe3b6939e2c792471",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "e4e5923ebe7e99f745afaf9b1dc2dea5e46d74ff7d605b344d96954629509e75",
+    "docs/development/code-rules.md": "de7d6b30e99927e440ddc5cd63acdb617dab28fd7ecdacb7e4a226d50551640e",
     "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "3a83d22615a21fcad8abfea81b98865be6e3f725b4fcdde67c4d8a6cab531c8e",
@@ -153,7 +153,7 @@
     "docs/development/public-bytes32.md": "95f303ee8795828a645b771a1e6c6011b3ac6a37e95abd65112918375221846b",
     "docs/development/release-manifest.md": "765e20a1aa2d21ef019636ad765d0c939d59eb863f22d3bb95118c22b01096e8",
     "docs/development/scalar-cell-transcript.md": "fbe50b43fdbd69da3694aeaa741eb846143648181f11e57f12faaf354c7117c3",
-    "docs/development/scalar-from-bytes.md": "412d35e14568154b072f9f74b764b6188c598188d82067937e58e62a8d82db63",
+    "docs/development/scalar-from-bytes.md": "eca3afce510345e9078f8a06505db3c741ca01a88d0a97b5d545c871ac90ed2b",
     "docs/development/scalar-serialization.md": "3d6f5a6b20fa1851caeea34fc31b90a4fefd661c7f3879ec38471cb6c308cc74",
     "docs/development/sdk-clean-build.md": "fbf42928a4ed77fbf587ee27ef168cc62df5b985adbdcfbd57d17d9c94222719",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
@@ -697,7 +697,7 @@
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
     "scripts/proofs/replay-effect-calls.sh": "f086ad716e785733d4985a97b007375abd48cdca38174f2414feee6341bd1b16",
     "scripts/proofs/replay-helper-lowering.sh": "5bbc927524aaf3a3d9fd6c089d37003fbec4f3e2caddc4801dddc4d954213108",
-    "scripts/proofs/replay-journal-lifecycle.sh": "bf7badabae672b9384c8c6a77d72faf0036921156f0a15e3dec362ca45d33615",
+    "scripts/proofs/replay-journal-lifecycle.sh": "022eb762d757366fa82fb638707a477e67083352682e1b273a25e5b546ee50e8",
     "scripts/proofs/replay-shipped-operations.sh": "db8df2a3ecce0326e3155427dbdc7e8ef78d1a043c581756b66b6b73d208974e",
     "scripts/proofs/run-native-assurance.py": "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "scripts/proofs/sdk-gate-records.py": "27c92f575364c54141a23440c6f39c3bea6f2e299663cb5639593faef2532214",
@@ -750,7 +750,7 @@
     "tests/compact/historic-merkle-capacity-32.mjs": "3b32b0a3a214e7e626afb572d63985a71ec5985e055d48fcefc62db9c3ce8410",
     "tests/compact/indexed-shielded-nonce.mjs": "2441b82bdb7650f13a9c749c6e099407a6db410ced63620d162d4e43e0c44c60",
     "tests/compact/merkle-capacity-32.mjs": "e91b05d6f55aea8a02eb67f366c59066955a232a716d8813ee481ed0036d55de",
-    "tests/compact/missing-record-field.mjs": "6eea311b8b59bfe5c6c22ad2c3546b1fc6a67d7169c6c6d224569be0bb303eb0",
+    "tests/compact/missing-record-field.mjs": "231236c9e04d5eeb2c71886ffc6070529f28b7fee9aa083a25a6d0648c659fa6",
     "tests/compact/mixed-fab-persistent-hash.mjs": "28864a7c42c132e7a31036169ced049e37eda6808053d428df272878639a7123",
     "tests/compact/named-ecdsa-corpus.mjs": "c2d0dddfb01b123a78fe43b6c0e0c0d0f2cfd98058ce9dda1b67809b4d49af6a",
     "tests/compact/native-token-colors.mjs": "22a17545f18840273189834e313f0b09192a3584adef192d8a683d7d34421f61",
@@ -806,7 +806,7 @@
     "tests/mixed-sequence-join-selected-arm-evidence.txt": "e3262aedf8cfc7efe00d4c29d7f8c42bd349d77d39f8dc2bbb21666c297bf88a",
     "tests/mutual-helper-recursion-diagnostics.json": "05e384afcb2b51a3ef3392e8fb34d02072e633b8850e6cacebb19cbe49c19754",
     "tests/narrow-byte-packing-evidence.json": "ca5d358694ae2fb5614f0d4d43df5c0d0db41656bd270e57cadd75985748888c",
-    "tests/operation-sequences/Sequences.lean": "d211442d597f062e6014fc9b216a13ec11ebdfb20430bc65d5f31da95b3c502c",
+    "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
     "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
@@ -3265,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "2cfe42831bc450a9ab60aefbfc40a02825f4bfb0a4f83ffdd99d5286286f02bd"
+      "digest": "cbf11fb676a5010a8691387354806dab59f214420e47e93873b99c4c3fe7ec6b"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3331,7 +3331,7 @@
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "9528594de16d90cee9f792aa8162cfcfc3be76e12071ae5044461bffaa596011"
+      "digest": "ff6b850a0d0f8f1f3d4aafa549da47d1843008b8ee69f1e734073c3a4979d206"
     },
     {
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
@@ -3703,7 +3703,7 @@
       "record": "scripts/proofs/check-sdk-scalar.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "42f08e7bd2cd72da355bef5d0243227b31a7e82552e5c903d4d690254720e6b4"
+      "digest": "80ee1a2cbc708f9942388d3310d6777f8e77e2a9ec946cd3adad954736893456"
     },
     {
       "record": "scripts/proofs/check-sdk-source-agreement.py",
@@ -3829,7 +3829,7 @@
       "record": "scripts/proofs/replay-foundation-syntax.sh",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "395db946ab7f06f490f2b362a0d3992d152935c84e4b4506c9eff71913d73495"
+      "digest": "261c061ef2c8d1dcf478c1da548c0d3dcbb70d05c34d636c9c1f5cd7091ccf62"
     },
     {
       "record": "scripts/proofs/replay-guarded-witness-comparison.sh",

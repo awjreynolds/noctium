@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -21,18 +22,12 @@ test ! -e "$scratch/ledger/bindings"
   --emit ledger --emit witness --bindings rust --output "$scratch/rust"
 binding=bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs
 cmp "runtime/tests/fixtures/private-authoring/321/$binding" "$scratch/rust/$binding"
-if "$cli" compile examples/PrivateStateCounter.lean --target "$profile" \
-  --emit ledger --output "$scratch/missing-witness" > "$scratch/error" 2>&1; then
-  echo "expected a hosted ledger entrypoint to require its witness artifacts" >&2
-  exit 1
-fi
+refused "$scratch/error" "$scratch/error" "$cli" compile examples/PrivateStateCounter.lean \
+  --target "$profile" --emit ledger --output "$scratch/missing-witness"
 grep -F 'requires --emit witness' "$scratch/error" > /dev/null
 test ! -e "$scratch/missing-witness"
-if "$cli" compile examples/PrivateStateCounter.lean --bindings kotlin \
-  --output "$scratch/unsupported-host" > "$scratch/error" 2>&1; then
-  echo "expected an unsupported binding target to fail" >&2
-  exit 1
-fi
+refused "$scratch/error" "$scratch/error" "$cli" compile examples/PrivateStateCounter.lean \
+  --bindings kotlin --output "$scratch/unsupported-host"
 grep -F "unsupported binding target 'kotlin'" "$scratch/error" > /dev/null
 test ! -e "$scratch/unsupported-host"
 
@@ -108,10 +103,8 @@ noctium_witness_circuit leak where
   output leaked : UInt 8 := previous
 end
 LEAN
-if "$cli" compile "$scratch/private-release.lean" --output "$scratch/rejected" > "$scratch/error" 2>&1; then
-  echo "private state reached a public output without disclose" >&2
-  exit 1
-fi
+refused "$scratch/error" "$scratch/error" \
+  "$cli" compile "$scratch/private-release.lean" --output "$scratch/rejected"
 grep -F "public output" "$scratch/error" > /dev/null
 test ! -e "$scratch/rejected"
 

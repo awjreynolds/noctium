@@ -7,6 +7,8 @@ import re
 import subprocess
 import tempfile
 
+from refused import refused
+
 
 PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 CLI = ["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile"]
@@ -39,7 +41,7 @@ def compile_case(root, label, source, error=None, *, witness=False, library=None
         assert list(output.glob("*.zkir")) and list(output.glob("*.impact.json"))
         print(label, "emitted")
         return output
-    assert run.returncode != 0 and not output.exists(), run.stdout
+    assert refused(run) and not output.exists(), run.stdout
     diagnostic = next((line for line in run.stdout.splitlines() if "error:" in line), "")
     assert diagnostic and error in diagnostic, run.stdout
     print(label, diagnostic.split("Source.lean:")[-1])

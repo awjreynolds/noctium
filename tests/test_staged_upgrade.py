@@ -518,7 +518,7 @@ class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
             report["recoveries"][1]["submissions"] = 2
             path.write_text(json.dumps(report))
             refused = subprocess.run(command, check=False, capture_output=True, text=True)
-            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual(refused.returncode, 1)
             self.assertIn("staged upgrade: browser submission", refused.stderr)
 
     def browser_runner(self):

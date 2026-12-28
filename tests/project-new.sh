@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/project new.XXXXXXXX")
@@ -8,7 +9,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 project="$scratch/Price"
 "$cli" new --help | grep -F 'Usage: noctium new <project>'
 for name in 'bad-name' 'lower' 'A.B' 'A B' '7Price'; do
-  if "$cli" new "$scratch/$name" >"$scratch/log" 2>&1; then exit 1; fi
+  refused "$scratch/log" "$scratch/log" "$cli" new "$scratch/$name"
   grep -F 'Usage: noctium new <project>' "$scratch/log"
   test ! -e "$scratch/$name"
 done
@@ -33,10 +34,10 @@ price, = constructor["initializers"]
 assert price["state"] == "price" and price["value"]["expression"]["value"] == "5"
 PYTHON
 printf 'preserve me\n' > "$project/Tests.lean"
-if "$cli" new "$project" >"$scratch/log" 2>&1; then exit 1; fi
+refused "$scratch/log" "$scratch/log" "$cli" new "$project"
 grep -F 'project already exists' "$scratch/log"
 grep -Fx 'preserve me' "$project/Tests.lean"
 sed 's/noctium_require_source_api "0.1.0"/noctium_require_source_api "0.2.0"/' "$project/Contract.lean" >"$scratch/incompatible.lean"
-if "$cli" check "$scratch/incompatible.lean" >"$scratch/log" 2>&1; then exit 1; fi
+refused "$scratch/log" "$scratch/log" "$cli" check "$scratch/incompatible.lean"
 grep -F "requires source API '0.2.0'" "$scratch/log"
 echo 'Project creation, compilation, tests, pin rejection and overwrite refusal passed.'

@@ -169,7 +169,7 @@ class CapabilityQueryTests(unittest.TestCase):
 
     def test_missing_id_rejects_a_prefix(self):
         result = self.run_query("compact", "C-ADT-COUNTER-INCREMEN")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("ID not found", result.stderr)
         self.assertIn("C-ADT-COUNTER-INCREMEN", result.stderr)
         self.assertEqual(result.stdout, "")
@@ -185,7 +185,7 @@ class CapabilityQueryTests(unittest.TestCase):
             row = {"id": "C-DUPLICATE"}
             matrix.write_text(json.dumps({"features": [row, row]}))
             result = self.run_query("compact", "C-DUPLICATE", script=script)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("duplicate ID", result.stderr)
         self.assertIn("C-DUPLICATE", result.stderr)
         self.assertEqual(result.stdout, "")

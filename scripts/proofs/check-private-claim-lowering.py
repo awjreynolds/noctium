@@ -205,7 +205,7 @@ def main() -> int:
                                                 "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")),
                                                 str(candidate)], environment, allow_failure=negative)
             if negative:
-                require(result.returncode != 0, filename)
+                require(result.returncode == 1, filename)
                 proof_line = next(index for index, line in enumerate(text.splitlines(), 1)
                                   if "some " + NS + ".program := by decide +kernel" in line)
                 require(f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr)
