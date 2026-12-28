@@ -15,9 +15,23 @@ export MACOSX_DEPLOYMENT_TARGET=$(< scripts/release/macos-target)
 lake build noctium +Noctium Noctium.Verification.Payout
 floor
 source scripts/cargo-target.sh "$PWD"
-CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
-floor
 mkdir -p build/install
+maps=$(mktemp -d "$PWD/build/install/maps.XXXXXXXX")
+trap 'rm -rf "$maps"' EXIT
+for name in noctium-replay noctium-bundle native_client; do
+  kind=--bin
+  program=$CARGO_TARGET_DIR/debug/$name
+  if [[ $name == native_client ]]; then
+    kind=--example
+    program=$CARGO_TARGET_DIR/debug/examples/$name
+  fi
+  CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo +1.100.0 rustc --manifest-path runtime/Cargo.toml \
+    --locked --offline --features localnet "$kind" "$name" -- -C "link-arg=-Wl,-map,$maps/$name.map"
+  digest=$(/usr/bin/shasum -a 256 "$program" | cut -d' ' -f1)
+  mv "$maps/$name.map" "build/install/$digest.map"
+done
+rmdir "$maps"
+floor
 stage=$(mktemp -d build/install/stage.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 lib=$stage/noctium/.lake/build/lib/lean

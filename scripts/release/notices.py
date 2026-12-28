@@ -28,6 +28,7 @@ GMP_PINS = {
     "COPYING.LESSERv3": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
 }
 INCOMPLETE = {"base58", "enum_index", "enum_index_derive", "objc2", "objc2-encode", "objc2-foundation"}
+REVIEWED_LOCK = "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6"
 MIDNIGHT_ORIGIN = "https://github.com/midnightntwrk/"
 LEAN_OMISSIONS = {"libuv": "libuv project contributors", "mimalloc": "Microsoft"}
 NOTICES = "THIRD-PARTY-NOTICES.txt"
@@ -114,6 +115,27 @@ def upstream_texts(package, texts, checksum):
         permission = (UPSTREAM / "blake2b_simd-1.0.5-LICENSE.txt").read_text().split("\n\n", 2)[2]
         result.append(f"{declaration} See notices/SOURCES.md.\n\n{permission}")
     return result
+
+
+def shipped_crates(found, programs, directory=ROOT / "build/install"):
+    """Narrow the six reviewed Cargo edges only with maps for all three exact programs."""
+    if hashlib.sha256((ROOT / "runtime/Cargo.lock").read_bytes()).hexdigest() != REVIEWED_LOCK:
+        return found
+    maps = [directory / f"{digest}.map" for digest in programs]
+    if len(maps) != 3 or not all(path.is_file() for path in maps):
+        return found
+    used = set()
+    for path in maps:
+        listing = path.read_text(errors="replace")
+        objects, sections, rest = listing.partition("# Sections:")
+        symbols = rest.partition("# Symbols:")[2].partition("# Dead Stripped Symbols:")[0]
+        if not sections or "libnoctium_runtime-" not in objects or "_main" not in symbols:
+            return found
+        for name in INCOMPLETE:
+            stem = name.replace("-", "_")
+            if f"lib{stem}-" in objects or stem in symbols:
+                used.add(name)
+    return [crate for crate in found if crate.name not in INCOMPLETE or crate.name in used]
 
 
 def public_problems(found):
@@ -205,7 +227,8 @@ def write_notices(folder, node_licence, rust_notice, found):
                          if crate.name.startswith("midnight-")
                          or MIDNIGHT_ORIGIN in crate.source)
     shutil.copy(UPSTREAM / "SOURCES.md", details)
-    shutil.copy(UPSTREAM / "objc2-0.5.3-LICENSE.txt", details)
+    if any(crate.name.startswith("objc2") and crate.name in INCOMPLETE for crate in found):
+        shutil.copy(UPSTREAM / "objc2-0.5.3-LICENSE.txt", details)
     shutil.copy(APACHE, details)
     (folder / NOTICES).write_text(f"""Third-party notices for this Noctium release
 
