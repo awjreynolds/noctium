@@ -19,6 +19,11 @@ run_cmd do
     if let .error reason := test.result then throwError "{test.name}: {reason}"
 LEAN
 check_owned "$owned/Run.lean"
+sed 's/when add(before, amount) <= 4294967295 write supply/write supply/' examples/Owned/Contract.lean > "$owned/Contract.lean"
+check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
+if check_owned examples/Owned/Proof.lean >"$report" 2>&1; then exit 1; fi
+grep -Fq 'mint.effectGuards = mintGuards' "$report"
+echo 'PASS removing the supply cast guard breaks the mint proof'
 sed '/"wrong spender"/d' examples/Owned/Contract.lean > "$owned/Contract.lean"
 check_owned --root="$owned" -o "$owned/Contract.olean" "$owned/Contract.lean"
 if check_owned "$owned/Run.lean" >"$report" 2>&1; then exit 1; fi
