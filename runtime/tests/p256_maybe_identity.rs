@@ -37,7 +37,7 @@ fn context() -> Context {
 }
 
 fn session(control: Json, digest: &str, input: Json) -> anyhow::Result<Session> {
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control,
         BTreeMap::from([("point".into(), input)]),
         context(),
@@ -46,7 +46,7 @@ fn session(control: Json, digest: &str, input: Json) -> anyhow::Result<Session> 
             contract_address: "a".repeat(64),
             entrypoint: "inspect".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

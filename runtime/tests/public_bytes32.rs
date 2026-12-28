@@ -26,7 +26,7 @@ fn assert_marker(state: &ChargedState<Db>, key: &[u8; 32], count: usize) {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(0).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(0).expect("map slot exists") else {
         panic!("expected native map")
     };
     assert_eq!(map.size(), count);

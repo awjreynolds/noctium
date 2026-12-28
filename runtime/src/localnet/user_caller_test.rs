@@ -86,7 +86,7 @@ impl User {
     async fn connect(wallet: u8, cache: &ProofCache) -> anyhow::Result<Self> {
         let mut seed = zeroize::Zeroizing::new([0u8; 32]);
         seed[31] = wallet;
-        let private = bip32::XPrv::derive_from_path(&*seed, &"m/44'/2400'/0'/0/0".parse()?)?;
+        let private = bip32::XPrv::derive_from_path(*seed, &"m/44'/2400'/0'/0/0".parse()?)?;
         let key_bytes = zeroize::Zeroizing::new(<[u8; 32]>::from(private.private_key().to_bytes()));
         let key = SigningKey::Schnorr(
             base_crypto::schnorr::SigningKey::from_bytes(&*key_bytes)

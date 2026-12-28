@@ -82,7 +82,7 @@ impl<'a> PreparedCallee<'a> {
             deployed.operations.get(&entry).as_deref() == Some(&verifier.operation()),
             "wrong callee key"
         );
-        ensure!(&*deployed == expected, "stale callee state");
+        ensure!(deployed == expected, "stale callee state");
         ensure!(
             !bundle
                 .manifest()

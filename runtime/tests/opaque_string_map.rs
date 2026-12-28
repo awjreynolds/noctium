@@ -62,7 +62,7 @@ fn assert_stored(state: &ChargedState<Db>, plan: &Plan, key: &[u8; 32], expected
         .iter()
         .position(|declaration| declaration.name == "strings")
         .expect("string map declaration");
-    let StateValue::Map(strings) = &*slots.get(slot).expect("string map state") else {
+    let StateValue::Map(strings) = slots.get(slot).expect("string map state") else {
         panic!("expected OpaqueString map");
     };
     let key: AlignedValue = (*key).into();
@@ -168,7 +168,7 @@ fn opaque_string_map_round_trips_canonical_utf8() {
         .iter()
         .position(|declaration| declaration.name == "strings")
         .expect("string map declaration");
-    let StateValue::Map(strings) = &*slots.get(slot).expect("string map state") else {
+    let StateValue::Map(strings) = slots.get(slot).expect("string map state") else {
         panic!("expected OpaqueString map");
     };
     let key: AlignedValue = invalid_key.into();

@@ -110,7 +110,7 @@ fn session_with_budget(
             .expect("binding string")
             .as_bytes(),
     ));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control, attempt_id, requests),
@@ -119,7 +119,7 @@ fn session_with_budget(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.to_owned(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, value: &str) -> TypedResponse {

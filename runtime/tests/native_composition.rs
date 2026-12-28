@@ -626,7 +626,7 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
         let draft = IndependentComposition::freeze(&offers, &ledger, 1_800_000_000, &mut OsRng);
         if middle == a || leaf == a {
             assert_eq!(
-                assembly.err().expect("reentry must reject").to_string(),
+                assembly.expect_err("reentry must reject").to_string(),
                 "contract call reenters an ancestor address"
             );
             assert_eq!(

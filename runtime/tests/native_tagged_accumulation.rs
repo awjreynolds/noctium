@@ -66,12 +66,12 @@ fn tagged_input_and_output_totals_bind_to_the_native_proof() -> anyhow::Result<(
                 ("addSecond".into(), json!(add_second)),
                 ("addOther".into(), json!(add_other)),
             ]);
-            Ok(prepare_with_context(
+            prepare_with_context(
                 &plan,
                 &inputs,
                 context.clone(),
                 &ledger::structure::INITIAL_PARAMETERS,
-            )?)
+            )
         };
         let checked = |execution: Execution| -> anyhow::Result<Execution> {
             assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);

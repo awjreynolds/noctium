@@ -92,7 +92,7 @@ fn response(request: &Json, value: Json) -> TypedResponse {
 fn session(control: &Json) -> Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control),
@@ -101,7 +101,7 @@ fn session(control: &Json) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "fetch".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

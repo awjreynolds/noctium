@@ -137,8 +137,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
     ];
     let swapped_error =
         assemble_checked_calls(&swapped, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("swapped parent commitment must reject");
+            .expect_err("swapped parent commitment must reject");
     assert_eq!(
         swapped_error.to_string(),
         "contract claim has no matching later call in this intent"
@@ -183,8 +182,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("incorrect child parent context must reject");
+    .expect_err("incorrect child parent context must reject");
     assert_eq!(
         wrong_parent_error.to_string(),
         "supplied caller context does not match the contract call forest"
@@ -223,8 +221,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("incorrect child target context must reject");
+    .expect_err("incorrect child target context must reject");
     assert_eq!(
         wrong_target_error.to_string(),
         "contract claim has no matching later call in this intent"

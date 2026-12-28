@@ -39,7 +39,7 @@ fn session(control: &Json, value: Json) -> anyhow::Result<Session> {
         .as_str()
         .expect("embedded witness binding");
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("pair".into(), value)]),
         Context {
@@ -63,7 +63,7 @@ fn session(control: &Json, value: Json) -> anyhow::Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "compare".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

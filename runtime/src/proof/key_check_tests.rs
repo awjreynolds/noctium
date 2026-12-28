@@ -108,7 +108,7 @@ fn replacement_target(
         module(fixture, operations),
         prior,
         br#"{"state":{}}"#,
-        SigningKey::sample(&mut OsRng).verifying_key(),
+        SigningKey::sample(OsRng).verifying_key(),
         TTL,
         &mut OsRng,
     )
@@ -194,7 +194,7 @@ fn one_wrong_key_refuses_every_replacement_of_the_contract() {
 fn an_installation_needs_checked_keys() {
     let fixture = Fixture::new();
     fixture.assemble_with_conditions(&[("call", 2), ("other", 3)]);
-    let owner = SigningKey::sample(&mut OsRng);
+    let owner = SigningKey::sample(OsRng);
     for conditions in [3, 1] {
         fixture.use_verifier_of("other", conditions);
         let target = WitnessContractTarget::from_staged_state_config(
@@ -320,7 +320,7 @@ fn a_layout_upgrade_needs_the_checked_keys_of_both_new_versions() {
             module(&step, &["migrate"]),
             module(&next, &["increase", "total"]),
             br#"{"state":{}}"#,
-            SigningKey::sample(&mut OsRng).verifying_key(),
+            SigningKey::sample(OsRng).verifying_key(),
             TTL,
             &mut OsRng,
         )
@@ -393,7 +393,7 @@ fn a_composed_call_needs_the_key_of_its_bundle_on_the_chain() {
             bundle: &module,
             parameters: &parameters,
         };
-        composition::material_for_call(&call, &snapshot, &selection, is_callee).err()
+        composition::material_for_call(call, &snapshot, &selection, is_callee).err()
     };
     let refused = Some(Error::BindingMismatch);
     for is_callee in [false, true] {

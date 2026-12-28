@@ -353,7 +353,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         let returns = run(&check_zero, &check_zero_circuit, 0, 0, false, state).returns_json();
         returns["known"].as_bool().unwrap()
     };
-    assert_eq!(check_zero(&active.after.state), false);
+    assert!(!check_zero(&active.after.state));
 
     let (append_historic, append_historic_circuit) = fixture(&directory, "appendHistoric");
     let appended = run(
@@ -372,7 +372,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
             BTreeMap::from([(BOOL_TRUE_ROOT.to_owned(), ())]),
         )
     );
-    assert_eq!(check_zero(&appended.after.state), false);
+    assert!(!check_zero(&appended.after.state));
 
     let (default_historic, default_historic_circuit) = fixture(&directory, "defaultHistoric");
     let cleared = run(
@@ -387,7 +387,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         historic_snapshot(&default_historic, &cleared.after.state),
         ("0".into(), 0, BTreeMap::new())
     );
-    assert_eq!(check_zero(&cleared.after.state), false);
+    assert!(!check_zero(&cleared.after.state));
 
     let (reset_historic, reset_historic_circuit) = fixture(&directory, "resetHistoric");
     let reset = run(
@@ -402,7 +402,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         historic_snapshot(&reset_historic, &reset.after.state),
         ("0".into(), 0, BTreeMap::from([("0".into(), ())]))
     );
-    assert_eq!(check_zero(&reset.after.state), true);
+    assert!(check_zero(&reset.after.state));
 }
 
 #[test]

@@ -47,7 +47,7 @@ fn session(
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         inputs,
         Context {
@@ -71,7 +71,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 #[test]

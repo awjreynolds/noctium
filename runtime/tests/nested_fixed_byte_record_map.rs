@@ -86,8 +86,8 @@ fn outputs(step: &noctium_runtime::Execution) -> Json {
     Json::Object(step.returns_json().into_iter().collect())
 }
 
-fn run<'a>(
-    plan: &'a Plan,
+fn run(
+    plan: &Plan,
     circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,

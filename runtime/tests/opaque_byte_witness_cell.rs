@@ -115,7 +115,7 @@ fn assert_cell(state: &ChargedState<Db>, bytes: &[u8]) -> Fr {
     let StateValue::Array(slots) = state.get_ref() else {
         panic!("missing root array")
     };
-    let StateValue::Cell(cell) = &*slots.get(0).unwrap() else {
+    let StateValue::Cell(cell) = slots.get(0).unwrap() else {
         panic!("missing bytes cell")
     };
     let expected = raw_cell(bytes).unwrap();

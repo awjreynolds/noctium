@@ -105,7 +105,7 @@ fn session_with_budget(control: &Json, attempt_id: &str, requests: usize) -> Res
         .as_str()
         .expect("target entrypoint")
         .to_owned();
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control, attempt_id, requests),
@@ -114,7 +114,7 @@ fn session_with_budget(control: &Json, attempt_id: &str, requests: usize) -> Res
             contract_address: "a".repeat(64),
             entrypoint,
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, outcome: &str) -> TypedResponse {

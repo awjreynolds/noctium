@@ -109,17 +109,17 @@ fn tag() -> String {
     field_decimal(tag_field())
 }
 fn registry_state(plan: &Plan, used: bool) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([
             ("eligibleBeneficiary".into(), json!("7")),
             ("eligibilityTag".into(), json!(tag())),
             ("used".into(), json!(used)),
         ]),
-    )?)
+    )
 }
 fn vault_state(plan: &Plan, registry: &ContractAddress, paid: bool) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([
             ("registry".into(), bytes(&registry.0.0)),
@@ -127,7 +127,7 @@ fn vault_state(plan: &Plan, registry: &ContractAddress, paid: bool) -> Result<Ch
             ("credited".into(), json!(if paid { "42" } else { "0" })),
             ("payee".into(), json!(if paid { "7" } else { "0" })),
         ]),
-    )?)
+    )
 }
 fn address(value: &str) -> Result<ContractAddress> {
     Ok(ContractAddress(HashOutput(

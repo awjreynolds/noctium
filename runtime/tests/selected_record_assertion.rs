@@ -67,7 +67,7 @@ fn session(
 ) -> anyhow::Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([
             ("choice".into(), json!(choice)),
@@ -80,7 +80,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: "compare".into(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, value: &str) -> anyhow::Result<TypedResponse> {

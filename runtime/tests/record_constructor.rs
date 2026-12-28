@@ -286,7 +286,7 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
     before.get(position).unwrap().serialize(&mut before_bytes)?;
     after.get(position).unwrap().serialize(&mut after_bytes)?;
     assert_eq!(after_bytes, before_bytes);
-    let StateValue::Cell(marker) = &*after.get(marker).unwrap() else {
+    let StateValue::Cell(marker) = after.get(marker).unwrap() else {
         panic!("expected a marker Cell");
     };
     assert_eq!(&**marker, &field_value(Fr::from(37u64)));

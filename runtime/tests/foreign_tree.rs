@@ -142,7 +142,7 @@ fn assert_tree_leaf(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     let parent = outer.get(outer_key).expect("outer tree key exists");
@@ -166,7 +166,7 @@ fn assert_tree_sizes(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     assert_eq!(outer.size(), outer_size);
@@ -187,7 +187,7 @@ fn replace_nested_cell(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     let parent = outer.get(outer_key).expect("outer tree key exists");

@@ -33,7 +33,7 @@ fn assert_balance(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array");
     };
-    let StateValue::Map(map) = &*array.get(0).expect("balances map exists") else {
+    let StateValue::Map(map) = array.get(0).expect("balances map exists") else {
         panic!("expected balances map");
     };
     assert_eq!(map.size(), expected_size);

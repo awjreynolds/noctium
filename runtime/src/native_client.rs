@@ -1378,11 +1378,10 @@ impl Driver {
     }
     pub fn poll(&mut self) -> Result<(), client::Error> {
         for _ in 0..3 {
-            if self.cancel_prepare {
-                if let Some(q) = self.request() {
+            if self.cancel_prepare
+                && let Some(q) = self.request() {
                     self.complete(q.id, ServiceReply::Failure)?;
                 }
-            }
             let Some(task) = self.task.as_mut() else {
                 break;
             };
@@ -1405,8 +1404,8 @@ impl Driver {
                             )));
                             continue;
                         }
-                        if let Some(runtime) = state.runtime.as_mut() {
-                            if runtime.cancel().is_err() {
+                        if let Some(runtime) = state.runtime.as_mut()
+                            && runtime.cancel().is_err() {
                                 self.last =
                                     json!({"status":"step_error","error":"noctium_client_State"});
                                 self.state = Some(state);
@@ -1414,7 +1413,6 @@ impl Driver {
                                 self.mode = None;
                                 break;
                             }
-                        }
                         state.cancelled = true;
                         self.last = json!({"status":"cancelled","phase":"Cancelled"});
                     } else {

@@ -223,7 +223,7 @@ fn readable_session(control: &Json, count: u8, attempt_id: &str) -> anyhow::Resu
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("payload".into(), readable_payload(count))]),
         Context {
@@ -247,7 +247,7 @@ fn readable_session(control: &Json, count: u8, attempt_id: &str) -> anyhow::Resu
             contract_address: "a".repeat(64),
             entrypoint: "readable".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

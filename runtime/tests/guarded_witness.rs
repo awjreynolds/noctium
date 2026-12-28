@@ -166,7 +166,7 @@ fn session_for_plan(plan: Json, expected: &str, attempt_id: &str) -> Session {
         Some(&digest),
         Some(InvocationTarget {
             contract_address: "a".repeat(64),
-            entrypoint: entrypoint.into(),
+            entrypoint: entrypoint,
         }),
     )
     .unwrap()
@@ -176,7 +176,7 @@ fn state_native(state: &onchain_runtime::state::ChargedState<noctium_runtime::Db
     let StateValue::Array(slots) = state.get_ref() else {
         panic!("expected contract state array")
     };
-    let StateValue::Cell(total) = &*slots.get(0).expect("total slot exists") else {
+    let StateValue::Cell(total) = slots.get(0).expect("total slot exists") else {
         panic!("expected Native total cell")
     };
     let mut fields = Vec::new();
@@ -622,7 +622,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
         },
     );
     assert_eq!(statements.len(), 8);
-    for pair in statements.chunks_exact(2) {
+    for pair in statements.as_chunks::<2>().0 {
         assert_eq!(pair[0], pair[1]);
     }
     // Replacing a different prior total leaves the same public statement.

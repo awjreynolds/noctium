@@ -1925,7 +1925,7 @@ impl Parser<'_> {
                                     left == right,
                                     "control equality requires identical checked aggregate types"
                                 );
-                                Type::parse(left, &self.registry)?
+                                Type::parse(left, self.registry)?
                             }
                             _ => bail!(
                                 "control equality requires scalar or matching aggregate operands"
@@ -6018,7 +6018,7 @@ impl Session {
             .ok_or_else(|| anyhow!("missing partial native input prefix"))?;
         let reservation = AggregateReservation::new(
             &self.aggregate_budget,
-            json_map_materialization_charge(&values)?,
+            json_map_materialization_charge(values)?,
         )?;
         Ok(CompletedInputMap {
             values: values.clone(),
@@ -6224,7 +6224,7 @@ impl Session {
             ensure!(
                 record.invocation.ordinal < self.plan.bound_calls.len()
                     && previous_record_ordinal
-                        .map_or(true, |previous| previous < record.invocation.ordinal),
+                        .is_none_or(|previous| previous < record.invocation.ordinal),
                 "native witness records are duplicated or reordered"
             );
             previous_record_ordinal = Some(record.invocation.ordinal);

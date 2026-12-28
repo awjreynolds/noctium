@@ -42,7 +42,7 @@ fn value(inactive: &str) -> Json {
 fn session(control: &Json, inactive: &str) -> Result<Session> {
     let binding = control["binding"].as_str().context("witness binding")?;
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("value".into(), value(inactive))]),
         Context {
@@ -66,7 +66,7 @@ fn session(control: &Json, inactive: &str) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "digest".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

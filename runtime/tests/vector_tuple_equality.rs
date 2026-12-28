@@ -39,7 +39,7 @@ fn session(
 ) -> Result<Session> {
     let binding = control["binding"].as_str().expect("witness binding");
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("left".into(), left), ("right".into(), right)]),
         Context {
@@ -63,7 +63,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> Result<()> {

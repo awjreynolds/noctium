@@ -327,7 +327,7 @@ fn every_collection_takes_every_amount() -> Result<()> {
         let StateValue::Array(queue) = &queue else {
             panic!("expected a List")
         };
-        let StateValue::Cell(head) = &*queue.get(0).expect("head") else {
+        let StateValue::Cell(head) = queue.get(0).expect("head") else {
             panic!("expected a List element")
         };
         assert_eq!(**head, value, "List {amount}");

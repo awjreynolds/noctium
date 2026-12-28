@@ -436,8 +436,8 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
             .get(&caller_address)
             .context("missing deployed forward state")?;
         ensure!(
-            encode(&*arguments_before)? == arguments_deploy.contract_state
-                && encode(&*caller_before)? == caller_deploy.contract_state,
+            encode(arguments_before)? == arguments_deploy.contract_state
+                && encode(caller_before)? == caller_deploy.contract_state,
             "composition snapshot differs from finalized deployments"
         );
         let amount = "7";

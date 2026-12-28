@@ -273,7 +273,7 @@ fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32
 /// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
 /// and refusing it would keep private bytes and slots until the process ends.
 fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
+    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
 }
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {

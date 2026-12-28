@@ -87,7 +87,7 @@ fn session(control: &Json, attempt_id: &str) -> Result<Session> {
     let digest = hex::encode(Sha256::digest(
         control["binding"].as_str().unwrap().as_bytes(),
     ));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("seed".into(), json!("7"))]),
         context(control, attempt_id),
@@ -96,7 +96,7 @@ fn session(control: &Json, attempt_id: &str) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "evaluate".into(),
         }),
-    )?)
+    )
 }
 
 fn pending(session: &mut Session, response: &Json, provider: &str) -> Result<()> {

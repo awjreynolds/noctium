@@ -255,8 +255,7 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
     );
     let swapped_error =
         assemble_checked_calls(&swapped, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("swapped child commitments must reject");
+            .expect_err("swapped child commitments must reject");
     assert_eq!(
         swapped_error.to_string(),
         "contract claim has no matching later call in this intent"
@@ -350,8 +349,7 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("C must observe its immediate parent B");
+    .expect_err("C must observe its immediate parent B");
     assert_eq!(
         grandparent_error.to_string(),
         "supplied caller context does not match the contract call forest"

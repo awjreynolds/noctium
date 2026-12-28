@@ -102,7 +102,7 @@ fn assert_stored(
         .iter()
         .position(|declaration| declaration.name == map_name)
         .context("opaque map declaration missing")?;
-    let StateValue::Map(payloads) = &*slots.get(slot).context("payload map slot missing")? else {
+    let StateValue::Map(payloads) = slots.get(slot).context("payload map slot missing")? else {
         bail!("expected opaque map");
     };
     let key: AlignedValue = (*key).into();

@@ -80,8 +80,7 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
     wrong_target.state[registered_slot].kind = json!({"cell":"Native"});
     wrong_target.state[registered_slot].sealed = false;
     let error = construct_state(&wrong_target, &key_argument)
-        .err()
-        .expect("Set constructor insert must target a root Set");
+        .expect_err("Set constructor insert must target a root Set");
     assert!(error.to_string().contains("root scalar Set"), "{error:#}");
     Ok(())
 }

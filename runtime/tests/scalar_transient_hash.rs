@@ -83,7 +83,7 @@ fn scalar_transient_hash_matches_pinned_compact_digests_for_native_inputs() -> R
         for (field, flag, byte, expected) in &cases {
             let execution = prepare(
                 &plan,
-                &inputs(*field, *flag, *byte),
+                &inputs(field, *flag, byte),
                 &initial,
                 params,
                 address,

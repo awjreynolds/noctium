@@ -221,7 +221,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     }
     impl ProvingProvider for Local<'_> {
         async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(self.0[&preimage.key_location].circuit.as_ir())?)
+            preimage.check(self.0[&preimage.key_location].circuit.as_ir())
         }
         async fn prove(
             self,

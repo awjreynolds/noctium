@@ -51,12 +51,12 @@ fn prepare(
         ("enabled".into(), json!(enabled)),
         ("readExact".into(), json!(read_exact)),
     ]);
-    Ok(prepare_with_context(
+    prepare_with_context(
         plan,
         &inputs,
         context(state, unshielded, shielded),
         &ledger::structure::INITIAL_PARAMETERS,
-    )?)
+    )
 }
 
 #[test]

@@ -436,7 +436,7 @@ fn finds_a_member(error: &TransactionInvalid<Db>) -> bool {
 fn contract_bytes(state: &LedgerState<Db>, contract: &Contract) -> Result<Vec<u8>> {
     let mut bytes = vec![];
     let deployed = state.contract.get(&contract.address).context("contract")?;
-    serialize::tagged_serialize(&*deployed, &mut bytes)?;
+    serialize::tagged_serialize(deployed, &mut bytes)?;
     Ok(bytes)
 }
 
@@ -1727,13 +1727,13 @@ fn listed(list: &StateValue<Db>, known: &[Info]) -> Result<Vec<Info>> {
             anyhow::bail!("expected a List")
         };
         let part = |index| node.get(index).context("List node");
-        let StateValue::Cell(left) = &*part(2)? else {
+        let StateValue::Cell(left) = part(2)? else {
             anyhow::bail!("expected a length")
         };
         if **left == AlignedValue::from(0u64) {
             return Ok(coins);
         }
-        let StateValue::Cell(head) = &*part(0)? else {
+        let StateValue::Cell(head) = part(0)? else {
             anyhow::bail!("expected a List element")
         };
         let coin = known
@@ -1750,7 +1750,7 @@ fn stored(state: &ChargedState<Db>, slot: usize, key: u8) -> Result<Option<Align
         anyhow::bail!("expected state slots")
     };
     let slot = slots.get(slot).context("state slot")?;
-    let StateValue::Map(coins) = &*slot else {
+    let StateValue::Map(coins) = slot else {
         anyhow::bail!("expected a Map")
     };
     let Some(value) = coins.get(&AlignedValue::from(HashOutput([key; 32]))) else {
@@ -1821,7 +1821,7 @@ async fn paid_contract(test: &Fixture<'_>, sender: &Contract, inbox: &Contract) 
         anyhow::bail!("expected state slots")
     };
     let slot = slots.get(0).context("state slot")?;
-    let StateValue::Cell(held) = &*slot else {
+    let StateValue::Cell(held) = slot else {
         anyhow::bail!("expected a Cell")
     };
     ensure!(

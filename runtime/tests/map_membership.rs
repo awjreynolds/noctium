@@ -37,7 +37,7 @@ fn balance(state: &ChargedState<Db>, account: u64) -> Option<String> {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(0).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(0).expect("map slot exists") else {
         panic!("expected state map")
     };
     let value = map.get(&field_value(Fr::from(account)))?;

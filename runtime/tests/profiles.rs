@@ -10,7 +10,7 @@ fn build_profile_and_unlabeled_plan_rules_are_explicit() {
     assert_eq!((profile::RELEASE, profile::REVISION), expected);
     assert_eq!(profile::CLI_BANNER, "midnight-zkir 4.0.0-rc.2");
     assert_eq!(profile::CRATE_VERSION, "4.0.0-rc.2");
-    assert_eq!(profile::validate_plan(None, None), false);
+    assert!(!profile::validate_plan(None, None));
     let target = profile::target_json();
     assert!(profile::validate_plan(Some(profile::NAME), Some(&target)));
     assert!(!profile::validate_plan(Some("other"), Some(&target)));

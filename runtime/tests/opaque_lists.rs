@@ -251,7 +251,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let first_bytes = [0, 23, 0, 17];
     let first = prepare(
         &push,
-        &inputs(&first_text, &first_bytes),
+        &inputs(first_text, &first_bytes),
         &state,
         parameters,
         address,
@@ -262,7 +262,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let bytes = [0, 42, 0, 99];
     let mut second = prepare(
         &push,
-        &inputs(&text, &bytes),
+        &inputs(text, &bytes),
         &first.after.state,
         parameters,
         address,
@@ -292,7 +292,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let populated = &second.after.state;
     assert_stored(populated, &push, "strings", text.as_bytes());
     assert_stored(populated, &push, "byteArrays", &bytes);
-    assert_heads(&read(populated), [true, true], &text, &bytes);
+    assert_heads(&read(populated), [true, true], text, &bytes);
 
     let mut altered = inspect.clone();
     altered

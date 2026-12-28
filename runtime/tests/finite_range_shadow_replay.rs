@@ -63,7 +63,7 @@ fn context(control: &Json, attempt: &str) -> Context {
 fn session(control: &Json, attempt: &str) -> Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control, attempt),
@@ -72,7 +72,7 @@ fn session(control: &Json, attempt: &str) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "run".into(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt: &str, value: &str) -> Result<TypedResponse> {

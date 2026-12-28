@@ -632,7 +632,7 @@ impl Trial<'_> {
         let subject = self.subject;
         for slot in subject.slots.iter().filter(|slot| slot.owner.is_none()) {
             if slot.tape != Tape::Public || slot.width != 1 {
-                self.keep("NOT CHANGED", &[slot.name.clone()]);
+                self.keep("NOT CHANGED", std::slice::from_ref(&slot.name));
                 continue;
             }
             let honest = self.assignment.get(slot);
@@ -656,16 +656,16 @@ impl Trial<'_> {
     fn read(&mut self, slot: &Slot, changed: &Assignment) -> Result<()> {
         match self.attempt(changed)? {
             Outcome::CircuitRefuses => (),
-            Outcome::LedgerRefuses => self.keep(LEDGER, &[slot.name.clone()]),
-            Outcome::LedgerUnsupported => self.keep(UNJUDGED, &[slot.name.clone()]),
+            Outcome::LedgerRefuses => self.keep(LEDGER, std::slice::from_ref(&slot.name)),
+            Outcome::LedgerUnsupported => self.keep(UNJUDGED, std::slice::from_ref(&slot.name)),
             Outcome::Accepted(statement, _)
                 if self.assignment.inactive.contains(&slot.name) && self.unchanged(&statement) =>
             {
-                self.keep(INACTIVE, &[slot.name.clone()]);
+                self.keep(INACTIVE, std::slice::from_ref(&slot.name));
             }
             Outcome::Accepted(..) => {
                 self.fault(
-                    &[slot.name.clone()],
+                    std::slice::from_ref(&slot.name),
                     "accepted with a value that the ledger does not hold",
                 );
             }
@@ -694,7 +694,7 @@ impl Trial<'_> {
             ];
             for value in values {
                 let changed = self.assignment.with(slot, value);
-                if self.outside_source(&[slot.name.clone()], &changed)? {
+                if self.outside_source(std::slice::from_ref(&slot.name), &changed)? {
                     continue;
                 }
                 for other in owned().filter(|other| subject.may_balance(slot, other)) {
@@ -719,7 +719,7 @@ impl Trial<'_> {
                 continue;
             };
             let changed = assignment.with(slot, field(&(largest + 1u8))?);
-            let name = [&[slot.name.clone()], change].concat();
+            let name = [std::slice::from_ref(&slot.name), change].concat();
             self.outside_source(&name, &changed)?;
         }
         Ok(())

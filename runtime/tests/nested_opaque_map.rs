@@ -293,7 +293,7 @@ fn assert_bucket_sizes(
         .iter()
         .position(|declaration| declaration.name == map_name)
         .expect("nested Map declaration");
-    let StateValue::Map(owners) = &*slots.get(slot).expect("nested Map state slot") else {
+    let StateValue::Map(owners) = slots.get(slot).expect("nested Map state slot") else {
         panic!("expected nested opaque outer Map");
     };
     assert_eq!(owners.size(), expected_owner_count);

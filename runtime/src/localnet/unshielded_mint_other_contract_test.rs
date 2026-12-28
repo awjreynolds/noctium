@@ -134,7 +134,7 @@ fn funded_mint_to_second_contract_settles_both_balances() -> anyhow::Result<()> 
                     communication_commitment_rand: Fr::from(101u64),
                 },
             ];
-            Ok(assemble_checked_calls(&calls, &snapshot.state.parameters, ttl, &mut StdRng::from_entropy())?)
+            assemble_checked_calls(&calls, &snapshot.state.parameters, ttl, &mut StdRng::from_entropy())
         };
         let selections = [
             CompositionMaterial { bundle: &mint_bundle, parameters: &mint_parameters },

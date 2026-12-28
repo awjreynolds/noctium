@@ -301,8 +301,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     stale_calls[0].execution = &stale_parent;
     let stale_error =
         assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("matching both commitments must not authorize stale state");
+            .expect_err("matching both commitments must not authorize stale state");
     assert_eq!(
         stale_error.to_string(),
         "native call starts from stale contract state"
@@ -483,8 +482,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     ];
     let duplicate_error =
         assemble_checked_calls(&duplicated, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("duplicate opening and payload commitment must reject");
+            .expect_err("duplicate opening and payload commitment must reject");
     assert!(
         duplicate_error
             .to_string()

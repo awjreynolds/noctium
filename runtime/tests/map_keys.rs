@@ -81,7 +81,7 @@ fn typed_map_keys_match_the_emitted_circuit() -> Result<()> {
                     anyhow::bail!("expected group map")
                 };
                 assert_eq!(
-                    groups.size() as usize,
+                    groups.size(),
                     index + 1,
                     "binary parent keys collided"
                 );

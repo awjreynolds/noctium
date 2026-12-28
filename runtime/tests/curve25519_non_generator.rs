@@ -44,12 +44,11 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
         PathBuf::from(std::env::var_os("NOCTIUM_CURVE25519_NON_GENERATOR_DIR").unwrap());
     let oracle: Json = serde_json::from_reader(fs::File::open(directory.join("../compact.json"))?)?;
     assert_eq!(oracle["multiple"], "2");
-    assert_eq!(
+    assert!(
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.38.0 (d542da7d7"),
-        true
+            .starts_with("0.38.0 (d542da7d7")
     );
     assert_eq!(oracle["runtime"], "0.23.0");
     let stem = "Curve25519NonGenerator.project";

@@ -90,7 +90,7 @@ fn session(control: &Json, entrypoint: &str, attempt_id: &str) -> anyhow::Result
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("seed".into(), json!("7"))]),
         source_context(control, attempt_id),
@@ -99,7 +99,7 @@ fn session(control: &Json, entrypoint: &str, attempt_id: &str) -> anyhow::Result
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn reading_record(reading: &str, count: &str, active: bool) -> Json {

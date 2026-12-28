@@ -87,7 +87,7 @@ fn call_states(
                 .contract
                 .get(&address)
                 .ok_or(Error::BindingMismatch)?;
-            Ok((address, super::encode(&*state)?))
+            Ok((address, super::encode(state)?))
         })
         .collect()
 }
@@ -398,14 +398,14 @@ pub(super) fn material_for_call<P: ProofKind<Db>>(
         .contract
         .get(&call.address)
         .ok_or(Error::BindingMismatch)?;
-    let installed = selected.installed_in(&deployed, &call.entry_point);
+    let installed = selected.installed_in(deployed, &call.entry_point);
     if !installed.map_err(|_| Error::InvalidArtifacts)?
         || call.entry_point.0 != material.entrypoint.as_bytes()
     {
         return Err(Error::BindingMismatch);
     }
     if is_callee {
-        verify_callee_exports(&module, &deployed, entry)?;
+        verify_callee_exports(&module, deployed, entry)?;
     }
     Ok(material)
 }

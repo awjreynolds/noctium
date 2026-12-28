@@ -142,7 +142,7 @@ fn assert_cell(state: &ChargedState<Db>, plan: &Plan, name: &str, expected: &[u8
         .iter()
         .position(|declaration| declaration.name == name)
         .expect("opaque cell declaration");
-    let StateValue::Cell(value) = &*slots.get(slot).expect("opaque cell slot") else {
+    let StateValue::Cell(value) = slots.get(slot).expect("opaque cell slot") else {
         panic!("expected one root Cell");
     };
     let expected = if name == "bytes" {

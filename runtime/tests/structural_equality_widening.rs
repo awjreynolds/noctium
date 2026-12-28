@@ -42,7 +42,7 @@ fn wire_session(
 ) -> Result<Session> {
     let binding = control["binding"].as_str().expect("witness binding");
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("left".into(), left), ("right".into(), right)]),
         Context {
@@ -66,7 +66,7 @@ fn wire_session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn assert_equal(

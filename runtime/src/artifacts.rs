@@ -533,7 +533,6 @@ impl ContractBundleSet {
         let operations: BTreeMap<_, _> = operation_names
             .into_iter()
             .zip(bundles)
-            .map(|(name, bundle)| (name, bundle))
             .collect();
         let first = operations.values().next().expect("nonempty bundle set");
         let identity = digest(&canonical(&ContractBundleSetIdentity {

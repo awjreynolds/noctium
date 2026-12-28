@@ -61,7 +61,7 @@ fn guarded_scalar_plan_decodes_order_guards_and_partial_operands() {
     );
     assert_eq!(plan.operations.len(), 15);
 
-    for (slot, operations) in plan.operations.chunks_exact(3).enumerate() {
+    for (slot, operations) in plan.operations.as_chunks::<3>().0.iter().enumerate() {
         let Instruction::Push {
             storage: false,
             expression: Expr::Constant { value },
@@ -326,7 +326,7 @@ fn cell(state: &ChargedState<Db>, slot: usize) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Cell(cell) = &*array.get(slot).expect("cell slot exists") else {
+    let StateValue::Cell(cell) = array.get(slot).expect("cell slot exists") else {
         panic!("expected state cell")
     };
     let mut fields = Vec::new();

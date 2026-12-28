@@ -47,12 +47,12 @@ fn balance_helper_execution(
         ("limit".into(), json!(limit.to_string())),
         ("enabled".into(), json!(enabled)),
     ]);
-    Ok(prepare_with_context(
+    prepare_with_context(
         plan,
         &inputs,
         context,
         &ledger::structure::INITIAL_PARAMETERS,
-    )?)
+    )
 }
 
 fn assert_balance_helper_outputs(execution: &Execution, amount: u128, expected: [bool; 4]) {

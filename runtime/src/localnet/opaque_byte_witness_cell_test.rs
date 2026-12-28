@@ -175,7 +175,7 @@ fn witness(
         &auth.relation,
     )?;
     ensure!(
-        inputs.values["$helper2"] == opaque(bytes) && inputs.values["caseId"] == case.to_string()
+        inputs.values["$helper2"] == opaque(bytes) && inputs.values["caseId"] == case
     );
     Ok(inputs.values.clone())
 }
@@ -185,7 +185,7 @@ fn check_cell(state: &ChargedState<Db>, encoded: &[u8]) -> anyhow::Result<Fr> {
         anyhow::bail!("expected root array")
     };
     let slot = slots.get(0).context("missing bytes slot")?;
-    let StateValue::Cell(cell) = &*slot else {
+    let StateValue::Cell(cell) = slot else {
         anyhow::bail!("expected Cell")
     };
     let expected = AlignedValue::new(

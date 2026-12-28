@@ -258,7 +258,7 @@ fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
         );
     }
     for (bad, reason) in [
-        (aligned(&vec![0; 30]), "byte state cell alignment mismatch"),
+        (aligned(&[0; 30]), "byte state cell alignment mismatch"),
         (
             field_value(Fr::from(0u64)),
             "byte state cell alignment mismatch",

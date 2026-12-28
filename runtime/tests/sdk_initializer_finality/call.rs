@@ -96,7 +96,7 @@ impl InspectMaterial {
             .get(&address)
             .context("missing deployed contract")?;
         ensure!(
-            encode(&*live)? == before,
+            encode(live)? == before,
             "deployed state changed before inspect"
         );
 
@@ -183,7 +183,7 @@ impl ProvingProvider for InspectProver<'_> {
             &preimage.key_location == self.key,
             "wrong inspect proof target"
         );
-        Ok(preimage.check(self.material.circuit.as_ir())?)
+        preimage.check(self.material.circuit.as_ir())
     }
 
     async fn prove(self, preimage: &ProofPreimage, binding: Option<Fr>) -> Result<Proof> {

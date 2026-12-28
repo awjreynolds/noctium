@@ -80,7 +80,7 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
         after_bytes, before_bytes,
         "sealed nested slot bytes changed"
     );
-    let StateValue::Cell(neighbor_cell) = &*after.get(neighbor).unwrap() else {
+    let StateValue::Cell(neighbor_cell) = after.get(neighbor).unwrap() else {
         panic!("expected neighboring Cell");
     };
     assert_eq!(&**neighbor_cell, &field_value(Fr::from(37u64)));

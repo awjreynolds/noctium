@@ -49,7 +49,7 @@ fn cell_decimal(state: &ChargedState<Db>, slot: usize) -> String {
         panic!("expected root state array")
     };
     let cell = array.get(slot).expect("expected declared state slot");
-    let StateValue::Cell(value) = &*cell else {
+    let StateValue::Cell(value) = cell else {
         panic!("expected state cell")
     };
     let mut fields = Vec::new();
@@ -63,7 +63,7 @@ fn map_len(state: &ChargedState<Db>, slot: usize) -> usize {
         panic!("expected root state array")
     };
     let map = array.get(slot).expect("expected declared state slot");
-    let StateValue::Map(map) = &*map else {
+    let StateValue::Map(map) = map else {
         panic!("expected state map")
     };
     map.size()

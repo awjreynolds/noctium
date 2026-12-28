@@ -28,7 +28,7 @@ fn coin(nonce: &[u8], color: &[u8], value: &str) -> Json {
 fn session(control: &Json, value: Json) -> Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("coin".into(), value)]),
         Context {
@@ -52,7 +52,7 @@ fn session(control: &Json, value: Json) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "echo".into(),
         }),
-    )?)
+    )
 }
 
 struct Fixture {

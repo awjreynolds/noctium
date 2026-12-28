@@ -220,7 +220,7 @@ fn balance(state: &ChargedState<crate::Db>) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected contract state array");
     };
-    let StateValue::Cell(cell) = &*array.get(0).expect("balance cell exists") else {
+    let StateValue::Cell(cell) = array.get(0).expect("balance cell exists") else {
         panic!("expected Native balance cell");
     };
     let mut fields = Vec::new();

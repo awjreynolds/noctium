@@ -509,7 +509,7 @@ impl<'a> CallOrigin<'a> {
         let mut states = BTreeMap::new();
         for call in intent.calls() {
             let current = state.contract.get(&call.address).ok_or(Error::StaleState)?;
-            states.insert(call.address, encode(&*current)?);
+            states.insert(call.address, encode(current)?);
         }
         Ok(Self {
             states,
@@ -735,7 +735,7 @@ impl BoundTransaction {
         };
         let proved_from = |address: &_, proved: &[u8]| {
             let current = snapshot.state.contract.get(address);
-            let current = current.map(|state| encode(&*state)).transpose()?;
+            let current = current.map(|state| encode(state)).transpose()?;
             require(current.as_deref() == Some(proved), Error::StaleState)
         };
         match &offer {
@@ -923,7 +923,7 @@ impl BoundTransaction {
                 let state = guaranteed.contract.get(&address).ok_or_else(|| {
                     prepare_gate_error(Error::InvalidTransaction, "checkpoint_state_missing")
                 })?;
-                let state = encode(&*state)
+                let state = encode(state)
                     .map_err(|error| prepare_gate_error(error, "checkpoint_state_encode"))?;
                 require(state.len() <= MAX_STATE, Error::InvalidTransaction)
                     .map_err(|error| prepare_gate_error(error, "checkpoint_state_limit"))?;
@@ -943,7 +943,7 @@ impl BoundTransaction {
         let predicted_state = predicted.contract.get(&address).ok_or_else(|| {
             prepare_gate_error(Error::InvalidTransaction, "predicted_state_missing")
         })?;
-        let expected_state = encode(&*predicted_state)
+        let expected_state = encode(predicted_state)
             .map_err(|error| prepare_gate_error(error, "predicted_state_encode"))?;
         let mut call_counts = BTreeMap::new();
         let mut secondary_states = BTreeMap::new();
@@ -957,7 +957,7 @@ impl BoundTransaction {
                     let state = predicted.contract.get(&call.address).ok_or_else(|| {
                         prepare_gate_error(Error::InvalidTransaction, "secondary_state_missing")
                     })?;
-                    let bytes = encode(&*state)
+                    let bytes = encode(state)
                         .map_err(|error| prepare_gate_error(error, "secondary_state_encode"))?;
                     state_bytes = state_bytes.checked_add(bytes.len()).ok_or_else(|| {
                         prepare_gate_error(
@@ -2896,11 +2896,10 @@ pub(crate) mod tests {
                 return Err(HostFailure);
             }
             let mut bodies = self.bodies.borrow_mut();
-            if let Some(old) = bodies.get(&record.identity.attempt_id) {
-                if old != &digest {
+            if let Some(old) = bodies.get(&record.identity.attempt_id)
+                && old != &digest {
                     return Err(HostFailure);
                 }
-            }
             bodies.insert(record.identity.attempt_id.clone(), digest);
             let unchanged =
                 self.hashes.borrow().get(&record.identity.attempt_id) == Some(&record_sha256);

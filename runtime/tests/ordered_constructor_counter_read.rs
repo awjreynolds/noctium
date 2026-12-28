@@ -121,8 +121,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
         value: "7".into(),
     };
     let error = construct_state(&wrong_width, &constructor_arguments(true, 7))
-        .err()
-        .expect("wrong-width Counter amount must reject");
+        .expect_err("wrong-width Counter amount must reject");
     assert!(
         error
             .to_string()
@@ -140,8 +139,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
         .actions
         .insert(1, before);
     let error = construct_state(&duplicate, &constructor_arguments(true, 7))
-        .err()
-        .expect("duplicate Counter snapshot initializer must reject");
+        .expect_err("duplicate Counter snapshot initializer must reject");
     assert!(
         error
             .to_string()
@@ -164,8 +162,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
             guard: None,
         });
     let error = construct_state(&mixed_counter_paths, &constructor_arguments(true, 7))
-        .err()
-        .expect("ordered and batched Counter actions must reject together");
+        .expect_err("ordered and batched Counter actions must reject together");
     assert!(
         error
             .to_string()

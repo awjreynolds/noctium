@@ -367,30 +367,26 @@ fn fixed_byte_record_set_keys_distinguish_late_bytes_and_sibling_buckets() -> an
         anyhow::bail!("expected sibling Set");
     };
     assert_eq!(selected_set.size(), 2);
-    assert_eq!(
+    assert!(
         selected_set
             .get(&fixed_bytes_record_key(&tag, &first_id))
-            .is_some(),
-        true
+            .is_some()
     );
-    assert_eq!(
+    assert!(
         selected_set
             .get(&fixed_bytes_record_key(&tag, &late_id))
-            .is_some(),
-        true
+            .is_some()
     );
-    assert_eq!(
-        selected_set
+    assert!(
+        !selected_set
             .get(&fixed_bytes_record_key(&tag, &absent_id))
-            .is_some(),
-        false
+            .is_some()
     );
     assert_eq!(sibling_set.size(), 1);
-    assert_eq!(
+    assert!(
         sibling_set
             .get(&fixed_bytes_record_key(&tag, &first_id))
-            .is_some(),
-        true
+            .is_some()
     );
     Ok(())
 }

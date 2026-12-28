@@ -23,7 +23,7 @@ fn total(state: &ChargedState<Db>) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected contract state")
     };
-    let StateValue::Cell(value) = &*array.get(0).unwrap() else {
+    let StateValue::Cell(value) = array.get(0).unwrap() else {
         panic!("expected supply cell")
     };
     let mut fields = Vec::new();

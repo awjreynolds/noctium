@@ -24,7 +24,7 @@ fn key(id: &str, bytes: &[u8]) -> Json {
 fn session(control: &Json, value: Json) -> Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("key".into(), value)]),
         Context {
@@ -48,7 +48,7 @@ fn session(control: &Json, value: Json) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "echoKey".into(),
         }),
-    )?)
+    )
 }
 
 #[test]

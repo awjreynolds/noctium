@@ -479,11 +479,10 @@ fn field<'a>(value: &'a ScaleValue<u32>, name: &str) -> Option<&'a ScaleValue<u3
         ValueDef::Variant(v) => &v.values,
         _ => return None,
     };
-    if let Composite::Named(values) = fields {
-        if let Some((_, value)) = values.iter().find(|(key, _)| key == name) {
+    if let Composite::Named(values) = fields
+        && let Some((_, value)) = values.iter().find(|(key, _)| key == name) {
             return Some(value);
         }
-    }
     if fields.len() == 1 {
         field(fields.values().next()?, name)
     } else {
@@ -817,7 +816,7 @@ impl Node {
                     })
                     .collect::<Vec<_>>(),
             )?;
-            for (index, rows) in rows.chunks_exact(2).enumerate() {
+            for (index, rows) in rows.as_chunks::<2>().0.iter().enumerate() {
                 if previous.is_none() {
                     check(hashes[index] == block_hash, Error::Replay)?;
                 }
@@ -994,7 +993,7 @@ impl Node {
                             let contract =
                                 state.contract.get(&replay.address).ok_or(Error::State)?;
                             let mut bytes = Vec::new();
-                            serialize::tagged_serialize(&*contract, &mut bytes)
+                            serialize::tagged_serialize(contract, &mut bytes)
                                 .map_err(|_| Error::State)?;
                             replay.result = Some((
                                 segments
@@ -4939,7 +4938,7 @@ mod tests {
             .get(&address)
             .context("replayed contract state is missing")?;
         let mut state = Vec::new();
-        serialize::tagged_serialize(&*contract, &mut state)
+        serialize::tagged_serialize(contract, &mut state)
             .map_err(|_| anyhow::anyhow!("cannot encode replayed contract state"))?;
         ensure!(
             state == receipt.contract_state,
@@ -5663,7 +5662,7 @@ mod tests {
                 ensure!(
                     effects
                         .claimed_unshielded_spends
-                        .get(&ClaimedUnshieldedSpendsKey(token.clone(), recipient))
+                        .get(&ClaimedUnshieldedSpendsKey(token, recipient))
                         .map(|value| *value)
                         == Some(amount as u128),
                     "claim transcript has the wrong principal tag or amount"

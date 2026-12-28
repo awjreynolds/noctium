@@ -90,7 +90,7 @@ fn session(
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("seed".into(), json!("7"))]),
         source_context(attempt_id, result_type),
@@ -99,7 +99,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Result<Session> {
@@ -107,7 +107,7 @@ fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Res
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("packet".into(), packet)]),
         Context {
@@ -131,7 +131,7 @@ fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Res
             contract_address: "a".repeat(64),
             entrypoint: "summarize".into(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, value: Json) -> TypedResponse {
@@ -313,7 +313,7 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
         ),
     ] {
         let rejected = packet_session(&fixture.control, malformed, &attempt)
-            .and_then(|mut session| Ok(session.advance()?));
+            .and_then(|mut session| session.advance());
         let error = rejected.expect_err(&format!("{name} reached completion"));
         assert!(
             format!("{error:#}").contains(diagnostic),

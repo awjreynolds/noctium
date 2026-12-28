@@ -160,7 +160,7 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     let StateValue::Array(slots) = populated_state.get_ref() else {
         panic!("expected root Cell state");
     };
-    let StateValue::Cell(value) = &*slots.get(0).expect("text Cell slot") else {
+    let StateValue::Cell(value) = slots.get(0).expect("text Cell slot") else {
         panic!("expected text Cell");
     };
     assert_eq!(**value, compressed(&expected_bytes));

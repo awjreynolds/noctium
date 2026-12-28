@@ -46,8 +46,7 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
     let mut noncanonical = arguments.clone();
     noncanonical.insert("name_".into(), json!("Token 夜\0"));
     let error = construct_state(&plan, &noncanonical)
-        .err()
-        .expect("state construction must reject a trailing NUL");
+        .expect_err("state construction must reject a trailing NUL");
     assert!(format!("{error:#}").contains("opaque string has trailing zero bytes"));
     noncanonical.insert("name_".into(), json!(""));
     let empty_name = construct_state(&plan, &noncanonical).unwrap();

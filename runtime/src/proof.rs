@@ -1066,7 +1066,7 @@ impl WitnessContractTarget {
         });
         let (call, predicted, _) = crate::assembly::prepare_call_for_ready_state(
             &plan,
-            &self.inner.bundles.contract_name(),
+            self.inner.bundles.contract_name(),
             &material.entrypoint,
             &config.0,
             chain_parameters,
@@ -1274,7 +1274,7 @@ impl ContractOperationTarget {
         let target = authenticated_control_target(
             context_id,
             bundle,
-            &self.inner.bundles.contract_name(),
+            self.inner.bundles.contract_name(),
             &self.operation,
             bundle
                 .manifest()
@@ -1879,7 +1879,7 @@ fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource
             // The pinned Fq raw reader omits its modulus check, even in RawBytes mode.
             // Montgomery limbs still require the same [0, modulus) numeric bound.
             if take(&mut reader, len * 32)?
-                .chunks_exact(32)
+                .as_chunks::<32>().0.iter()
                 .any(|scalar| Fr::from_le_bytes(scalar).is_none())
             {
                 return Err(Error::InvalidArtifacts);
@@ -2333,7 +2333,7 @@ impl PreparedProof {
         });
         let (call, predicted, execution) = crate::assembly::prepare_call_for_ready_state(
             &plan,
-            &target.inner.bundles.contract_name(),
+            target.inner.bundles.contract_name(),
             &target.operation,
             &config.0,
             chain_parameters,
@@ -3641,8 +3641,8 @@ mod tests {
                 .collect(),
         )
         .unwrap();
-        let owner = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
-        let foreign = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
+        let owner = base_crypto::schnorr::SigningKey::sample(OsRng);
+        let foreign = base_crypto::schnorr::SigningKey::sample(OsRng);
         let target = WitnessContractTarget::from_staged_state_config(
             bundles,
             br#"{"state":{"name_":"Noctium Token","symbol_":"NOC","decimals_":"6"}}"#,
@@ -3755,7 +3755,7 @@ mod tests {
         assert!(admitted.state.operations == target.inner.ready_state.operations);
         assert!(admitted.state.maintenance_authority == ready.maintenance_authority);
 
-        let next_owner = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
+        let next_owner = base_crypto::schnorr::SigningKey::sample(OsRng);
         let (install_intent, install_binding) = target
             .prepare_installation(
                 &current,
@@ -3963,7 +3963,7 @@ mod tests {
         let StateValue::Array(array) = state.data.get_ref() else {
             panic!("expected contract state array")
         };
-        let StateValue::Cell(value) = &*array.get(0).unwrap() else {
+        let StateValue::Cell(value) = array.get(0).unwrap() else {
             panic!("expected totalSupply cell")
         };
         let mut fields = Vec::new();

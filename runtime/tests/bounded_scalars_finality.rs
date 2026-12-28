@@ -60,7 +60,7 @@ fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 fn setting(name: &str) -> Result<String> {
-    Ok(env::var(name).with_context(|| name.to_string())?)
+    env::var(name).with_context(|| name.to_string())
 }
 fn policy() -> NetworkPolicy {
     NetworkPolicy {

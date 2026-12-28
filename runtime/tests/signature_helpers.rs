@@ -971,7 +971,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
                     operations: vec![host::CAS.into()],
                 }],
             },
-            Some(&pin),
+            Some(pin),
             Some(InvocationTarget {
                 contract_address: "a".repeat(64),
                 entrypoint: entry.into(),

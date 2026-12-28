@@ -55,7 +55,7 @@ fn map_state(plan: &Plan) -> anyhow::Result<ChargedState<Db>> {
         .iter()
         .map(|state| (state.name.clone(), json!([])))
         .collect();
-    Ok(create_state(plan, &config)?)
+    create_state(plan, &config)
 }
 
 fn insert_inputs(key: Json, next: Json) -> BTreeMap<String, Json> {

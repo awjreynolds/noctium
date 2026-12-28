@@ -126,7 +126,7 @@ fn cell_decimal(state: &ChargedState<Db>, slot: usize) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected array state")
     };
-    let StateValue::Cell(value) = &*array.get(slot).expect("cell slot exists") else {
+    let StateValue::Cell(value) = array.get(slot).expect("cell slot exists") else {
         panic!("expected cell slot {slot}")
     };
     let mut fields = Vec::new();
@@ -139,7 +139,7 @@ fn map_value_decimal(state: &ChargedState<Db>, slot: usize, key: &AlignedValue) 
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected array state")
     };
-    let StateValue::Map(map) = &*array.get(slot).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(slot).expect("map slot exists") else {
         panic!("expected map slot {slot}")
     };
     let value = map
@@ -215,10 +215,10 @@ fn source_backed_generic_state_passes_native_vm_and_checker() {
     let StateValue::Array(after) = execution.after.state.get_ref() else {
         panic!("expected array")
     };
-    let StateValue::Map(claims) = &*after.get(4).unwrap() else {
+    let StateValue::Map(claims) = after.get(4).unwrap() else {
         panic!("expected claims map")
     };
-    let StateValue::Map(receipts) = &*after.get(5).unwrap() else {
+    let StateValue::Map(receipts) = after.get(5).unwrap() else {
         panic!("expected receipts map")
     };
     assert_eq!(claims.size(), 1);

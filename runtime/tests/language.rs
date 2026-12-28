@@ -44,7 +44,7 @@ fn first_cell(state: &ChargedState<Db>) -> Result<Vec<u8>> {
         anyhow::bail!("missing root")
     };
     let first = root.get(0).context("missing first cell")?;
-    let StateValue::Cell(value) = &*first else {
+    let StateValue::Cell(value) = first else {
         anyhow::bail!("expected a cell")
     };
     Ok(value.value.0[0].0.clone())

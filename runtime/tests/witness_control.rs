@@ -1267,7 +1267,7 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
         let StateValue::Array(state) = execution.after.state.get_ref() else {
             panic!("expected public state array")
         };
-        let StateValue::Cell(count) = &*state.get(0).unwrap() else {
+        let StateValue::Cell(count) = state.get(0).unwrap() else {
             panic!("expected public counter cell")
         };
         let mut fields = Vec::new();
@@ -1465,7 +1465,7 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     let StateValue::Array(slots) = execution.after.state.get_ref() else {
         panic!("expected public state array")
     };
-    let StateValue::Cell(total) = &*slots.get(0).unwrap() else {
+    let StateValue::Cell(total) = slots.get(0).unwrap() else {
         panic!("expected public total cell")
     };
     let mut fields = Vec::new();

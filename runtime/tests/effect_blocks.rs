@@ -76,7 +76,7 @@ fn cell(state: &ChargedState<Db>, slot: usize) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Cell(cell) = &*array.get(slot).expect("cell slot exists") else {
+    let StateValue::Cell(cell) = array.get(slot).expect("cell slot exists") else {
         panic!("expected state cell")
     };
     let mut fields = Vec::new();

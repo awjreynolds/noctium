@@ -342,7 +342,7 @@ pub fn assemble_checked_calls(
             key_location: expected.key_location.clone(),
             inner_proofs: expected.inner_proofs.clone(),
         });
-        let ContractAction::Call(native) = &*intent
+        let ContractAction::Call(native) = intent
             .actions
             .get(intent.actions.len() - 1)
             .context("ledger constructor omitted the checked call")?
@@ -440,11 +440,10 @@ fn nonzero_random(rng: &mut (impl Rng + CryptoRng)) -> Result<Fr> {
     for _ in 0..128 {
         let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
         rng.fill_bytes(&mut *bytes);
-        if let Some(value) = Fr::from_le_bytes(&*bytes) {
-            if value != Fr::from(0u64) {
+        if let Some(value) = Fr::from_le_bytes(&*bytes)
+            && value != Fr::from(0u64) {
                 return Ok(value);
             }
-        }
     }
     Err(anyhow!("host entropy rejected"))
 }
@@ -536,7 +535,7 @@ impl PreparedOperationMapDeployment {
             .iter()
             .map(|pair| {
                 let (name, _) = &*pair;
-                String::from_utf8((**name).0.clone()).context("invalid operation name in target")
+                String::from_utf8(name.0.clone()).context("invalid operation name in target")
             })
             .collect::<Result<_>>()?;
         ensure!(

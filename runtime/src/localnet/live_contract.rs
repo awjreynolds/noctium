@@ -239,7 +239,7 @@ impl LiveContract {
         let snapshot = self
             .funded
             .node
-            .finalized_contract_state(&self.target.contract_address())?;
+            .finalized_contract_state(self.target.contract_address())?;
         let binding = self.target.deployment_binding(entry)?;
         let mut earlier = Some(binding.admit_committed_state(
             &snapshot.bytes,
@@ -288,7 +288,7 @@ impl LiveContract {
         let live = self
             .funded
             .node
-            .finalized_contract_state(&self.target.contract_address())?;
+            .finalized_contract_state(self.target.contract_address())?;
         assert_eq!(live.bytes, receipt.contract_state);
         self.calls.push(json!({"entrypoint":entry,"preparedAt":snapshot.height,"receipt":receipt_record(&receipt)}));
         self.report(json!({"intervening":intervening,"final":limit}))

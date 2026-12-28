@@ -65,7 +65,7 @@ fn assert_stored(state: &ChargedState<Db>, plan: &Plan, key: &[u8; 32], expected
         .iter()
         .position(|declaration| declaration.name == "payloads")
         .expect("payload map declaration");
-    let StateValue::Map(payloads) = &*slots.get(slot).expect("payload map state") else {
+    let StateValue::Map(payloads) = slots.get(slot).expect("payload map state") else {
         panic!("expected OpaqueBytes map");
     };
     let key: AlignedValue = (*key).into();

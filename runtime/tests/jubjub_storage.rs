@@ -140,14 +140,14 @@ fn assert_direct_cell(state: &ChargedState<Db>, slot: usize, expected: &Value) {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    assert_cell(&array.get(slot).unwrap(), expected);
+    assert_cell(array.get(slot).unwrap(), expected);
 }
 
 fn assert_map_cell(state: &ChargedState<Db>, slot: usize, key: &AlignedValue, expected: &Value) {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(map) = array.get(slot).unwrap() else {
         panic!("expected map")
     };
     assert_cell(&map.get(key).expect("map key exists"), expected);
@@ -163,7 +163,7 @@ fn assert_tree_cell(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     let parent = outer.get(outer_key).expect("outer tree key exists");
@@ -177,7 +177,7 @@ fn assert_map_size(state: &ChargedState<Db>, slot: usize, size: usize) {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(map) = array.get(slot).unwrap() else {
         panic!("expected map")
     };
     assert_eq!(map.size(), size);
@@ -193,7 +193,7 @@ fn assert_tree_sizes(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     assert_eq!(outer.size(), outer_size);

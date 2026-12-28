@@ -256,9 +256,7 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
     let raw_path =
         env::var_os("NOCTIUM_BOUNDED_SCALARS_RAW_ABI").expect("missing Lean raw ABI fixture path");
     let raw_cases = fs::read(raw_path).expect("read Lean raw ABI fixture");
-    let cases: Vec<RawCase> = serde_json::from_slice(&raw_cases)
-        .ok()
-        .expect("invalid Lean raw ABI fixture");
+    let cases: Vec<RawCase> = serde_json::from_slice(&raw_cases).expect("invalid Lean raw ABI fixture");
     let mut counts = [0; 5];
     let mut accepted_zero = false;
     let mut accepted_maximum = false;

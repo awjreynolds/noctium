@@ -128,7 +128,7 @@
 
             let fetched = funded
                 .node
-                .finalized_contract_state(&target.contract_address())?;
+                .finalized_contract_state(target.contract_address())?;
             ensure!(
                 fetched.chain.genesis == DEVELOPMENT_GENESIS
                     && fetched.bytes == receipt.contract_state,

@@ -108,7 +108,7 @@ fn assert_cell(state: &ChargedState<noctium_runtime::Db>, plan: &Plan, expected:
         .iter()
         .position(|declaration| declaration.name == "label")
         .expect("label Cell declaration");
-    let StateValue::Cell(value) = &*slots.get(slot).expect("label Cell slot") else {
+    let StateValue::Cell(value) = slots.get(slot).expect("label Cell slot") else {
         panic!("expected one Cell value")
     };
     assert_eq!(**value, compressed(expected));

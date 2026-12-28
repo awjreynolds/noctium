@@ -22,10 +22,10 @@ pub(crate) fn recoverable_operations(
         let Some(prior) = ready.operations.get(&**name) else {
             return false;
         };
-        if &*prior == &**value {
+        if *prior == **value {
             continue;
         }
-        let Ok(operation) = std::str::from_utf8(&**name) else {
+        let Ok(operation) = std::str::from_utf8(name) else {
             return false;
         };
         let Some(circuit) = authenticated_circuit(operation) else {

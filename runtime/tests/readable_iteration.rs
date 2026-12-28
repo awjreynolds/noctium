@@ -205,7 +205,7 @@ impl Fixture {
     fn session(&self, attempt_id: &str) -> anyhow::Result<Session> {
         let binding_text = self.control["binding"].as_str().expect("control binding");
         let digest = hex::encode(Sha256::digest(binding_text.as_bytes()));
-        Ok(Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             self.control.clone(),
             BTreeMap::from([("seed".into(), json!("7"))]),
             source_context(&self.control, attempt_id),
@@ -214,7 +214,7 @@ impl Fixture {
                 contract_address: "a".repeat(64),
                 entrypoint: ENTRYPOINT.into(),
             }),
-        )?)
+        )
     }
 }
 
@@ -274,7 +274,7 @@ impl EmptyMapFixture {
     ) -> anyhow::Result<Session> {
         let binding_text = self.control["binding"].as_str().expect("control binding");
         let digest = hex::encode(Sha256::digest(binding_text.as_bytes()));
-        Ok(Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             self.control.clone(),
             inputs,
             source_context(&self.control, attempt_id),
@@ -283,7 +283,7 @@ impl EmptyMapFixture {
                 contract_address: "a".repeat(64),
                 entrypoint: entrypoint.into(),
             }),
-        )?)
+        )
     }
 }
 
@@ -320,13 +320,13 @@ fn prepare_execution(
     inputs: &BTreeMap<String, Json>,
 ) -> anyhow::Result<noctium_runtime::Execution> {
     let initial = create_state(&fixture.plan, &BTreeMap::new())?;
-    Ok(prepare(
+    prepare(
         &fixture.plan,
         inputs,
         &initial,
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
-    )?)
+    )
 }
 
 #[test]

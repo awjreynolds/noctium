@@ -96,7 +96,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
                 anyhow::bail!("missing ledger state");
             };
             let slot = slots.get(0).context("missing Bool Cell")?;
-            let StateValue::Cell(cell) = &*slot else {
+            let StateValue::Cell(cell) = slot else {
                 anyhow::bail!("expected a Bool Cell");
             };
             let mut fields = Vec::new();

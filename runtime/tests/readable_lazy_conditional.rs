@@ -169,7 +169,7 @@ impl Fixture {
     fn session(&self, choice: bool, expected: &str, attempt_id: &str) -> Result<Session> {
         let binding = self.control["binding"].as_str().expect("control binding");
         let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-        Ok(Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             self.control.clone(),
             BTreeMap::from([
                 ("choice".into(), json!(choice)),
@@ -181,7 +181,7 @@ impl Fixture {
                 contract_address: "a".repeat(64),
                 entrypoint: self.entrypoint.clone(),
             }),
-        )?)
+        )
     }
 }
 

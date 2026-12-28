@@ -34,10 +34,10 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
     let StateValue::Array(before) = initial.get_ref() else {
         panic!("expected root state array");
     };
-    let StateValue::Map(seeded) = &*before.get(entries).unwrap() else {
+    let StateValue::Map(seeded) = before.get(entries).unwrap() else {
         panic!("expected seeded Map");
     };
-    let StateValue::Map(defaulted) = &*before.get(empty).unwrap() else {
+    let StateValue::Map(defaulted) = before.get(empty).unwrap() else {
         panic!("expected empty Map");
     };
     let key = field_value(Fr::from(5u64));
@@ -51,8 +51,7 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
     let mut wrong_target = get.clone();
     wrong_target.constructor.as_mut().unwrap().map_inserts[0].state = "marker".into();
     let error = construct_state(&wrong_target, &args)
-        .err()
-        .expect("constructor Map insert must have a Map target");
+        .expect_err("constructor Map insert must have a Map target");
     assert!(error.to_string().contains("requires a flat scalar Map"));
 
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -75,7 +74,7 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
     };
     assert_eq!(after.get(entries), before.get(entries));
     assert_eq!(after.get(empty), before.get(empty));
-    let StateValue::Cell(changed) = &*after.get(marker).unwrap() else {
+    let StateValue::Cell(changed) = after.get(marker).unwrap() else {
         panic!("expected marker Cell");
     };
     assert_eq!(&**changed, &field_value(Fr::from(37u64)));
@@ -107,7 +106,7 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
     let StateValue::Array(root) = allowed.after.state.get_ref() else {
         panic!("expected root state array");
     };
-    let StateValue::Map(updated) = &*root.get(entries).unwrap() else {
+    let StateValue::Map(updated) = root.get(entries).unwrap() else {
         panic!("expected updated Map");
     };
     let StateValue::Cell(value) = &*updated.get(&key).expect("same constructor key") else {

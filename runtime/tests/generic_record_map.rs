@@ -72,7 +72,7 @@ fn empty_maps_state(plan: &Plan) -> Result<ChargedState<Db>> {
         .iter()
         .map(|state| (state.name.clone(), json!([])))
         .collect();
-    Ok(create_state(plan, &config)?)
+    create_state(plan, &config)
 }
 
 fn assert_same_map_schema(left: &Plan, right: &Plan) {
