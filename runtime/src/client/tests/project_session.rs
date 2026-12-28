@@ -303,6 +303,7 @@ fn commands_and_network_file_are_closed() {
         let mut invalid = config.clone();
         invalid["networks"]["local"][key] = "sensitive".into();
         fs::write(&file, invalid.to_string()).unwrap();
+        assert!(Network::load(&p.0).is_err(), "{key}");
         let chain = Fixture::new();
         assert!(!p.run(DEPLOY, &chain).err().unwrap().contains("sensitive"));
         assert_eq!(chain.preparations.get(), 0);
@@ -433,6 +434,8 @@ fn unanswered_call_blocks_writers_until_read_settles_once() {
     assert_eq!(chain.preparations.get(), 2);
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
     chain.inner.unaccepted.set(None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
     for _ in 0..2 {
         p.run(READ, &chain).unwrap();
     }
