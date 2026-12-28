@@ -55,7 +55,7 @@ mv "$tmp/sums" "$release/SHA256SUMS"
 printf '\n' >> "$release/template/Contract.lean"
 reject 'template/Contract.lean: FAILED' noctium new Other
 sed -i '' '$d' "$release/template/Contract.lean"
-for part in scripts/project-report.ts profiles/pins.json libexec/native_client noctium/.lake/build/lib/lean/Noctium/Testing.olean libexec/noctium-replay; do
+for part in scripts/project-report.ts profiles/pins.json libexec/native_client noctium/.lake/build/lib/lean/Noctium/Testing.olean libexec/noctium-replay sdk/node/project.mjs; do
   mv "$release/$part" "$tmp/part"
   reject "$part: FAILED" noctium test
   mv "$tmp/part" "$release/$part"

@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process"
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { delimiter, join, resolve } from "node:path"
+import { delimiter, dirname, join, resolve } from "node:path"
 import { lean, library, runnerPath, scratch } from "./project-host.ts"
 import { assemble, client, compile, profile, read, write } from "./project-build.ts"
 import { disposable, preflight } from "./project-node.mjs"
 import { sequenceConfig, summary } from "./project-receipts.mjs"
 
-function sequence(project: string, work: string, artifacts: string, label: string) {
+function sequence(project: string, snapshot: string, work: string, artifacts: string, label: string) {
   const path = join(work, "calls.json")
   const env = { ...process.env, LEAN_PATH: work + delimiter + library() }
-  execFileSync(lean, ["--root=" + project, "-o", join(work, "Contract.olean"), join(project, "Contract.lean")],
+  execFileSync(lean, ["--root=" + snapshot, "-o", join(work, "Contract.olean"), join(snapshot, "Contract.lean")],
     { env, stdio: "inherit" })
   const tests = join(project, "Tests.lean")
   const input = readFileSync(tests, "utf8") + `
@@ -34,7 +34,7 @@ async function deploy(project: string, work: string, save: boolean) {
     throw Error("expected a simple project contract name")
   const port = await preflight(work, pins)
   execFileSync(runnerPath, ["check-replay", artifacts], { stdio: "inherit" })
-  const { calls, config } = sequence(project, work, artifacts, name)
+  const { calls, config } = sequence(project, dirname(compiled.source), work, artifacts, name)
   const privateConfig = write(join(work, "call.json"), config)
   const bundles = assemble(work, compiled)
   const [first, ...additionalBundles] = bundles

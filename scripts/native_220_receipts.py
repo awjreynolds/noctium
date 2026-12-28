@@ -94,7 +94,7 @@ def check_execution(root, name, match, proof=None, runner=None):
             if runner is not None:
                 from localnet10.coin_readiness import checkout_inputs
                 proof = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=live_execution.unique)
-                parameters = Path(os.environ.get("NOCTIUM_L10_PROOF_CACHE", root / "build/verified-params"))
+                parameters = Path(os.environ.get("NOCTIUM_L10_PROOF_CACHE", Path(os.environ.get("NOCTIUM_CHECKOUT", root)) / "build/verified-params"))
                 if any(proof[key] != value for key, value in checkout_inputs(root, parameters).items()):
                     raise ValueError("coin checkout inputs changed")
             verified(load(root, name), proof, compiler_digest(root, "HEAD", SOURCE))

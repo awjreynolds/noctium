@@ -1,4 +1,5 @@
 use super::{
+    hash,
     project_session::{
         self, Anchor, Command, Deployment, Network, PreparationFailure, PrivateState,
         ProjectAdapter, Quote, View,
@@ -19,8 +20,10 @@ use crate::{
         private_reads::COMMIT,
     },
     localnet::{
-        DevelopmentFunding, Error as NodeError, ExplicitSeal, Node, ProofCache, codec::hash_text,
-        headers::block_number, image::ledger_release,
+        DevelopmentFunding, Error as NodeError, ExplicitSeal, Node, ProofCache,
+        codec::hash_text,
+        headers::block_number,
+        image::{RELAY_IMAGE, ledger_release, node_image},
     },
     private_config::deserialize_unique_config_map,
     proof::{
@@ -52,6 +55,7 @@ const POLL: Duration = Duration::from_millis(500);
 const CURRENT_SECONDS: u64 = 60;
 const RESUME_WAIT: Duration = Duration::from_secs(90);
 const NO_DEPLOYMENT: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const CHAIN_VOLUME: &str = "noctium-local-chain";
 const PRIVATE_PREFIX: &str = "noctium/";
 
 type Fields = BTreeMap<String, Json>;
@@ -116,13 +120,32 @@ impl Drop for Prepared {
     }
 }
 
-pub struct LiveProject<Approve> {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeIdentity {
+    endpoint: String,
+    node: String,
+    node_image: String,
+    relay: String,
+    relay_image: String,
+    volume: String,
+}
+
+pub trait ProjectHost {
+    fn node(&self) -> Result<NodeIdentity, String>;
+    fn approve(&self, quote: &Json) -> bool;
+}
+
+struct LiveProject<Host> {
+    managed: Option<NodeIdentity>,
+    source: Option<String>,
+    fields: OnceCell<Fields>,
     node: Node,
     network: Network,
     session: PathBuf,
     prepared: Option<Prepared>,
     assertion: OnceCell<String>,
-    approve: Approve,
+    host: Host,
 }
 
 enum Refusal {
@@ -163,50 +186,34 @@ fn node_message(error: NodeError) -> String {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Head {
-    height: u64,
-    seconds: u64,
-}
-
-fn is_current(first: Head, head: Head, now: u64) -> bool {
-    let resumed =
-        head.height > first.height && head.seconds.saturating_sub(first.seconds) < CURRENT_SECONDS;
-    now.saturating_sub(head.seconds) < CURRENT_SECONDS || resumed
+fn wait_until_current(
+    mut observe: impl FnMut() -> Result<(u64, u64), String>,
+    mut wait: impl FnMut() -> bool,
+) -> Result<(), String> {
+    loop {
+        let (block, now) = observe()?;
+        if now.abs_diff(block) < CURRENT_SECONDS {
+            return Ok(());
+        }
+        if !wait() {
+            return Err("The local node has no current finalized block. Check the clock, then run noctium node stop and start.".into());
+        }
+    }
 }
 
 fn wait_for_current_block(node: &Node) -> Result<(), String> {
     let deadline = Instant::now() + RESUME_WAIT;
-    let read = || {
-        let snapshot = node.sync().map_err(node_message)?;
-        Ok::<_, String>(Head {
-            height: snapshot.height,
-            seconds: snapshot.block.tblock.to_secs(),
-        })
-    };
-    let mut first = read()?;
-    let mut head = first;
-    loop {
+    let observe = || {
+        let block = node.sync().map_err(node_message)?.block.tblock.to_secs();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map_err(|_| "The host clock is before 1970.")?
-            .as_secs();
-        if is_current(first, head, now) {
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            return Err(
-                "The local node makes no new blocks. Run noctium node stop and start.".into(),
-            );
-        }
+            .map_err(|_| "The host clock is before 1970.")?;
+        Ok((block, now.as_secs()))
+    };
+    wait_until_current(observe, || {
         std::thread::sleep(POLL);
-        first = if head.height > first.height {
-            head
-        } else {
-            first
-        };
-        head = read()?;
-    }
+        Instant::now() < deadline
+    })
 }
 
 fn private_name(key: &str) -> String {
@@ -251,6 +258,29 @@ impl Contract {
             bundles,
             operations,
         })
+    }
+
+    fn source(&self) -> Result<String, String> {
+        let bundle = self
+            .bundles
+            .iter()
+            .next()
+            .ok_or("The contract has no operation.")?
+            .1;
+        let source = bundle.source("Contract.lean");
+        Ok(hash(source.map_err(
+            |_| "The built contract holds no Contract.lean.",
+        )?))
+    }
+
+    fn reload(&self, sources: &[(String, PathBuf)]) -> Result<ContractBundleSet, Refusal> {
+        let mut bundles = Vec::new();
+        for (name, directory) in sources {
+            let bundle = self.bundles.operation(name).ok_or(Refusal::Internal)?;
+            let pin = bundle.authenticated_manifest_sha256();
+            bundles.push(artifacts::verify(directory, pin).map_err(internal)?);
+        }
+        ContractBundleSet::new(bundles).map_err(internal)
     }
 
     fn operation(&self, name: &str) -> Result<&Operation, String> {
@@ -435,7 +465,7 @@ impl Proving {
     }
 }
 
-impl<Approve> ChainAdapter for LiveProject<Approve> {
+impl<Host> ChainAdapter for LiveProject<Host> {
     async fn snapshot(&self) -> Result<Snapshot, HostFailure> {
         self.node.snapshot().await
     }
@@ -454,7 +484,7 @@ impl<Approve> ChainAdapter for LiveProject<Approve> {
     }
 }
 
-impl<Approve: Fn(&Json) -> bool> ProjectAdapter for LiveProject<Approve> {
+impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn network(&self) -> project_session::Result<Network> {
         Ok(Network {
             genesis: self.node.policy.genesis.clone(),
@@ -484,9 +514,26 @@ impl<Approve: Fn(&Json) -> bool> ProjectAdapter for LiveProject<Approve> {
             .map_err(|_| missing)
     }
     fn public_state(&self, deployment: &Deployment) -> project_session::Result<Vec<u8>> {
-        self.node
+        let bytes = self
+            .node
             .contract_state_at(&deployment.address, &deployment.finalized.hash)
-            .map_err(|_| "Missing contract state.")
+            .map_err(|_| "The local node has no state of this contract.")?;
+        let revision = deployment.revisions.last().ok_or("No revision.")?;
+        let bundles = retained_bundles::load(&self.session, &revision.bundle)?;
+        let fields = Contract::new(bundles)
+            .and_then(|contract| public_fields(&contract, &bytes))
+            .map_err(|_| "Cannot read the contract state.")?;
+        self.fields
+            .set(fields)
+            .map_err(|_| "The contract state was read twice.")?;
+        Ok(bytes)
+    }
+    fn source(&self) -> project_session::Result<String> {
+        self.source.clone().ok_or("No built contract.")
+    }
+    fn retain(&self, session: &Path) -> project_session::Result<()> {
+        let prepared = self.prepared.as_ref().ok_or("No built contract.")?;
+        retained_bundles::save(session, &prepared.contract.bundles, &prepared.sources)
     }
     async fn prepare(
         &self,
@@ -513,17 +560,18 @@ impl<Approve: Fn(&Json) -> bool> ProjectAdapter for LiveProject<Approve> {
         })
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
-        (self.approve)(&json!({
+        let approved = self.host.approve(&json!({
             "account": quote.account,
             "authority": quote.authority,
             "transaction": quote.transaction,
             "dust": quote.dust.to_string(),
             "cap": quote.cap.to_string(),
-        }))
+        }));
+        approved && self.managed.is_some() && self.host.node().ok() == self.managed
     }
 }
 
-impl<Approve> LiveProject<Approve> {
+impl<Host> LiveProject<Host> {
     fn expires(snapshot: &Snapshot) -> u64 {
         snapshot.block.tblock.to_secs() + CALL_LIFETIME_SECONDS
     }
@@ -534,10 +582,7 @@ impl<Approve> LiveProject<Approve> {
         authority: &project_session::Authority,
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
-        let Contract { bundles, .. } = &prepared.contract;
-        retained_bundles::save(&self.session, bundles, &prepared.sources).map_err(internal)?;
-        let bundles =
-            retained_bundles::load(&self.session, bundles.identity()).map_err(internal)?;
+        let bundles = prepared.contract.reload(&prepared.sources)?;
         for (name, bundle) in bundles.iter() {
             let k = prepared.contract.operation(name).map_err(internal)?.k;
             bundle
@@ -877,7 +922,7 @@ fn built_contract(built: &[BuiltBundle]) -> Result<(Contract, Vec<(String, PathB
     Ok((contract, sources))
 }
 
-fn report(view: &View, state: &Fields) -> Json {
+fn report(view: &View, state: &Fields, managed: bool) -> Json {
     let deployment = &view.deployment;
     let anchor =
         |anchor: &Anchor| json!({"height": anchor.height.to_string(), "hash": anchor.hash});
@@ -888,6 +933,7 @@ fn report(view: &View, state: &Fields) -> Json {
         "deployed": anchor(&deployment.origin),
         "latest": anchor(&deployment.latest),
         "finalized": anchor(&deployment.finalized),
+        "managed": managed,
         "state": state,
     })
 }
@@ -899,55 +945,102 @@ fn public_fields(contract: &Contract, bytes: &[u8]) -> Result<Fields, String> {
     crate::ledger_fields(&operation.plan, &state.data).map_err(|error| error.to_string())
 }
 
-pub async fn run(request: Request, approve: impl Fn(&Json) -> bool) -> Result<Json, String> {
-    let arguments: Vec<_> = request.arguments.iter().map(String::as_str).collect();
-    let command = Command::parse(&arguments)?;
-    let network = Network::load(&request.project)?;
-    let (identity, prepared) = match &command {
-        Command::Deploy { .. } => {
-            let (contract, sources) = built_contract(&request.bundles)?;
-            let identity = contract.bundles.identity().to_owned();
-            let prepared = Prepared::new(contract, &command, &request, sources).await?;
-            (identity, Some(prepared))
-        }
-        Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
-            Some(identity) => {
-                let bundles = retained_bundles::load(&request.session, &identity)?;
-                let contract = Contract::new(bundles)?;
-                let prepared = Prepared::new(contract, &command, &request, Vec::new()).await?;
-                (identity, Some(prepared))
-            }
-            None => (NO_DEPLOYMENT.to_owned(), None),
-        },
-        Command::Read | Command::Start | Command::Stop | Command::Status => {
-            (NO_DEPLOYMENT.to_owned(), None)
-        }
-    };
-    let node = Node::connect(
+impl NodeIdentity {
+    fn check(self, network: &Network) -> Result<Self, String> {
+        let container =
+            |id: &str| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let known = self.endpoint == network.rpc
+            && Some(&self.node_image) == node_image().as_ref()
+            && self.relay_image == RELAY_IMAGE
+            && self.volume == CHAIN_VOLUME
+            && container(&self.node)
+            && container(&self.relay)
+            && self.node != self.relay;
+        known
+            .then_some(self)
+            .ok_or_else(|| "The managed local node has another identity.".into())
+    }
+}
+
+pub fn check_network(project: &Path) -> Result<(), String> {
+    Network::load(project).map(|_| ()).map_err(str::to_owned)
+}
+
+fn connect(network: &Network) -> Result<Node, String> {
+    Node::connect(
         &network.rpc,
-        policy(&network),
+        policy(network),
         Duration::from_secs(30),
         MAX_RESPONSE,
         MAX_BLOCKS,
     )
-    .map_err(node_message)?;
+    .map_err(node_message)
+}
+
+pub async fn run(request: Request, host: impl ProjectHost) -> Result<Json, String> {
+    run_on(request, host, connect).await
+}
+
+async fn select(
+    command: &Command,
+    request: &Request,
+) -> Result<(String, Option<Prepared>), String> {
+    let (contract, sources) = match command {
+        Command::Deploy { .. } => built_contract(&request.bundles)?,
+        Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
+            Some(identity) => {
+                let bundles = retained_bundles::load(&request.session, &identity)?;
+                (Contract::new(bundles)?, Vec::new())
+            }
+            None => return Ok((NO_DEPLOYMENT.to_owned(), None)),
+        },
+        Command::Read | Command::Start | Command::Stop | Command::Status => {
+            return Ok((NO_DEPLOYMENT.to_owned(), None));
+        }
+    };
+    let identity = contract.bundles.identity().to_owned();
+    let prepared = Prepared::new(contract, command, request, sources).await?;
+    Ok((identity, Some(prepared)))
+}
+
+async fn run_on(
+    request: Request,
+    host: impl ProjectHost,
+    connect: impl FnOnce(&Network) -> Result<Node, String>,
+) -> Result<Json, String> {
+    let arguments: Vec<_> = request.arguments.iter().map(String::as_str).collect();
+    let command = Command::parse(&arguments)?;
+    let network = Network::load(&request.project)?;
+    let (identity, prepared) = select(&command, &request).await?;
+    let managed = host.node().and_then(|node| node.check(&network));
+    let managed = if command == Command::Read {
+        managed.ok()
+    } else {
+        Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
+    };
+    let node = connect(&network)?;
+    let source = prepared
+        .as_ref()
+        .map(|prepared| prepared.contract.source())
+        .transpose()?;
     if prepared.is_some() {
         let mut seed = [0; 32];
         seed[31] = 1;
         node.attach_dust_seed(&seed).map_err(node_message)?;
-    }
-    if prepared.is_some() {
         wait_for_current_block(&node)?;
     } else {
         node.sync().map_err(node_message)?;
     }
     let live = LiveProject {
+        managed,
+        source,
+        fields: OnceCell::new(),
         node,
         network,
         session: request.session.clone(),
         prepared,
         assertion: OnceCell::new(),
-        approve,
+        host,
     };
     let view = project_session::run(
         &request.project,
@@ -957,12 +1050,8 @@ pub async fn run(request: Request, approve: impl Fn(&Json) -> bool) -> Result<Js
         &live,
     )
     .await?;
-    let revision = view.deployment.revisions.last().ok_or("No revision.")?;
-    let contract = Contract::new(retained_bundles::load(&request.session, &revision.bundle)?)?;
-    Ok(report(
-        &view,
-        &public_fields(&contract, &view.public_state)?,
-    ))
+    let fields = live.fields.get().ok_or("The contract state is missing.")?;
+    Ok(report(&view, fields, live.managed.is_some()))
 }
 
 #[cfg(test)]

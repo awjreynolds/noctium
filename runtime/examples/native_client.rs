@@ -787,6 +787,11 @@ fn main() {
             ensure!(args.next().is_none(), "unexpected project argument");
             return project::command();
         }
+        if path == "--project-network" {
+            let project = args.next().ok_or_else(|| anyhow!("missing project"))?;
+            ensure!(args.next().is_none(), "unexpected project argument");
+            return project::network(Path::new(&project));
+        }
         if path == "--project-record" {
             let directory = args
                 .next()

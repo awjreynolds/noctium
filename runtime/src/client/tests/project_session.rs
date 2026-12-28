@@ -37,6 +37,17 @@ impl Project {
             chain,
         ))
     }
+    fn listing(&self) -> Vec<(String, Vec<u8>)> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(&self.0).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let state = fs::read(path.join("state.json")).unwrap_or_default();
+            found.push((name, state));
+        }
+        found.sort();
+        found
+    }
     fn journal(&self) -> DirectoryJournal {
         DirectoryJournal::new(&self.0.join("journal"), Duration::from_secs(1)).unwrap()
     }
@@ -66,6 +77,7 @@ struct Fixture {
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
+    source: Cell<&'static str>,
     height: Cell<u64>,
     wait: bool,
     wrong_address: bool,
@@ -86,6 +98,7 @@ impl Fixture {
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
+            source: Cell::new("first"),
             height: Cell::new(20),
             wait: false,
             wrong_address: false,
@@ -171,6 +184,13 @@ impl ProjectAdapter for Fixture {
         } else {
             self.hash(height)
         })
+    }
+    fn source(&self) -> session::Result<String> {
+        Ok(crate::artifacts::digest(self.source.get().as_bytes()))
+    }
+    fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
+        fs::write(directory.join("retained"), self.source.get())
+            .map_err(|_| "Cannot save the contract bundle. Nothing sent.")
     }
     fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
         Ok(vec![self.height.get() as u8])
@@ -850,6 +870,13 @@ fn review_source_edit_names_archive_without_changing_history() {
         p.run(READ, &chain).unwrap().deployment.transaction,
         original.transaction
     );
+    let before = p.listing();
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Contract.lean differs from the built contract. Build it again. Nothing sent.")
+    );
+    assert_eq!((p.listing(), chain.approvals.get()), (before, 1));
+    chain.source.set("second");
     let next = p.run(NEW, &chain).unwrap().deployment;
     assert_ne!(original.transaction, next.transaction);
 }
@@ -1064,4 +1091,38 @@ fn settlement_space_is_reserved_before_sending() {
     );
     assert!(chain.inner.sent.borrow().is_empty());
     p.run(READ, &chain).unwrap();
+}
+
+#[test]
+fn a_declined_or_malformed_new_deployment_leaves_the_session_in_place() {
+    let p = Project::new();
+    let mut chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let before = p.listing();
+    chain.approve = false;
+    assert_eq!(p.run(NEW, &chain).err(), Some("Dispatch refused."));
+    assert_eq!(p.listing(), before);
+    chain.approve = true;
+    for args in [
+        &["deploy", "--authority", "locked", "--new"][..],
+        &["deploy", "--new", "--authority", "locked", "--new"],
+        &["deploy", "--new", "--authority"],
+    ] {
+        assert_eq!(
+            p.run(args, &chain).err(),
+            Some("Choose --authority locked or a positive threshold and distinct public keys.")
+        );
+        assert_eq!(p.listing(), before);
+    }
+    chain.unlocked = true;
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    assert_eq!(p.listing(), before);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    chain.unlocked = false;
+    p.run(NEW, &chain).unwrap();
+    assert_eq!(p.listing().len(), before.len() + 1);
+    assert!(p.0.join("journal/retained").exists());
 }

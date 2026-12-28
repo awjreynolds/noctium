@@ -32,7 +32,7 @@ cp "$work/source/.libs/libgmp.a" toolchain/lib/libgmp.a
 )
 mv "$work/libleanshared.dylib" toolchain/lib/lean/
 toolchain/bin/lean --run scripts/ProjectImports.lean template | grep -F '"Contract"'
-find LICENSE libexec template profiles noctium scripts toolchain -type f -print0 |
+find LICENSE libexec template profiles noctium scripts sdk toolchain -type f -print0 |
   LC_ALL=C sort -z | xargs -0 /usr/bin/shasum -a 256 > SHA256SUMS
 digest=$(/usr/bin/shasum -a 256 SHA256SUMS | cut -d' ' -f1)
 sed "s/@DIGEST@/$digest/" relink/InstalledMain.lean.in > "$work/InstalledMain.lean"

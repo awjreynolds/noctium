@@ -1,8 +1,12 @@
 """Live recovery run on the persistent local network. It starts with a finished smoke run.
 
+The local relay logs every submission that it forwards, by the digest of the transaction.
+
 Run it after scripts/persistent-local-smoke.sh with the same HOME and PATH.
 """
 
+from collections import Counter
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "tests/LocalnetToken"
 RPC = "http://127.0.0.1:9944"
 NODE = "noctium-local-node"
+RELAY = "noctium-local-relay"
 PROMPT = b"Type yes to send this transaction: "
 
 
@@ -44,12 +49,33 @@ def native_client(root):
 
 def saved(session):
     state = json.loads((session / "state.json").read_bytes())
-    pending = state["project"]["record"]["pending"]
-    return pending, {name: row["phase"] for name, row in state["attempts"].items()}
+    return state["project"]["record"]["pending"], state["attempts"]
 
 
-def noctium(*words, inputs=None, sent=None):
-    """Run one command on a terminal, approve it and call sent once the journal says Submitted."""
+def digest(attempt):
+    """Return the digest of the exact transaction bytes that one attempt may submit."""
+    record = json.loads(bytes(attempt["bytes"]))
+    return hashlib.sha256(bytes(record["bound"]["transaction"])).hexdigest()
+
+
+def forwarded():
+    log = subprocess.run(["docker", "logs", RELAY], check=True, capture_output=True, text=True)
+    rows = [json.loads(line) for line in log.stdout.splitlines()]
+    return [row["forwarded"] for row in rows if "forwarded" in row]
+
+
+def check_dispatches(trace, expected):
+    """Refuse a trace that lacks an expected transaction, repeats one or holds another one."""
+    seen = Counter(trace)
+    for name, wanted in expected.items():
+        if seen[wanted] != 1:
+            raise SystemExit(f"the relay forwarded the {name} {seen[wanted]} times")
+    if unknown := seen.keys() - expected.values():
+        raise SystemExit(f"the relay forwarded unknown transactions {sorted(unknown)}")
+
+
+def noctium(*words, inputs=None, sent=None, dispatched=None):
+    """Run one command on a terminal, approve it and run sent after the relay forwarded it."""
     print("$ noctium", *words, inputs or "", flush=True)
     source, sink = os.pipe()
     os.write(sink, json.dumps(inputs or {}).encode())
@@ -87,19 +113,20 @@ def noctium(*words, inputs=None, sent=None):
         watcher.join()
     if sent and not seen:
         raise SystemExit("the planned fault did not happen")
+    if dispatched is not None:
+        dispatched.extend(seen)
     return code, text
 
 
-def when_submitted(session, action):
+def when_forwarded(session, action):
     def wait(child):
         for _ in range(1500):
-            pending, phases = saved(session)
-            if pending and phases[pending["attempt"]] in ("Submitted", "Uncertain"):
-                time.sleep(0.5)
+            pending, attempts = saved(session)
+            if pending and digest(attempts[pending["attempt"]]) in forwarded():
                 action(child, pending["transaction"])
-                return
+                return digest(attempts[pending["attempt"]])
             time.sleep(0.02)
-        raise SystemExit("no attempt became Submitted")
+        raise SystemExit("the relay forwarded no submission of the open attempt")
     return wait
 
 
@@ -136,15 +163,18 @@ def refused_calls():
             raise SystemExit(f"expected the refusal {message}")
 
 
-def client_killed(session, address):
+def client_killed(session, address, expected):
     def kill(child, transaction):
         pid = native_client(child)
         if pid is None:
             raise SystemExit("no native client runs")
         os.kill(pid, signal.SIGKILL)
-        print(f"killed the client {pid} after it sent {transaction}", flush=True)
+        print(f"killed the client {pid} after the relay forwarded {transaction}", flush=True)
     transfer = {"sender": "8", "recipient": "7", "amount": "5", "sequence": "3"}
-    code, _ = noctium("call", "transfer", inputs=transfer, sent=when_submitted(session, kill))
+    dispatched = []
+    code, _ = noctium("call", "transfer", inputs=transfer, sent=when_forwarded(session, kill),
+                      dispatched=dispatched)
+    [expected["call of the killed client"]] = dispatched
     if code == 0:
         raise SystemExit("the killed call reported success")
     refused, text = noctium("call", "transfer", inputs=transfer)
@@ -154,18 +184,21 @@ def client_killed(session, address):
         raise SystemExit("the sent call did not finalize")
 
 
-def node_killed(session, address):
+def node_killed(session, address, expected, trace):
     def kill(_, transaction):
         subprocess.run(["docker", "kill", NODE], check=True, stdout=subprocess.DEVNULL)
-        print(f"killed the node after the client sent {transaction}", flush=True)
+        print(f"killed the node after the relay forwarded {transaction}", flush=True)
     transfer = {"sender": "8", "recipient": "7", "amount": "10", "sequence": "4"}
-    code, _ = noctium("call", "transfer", inputs=transfer, sent=when_submitted(session, kill))
+    dispatched = []
+    code, _ = noctium("call", "transfer", inputs=transfer, sent=when_forwarded(session, kill),
+                      dispatched=dispatched)
+    [expected["call on the killed node"]] = dispatched
     if code == 0:
         raise SystemExit("the call reported success on a dead node")
     noctium("node", "status")
-    refused, _ = noctium("read")
-    if refused == 0:
+    if noctium("read")[0] == 0:
         raise SystemExit("a read succeeded on a dead node")
+    trace.extend(forwarded())
     if noctium("node", "start")[0]:
         raise SystemExit("the node did not start again")
     if settle(address, 'balances [["7","80"],["8","20"]]') == "finalized":
@@ -173,24 +206,42 @@ def node_killed(session, address):
     code, text = noctium("call", "transfer", inputs=transfer)
     if code or 'balances [["7","80"],["8","20"]]' not in text:
         raise SystemExit("the call after the rejected one failed")
+    attempts = saved(session)[1].values()
+    [expected["call after the rejection"]] = {
+        digest(row) for row in attempts if row["phase"] == "Committed"
+    } - {digest(row) for row in attempts if digest(row) in trace} - expected["earlier"]
+
+
+def smoke_session():
+    program = ("const { sessionDirectory } = await import(process.argv[1]); "
+               "console.log(sessionDirectory(process.argv[2]))")
+    command = ["node", "--input-type=module", "-e", program, str(ROOT / "sdk/node/project.mjs"), str(PROJECT)]
+    return Path(subprocess.check_output(command, text=True).strip())
 
 
 def main():
-    [session] = [path for path in (Path.home() / ".noctium/projects").iterdir() if path.is_dir()]
+    session = smoke_session()
     if noctium("node", "start")[0]:
         raise SystemExit("the node did not start")
     code, text = noctium("read")
     if code or 'balances [["7","65"],["8","35"]]' not in text:
         raise SystemExit("start with a finished smoke run")
     address = re.search("^address ([0-9a-f]{64})$", text, re.MULTILINE)[1]
+    expected = {"earlier": {digest(row) for row in saved(session)[1].values()}}
+    trace = []
     refused_calls()
-    client_killed(session, address)
-    node_killed(session, address)
-    accepted = [name for name, phase in saved(session)[1].items() if phase == "Committed"]
+    client_killed(session, address, expected)
+    node_killed(session, address, expected, trace)
+    trace.extend(forwarded())
+    del expected["earlier"]
+    for name, wanted in expected.items():
+        print(f"forwarded {trace.count(wanted)} time: {name}, transaction bytes {wanted}")
+    check_dispatches(trace, expected)
+    accepted = [row for row in saved(session)[1].values() if row["phase"] == "Committed"]
     found = carried(address)
     print(f"finalized calls of the contract {found}, committed attempts with the deployment {len(accepted)}")
     if (found, len(accepted)) != (4, 5):
-        raise SystemExit("a transaction was sent twice or lost")
+        raise SystemExit("unexpected finalized calls or committed attempts")
     return noctium("node", "stop")[0]
 
 

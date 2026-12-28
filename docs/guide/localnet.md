@@ -38,6 +38,6 @@ noctium read
 noctium node stop
 ```
 
-The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the sent transaction and never sends it again. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
+The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 
 [Next, hand over the contract](audit.md)

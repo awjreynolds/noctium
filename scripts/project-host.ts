@@ -14,7 +14,7 @@ export const bin = join(root, release ? "libexec" : "runtime/target/debug")
 export const runnerPath = join(bin, "noctium-replay")
 export const scratch = release ? realpathSync(tmpdir()) : join(root, "build/experiments")
 export const library = () => release ? join(root, "noctium/.lake/build/lib/lean") :
-  execFileSync("lake", ["env", "printenv", "LEAN_PATH"], { encoding: "utf8" }).trim()
+  execFileSync("lake", ["env", "printenv", "LEAN_PATH"], { cwd: root, encoding: "utf8" }).trim()
 if (release) {
   delete process.env.LEAN_SYSROOT
   process.env.LEAN_PATH = library()

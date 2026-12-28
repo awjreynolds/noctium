@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline/promises"
 import { openProject } from "../sdk/node/project.mjs"
 import type { Authority, ProjectView, Quote } from "../sdk/node/project.mjs"
-import { assemble, client, compile, installedParameters, networkPins } from "./project-build.ts"
+import { assemble, cache, client, compile, installedParameters, networkPins } from "./project-build.ts"
 import { scratch } from "./project-host.ts"
 import { nodeStatus, startNode, stopNode } from "./project-local-node.mjs"
 
@@ -30,6 +31,7 @@ async function approve(quote: Quote) {
 }
 
 function print(view: ProjectView) {
+  if (!view.managed) console.error("The node on 127.0.0.1:9944 is not the managed local node. This read did not check its containers.")
   const lines = ["address " + view.address, "authority " + authorityText(view.authority),
     "finalized height " + view.finalized.height,
     ...Object.entries(view.state).map(([field, value]) => field + " " + JSON.stringify(value))]
@@ -45,8 +47,8 @@ async function node(action: string | undefined) {
 }
 
 async function deploy(words: string[], project: string, session: ReturnType<typeof openProject>) {
-  const archive = words.includes("--new")
-  const [flag, ...authority] = words.filter(word => word !== "--new")
+  const archive = words[0] === "--new"
+  const [flag, ...authority] = archive ? words.slice(1) : words
   if (flag !== "--authority" || !authority.length) throw Error(usage)
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "deploy-"))
@@ -56,12 +58,19 @@ async function deploy(words: string[], project: string, session: ReturnType<type
   } finally { rmSync(work, { recursive: true, force: true }) }
 }
 
+function checkNetwork(project: string) {
+  const { status, stdout, error } = spawnSync(client, ["--project-network", project], { encoding: "utf8" })
+  if (error) throw error
+  if (status !== 0) throw Error(stdout ? JSON.parse(stdout).refusal : "The project client cannot check the network file.")
+}
+
 export async function session([command, ...words]: string[]) {
   if (words.some(word => ["-h", "--help"].includes(word))) return console.log(usage)
   if (command === "node" && words.length === 1) return node(words[0])
   if (command === "node" || (command === "read" && words.length) || (command === "call" && words.length !== 1)) throw Error(usage)
   const project = process.cwd()
-  const open = openProject({ project, client, parameters: await installedParameters() })
+  if (command !== "read") checkNetwork(project)
+  const open = openProject({ project, client, parameters: command === "read" ? cache : await installedParameters() })
   if (command === "deploy") print(await deploy(words, project, open))
   else if (command === "call") print(await open.call(words[0]!, { approve, inputs: readFileSync(INPUTS) }))
   else print(await open.read())

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
-import { bin, cli, release, releaseDigest, root, runnerPath } from "./project-host.ts"
+import { bin, cli, library, release, releaseDigest, root, runnerPath } from "./project-host.ts"
 import { supported } from "./project-receipts.mjs"
 import { cache as installedCache, prepare } from "./project-parameters.ts"
 
@@ -60,9 +60,13 @@ export function operationSizes(operations, costs, pins) {
 
 export async function compile(project: string, work: string) {
   const [pins, compilerDigest] = [await networkPins(), await compilerIdentity()]
-  const source = join(project, "Contract.lean")
+  const snapshot = join(work, "source")
+  const source = join(snapshot, "Contract.lean")
+  mkdirSync(snapshot)
+  copyFileSync(join(project, "Contract.lean"), source)
   const artifacts = join(work, "compiled")
-  execFileSync(cli, ["compile", source, "--output", artifacts], { cwd: root, stdio: "inherit" })
+  execFileSync(cli, ["compile", "Contract.lean", ...(release ? [] : ["--target", join(root, target)]), "--output", artifacts],
+    { cwd: snapshot, stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
   const metadata = join(artifacts, "noctium.json")
   function artifact(file: string) {
     if (basename(file) !== file) throw Error("invalid localnet artifact name")

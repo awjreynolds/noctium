@@ -20,6 +20,16 @@ pub(super) fn ledger_release() -> Option<String> {
         .find(|release| release["name"] == "ledger")?;
     ledger["version"].as_str().map(str::to_owned)
 }
+pub(super) const RELAY_IMAGE: &str =
+    "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf";
+pub(super) fn node_image() -> Option<String> {
+    let name = "midnightntwrk/midnight-node";
+    let node = RELEASES["releases"]
+        .as_array()?
+        .iter()
+        .find(|release| release["name"] == "node")?;
+    Some(format!("{name}@{}", node["images"][name].as_str()?))
+}
 pub(super) static DEVELOPMENT_RUNTIME: LazyLock<DevelopmentRuntime> = LazyLock::new(|| {
     let list = &*RELEASES;
     let node = list["releases"]

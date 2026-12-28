@@ -26,6 +26,7 @@ export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (
   readonly deployed: Anchor
   readonly latest: Anchor
   readonly finalized: Anchor
+  readonly managed: boolean
   readonly state: State
 }
 

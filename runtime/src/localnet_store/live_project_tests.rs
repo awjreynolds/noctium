@@ -140,26 +140,104 @@ fn refused_inputs_name_the_field_and_never_its_value() {
     }
 }
 
+struct Supervisor(Result<NodeIdentity, String>);
+
+impl ProjectHost for Supervisor {
+    fn node(&self) -> Result<NodeIdentity, String> {
+        self.0.clone()
+    }
+    fn approve(&self, _: &Json) -> bool {
+        panic!("asked for approval")
+    }
+}
+
+fn identity() -> Json {
+    json!({
+        "endpoint": "http://127.0.0.1:9944", "node": "1".repeat(64),
+        "nodeImage": node_image().unwrap(), "relay": "2".repeat(64),
+        "relayImage": RELAY_IMAGE, "volume": "noctium-local-chain",
+    })
+}
+
+fn attempt(
+    project: &Path,
+    arguments: &[&str],
+    node: Result<NodeIdentity, String>,
+) -> (String, usize) {
+    let request = json!({
+        "project": project, "session": project.join("session"), "arguments": arguments,
+        "bundles": [], "inputs": "", "parameters": "/absent",
+    });
+    let request = serde_json::from_value(request).unwrap();
+    let connections = std::cell::Cell::new(0);
+    let refused = block_on(run_on(request, Supervisor(node), |_| {
+        connections.set(connections.get() + 1);
+        Err("connected".into())
+    }));
+    (refused.unwrap_err(), connections.get())
+}
+
 #[test]
 fn commands_are_refused_before_a_connection() {
     let fixture = Fixture::new();
-    let run = |arguments: &[&str]| {
-        let request = json!({
-            "project": fixture.path(""), "session": fixture.path("session"),
-            "arguments": arguments, "bundles": [], "inputs": "", "parameters": "/absent",
-        });
-        block_on(super::run(serde_json::from_value(request).unwrap(), |_| {
-            panic!("asked for approval")
-        }))
-        .unwrap_err()
-    };
-    assert!(run(&["call"]).starts_with("Expected node start|stop|status"));
+    let project = fixture.path("");
+    let managed = || Ok(serde_json::from_value(identity()).unwrap());
+    let (usage, connections) = attempt(&project, &["call"], managed());
+    assert!(usage.starts_with("Expected node start|stop|status"));
+    assert_eq!(connections, 0);
+    assert_eq!(
+        attempt(&project, &["read"], managed()),
+        ("connected".into(), 1)
+    );
     fs::write(
         fixture.path("noctium.networks.json"),
         r#"{"networks":{"public":{}}}"#,
     )
     .unwrap();
-    assert_eq!(run(&["read"]), "Only local is enabled.");
+    for command in ["read", "call"] {
+        let arguments = &[command, "mint"][..if command == "read" { 1 } else { 2 }];
+        let refused = attempt(&project, arguments, managed());
+        assert_eq!(refused, ("Only local is enabled.".into(), 0));
+    }
+}
+
+#[test]
+fn a_write_needs_the_exact_managed_node_before_it_connects() {
+    let fixture = Fixture::new();
+    let project = fixture.path("");
+    let call = |node| attempt(&project, &["call", "mint"], node);
+    let absent = "The managed local node is not complete: network.".to_owned();
+    assert_eq!(
+        call(Err(absent.clone())),
+        (format!("Nothing signed or sent. {absent}"), 0)
+    );
+    assert_eq!(
+        attempt(&project, &["read"], Err(absent)),
+        ("connected".into(), 1)
+    );
+    let known = identity();
+    assert_eq!(
+        call(serde_json::from_value(known.clone()).map_err(|e| e.to_string())).1,
+        1
+    );
+    for field in known.as_object().unwrap().keys() {
+        for value in ["", "other", "http://127.0.0.1:9945", &"g".repeat(64)] {
+            let mut other = known.clone();
+            other[field] = value.into();
+            let node = serde_json::from_value(other).unwrap();
+            let refused = "Nothing signed or sent. The managed local node has another identity.";
+            assert_eq!(call(Ok(node)), (refused.into(), 0), "{field}");
+        }
+        let mut other = known.clone();
+        other.as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<NodeIdentity>(other).is_err(),
+            "{field}"
+        );
+    }
+    let mut same = known;
+    same["relay"] = same["node"].clone();
+    assert_eq!(call(Ok(serde_json::from_value(same).unwrap())).1, 0);
 }
 
 #[test]
@@ -169,18 +247,28 @@ fn private_cells_get_the_names_of_the_test_interface() {
 }
 
 #[test]
-fn a_write_waits_until_the_finalized_block_is_current() {
-    let head = |height, seconds| Head { height, seconds };
-    let stopped = head(10, 1_000);
-    for (first, latest, now, current) in [
-        (stopped, stopped, 1_059, true),
-        (stopped, stopped, 1_060, false),
-        (stopped, head(11, 5_000), 5_059, true),
-        (stopped, head(11, 5_000), 9_000, false),
-        (head(11, 5_000), head(12, 5_006), 9_000, true),
-        (head(11, 5_000), head(11, 5_000), 9_000, false),
-        (stopped, head(11, 1_060), 9_000, false),
-    ] {
-        assert_eq!(is_current(first, latest, now), current, "{now}");
-    }
+fn a_write_waits_through_old_blocks_until_a_fresh_one() {
+    let waits = |blocks: &[(u64, u64)], limit: usize| {
+        let mut heads = blocks.iter().copied();
+        let mut waited = 0;
+        let result = wait_until_current(
+            || heads.next().ok_or("no more blocks".into()),
+            || {
+                waited += 1;
+                waited <= limit
+            },
+        );
+        (result.is_ok(), waited)
+    };
+    let backlog = [
+        (5_000, 9_000),
+        (5_006, 9_001),
+        (6_000, 9_002),
+        (8_990, 9_003),
+    ];
+    assert_eq!(waits(&backlog, 9), (true, 3));
+    assert_eq!(waits(&backlog, 2), (false, 3));
+    assert_eq!(waits(&[(8_941, 9_000)], 9), (true, 0));
+    assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
+    assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
 }

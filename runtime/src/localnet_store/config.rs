@@ -178,9 +178,7 @@ impl Command {
             ["node", "status"] => Ok(Self::Status),
             ["deploy", rest @ ..] => {
                 let (new, words) = match rest {
-                    ["--new", "--authority", words @ ..] | ["--authority", words @ .., "--new"] => {
-                        (true, words)
-                    }
+                    ["--new", "--authority", words @ ..] => (true, words),
                     ["--authority", words @ ..] => (false, words),
                     _ => return Err(INVALID_AUTHORITY),
                 };
