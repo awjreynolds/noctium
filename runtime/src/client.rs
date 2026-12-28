@@ -2451,6 +2451,9 @@ pub(crate) mod tests {
     #[cfg(all(feature = "localnet", unix))]
     include!("client/competing_attempts.rs");
 
+    #[cfg(all(feature = "localnet", unix))]
+    mod journal_copy;
+
     mod recorded_composition;
 
     #[cfg(feature = "localnet")]
