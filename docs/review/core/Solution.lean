@@ -11,17 +11,17 @@ theorem appendCheckpoint (state : List StateDecl) (plan : Plan) :
     appendEffect state .checkpoint plan =
       .ok {plan with operations := plan.operations ++ [.checkpoint]} := rfl
 
-theorem checkedNames (state : List StateDecl) (entry : Entrypoint) (plan : Plan) (ends : List Nat)
-    (ok : lowerWithEffectBoundaries state entry = .ok (plan, ends)) :
-    (sourceNames entry).any (·.startsWith "_noctium_") = false :=
-  lowerWithEffectBoundaries_sourceNamesChecked state entry plan ends ok
+theorem checkedNames (state : List StateDecl) (ep : Entrypoint) (plan : Plan) (ends : List Nat)
+    (ok : lowerWithEffectBoundaries state ep = .ok (plan, ends)) :
+    (sourceNames ep).any (·.startsWith "_noctium_") = Bool.false :=
+  lowerWithEffectBoundaries_sourceNamesChecked state ep plan ends ok
 
-theorem logicalPlan (state : List StateDecl) (entry : Entrypoint) :
-    lower state entry = (lowerWithEffectBoundaries state entry).map Prod.fst := rfl
+theorem logicalPlan (state : List StateDecl) (ep : Entrypoint) :
+    lower state ep = (lowerWithEffectBoundaries state ep).map Prod.fst := rfl
 
-theorem rootLayout (state : List StateDecl) (entry : Entrypoint) (plan : Plan) :
-    nestPlan state entry plan =
-      (plan.nestRoot state.length).mapError fun message => {span := entry.span, message} := rfl
+theorem rootLayout (state : List StateDecl) (ep : Entrypoint) (plan : Plan) :
+    nestPlan state ep plan =
+      (plan.nestRoot state.length).mapError fun message => {span := ep.span, message} := rfl
 
 end Noctium.Backend.Impact
 
@@ -29,10 +29,10 @@ namespace Noctium.Backend.Native
 
 open Lean
 
-theorem physicalExpectation (state : List StateDecl) (entry : Entrypoint) :
-    expectedEntrypoint state entry = (do
-      let plan ← Impact.lowerLedger state entry
-      expectedEntrypointFromPlan plan entry) := rfl
+theorem physicalExpectation (state : List StateDecl) (ep : Entrypoint) :
+    expectedEntrypoint state ep = (do
+      let plan ← Impact.lowerLedger state ep
+      expectedEntrypointFromPlan plan ep) := rfl
 
 theorem acceptedBounds (expected : Expected) (program : Json)
     (ok : validate expected program = .ok ()) :
@@ -54,29 +54,29 @@ theorem guardedInputs (guard : Expr .bool) (values : List String) :
 theorem orderedGroups (plan : Impact.Plan) :
     lowerLedgerOperations plan = (do
       for (op, index) in plan.operations.zipIdx do
-        let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
+        let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
         for fields in op.fieldGroups do
           bindPublicGuarded guard (← fields.mapM lowerExpr)) := rfl
 
-theorem publicReturnLast (entry : Entrypoint) (plan : Impact.Plan) :
-    lowerEntrypointBody entry plan = (do
-      lowerEntrypointInputs entry
-      lowerConstraints entry.circuit.constraints
-      lowerEntrypointAliases entry
-      lowerLedgerReads entry plan
+theorem publicReturnLast (ep : Entrypoint) (plan : Impact.Plan) :
+    lowerEntrypointBody ep plan = (do
+      lowerEntrypointInputs ep
+      lowerConstraints ep.circuit.constraints
+      lowerEntrypointAliases ep
+      lowerLedgerReads ep plan
       lowerConstraints plan.guards
       lowerLedgerOperations plan
-      let returned ← lowerReturnFields entry.returns
+      let returned ← lowerReturnFields ep.returns
       emit "output" [("vals", toJson returned)]) := rfl
 
-theorem checkedRelation (state : List StateDecl) (entry : Entrypoint) (rewrites : Rewrites) :
-    lowerPrunedEntrypoint state entry rewrites = (do
-      let plan ← Impact.lower state entry
-      let nested ← Impact.nestPlan state entry plan
-      let (_, result) := (lowerEntrypointBody entry nested).run {}
-      let program := ledgerCallProgram entry (optimizedInstructions rewrites result.instructions)
-      let expected ← Native.expectedEntrypoint state entry
-      let relation ← validateProduced entry.span (optimizedExpected rewrites expected) program
+theorem checkedRelation (state : List StateDecl) (ep : Entrypoint) (rewrites : Rewrites) :
+    lowerPrunedEntrypoint state ep rewrites = (do
+      let plan ← Impact.lower state ep
+      let nested ← Impact.nestPlan state ep plan
+      let (_, result) := (lowerEntrypointBody ep nested).run {}
+      let program := ledgerCallProgram ep (optimizedInstructions rewrites result.instructions)
+      let expected ← Native.expectedEntrypoint state ep
+      let relation ← validateProduced ep.span (optimizedExpected rewrites expected) program
       pure (plan, relation)) := rfl
 
 theorem acceptedOriginal (span : SourceSpan) (expected : Native.Expected) (program result : Json) :
