@@ -102,7 +102,9 @@ test("a local deployment cannot mask changes to the portable record", async () =
   const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs")
   mkdirSync("build/experiments", {recursive:true})
   const project = mkdtempSync("build/experiments/report-copy-")
-  const local = {address:"a".repeat(64), revisions:[]}
+  const pin = "a".repeat(64)
+  const local = {address:pin, revisions:[{source:pin, bundle:pin, transaction:pin,
+    block:{height:"23",hash:pin},authority:{threshold:1,counter:0,committee:["schnorr:" + pin]}}]}
   try {
     const save = value => writeFileSync(project + "/deployment.json", JSON.stringify(value))
     save(local)
