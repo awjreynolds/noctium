@@ -1,7 +1,4 @@
 {
- "client": [
-  "proof"
- ],
  "preparation": [
   "preparation::advance",
   "preparation::finish"
@@ -11,25 +8,5 @@
  ],
  "preparation::finish": [
   "preparation"
- ],
- "proof": [
-  "client",
-  "proof::composition",
-  "proof::ir_maintenance",
-  "proof::maintenance_proposal",
-  "proof::staged_calls"
- ],
- "proof::composition": [
-  "proof"
- ],
- "proof::ir_maintenance": [
-  "proof",
-  "proof::maintenance_proposal"
- ],
- "proof::maintenance_proposal": [
-  "proof"
- ],
- "proof::staged_calls": [
-  "proof"
  ]
 }

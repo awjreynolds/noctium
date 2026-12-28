@@ -64,5 +64,6 @@
   "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
   "runtime/src/lib.rs": "242902c75ac7e0bb497121c8302235a64f836dfe9add4ca6661ebedccb29d75d",
   "runtime/src/proof.rs": "274bd92f1aea02547a38cf04dd2602aaa41bd13867eaa609d1f62221e9561230",
+  "runtime/src/proof/proving.rs": "631ed14402c6104652c00cff9827ac88a8ed859346533a9884011b6c82fd663b",
   "runtime/src/witness_execution.rs": "faad82ba88d87ca75fc752adca7e80fa4e91ea11b6c3d55c8e0b53755e703d51"
 }

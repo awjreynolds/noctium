@@ -2554,6 +2554,78 @@
       "digest": "89dae04a3531aa6bae84205d6bc48bec81403f1acb77ee5f12153b04951ce44a"
     },
     {
+      "record": "runtime/src/proof/current_state.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "f728c65b4beed2329a6961a9a424caaa7773ba6afe6379c74a2543456dfd027a"
+    },
+    {
+      "record": "runtime/src/proof/encoding.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "e5e0720267873643da7f518b989b779fd517515cd316a36b836c2d0bdf333232"
+    },
+    {
+      "record": "runtime/src/proof/gas_preview.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "1997c7086900f256b29e234ba9aaef02076c9bff777f88d999fa7a82c94bf2dc"
+    },
+    {
+      "record": "runtime/src/proof/key_material.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "5832a84fef7c7d5006df0898df7c030f052603263469d0414da337a0f592784c"
+    },
+    {
+      "record": "runtime/src/proof/maintenance.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "46ddf4cc333de2ff49c31c9a1f4f532ad903e77fd0a0bcb76825484362823ae0"
+    },
+    {
+      "record": "runtime/src/proof/operation_call.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "8753058f6a97dbe5877741ac98426e1fd3d96694ed2fdb692ad4ec8edd09f91e"
+    },
+    {
+      "record": "runtime/src/proof/prepared.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "bbffa97f41107191b19e893f3b7f11feeb831a4f3ee0b74c6ce6909176d22386"
+    },
+    {
+      "record": "runtime/src/proof/proving.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "631ed14402c6104652c00cff9827ac88a8ed859346533a9884011b6c82fd663b"
+    },
+    {
+      "record": "runtime/src/proof/restore.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "476ac314ddf7dd693b7106d5b709f65d6514bd1ea8d5c81caba92723da25d857"
+    },
+    {
+      "record": "runtime/src/proof/service.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "46028a84a07176291e76f9a62592d5cc82e1fad13e429214ed3c29211ec2e014"
+    },
+    {
+      "record": "runtime/src/proof/state_composition.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "dca04c4ad55e4c1ea96ea60fa750b74794d1586a2551ce4933add51effa07964"
+    },
+    {
+      "record": "runtime/src/proof/tests.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "eca54ca6b301bd0a2b0bd76e3631b13b4f5e2ea1a1b66d9e4b2389e0d657c878"
+    },
+    {
       "record": "runtime/src/proof/ir_maintenance.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",

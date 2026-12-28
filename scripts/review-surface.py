@@ -182,12 +182,9 @@ roots = {
     "preparation.rs": {"check"},
     "create.rs": {"create_state"},
     "circuit.rs": {"load_circuit"},
-    "proof.rs": {
-        "from_witness_inputs",
-        "prove_intent",
-        "prove_locally",
-        "verify_service_response",
-    },
+    "prepared.rs": {"from_witness_inputs"},
+    "proving.rs": {"prove_intent", "verify_service_response"},
+    "service.rs": {"prove_locally"},
     "witness_execution.rs": {
         "begin_contract_operation",
         "advance",

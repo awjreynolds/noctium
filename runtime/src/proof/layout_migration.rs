@@ -7,6 +7,7 @@
 //!
 //! The ledger does not know which layout its data follows. This host decides from the finalized
 //! state itself and refuses a bundle whose layout does not fit.
+use super::maintenance_proposal::KeyUpdate;
 use super::*;
 use crate::{
     client::{

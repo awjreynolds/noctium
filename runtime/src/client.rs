@@ -2042,34 +2042,6 @@ impl SubmissionAttempt {
         )
     }
 
-    #[cfg(feature = "localnet")]
-    pub fn committed_contract_state(
-        &self,
-        target: &crate::proof::WitnessContractTarget,
-        receipt: &crate::observed::ObservedInclusion,
-    ) -> Result<crate::proof::CurrentStateContext> {
-        self.check_observed_inclusion(receipt)?;
-        let cas = self.record().cas_receipt().ok_or(Error::State)?;
-        require(
-            self.phase()? == Phase::Committed
-                && cas.committed
-                && &cas.identity == self.record().identity(),
-            Error::State,
-        )?;
-        let binding = target.recovery_binding(self).map_err(|_| Error::Receipt)?;
-        let mut context = binding
-            .admit_committed_state_on_chain(
-                &receipt.contract_state,
-                self.transaction().expected_state(),
-                &receipt.finalized_hash,
-                self.transaction().event() == ContractEvent::Deploy,
-                &receipt.chain,
-            )
-            .map_err(|_| Error::Receipt)?;
-        context.inclusion = Some(receipt.clone());
-        Ok(context)
-    }
-
     pub async fn submit_once(
         &mut self,
         runtime: &mut host::Runtime,

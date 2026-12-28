@@ -22,4 +22,4 @@ Noctium/Compiler.lean#compileArtifacts
 runtime/src/preparation/advance.rs#execute_next
 runtime/src/preparation/finish.rs#finish
 runtime/src/witness_execution.rs#advance
-runtime/src/proof.rs#verify_service_response
+runtime/src/proof/proving.rs#verify_service_response
