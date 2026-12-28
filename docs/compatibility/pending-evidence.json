@@ -3630,7 +3630,7 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading",
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90",
       "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
     },
     {
@@ -3642,7 +3642,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built de9a96ef6d23d38765f227217793cfbd8d926f877bca53c82174cd949216a949\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built bcda730c56f1e6e78d94311c90cb135f9051912f0d309c2d608421902f11dc02\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-3SF46U7I.js]: pinned nothing, built 9555753e3b2f91d1a9af9c08de10ced60bcedca70ca9db7cc889fc31ff09694b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-LG3GBGAL.js]: pinned nothing, built c1bdeff25f087891ba85d2f9afb4705f0cc8bcccf8b434ceb5a3475aa55cb26c\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built c4bb819163508d08d68b263230e49043dd34b0cf5d98dd93f3b161c64fa8c9de\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 43d57a36d6f8419c0e6eebf83c2cfe44856c991c2c752b774717bb1a058f2c17",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {
