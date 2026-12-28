@@ -208,8 +208,9 @@ def proof_tests(path: Path) -> frozenset[str]:
     tests = ROOT / "runtime/src/localnet/tests.rs"
     if path.is_relative_to(tests.parent):
         included = path.relative_to(tests.parent)
-        if f'include!("{included}");' in tests.read_text(encoding="utf-8"):
-            source = tests.read_text(encoding="utf-8")
+        harness = tests.parent / "tests/funded_ledger.rs"
+        if path != harness and f'include!("{included}");' in tests.read_text(encoding="utf-8"):
+            source = harness.read_text(encoding="utf-8")
             start = source.index("impl FundedLedgerTest {")
             text += "\n" + source[start:source.index("\n}", start)]
     found = list(RUST_FUNCTION.finditer(text))

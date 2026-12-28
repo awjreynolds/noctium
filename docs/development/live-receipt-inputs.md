@@ -36,7 +36,7 @@ these tests appear in the funded selection. An observed read still fails
 unless declared. Direct Rust includes always count, even in unselected
 tests of the same binary.
 
-R7-c2 supplies the Compact catalog and flag branch bytes in src/localnet/tests.rs
+R7-c2 supplies the Compact catalog and flag branch bytes in src/localnet/tests/events.rs
 and serialization bytes in src/control.rs. R5 supplies scalar witness states.
 Within R9b the helper receipt precedes its indexer check, whose Node driver
 reads the helper receipt and the Lean source. Graph validation checks the

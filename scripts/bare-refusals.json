@@ -47,8 +47,12 @@
   "count": 1,
   "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
  },
- "runtime/src/localnet/tests.rs": {
-  "count": 8,
+ "runtime/src/localnet/tests/deploy_and_call.rs": {
+  "count": 4,
+  "reason": "Overlaps codex/batch20-client-answers."
+ },
+ "runtime/src/localnet/tests/refusals.rs": {
+  "count": 4,
   "reason": "Overlaps codex/batch20-client-answers."
  },
  "runtime/src/localnet_store.rs": {

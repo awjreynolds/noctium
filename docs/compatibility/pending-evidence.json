@@ -1,5 +1,5 @@
 {
-  "sources": "f0d9f97426b7a52b83b213ca94c197e56e69698f710446a5f4e0532eb3e65ab0",
+  "sources": "a65480d9766f7acd7c0cef799e557201f562094afafd82b33ce694683572771b",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -863,7 +863,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "cc2d3d45a36d7b7061e144cffadba005cbc3183eb18052334d2cd7dcee52837b"
+      "digest": "aad09955dd82edd0a08a5d2da1155d1019bea7101b3f8d8732fb2e22bdbbbb63"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -2087,7 +2087,85 @@
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "6646a2f579d608dcc4a7a4936d4d44f9e5e9b222e0d0059f6dbc2de851b8a0f8"
+      "digest": "2e21b784eb2786bda56043f3857cc1d7ee02cce759d8afc28a12708ec6b33a3d"
+    },
+    {
+      "record": "runtime/src/localnet/tests/block_time.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "47c7734aa46278aaa6faa740944f9cac3ad17f2b8437c3c1344134c27056d242"
+    },
+    {
+      "record": "runtime/src/localnet/tests/cells.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "d721d3fa064ec0af31c22bc4b2e97880cf06aec035bfcd8d34569b35a14e05ef"
+    },
+    {
+      "record": "runtime/src/localnet/tests/constructors.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7986bee2f5c3887cbf9b5778ec42f9f6880352ccc32fbf2c1b90daaceda98752"
+    },
+    {
+      "record": "runtime/src/localnet/tests/counters.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "95068b1b3ecf9cc56528a8d87e01f75c4192388a9b1fb89ee8d541aba11fe276"
+    },
+    {
+      "record": "runtime/src/localnet/tests/deploy_and_call.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "ef150790cfd2004da643ddee58bf6911e809a042b7cb8fdfd8ddb58315d7cf9f"
+    },
+    {
+      "record": "runtime/src/localnet/tests/events.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "591cde2bffbda397b6a53da7b64432a62a079764d9b71ec7ac2271f6a8d7d991"
+    },
+    {
+      "record": "runtime/src/localnet/tests/funded_ledger.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "f17446a45b87517f826041a921930431f3b10d7cdd6745f7612c8e30f806719b"
+    },
+    {
+      "record": "runtime/src/localnet/tests/maps.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e7b7fce3701895ee57857654c28b9bf27c598af12257e86a6fcb1f391c848451"
+    },
+    {
+      "record": "runtime/src/localnet/tests/merkle_root.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "96194580f90f1fb568c6028c236e321c0be5c17398e8fbee857832d5c0fbaef4"
+    },
+    {
+      "record": "runtime/src/localnet/tests/mint_recipients.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "835872ed972fcb1c119133137535c160a3a98d6eda7758c89ba9137f40f5ea73"
+    },
+    {
+      "record": "runtime/src/localnet/tests/record_maps.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "690f8f4f154a9b9770a3ae197753385ecb20c36d4230f9bbf493de68618a3dbf"
+    },
+    {
+      "record": "runtime/src/localnet/tests/refusals.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "75a8816cc1fce6b84cc757e087c3145ef8934f6bb5d692f2c572c54871922bfa"
+    },
+    {
+      "record": "runtime/src/localnet/tests/sets.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "93515b90a99f96815ddacdd81445966ec1d858faad90363f0587899d0a3f71fe"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
@@ -2675,7 +2753,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "14651ffbbf5c05ade8d052b54065475cefe56d8508e4cf6043d36244a5f15676"
+      "digest": "7f634eba78fcca1409cd7f0174861564d4c3aa9fb3d1f7f6d15ad38b32151a9b"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -2687,7 +2765,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "accacc2f2982d3397944e97bf89826f04f910aa7ac08358e7d6157f7cbfb6e9f"
+      "digest": "5fe5d8bb04c0789175e884b1b1823247a1fb35b77e9dc82284f911066ed4af09"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
