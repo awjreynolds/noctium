@@ -225,7 +225,21 @@ def licence_inputs():
     return node, Path(system) / "share/doc/rust"
 
 
-def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known=()):
+def owner_settings(path, rehearsal):
+    settings = json.loads(path.read_text())
+    for field in ("releaseName", "releaseVersion", "parameterTerms", "signerFingerprint", "notarization"):
+        value = settings[field]
+        if rehearsal and value is None:
+            continue
+        if not isinstance(value, str) or not value.strip():
+            raise PackError(f"owner decision missing: {field}")
+    version = settings["releaseVersion"]
+    if version is not None and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise PackError("invalid release version")
+    return settings
+
+
+def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known=(), owner=None):
     """Write the archive of a release folder and return its path and problems.
 
     `known` holds problems that the caller already found.
@@ -241,6 +255,13 @@ def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known
     problems += profile_problems(source) + missing
     problems += notices.lean_problems(source / "toolchain", node.read_text())
     release = record(source, commit, system, digests, linked)
+    release["compilerVersion"] = release["version"]
+    if owner:
+        release["name"] = owner["releaseName"] or release["name"]
+        release["version"] = owner["releaseVersion"] or release["version"]
+        release["notarization"] = owner["notarization"]
+        release["signerFingerprint"] = None if rehearsal else owner["signerFingerprint"]
+        parameter_terms = owner["parameterTerms"]
     if output("node", "--version").strip() != f"v{release['programs'][1]['version']}":
         problems.append("notices/node.txt would describe another Node version")
     target.mkdir(parents=True, exist_ok=True)
@@ -251,6 +272,8 @@ def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known
         subprocess.run(["/bin/cp", "-cR", source, folder], check=True)
         problems += notices.write_notices(folder, node.read_text(),
                                           rust / "COPYRIGHT-library.html", linked, parameter_terms)
+        if owner and rehearsal and problems != ([] if parameter_terms else [notices.MISSING_TERMS]):
+            raise PackError("\n".join(problems))
         if problems and not rehearsal:
             raise PackError("\n".join(problems))
         release["problems"] = problems
@@ -272,14 +295,13 @@ def main():
     command.add_argument("folder", type=Path)
     command.add_argument("output", type=Path)
     command.add_argument("--rehearsal", action="store_true")
-    command.add_argument("--parameter-terms", type=Path,
-                         help="Midnight's written terms for the proving parameters")
+    command.add_argument("--owner", type=Path, required=True)
     options = parser.parse_args()
-    terms = options.parameter_terms.read_text().strip() if options.parameter_terms else None
     try:
         archive, problems = pack(
             options.folder, options.output, output("git", "rev-parse", "HEAD").strip(),
-            rehearsal=options.rehearsal, parameter_terms=terms, known=checkout_problems())
+            rehearsal=options.rehearsal, owner=owner_settings(options.owner, options.rehearsal),
+            known=checkout_problems())
     except PackError as error:
         raise SystemExit(f"REFUSED\n{error}") from error
     for problem in problems:

@@ -21,6 +21,7 @@ MIDNIGHT_ORIGIN = "https://github.com/midnightntwrk/"
 LEAN_OMISSIONS = {"libuv": "libuv project contributors", "mimalloc": "Microsoft"}
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 RULE = "=" * 78
+MISSING_TERMS = "Midnight states no licence for the proving parameters in params/"
 
 
 @dataclass(frozen=True)
@@ -153,8 +154,7 @@ def write_notices(folder, node_licence, rust_notice, found, parameter_terms):
     midnight = "\n".join(f"  {crate.name} {crate.version} ({crate.licence})" for crate in found
                          if crate.name.startswith("midnight-")
                          or MIDNIGHT_ORIGIN in crate.source)
-    problems = [] if parameter_terms else [
-        "Midnight states no licence for the proving parameters in params/"]
+    problems = [] if parameter_terms else [MISSING_TERMS]
     (folder / NOTICES).write_text(f"""Third-party notices for this Noctium release
 
 Noctium itself is under the MIT licence in LICENSE. The parts below belong to others and keep
