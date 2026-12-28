@@ -1,4 +1,5 @@
 import Noctium.Backend.Impact
+import Noctium.Semantics
 import Noctium.Verification.ImpactPreviewGas
 
 open Noctium
