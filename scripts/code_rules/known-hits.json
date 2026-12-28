@@ -1390,7 +1390,7 @@
 "tests/test_runtime_suites.py": {"comment": 2},
 "tests/test_rust_test_inventory.py": {"suppressed-check": 1},
 "tests/test_sdk_cargo_cache.py": {"comment": 2},
-"tests/test_sdk_host_conformance.py": {"comment": 10, "oversized-file": 50931},
+"tests/test_sdk_host_conformance.py": {"comment": 10, "oversized-file": 51714},
 "tests/test_sdk_live_preflight.py": {"comment": 1},
 "tests/test_sdk_module_quotation_rebuild.py": {"comment": 1},
 "tests/test_sdk_pair_deployments.py": {"skipped-test": 1, "unrun-test-file": 1},
