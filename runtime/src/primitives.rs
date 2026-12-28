@@ -39,3 +39,5 @@ pub fn field_value(n: Fr) -> AlignedValue {
 }
 
 pub const CONTRACT_SEGMENT: u16 = 1;
+
+pub const MAX_BYTE_OPERATION_LENGTH: usize = 1024;

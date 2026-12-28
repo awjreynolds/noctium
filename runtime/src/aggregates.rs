@@ -7,7 +7,7 @@ use zeroize::Zeroize;
 
 pub const MAX_TRANSPORT_BYTES: usize = 1_048_576;
 pub const MAX_LEAVES: usize = 4096;
-pub const MAX_NODES: usize = 16384;
+pub use limits::MAX_NODES;
 pub const MAX_SEQUENCE: usize = crate::scalars::MAX_BYTES_LENGTH;
 pub(crate) const MAX_FAB_OPERANDS: usize = 4096;
 pub const MAX_DECLARATIONS: usize = 1024;
@@ -3037,3 +3037,5 @@ mod tests {
         );
     }
 }
+
+pub(crate) mod limits;

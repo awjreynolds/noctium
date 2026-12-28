@@ -12,8 +12,8 @@ pub const MAX_BYTEWISE_INPUT_LENGTH: usize = 34 * 31;
 pub const MAX_PACKED_INPUT_LENGTH: usize = 31 * 2048;
 pub const MAX_BYTE_SEQUENCE_OPERATION_LENGTH: usize = 31 * 4096;
 pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_BYTES_LENGTH;
-pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::MAX_NODES;
-pub const MAX_BYTE_OPERATION_LENGTH: usize = 1024;
+pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::limits::MAX_NODES;
+pub(crate) use crate::primitives::MAX_BYTE_OPERATION_LENGTH;
 pub(super) const MAX_OPAQUE_BYTES_LENGTH: usize = 1_048_576;
 pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
 // FAB serializes one atom length in 19 bits. The suffix is part of the atom.
