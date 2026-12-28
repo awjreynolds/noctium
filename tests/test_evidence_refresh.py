@@ -23,6 +23,12 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_private_claim_profile_requests_the_checked_report(self):
+        body = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R6-i5)\n", 1)[1].split(";;", 1)[0]
+        command, = [shlex.split(line) for line in body.splitlines() if "check-private-claim-audit" in line]
+        self.assertEqual(command, ["capture", "private-report", "proof", "check-private-claim-audit",
+                                   "--report", "--check-negatives", "--proof-profile-output-dir", "$work/private"])
+
     def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
         for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
                             ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),

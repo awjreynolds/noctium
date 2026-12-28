@@ -302,7 +302,7 @@ case "$step" in
       --call "$work/sdk-pair-witness-call.json" ;;
   R6-i5)
     proof report-bounded-scalars --output-dir "$work/bounded"
-    proof check-private-claim-audit --proof-profile-output-dir "$work/private" ;;
+    capture private-report proof check-private-claim-audit --report --check-negatives --proof-profile-output-dir "$work/private" ;;
   R8-rebuild)
     capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
     capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --module-quotation ;;
