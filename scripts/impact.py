@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Name the Lean, Python, Node and Rust tests that a change reaches, and run them."""
+"""Name the Lean, Python, Node and Rust tests and the evidence steps that a change reaches. Run the Lean files."""
 import argparse
 from functools import cache
 import json
@@ -7,20 +7,13 @@ import os
 from pathlib import Path
 import re
 import runpy
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-EVERYTHING = re.compile(
-    r"lean-toolchain|lakefile\.lean|midnight-releases\.json|profiles/.*|\.github/workflows/.*"
-    r"|(?:.*/)?(?:rust-toolchain(?:\.toml)?|Cargo\.toml|package\.json|tsconfig[\w.]*\.json|pyproject\.toml"
-    r"|ruff\.toml|sgconfig\.yml|\.gitattributes|[\w-]*[.-]lock|[\w-]*-lock\.(?:json|yaml)|lake-manifest\.json)"
-    r"|(?:.*/)?\.cargo/.*|scripts/(?:run-[\w-]+\.\w+|check-(?:unrun-lean|runtime-suites)\.py"
-    r"|check-(?:lean|source)\.sh|rehearse-quick[\w-]*\.\w+|replay-native-220\.py|native_preflight\.py"
-    r"|noctium-dev-env\.sh|cargo-target\.sh|evidence-graph\.json|evidence-steps\.sh|refresh-evidence\.py"
-    r"|evidence_\w+\.py|impact\.py|proofs/(?:pin_review\.py|reviewed-inputs\.json))"
-    r"|tests/lean-expected-failures\.json")
-UNREAD = re.compile(r".*\.md|(?:site|docs)/.*\.(?:txt|svg|png)|Noctium/.*\.lean")
+sys.path.insert(0, str(ROOT / "scripts"))
+import evidence_touch  # noqa: E402
+from evidence_touch import changed_since, full_reason, paths  # noqa: E402
+
 TEXT = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 TESTS = {
     "lean": re.compile(r"(?:tests|proofs|examples|scripts|sdk)/.*\.lean"),
@@ -39,10 +32,6 @@ OUTSIDE = re.compile(r"\bIO\.getEnv\b|\breadDir\b|\bwalkDir\b")
 OUTPUT = "output:committed"
 RUNNERS = {"python": "scripts/run-python-tests.py", "lean": "scripts/check-unrun-lean.py"}
 BUILT = re.compile(r"\bdist/|@noctium/")
-
-
-def tracked(root, *args):
-    return {name for name in subprocess.check_output(["git", *args, "-z"], cwd=root).decode().split("\0") if name}
 
 
 class Map:
@@ -139,22 +128,11 @@ class Map:
                 for kind, form in TESTS.items() if form.fullmatch(name)}
 
 
-def full_reason(changed, present, covered):
-    """Say why everything must run, or return an empty text."""
-    if deciding := sorted(name for name in changed if EVERYTHING.fullmatch(name)):
-        return f"{deciding[0]} decides what every test does"
-    if gone := sorted(changed - present - covered):
-        return f"{gone[0]} is gone, so nothing says who read it"
-    if unread := sorted(name for name in changed & present - covered if not UNREAD.fullmatch(name)):
-        return f"no rule covers {unread[0]}"
-    return ""
-
-
-def decide(reads, changed, present):
+def decide(root, reads, changed):
     """Choose from the inputs of each check. A full run takes every check."""
     found = {check: changed if always else changed & read for check, (read, always) in reads.items()}
     covered = set().union(*(changed & read for read, _ in reads.values()))
-    full = full_reason(changed, present, covered)
+    full = full_reason(root, changed, covered)
     if full:
         found = dict.fromkeys(found, changed)
     if emitted := changed if full else {name for name in changed if name.endswith(".lean")}:
@@ -165,13 +143,8 @@ def decide(reads, changed, present):
 def reached(root, changed):
     """Return why everything must run, or "", and the changed paths that reach each test."""
     present = {name for name in changed if (root / name).is_file()}
-    known = Map(root, tracked(root, "ls-files") | present)
-    return decide({check: known.built(*test) for check, test in known.checks().items()}, set(changed), present)
-
-
-def changed_since(root, base):
-    return (tracked(root, "diff", "--name-only", "--no-renames", "--merge-base", base)
-            | tracked(root, "ls-files", "--others", "--exclude-standard"))
+    known = Map(root, paths(root, "ls-files") | present)
+    return decide(root, {check: known.built(*test) for check, test in known.checks().items()}, set(changed))
 
 
 def run_lean(names, jobs):
@@ -200,7 +173,8 @@ def main():
     parser.add_argument("--run-lean", action="store_true", help="build the library and compile the chosen Lean files")
     parser.add_argument("--jobs", type=int, default=4, help="Lean files to compile at once")
     args = parser.parse_args()
-    full, found = reached(ROOT, changed_since(ROOT, args.base))
+    changed = changed_since(ROOT, args.base)
+    full, found = reached(ROOT, changed)
     chosen = {kind: [] for kind in [*TESTS, "output"]}
     for check in sorted(found):
         kind, name = check.split(":", 1)
@@ -210,6 +184,9 @@ def main():
         return run_lean(chosen["lean"], args.jobs)
     for kind, names in chosen.items():
         print(f"{kind}: {len(names)}", *names, sep="\n  ")
+    full, steps = evidence_touch.reached(ROOT, changed)
+    print(f"Every evidence step is reached: {full}" if full else "Evidence steps, without those that read their results")
+    print(f"step: {len(steps)}", *(name.removeprefix("step:") for name in steps), sep="\n  ")
     return 0
 
 

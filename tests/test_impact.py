@@ -1,8 +1,11 @@
+import contextlib
+import io
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 IMPACT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/impact.py"))
 FILES = {
@@ -147,6 +150,17 @@ class ImpactTest(unittest.TestCase):
         changed = IMPACT["changed_since"](self.root, "HEAD")
         self.assertEqual(changed, {"tests/New.lean", "Noctium/Base.lean"})
         self.assertEqual(self.reach(*changed), ("", {"lean:tests/New.lean", "lean:tests/Deep.lean"}))
+
+    def test_the_list_names_the_steps_of_the_shared_map(self):
+        self.write("Noctium/Alone.lean", "def alone := 2\n")
+        settings, shown = IMPACT["main"].__globals__, io.StringIO()
+        steps = mock.Mock(return_value=("", {"step:R1": {"Noctium/Alone.lean"}}))
+        with (mock.patch.dict(settings, {"ROOT": self.root}), mock.patch("sys.argv", ["impact.py", "--base", "HEAD"]),
+              mock.patch.object(settings["evidence_touch"], "reached", steps), contextlib.redirect_stdout(shown)):
+            self.assertEqual(IMPACT["main"](), 0)
+        steps.assert_called_once_with(self.root, {"Noctium/Alone.lean"})
+        self.assertIn("lean: 2\n  tests/Alone.lean\n  tests/Given.lean\n", shown.getvalue())
+        self.assertIn("step: 1\n  R1\n", shown.getvalue())
 
 
 if __name__ == "__main__":

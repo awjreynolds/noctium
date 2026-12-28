@@ -15,9 +15,9 @@ Noctium/Backend/Zkir.lean#lowerPrunedEntrypoint
 Noctium/Backend/Zkir.lean#validateProduced
 Noctium/Backend/NativeExpected.lean#expectedEntrypoint
 Noctium/Backend/NativeProducer.lean#validate
-Noctium/Compiler.lean#operationJsonBare
-Noctium/Compiler.lean#nativeOperationsJson
-Noctium/Compiler.lean#nativePlanJsonChecked
+Noctium/Backend/OperationJson.lean#operationJsonBare
+Noctium/Backend/OperationJson.lean#nativeOperationsJson
+Noctium/Backend/PlanJson.lean#nativePlanJsonChecked
 Noctium/Compiler.lean#compileArtifacts
 runtime/src/lib.rs#execute_next
 runtime/src/lib.rs#finish

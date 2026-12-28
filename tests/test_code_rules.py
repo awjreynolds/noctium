@@ -1,7 +1,4 @@
-"""Check each code rule against examples that it must refuse and examples that it must accept.
-
-uv run --project scripts/code_rules python -B tests/test_code_rules.py
-"""
+"""Test accepted and refused examples for each code rule."""
 
 from __future__ import annotations
 
@@ -83,16 +80,20 @@ REFUSED = {
         'def name := s!"${stem}{stx.raw.getPos?.getD 0}"\n',
         {"positioned-name": 1},
     ),
-    "Noctium/Line.lean": ("import Lean\n-- why\ndef a := 1\n", {"comment": 1}),
-    "Noctium/Nested.lean": ("/- a /- b -/ -- c -/ def a := 1 -- d\n", {"comment": 2}),
-    "Noctium/Char.lean": ("def q := '\"' -- why\ndef r := '\"'\n", {"comment": 1}),
-    "Noctium/Prime.lean": ("def a' := b' -- why '\n", {"comment": 1}),
-    "Noctium/Raw.lean": ('def a := r"\\" -- why\ndef b := r#""--"# -- why\n', {"comment": 2}),
-    "Noctium/LateDoc.lean": ("/-! A. -/\ndef a := 1\n/-! ## B -/\n", {"comment": 1}),
-    "Noctium/SecondDoc.lean": ("/-! A. -/\n/-! B. -/\ndef a := 1\n", {"comment": 1}),
-    "Noctium/PrivateDoc.lean": ("/-- A. -/\n@[simp] private def a := 1\n", {"private-doc": 1}),
-    "Noctium/Excuse.lean": ("/-- This does not\nyet hold. -/\ndef a := 1\n", {"excuse": 1}),
-    "Noctium/Claims.lean": (
+    "Noctium/IR.lean": (
+        "def Effect.writeTarget : Effect → Option String\n  | .write a => some a\n  | _ => none\n",
+        {"silent-default": 1},
+    ),
+    "proofs/Line.lean": ("import Lean\n-- why\ndef a := 1\n", {"comment": 1}),
+    "proofs/Nested.lean": ("/- a /- b -/ -- c -/ def a := 1 -- d\n", {"comment": 2}),
+    "proofs/Char.lean": ("def q := '\"' -- why\ndef r := '\"'\n", {"comment": 1}),
+    "proofs/Prime.lean": ("def a' := b' -- why '\n", {"comment": 1}),
+    "proofs/Raw.lean": ('def a := r"\\" -- why\ndef b := r#""--"# -- why\n', {"comment": 2}),
+    "proofs/Late.lean": ("/-! A. -/\ndef a := 1\n/-! ## B -/\n", {"comment": 1}),
+    "proofs/Second.lean": ("/-! A. -/\n/-! B. -/\ndef a := 1\n", {"comment": 1}),
+    "proofs/PrivateDoc.lean": ("/-- A. -/\n@[simp] private def a := 1\n", {"private-doc": 1}),
+    "proofs/Excuse.lean": ("/-- This does not\nyet hold. -/\ndef a := 1\n", {"excuse": 1}),
+    "proofs/Claims.lean": (
         "axiom a : False\ntheorem b : c := by sorry\ntheorem d : c := by native_decide\n"
         "theorem e : c := by decide +native\ntheorem f : c := by admit\n"
         "theorem g : c := by\n  admit\ntheorem h : c := by bv_decide\n"
@@ -100,7 +101,7 @@ REFUSED = {
         {"unproved": 8},
     ),
     "tests/exercises/reference/Hole.lean": ("theorem a : b := sorry\n", {"unproved": 1}),
-    "Noctium/Kernel.lean": (
+    "proofs/Kernel.lean": (
         "partial def a := a\nprivate unsafe def b := 1\nattribute [implemented_by b] c\n"
         '@[inline, extern "d"] opaque d : Nat\n',
         {"outside-kernel": 4},
@@ -351,14 +352,14 @@ ACCEPTED = {
     "runtime/src/typed_input.rs": "fn supply_inputs() { plan_input_value(plan, &input.ty, raw) }",
     "runtime/tests/plan.rs":
         'fn plan() { json!({"schemaVersion":2,"entrypoint":"a","circuit":{"sharedBindings":[]},"operations":[]}) }',
-    "Noctium/Strings.lean": (
+    "proofs/Strings.lean": (
         "-- SPDX-License-Identifier: MIT\nimport Lean\n/-! Module. -/\n"
         '/-- Public. A sorry for `partial def`. -/\ndef a := "-- no /- no \\" -- no"\n'
         'def b := r#"-- "no" \\"# ++ "/-"\ndef c := \'"\'\ndef «d--e» := \'-\'\n'
         "theorem f' : a = a := by simp [admit, g]\ndef h := !admit\n"
         "def i := f'\"' -- no\"\n#print axioms f'\n"
     ),
-    "Noctium/Guard.lean": "/-- error: this is not yet supported -/\n#guard_msgs in\ndef a := 1\n",
+    "proofs/Guard.lean": "/-- error: this is not yet supported -/\n#guard_msgs in\ndef a := 1\n",
     "tests/Partial.lean": "partial def a := a\n",
     "tests/exercises/start/Hole.lean": "theorem a : b := sorry\n",
     "tests/proof-corpus/negatives/Claim.lean": "axiom a : False\n",
@@ -494,7 +495,10 @@ ACCEPTED = {
     "docs/platform.json": '{"network": "localnet", "platform": "iOS 27.0 simulator arm64"}',
     "docs/offline.json": '{"live": false, "scope": "Ledger 8 simulator only"}',
 }
-OTHER_RULES = {"oversized-file", "relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version"}
+OTHER_RULES = {
+    *("internal-reach", "stale-internal-user", "oversized-file"),
+    "relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version",
+}
 
 
 def example_hits(sources: dict[str, str]) -> dict:
@@ -528,7 +532,7 @@ class Rules(unittest.TestCase):
 
     def test_core_promises(self):
         listing = "docs/review/core-promises.txt"
-        lean = "Noctium/Example.lean"
+        lean = "Noctium/Core.lean"
         rust = "runtime/src/example.rs"
         sources = {
             listing: f"{lean}#answer\n{rust}#answer\n",
@@ -568,7 +572,7 @@ class Rules(unittest.TestCase):
 
     def test_every_rule_has_a_bad_example(self):
         shown = {rule for _, expected in REFUSED.values() for rule in expected}
-        self.assertEqual(shown | OTHER_RULES, set(CHECK["RULES"]))
+        self.assertEqual(shown | OTHER_RULES | {*CHECK["COUPLING"]}, set(CHECK["RULES"]))
 
     def test_a_feature_list_on_the_next_line_is_found_there(self):
         text = 'A = [\n  "--features",\n  "gone",\n]\n'
@@ -606,6 +610,45 @@ class Rules(unittest.TestCase):
         self.assertEqual([hit.rule for hit in LEAN.lean_hits(path, bad)], ["positioned-name"])
         good = 'def pos := fileMap.toPosition (stx.getPos?.getD 0)\ndef name := s!"${stem}_{index}"'
         self.assertEqual(list(LEAN.lean_hits(path, good)), [])
+
+    def test_a_listed_function_names_every_form(self):
+        path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"
+        named = before + "def Effect.writeTarget : Effect → Option String\n  | .write a | .put a => some a\n"
+        good = named + "  | .read _ | .size (_ :: _) => none\n\n" + before.replace("other", "last")
+
+        def texts(code):
+            code = LEAN.blanked(code, list(LEAN.spans(code)))
+            return [(hit.rule, hit.line, hit.text) for hit in LEAN.catch_all_hits(path, code)]
+
+        self.assertEqual(texts(good), [])
+        for pattern in (
+            "_", "other", "(_)", "effect@_", ".read _ | _", "_other", "other'", "Other", "élse",
+            "(_ : Effect)", "(_other : Effect)", "_ : Effect", "effect@(_)", "effect@same:_", "«else»",
+        ):
+            with self.subTest(pattern):
+                hits = texts(named + f"  | {pattern} => none\n")
+                self.assertEqual([(rule, line) for rule, line, _ in hits], [("silent-default", 5)])
+        self.assertEqual(
+            texts(before), [("silent-default", 1, "no definition of Effect.writeTarget")]
+        )
+        self.assertEqual(texts(named.replace("writeTarget", "writeTargets"))[0][1], 1)
+
+    def test_a_returning_catch_all_fails_in_each_listed_function(self):
+        for path, names in LEAN.COMPLETE_MATCHES.items():
+            text = (ROOT / path).read_text()
+            self.assertEqual(list(LEAN.catch_all_hits(path, text)), [])
+            for name in names:
+                with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                    start = text.index(f"def {name}")
+                    end = text.index("\n\n", start)
+                    last = text.rindex("\n", 0, end)
+                    broken = text[:last] + "\n    | _ => default" + text[last:]
+                    target = Path(directory, path)
+                    target.parent.mkdir(parents=True)
+                    target.write_text(broken)
+                    found = [hit for hit in LEAN.file_hits((Path(directory), path))
+                             if hit.rule == "silent-default"]
+                    self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
 
     def test_partial_call_reset(self):
         fields = ["unshieldedInputs", "unshieldedOutputs", "unshieldedSpendClaims",

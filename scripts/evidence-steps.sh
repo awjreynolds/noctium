@@ -168,6 +168,10 @@ case "$step" in
     mkdir "$work/escrow"
     bash "$P/build-eligibility-escrow.sh" "$work/escrow"
     test -d "$work/escrow/artifacts" ;;
+  R6-core)
+    unsandboxed=()
+    if [[ "$(uname)" == Darwin ]]; then unsandboxed=(--local); fi
+    measure '^24 targets ' proof check-core-promises "${unsandboxed[@]+"${unsandboxed[@]}"}" ;;
   R6-d2)
     measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
   R6-e)
@@ -272,7 +276,7 @@ case "$step" in
     record_pins write sdk-readbacks
     record_pins write sdk-registrations ;;
   R6-i)
-    proof check-sdk-source-pins
+    python3 -B scripts/evidence_pins.py --sdk
     traced sdk-boundaries bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
     bash "$P/replay-sdk-scalar.sh" "$work/report" --check-records ;;
@@ -320,7 +324,7 @@ case "$step" in
       bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
       exit 1
     fi
-    proof check-sdk-source-pins ;;
+    python3 -B scripts/evidence_pins.py --sdk ;;
   R8-write)
     NOCTIUM_SCALAR_EDITION="$work/edition" bash "$P/replay-sdk-scalar.sh" "$work/report" > "$work/measurement" || { cat "$work/measurement"; exit 1; }
     cat "$work/measurement"

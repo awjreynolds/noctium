@@ -1,4 +1,4 @@
-import Noctium.Compiler
+import Noctium.Backend.PlanJson
 import Noctium.Verification.ImpactWireDecoder
 
 namespace Noctium.Verification.ImpactWireSoundness

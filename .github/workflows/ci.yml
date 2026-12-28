@@ -50,8 +50,7 @@ jobs:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B tests/test_code_rules.py
-          uv run --project scripts/code_rules python -B tests/test_source_size.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi
@@ -81,11 +80,9 @@ jobs:
       - name: Check retained opcode and workload evidence
         run: |
           python3 -B tests/test_pending_evidence.py
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            python3 -B scripts/pending_evidence.py --base HEAD^1
-          else
-            python3 -B scripts/pending_evidence.py
-          fi
+          python3 -B tests/test_evidence_pins.py
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
+          python3 -B scripts/pending_evidence.py "$@"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_statement_inventory.py
@@ -197,7 +194,6 @@ jobs:
             tests/test_sdk_policy_reviews.py \
             tests/test_sdk_scalar_edition.py \
             tests/test_sdk_scalar_traces.py \
-            tests/test_sdk_source_pins.py \
             tests/test_standard_helper_event_delivery.py \
             tests/test_summarize_compiler_ci.py \
             tests/test_workflow_files.py

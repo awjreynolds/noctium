@@ -22,9 +22,11 @@ from cargo_target import check_runtime_profile
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
-from evidence_resources import inspect_graph
+from evidence_resources import inspect_graph, inventory
+from evidence_start import report, start, writer_of
+from evidence_touch import touched
 from paused_hosts import paused
-from record_pins import validate_producers, verify_products
+from record_pins import OWNERS as RECORDS, validate_producers, verify_products
 from proof_replay import OWNERS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -523,16 +525,43 @@ def exclusive():
         yield
 
 
+def helper_folder():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
+
+
+def dry_start():
+    graph, driver = json.loads(GRAPH.read_bytes()), DRIVER.read_text()
+    names = set(re.findall(r"^  (R[\w-]+)\)", driver, re.M))
+    tools = inventory(ROOT, driver, git("ls-files").splitlines())
+    structure = (validate, graph, names), (inspect_graph, ROOT, graph, driver)
+    faults, stops = start(ROOT, graph, driver, structure, tools, helper_folder(), RECORDS,
+                          writer_of(ROOT, graph, driver, git("ls-files").splitlines()))
+    return report(graph, faults, stops)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Refresh local evidence in dependency order")
     parser.add_argument("--plan", action="store_true", help="show decisions without writing or running checks")
     parser.add_argument("--base", default="main", help="compare native inputs with the merge base of this revision")
+    parser.add_argument("--dry", action="store_true", help="start every step without its work and name each fault")
+    parser.add_argument("--touched", metavar="BASE", help="name the steps and pins that the change since BASE reaches, "
+                        "then run the short ones")
+    parser.add_argument("--limit", type=float, default=300, help="seconds for all steps of --touched together")
+    parser.add_argument("--step", help="with --touched, run only this step without a limit")
+    parser.add_argument("--list", action="store_true", help="with --touched, run nothing")
     args = parser.parse_args()
     check_runtime_profile()
+    if args.dry:
+        return dry_start()
     graph = json.loads(GRAPH.read_bytes())
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
     inspect_graph(ROOT, graph, DRIVER.read_text())
-    helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
+    helpers = helper_folder()
+    if args.touched:
+        os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
+        with exclusive():
+            return touched(globals(), graph, order, overlap_of(graph), helpers, args.touched, args.limit,
+                           args.step, args.list)
     if args.plan:
         os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
         print(f"Heavy slots available by disk: {heavy_slots(shutil.disk_usage(ROOT).free)}. Times are historical.")

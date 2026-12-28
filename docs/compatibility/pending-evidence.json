@@ -1,5 +1,5 @@
 {
-  "sources": "0cd9261d334c06568015c732361dc6d2a5724e06aac7dcebd340f1c4e8946feb",
+  "sources": "1446dbf4ce8e43f4d3215aec8d044b5af3db25cd226a160f935db5ef40b0d281",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -26,7 +26,7 @@
     "docs/compatibility/key-bundle-digests.json": "3a3ec531b7cc21a9bbf066435e850c792268e1c97db66d8d1ca40e4dd93a9e25",
     "docs/compatibility/midnight-roadmap.md": "e751fc8045d34a65e1f164678588d232aa454c5da59c17165c3ec2723214b064",
     "docs/compatibility/native-220-criteria.md": "5b9813daa93261b416b4bdb4acec07c74f71c1c5f0c53cff1ffa1bba41b730e7",
-    "docs/compatibility/native-220-recipes.json": "fe3a9f2f244b77652d3b0883e84ff9fa229bfd2c4979889e2163f947de696ec5",
+    "docs/compatibility/native-220-recipes.json": "5480b03c983febd251f4c59fb5c1b40519551f0fca4e5c4d351aac4ca33111c6",
     "docs/compatibility/native-live-recipes.json": "92e0dfb51cc68d0f74a648afb7cfad9282dc3f23e34da7f4e0c00216bcd58cb4",
     "docs/compatibility/native-local-recipes.json": "8615daf318b405a88649a338950ffef8a99a29af76dd771c2d64f2327fec9da8",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "bf83fffacc4c76d8f072030f72624e9a777c4de8465c682312d87e6cd60a14c6",
+    "docs/development/code-rules.md": "e5c4f5f5f7fb807ce533c71346899810abcbf2ad61cf87b5bd63a40b1c1d715c",
     "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "3a83d22615a21fcad8abfea81b98865be6e3f725b4fcdde67c4d8a6cab531c8e",
@@ -105,7 +105,7 @@
     "docs/development/mint-processor-scalar.md": "19c70810591f01683ec5c68d0c0d72cf72ed205630bb891e99186f0f7a09798d",
     "docs/development/mint-processor-typed.md": "0a90a3d54284e13d548556d8b8b2f0bad370f95500935861952f36bcbf829583",
     "docs/development/mint-settled-release-public.txt": "276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112",
-    "docs/development/module-quotation.md": "f6480f2fc4d27176226d7d9d71a3bb8a4dcb2ef401f9712722f201a0cd7f92c0",
+    "docs/development/module-quotation.md": "87a16ac16812f6cdd0a2f0019ffee4887481c703cc95569ba53cc52e8118ab99",
     "docs/development/modules.md": "077ff35958e394773237e8124b0d747237de4bd120a0df363babb450e3012502",
     "docs/development/named-enum-c-aggregate.md": "8e6bab078569ec9ea5c65ef6d1aa3824c953193abb61de95ffaeceb118176d5d",
     "docs/development/named-helpers.md": "9373113f254877265648142c6305d462b3e1afc2524ed6c9b0d9576c85cb2c60",
@@ -158,7 +158,7 @@
     "docs/development/sdk-clean-build.md": "fbf42928a4ed77fbf587ee27ef168cc62df5b985adbdcfbd57d17d9c94222719",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
     "docs/development/sdk-linux-key.md": "f35ca878c8ff65193846f6997d80a67cdc78c63cb4e642558e584cb60d383c13",
-    "docs/development/sdk-operation-coverage.md": "000e92496843a07f61cb3f868027d1f473e2006b75b789025e0f8a11e77733e5",
+    "docs/development/sdk-operation-coverage.md": "f3f22e3cd55ba0947113b912eb359f4452c6f524208ccd5397444d886f9d186c",
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
     "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
@@ -220,10 +220,10 @@
     "docs/research/verity-lessons.md": "3c5fcf9718a180e482c92c80d462b2e235e15ddb69f84436dc65eb6589a2fd20",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
     "docs/review/README.md": "55f3f9e56a7373e853532d25a1444f13f4a44f27f634173ec96d2340b217dca1",
-    "docs/review/core-promises.txt": "c6876d4baa392750d0c6f2db7a3293b0ab83b8bfcbb931d16ba6dfd1a4409378",
+    "docs/review/core-promises.txt": "5ae7a4132bef969e6ef81ff0baceec418f4f6a546f20d799205aeacb5e904e23",
     "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
-    "docs/review/reading-path.md": "fd4d84ff12de1e8a98c1efdc2a94acddf06d760e7fb32a5b0e1389c1b79ba9f7",
+    "docs/review/reading-path.md": "def8a5582eb62baa06ae3da63b59063d4bbb9d80fcf04542d5bb58cb3d42b29a",
     "docs/review/runbook.md": "c7097e7e54d21fd9230f113432db963ab6950af02a283b5407ffe4959f65e9fe",
     "docs/review/scope.md": "f1538d9e9e669f61d8cccbf56c82dcf1cb6ff2c6a4ab0c5e609f434fe1ec14ee",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
@@ -402,7 +402,7 @@
     "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json": "71cff0a70f85cc009d950e73fce452a930a0a8065633416780301030c7e64080",
     "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir": "1c7080fd11bf93028e604b2325228006869668bfe405401e9560b9dfb04e34aa",
     "runtime/tests/fixtures/host-cas/cases.json": "88fb52819a17f0096b519940750974fd2e08da00a5050ec9987d538cc29e1aa7",
-    "runtime/tests/fixtures/impact-vm-groups.json": "3077898e169331bf1db218d4cc73ed5365e97b6050e059f9a8ace170ffc4406e",
+    "runtime/tests/fixtures/impact-vm-groups.json": "0d836c4ef7d0c60e6ee7402084d42e5c5355f830e3f59074569d9921e436539b",
     "runtime/tests/fixtures/issue65/OrderedState.failingGuard-321.impact.json": "51902288d2d0b53857d93c5725faf0a5e1d1ec2df584d394f52989bddba15447",
     "runtime/tests/fixtures/issue65/OrderedState.failingGuard.zkir": "9cd0c896ed63735cfd438ace4f0b8a0b1c38ee4637e71b0c4d6eac3300f4f734",
     "runtime/tests/fixtures/issue65/OrderedState.noncanonicalRead-321.impact.json": "81560dd77c1b7170428a1a53ee6e8f6d697a43caf7518346503ebea5f2245ad3",
@@ -2017,7 +2017,7 @@
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "d29e90a82e4283249ff787d3f4d167ecd1ec98fcf0ee8c46b10ff4c23d2e016f"
+      "digest": "4154d9c9ba8340fccac9e80e66f94e6b8cbcc490e10abbd66625daeda593c740"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2694,8 +2694,8 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "The list now also holds 79 oversized source files, and retired comparison checks changed it. Review the list.",
-      "digest": "4474013046fa42ef54e5cad02819d0ff00886d8daaa8ad94058c61ec6c84aab2"
+      "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
+      "digest": "a40b218dd8e4f2e51086b67d91a8abb8cd8f59024d01d037780bb59c528f86b9"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3998,6 +3998,432 @@
       "step": "R16-review",
       "reason": "held source awaits reading",
       "digest": "e369f19d82a113c7c88d799e7cd63747b2586a6820a37a4b4bb841fd3047eb97"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/QuoteCircuit.lean@bf56e65b1ef9",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "bf56e65b1ef9333dc7cfd5ac0ad2d5c00503c81806eb4046c6c052cfdc79499a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/QuoteModule.lean@bcf396c3cbc8",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "bcf396c3cbc8dc6ec67ef2a472bb137f7e2e541f1fa553c8243aa00a557f37a4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact.lean@c6269bb7e502",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "c6269bb7e50251ac00f30d5a52f43fd34811d1118837b9707187f79eff9344b1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/PlanJson.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compiler.lean@c2ee9ce3213f",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "c2ee9ce3213fce2d2b0dcdc511a9bcc19bb4d8d1b23c5257fa50d7b9202faa80"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core.lean@76f1fe452c07",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "76f1fe452c071367411bb7f39b3bc60f5adf9385406240d0088d84590e602b3d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteCircuit.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteModule.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/GuardedExpression.lean@2c29436492e3",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "2c29436492e30d93eed62db9247dccc906e7c710a67635805d0d7b01314a3b61"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR.lean@953439822646",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "95343982264689b7d14deeec9bd771cae171fef1d0441ed81f83f23b42f90a63"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@32a3e71c739a",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "32a3e71c739aaaecf86f7b7aec9056847b90da7d30c9bab412ca6de8feb6b514"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#docs/review/core-promises.txt@c6876d4baa39",
+      "step": "R6-core",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "c6876d4baa392750d0c6f2db7a3293b0ab83b8bfcbb931d16ba6dfd1a4409378"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#examples/openzeppelin/ConfidentialToken.lean@0cae34e3734b",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#profiles/foundation-source-v1.json@88df647b2315",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#profiles/midnight-ledger-9-zkir-3.2.1-target.json@02b4242c2561",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintComparison.lean@cd555a5b4ea0",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "cd555a5b4ea0f547c0a98117597192ccfa04da5bc06db9127cd636c491612550"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintGuardCompleteness.lean@50baffe8ca37",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "50baffe8ca37b46cc567cb03bef6596050806d4166f9d91c3896b5ea30888233"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintOperation.lean@26d559aa4cb0",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "26d559aa4cb0e36beef396e9a125cbd280c2012078484541819ef3f9c7b557e0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/src/assembly.rs@32609cc2ae88",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "32609cc2ae88385372d9fd48ff2b8014d52667b4ef1d5c24031fda4899c08a52"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/tests/confidential_token.rs@6f00be597663",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/tests/confidential_token.rs@f011883bc21d",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "f011883bc21d6b12a5086a42d4cdf4b9242058190b42b50dc6c892ec535065c1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.mint.impact.json@665f04381483",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.mint.witness.control.json@1368771e764e",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.mint.zkir@b4d9c814a7ba",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean@091ecfd44114",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "091ecfd44114153baed5cfba7a5b88eb68c2af46cf7bbe6d2d66df7a3cd56512"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/check-confidential-token-mint.py@b98faeadc644",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "b98faeadc644307505da9f6d581c84f462bb7c4851584daf120c1b4eb8b4eeda"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/native/harness.patch@2b762b0b2e99",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "2b762b0b2e997b59e5c734a87922f6a3f0b7d8708215ea3009c9b5eea817d117"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/native/history.rs@d1a412212b2c",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/native/linked.rs@eaaa025d5215",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/replay-confidential-token-mint.sh@0c3d3db1b77a",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0c3d3db1b77a655df547a5a4a1cebdab1ac954e15db365e37bdc49b888e4ddab"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/replay-mint-processor-histories.sh@6aaa83fff802",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "6aaa83fff802c63239d9cda99c1fc7e17e8691b92ad6958b5625893fe0fbf675"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/run-native-assurance.py@32033c5db597",
+      "step": "R6-e",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "32033c5db5977074dc7a50e9423a08efeca8735caaa0c99d305186dbc3831ad4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/sdk_caller_readback.rs@2e3e9305a421",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "2e3e9305a421b3f40c9dbb19dfecfa68189ff5a097c2aa29d779b4c68396fa5d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#sdk/typescript/src/binding.ts@219d07431795",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerPolicy.lean@6e065e52cab2",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKInitializerVerification.lean@728169a68c48",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/constructor.rs@4fceabcd73ef",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "4fceabcd73ef678a8bdfb7dee3e5a6bc4523f8d13c17b6bcaf4b29cd30b744c4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/lib.rs@ad981fff6c50",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi.rs@8afc5d69b925",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/sdk_constructor_abi.rs@211dcb96155c",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#proofs/SDKConstructorSource.lean@9ec85f968b71",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerElaboration.lean@ec1fca8dcd3d",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerPolicy.lean@6e065e52cab2",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-initializer-elaboration.py#proofs/SDKInitializerVerification.lean@728169a68c48",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#runtime/tests/constructor_preflight.rs@66071f344c8b",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "66071f344c8b094caa81255dd29b08ee14229d4ce1cf756fea6b1454459b1704"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-inspect-abi.py#sdk/typescript/src/binding.ts@219d07431795",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-inspect-readback.py#runtime/tests/sdk_inspect_readback.rs@a66f1c1f1c00",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#runtime/tests/pair_callback_identity.rs@f2336dbd1aeb",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#sdk/typescript/src/binding.ts@219d07431795",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control.rs@0773406b7efd",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/tests/pair_callback_identity.rs@f2336dbd1aeb",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/collection_ffi.rs@5830dbfeea4a",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_cell.rs@d7b703084793",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/sdk_pair_readback.rs@cfb2740b3169",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Backend/Zkir.lean@e403457f2118",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core.lean@49744feb85ae",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "49744feb85ae23e1064434572bdc52c57d91f11d2e646df71f1e4fb779e4e36d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#runtime/tests/sdk_scalar_key.rs@aacdd985f8b0",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#sdk/typescript/src/binding.ts@219d07431795",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/sdk_scalar_readback.rs@ab69aae3b0d2",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-registration.py#Noctium/Backend/Zkir.lean@e403457f2118",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core.lean@49744feb85ae",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "49744feb85ae23e1064434572bdc52c57d91f11d2e646df71f1e4fb779e4e36d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/IR.lean@953439822646",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "95343982264689b7d14deeec9bd771cae171fef1d0441ed81f83f23b42f90a63"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Semantics.lean@31cf04655bbc",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "31cf04655bbc03fdeeae60a639f7a8ce3f933a60d577fd7115c1c651f6ac30ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorElaborationAgreement.lean@140e219e2ac1",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "140e219e2ac18b759ce91c6cee347367b169df336a5571a7e00a597445474667"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKConstructorSource.lean@9ec85f968b71",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKInitializerElaboration.lean@ec1fca8dcd3d",
+      "step": "R6-i0",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370"
+    },
+    {
+      "record": "pin:scripts/proofs/private-claim-host-conformance.py#runtime/Cargo.lock@f69f2fc71880",
+      "step": "R16-review",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f"
+    },
+    {
+      "record": "pin:scripts/proofs/private-claim-host-conformance.py#runtime/Cargo.toml@45acdf103fc1",
+      "step": "R16-review",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "45acdf103fc10aa41b4a32a36aa2b3e5733f0bc11a69dcfe49000240197db12c"
+    },
+    {
+      "record": "pin:scripts/proofs/run-native-assurance.py#runtime/tests/confidential_token.rs@6f00be597663",
+      "step": "R6-processor",
+      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
+      "digest": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1"
     }
   ]
 }

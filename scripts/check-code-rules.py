@@ -20,7 +20,9 @@ import sys
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
+from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
 from code_rules.lean import all_file_hits
+from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
@@ -33,6 +35,13 @@ CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
 RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
+COUPLING = {
+    "wrong-import": "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
+    "stale-import-exception": f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
+    "unplaced-module": "Give it an area in scripts/code_rules/lean_coupling.py, so that the rules hold.",
+    "proof-imports-test": "A proof needs no test or script. Move what they share out of tests/.",
+    "private-reach": "It opens a private name of another module. Use or state a public interface there.",
+}
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
@@ -42,6 +51,7 @@ RULES = {
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
     "outside-kernel": "No theorem can say what this code does. Write a total definition.",
+    "silent-default": "A new form gets this answer unseen. Name every form of the match.",
     "proof-budget": "Thousands of heartbeats. Split the proof instead of raising the limit.",
     "suppressed-check": "Repair what the tool reports, or give the reason in the tool's own field.",
     "swallowed-error": "A failure here looks like success. Handle it or let it stop the run.",
@@ -67,7 +77,10 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
-    "oversized-file": "Too large for one read. Divide it by subject: docs/development/code-rules.md.",
+    "internal-reach": "Only its folder and the listed users may use an internal module.",
+    "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
+    "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
+    **COUPLING,
 }
 Counts = dict[str, dict[str, int]]
 
@@ -89,6 +102,8 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
     found += size_hits(root, files)
+    found += coupling_hits(root, files)
+    found += internal_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -200,6 +215,11 @@ def listed(text: str) -> Counter[str]:
     return total
 
 
+def divided_files(root: Path) -> dict[str, list[str]]:
+    """Return the parts of each divided file, by the file that they come from."""
+    return json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
+
+
 def raised(root: Path, base: str) -> list[str]:
     """Describe each rule whose listed total rose. Only a new rule may bring hits."""
     if not (root / KNOWN).is_file():
@@ -225,8 +245,20 @@ def raised(root: Path, base: str) -> list[str]:
             if entry["count"] > limit:
                 problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
     if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
-        divided = json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
-        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided)
+        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):
+        allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
+        problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())
+        problems += raised_counts(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", INTERNAL], root, (0,)):
+        listed_users = json.loads(output(["git", "show", f"{start}:{INTERNAL}"], root, (0,)))
+        divided = {
+            module
+            for module in listed_users
+            if output(["git", "ls-tree", start, "--", module.replace(".", "/") + "/"], root, (0,))
+        }
+        current = json.loads((root / INTERNAL).read_text()) if (root / INTERNAL).is_file() else {}
+        problems += widened(listed_users, current, divided)
     template = "docs/review/core/Challenge.lean.in"
     limit = json.loads(base_list).get(template, {}).get("unproved", 24)
     if json.loads(now_list).get(template, {}).get("unproved", 0) > min(24, limit):

@@ -1,0 +1,26 @@
+name: Evidence pins
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-pins-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pins:
+    name: Pinned files and open evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compare every pin with its file and with the base
+        run: |
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
+          python3 -B scripts/pending_evidence.py "$@"

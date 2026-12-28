@@ -11,6 +11,8 @@ import Lean
 
 namespace Noctium.Backend.Impact
 
+open GuardedExpression (freshActivityName freshActivityName_not_mem)
+
 private def expressionCapabilities : Capabilities := Capabilities.crypto
 
 private def ledgerCapabilities : Capabilities :=
@@ -1538,32 +1540,6 @@ private def pathExpressionNames (keys : List PathKey) : List String :=
   keys.flatMap fun key => match key with
     | .mk _ value => expressionNames value
 
-private def freshActivityName (names : List String) : String :=
-  let longest := names.foldl (fun length name => max length name.length) 0
-  "_noctium_activity_guard_" ++ String.ofList (List.replicate (longest + 1) 'x')
-
-private theorem foldl_name_length_bound (names : List String) (initial : Nat) :
-    let longest := names.foldl (fun length name => max length name.length) initial
-    initial ≤ longest ∧ ∀ name ∈ names, name.length ≤ longest := by
-  induction names generalizing initial with
-  | nil => simp
-  | cons head rest ih =>
-    obtain ⟨headBound, restBound⟩ := ih (max initial head.length)
-    simp only [List.foldl_cons, List.mem_cons]
-    refine ⟨Nat.le_trans (Nat.le_max_left _ _) headBound, ?_⟩
-    intro name member
-    rcases member with rfl | inRest
-    · exact Nat.le_trans (Nat.le_max_right _ _) headBound
-    · exact restBound name inRest
-
-private theorem freshActivityName_not_mem (names : List String) :
-    freshActivityName names ∉ names := by
-  intro member
-  have bound := (foldl_name_length_bound names 0).2 _ member
-  simp only [freshActivityName, String.length_append, String.length_ofList,
-    List.length_replicate] at bound
-  omega
-
 private def totalizeActivityValue (guard : Expr .bool) (avoid : List String)
     (value : Expr ty) : Expr ty :=
   let name := freshActivityName (avoid ++ expressionNames guard ++ expressionNames value)
@@ -1648,21 +1624,6 @@ theorem totalizeActivityCondition_shape (guard condition : Expr .bool) :
     exact fresh (List.mem_append_right _ member)
   refine ⟨name, ?_, guardFresh, conditionFresh⟩
   simp [totalizeActivityCondition, name, avoid]
-
-/-- Evaluate a nested branch condition only when its enclosing branch is active.
-The inactive arm becomes false, and partial condition expressions are totalized
-under the captured parent guard before eager `select` lowering. -/
-def activityGuardWithin (parent condition : Expr .bool) : Expr .bool :=
-  let name := freshActivityName (expressionNames parent ++ expressionNames condition)
-  .letE name parent
-    (.select (.ref name) (Noctium.GuardedExpression.totalize (.ref name) condition) (.bool false))
-
-/-- The value of an expression if a guard holds, and the zero value of its type if not. The guard
-gets a name that the expression does not bind. -/
-def valueWithin (guard : Expr .bool) (value : Expr ty) : Expr ty :=
-  let name := freshActivityName (expressionNames guard ++ expressionNames value)
-  .letE name guard (.select (.ref name) (Noctium.GuardedExpression.totalize (.ref name) value)
-    (Noctium.GuardedExpression.zeroValue ty))
 
 /-- Extend the plan for one effect or return a lowering error. -/
 def appendEffect (state : List StateDecl) (effect : Effect)
@@ -3082,13 +3043,27 @@ def sourceNames (entry : Entrypoint) : List String :=
         .readContractAddress destination | .readTokenBalance destination .. |
         .mapIsEmpty _ destination .. | .listLength _ destination .. |
         .merkleTreeIsFull _ destination | .merkleTreeCheckRoot _ _ destination |
-        .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination => [destination]
+        .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination |
+        .blockTimeCompare destination .. | .readRecordMap _ destination .. |
+        .memberRecordMap _ destination .. | .memberRecordSet _ destination .. => [destination]
     | .readCaller destinations => destinations.types.map Prod.fst
     | .readCompositePath _ _ _ _ destinations => destinations.map Prod.fst
     | .readRecordMapComposite _ destination _ _ destinations _ =>
       destination :: destinations.map Prod.fst
     | .listHead _ _ _ _ destinations => destinations.map Prod.fst
-    | _ => [])
+    | .require .. | .requireAbsent .. | .requireContractCaller .. | .checkpoint |
+        .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
+        .removeRecordMap .. | .insertPath .. | .writePath .. | .writeCompositePath .. |
+        .emptyMapPath .. | .removePath .. | .setInsert .. | .setInsertRecord .. |
+        .removeRecordSet .. | .numberedInsert .. | .counterBound .. | .counterAdjust .. |
+        .counterReset .. | .listPushFront .. | .listPopFront .. | .listReset .. |
+        .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. | .merkleTreeReset .. |
+        .merkleTreeResetHistory .. | .merkleTreeInsertHashAt .. |
+        .merkleTreeInsertHashIndexAt .. | .merkleTreeResetAt .. |
+        .merkleTreeResetHistoryAt .. | .claimContractCall .. | .claimShielded .. |
+        .mintShielded .. | .mintUnshielded .. | .incUnshieldedInputs .. |
+        .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. | .emitEvent .. |
+        .shielded .. => [])
 
 /-- Return a checked plan with the exclusive operation end for each effect or reject the entry. -/
 def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :

@@ -31,7 +31,7 @@ if [[ $# == 1 && ! -f "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
   echo "missing input: set NOCTIUM_SDK_BOUNDARY_REPORT to the output of scripts/proofs/replay-sdk-boundaries.sh" >&2
   exit 2
 fi
-python3 -B scripts/proofs/check-sdk-source-pins.py
+python3 -B scripts/evidence_pins.py --sdk
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/sdk-scalar.XXXXXX")
 complete=false

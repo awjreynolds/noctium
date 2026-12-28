@@ -43,7 +43,10 @@ jobs:
       - name: Compile every test and proof file, including those named only by local scripts
         run: |
           set -euo pipefail
-          lake build noctium
+          lake build noctium Noctium.Backend.LedgerReadOptimization
+          python3 -B tests/compiler-core/test_compare.py
+          python3 -B tests/compiler-core/test_flow.py
+          python3 -B scripts/compare-compiler.py
           python3 -B scripts/check-unrun-lean.py --all --jobs 4
   release-manifest:
     if: github.event_name == 'workflow_dispatch'

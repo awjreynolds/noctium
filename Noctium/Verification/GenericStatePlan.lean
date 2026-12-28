@@ -1,4 +1,4 @@
-import Noctium.Compiler
+import Noctium.Backend.PlanJson
 import Noctium.Verification.GenericStateLowering
 
 namespace Noctium.Verification.GenericStatePlan

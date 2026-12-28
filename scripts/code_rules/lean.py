@@ -50,6 +50,16 @@ NEGATIVE_TESTS = (
     "tests/proof-corpus/negatives/",
 )
 KERNEL_PATHS = ("Noctium/", "proofs/")
+COMPLETE_MATCHES = {
+    "Noctium/Backend/Impact.lean": ("sourceNames",),
+    "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
+    "Noctium/IR.lean": ("Effect.writeTarget",),
+}
+BINDER = r"(?:[^\W\d][\w'!?]*)"
+CATCH_ALL = re.compile(
+    rf"(?<!\|)\|(?!\|)(?:[\s(]*(?:{BINDER}\s*@\s*(?:{BINDER}\s*:\s*)?)?[\s(]*{BINDER}"
+    r"\s*(?::[^|=]*)?[\s)]*(?=\|(?!\|)|=>)|\s*(?==>))"
+)
 
 
 @dataclass(frozen=True)
@@ -132,6 +142,19 @@ def applies(rule: str, path: str) -> bool:
     return rule != "outside-kernel" or path.startswith(KERNEL_PATHS)
 
 
+def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
+    """Report a catch-all in a function that must name every form, and a listed name that is gone."""
+    for name in COMPLETE_MATCHES.get(path, ()):
+        start = re.search(rf"^(?:private\s+)?def\s+{re.escape(name)}(?![\w.'])", code, re.MULTILINE)
+        if not start:
+            yield Hit("silent-default", path, 1, f"no definition of {name}")
+            continue
+        following = DECLARATION.search(code, start.end())
+        for found in CATCH_ALL.finditer(code, start.end(), following.start() if following else len(code)):
+            line = 1 + code.count("\n", 0, found.start())
+            yield Hit("silent-default", path, line, f"{name}: {found[0].strip()}")
+
+
 def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
     """Report every rule that a Lean source breaks. The text starts at line first of the file."""
     found = list(spans(text))
@@ -158,7 +181,9 @@ def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
 def file_hits(source: tuple[Path, str]) -> list[Hit]:
     """Report every rule that one Lean file breaks."""
     root, path = source
-    return list(lean_hits(path, (root / path).read_text()))
+    text = (root / path).read_text()
+    code = blanked(text, list(spans(text)))
+    return [*lean_hits(path, text), *catch_all_hits(path, code)]
 
 
 def all_file_hits(root: Path, files: list[str]) -> Iterator[Hit]:

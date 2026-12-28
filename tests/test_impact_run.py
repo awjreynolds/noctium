@@ -59,8 +59,8 @@ class RunTest(unittest.TestCase):
         self.root = Path(directory.name)
         for name, text in FILES.items():
             self.write(name, text)
-        for name in ("lean-toolchain", "lake-manifest.json"):
-            shutil.copy(ROOT / name, self.root)
+        for name in ("lean-toolchain", "lake-manifest.json", "runtime/Cargo.toml"):
+            self.write(name, (ROOT / name).read_text())
         shutil.copytree(ROOT / "scripts/code_rules", self.root / "scripts/code_rules", ignore=shutil.ignore_patterns(".*"))
         for script in (ROOT / "scripts").glob("*.py"):
             text = script.read_text()
