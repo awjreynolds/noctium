@@ -662,11 +662,11 @@ unsafe fn client_bytes(client: u64, out: *mut u64, state: bool) -> i32 {
         }
         drop(lease);
         registry(|r| {
-            if r.results.len() >= MAX_RESULTS {
+            if r.result_buffer_count() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.results.insert(token, bytes);
+            r.insert_result_buffer(token, bytes);
             unsafe { out.write(token) }
             Ok(())
         })

@@ -486,7 +486,7 @@ pub unsafe extern "C" fn noctium_native_resume(
                 .map_err(|_| INVALID_RESPONSE)?;
         let _work = Work::reserve()?;
         let (prepared, params, max, deployment) = registry(|r| {
-            if r.results.len() >= MAX_RESULTS {
+            if r.result_buffer_count() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
             let s = r.session(session).ok_or(INVALID_HANDLE)?;
@@ -548,7 +548,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
         let rng = unsafe { entropy(coins, coins_len)? };
         let _work = Work::reserve()?;
         let (owner, request, prepared, params, max) = registry(|r| {
-            if r.results.len() >= MAX_RESULTS {
+            if r.result_buffer_count() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
             let owner = r.private.get(&payload).ok_or(INVALID_HANDLE)?.owner;

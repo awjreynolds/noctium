@@ -455,12 +455,12 @@ fn a_result_over_the_size_limit_or_the_free_places_is_refused() {
     let mut registry = Registry::default();
     let largest = registry.result(vec![1; MAX_BYTES]).unwrap();
     assert_eq!(registry.result(vec![1; MAX_BYTES + 1]), Err(LIMIT));
-    assert_eq!(registry.results.len(), 1);
+    assert_eq!(registry.result_buffer_count(), 1);
     for _ in 1..MAX_RESULTS {
         registry.result(vec![1]).unwrap();
     }
     assert_eq!(registry.result(vec![1]), Err(LIMIT));
-    registry.results.remove(&largest).unwrap();
+    registry.remove_result_buffer(largest).unwrap();
     assert!(registry.result(vec![1]).is_ok());
 }
 

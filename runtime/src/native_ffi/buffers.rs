@@ -112,7 +112,7 @@ unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
             let bytes = if private {
                 &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
             } else {
-                r.results.get(&token).ok_or(INVALID_HANDLE)?
+                r.result_buffer(token).ok_or(INVALID_HANDLE)?
             };
             unsafe {
                 out.write(bytes.len());
@@ -143,7 +143,7 @@ pub(super) unsafe fn copy(
             let bytes = if private {
                 &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
             } else {
-                r.results.get(&token).ok_or(INVALID_HANDLE)?
+                r.result_buffer(token).ok_or(INVALID_HANDLE)?
             };
             if capacity < bytes.len() {
                 return Err(BUFFER_TOO_SMALL);
@@ -163,7 +163,7 @@ fn free(token: u64, private: bool) -> i32 {
             if private {
                 r.private.remove(&token).ok_or(INVALID_HANDLE)?;
             } else {
-                r.results.remove(&token).ok_or(INVALID_HANDLE)?;
+                r.remove_result_buffer(token).ok_or(INVALID_HANDLE)?;
             }
             Ok(())
         })
