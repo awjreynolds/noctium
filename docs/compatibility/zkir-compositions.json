@@ -12,10 +12,10 @@
   },
   "expression": {
    "admitted": 2456,
-   "provedBoth": 321,
+   "provedBoth": 343,
    "provedReverseOnly": 37,
    "refused": 1860,
-   "unproved": 2098
+   "unproved": 2076
   },
   "helper statement": {
    "admitted": 1654,
@@ -25,9 +25,9 @@
   },
   "helper term": {
    "admitted": 7706,
-   "conditionalOnly": 55,
-   "provedBoth": 534,
-   "provedReverseOnly": 39,
+   "conditionalOnly": 37,
+   "provedBoth": 550,
+   "provedReverseOnly": 41,
    "refused": 7887,
    "unproved": 7078
   },
@@ -2350,10 +2350,9 @@
     "expression.ref",
     "expression.select",
     "expression.sub",
-    "expression.umul",
-    "expression.ult"
+    "expression.umul"
    ],
-   "reason": "No theorem covers boolOr, boolXor, inv, copyValue or select of Bytes32, assertThen of Bytes32 in a conditional store, boolAnd or any Bytes32 value in a pure circuit, or a value of an opaque, Jubjub or foreign curve type. For mul, sub, umul, copyValue and casts to or from Bool, a returned value is proved only from native to source. For the same operations, a constant Bool and a selected Bool, a store under a condition has an open premise from source to native. Unsigned less-than has no whole-call proof for these rows.",
+   "reason": "No theorem covers inv, copyValue or select of Bytes32, assertThen of Bytes32 in a conditional store, boolAnd, boolOr, boolXor or any Bytes32 value in a pure circuit, or a value of an opaque, Jubjub or foreign curve type. For mul, sub, umul, copyValue and casts to or from Bool, a returned value is proved only from native to source. For the same operations, a constant Bool and a selected Bool, a store under a condition has an open premise from source to native.",
    "issue": 97
   },
   {
@@ -3091,9 +3090,11 @@
    {"contexts": ["circuit output"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}},
    {"contexts": ["entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": ["effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
   {"id": "expression.boolOr", "surface": "expression", "op": "boolOr", "outcomes": [
-   {"contexts": ["circuit output", "entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
+   {"contexts": ["circuit output"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}},
+   {"contexts": ["entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": ["effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
   {"id": "expression.boolXor", "surface": "expression", "op": "boolXor", "outcomes": [
-   {"contexts": ["circuit output", "entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
+   {"contexts": ["circuit output"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}},
+   {"contexts": ["entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": ["effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
   {"id": "expression.bytes32Literal", "surface": "expression", "op": "bytes32Literal", "outcomes": [
    {"contexts": ["circuit output"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}},
    {"contexts": ["entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": ["effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"": []}}]},
@@ -3308,7 +3309,10 @@
    {"contexts": ["stored"], "verdict": "admitted", "claims": ["entrypoint-reverse", "entrypoint-forward", "effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"maximum={T}": ["UInt8", "UInt128"]}},
    {"contexts": ["guarded store"], "verdict": "admitted", "claims": ["guarded-reverse", "guarded-forward-conditional", "effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"maximum={T}": ["UInt8", "UInt128"]}}]},
   {"id": "expression.ult", "surface": "expression", "op": "ult", "outcomes": [
-   {"contexts": ["circuit output", "entrypoint return", "stored", "guarded store"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8", "UInt128"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}}]},
+   {"contexts": ["circuit output"], "verdict": "admitted", "claims": ["circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8", "UInt128"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}},
+   {"contexts": ["entrypoint return"], "verdict": "admitted", "claims": ["entrypoint-reverse", "effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8", "UInt128"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}},
+   {"contexts": ["stored"], "verdict": "admitted", "claims": ["entrypoint-reverse", "entrypoint-forward", "effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8", "UInt128"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}},
+   {"contexts": ["guarded store"], "verdict": "admitted", "claims": ["guarded-reverse", "guarded-forward-conditional", "effect-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8", "UInt128"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}}]},
   {"id": "expression.umul", "surface": "expression", "op": "umul", "outcomes": [
    {"contexts": ["circuit output"], "verdict": "admitted", "claims": ["circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}},
    {"contexts": ["entrypoint return"], "verdict": "admitted", "claims": ["entrypoint-reverse"], "proof": {"reverse": "proved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"m={T}, n={T}": ["UInt8"], "m=UInt8, n={T}": ["UInt128"], "m=UInt128, n={T}": ["UInt8"]}},
@@ -3444,14 +3448,14 @@
    {"contexts": ["typing"], "verdict": "refused", "diagnostic": "eager Boolean operands require Bool", "combinations": {"left=Native, right=Native": [], "left={T}, right={T}": ["UInt64", "UInt128", "Bytes32", "OpaqueBytes", "OpaqueString", "JubjubScalar", "JubjubPoint", "Secp256k1Base", "Secp256k1Scalar", "Secp256k1Point", "Secp256r1Base", "Secp256r1Scalar", "Secp256r1Point", "Curve25519Base", "Curve25519Scalar", "Curve25519Point"]}},
    {"contexts": ["pure helper, straight", "pure helper, branch", "pure helper, after conditional return"], "verdict": "admitted", "claims": ["helper-circuit"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["hosted helper, straight", "portable helper, straight", "hosted helper, branch", "portable helper, branch", "hosted helper, loop", "portable helper, loop", "hosted helper, after conditional return", "portable helper, after conditional return"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
-   {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
+   {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["pure helper, loop"], "verdict": "admitted", "claims": ["helper-circuit", "circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["ledger helper, loop"], "verdict": "admitted", "claims": ["helper-entrypoint", "entrypoint-reverse", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}}]},
   {"id": "helper-term.boolXor", "surface": "helper term", "op": "boolXor", "outcomes": [
    {"contexts": ["typing"], "verdict": "refused", "diagnostic": "eager Boolean operands require Bool", "combinations": {"left=Native, right=Native": [], "left={T}, right={T}": ["UInt64", "UInt128", "Bytes32", "OpaqueBytes", "OpaqueString", "JubjubScalar", "JubjubPoint", "Secp256k1Base", "Secp256k1Scalar", "Secp256k1Point", "Secp256r1Base", "Secp256r1Scalar", "Secp256r1Point", "Curve25519Base", "Curve25519Scalar", "Curve25519Point"]}},
    {"contexts": ["pure helper, straight", "pure helper, branch", "pure helper, after conditional return"], "verdict": "admitted", "claims": ["helper-circuit"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["hosted helper, straight", "portable helper, straight", "hosted helper, branch", "portable helper, branch", "hosted helper, loop", "portable helper, loop", "hosted helper, after conditional return", "portable helper, after conditional return"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
-   {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
+   {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["pure helper, loop"], "verdict": "admitted", "claims": ["helper-circuit", "circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}},
    {"contexts": ["ledger helper, loop"], "verdict": "admitted", "claims": ["helper-entrypoint", "entrypoint-reverse", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["Bool"]}}]},
   {"id": "helper-term.bytes", "surface": "helper term", "op": "bytes", "outcomes": [
@@ -3645,9 +3649,11 @@
    {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, loop", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint", "entrypoint-reverse", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"maximum={T}": ["UInt8", "UInt128"]}}]},
   {"id": "helper-term.ult", "surface": "helper term", "op": "ult", "outcomes": [
    {"contexts": ["typing"], "verdict": "refused", "diagnostic": "order comparison requires UInt operands", "combinations": {"left=Native, right=Native": [], "left={T}, right={T}": ["Bool", "Bytes32", "OpaqueBytes", "OpaqueString", "JubjubScalar", "JubjubPoint", "Secp256k1Base", "Secp256k1Scalar", "Secp256k1Point", "Secp256r1Base", "Secp256r1Scalar", "Secp256r1Point", "Curve25519Base", "Curve25519Scalar", "Curve25519Point"]}},
-   {"contexts": ["pure helper, straight", "pure helper, branch", "pure helper, loop", "pure helper, after conditional return"], "verdict": "admitted", "claims": ["helper-circuit"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}},
+   {"contexts": ["pure helper, straight", "pure helper, branch", "pure helper, loop", "pure helper, after conditional return"], "verdict": "admitted", "claims": ["helper-circuit", "circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}},
    {"contexts": ["hosted helper, straight", "portable helper, straight", "hosted helper, branch", "portable helper, branch", "hosted helper, loop", "portable helper, loop", "hosted helper, after conditional return", "portable helper, after conditional return"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}},
-   {"contexts": ["ledger helper, straight", "ledger helper, branch", "ledger helper, loop", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}}]},
+   {"contexts": ["ledger helper, straight"], "verdict": "admitted", "claims": ["helper-entrypoint", "entrypoint-reverse"], "proof": {"reverse": "proved", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}},
+   {"contexts": ["ledger helper, branch", "ledger helper, after conditional return"], "verdict": "admitted", "claims": ["helper-entrypoint"], "proof": {"reverse": "conditional", "forward": "conditional"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}},
+   {"contexts": ["ledger helper, loop"], "verdict": "admitted", "claims": ["helper-entrypoint", "entrypoint-reverse", "helper-call"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"left={T}, right={T}": ["UInt64", "UInt128"]}}]},
   {"id": "helper-term.unit", "surface": "helper term", "op": "unit", "outcomes": [
    {"contexts": ["pure helper, straight", "pure helper, branch", "pure helper, loop", "pure helper, after conditional return"], "verdict": "admitted", "claims": ["helper-circuit", "circuit-reverse", "circuit-forward"], "proof": {"reverse": "proved", "forward": "proved"}, "shippedUnchanged": true, "combinations": {"": []}},
    {"contexts": ["hosted helper, straight", "portable helper, straight", "hosted helper, branch", "portable helper, branch", "hosted helper, loop", "portable helper, loop", "hosted helper, after conditional return", "portable helper, after conditional return"], "verdict": "admitted", "claims": [], "proof": {"reverse": "unproved", "forward": "unproved"}, "shippedUnchanged": true, "combinations": {"": []}},

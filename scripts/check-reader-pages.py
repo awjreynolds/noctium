@@ -61,7 +61,7 @@ ABSOLUTE = re.compile(
     r"\b(?:nobody|no ?one|never|cannot|impossible|inputs do not share|no two)\b", re.IGNORECASE
 )
 ATTACK = "too much work for any real attacker, under Midnight's assumptions"
-RULES = "proofs/ConfidentialTokenNativeExpression.lean"
+RULES = "proofs/ConfidentialTokenNativeLocate.lean"
 WITHOUT_RULE = {
     "`<`": "ult",
     "`<=`": "ult",
@@ -264,7 +264,7 @@ def trust_errors(root):
     }
     cargo = (root / "runtime/Cargo.toml").read_text()
     read = {
-        "ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
+        "ledger": re.search(r"rs at ([0-9a-f]{7})\b", (root / MACHINE).read_text())[1],
         "zkir": re.search(
             r"compared the model with ZKIR [\w.-]+, revision `([0-9a-f]{7})",
             (root / RECORDED_COMPARISON).read_text(),
@@ -360,9 +360,13 @@ def theorem_errors(root):
 
 def model_limit_errors(root):
     """Require the missing size limits on each page while the model lacks them, and not after."""
-    missing = "the size limits of cells and logs are not modeled" in " ".join(
-        (root / MACHINE).read_text().split()
-    )
+    machine = " ".join((root / MACHINE).read_text().split())
+    missing = not all(part in machine for part in (
+        "def eqLimit : Nat := 64 ",
+        "def logLimit : Nat := 1024 ",
+        "if dataSize ≤ logLimit then",
+        "if a.serializedSize ≤ eqLimit ∨ b.serializedSize ≤ eqLimit then",
+    ))
     errors = []
     for page in (README, TRUST, THEOREMS):
         text = (root / page).read_text()

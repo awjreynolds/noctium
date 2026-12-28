@@ -44,7 +44,7 @@ Proof files affected:
 - `Noctium/Verification/ReuseLowering.lean` lists the cases of `lowerOpaqueBytes.mutual_induct` by number. New `lowerExpr` arms shift those numbers, so the lists need a recount.
 - `Noctium/Verification/ReuseEvaluator.lean` evaluates `add`, `mul` and `neg` for Native values, and `neg` for Bool. It needs scalar arms, or a relation with the new rows has no evaluation.
 - `Noctium/Verification/GenericStateExpressionEnvironment.lean`, `ReuseFrame.lean`, `ReuseNarrow.lean` and `ReuseSites.lean` cover every expression with general tactics. Rebuild them first. They may need no edit.
-- `proofs/ConfidentialTokenNativeExpression.lean` handles an unlisted constructor as not found. Its theorem should build unchanged. The token row parser admits only Native wires in the overloaded rows, so it refuses scalar arithmetic. Extend it only when a token circuit uses the new operations.
+- `proofs/ConfidentialTokenNativeLocate.lean` handles an unlisted constructor as not found. The theorem in `ConfidentialTokenNativeExpression.lean` should build unchanged. The token row parser admits only Native wires in the overloaded rows, so it refuses scalar arithmetic. Extend it only when a token circuit uses the new operations.
 
 `NativeRelationJson.lean` needs no change. It decodes Native inputs only and has no instruction that makes a Jubjub scalar.
 

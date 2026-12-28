@@ -390,14 +390,19 @@ class Order(unittest.TestCase):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         plan = RUN["overlap_of"](graph)
         plan.sandboxed = True
+        self.assertIn("cargo", plan.apart("R7-a", "R6-h"))
+        without_cargo = RUN["overlap_of"](graph | {"R7-a": graph["R7-a"] | {"overlap": []}})
+        without_cargo.sandboxed = True
+        for other in ("R9d-Ticket-pair", "R9d-Bounded", "R9d-Initializer"):
+            self.assertIn("clean tree", without_cargo.apart("R7-a", other))
         for one, two, reason in (
                 ("R9c", "R9d-Confidential", "port 29944"), ("R9b", "R9d-Layout", "clean tree"),
                 ("R9d-Bounded", "R9d-Pairs", "port 39944"), ("R6-h", "R6-k", "cargo"),
                 ("R6-i5", "R9d-Confidential", "cargo"),
                 ("R6-processor", "R6-b", "runs alone"), ("R13c", "R6-b", "runs alone"),
-                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "clean tree"),
+                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "cargo"),
                 ("R1a", "R6-h", "cargo"), ("R9d-Outcomes", "R9a", "clean tree"),
-                ("R7-a", "R9d-Bounded", "clean tree"), ("R7-a", "R9d-Initializer", "clean tree"),
+                ("R7-a", "R9d-Bounded", "cargo"), ("R7-a", "R9d-Initializer", "cargo"),
                 ("R7-a", "R6-a4", "clean tree"), ("R9a", "R7-a", "clean tree")):
             self.assertIn(reason, plan.apart(one, two))
         self.assertIn("R9d-deployment", plan.owners("R6-h"))

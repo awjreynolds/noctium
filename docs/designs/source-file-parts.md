@@ -69,8 +69,8 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Noctium/Verification/GenericStateExpressionScope.lean` | 91 | 1 (3) · 85 (88) · 1480 (1) | 6 |
 | `Noctium/Verification/ReuseNarrow.lean` | 83 | 1 (43) · 896 (40) | 9 |
 | `Noctium/Backend/NativeProducer.lean` | 81 | 1 (6) · 143 (45) · 988 (31) | 16 |
-| `proofs/ConfidentialTokenNativeExpression.lean` | 79 | 1 (33) · 692 (45) | 17 |
-| `proofs/EffectCallEffects.lean` | 78 | 1 (19) · 403 (45) · 1233 (14) | 1 |
+| `proofs/ConfidentialTokenNativeExpression.lean` | 73 | Next: arithmetic and curves, then Booleans and hashes | 12 |
+| `proofs/EffectCallEffects.lean` | 65 | Next: from "Changes" to the end (14) | 1 |
 | `Noctium/Helpers/Specialization.lean` | 78 | 1 (24) · 542 (42) · 1322 (12) | 12 |
 | `Noctium/Verification/GenericStateEncoding.lean` | 68 | 1 (21) · 473 (45) · 1397 (2) | 1 |
 | `proofs/ConfidentialTokenTransferLedger.lean` | 63 | 1 (35) · 732 (29) | 16 |

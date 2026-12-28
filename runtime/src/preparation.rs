@@ -48,6 +48,11 @@ pub struct Execution {
     grouped_return_fields: BTreeSet<String>,
 }
 impl Execution {
+    #[cfg(test)]
+    pub(crate) fn failed_assertion(self) -> Option<String> {
+        self.failed_assertion
+    }
+
     /// Coins that the call spends and creates, in execution order.
     /// Check the execution before using them. Claims alone do not imply settlement.
     pub fn shielded_actions(&self) -> &[ShieldedAction] {

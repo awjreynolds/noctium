@@ -1,5 +1,5 @@
 {
-  "sources": "1f6b7510821693468b76d5c0bfd8e6b8da8afd74f074c86cef97f8ec7bef4a29",
+  "sources": "3e05ede9a886c5ac1d912c77b2939c37ff51f25bb437b9ac9813e1ba177f3b65",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -20,8 +20,8 @@
     "docs/compatibility/compact-runs.json": "92e755d54b36eba8008077cbf405c026e6552a4839a1925b2739950db62ac22d",
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "5f218fc331aa21ce0270aa8766e98083e89b67ea17e298f6599d1dd6935ad5f4",
-    "docs/compatibility/comparison.md": "1063a8fc71c87a1bd29097ced77de9865330a9ca505db0b469114c27361287dc",
-    "docs/compatibility/compositions.md": "827eecd910d930cbbfa8d7497f880a823c039b8bf534574edda5cfdcb3e471b9",
+    "docs/compatibility/comparison.md": "8d781301d67afdb86aa7df137b2aaee7f9cafb54007a6eada0d23ed63e44a958",
+    "docs/compatibility/compositions.md": "053963f1a3ed0d126be3dbf1deb3e8453f49e57cd342050db5d83d0a3bd198eb",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
     "docs/compatibility/key-bundle-digests.json": "3a3ec531b7cc21a9bbf066435e850c792268e1c97db66d8d1ca40e4dd93a9e25",
     "docs/compatibility/midnight-roadmap.md": "e751fc8045d34a65e1f164678588d232aa454c5da59c17165c3ec2723214b064",
@@ -180,7 +180,7 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "199bc6bf77f6e36b66227c971e2cbdf55f94fd2b52a98cfd612a59c2d5053ab3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/development/zkir-missing-overloads.md": "9c7ca28c899de5dc842e72f6d7f1316ed257075ba4a4a03d27f11be298e846dc",
+    "docs/development/zkir-missing-overloads.md": "fee1c84ffaf6226220c7a20e06cee13f625bf59a054645a046f4478ac06cf2e9",
     "docs/guide/README.md": "41f1ee702ab5c10cceb3066b01d13c0504a6140176024e0e160898e619dd7aff",
     "docs/guide/audit.md": "8ccd3bfa3767ae23c5e156fd64667966bcaf0ad9b7d59662981b20b97f9ebc77",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
@@ -191,7 +191,7 @@
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
     "docs/guide/limits.md": "230123a97b6d3b4f8db58de44a7718ff84c1d92409f29a71047d1747b09166b1",
     "docs/guide/localnet.md": "83a7f50cf9c563f2967e9f1b658a72615051bf3e5d86ae1b34450beff524203e",
-    "docs/guide/owner.md": "ad0e71a645ff514e4bd54463a68e8985d91f0def9836c0c8e29a91e3352caf2f",
+    "docs/guide/owner.md": "66231a77914f66435045c4e73b29bf62c0cc5c7c4f7672cbf600ad5b5a5b5190",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
     "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
@@ -695,7 +695,7 @@
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
-    "scripts/proofs/replay-effect-calls.sh": "d9d404afa5bf23010843c39c730a25d0d6f1182e4a0f382cc00570a0bbd06e95",
+    "scripts/proofs/replay-effect-calls.sh": "f086ad716e785733d4985a97b007375abd48cdca38174f2414feee6341bd1b16",
     "scripts/proofs/replay-helper-lowering.sh": "5bbc927524aaf3a3d9fd6c089d37003fbec4f3e2caddc4801dddc4d954213108",
     "scripts/proofs/replay-journal-lifecycle.sh": "bf7badabae672b9384c8c6a77d72faf0036921156f0a15e3dec362ca45d33615",
     "scripts/proofs/replay-shipped-operations.sh": "db8df2a3ecce0326e3155427dbdc7e8ef78d1a043c581756b66b6b73d208974e",
@@ -925,7 +925,7 @@
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "ccc41112229cf80553a960b2c34179cdee73bfc7e74bb0fda67174640690635b"
+      "digest": "7f97ccdc6de7001856b0a62870b5fcf9271a650ad12707a817773042b14fe294"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -3157,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "94cfdd30495016a031ddcc2a84fe516549b8e8e6cda9c51d327314d09b734d8f"
+      "digest": "d41494973cfd91025f8619195bd4453ae5520ce1cf706253fa1b10118fb6dad6"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

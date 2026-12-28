@@ -60,8 +60,8 @@ The folder `build/bounded` then holds the circuits, the ledger plan and a list o
 
 ## Limits
 
-- The whole-call check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). Comparisons with `<` and `<=` are not in it.
-- The main theorem is about our model of the ledger, which lacks [two size limits](docs/trust.md#our-models-of-midnight). We have not yet shown that no accepted contract reaches them. A repair is under way.
+- The whole-call check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). The [owner token of the guide](docs/guide/owner.md) passes the check.
+- The main theorem is about our model of the ledger, which leaves out [gas and the stack limit](docs/trust.md#our-models-of-midnight).
 - Nothing proves that the typed contract says what the text says.
 - Midnight's prover, hash functions and ledger are assumed to work.
 - Noctium uses [40 of 44 current ZKIR instructions](docs/compatibility/comparison.md#pinned-zkir-4-instruction-inventory). The other four check proofs inside a circuit.

@@ -150,6 +150,25 @@ private theorem called_passes (called : CalledWith decls call ctx state env out)
   rw [streams]
   exact ⟨rfl, List.prefix_append _ _⟩
 
+private theorem same_arguments (modulus : ctx.modulus = Field.modulus)
+    (distinct : (call.circuit.inputs.map (·.name)).Nodup)
+    (mine : ∀ input ∈ call.circuit.inputs, Clean ctx env input)
+    (theirs : ∀ input ∈ call.circuit.inputs, Clean ctx other input)
+    (passes : Passes call env out.streams) (called : CalledWith decls call ctx state other out)
+    (order : env.map Prod.fst = call.circuit.inputs.map (·.name))
+    (names : other.map Prod.fst = call.circuit.inputs.map (·.name)) : env = other := by
+  obtain ⟨secret, start, open_⟩ := passes
+  obtain ⟨_, _, _, _, _, _, _, _, _, streams, _⟩ := called
+  rw [streams] at secret open_
+  have shown := tape_unique modulus mine theirs open_
+  have hidden := tape_unique (r := []) (t := []) modulus mine theirs (by simpa using secret.symm)
+  refine env_ext (order.trans names.symm) (order ▸ distinct) fun name inside => ?_
+  rw [order] at inside
+  obtain ⟨input, there, rfl⟩ := List.mem_map.mp inside
+  cases side : input.visibility with
+  | «public» => exact shown input there side
+  | «private» => exact hidden input there side
+
 private theorem decides_scene {below : List (_root_.Bool × Node)}
     (checked : checkIn decls call circuit = Bool.true)
     (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
@@ -163,24 +182,14 @@ private theorem decides_scene {below : List (_root_.Bool × Node)}
   have kinds := inputs_hosted located
   rw [outcome_iff observed]
   constructor
-  · rintro ⟨⟨secret, start, open_⟩, native⟩
+  · rintro ⟨passes, native⟩
     obtain ⟨found, names, called⟩ := to_called_in checked scene encoded native
     have order : env.map Prod.fst = call.circuit.inputs.map (·.name) := by
       rw [offers, Bool.and_eq_true, decide_eq_true_eq] at offered
       exact offered.1
-    have mine := offered_clean modulus kinds offered
-    have theirs := called_clean kinds called
-    obtain ⟨_, _, _, _, _, _, _, _, _, streams, _⟩ := id called
-    rw [streams] at secret open_
-    have shown := tape_unique modulus mine theirs open_
-    have hidden := tape_unique (r := []) (t := []) modulus mine theirs (by simpa using secret.symm)
-    rw [env_ext (order.trans names.symm) (order ▸ distinct) fun name inside => ?_]
-    · exact called
-    · rw [order] at inside
-      obtain ⟨input, there, rfl⟩ := List.mem_map.mp inside
-      cases side : input.visibility with
-      | «public» => exact shown input there side
-      | «private» => exact hidden input there side
+    rw [same_arguments modulus distinct (offered_clean modulus kinds offered)
+      (called_clean kinds called) passes called order names]
+    exact called
   · exact fun called => ⟨called_passes called,
       to_accepted_in checked modulus law hash scene encoded ⟨env, called⟩⟩
 
@@ -204,5 +213,47 @@ theorem decides_in {below : List (_root_.Bool × Node)}
     (Passes call env out.streams ∧ AcceptedIn circuit ctx hash below xs state.events out) ↔
       outcome decls call ctx state env = some out :=
   decides_scene checked (fun _ _ _ => scene) modulus law hash encoded offered
+
+/-- Two source calls with one outcome have the same arguments. -/
+theorem called_same (checked : check decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus)
+    (order : env.map Prod.fst = call.circuit.inputs.map (·.name))
+    (names : other.map Prod.fst = call.circuit.inputs.map (·.name))
+    (one : CalledWith decls call ctx state env out)
+    (two : CalledWith decls call ctx state other out) : env = other := by
+  obtain ⟨_, _, _, compiled, accounted, _⟩ := check_parts checked
+  obtain ⟨located, distinct⟩ := parts_inputs compiled accounted
+  have kinds := inputs_hosted located
+  exact same_arguments modulus distinct (called_clean kinds one) (called_clean kinds two)
+    (called_passes one) two order names
+
+/-- A run of the source entrypoint with fixed arguments, from a state that encodes. The next
+state encodes, and the circuit accepts these arguments with the outcome of the run. -/
+theorem run_accepted (checked : check decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs) {outputs : EvalEnv} {next : LedgerState}
+    (ran : call.run ctx env state = .ok (outputs, next)) :
+    ∃ out, CalledWith decls call ctx state env out ∧ encodeState decls next = some out.state ∧
+      Passes call env out.streams ∧ Accepted circuit ctx hash xs state.events out :=
+  let ⟨checked, scene⟩ := check_in checked
+  let ⟨out, called, after, native⟩ := run_accepted_in checked modulus law hash scene encoded ran
+  ⟨out, called, after, called_passes called, native⟩
+
+/-- For canonical arguments the source entrypoint runs exactly when the circuit accepts them. -/
+theorem runs_iff (checked : check decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs)
+    (offered : offers call.circuit.inputs env = Bool.true) :
+    (∃ outputs next, call.run ctx env state = .ok (outputs, next)) ↔
+      ∃ out, Passes call env out.streams ∧ Accepted circuit ctx hash xs state.events out := by
+  constructor
+  · rintro ⟨_, _, ran⟩
+    obtain ⟨out, _, _, passes, native⟩ := run_accepted checked modulus law hash encoded ran
+    exact ⟨out, passes, native⟩
+  · rintro ⟨_, both⟩
+    obtain ⟨_, _, _, _, _, observed, _⟩ := check_parts checked
+    obtain ⟨_, _, _, _, _, ran, _⟩ :=
+      (outcome_iff observed).mp ((decides checked modulus law hash encoded offered).mp both)
+    exact ⟨_, _, ran⟩
 
 end Noctium.EffectCall

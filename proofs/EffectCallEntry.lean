@@ -311,8 +311,10 @@ abbrev launch (w : Witness) (steps : List Step) (below : List (_root_.Bool × No
 /-- What both sides of a call agree on. -/
 structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
     (decls : List StateDecl) (call : Entrypoint) (env : EvalEnv) (state : LedgerState)
-    (below : List (_root_.Bool × Node)) (xs : List Node) (made last results : EvalEnv)
-    (next : LedgerState) (log : List Seen) (ys : List Node) : Prop where
+    (below : List (_root_.Bool × Node)) (xs : List Node) (final : Symbols)
+    (made last results : EvalEnv) (next : LedgerState) (log : List Seen) (ys : List Node) :
+    Prop where
+  bound : Bound ctx w final last
   constraints : runConstraints ctx env call.circuit.constraints = .ok ()
   outputs : evaluated ctx env call.circuit.outputs = .ok made
   effects : observeFrom ctx (opening call) (conditional call) (made ++ env) state =
@@ -432,8 +434,8 @@ theorem call_ran {call : Entrypoint} {p : Parts}
     (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
     (tried : ((∀ step ∈ steps, Holds ctx hash w step) ∧
         ∃ m, launch w steps below xs state.events = some m) ∨ CallTried ctx w call env state) :
-    ∃ made last results next log ys, CallRan ctx hash w steps decls call env state below xs made
-      last results next log ys := by
+    ∃ made last results next log ys, CallRan ctx hash w steps decls call env state below xs
+      p.final made last results next log ys := by
   obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨k, constraints, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨o, outputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
@@ -478,7 +480,7 @@ theorem call_ran {call : Entrypoint} {p : Parts}
         cases Except.ok.inj (ran.source.symm.trans seen)
         exact .inr ⟨law, results, answered⟩)
   have passed := covered_accepts (hash := hash) defined ?_ ?_ covers
-  refine ⟨made, last, results, next, log, ys, accepted, produced, ran.source, answered,
+  refine ⟨made, last, results, next, log, ys, ran.bound, accepted, produced, ran.source, answered,
     ran.encoded, fun s mem => (passed s mem).1, fun s mem => (passed s mem).2, ?_, fields,
     ?_, ?_⟩
   rotate_left 3

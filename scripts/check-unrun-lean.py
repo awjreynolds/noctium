@@ -48,7 +48,15 @@ PREPARED = {
         "native-proofs:native-row-checks", "scripts/proofs/replay-always-on-rewrites.py"),
     "scripts/proofs/TicketPairReceipt.lean": (
         "native-proofs:native-row-checks", "scripts/proofs/replay-ticket-pair.py"),
+    "scripts/proofs/CompareEffectMachine.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/CompareEffectRows.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/EffectCallReplay.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/EffectCallPlanReplay.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/OwnedCalls.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/HelperLowering.lean": (
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
