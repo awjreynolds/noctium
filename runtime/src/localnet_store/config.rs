@@ -3,7 +3,7 @@ use std::{fs, io::ErrorKind, path::Path};
 
 pub type Result<T> = std::result::Result<T, &'static str>;
 const LOCAL_ONLY: &str = "Only local is enabled.";
-const INVALID: &str = "Invalid noctium.json. Expected only the pinned local network.";
+const INVALID: &str = "Invalid noctium.networks.json. Expected only the pinned local network.";
 
 #[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,7 +17,7 @@ pub struct Network {
 impl Default for Network {
     fn default() -> Self {
         Self {
-            genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+            genesis: crate::localnet::DEVELOPMENT_GENESIS.into(),
             rpc: "http://127.0.0.1:9944".into(),
             ledger: "10.1.0.0-rc.2".into(),
             zkir: crate::profile::RELEASE.into(),
@@ -39,7 +39,7 @@ struct Networks {
 
 impl Network {
     pub fn load(project: &Path) -> Result<Self> {
-        let path = project.join("noctium.json");
+        let path = project.join("noctium.networks.json");
         match fs::symlink_metadata(&path) {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
             Ok(meta) if meta.is_file() && meta.len() <= 4096 => (),

@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 #[path = "localnet_store/project_session.rs"]
 pub mod project_session;
 
+const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
@@ -389,7 +390,7 @@ impl JournalStore for DirectoryJournal {
                 }
             } else {
                 if expected_revision.is_some()
-                    || state.attempts.len() >= 256
+                    || state.attempts.len() >= MAX_ATTEMPTS
                     || !matches!(record.phase(), Phase::Prepared | Phase::Cancelled)
                 {
                     return Err(HostFailure);

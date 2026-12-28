@@ -37,12 +37,28 @@ pub struct Deployment {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Pending {
+    blocked: Option<Blocked>,
     attempt: String,
     transaction: String,
     address: String,
     event: ContractEvent,
     before: Anchor,
     context: Vec<u8>,
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Blocked {
+    FailedInPart,
+    Merged,
+    Superseded,
+}
+impl Blocked {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::FailedInPart => "Failed in part. Reconciliation required.",
+            Self::Merged => "Merged transaction. Reconciliation required.",
+            Self::Superseded => "State superseded. Reconciliation required.",
+        }
+    }
 }
 impl Drop for Pending {
     fn drop(&mut self) {
@@ -101,6 +117,7 @@ pub struct Quote<'a> {
 
 pub trait ProjectAdapter: ChainAdapter {
     fn network(&self) -> Result<Network>;
+    fn runtime_hashes(&self) -> Result<(String, String)>;
     fn finalized_hash(&self, height: u64) -> Result<String>;
     fn public_state(&self, deployment: &Deployment) -> Result<Vec<u8>>;
     fn prepare(
@@ -129,6 +146,11 @@ fn check_anchor(chain: &impl ProjectAdapter, anchor: &Anchor) -> Result<()> {
 
 async fn check_network(chain: &impl ProjectAdapter, network: &Network) -> Result<Anchor> {
     if chain.network().map_err(|_| RESET)? != *network {
+        return Err(RESET);
+    }
+    let (code, metadata) = chain.runtime_hashes().map_err(|_| RESET)?;
+    let pinned = &*crate::localnet::DEVELOPMENT_RUNTIME;
+    if code != pinned.code || metadata != pinned.metadata {
         return Err(RESET);
     }
     let snapshot = chain.snapshot().await.map_err(|_| RESET)?;
@@ -208,6 +230,16 @@ impl Record {
 
     fn finish(&mut self, store: &DirectoryJournal) -> Result<()> {
         self.pending = None;
+        self.save(store)
+    }
+
+    fn block(&mut self, store: &DirectoryJournal, outcome: Blocked) -> Result<()> {
+        self.pending.as_mut().ok_or(STORE)?.blocked = Some(outcome);
+        self.save(store)?;
+        Err(outcome.reason())
+    }
+
+    fn save(&self, store: &DirectoryJournal) -> Result<()> {
         store
             .with_state(true, |state| {
                 state.project = Some(Checked::new(self.clone())?);
@@ -247,8 +279,21 @@ impl Record {
                     self.finish(store)?;
                     return Err("Transaction rejected.");
                 }
-                let Ok(Some(ObservedReceipt::Full(receipt))) = result else {
-                    return Err(PENDING);
+                let receipt = match result {
+                    Ok(Some(ObservedReceipt::Full(receipt))) => receipt,
+                    Ok(Some(ObservedReceipt::Partial(_))) => {
+                        return Err("Partial acceptance. Reconciliation required.");
+                    }
+                    Err(crate::client::Error::FailedInPart) => {
+                        return self.block(store, Blocked::FailedInPart);
+                    }
+                    Err(crate::client::Error::IncludedElsewhere) => {
+                        return self.block(store, Blocked::Merged);
+                    }
+                    Err(crate::client::Error::StateSuperseded) => {
+                        return self.block(store, Blocked::Superseded);
+                    }
+                    _ => return Err(PENDING),
                 };
                 let latest = Anchor {
                     height: receipt.height,
@@ -286,6 +331,8 @@ impl Record {
                 }
                 return self.finish(store);
             }
+            Phase::PartiallyAccepted => return Err("Partial acceptance. Reconciliation required."),
+            Phase::Conflicted => return Err("Private state conflict. Reconciliation required."),
             _ => return Err(STORE),
         }
         self.finish(store)?;
@@ -308,7 +355,7 @@ pub async fn run(
         return Err("Node management requires the local supervisor.");
     }
     let network = Network::load(project)?;
-    if !canonical_hash(bundle) {
+    if command != Command::Read && !canonical_hash(bundle) {
         return Err(MISMATCH);
     }
     let mut store = DirectoryJournal::new(directory, Duration::from_secs(1)).map_err(|_| STORE)?;
@@ -337,7 +384,7 @@ pub async fn run(
         })
         .map_err(|_| STORE)?;
     if record.network != network
-        || record.bundle != bundle
+        || (command != Command::Read && record.deployment.is_some() && record.bundle != bundle)
         || record.authority != "locked"
         || record.account != ACCOUNT
     {
@@ -345,6 +392,9 @@ pub async fn run(
     }
     let before = check_network(chain, &network).await?;
     record.check(chain, &store).await?;
+    if let Some(blocked) = record.pending.as_ref().and_then(|p| p.blocked) {
+        return Err(blocked.reason());
+    }
     if record.pending.is_some() {
         if command != Command::Read {
             return Err(PENDING);
@@ -357,6 +407,15 @@ pub async fn run(
             (_, Some(_)) => return Err("Already deployed."),
             _ => return Err(EMPTY),
         };
+        if store
+            .with_state(false, |state| {
+                Ok(state.attempts.len() >= super::MAX_ATTEMPTS)
+            })
+            .map_err(|_| STORE)?
+        {
+            return Err("Journal full. No transaction prepared. Preserve this session.");
+        }
+        record.bundle = bundle.into();
         let (mut attempt, mut runtime) = chain
             .prepare(
                 &command,
@@ -373,7 +432,7 @@ pub async fn run(
         if tx.event() != event
             || (event == ContractEvent::Deploy && tx.locked_deployment().is_err())
             || tx.policy().genesis != network.genesis
-            || tx.after_height() != before.height
+            || tx.after_height() < before.height
             || dust > tx.policy().max_dust
             || tx.policy().max_dust > 10u128.pow(22)
             || record
@@ -389,6 +448,12 @@ pub async fn run(
         {
             return Err(MISMATCH);
         }
+        let bound = Anchor {
+            height: tx.after_height(),
+            hash: chain.finalized_hash(tx.after_height()).map_err(|_| RESET)?,
+        };
+        check_anchor(chain, &before)?;
+        check_anchor(chain, &bound)?;
         if !chain.approve(Quote {
             account: ACCOUNT,
             authority: "locked",
@@ -400,21 +465,35 @@ pub async fn run(
         }
         check_network(chain, &network).await?;
         check_anchor(chain, &before)?;
+        check_anchor(chain, &bound)?;
         record.check(chain, &store).await?;
         let context = Private::new(runtime.recovery_context().map_err(|_| STORE)?);
         record.pending = Some(Pending {
+            blocked: None,
             attempt: id.attempt_id.clone(),
             transaction: tx.transaction_id().into(),
             address: tx.contract_address().into(),
             event,
-            before,
+            before: bound,
             context: private_json_bytes(&*context).map_err(|_| STORE)?.to_vec(),
         });
         store.checkpoint = Some(record.clone());
-        attempt
+        if attempt
             .submit_once(&mut runtime, chain, &store)
             .await
-            .map_err(|_| PENDING)?;
+            .is_err()
+        {
+            return Err(
+                if store
+                    .is_absent(&record.pending.as_ref().ok_or(STORE)?.attempt)
+                    .await
+                {
+                    "Attempt not stored. Nothing sent."
+                } else {
+                    PENDING
+                },
+            );
+        }
         record.settle(chain, &store).await?;
     }
     let deployment = record.deployment.ok_or(EMPTY)?;

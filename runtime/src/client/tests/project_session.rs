@@ -65,6 +65,8 @@ struct Fixture {
     wrong_address: bool,
     unlocked: bool,
     lose_reply: bool,
+    advance: bool,
+    runtime_mismatch: u8,
 }
 impl Fixture {
     fn new() -> Self {
@@ -83,6 +85,8 @@ impl Fixture {
             wrong_address: false,
             unlocked: false,
             lose_reply: false,
+            advance: false,
+            runtime_mismatch: 0,
         }
     }
     fn hash(&self, height: u64) -> String {
@@ -124,6 +128,24 @@ impl ProjectAdapter for Fixture {
     fn network(&self) -> session::Result<Network> {
         Ok(self.network.clone())
     }
+    fn runtime_hashes(&self) -> session::Result<(String, String)> {
+        let releases: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../midnight-releases.json")).unwrap();
+        let runtime = &releases["releases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == "node")
+            .unwrap()["developmentRuntime"];
+        let pin = |key: &str, id| {
+            if self.runtime_mismatch == id {
+                String::new()
+            } else {
+                runtime[key].as_str().unwrap().to_owned()
+            }
+        };
+        Ok((pin("code", 1), pin("metadata", 2)))
+    }
     fn finalized_hash(&self, height: u64) -> session::Result<String> {
         if height > self.height.get() {
             return Err("Missing history");
@@ -145,6 +167,9 @@ impl ProjectAdapter for Fixture {
         journal: session::PrivateState<'_>,
     ) -> session::Result<(SubmissionAttempt, host::Runtime)> {
         self.preparations.set(self.preparations.get() + 1);
+        if self.advance {
+            self.height.set(self.height.get() + 1);
+        }
         let (mut tx, name, value) = if let Command::Call(_) = command {
             let address = if self.wrong_address {
                 Default::default()
@@ -175,12 +200,21 @@ impl ProjectAdapter for Fixture {
             let bytes = encode(&state).unwrap();
             let mut tx = bound_deployment(ContractDeploy {
                 initial_state: state,
-                nonce: HashOutput([3; 32]),
+                nonce: HashOutput([self.preparations.get() as u8; 32]),
             });
             tx.data.expected_state = bytes;
-            (tx, 'a', "11")
+            (
+                tx,
+                if self.preparations.get() == 1 {
+                    'a'
+                } else {
+                    'c'
+                },
+                "11",
+            )
         };
         tx.data.policy.genesis = self.network.genesis.clone();
+        tx.data.after_height = self.height.get();
         let mut runtime = runtime_at(
             name,
             tx.contract_address(),
@@ -261,7 +295,7 @@ fn commands_and_network_file_are_closed() {
         .unwrap_err(),
         "Only local is enabled."
     );
-    let file = p.0.join("noctium.json");
+    let file = p.0.join("noctium.networks.json");
     let config = serde_json::json!({"networks":{"local":Network::default()}});
     fs::write(&file, config.to_string()).unwrap();
     assert!(Network::load(&p.0).unwrap() == Network::default());
@@ -290,7 +324,7 @@ fn commands_and_network_file_are_closed() {
 #[test]
 fn network_before_preparation_and_approval_before_dispatch() {
     let p = Project::new();
-    for change in 0..8 {
+    for change in 0..10 {
         let mut chain = Fixture::new();
         match change {
             0 => chain.network.ledger.clear(),
@@ -300,7 +334,8 @@ fn network_before_preparation_and_approval_before_dispatch() {
             4 => chain.inner.identity.borrow_mut().spec_version += 1,
             5 => chain.inner.identity.borrow_mut().transaction_version += 1,
             6 => chain.inner.identity.borrow_mut().network_id.clear(),
-            _ => chain.inner.identity.borrow_mut().profile.clear(),
+            7 => chain.inner.identity.borrow_mut().profile.clear(),
+            _ => chain.runtime_mismatch = change - 7,
         }
         assert_eq!(p.run(DEPLOY, &chain).err(), Some(RESET));
         assert_eq!(chain.preparations.get(), 0);
@@ -333,7 +368,7 @@ fn restart_reset_and_deployment_identity() {
             &p.0,
             &p.0.join("journal"),
             &"e".repeat(64),
-            READ,
+            CALL,
             &chain
         ))
         .err(),
@@ -556,8 +591,17 @@ fn rejected_and_unresolved_outcomes_never_commit_private_writes() {
                 .inner
                 .unaccepted
                 .set(Some(|| Observation::FailedInPart));
-            assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
-            assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+            assert_eq!(
+                p.run(CALL, &chain).err(),
+                Some("Failed in part. Reconciliation required.")
+            );
+            chain.inner.unaccepted.set(None);
+            for args in [CALL, READ] {
+                assert_eq!(
+                    p.run(args, &chain).err(),
+                    Some("Failed in part. Reconciliation required.")
+                );
+            }
         }
         assert_eq!(p.journal().revision("test").unwrap(), "r1");
         assert_eq!(chain.inner.sent.borrow().len(), 2);
@@ -575,4 +619,68 @@ fn divergent_finality_refuses_before_private_commit() {
     p.run(READ, &chain).unwrap();
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
     assert_eq!(chain.inner.sent.borrow().len(), 1);
+}
+
+#[test]
+fn blocks_advance_during_prepare_and_read_needs_no_build() {
+    let p = Project::new();
+    let mut chain = Fixture::new();
+    chain.advance = true;
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Pending));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    chain.inner.unaccepted.set(None);
+    for source in ["", &"f".repeat(64)] {
+        let view = block_on(session::run(
+            &p.0,
+            &p.0.join("journal"),
+            source,
+            READ,
+            &chain,
+        ))
+        .unwrap();
+        assert_eq!(view.public_state, [26]);
+    }
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+}
+
+#[test]
+fn rejected_deployment_does_not_pin_a_build_forever() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    chain.inner.submission.set(Submission::Rejected);
+    assert_eq!(
+        p.run(DEPLOY, &chain).err(),
+        Some("Attempt cancelled or rejected.")
+    );
+    chain.inner.submission.set(Submission::Broadcast);
+    block_on(session::run(
+        &p.0,
+        &p.0.join("journal"),
+        &"e".repeat(64),
+        DEPLOY,
+        &chain,
+    ))
+    .unwrap();
+    assert_eq!(chain.preparations.get(), 2);
+}
+
+#[test]
+fn full_journal_still_reads_but_never_prepares() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let path = p.0.join("journal/state.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let entry = saved["attempts"]["a".repeat(64)].clone();
+    for i in 1..256 {
+        saved["attempts"][format!("{i:064x}")] = entry.clone();
+    }
+    fs::write(path, saved.to_string()).unwrap();
+    assert_eq!(
+        p.run(CALL, &chain).err(),
+        Some("Journal full. No transaction prepared. Preserve this session.")
+    );
+    assert_eq!(chain.preparations.get(), 1);
+    p.run(READ, &chain).unwrap();
 }
