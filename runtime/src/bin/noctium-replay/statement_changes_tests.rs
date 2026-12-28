@@ -324,6 +324,36 @@ fn changes(words: &[Fr]) -> Vec<Vec<Fr>> {
     changed
 }
 
+fn is_instruction(words: &[Fr]) -> bool {
+    program(words).is_ok_and(|ops| ops.len() == 1)
+}
+
+fn is_projected_instruction(words: &[Fr]) -> bool {
+    let marks: Vec<_> = (0..words.len())
+        .filter(|index| words[*index] == (-1).into())
+        .collect();
+    matches!(program(words), Err(Unread::Unsupported))
+        && (1..1usize << marks.len()).any(|chosen| {
+            let mut fields = words.to_vec();
+            for (bit, index) in marks.iter().enumerate() {
+                if chosen >> bit & 1 == 1 {
+                    fields[*index] = (-2).into();
+                }
+            }
+            is_instruction(&fields)
+        })
+}
+
+#[test]
+fn a_projection_must_be_present_and_the_last_word() {
+    let words: Vec<Fr> = [12, 1, -1, 9].map(Fr::from).to_vec();
+    assert!(is_projected_instruction(&words));
+    assert!(!is_projected_instruction(&words[..3]));
+    assert!(!is_projected_instruction(
+        &[&words[..], &[0.into()]].concat()
+    ));
+}
+
 #[test]
 fn every_change_gets_the_verdict_of_the_lean_decoder() {
     let fixture = fixture();
@@ -339,14 +369,16 @@ fn every_change_gets_the_verdict_of_the_lean_decoder() {
                 .all(|index| *index < changes.len())
         );
         for (index, words) in changes.iter().enumerate() {
-            let read = program(words);
-            if listed.complete.contains(&index) {
-                assert_eq!(read.map(|ops| ops.len()).ok(), Some(1), "{words:?}");
-            } else if listed.projected.contains(&index) {
-                assert!(matches!(read, Err(Unread::Unsupported)), "{words:?}");
-            } else {
-                assert_ne!(read.map(|ops| ops.len()).ok(), Some(1), "{words:?}");
-            }
+            assert_eq!(
+                is_instruction(words),
+                listed.complete.contains(&index),
+                "{words:?}"
+            );
+            assert_eq!(
+                is_projected_instruction(words),
+                listed.projected.contains(&index),
+                "{words:?}"
+            );
         }
     }
 }

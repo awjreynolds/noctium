@@ -4,6 +4,8 @@ set -euo pipefail
 artifacts=${1:?usage: check-instruction-groups.sh ARTIFACT_DIRECTORY}
 fixtures=runtime/tests/fixtures
 
+lake build Noctium.Backend.Impact.EvaluatedJson Noctium.Verification.LedgerInstruction
+
 lake env lean --run tests/ImpactVmGroups.lean >"$artifacts/impact-vm-groups.json"
 cmp "$fixtures/impact-vm-groups.json" "$artifacts/impact-vm-groups.json"
 
