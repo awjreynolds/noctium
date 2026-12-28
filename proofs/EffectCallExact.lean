@@ -52,12 +52,14 @@ def checkCellLimit (name op : String) (size limit : Nat) : Except String Unit :=
   unless size ≤ limit do
     throw s!"{name}: {op} needs up to {size} bytes, limit {limit}"
 
-def checkSizes (call : Entrypoint) : Except String Unit := do
+def checkSizesAt (eqBytes logBytes : Nat) (call : Entrypoint) : Except String Unit := do
   for effect in call.effects do
     match effect with
-    | .mapIsEmpty .. => checkCellLimit call.name "eq" (maxCellSize 8) eqLimit
-    | .emitEvent kind _ => checkCellLimit call.name "log" (maxLogSize kind.payloadSize) logLimit
+    | .mapIsEmpty .. => checkCellLimit call.name "eq" (maxCellSize 8) eqBytes
+    | .emitEvent kind _ => checkCellLimit call.name "log" (maxLogSize kind.payloadSize) logBytes
     | _ => pure ()
+
+def checkSizes : Entrypoint → Except String Unit := checkSizesAt eqLimit logLimit
 
 /-- Every requirement of `check` except that the call leaves the query context alone. -/
 def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactBytes.Bytes) :
