@@ -166,6 +166,10 @@ impl ProjectAdapter for Fixture {
         deployment: Option<&Deployment>,
         journal: session::PrivateState<'_>,
     ) -> session::Result<(SubmissionAttempt, host::Runtime)> {
+        if let Command::Call(op) = command {
+            if op == "denied" { return Err("insufficient quota"); }
+            if op == "internal" { return Err("sensitive"); }
+        }
         self.preparations.set(self.preparations.get() + 1);
         if self.advance {
             self.height.set(self.height.get() + 1);
@@ -686,4 +690,90 @@ fn full_journal_still_reads_but_never_prepares() {
     );
     assert_eq!(chain.preparations.get(), 1);
     p.run(READ, &chain).unwrap();
+}
+
+const NEW: &[&str] = &["deploy","--new","--authority","locked"];
+
+#[test]
+fn review_explicit_new_archives_exact_state_and_refuses_live_pending() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY,&chain).unwrap();
+    chain.inner.unaccepted.set(Some(||Observation::Pending));
+    assert_eq!(p.run(CALL,&chain).err(),Some(PENDING));
+    let old = fs::read(p.0.join("journal/state.json")).unwrap();
+    assert_eq!(p.run(NEW,&chain).err(), Some(PENDING));
+    chain.inner.unaccepted.set(None);
+    chain.altered.set(Some(21));
+    assert!(p.run(READ,&chain).err().unwrap().contains("deploy --new"));
+    p.run(NEW,&chain).unwrap();
+    let archive = fs::read_dir(&p.0).unwrap().flatten().find(|e|e.file_name().to_string_lossy().starts_with("journal.archive-")).unwrap();
+    assert_eq!(fs::read(archive.path().join("state.json")).unwrap(),old);
+    assert_eq!(p.journal().revision("test").unwrap(),"r1");
+}
+
+#[test]
+fn review_single_network_needs_no_selectors() {
+    assert!(Command::parse(&["read","--network","local"]).is_err());
+    assert!(Command::parse(&["call","x","--account","dev-genesis"]).is_err());
+}
+
+#[test]
+fn review_authority_threshold_and_revision_history() {
+    assert!(Command::parse(&["deploy","--authority","1","dev-owner"]).is_ok());
+    for args in [&["deploy","--authority","0","dev-owner"][..], &["deploy","--authority","2","dev-owner"],
+        &["deploy","--authority","2","dev-owner","dev-owner"], &["deploy","--authority","1","secret"]] {
+        assert!(Command::parse(args).is_err());
+    }
+    let p = Project::new();
+    p.run(DEPLOY,&Fixture::new()).unwrap();
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
+    assert_eq!(state["project"]["record"]["deployment"]["revisions"][0]["authority"]["counter"],0);
+}
+
+#[test]
+fn review_public_assertion_only() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY,&chain).unwrap();
+    assert_eq!(p.run(&["call","denied"],&chain).err(),Some("insufficient quota"));
+    assert_eq!(p.run(&["call","internal"],&chain).err(),Some("Preparation refused."));
+}
+
+#[test]
+fn review_terminal_outcome_is_not_an_open_attempt() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY,&chain).unwrap();
+    chain.inner.unaccepted.set(Some(||Observation::FailedInPart));
+    assert!(p.run(CALL,&chain).is_err());
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
+    assert!(state["project"]["record"]["pending"].is_null());
+    assert_eq!(p.journal().revision("test").unwrap(),"r1");
+}
+
+#[test]
+fn review_source_edit_names_archive_without_changing_history() {
+    let p=Project::new();
+    fs::write(p.0.join("Contract.lean"),"first").unwrap();
+    let chain=Fixture::new();
+    let original=p.run(DEPLOY,&chain).unwrap().deployment;
+    fs::write(p.0.join("Contract.lean"),"second").unwrap();
+    assert!(p.run(CALL,&chain).err().is_some_and(|e|e.contains("deploy --new")));
+    assert_eq!(p.run(READ,&chain).unwrap().deployment.transaction,original.transaction);
+    let next=p.run(NEW,&chain).unwrap().deployment;
+    assert_ne!(original.transaction,next.transaction);
+}
+
+#[test]
+fn review_terminal_with_verified_no_effect_releases_next_command() {
+    let p=Project::new();
+    let chain=Fixture::new();
+    p.run(DEPLOY,&chain).unwrap();
+    chain.height.set(24);
+    chain.inner.unaccepted.set(Some(||Observation::FailedInPart));
+    assert_eq!(p.run(CALL,&chain).err(),Some("Failed in part. Finalized without contract changes."));
+    chain.inner.unaccepted.set(None);
+    p.run(READ,&chain).unwrap();
+    assert_eq!(p.journal().revision("test").unwrap(),"r1");
 }

@@ -27,7 +27,7 @@ test("project config, supervision and writer ownership have one location", () =>
 test("replacement carries current balances and still checks operation identity", () => {
   const staged = source("runtime/src/proof/staged_calls.rs")
   assert.doesNotMatch(staged,/state.balance [!=]= (expected|self.ready_state).balance/)
-  assert.match(staged,/state.operations != expected.operations/)
+  assert.match(staged,/state.operations == expected.operations/)
   assert.match(source("runtime/src/proof.rs"),/let mut expected = current.state.clone\(\);\s*expected.operations = expected.operations.insert/)
 })
 

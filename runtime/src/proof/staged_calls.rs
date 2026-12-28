@@ -4,6 +4,11 @@ use crate::root_layout::split_root;
 use anyhow::ensure;
 use onchain_runtime::state::ChargedState;
 
+fn matches_staged_identity(state: &ContractState<Db>, expected: &ContractState<Db>) -> bool {
+    state.operations == expected.operations && state.balance == expected.balance
+        && state.maintenance_authority == expected.maintenance_authority
+}
+
 impl WitnessContractInner {
     // Bootstrap installations allow a partial operation set. A staged deployment
     // starts complete and its first update replaces only the selected verifier.
@@ -43,10 +48,7 @@ impl WitnessContractInner {
             expected.operations = self.ready_state.operations.clone();
             expected.maintenance_authority.counter = 1;
         }
-        if state.operations != expected.operations
-            || state.balance != expected.balance
-            || state.maintenance_authority != expected.maintenance_authority
-        {
+        if !matches_staged_identity(state, &expected) {
             return false;
         }
         self.matches_staged_storage(state, operation)
