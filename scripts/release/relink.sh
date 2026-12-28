@@ -5,6 +5,7 @@ source_dir=$(cd "$1" && pwd -P)
 if [[ $# == 2 ]]; then src=$(cd "$2" && pwd -P); fi
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
+export MACOSX_DEPLOYMENT_TARGET=$(< relink/macos-target)
 work=$(mktemp -d "$root/.relink.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 unset LEAN_PATH LEAN_SYSROOT CFLAGS CXXFLAGS LDFLAGS
@@ -35,7 +36,7 @@ find LICENSE libexec template profiles noctium scripts toolchain -type f -print0
 digest=$(/usr/bin/shasum -a 256 SHA256SUMS | cut -d' ' -f1)
 sed "s/@DIGEST@/$digest/" relink/InstalledMain.lean.in > "$work/InstalledMain.lean"
 LEAN_PATH="$root/noctium/.lake/build/lib/lean" toolchain/bin/lean --root="$work" -c "$work/main.c" "$work/InstalledMain.lean"
-toolchain/bin/leanc -O3 "-ffile-prefix-map=$root=/noctium" -o "$work/noctium" "$work/main.c" relink/libNoctium.a
+toolchain/bin/leanc -O3 "-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" "-ffile-prefix-map=$root=/noctium" -o "$work/noctium" "$work/main.c" relink/libNoctium.a
 mv "$work/noctium" bin/noctium
 /usr/bin/shasum -a 256 bin/noctium > FRONT.sha256
 bin/noctium --version

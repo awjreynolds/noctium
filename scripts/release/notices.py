@@ -22,6 +22,8 @@ APACHE = LICENCES / "apache/UPSTREAM-NOTICE-AUDIT.md"
 PLACEHOLDER = re.compile(r"<(?:year|copyright holders?)>", re.I)
 GMP_PINS = {
     "gmp-6.3.0.tar.xz": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+    "libuv-LICENSE": "16de0c32b265cb7d46a6d3bd614f259dd4d693a5e26b3407b04aae8d73041f0c",
+    "openssl-LICENSE": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
     "COPYINGv3": "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195",
     "COPYING.LESSERv3": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
 }
@@ -158,7 +160,7 @@ def lean_problems(toolchain, node_licence):
             path = kit / name
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != pin:
                 problems.append(f"missing or changed GMP material {name}")
-        for name in ("relink.sh", "RELINK.md", "InstalledMain.lean.in"):
+        for name in ("relink.sh", "RELINK.md", "InstalledMain.lean.in", "macos-target"):
             path = kit / name
             if not path.is_file() or path.read_bytes() != (ROOT / "scripts/release" / name).read_bytes():
                 problems.append(f"missing or changed GMP relink input {name}")
@@ -222,9 +224,9 @@ their own licences. Noctium is not a product of any of them and none of them app
 
 4. Lean in toolchain/ and in bin/noctium: toolchain/LICENSE and toolchain/LICENSES. bin/noctium
    contains the GNU MP library under LGPL-3.0, as does libleanshared.dylib. See relink/
-   for GPLv3, LGPLv3, exact source, application objects and RELINK.md. Lean's libssl.a and
-   libcrypto.a use OpenSSL under Apache-2.0. Lean's list leaves out libuv, whose
-   text is in notices/node.txt, and mimalloc:
+   for GPLv3, LGPLv3, exact source, application objects and RELINK.md. The rebuilt libraries use
+   OpenSSL 3.6.2 (relink/openssl-LICENSE) and libuv 1.53.0 (relink/libuv-LICENSE).
+   See notices/node.txt for Node's bundled libuv. Lean also uses mimalloc:
 
 {MIMALLOC.read_text()}
 5. Rust code in libexec/. The standard library: notices/rust-standard-library.html. The crates

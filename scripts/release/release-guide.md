@@ -60,6 +60,7 @@ The command fetches the locked crates, builds Midnight's key tool if its record 
 
 - changes that no commit holds, and a script, template or profile that differs from the commit
 - a missing part, or a program for another processor
+- a macOS deployment target above [13.5](macos-target) in a program, shared library, object or static archive member
 - a path in the builder's home directory
 - a bundled params directory or any change to the six URLs, sizes and SHA-256 values in the signed archive
 - a component without a licence text
