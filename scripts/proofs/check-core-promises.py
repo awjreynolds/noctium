@@ -14,17 +14,22 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from code_rules.promises import check
 
 
-def selected_lines(project):
-    result = ["namespace CoreLines"]
-    for citation, offsets in json.loads((REVIEW / "lines.json").read_text()).items():
+def check_text_pins(project):
+    pins = json.loads((REVIEW / "lines.json").read_text())
+    if len(pins) != 9:
+        raise ValueError("expected nine text pins")
+    for name, pin in pins.items():
+        citation = pin["source"]
         file, line = check(project, project, citation, True)
         rows = (project / file).read_text().splitlines()
-        if not offsets or offsets != sorted(set(offsets)) or min(offsets) <= 0:
+        offsets = [int(key) for key in pin["lines"]]
+        if name != citation.split("#")[1] + "Text" or not offsets or min(offsets) <= 0:
             raise ValueError(citation)
-        values = [rows[line + offset].strip() for offset in offsets]
-        result.append(f"def {citation.split('#')[1]} : List String := " +
-                      json.dumps(values, ensure_ascii=False))
-    return "\n".join([*result, "end CoreLines", ""])
+        if offsets != sorted(set(offsets)):
+            raise ValueError(citation)
+        for offset, expected in zip(offsets, pin["lines"].values(), strict=True):
+            if rows[line + offset].strip() != expected:
+                raise ValueError(f"{name} differs at {file}:{line + offset + 1}")
 
 
 def prepare(project):
@@ -43,14 +48,14 @@ def prepare(project):
         raise ValueError(f"review changed imports or core sources: {changed}")
     with (project / "lakefile.lean").open("a") as lake:
         lake.write("\nlean_lib CoreChallenge\n")
-    (project / "Noctium/CoreLines.lean").write_text(selected_lines(project))
+    check_text_pins(project)
     shutil.copyfile(REVIEW / "Challenge.lean.in", project / "CoreChallenge.lean")
     shutil.copyfile(REVIEW / "Solution.lean", project / "Noctium/CoreSolution.lean")
     config = json.loads((REVIEW / "comparator.json").read_text())
     if config["permitted_axioms"] != ["propext", "Classical.choice", "Quot.sound"]:
         raise ValueError("unexpected axiom policy")
-    if len(config["theorem_names"]) != 24 or len(set(config["theorem_names"])) != 24:
-        raise ValueError("expected 24 distinct targets")
+    if len(config["theorem_names"]) != 15 or len(set(config["theorem_names"])) != 15:
+        raise ValueError("expected 15 distinct Lean targets")
     shutil.copyfile(REVIEW / "comparator.json", project / "comparator.json")
 
 
@@ -101,7 +106,8 @@ def main():
         subprocess.run(command, cwd=project, check=True)
         if args.definitions:
             definitions(project, args.definitions)
-    print(f"24 targets (15 Lean equations or implications, 9 source selections), {time.monotonic()-start:.1f}s")
+    print(f"Original 24: 3 general properties, 9 body copies, 3 single cases, 9 text pins. "
+          f"Comparator: 15 Lean statements, {time.monotonic()-start:.1f}s")
 
 
 if __name__ == "__main__":
