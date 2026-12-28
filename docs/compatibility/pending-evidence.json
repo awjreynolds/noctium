@@ -1,5 +1,5 @@
 {
-  "sources": "40b8234a6df888d49b278c0ad106818374b2209fa02f9937bacd1dd2248dc125",
+  "sources": "e5f8911d75bac146be03adb828a7f2969fd5f25f130a70abf4b1d61ef4df6456",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -4994,6 +4994,162 @@
       "step": "R6-processor",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/AddressRole.lean@cc259ccf23ff",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "cc259ccf23ff7fe8c8dd1cac423fadb8548af1f45d1dc84c74d5359b3eb7c8f2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ComponentDisclosure.lean@cdb9961f56ae",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "cdb9961f56ae5478194f50c291ac1f8c7280e8d50b53e912bf02ceb716cbaf23"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Control.lean@f6e6cfa0d7b8",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "f6e6cfa0d7b8c32fe7df6880355404eb95918f87e5098680c4254ee18f869e40"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Iteration.lean@113245bd5867",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "113245bd586746a21686e631208afeb025373f0fc2d3cf07f7ed1126e0017fb5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Program.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/ProgramAnalysis.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization.lean@ad60a89900f0",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "ad60a89900f0a52c4f4fd6f78a35ae1ce2211cd5d8f92528761d3eef61dadd95"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/DeclarationInstances.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/SignatureArtifact.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/SourceChecks.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermLowering.lean@000000000000",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Wire.lean@fe466ef776c9",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "fe466ef776c919c3fe03199a8dd523e9e815ba86dc37d85b5df4e8e9574d7257"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules.lean@6fbf6edb6b36",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "6fbf6edb6b36900750d8d1ab934575cb142ca5801526defa39033c7967e14824"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ShieldedBurn.lean@3800f61b5f8a",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "066ab7f30f3fc13919932476c5328a7c0d5a5cb9941efe52c19584acbe90f15c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
     }
   ]
 }
