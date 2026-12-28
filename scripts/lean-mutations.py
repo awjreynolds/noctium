@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import re
 import tempfile
@@ -315,16 +316,6 @@ frontend_group("frontEvents", "Frontend/Core", "GuardedSpendEvent", [
     ("concatenateEventFields encoded", "concatenateEventFields encoded.reverse"),
     ("(kind.fields.lookup key).isSome", "_root_.Bool.true"),
     ("(values.lookup key).isSome", "_root_.Bool.false"),
-])
-frontend_group("frontCalls", "Frontend/Core", "Frontend", [
-    ("$address $entryPointHash", "$entryPointHash $address"),
-    ("hash operation", "hash \"\""),
-])
-frontend_group("frontInterface", "Frontend/Core", "ContractInterfaces", [
-    ("sameCallInterfaceShape expected actual", "_root_.Bool.true"),
-    ("methods.any (·.operation == operationName)", "_root_.Bool.false"),
-    ("argumentCount ≤ 256", "_root_.Bool.true"),
-    ("resultCount ≤ maxEntrypointReturnFields", "_root_.Bool.true"),
 ])
 frontend_group("frontTokens", "Frontend/Core", "Frontend", [
     ("mintShielded", "mintUnshielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)"),
@@ -663,6 +654,11 @@ frontend_messages("frontConstructorMsg", "Frontend/Core", [
     ("OrderedConstructorCounterRead", "counter snapshot requires a UInt64 Cell"),
     ("SealedRootSetConstructor", "constructor collection action limit exceeded", "throwErrorAt initializer \"«HERE»\"\n      let destination := stateName.getId.toString\n      match schema.find? (·.1 == destination) with\n      | some (_, .tree (.set keyTy)) => do"),
 ])
+for entry in json.loads(Path(__file__).with_name("lean-call-mutations.json").read_text()):
+    if "messages" in entry:
+        frontend_messages(entry["prefix"], entry["module"], entry["messages"])
+    else:
+        frontend_group(entry["prefix"], entry["module"], entry["suite"], entry["changes"])
 
 
 def mutate(module, old, new, context=None):

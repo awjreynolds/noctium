@@ -69,6 +69,21 @@ pub struct Circuit {
     #[serde(rename = "sharedBindings")]
     pub shared_bindings: Vec<(String, Expr)>,
     pub outputs: Vec<Output>,
+    #[serde(default, rename = "inputViews")]
+    pub(crate) input_views: Vec<InputView>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InputView {
+    pub(crate) name: String,
+    pub(crate) fields: Vec<InputViewField>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct InputViewField {
+    pub(crate) name: String,
+    #[serde(rename = "type")]
+    pub(crate) ty: String,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Input {

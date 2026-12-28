@@ -2,6 +2,11 @@ import Noctium.IR
 
 namespace Noctium.CallContinuation
 
+def claim (site : CallContinuation) : Effect :=
+  .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
+    (.disclose site.span (.transientHash (.ref site.opening ::
+      (site.arguments ++ site.resume).flatMap fun field => field.value.nativeCallFields)))
+
 def privateInputs (sites : List CallContinuation) : List Input :=
   sites.flatMap inputs
 

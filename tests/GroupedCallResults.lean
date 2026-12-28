@@ -229,7 +229,7 @@ noctium_circuit groupedRequestInput where
   public target : ContractRef GroupedRequest
 end
 
-/-- error: call requires scalar arguments. Use callCommitment for grouped arguments -/
+/-- error: argument 'request' is one record. Write 'call target.pay({amount := value})' -/
 #guard_msgs (substring := true) in
 noctium_contract NoGroupedArguments where
   entry forward uses groupedRequestInput where

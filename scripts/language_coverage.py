@@ -52,7 +52,8 @@ EFFECT_NAMES = {
 OUTSIDE = set("""
 commandNoctium_require_source_api_ commandNoctium_require_target_ migrationCommand interfaceCommand
 implementsCommand noctiumPrivateStateCommand noctiumWitnessDeclarationCommand nlstatementLet_:=Call_(_)
-nlstatement__(_) noctium_witness_statementReadPrivate_As_ noctium_witness_statementWitness_(_)
+nlstatementLet_:=Call_({_}) nlstatement__(_) nlstatement__({_})
+noctium_witness_statementReadPrivate_As_ noctium_witness_statementWitness_(_)
 noctium_witness_statementStage_:=_ nlstateTree_:_=>_=>_=>__1
 """.split())
 

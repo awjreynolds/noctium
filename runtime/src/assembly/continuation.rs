@@ -5,8 +5,7 @@ use super::{
     prepared_callee::{CallSite, PreparedCallee, claims},
     *,
 };
-use crate::plan::continuation::Field;
-use crate::plan::continuation::Site;
+use crate::plan::continuation::{Arguments, Site};
 use crate::{
     PreparationStep, Value,
     client::Snapshot,
@@ -19,7 +18,7 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 
 impl Site {
-    fn validate(&self, plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<()> {
+    pub(super) fn validate(&self, plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<()> {
         let layout = &self.layout;
         ensure!(
             self.id < plan.operations.len()
@@ -27,12 +26,7 @@ impl Site {
                 && self.span.column > 0
                 && !layout.method.is_empty()
                 && !layout.interface.is_empty()
-                && layout.parameters.len() == self.arguments.len()
                 && self.wires.len() == layout.returns.len()
-                && layout
-                    .parameters
-                    .iter()
-                    .all(|field| field.nominal.is_none())
                 && match &layout.result_group {
                     None =>
                         self.wires.len() <= 1 && layout.returns.iter().all(|f| f.nominal.is_none()),
@@ -56,6 +50,7 @@ impl Site {
                 && crate::artifacts::digest(&serde_json::to_vec(layout)?) == self.interface_digest,
             "invalid call continuation"
         );
+        self.check_arguments()?;
         let hidden = std::iter::once((&self.opening, "Native")).chain(
             self.wires
                 .iter()
@@ -80,6 +75,62 @@ impl Site {
             "caller inputs must exclude continuation wires"
         );
         Ok(())
+    }
+
+    fn check_arguments(&self) -> Result<()> {
+        let fields = &self.layout.parameters;
+        match (&self.layout.argument_group, &self.arguments) {
+            (None, Arguments::Ordered(values)) => {
+                ensure!(
+                    values.len() == fields.len()
+                        && fields.iter().all(|field| field.nominal.is_none()),
+                    "invalid call continuation"
+                );
+            }
+            (Some(group), Arguments::Record(members)) => {
+                let names: BTreeSet<_> = fields.iter().map(|field| &field.name).collect();
+                ensure!(
+                    !group.is_empty()
+                        && (1..=256).contains(&fields.len())
+                        && names.len() == fields.len()
+                        && !names.contains(&String::new()),
+                    "invalid call continuation"
+                );
+                argument_record::check_plain(group, fields)?;
+                argument_record::select(group, fields, members)?;
+            }
+            (Some(group), Arguments::Ordered(_)) => {
+                anyhow::bail!("argument '{group}' must be one record with named fields")
+            }
+            (None, Arguments::Record(_)) => {
+                anyhow::bail!("a call without an argument record takes a list of scalar arguments")
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn evaluate_arguments(&self, env: &crate::Environment) -> Result<Arguments<Value>> {
+        Ok(match &self.arguments {
+            Arguments::Ordered(values) => Arguments::Ordered(
+                values
+                    .iter()
+                    .map(|value| evaluate(value, env))
+                    .collect::<Result<_>>()?,
+            ),
+            Arguments::Record(members) => {
+                let members = members
+                    .iter()
+                    .map(|(name, value)| Ok((name.clone(), evaluate(value, env)?)))
+                    .collect::<Result<Vec<_>>>()?;
+                let group = self
+                    .layout
+                    .argument_group
+                    .as_deref()
+                    .context("unnamed argument record")?;
+                argument_record::select_typed(group, &self.layout.parameters, &members)?;
+                Arguments::Record(members)
+            }
+        })
     }
 }
 
@@ -145,9 +196,10 @@ fn resume_site<T>(
     } else {
         additions.0.insert(site.opening.clone(), json!("0"));
         for (wire, field) in site.wires.iter().cloned().zip(&site.layout.returns) {
-            additions
-                .0
-                .insert(wire, crate::value::inactive_read_value(&field.ty)?.public_json());
+            additions.0.insert(
+                wire,
+                crate::value::inactive_read_value(&field.ty)?.public_json(),
+            );
         }
         None
     };
@@ -223,11 +275,7 @@ pub(super) fn prepare_call(
                 .try_into()
                 .map_err(|_| anyhow!("invalid call target"))?,
         ));
-        let arguments = site
-            .arguments
-            .iter()
-            .map(|arg| evaluate(arg, &cursor.env))
-            .collect::<Result<Vec<_>>>()?;
+        let arguments = site.evaluate_arguments(&cursor.env)?;
         let method = &site.layout.method;
         let expected = snapshot
             .state
@@ -236,19 +284,14 @@ pub(super) fn prepare_call(
             .context("missing callee")?;
         let material = resolve(target, method)?;
         material.bundle.check_keys(&material.parameters)?;
-        let fields = |values: &[Field]| {
-            values
-                .iter()
-                .map(|f| (f.name.clone(), f.ty.clone()))
-                .collect::<Vec<_>>()
-        };
         let mut handle = PreparedCallee::prepare(
             CallSite {
                 finalized_hash: &snapshot.finalized_hash,
                 caller,
                 target,
                 method,
-                parameters: &fields(&site.layout.parameters),
+                parameters: &site.layout.parameters,
+                argument_group: site.layout.argument_group.as_deref(),
                 returns: &site.layout.returns,
                 group: site.layout.result_group.as_deref(),
             },

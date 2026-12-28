@@ -6010,9 +6010,10 @@
       },
       {
         "names": [
+          "grouped_call::grouped_order_finalizes_and_refuses_changed_fields",
           "grouped_call::grouped_payment_finalizes_and_refuses_changed_receipts"
         ],
-        "reason": "Needs a funded disposable ledger and the PaymentVault and PaymentTarget bundles.",
+        "reason": "Needs a funded disposable ledger and the bundles of the OrderVault and OrderTarget or the PaymentVault and PaymentTarget contracts.",
         "issue": 99,
         "startedBy": "scripts/grouped-call-localnet.sh"
       },

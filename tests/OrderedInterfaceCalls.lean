@@ -23,7 +23,7 @@ noctium_interface AmountService where
   entry readPair accepts [
     payload := fields(amount : UInt 8, accepted : Bool)
   ] yields [
-    receipt := fields(amount : UInt 8, accepted : Bool)
+    pair := fields(amount : UInt 8, accepted : Bool)
   ]
 end
 
@@ -58,11 +58,11 @@ noctium_contract OrderedPairCaller where
     claimContractCall(firstTarget, disclose(callCommitment(
       OrderedPairTarget, AmountService, "readPair", firstOpening,
       [payload := fields(firstAmount, firstAccepted)],
-      [receipt := fields(firstExpectedAmount, firstExpectedAccepted)])))
+      [pair := fields(firstExpectedAmount, firstExpectedAccepted)])))
     when secondEnabled claimContractCall(secondTarget, disclose(callCommitment(
       OrderedPairTarget, AmountService, "readPair", secondOpening,
       [payload := fields(secondAmount, secondAccepted)],
-      [receipt := fields(secondExpectedAmount, secondExpectedAccepted)])))
+      [pair := fields(secondExpectedAmount, secondExpectedAccepted)])))
     return firstObserved : UInt 8 := disclose(firstExpectedAmount)
     return secondObserved : UInt 8 := disclose(select(secondEnabled, secondExpectedAmount,
       cast(UInt 8, 0)))

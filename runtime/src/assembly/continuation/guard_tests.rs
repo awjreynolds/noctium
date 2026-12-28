@@ -1,4 +1,5 @@
 use super::*;
+use crate::plan::continuation::Field;
 use ledger::structure::INITIAL_PARAMETERS;
 use transient_crypto::curve::Fr;
 
@@ -155,13 +156,11 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
             evaluate(&site.target, &cursor.env).unwrap().public_json(),
             bytes32(child.0)
         );
-        assert_eq!(site.arguments.len(), 1);
-        assert_eq!(
-            evaluate(&site.arguments[0], &cursor.env)
-                .unwrap()
-                .public_json(),
-            child_inputs["amount"]
-        );
+        let Arguments::Ordered(arguments) = site.evaluate_arguments(&cursor.env).unwrap() else {
+            panic!("a scalar call has no argument record")
+        };
+        assert_eq!(arguments.len(), 1);
+        assert_eq!(arguments[0].public_json(), child_inputs["amount"]);
         let checked = child_call();
         cursor
             .supply_inputs(&BTreeMap::from([

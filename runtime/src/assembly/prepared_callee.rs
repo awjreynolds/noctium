@@ -1,6 +1,6 @@
 use super::*;
 use crate::client::Snapshot;
-use crate::plan::continuation::Field;
+use crate::plan::continuation::{Arguments, Field};
 use crate::sha256::canonical_hash;
 use crate::{Instruction, ScalarType, Value, prepare_with_context};
 use anyhow::bail;
@@ -11,7 +11,8 @@ pub(crate) struct CallSite<'a> {
     pub caller: ContractAddress,
     pub target: ContractAddress,
     pub method: &'a str,
-    pub parameters: &'a [(String, String)],
+    pub(super) parameters: &'a [Field],
+    pub(super) argument_group: Option<&'a str>,
     pub(super) returns: &'a [Field],
     pub(super) group: Option<&'a str>,
 }
@@ -110,15 +111,26 @@ fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> 
 
 fn bind_arguments(
     plan: &Plan,
-    parameters: &[(String, String)],
-    arguments: &[Value],
+    group: Option<&str>,
+    parameters: &[Field],
+    arguments: &Arguments<Value>,
 ) -> Result<BTreeMap<String, Json>> {
+    let arguments = match (group, arguments) {
+        (Some(group), Arguments::Record(members)) => {
+            return argument_record::bind(plan, group, parameters, members);
+        }
+        (None, Arguments::Ordered(values)) => values,
+        (Some(_), Arguments::Ordered(_)) | (None, Arguments::Record(_)) => {
+            bail!("callee argument layout mismatch")
+        }
+    };
     ensure!(
         plan.call_inputs.len() == parameters.len() && arguments.len() == parameters.len(),
         "callee argument count mismatch"
     );
     let mut inputs = BTreeMap::new();
-    for ((name, (_, ty)), value) in plan.call_inputs.iter().zip(parameters).zip(arguments) {
+    for ((name, Field { ty, .. }), value) in plan.call_inputs.iter().zip(parameters).zip(arguments)
+    {
         ensure!(
             plan.circuit
                 .inputs
@@ -142,7 +154,7 @@ impl<'a> PreparedCallee<'a> {
         snapshot: &'a Snapshot,
         expected: &ContractState<Db>,
         bundle: &VerifiedBundle,
-        arguments: &[Value],
+        arguments: &Arguments<Value>,
     ) -> Result<Self> {
         ensure!(
             canonical_hash(site.finalized_hash) && site.finalized_hash == snapshot.finalized_hash,
@@ -183,7 +195,7 @@ impl<'a> PreparedCallee<'a> {
             "callee witnesses forbidden"
         );
         ensure!(!plan.operations.iter().any(claims), "extra contract call");
-        let inputs = bind_arguments(&plan, site.parameters, arguments)?;
+        let inputs = bind_arguments(&plan, site.argument_group, site.parameters, arguments)?;
         let physical: Vec<_> = match (site.group, plan.return_views.as_slice()) {
             (None, []) => site
                 .returns
