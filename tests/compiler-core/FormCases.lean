@@ -1,0 +1,133 @@
+import Noctium.Compiler
+
+open Lean Elab Command
+open scoped Noctium
+open Noctium
+
+namespace FormCases
+
+noctium_uint_type Score := UInt 8
+noctium_uint_type Level := UInt 8
+noctium_field_type Amount := Field
+noctium_enum Phase where Open Closed end
+
+def composites : Types.CompositeEnv := {
+  structures := [{
+    id := "FormCases.Pair"
+    fields := [{name := "count", type := .scalar (.uint 255)}, {name := "ready", type := .scalar .bool}]
+  }]
+  enumerations := [
+    {id := "FormCases.Status", variants := [{name := "Pending"}, {name := "Done"}]},
+    {id := "FormCases.Other.Status", variants := [{name := "Pending"}, {name := "Done"}]}]
+}
+
+def nativePairType : Types.CompositeType := .tuple [.scalar .native, .scalar .native]
+def pairWire : Helpers.Wire.Codec := {payload := .structure "FormCases.Pair", frameBytes := 2, composites}
+def statusWire : Helpers.Wire.Codec :=
+  {payload := .enumeration "FormCases.Status", frameBytes := 2, composites}
+def otherWire : Helpers.Wire.Codec :=
+  {payload := .enumeration "FormCases.Other.Status", frameBytes := 2, composites}
+def flagsWire : Helpers.Wire.Codec := {payload := .vector 2 (.scalar .bool), frameBytes := 2}
+def eitherWire : Helpers.Wire.Codec := Helpers.Wire.either "FormCases.Either" pairWire flagsWire
+
+noctium_circuit peerInputs where
+  private amount : UInt 8
+  output provided : UInt 8 := disclose(amount)
+end
+noctium_contract Peer where
+  cell total : UInt 8
+  entry update uses peerInputs arguments [amount] where
+    write total := provided
+    return stored : UInt 8 := provided
+  end
+end
+noctium_interface PeerCall where
+  entry update accepts [value : UInt 8] yields [stored : UInt 8]
+end
+noctium_implements Peer implements PeerCall
+
+noctium_function helper(value : UInt 8) : UInt 8 where
+  return value
+end
+noctium_witness lookup(value : Native) : Native
+
+private def runMessages (command : Syntax) : CommandElabM (List (String × String)) := do
+  let before := (← get).messages
+  modify fun state => {state with messages := {}}
+  try elabCommand command catch error => logException error
+  let messages := (← get).messages
+  modify fun state => {state with messages := before}
+  (messages.toList.filter (·.severity matches .error)).mapM fun message => do
+    let finish := message.endPos.getD message.pos
+    pure (s!"{message.pos.line}:{message.pos.column}-{finish.line}:{finish.column}",
+      ← message.data.toString)
+
+private def caseRecord (name : Ident) (command : Syntax) : CommandElabM Json := do
+  let before ← get
+  let refused ← runMessages command
+  let traces := (circuitRegistry.getState (← getEnv)).filter (·.declName == name.getId)
+    |>.toList.map fun info => reprStr info.outputTraces
+  let failed ← if refused.isEmpty then
+      let directory := s!"{← getFileName}.out/{name.getId}"
+      let target ← IO.FS.readFile TargetProfile.currentManifest
+      runMessages (← `(#noctium_compile_target $(quote directory):str $(quote target):str))
+    else pure []
+  modify fun _ => before
+  return Json.mkObj [("refused", toJson refused), ("traces", toJson traces),
+    ("failed", toJson failed)]
+
+private def report (name : Ident) (records : List Json) : CommandElabM Unit := do
+  let line := Json.mkObj [("case", toJson name.getId.toString), ("records", toJson records)]
+  IO.FS.withFile ((← getFileName) ++ ".messages") .append (·.putStrLn line.compress)
+
+private def foundType? (record : Json) : Option String := do
+  let messages ← (record.getObjValAs? (List (String × String)) "refused").toOption
+  messages.findSome? fun (_, text) =>
+    match text.splitOn "Expected Native, found " with
+    | [_, rest] => (rest.splitOn ".\nhelp:").head?
+    | _ => none
+
+declare_syntax_cat form_input
+syntax ident ":" noctium_witness_input_type : form_input
+
+elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
+  let inputs ← inputs.getElems.mapM fun input => do
+    let `(form_input| $id:ident : $type:nltype) := input | throwErrorAt input "core input"
+    `(nlcstmt| public $id:ident : $type:nltype)
+  let circuit := fun (type : TSyntax `nltype) =>
+    `(noctium_circuit $name:ident where
+        $[$inputs:nlcstmt]*
+        let $(mkIdent `held):ident : $type := $value
+        output $(mkIdent `answer):ident : $type := $value
+      end)
+  let first ← caseRecord name (← circuit (← `(nltype| Native)))
+  let mut records := [first]
+  if let some found := foundType? first then
+    if let .ok type := Parser.runParserCategory (← getEnv) `nltype found then
+      records := records ++ [← caseRecord name (← circuit ⟨type⟩)]
+  report name records
+
+private def authored (name : Ident) (inputs : Array (TSyntax `form_input))
+    (last : Array (TSyntax `noctium_witness_statement)) : CommandElabM Unit := do
+  let inputs ← inputs.mapM fun input => do
+    let `(form_input| $id:ident : $type:noctium_witness_input_type) := input
+      | throwErrorAt input "authored input"
+    `(noctium_witness_statement| public $id:ident : $type)
+  let statements := inputs ++ last
+  report name [← caseRecord name (← `(noctium_witness_circuit $name:ident
+      using $(mkIdent `pairWire), $(mkIdent `statusWire), $(mkIdent `otherWire),
+        $(mkIdent `flagsWire), $(mkIdent `eitherWire) with $(mkIdent `helper) where
+      $statements:noctium_witness_statement*
+    end))]
+
+elab "authored_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
+  authored name inputs.getElems #[← `(noctium_witness_statement|
+    output $(mkIdent `answer):ident := disclose(tuple($value:nlexpr)))]
+
+elab "asserted_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
+  authored name inputs.getElems #[
+    ← `(noctium_witness_statement| assert $value:nlexpr, "holds"),
+    ← `(noctium_witness_statement| output $(mkIdent `answer):ident : Bool := true)]
+
+end FormCases
+open FormCases
