@@ -895,9 +895,7 @@ fn collection_size(state: &StateValue<Db>, schema: CollectionSizeSchema) -> Resu
     }))
 }
 
-/// # Safety
-/// Each input pointer must reference readable bytes for its declared length.
-/// `out_result` must point to writable storage for one `u64`.
+#[doc = "# Safety\nInputs must stay readable for their stated lengths until return. For one `u64`, `out_result` must be writable, correctly aligned and non-overlapping with all inputs."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_collection_page(
     request: *const u8,
@@ -1002,7 +1000,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
 }
 
 /// Read one UInt64 Counter from an authenticated, canonical state snapshot.
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_counter_get(
     request: *const u8,
@@ -1065,7 +1063,7 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
 
 /// Read one root Cell from an authenticated, canonical state snapshot.
 /// This getter accepts only an empty key path.
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_cell_get(
     request: *const u8,
@@ -1128,7 +1126,7 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
 }
 
 /// Read the head of a typed List from an authenticated, canonical state snapshot.
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_list_head(
     request: *const u8,
@@ -1185,7 +1183,7 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
 }
 
 /// Read the size of a typed Map, Set, or List from an authenticated, canonical state snapshot.
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_collection_size(
     request: *const u8,
@@ -1272,7 +1270,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
 
 /// Look up one value in a typed Map from an authenticated, canonical state snapshot.
 /// Schema 2 plans support only a root Map from Native to Bool.
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_map_lookup(
     request: *const u8,
@@ -1347,7 +1345,7 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
 }
 
 #[doc = "Test membership in a typed Set from an authenticated state snapshot."]
-#[doc = "# Safety\nUse [`noctium_ledger_collection_page`] pointer rules."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_set_member(
     request: *const u8,

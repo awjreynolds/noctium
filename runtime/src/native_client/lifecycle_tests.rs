@@ -724,6 +724,57 @@ fn phase_in_c_header(name: &str) -> Option<String> {
 }
 
 #[test]
+fn native_pointer_contracts_match_the_c_header() {
+    let header = include_str!("../../include/noctium_native.h");
+    let collection = include_str!("../collection_ffi.rs");
+    let typed = include_str!("../native_ffi/typed_call.rs");
+    let requirements = "writable, correctly aligned and non-overlapping";
+    assert!(header.contains(requirements));
+    for (source, name, output) in [
+        (collection, "noctium_ledger_collection_page", "out_result"),
+        (typed, "noctium_native_prepare_call", "out_session"),
+    ] {
+        let declaration = format!("pub unsafe extern \"C\" fn {name}(");
+        let (before, _) = source.split_once(&declaration).unwrap();
+        let docs = before.rsplit("\n\n").next().unwrap();
+        assert!(docs.contains("# Safety"), "{name}");
+        assert!(
+            docs.contains(&format!(
+                "`{output}` must be {requirements} with all inputs"
+            )),
+            "{name}: {docs}"
+        );
+    }
+    let mut getters = Vec::new();
+    for item in collection.split("\n\n") {
+        if let Some((docs, signature)) =
+            item.split_once("pub unsafe extern \"C\" fn noctium_ledger_")
+        {
+            let (name, _) = signature.split_once('(').unwrap();
+            if name != "collection_page" {
+                assert!(
+                    docs.contains(r"# Safety\nSee [`noctium_ledger_collection_page`]."),
+                    "{name}: {docs}"
+                );
+                getters.push(name);
+            }
+        }
+    }
+    getters.sort_unstable();
+    assert_eq!(
+        getters,
+        [
+            "cell_get",
+            "collection_size",
+            "counter_get",
+            "list_head",
+            "map_lookup",
+            "set_member"
+        ]
+    );
+}
+
+#[test]
 fn the_c_header_describes_every_phase() {
     let (_, phases) = include_str!("../lifecycle.rs")
         .split_once("pub enum Phase {\n")
