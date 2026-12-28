@@ -12,7 +12,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`bytes(0, "")`](../../tests/ForeignOperations.lean#L56) | Zero-pad UTF-8 text to the given length. Excess bytes fail. | No | <!-- nlexpr nlexprBytes(_,_) -->
 | [`reverseBytes(packed)`](../../tests/ReadableRecordConstruction.lean#L234) | Reverse a byte sequence. Non-byte operands fail. | No | <!-- nlexpr nlexprReverseBytes(_) -->
 | [`sliceBytes(me, 0, 31)`](../../tests/AddressTypeForms.lean#L48) | Take bytes from start up to but excluding stop. Bounds must fit. | No | <!-- nlexpr nlexprSliceBytes(_,_,_) -->
-| [`concatBytes(key, color)`](../../tests/NamedAddressValues.lean#L147) | Join byte strings in order. The result must fit the byte limit. | No | <!-- nlexpr nlexprConcatBytes(_,_) -->
+| [`concatBytes(key, color)`](../../tests/LanguageExamples.lean#L78) | Join byte strings in order. The result must fit the byte limit. | No | <!-- nlexpr nlexprConcatBytes(_,_) -->
 | [`bytes32("")`](../../examples/openzeppelin/ConfidentialToken.lean#L58) | Zero-pad UTF-8 text to 32 bytes. Longer encodings fail. | No | <!-- nlexpr nlexprBytes32(_) -->
 | [`toBytes32(field)`](../../tests/NativeByteReverse.lean#L15) | Encode Native or a Jubjub value in 32 bytes. Other types fail. | Rule | <!-- nlexpr nlexprToBytes32(_) -->
 | [`fromBytes(Curve25519Base, baseBytes)`](../../tests/Curve25519.lean#L38) | Decode canonical bytes. Invalid encodings fail. | No | <!-- nlexpr nlexprFromBytes(_,_) -->
@@ -20,7 +20,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`serialize(me, 34)`](../../tests/AddressTypeForms.lean#L28) | Encode in a fixed frame. The frame must fit the type. | No | <!-- nlexpr nlexprSerialize(_,_) -->
 | [`toBytes(owner, 32)`](../../tests/MigrationDeclaration.lean#L27) | Encode a number in the given byte count. Excess high bits fail. | No | <!-- nlexpr nlexprToBytes(_,_) -->
 | [`deserialize(Native, frame)`](../../examples/AggregateSerialization.lean#L136) | Decode a frame. Invalid padding or values fail. | No | <!-- nlexpr nlexprDeserialize(_,_) -->
-| [`byteAt(key, 0)`](../../tests/NamedAddressValues.lean#L146) | Read a zero-based byte as UInt 8. The index must exist. | No | <!-- nlexpr nlexprByteAt(_,_) -->
+| [`byteAt(key, 0)`](../../tests/LanguageExamples.lean#L77) | Read a zero-based byte as UInt 8. The index must exist. | No | <!-- nlexpr nlexprByteAt(_,_) -->
 | [`degradeToNative(digest)`](../../tests/HashDomainConversions.lean#L12) | Extract the ledger's second field limb. Requires 32 bytes. | Rule | <!-- nlexpr nlexprDegradeToNative(_) -->
 | [`upgradeFromNative(field)`](../../tests/HashDomainConversions.lean#L13) | Embed a Native field in bytes. Non-field inputs fail. | No | <!-- nlexpr nlexprUpgradeFromNative(_) -->
 

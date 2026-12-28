@@ -31,6 +31,7 @@ def examples (env : Environment) (kinds : List (Name × Name)) (file : String) :
           let piece := String.Pos.Raw.extract src span.start span.stop
           IO.println ("example " ++ (toJson [file, toString line, node.getKind.getString!, piece]).compress)
 
+set_option maxHeartbeats 0 in
 run_cmd do
   let env ← getEnv
   let kinds := grammar env

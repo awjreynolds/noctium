@@ -71,4 +71,22 @@ noctium_contract InitialCount where
   end
 end
 
+noctium_circuit wideOutputs where
+  public color : Bytes32
+  let key : Bytes32 := shieldedBurnKey()
+  let lead : UInt 8 := byteAt(key, 0)
+  output pair : Bytes 64 := concatBytes(key, color)
+  output first : Bytes 16 := sliceBytes(key, 0, 16)
+  output rest : Bytes 16 := sliceBytes(key, 16, 32)
+  output number : UInt 8 := lead
+end
+
+noctium_witness rangeObserve(index : Native) : Unit
+
+noctium_witness_circuit rangeExample where
+  for index in (1) ..< (3) do
+    witness rangeObserve(index)
+  end
+end
+
 end LanguageExamples

@@ -17,7 +17,7 @@ A circuit declares inputs and computes values. An entry selects a circuit and pe
 | --- | --- | --- |
 | [`public x : Native`](../../tests/LanguageExamples.lean#L11) | Declare a public input. Names must be unique. | After | <!-- nlcstmt nlcstmtPublic_:_ -->
 | [`private a : UInt 8`](../../tests/AggregateState.lean#L8) | Declare a private input. Public release needs disclosure review. | After | <!-- nlcstmt nlcstmtPrivate_:_ -->
-| [`let lead : UInt 8 := byteAt(key, 0)`](../../tests/NamedAddressValues.lean#L146) | Bind a local value. The declared type must fit. | After | <!-- nlcstmt nlcstmtLet_:_:=_ -->
+| [`let lead : UInt 8 := byteAt(key, 0)`](../../tests/LanguageExamples.lean#L77) | Bind a local value. The declared type must fit. | After | <!-- nlcstmt nlcstmtLet_:_:=_ -->
 | [`assert a >= b, "lower limit missed"`](../../tests/UIntOrder.lean#L30) | Function-style assertion fails. Use assert followed by a test and message. | Refused | <!-- nlcstmt circuitCallWithMessage -->
 | [`assert a >= b, "lower limit missed"`](../../tests/UIntOrder.lean#L30) | Check a Boolean. False stops the call with the message. | Rule | <!-- nlcstmt nlcstmtAssert_,_ -->
 | [`output nextNonce : Bytes32 := shieldedOutputNonce(nonce)`](../../tests/LanguageExamples.lean#L15) | Publish a named result. The declared type must fit. | After | <!-- nlcstmt nlcstmtOutput_:_:=_ -->

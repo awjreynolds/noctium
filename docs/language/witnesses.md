@@ -38,7 +38,7 @@ A witness declaration fixes the callback signature. A witness circuit calls the 
 | [`output mapped := bumped`](../../tests/ReadableIteration.lean#L211) | Publish a result. Private dependencies need a permitted release. | After | <!-- noctium_witness_statement noctium_witness_statementOutput_:_:=_ -->
 | [`if eq(value, 7) then assert eq(i, 0), "i must be 0" end`](../../tests/EmptyLoopReturn.lean#L8) | Choose witness statements. The condition must be Boolean. | After | <!-- noctium_witness_statement noctium_witness_statementIf_Then_Else_End -->
 | [`0`](../../tests/SourceFunctions.lean#L14) | Supply a literal range bound. Expansion is bounded. | After | <!-- noctium_range_bound noctium_range_bound_ -->
-| [`(1)`](../../tests/ReadableFiniteRange.lean#L42) | Supply a Lean range bound. The term must reduce to a natural number. | After | <!-- noctium_range_bound noctium_range_bound(_) -->
+| [`(1)`](../../tests/LanguageExamples.lean#L87) | Supply a Lean range bound. The term must reduce to a natural number. | After | <!-- noctium_range_bound noctium_range_bound(_) -->
 | [`for j in 0 ..< 1 do witness rangeObserve(add(i, j)) end`](../../tests/ReadableFiniteRange.lean#L106) | Repeat over a half-open range. Expansion is bounded. | After | <!-- noctium_witness_statement noctium_witness_statementFor_In_..<_Do_End -->
 | [`for unused in items do assert false, "false must hold" end`](../../tests/ReadableContainerLoop.lean#L120) | Iterate a sequence. Any element annotation must agree. | After | <!-- noctium_witness_statement noctium_witness_statementFor_:_In_Do_End -->
 
@@ -79,7 +79,7 @@ A witness declaration fixes the callback signature. A witness circuit calls the 
 | [`some(memo)`](../../tests/MaybeBytesCurves.lean#L10) | Wrap a present value. Its type must fit the option. | After | <!-- nlexpr nlexprSome(_) -->
 | [`none(Payload flags)`](../../tests/TypedSumControls.lean#L41) | Build an absent payload. The codec must resolve. | After | <!-- nlexpr nlexprNone(Payload_) -->
 | [`none(Bytes 3)`](../../tests/MaybeBytesCurves.lean#L11) | Build an absent typed value. The element type must resolve. | After | <!-- nlexpr nlexprNone(_) -->
-| [`none(JubjubPoint)`](../../tests/MaybeBytesCurves.lean#L13) | Supply Unit or a declared name for an absent value. Unknown names fail. | After | <!-- nlexpr nlexprNone(_)_1 -->
+| [`none(Unit)`](../../tests/ReadableUnitBindings.lean#L17) | Supply Unit or a declared name for an absent value. Unknown names fail. | After | <!-- nlexpr nlexprNone(_)_1 -->
 | [`either(tag, text, binary)`](../../tests/TypedSumControls.lean#L30) | Build a choice from a tag and two arms. Tag must be Boolean. | After | <!-- nlexpr nlexprEither(_,_,_) -->
 | [`left(Payload eitherWire, value)`](../../tests/EitherBranchConstruction.lean#L33) | Build the left choice. The value must match the left arm. | After | <!-- nlexpr readableEitherLeft -->
 | [`right(Payload eitherWire, value)`](../../tests/EitherBranchConstruction.lean#L38) | Build the right choice. The value must match the right arm. | After | <!-- nlexpr nlexprRight(Payload_,_) -->

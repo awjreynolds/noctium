@@ -13,7 +13,7 @@ Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance oper
 | [`publicAddressContract(copyValue(me))`](../../tests/AddressTypeForms.lean#L31) | Tag a contract recipient. A user address fails. | No | <!-- nlexpr nlexprPublicAddressContract(_) -->
 | [`publicAddressUser(let y := userId in y)`](../../tests/AddressTypeForms.lean#L32) | Tag a user recipient. A contract address fails. | No | <!-- nlexpr nlexprPublicAddressUser(_) -->
 | [`shieldedOutputNonce(nonce)`](../../tests/LanguageExamples.lean#L15) | Derive the output nonce. Requires 32 bytes. | No | <!-- nlexpr nlexprShieldedOutputNonce(_) -->
-| [`shieldedBurnKey()`](../../tests/NamedAddressValues.lean#L145) | Return the shielded burn recipient. No arguments. | No | <!-- nlexpr nlexprShieldedBurnKey() -->
+| [`shieldedBurnKey()`](../../tests/LanguageExamples.lean#L76) | Return the shielded burn recipient. No arguments. | No | <!-- nlexpr nlexprShieldedBurnKey() -->
 | [`shieldedIndexedNonce(index, nonce)`](../../tests/IndexedShieldedNonce.lean#L10) | Derive a nonce by index. Use UInt 128 and Bytes32. | No | <!-- nlexpr nlexprShieldedIndexedNonce(_,_) -->
 
 ## Claims and balances
