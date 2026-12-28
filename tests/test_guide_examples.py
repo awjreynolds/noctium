@@ -277,6 +277,7 @@ class TokenGuide(unittest.TestCase):
                             count = 2 if name == "calls" else 1
                             self.assertIn(f"checked {count} circuit(s), {count} contract(s)", output)
                         if name == "testing" and index == 1:
+                            self.assertRegex(output, r"Token\.claim rows=\d+ k=\d+")
                             self.assertIn("PASS unit six claims", result.stdout + result.stderr)
                             self.assertIn("PASS compiled circuit replay (6 calls)", output)
                             self.assertIn("Token.claim compiled replay: 2 accepted, 4 refused", output)
@@ -380,7 +381,7 @@ class NewcomerMessages(unittest.TestCase):
     def test_offline_replay_and_circuit_size_have_distinct_limits(self):
         guide = (ROOT / "docs/guide/testing.md").read_text()
         self.assertIn("Offline replay uses the published default ledger parameters", guide)
-        self.assertIn("`noctium cost` reports circuit size in rows and `k`", guide)
+        self.assertIn("`noctium cost build/token-guide` reports circuit size in rows and `k`", guide)
         self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
 
     def test_unguarded_subtraction(self):
