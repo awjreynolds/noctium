@@ -239,6 +239,8 @@ class Touched(Repository):
         self.assertEqual(touch.choose(GRAPH, order, {"R3"}, 60)[0], ["R2", "R3"])
         self.assertEqual(touch.choose(GRAPH, order, {"R3"}, 40)[0], [])
         self.assertEqual(touch.choose(GRAPH, order, {"R4"}, None)[0], ["R4"])
+        quick = GRAPH | {"R16-quick": GRAPH["R16-quick"] | {"seconds": "1"}}
+        self.assertEqual(touch.choose(quick, order, {"R1", "R16-quick"}, 10)[0], ["R1"])
         for field, reason in (({"not_run": "decision"}, "decision"), ({"measures": True}, "measurement"),
                               ({"requires": ["NOCTIUM_ABSENT"]}, "NOCTIUM_ABSENT")):
             self.assertIn(reason, touch.obstacle("R3", GRAPH["R3"] | field, 60))

@@ -16,7 +16,7 @@ A `not_run` reason in the graph records a decision not to run a step. The step t
 
 ## Check a change before the refresh
 
-`--touched BASE` compares the checkout with the merge base of BASE, new files included. It prints each step that a change reaches, the last measured time, what happens to it here and which file or pin reaches it. Then it runs the shortest steps that fit in `--limit` seconds together, 300 by default, with the declared parents whose products they read. A step that needs a ledger, a measurement, a missing input or more time stays with the refresh, and the table says so. `--list` runs nothing. `--step NAME` runs one step without a limit. Commit first, because some steps need a clean tree. A step here gives no evidence, it only shows a fault early. Exit status 78 means that a reader has to look at a difference.
+`--touched BASE` compares the checkout with the merge base of BASE, new files included. It prints each step that a change reaches, the last measured time, what happens to it here and which file or pin reaches it. Then it runs the shortest of these steps, those for the whole repository last, that fit in `--limit` seconds together, 300 by default, with the declared parents whose products they read. A step that needs a ledger, a measurement, a missing input or more time stays with the refresh, and the table says so. `--list` runs nothing. `--step NAME` runs one step without a limit. Commit first, because some steps need a clean tree. A step here gives no evidence, it only shows a fault early. Exit status 78 means that a reader has to look at a difference.
 
 The scan of names is a lower bound. A change of the toolchain, a profile, a workflow, the graph or its programs reaches every step, and so does a file that no rule covers.
 

@@ -83,10 +83,11 @@ def obstacle(name, node, limit):
 
 
 def choose(graph, order, wanted, limit):
-    """Pick the shortest steps that fit the limit together with the parents whose products they read."""
+    """Pick the shortest steps that fit the limit with the parents they read. Whole-repository steps come last."""
     chosen, why = [], {name: obstacle(name, graph[name], limit) for name in wanted}
     left = limit
-    for name in sorted((name for name in wanted if not why[name]), key=lambda step: seconds(graph[step])):
+    ready = (name for name in wanted if not why[name])
+    for name in sorted(ready, key=lambda step: ("step:" + step in WHOLE, seconds(graph[step]))):
         needs = [p for p in graph[name]["after"] if graph[p].get("products") and p not in chosen]
         if blocked := [p for p in needs if why.get(p, obstacle(p, graph[p], limit)) or [
                 q for q in graph[p]["after"] if graph[q].get("products") and q not in chosen]]:
