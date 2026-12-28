@@ -130,7 +130,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             if r.live_contexts() > MAX_SESSIONS {
                 return Err(LIMIT);
             }
-            let context = r.targets.get(&target_context).ok_or(INVALID_HANDLE)?;
+            let context = r.target_context(target_context).ok_or(INVALID_HANDLE)?;
             if context.reservation.is_some() {
                 return Err(INVALID_STATE);
             }
@@ -199,7 +199,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             if r.live_contexts() > MAX_SESSIONS {
                 return Err(LIMIT);
             }
-            let context = r.targets.get(&target_context).ok_or(INVALID_HANDLE)?;
+            let context = r.target_context(target_context).ok_or(INVALID_HANDLE)?;
             if !Arc::ptr_eq(&context.target, &target) || context.reservation.is_some() {
                 return Err(INVALID_STATE);
             }
@@ -209,8 +209,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
                 session: r.token()?,
                 request_id: r.token()?,
             };
-            r.targets
-                .get_mut(&target_context)
+            r.target_context_mut(target_context)
                 .ok_or(INVALID_HANDLE)?
                 .reservation = Some(reservation);
             Ok(reservation)
@@ -231,7 +230,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             Ok(completed) => completed,
             Err(error) => {
                 registry(|r| {
-                    let context = r.targets.get_mut(&target_context).ok_or(INTERNAL)?;
+                    let context = r.target_context_mut(target_context).ok_or(INTERNAL)?;
                     if context.reservation != Some(reservation) {
                         return Err(INTERNAL);
                     }
@@ -250,11 +249,11 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             crate::host::private_json::wipe_json(value);
         }
         registry(|r| {
-            let context = r.targets.get(&target_context).ok_or(INTERNAL)?;
+            let context = r.target_context(target_context).ok_or(INTERNAL)?;
             if !Arc::ptr_eq(&context.target, &target) || context.reservation != Some(reservation) {
                 return Err(INTERNAL);
             }
-            r.targets.remove(&target_context);
+            r.remove_target_context(target_context);
             r.insert_session(
                 reservation.session,
                 Session {

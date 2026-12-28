@@ -12,7 +12,7 @@ pub(super) struct Registry {
     typed_calls: BTreeMap<u64, PendingCall>,
     next: u64,
     sessions: BTreeMap<u64, Session>,
-    pub(super) targets: BTreeMap<u64, TargetContext>,
+    targets: BTreeMap<u64, TargetContext>,
     pub(super) composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
     pub(super) contract_targets: BTreeMap<u64, ContractTargetSlot>,
     pub(super) contract_states: BTreeMap<u64, ContractStateSlot>,
@@ -96,6 +96,24 @@ impl Registry {
 
     pub(super) fn session_mut(&mut self, token: u64) -> Option<&mut Session> {
         self.sessions.get_mut(&token)
+    }
+}
+
+impl Registry {
+    pub(super) fn insert_target_context(&mut self, token: u64, value: TargetContext) {
+        self.targets.insert(token, value);
+    }
+
+    pub(super) fn remove_target_context(&mut self, token: u64) -> Option<TargetContext> {
+        self.targets.remove(&token)
+    }
+
+    pub(super) fn target_context(&self, token: u64) -> Option<&TargetContext> {
+        self.targets.get(&token)
+    }
+
+    pub(super) fn target_context_mut(&mut self, token: u64) -> Option<&mut TargetContext> {
+        self.targets.get_mut(&token)
     }
 }
 

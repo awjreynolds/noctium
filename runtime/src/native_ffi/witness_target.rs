@@ -27,7 +27,7 @@ pub(crate) fn native_target_context_snapshot(
 ) -> Result<crate::control::AuthenticatedNativeTarget, i32> {
     let _work = Work::reserve()?;
     let (directory, target) = registry(|r| {
-        let context = r.targets.get(&token).ok_or(INVALID_HANDLE)?;
+        let context = r.target_context(token).ok_or(INVALID_HANDLE)?;
         if context.reservation.is_some() {
             return Err(INVALID_STATE);
         }
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
             }
             let context = r.token()?;
             let result = r.result(result)?;
-            r.targets.insert(
+            r.insert_target_context(
                 context,
                 TargetContext {
                     bundle_directory: begin.bundle_directory,
@@ -139,15 +139,14 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
 pub extern "C" fn noctium_native_target_context_free(token: u64) -> i32 {
     guard(|| {
         release(|r| {
-            if r.targets
-                .get(&token)
+            if r.target_context(token)
                 .ok_or(INVALID_HANDLE)?
                 .reservation
                 .is_some()
             {
                 return Err(INVALID_STATE);
             }
-            r.targets.remove(&token).ok_or(INVALID_HANDLE)?;
+            r.remove_target_context(token).ok_or(INVALID_HANDLE)?;
             Ok(())
         })
     })
