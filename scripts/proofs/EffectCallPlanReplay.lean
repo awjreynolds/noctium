@@ -179,6 +179,12 @@ private def faults (plan : Json) : Except String (List (Fault × String × Json)
       found := (.tested, s!"guards[{i}] := {value}", .obj copy) :: found
   return found.reverse.filter (·.2.2 != plan)
 
+private def onePerField (changed : List (Fault × String × Json)) : List (String × Json) :=
+  changed.foldl (init := []) fun found (fault, place, copy) =>
+    let field := String.ofList (place.toList.takeWhile (·.isAlpha))
+    if fault != .described || place == "top level" || place == field ++ " missing" ||
+      (found.lookup field).isSome then found else (field, copy) :: found
+
 private def replay (directory : System.FilePath) (file : String) (contract : Contract)
     (operation : Operation) (needs : List String) (same : Nat) : IO String := do
   let circuit := (← IO.FS.readBinFile (directory / (file ++ ".zkir"))).data.toList
@@ -211,6 +217,11 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
   unless wrong.isEmpty do
     throw (IO.userError
       s!"{file}: accepted {wrong.length} changes, such as {wrong.reverse.take 12}")
+  let fields := onePerField changed
+  for (field, copy) in fields do
+    let bytes := (copy.compress ++ "\n").toUTF8.data.toList
+    if checkPlan name contract.constructor contract.state operation.source circuit bytes then
+      throw (IO.userError s!"{file}: the check accepted another {field}")
   unless alike == same do
     throw (IO.userError s!"{file}: {alike} changes keep the meaning, expected {same}")
   let count (fault : Fault) := (changed.filter (·.1 == fault)).length
@@ -218,7 +229,7 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
     {count .missing} missing, {count .repeated} repeated, {count .condition} conditions, \
     {count .operand} operands, {count .taken} reads, {count .tested} tests, \
     {count .returned} returns, {count .described} descriptions; \
-    {alike} mean the same for an accepted call"
+    {alike} mean the same for an accepted call, {fields.length} fields checked from bytes"
 
 #eval show IO Unit from do
   let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"
