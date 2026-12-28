@@ -58,7 +58,8 @@ ONLY = {
 VALUES = {
     "core": [*TYPES, "phase", "1", "shieldedBurnKey()", "missing", 'assert(flag, "held", small)',
              'assert(flag, "held", digest)', 'assert(flag, "held", flag)', "sub(small, small)",
-             "byteAt(shieldedBurnKey(), 0)"],
+             "byteAt(shieldedBurnKey(), 0)", "serialize(shieldedBurnKey(), 34)",
+             "toBytes32(byteAt(shieldedBurnKey(), 0))"],
     "authored": [*TYPES, *ONLY["authored"], "1", "missing", "witness FormCases.lookup(number)",
                  "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)"],
 }
@@ -70,11 +71,18 @@ NEAR = [("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "diges
         ("tuple(small, flag)", "tuple(1, flag)"), ("tuple(small, 1)", "tuple(number, flag)"),
         ("tuple(small, small)", "vector(small, small)"), ("flags", "tuple(flag, flag)")]
 ALIKE_ONLY = {"rb", "rs", "rp", "eb", "es", "ep"}
-OPERANDS = ("number", "small", "flag", "digest", "short", "1")
+OPERANDS = {
+    "core": ["number", "small", "flag", "digest", "short", "1", "score", "amount",
+             'assert(flag, "held", digest)', "shieldedBurnKey()", "byteAt(shieldedBurnKey(), 0)",
+             "serialize(shieldedBurnKey(), 34)"],
+    "authored": ["number", "small", "flag", "digest", "short", "1", "score", "amount", "status"],
+}
 OPTIONS = {
-    "num": ["0", "1", "4", "34"], "str": ['"abcd"', '"' + "x" * 40 + '"'],
+    "num": ["0", "1", "4", "20", "34"], "str": ['"abcd"', '"' + "x" * 40 + '"'],
     "nlorder": ["<", "<=", ">", ">="], "ident": ["pairWire", "missing"],
-    "nltype": [*dict.fromkeys(TYPES.values()), "UInt 128", "UIntRange 200", "Bytes 36", "Missing"],
+    "nltype": [*dict.fromkeys(TYPES.values()), "UInt 128", "UIntRange 200", "Bytes 36", "Missing",
+               "ContractRef PeerCall", "[Native, Bool]", "Vector(2, Native)", "Maybe(Native)",
+               "Either(Native, Bool)"],
     "nlcallvalue*": ["", "small", "flag", "small, small"],
     "noctium_callback_step*": ["", "let held := small", 'assert flag, "held"',
                                'let held := small assert flag, "held"'],
@@ -208,7 +216,7 @@ def assignments(parts, frontend):
     others = [choice[:4] if hole.endswith("*") else choice
               for hole, choice in zip(holes, options) if hole != "nlexpr"]
     if others and len(holes) <= 3:
-        for value, texts in itertools.product(OPERANDS if operands else [""], itertools.product(*others)):
+        for value, texts in itertools.product(OPERANDS[frontend] if operands else [""], itertools.product(*others)):
             rest = iter(texts)
             found.append([value if hole == "nlexpr" else next(rest) for hole in holes])
     for base in right or [first]:
@@ -231,12 +239,11 @@ def refused(frontend, name):
     return name.startswith(tuple(REFUSED[frontend]))
 
 
-def case_lines(name, parts, frontend):
-    """Return one command for each case of a form, and fewer for a form that is refused."""
+def case_lines(parts, frontend):
+    """Return one command for each case of a form."""
     types = TYPES | ONLY[frontend]
     lines = []
-    cases = assignments(parts, frontend)
-    for texts in cases[:40] if refused(frontend, name) else cases:
+    for texts in assignments(parts, frontend):
         value = spelled(parts, texts)
         words = re.findall(r"\w+", re.sub(r'"[^"]*"', "", " ".join(texts)))
         inputs = ", ".join(f"{name} : {kind}" for name, kind in types.items() if name in words)
@@ -266,24 +273,47 @@ def native_library():
     return found[0]
 
 
+def inventory(directory):
+    """Return the digest of each file by its path below a directory."""
+    return {path.relative_to(directory).as_posix(): digest(path.read_bytes())
+            for path in sorted(directory.rglob("*")) if path.is_file()}
+
+
+def run_cases(path, body, label, options=()):
+    """Elaborate a file of cases. Return the record of each case in the order of the file."""
+    path.write_text(f"import FormCases\nopen scoped Noctium\nopen FormCases\n{body}\n")
+    run(["lean", *options, path], label)
+    found = []
+    for line in Path(f"{path}.messages").read_text().splitlines():
+        record = json.loads(line)
+        files = inventory(Path(f"{path}.out") / record["case"])
+        found.append((record["case"], {"records": record["records"], "files": files}))
+    return found
+
+
 def run_form(library, frontend, name, parts):
     """Elaborate and compile the cases of one form. Return the record of each case."""
-    lines = case_lines(name, parts, frontend)
+    lines = case_lines(parts, frontend)
     path = WORK / f"{frontend}_{digest(name.encode())[:12]}.lean"
-    path.write_text("import FormCases\nopen scoped Noctium\nopen FormCases\n" + "\n".join(lines) + "\n")
-    run(["lean", f"--load-dynlib={library}", path], f"{frontend} {name}")
-    records = [json.loads(line) for line in Path(f"{path}.messages").read_text().splitlines()]
-    if [record["case"] for record in records] != [line.split()[1] for line in lines]:
+    found = run_cases(path, "\n".join(lines), f"{frontend} {name}", [f"--load-dynlib={library}"])
+    if [case for case, _ in found] != [line.split()[1] for line in lines]:
         raise SystemExit(f"FAIL {frontend} {name}: a case has no record")
-    found = {}
-    for record, line in zip(records, lines):
-        output = Path(f"{path}.out") / record["case"]
-        files = sorted(output.iterdir()) if output.exists() else []
-        found[f"{line.split()[0]} {line.split(' := ', 1)[1]}"] = {
-            "records": record["records"],
-            "files": {file.name.partition(".")[2]: digest(file.read_bytes()) for file in files},
-        }
-    return found
+    return {f"{line.split()[0]} {line.split(' := ', 1)[1]}": record
+            for line, (_, record) in zip(lines, found)}
+
+
+def prepare(work):
+    """Compile the common declarations of the cases into a new directory."""
+    search = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], text=True).strip()
+    os.environ.update(LEAN_PATH=f"{work}{os.pathsep}{search}", LEAN_NUM_THREADS="1")
+    run(["lean", "-o", work / "FormCases.olean", PRELUDE], PRELUDE.name)
+
+
+def planted_records(work, body):
+    """Return the records of a file of cases outside the grammar. The tests plant messages."""
+    os.chdir(ROOT)
+    prepare(work)
+    return [record for _, record in run_cases(work / "planted.lean", body, "planted")]
 
 
 def attempt(library, task):
@@ -301,9 +331,7 @@ def run_all(jobs, only):
     library = native_library()
     WORK.mkdir(parents=True)
     try:
-        search = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], text=True).strip()
-        os.environ.update(LEAN_PATH=f"{WORK}{os.pathsep}{search}", LEAN_NUM_THREADS="1")
-        run(["lean", "-o", WORK / "FormCases.olean", PRELUDE], PRELUDE.name)
+        prepare(WORK)
         forms = grammar(path.read_text() for path in sorted(Path("Noctium").rglob("*.lean")))
         tasks = [(frontend, name, parts) for name, parts in forms.items()
                  for frontend in FRONTENDS if re.search(only, name)]
@@ -334,6 +362,11 @@ def wrongly_refused(pinned):
         if listed == bool(accepted):
             found.append(f"{form}: {accepted} cases accepted, listed as refused: {listed}")
     return found
+
+
+def selected(rows, only):
+    """Return the expected rows whose form, without its front end, matches the pattern."""
+    return {name: row for name, row in rows.items() if re.search(only, name.split(" ", 1)[1])}
 
 
 def differences(expected, actual):
@@ -380,13 +413,13 @@ def main():
         rows = ",\n".join(f"{json.dumps(form)}: {json.dumps(row)}" for form, row in pinned.items())
         BASELINE.write_text(f"{{\n{rows}\n}}\n")
         return
-    if against:
-        chosen = {form: cases for form, cases in against.items() if form in actual or not args.only}
-        found = differences(all_cases(chosen), all_cases(actual))
+    if against is not None:
+        expected, rows = all_cases(selected(against, args.only)), all_cases(actual)
     else:
-        rows = json.loads(BASELINE.read_text())
-        found = differences({form: row for form, row in rows.items() if form in actual or not args.only},
-                            pinned)
+        expected, rows = selected(json.loads(BASELINE.read_text()), args.only), pinned
+    if not expected and not rows:
+        raise SystemExit(f"FAIL no form matches {args.only!r}")
+    found = differences(expected, rows)
     found = [*wrong, *found]
     if found:
         raise SystemExit("\n".join([*found[:40], f"FAIL {len(found)} differences"]))

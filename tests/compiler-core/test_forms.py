@@ -1,9 +1,14 @@
 """Run with python3 tests/compiler-core/test_forms.py."""
 
+import contextlib
+import io
+import json
 from pathlib import Path
 import re
 import runpy
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 script = runpy.run_path(str(ROOT / "scripts/compare-forms.py"))
@@ -49,6 +54,14 @@ class Forms(unittest.TestCase):
         for index in range(4):
             self.assertIn((*right[:index], "small", *right[index + 1:]), cases)
 
+    def test_a_refused_form_gets_every_case(self):
+        words = next(name for name in FORMS if name.startswith("if "))
+        call = next(name for name in FORMS if name.startswith("ite("))
+        counts = [len(script["case_lines"](FORMS[name], "core")) for name in (words, call)]
+        self.assertEqual(counts[0], counts[1])
+        self.assertTrue(any("then sub(small, small) else" in line
+                            for line in script["case_lines"](FORMS[words], "core")))
+
     def test_differences(self):
         before = {"a": [1], "b": [2], "c": [3]}
         after = {"b": [2], "c": [4], "d": [5]}
@@ -61,6 +74,81 @@ class Forms(unittest.TestCase):
         self.assertEqual(check({"core add( <nlexpr> , <nlexpr> )": [9, 1, ""]}), [])
         self.assertEqual(len(check({"core add( <nlexpr> , <nlexpr> )": [9, 0, ""]})), 1)
         self.assertEqual(len(check({"core left( Payload <ident> , <nlexpr> )": [9, 1, ""]})), 1)
+
+    def test_files_are_compared_by_their_whole_path(self):
+        def inventory(files):
+            with tempfile.TemporaryDirectory() as directory:
+                for name, content in files.items():
+                    path = Path(directory) / name
+                    path.parent.mkdir(exist_ok=True)
+                    path.write_bytes(content)
+                return script["inventory"](Path(directory))
+
+        first = inventory({"case0.zkir": b"A"})
+        self.assertNotEqual(first, inventory({"case0.zkir": b"B", "other.zkir": b"A"}))
+        self.assertNotEqual(first, inventory({"other.zkir": b"A"}))
+        self.assertNotEqual(first, inventory({"part/case0.zkir": b"A"}))
+        self.assertEqual(first, inventory({"case0.zkir": b"A"}))
+
+    def outcome(self, found, expected, *options, full=None):
+        with tempfile.TemporaryDirectory() as directory:
+            pins, record = Path(directory) / "pins.json", Path(directory) / "full.json"
+            pins.write_text(json.dumps(script["summary"](expected)))
+            record.write_text(json.dumps(expected if full is None else full))
+            results = []
+            for against in ([], ["--against", str(record)]):
+                patched = {"run_all": lambda jobs, only: found, "BASELINE": pins}
+                arguments = ["compare-forms.py", *options, *against]
+                with mock.patch.dict(script["main"].__globals__, patched), \
+                        mock.patch("sys.argv", arguments), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        script["main"]()
+                        results.append("")
+                    except SystemExit as error:
+                        results.append(str(error))
+        return results
+
+    def test_a_selected_form_that_is_gone_is_reported(self):
+        accepted = {"case": {"files": {"case.zkir": "1"}, "records": []}}
+        expected = {"core add(": accepted, "authored add(": accepted, "core mul(": accepted}
+        kept = {"core add(": accepted, "authored add(": accepted}
+        self.assertEqual(self.outcome(kept, expected, "--only", "^add"), ["", ""])
+        for result in self.outcome({"core add(": accepted}, expected, "--only", "^add"):
+            self.assertIn("missing authored add(", result)
+        for result in self.outcome({}, expected, "--only", "^add"):
+            self.assertIn("missing core add(", result)
+        for result in self.outcome({}, {}, "--only", "^absent"):
+            self.assertIn("no form", result)
+
+    def test_an_empty_record_is_no_agreement(self):
+        accepted = {"core add(": {"case": {"files": {"case.zkir": "1"}, "records": []}}}
+        pinned, against = self.outcome(accepted, accepted, full={})
+        self.assertEqual(pinned, "")
+        self.assertIn("extra core add(", against)
+
+    def test_every_message_counts(self):
+        lines = (ROOT / "tests/compiler-core/FormMessages.lean").read_text()
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            work = Path(directory).relative_to(ROOT)
+            records = script["planted_records"](work, lines)
+        plain, warned, moved, informed = records
+        self.assertEqual(len({json.dumps(record["records"]) for record in records}), 4)
+        self.assertIn("planted", json.dumps(warned["records"]))
+        self.assertIn("warning", json.dumps(warned["records"]))
+        self.assertIn("information", json.dumps(informed["records"]))
+        for record in (plain, warned, moved, informed):
+            self.assertIn("emitted 1 circuit relation(s)", json.dumps(record["records"]))
+            self.assertTrue(record["files"])
+
+    def test_a_constructor_local_shows_what_may_fail(self):
+        cases = ("core_form total () := boolAnd(true, false)\n"
+                 "core_form lossy (small : UInt 8) := sub(small, small)\n")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            total, partial = script["planted_records"](Path(directory).relative_to(ROOT), cases)
+        self.assertEqual(total["records"][-1]["elaborated"], [])
+        self.assertIn("a constructor local requires a total expression",
+                      json.dumps(partial["records"][-1]["elaborated"]))
 
 
 if __name__ == "__main__":
