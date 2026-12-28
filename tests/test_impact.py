@@ -3,11 +3,14 @@ import io
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-IMPACT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/impact.py"))
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+IMPACT = runpy.run_path(str(SCRIPTS / "impact.py"))
 FILES = {
     "Noctium/Base.lean": "def base := 1\n",
     "Noctium/Middle.lean": "public import Noctium.Base\n",

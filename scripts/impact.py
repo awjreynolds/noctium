@@ -9,11 +9,10 @@ import re
 import runpy
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import evidence_touch  # noqa: E402
-from evidence_touch import changed_since, full_reason, paths  # noqa: E402
+import evidence_touch
+from evidence_touch import changed_since, full_reason, paths
 
+ROOT = Path(__file__).resolve().parents[1]
 TEXT = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 TESTS = {
     "lean": re.compile(r"(?:tests|proofs|examples|scripts|sdk)/.*\.lean"),
