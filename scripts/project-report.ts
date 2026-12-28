@@ -89,7 +89,7 @@ export function coverage({ accepted, refused }: { accepted: number, refused: num
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number }
 type Call = { operation: string, refused: boolean }
-type Sample = { calls: number, tried: number, refused: number }
+type Sample = { calls: number, tried: number, refused: number, notRefused: Record<string, string> }
 
 function snapshot(directory: string) {
   const files: Files = new Map()
@@ -171,6 +171,27 @@ export function replayCounts(calls: Call[], operation: string): Counts {
   return { accepted: selected.length - refused, refused }
 }
 
+export function changeReasons(text: string, checked: Record<string, Omit<Sample, "notRefused">>) {
+  const samples: Record<string, Sample> = Object.create(null)
+  let current: Sample | undefined
+  for (const line of text.split("\n").slice(2)) {
+    const reason = /^    ([^:]+): (.+)$/.exec(line)
+    const header = /^  (\S+): (\d+) changes to (\d+) accepted calls, (\d+) refused by the circuit$/.exec(line)
+    if (reason && current && !Object.hasOwn(current.notRefused, reason[1])) current.notRefused[reason[1]] = reason[2]
+    else if (header) {
+      const [tried, calls, refused] = header.slice(2).map(Number)
+      const sample = checked[header[1]]
+      if (samples[header[1]] || !sample || sample.tried !== tried || sample.calls !== calls || sample.refused !== refused)
+        fail("changed-value summary differs for " + header[1])
+      current = samples[header[1]] = { ...sample, notRefused: {} }
+    } else if (line && !line.endsWith(": NOT CHECKED, no accepted call in the tests") &&
+      line !== "  This is a sample. It does not prove that a circuit is fully constrained.")
+      fail("unknown changed-value result: " + line.trim())
+  }
+  for (const name of Object.keys(checked)) if (!samples[name]) fail("missing changed-value result for " + name)
+  return samples
+}
+
 function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<string, Sample> {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
@@ -183,7 +204,7 @@ function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<s
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(calls))
     if (!stdout.startsWith("PASS compiled circuit replay (" + calls.length + " calls)."))
       fail("replay call total differs from the suite")
-    return exact(stderr, "replay summary")
+    return changeReasons(stdout, exact(stderr, "replay summary"))
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -461,6 +482,8 @@ function main([project, action, file, ...rest]: string[]) {
       const sample = report.changedValues.checked[name]
       console.log(name + " changed values: " + sample.tried + " changes to " + sample.calls +
         " accepted calls, " + sample.refused + " refused by the circuit (sample only)")
+      for (const [reason, values] of Object.entries(sample.notRefused))
+        console.log(name + " changed values not refused, " + reason + ": " + values)
     }
     console.log("frontExecutableSha256: executable bytes only, build provenance unchecked")
     let incomplete = false

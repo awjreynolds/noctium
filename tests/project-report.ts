@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
-import { coverage, difference, replayCounts, stagePack, suiteCommand } from "../scripts/project-report.ts"
+import { changeReasons, coverage, difference, replayCounts, stagePack, suiteCommand } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -203,6 +203,9 @@ function native() {
   assert.equal(sample.calls, 4)
   assert.ok(sample.tried > sample.refused && sample.refused > 0)
   assert.ok(absent.includes(op + " changed values: " + sample.tried + " changes to 4 accepted calls, " + sample.refused + " refused"))
+  assert.ok(Object.keys(sample.notRefused).length)
+  for (const [reason, values] of Object.entries(sample.notRefused))
+    assert.ok(absent.includes(op + " changed values not refused, " + reason + ": " + values))
   assert.equal(data.suite.calls, 21)
   assert.equal(data.suite.replay, "pass")
   assert.deepEqual(data.suite.tests.map((t: { result: string }) => t.result), ["pass", "pass", "pass"])
@@ -233,7 +236,7 @@ function native() {
   for (const fields of [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
     ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
     ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
-    ["changedValues", "checked", op, "calls"], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]])
+    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]])
     change(data, fields)
   for (const name of ["Contract.lean", "Tests.lean"])
     writeFileSync(file(name), readFileSync(file(name), "utf8").replaceAll("SharedPrice", "Second"))
@@ -300,6 +303,24 @@ function separation() {
   console.log("PASS replay outside the project process, empty suite, suite error and changed source refused")
 }
 
+function reasons() {
+  const text = `PASS compiled circuit replay (3 calls). No proof or ledger run.
+Changed values, as a dishonest prover could send them:
+  Book.pay: 9 changes to 2 accepted calls, 4 refused by the circuit
+    NOT CHANGED: held (1)
+    accepted by the circuit, NOT JUDGED: amount (2, with others 1), held (1)
+  Book.stop: NOT CHECKED, no accepted call in the tests
+  This is a sample. It does not prove that a circuit is fully constrained.
+`
+  const checked = { "Book.pay": { calls: 2, tried: 9, refused: 4 } }
+  assert.deepEqual({ ...changeReasons(text, checked) }, { "Book.pay": { calls: 2, tried: 9, refused: 4, notRefused: {
+    "NOT CHANGED": "held (1)", "accepted by the circuit, NOT JUDGED": "amount (2, with others 1), held (1)" } } })
+  assert.throws(() => changeReasons(text, { "Book.pay": { calls: 2, tried: 9, refused: 5 } }), /summary differs for Book.pay/)
+  assert.throws(() => changeReasons(text, { ...checked, "Book.stop": checked["Book.pay"] }), /missing changed-value result for Book.stop/)
+  assert.throws(() => changeReasons(text.replace("    NOT", "  NOT"), checked), /unknown changed-value result: NOT CHANGED/)
+  console.log("PASS every changed-value reason kept, unknown and conflicting summaries refused")
+}
+
 function reviewInputs() {
   mkdirSync(project)
   const secret = "planted-private-value"
@@ -325,6 +346,7 @@ function reviewInputs() {
 }
 
 try {
+  reasons()
   reviewInputs()
   rmSync(project, { recursive: true })
   if (!process.argv.includes("--pack-only")) {
