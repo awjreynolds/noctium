@@ -8,14 +8,15 @@ use super::status::{
     MAX_BYTES, MAX_CONTRACT_STATE_BYTES, MAX_RESULTS, MAX_WORK, MISSING_INTENT_SHA256, OK,
     bundle_status, guard_open, noctium_native_bundle_reason,
 };
+use super::witness_target::noctium_native_witness_target_begin;
 use super::{
     ReplySlot, client_revoke, noctium_client_advance, noctium_client_command,
     noctium_client_contract_maintenance_start, noctium_client_detach, noctium_client_request,
     noctium_client_request_or_reply, noctium_client_resume, noctium_client_service_failure,
     noctium_client_service_free, noctium_client_start, noctium_client_start_from_witness,
     noctium_native_cancel, noctium_native_contract_maintenance_propose,
-    noctium_native_contract_maintenance_submit_prepared_checked, noctium_native_free,
-    noctium_native_witness_target_begin, proof_result, service_reply,
+    noctium_native_contract_maintenance_submit_prepared_checked, noctium_native_free, proof_result,
+    service_reply,
 };
 use crate::{abi_guard::guard, artifacts};
 use serde_json::{Value as Json, json};
