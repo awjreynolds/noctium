@@ -64,6 +64,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
+| `internal-reach`, `stale-internal-user` | an import of an internal module, or a name in an `Internal` namespace, outside its folder and the users in `scripts/code_rules/internal-modules.json`. An entry that nobody needs | many small files that all reach into each other are no better than one large file |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
 
