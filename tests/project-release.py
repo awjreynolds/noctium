@@ -48,7 +48,7 @@ def small_release(folder):
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(held(source))
-    (folder / "scripts").mkdir()
+    (folder / "scripts/project-parameters.ts").write_bytes(held("scripts/project-parameters.ts"))
     (folder / "scripts/project-host.ts").write_bytes(held("scripts/project-host.ts"))
     for name in ("LICENSE", "LICENSES"):
         (folder / "toolchain" / name).write_text(name)
@@ -59,9 +59,7 @@ def small_release(folder):
     zkir = next(item for item in releases if item["name"] == "zkir")
     (folder / "profiles/native-zkir.json").write_text(
         json.dumps({"revision": zkir["commit"], "rust": "1.100.0"}))
-    digests = ARCHIVE["inspect"](folder, [])[1]
-    pins = {name.removeprefix("params/"): {"sha256": digests[name]}
-            for name in digests if name.startswith("params/")}
+    pins = ARCHIVE["release_pins"]()
     (folder / "profiles/pins.json").write_text(json.dumps({"parameters": pins}))
 
 
@@ -94,9 +92,10 @@ def relist(downloads, key):
 
 class OwnedParameters(unittest.TestCase):
     def test_owned_parameter_is_required(self):
-        with TemporaryDirectory() as directory:
-            problems = ARCHIVE["inspect"](Path(directory), [])[2]
-            self.assertIn("params/bls_midnight_2p13 is missing", problems)
+        pins = ARCHIVE["release_pins"]()
+        self.assertEqual(set(pins), {"bls_midnight_2p9", "bls_midnight_2p12", "bls_midnight_2p13",
+                                     "dust/11/spend.bzkir", "dust/11/spend.prover", "dust/11/spend.verifier"})
+        self.assertEqual(pins["bls_midnight_2p13"]["size"], 1573252)
 
 
 class Release(unittest.TestCase):
@@ -115,8 +114,8 @@ class Release(unittest.TestCase):
         cls.name = f"noctium-0.1.0-{PLATFORM}"
 
     @classmethod
-    def pack(cls, folder, target, terms="Terms of a test.", **options):
-        return ARCHIVE["pack"](folder, target, COMMIT, parameter_terms=terms, **options)
+    def pack(cls, folder, target, **options):
+        return ARCHIVE["pack"](folder, target, COMMIT, **options)
 
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -280,7 +279,7 @@ class Release(unittest.TestCase):
         self.assertEqual((taken / "mine").read_text(), "mine")
 
     def test_a_signed_release_without_a_file_is_refused(self):
-        self.repack(lambda root: (root / "params/bls_midnight_2p9").unlink())
+        self.repack(lambda root: (root / "profiles/pins.json").unlink())
         self.refused("the release has missing or additional files")
 
     def test_a_signed_release_with_another_file_is_refused(self):
@@ -288,7 +287,7 @@ class Release(unittest.TestCase):
         self.refused("the release has missing or additional files")
 
     def test_a_signed_release_with_a_changed_file_is_refused(self):
-        self.repack(lambda root: (root / "params/bls_midnight_2p9").write_text("other"))
+        self.repack(lambda root: (root / "profiles/pins.json").write_text("other"))
         self.refused("a file of the release is changed")
 
     def test_a_signed_release_with_another_link_is_refused(self):
@@ -328,7 +327,7 @@ class Release(unittest.TestCase):
         self.refused("bin/noctium answers Noctium 0.3.0")
 
     def test_a_rehearsal_needs_the_word(self):
-        self.pack(self.folder, self.downloads, terms=None, rehearsal=True)
+        self.pack(self.folder, self.downloads, rehearsal=True)
         done = run(SIGN, self.downloads, self.key)
         self.assertIn("Refusing to sign a rehearsal", done.stderr)
         done = run(SIGN, "--rehearsal", self.downloads, self.key)
@@ -396,8 +395,12 @@ class Release(unittest.TestCase):
 
     def test_the_packer_refuses_a_changed_parameter(self):
         folder = self.copy_folder()
-        (folder / "params/bls_midnight_2p12").write_text("other")
-        self.pack_refused(folder, "params/bls_midnight_2p12 does not have its pinned digest")
+        path = folder / "profiles/pins.json"
+        for field, value in (("size", 0), ("sha256", "0" * 64), ("url", "https://example.org")):
+            pins = ARCHIVE["release_pins"]()
+            pins["bls_midnight_2p13"][field] = value
+            path.write_text(json.dumps({"parameters": pins}))
+            self.pack_refused(folder, "six pinned parameter")
 
     def test_the_packer_refuses_another_zkir_commit(self):
         folder = self.copy_folder()
@@ -410,8 +413,11 @@ class Release(unittest.TestCase):
         (folder / "toolchain/lib/hosts").symlink_to("/etc/hosts")
         self.pack_refused(folder, "toolchain/lib/hosts points outside the release")
 
-    def test_the_packer_refuses_parameters_without_terms(self):
-        self.pack_refused(self.folder, "Midnight states no licence", terms=None)
+    def test_the_packer_refuses_bundled_parameters(self):
+        folder = self.copy_folder()
+        (folder / "params").mkdir()
+        (folder / "params/bls_midnight_2p9").write_text("other")
+        self.pack_refused(folder, "must not contain params/", rehearsal=True)
 
     def test_uncommitted_changes_are_a_problem(self):
         clone = self.work / "clone"
@@ -429,6 +435,8 @@ class Release(unittest.TestCase):
                         "-C", self.work], check=True)
         root = self.work / self.name
         record = json.loads((root / "release.json").read_text())
+        self.assertEqual(record["parameters"], ARCHIVE["release_pins"]())
+        self.assertFalse((root / "params").exists())
         tags = {item["tag"] for item in record["midnight"]}
         self.assertEqual(tags, {"ledger-10.1.0.0-rc.2", "zkir-4.0.0-rc.2",
                                 "midnight-zk-stdlib-v3.0.0-rc.2"})
@@ -447,7 +455,7 @@ class Release(unittest.TestCase):
             self.assertRegex(text, rf"(?m)^{heading}\n    licence: .+\n    source: .+\n"
                                    r"    texts: \d")
         for words in ("  midnight-zkir 4.0.0-rc.2 (Apache-2.0)", "GNU MP library under LGPL-3.0",
-                      "Microsoft Corporation, Daan Leijen", "Terms of a test."):
+                      "Microsoft Corporation, Daan Leijen", "spend.verifier"):
             self.assertIn(words, text)
         self.assertIn("libuv project contributors", (root / "notices/node.txt").read_text())
         self.assertTrue((root / "notices/rust-standard-library.html").stat().st_size)

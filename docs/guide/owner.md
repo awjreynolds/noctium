@@ -158,7 +158,7 @@ A successful proof check prints no errors. Remove only the assertion ending in `
 
 ## Prove one transfer offline
 
-Use the fourth call of the first test. Bob sends 15 back to Alice. Both accounts exist, so every guarded operation runs. The installed proof tool requires one accepted call with no skipped operations. Start with a fresh output directory. Keep the two exports above in this shell.
+First [fetch or import the six proving files](README.md). Run `noctium parameters check` before disconnecting. Use the fourth call of the first test. Bob sends 15 back to Alice. Both accounts exist, so every guarded operation runs. The installed proof tool requires one accepted call with no skipped operations. Start with a fresh output directory. Keep the two exports above in this shell.
 
 ```sh
 noctium compile Contract.lean
@@ -173,7 +173,7 @@ cat >> Return.lean <<'LEAN'
   IO.FS.writeFile "return.json" (Lean.Json.arr #[row.json]).compress
 LEAN
 "$kit/toolchain/bin/lean" Return.lean
-MIDNIGHT_PP="$kit/params" MIDNIGHT_PARAM_SOURCE=file:///unavailable/ "$kit/libexec/noctium-replay" prove-one build/noctium < return.json
+NOCTIUM_OFFLINE=1 noctium prove-one build/noctium < return.json
 ```
 
 Expect a pass for `Mine.transfer` and rejection of a changed commitment. This proves one call from a supplied starting state. No node checked the balances. Keep return.json private. The file contains the test secret.

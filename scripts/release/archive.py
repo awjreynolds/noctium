@@ -2,8 +2,7 @@
 """Turn a built release folder into one archive that can be checked without trusting it.
 
 `pack` copies the folder, adds the third-party notices, release.json and a list of every file,
-and writes a repeatable archive. It refuses a folder with a problem. With --rehearsal it names
-the archive a rehearsal and lists the problems in release.json.
+and writes a repeatable archive. Both release and rehearsal refuse open problems.
 """
 
 import argparse
@@ -36,9 +35,7 @@ PROGRAMS = ("bin/noctium", "libexec/node", "libexec/native_client", "libexec/noc
 PARTS = ("LICENSE", "FRONT.sha256", "SHA256SUMS", "profiles/pins.json",
          "profiles/native-zkir.json", "profiles/midnight-releases.json",
          "noctium/lean-toolchain", "noctium/.lake/build/lib/lean/Noctium.olean",
-         "params/bls_midnight_2p9", "params/bls_midnight_2p12", "params/bls_midnight_2p13",
-         "params/dust/11/spend.bzkir",
-         "params/dust/11/spend.prover", "params/dust/11/spend.verifier")
+         "scripts/project-parameters.ts")
 SOURCES = {
     "LICENSE": "LICENSE", "noctium/lean-toolchain": "lean-toolchain",
     "noctium/lake-manifest.json": "lake-manifest.json",
@@ -122,14 +119,18 @@ def source_problems(folder, commit, root=ROOT):
     return problems
 
 
+def release_pins():
+    return json.loads(output(sys.executable, "-B", ROOT / "scripts/project_pins.py", "--release"))["parameters"]
+
+
 def profile_problems(folder):
     """Check the parameters and the ZKIR record against the pins that the folder carries."""
     pins = json.loads((folder / "profiles/pins.json").read_bytes())["parameters"]
     problems = []
-    for path in files(folder / "params")[0]:
-        name = path.relative_to(folder / "params").as_posix()
-        if pins.get(name, {}).get("sha256") != hashlib.sha256(path.read_bytes()).hexdigest():
-            problems.append(f"params/{name} does not have its pinned digest")
+    if pins != release_pins():
+        problems.append("expected the six pinned parameter URLs, sizes and SHA-256 values")
+    if (folder / "params").exists() or (folder / "params").is_symlink():
+        problems.append("the release must not contain params/")
     releases = json.loads((folder / "profiles/midnight-releases.json").read_bytes())["releases"]
     zkir = next(item for item in releases if item["name"] == "zkir")
     built = json.loads((folder / "profiles/native-zkir.json").read_bytes())
@@ -168,7 +169,7 @@ def record(folder, commit, system, digests, linked):
         "midnight": midnight_releases(folder, linked),
         "programs": [{"name": name, "version": version, "path": path, "sha256": digests[path]}
                      for name, version, path in parts],
-        "parameters": {name: digests[name] for name in digests if name.startswith("params/")},
+        "parameters": release_pins(),
         "componentManifestSha256": digests["SHA256SUMS"],
         "crates": [crate.record() for crate in linked],
     }
@@ -240,7 +241,7 @@ def owner_settings(path, rehearsal):
     return settings
 
 
-def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known=(), owner=None):
+def pack(source, target, commit, *, rehearsal=False, known=(), owner=None):
     """Write the archive of a release folder and return its path and problems.
 
     `known` holds problems that the caller already found.
@@ -262,7 +263,6 @@ def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known
         release["version"] = owner["releaseVersion"] or release["version"]
         release["notarization"] = owner["notarization"]
         release["signerFingerprint"] = None if rehearsal else owner["signerFingerprint"]
-        parameter_terms = owner["parameterTerms"]
     if output("node", "--version").strip() != f"v{release['programs'][1]['version']}":
         problems.append("notices/node.txt would describe another Node version")
     target.mkdir(parents=True, exist_ok=True)
@@ -272,10 +272,8 @@ def pack(source, target, commit, *, rehearsal=False, parameter_terms=None, known
         folder = Path(work) / f"noctium-{release['version']}-{PLATFORM}"
         subprocess.run(["/bin/cp", "-cR", source, folder], check=True)
         problems += notices.write_notices(folder, node.read_text(),
-                                          rust / "COPYRIGHT-library.html", linked, parameter_terms)
-        if owner and rehearsal and problems != ([] if parameter_terms else [notices.MISSING_TERMS]):
-            raise PackError("\n".join(problems))
-        if problems and not rehearsal:
+                                          rust / "COPYRIGHT-library.html", linked)
+        if problems:
             raise PackError("\n".join(problems))
         release["problems"] = problems
         (folder / RECORD).write_text(json.dumps(release, indent=1) + "\n")

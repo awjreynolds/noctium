@@ -14,7 +14,11 @@ This release targets Midnight’s local development network only. The ledger ver
 
 There is no public download yet. The signed archive, installer, signature and signing key are unpublished. For now, read the [first contract](first.md) or browse the [Noctium source](https://github.com/awjreynolds/noctium).
 
-After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and proving parameters.
+After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and signed parameter list in `profiles/pins.json`.
+
+Compilation and replay need no downloads. The first proof or local deployment prints each missing file, HTTPS URL and byte count before fetching up to six files (3,630,897 bytes) from `srs.midnight.network`. Midnight’s server sees your IP address and requested path. Noctium sends no project files, proof inputs or telemetry with these requests. To prepare early, run `noctium parameters fetch`. Noctium checks each length and SHA-256 before moving the temporary file into `$HOME/Library/Caches/noctium/parameters` and checks again before use. Redirects and changed files stop the command.
+
+For an offline Mac, transfer the cache directory from a prepared machine, keeping the `dust/11` subdirectory. Run `noctium parameters import /path/to/parameters` and `noctium parameters check`. Import checks the same pins and replaces damaged files. Set `export NOCTIUM_OFFLINE=1` to forbid parameter downloads. A missing file stops the run by name. A complete cache needs no network for proofs.
 
 Lean runs project code during builds. Start in an empty working directory.
 
