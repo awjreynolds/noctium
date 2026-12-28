@@ -59,7 +59,8 @@ VALUES = {
     "core": [*TYPES, "phase", "1", "shieldedBurnKey()", "missing", 'assert(flag, "held", small)',
              'assert(flag, "held", digest)', 'assert(flag, "held", flag)', "sub(small, small)",
              "byteAt(shieldedBurnKey(), 0)", "serialize(shieldedBurnKey(), 34)",
-             "toBytes32(byteAt(shieldedBurnKey(), 0))"],
+             "toBytes32(byteAt(shieldedBurnKey(), 0))",
+             "deserialize(Curve25519Base, serialize(shieldedBurnKey(), 34))"],
     "authored": [*TYPES, *ONLY["authored"], "1", "missing", "witness FormCases.lookup(number)",
                  "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)"],
 }

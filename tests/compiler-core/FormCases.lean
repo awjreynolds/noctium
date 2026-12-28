@@ -106,6 +106,10 @@ private def resultTypes (record : Json) : List String :=
     | _ => if ["nominal", "enum"].any fun word => (text.splitOn word).length > 1 then nominalTypes else []
   | _ => []
 
+private def byteLength? : String → Option Nat
+  | "Bytes32" => some 32
+  | text => if text.startsWith "Bytes " then (text.drop 6).toNat? else none
+
 declare_syntax_cat form_input
 syntax ident ":" noctium_witness_input_type : form_input
 
@@ -125,6 +129,13 @@ elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : c
   for found in resultTypes first do
     if let .ok type := Parser.runParserCategory (← getEnv) `nltype found then
       records := records ++ [← caseRecord name (← circuit ⟨type⟩)]
+  if let some length := (resultTypes first).head?.bind byteLength? then
+    let joined ← `(noctium_circuit $name:ident where
+        $declared:nlcstmt*
+        output $(mkIdent `answer):ident : Bytes $(quote (length + 32)) :=
+          concatBytes($value, shieldedBurnKey())
+      end)
+    records := records ++ [← caseRecord name joined (emits := Bool.false)]
   let (names, types) := inputs.unzip
   let step ← `(nlconstructorinit| for $(mkIdent `step):ident in 0 ..< 1 do
       let $(mkIdent `held):ident := $value:nlexpr
