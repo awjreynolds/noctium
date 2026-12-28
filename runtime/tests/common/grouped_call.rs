@@ -51,7 +51,7 @@ pub(super) async fn qualify(
     let parent_data = caller.deploy.initial_state.data.clone();
     let payment = prepare(
         &callee.plan,
-        &BTreeMap::from([("requested".into(), json!("7"))]),
+        &BTreeMap::from([("qty".into(), json!("7"))]),
         &child_data,
         &live.state.parameters,
         child,

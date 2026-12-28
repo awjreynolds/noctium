@@ -341,3 +341,25 @@ fn grouped_result_preserves_amount_order_and_canonical_approval() -> Result<()> 
     assert!(project(&outputs(256, 3, 1), &fields).is_err());
     Ok(())
 }
+
+#[test]
+fn grouped_result_binds_positional_arguments_to_callee_names() -> Result<()> {
+    let mut plan: Plan = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/contract-caller/321/ProtectedCallee.move.impact.json"
+    ))?;
+    plan.call_inputs = vec!["qty".into()];
+    plan.circuit.inputs[0].name = "qty".into();
+    plan.circuit.inputs[0].ty = "UIntRange<256>".into();
+    let parameters = [("requested".into(), "UIntRange<256>".into())];
+    let args = [Value::UInt {
+        number: 7u8.into(),
+        maximum: 255u8.into(),
+    }];
+    assert_eq!(
+        bind_arguments(&plan, &parameters, &args)?,
+        BTreeMap::from([("qty".into(), json!("7"))])
+    );
+    plan.circuit.inputs[0].ty = "Bool".into();
+    assert!(bind_arguments(&plan, &parameters, &args).is_err());
+    Ok(())
+}

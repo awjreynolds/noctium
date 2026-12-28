@@ -3,6 +3,7 @@
 Declare `yields [receipt := fields(amount : UInt 8, approved : Bool)]`.
 Write `let reply := call target.pay(disclose(requested))` and use
 `reply.amount` and `reply.approved` in the same scope. The local name is free.
+The host checks argument types in order and binds each value under the callee’s parameter name.
 The callee returns a record named `receipt` with the declared member names,
 order and types. A one-member group still needs its projection.
 
@@ -29,10 +30,10 @@ layout. Match those positions against the callee input view before supplying
 values. Reject missing, duplicate, extra, reordered or differently typed
 members before evaluation. The commitment uses physical fields once.
 
-One decision is open. Should the host accept a named record or an ordered list
-of leaves at the application boundary? Prefer a named record. The host already
-has the checked view for expansion, and names distinguish equal-width amounts.
-Keep explicit claims for grouped arguments until both sides agree.
+The host will accept a named record. Reject missing, unknown or repeated
+member names and list the offending names. Use the checked view to expand
+the record in ABI order. Keep explicit claims until the separate grouped
+argument work lands after the file splits.
 
 ## Pending local ledger case
 

@@ -106,6 +106,36 @@ fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> 
         .collect()
 }
 
+fn bind_arguments(
+    plan: &Plan,
+    parameters: &[(String, String)],
+    arguments: &[Value],
+) -> Result<BTreeMap<String, Json>> {
+    ensure!(
+        plan.call_inputs.len() == parameters.len() && arguments.len() == parameters.len(),
+        "callee argument count mismatch"
+    );
+    let mut inputs = BTreeMap::new();
+    for ((name, (expected, ty)), value) in plan.call_inputs.iter().zip(parameters).zip(arguments) {
+        ensure!(
+            name == expected
+                && plan
+                    .circuit
+                    .inputs
+                    .iter()
+                    .any(|i| i.name == *name && i.ty == *ty)
+                && value.scalar_type() == ScalarType::parse(ty)?,
+            "callee argument layout mismatch"
+        );
+        value.validate()?;
+        ensure!(
+            inputs.insert(name.clone(), value.public_json()).is_none(),
+            "duplicate callee argument"
+        );
+    }
+    Ok(inputs)
+}
+
 impl<'a> PreparedCallee<'a> {
     pub(crate) fn prepare(
         site: CallSite<'_>,
@@ -153,31 +183,7 @@ impl<'a> PreparedCallee<'a> {
             "callee witnesses forbidden"
         );
         ensure!(!plan.operations.iter().any(claims), "extra contract call");
-        ensure!(
-            plan.call_inputs.len() == site.parameters.len()
-                && arguments.len() == site.parameters.len(),
-            "callee argument count mismatch"
-        );
-        let mut inputs = BTreeMap::new();
-        for ((name, (expected, ty)), value) in
-            plan.call_inputs.iter().zip(site.parameters).zip(arguments)
-        {
-            ensure!(
-                name == expected
-                    && plan
-                        .circuit
-                        .inputs
-                        .iter()
-                        .any(|i| i.name == *name && i.ty == *ty)
-                    && value.scalar_type() == ScalarType::parse(ty)?,
-                "callee argument layout mismatch"
-            );
-            value.validate()?;
-            ensure!(
-                inputs.insert(name.clone(), value.public_json()).is_none(),
-                "duplicate callee argument"
-            );
-        }
+        let inputs = bind_arguments(&plan, site.parameters, arguments)?;
         let physical: Vec<_> = match (site.group, plan.return_views.as_slice()) {
             (None, []) => site
                 .returns

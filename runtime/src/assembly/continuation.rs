@@ -172,6 +172,26 @@ pub async fn prepare_and_prove(
     Ok((proved, std::mem::take(&mut prepared.outputs.0)))
 }
 
+fn resume_site<T>(
+    site: &Site,
+    env: &crate::Environment,
+    resolve: impl FnOnce(&mut SecretInputs) -> Result<T>,
+) -> Result<(SecretInputs, Option<T>)> {
+    let mut additions = SecretInputs(BTreeMap::new());
+    let callee = if evaluate(&site.guard, env)?.boolean()? {
+        Some(resolve(&mut additions)?)
+    } else {
+        additions.0.insert(site.opening.clone(), json!("0"));
+        for (wire, field) in site.wires.iter().cloned().zip(&site.layout.returns) {
+            additions
+                .0
+                .insert(wire, crate::constructor::scalar_zero(&field.ty)?);
+        }
+        None
+    };
+    Ok((additions, callee))
+}
+
 pub(super) fn prepare_call(
     snapshot: &Snapshot,
     caller: ContractAddress,
@@ -231,9 +251,8 @@ pub(super) fn prepare_call(
             "caller stopped before claim"
         );
     }
-    let mut additions = SecretInputs(BTreeMap::new());
     let mut child = None;
-    let callee = if evaluate(&site.guard, &cursor.env)?.boolean()? {
+    let (additions, callee) = resume_site(&site, &cursor.env, |additions| {
         let Value::Bytes(bytes) = evaluate(&site.target, &cursor.env)? else {
             anyhow::bail!("invalid call target")
         };
@@ -279,23 +298,15 @@ pub(super) fn prepare_call(
         let callee = handle.resume()?;
         let checked = callee.checked();
         additions.0.insert(
-            site.opening,
+            site.opening.clone(),
             json!(field_decimal(checked.communication_commitment_rand)),
         );
-        for (wire, value) in site.wires.into_iter().zip(&callee.projections) {
+        for (wire, value) in site.wires.iter().cloned().zip(&callee.projections) {
             additions.0.insert(wire, value.public_json());
         }
         child = Some(material);
-        Some(callee)
-    } else {
-        additions.0.insert(site.opening, json!("0"));
-        for (wire, field) in site.wires.into_iter().zip(site.layout.returns) {
-            additions
-                .0
-                .insert(wire, crate::constructor::scalar_zero(&field.ty)?);
-        }
-        None
-    };
+        Ok(callee)
+    })?;
     cursor.supply_inputs(&additions.0)?;
     let execution = finish_preparation(cursor)?;
     let circuit = crate::load_circuit(bundle.file(Role::Circuit)?)?;

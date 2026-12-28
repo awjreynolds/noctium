@@ -13,9 +13,9 @@ private def receiptWire : Helpers.Wire.Codec := {
 }
 
 noctium_witness_circuit paymentInput using receiptWire where
-  private requested : UInt 8
+  private qty : UInt 8
   output receipt := disclose(record(Payload receiptWire, {
-    amount := requested, approved := eq(requested, cast(UInt 8, 7))}))
+    amount := qty, approved := eq(qty, cast(UInt 8, 7))}))
 end
 
 noctium_interface Payment where
@@ -24,8 +24,8 @@ end
 
 noctium_contract PaymentTarget where
   cell paid : UInt 8
-  entry pay uses paymentInput arguments [requested] where
-    write paid := disclose(requested)
+  entry pay uses paymentInput arguments [qty] where
+    write paid := disclose(qty)
     return receipt
   end
 end
@@ -231,5 +231,112 @@ end
 noctium_contract NoGroupedArguments where
   entry forward uses groupedRequestInput where
     let reply := call target.pay(7)
+  end
+end
+
+noctium_witness_circuit optionalPayment where
+  private amount : PaymentAmount
+  output receipt := disclose(some(amount))
+end
+
+noctium_contract OptionalPaymentTarget where
+  entry pay uses optionalPayment arguments [amount] where
+    return receipt
+  end
+end
+
+noctium_interface OptionalPayment where
+  entry pay accepts [amount : PaymentAmount] yields [receipt := fields(is_some : Bool, value : PaymentAmount)]
+end
+
+noctium_implements OptionalPaymentTarget implements OptionalPayment
+
+noctium_interface UntypedPayment where
+  entry pay accepts [amount : PaymentAmount] yields [receipt := fields(is_some : Bool, value : UInt 8)]
+end
+
+/-- error: entry 'pay' does not match interface 'UntypedPayment' -/
+#guard_msgs (substring := true) in
+noctium_implements OptionalPaymentTarget implements UntypedPayment
+
+noctium_interface CountPayment where
+  entry pay accepts [amount : PaymentAmount] yields [receipt := fields(is_some : Bool, value : PaymentCount)]
+end
+
+/-- error: entry 'pay' does not match interface 'CountPayment' -/
+#guard_msgs (substring := true) in
+noctium_implements OptionalPaymentTarget implements CountPayment
+
+private def nestedAmountWire : Helpers.Wire.Codec := {
+  payload := .structure "Nested.Amount"
+  frameBytes := 1
+  composites := {structures := [{id := "Nested.Amount", fields := [{name := "units", type := .scalar (.uint 255)}]}]}
+}
+
+private def nestedReceiptWire : Helpers.Wire.Codec := {
+  payload := .structure "Nested.Receipt"
+  frameBytes := 2
+  composites := {structures := nestedAmountWire.composites.structures ++ [{id := "Nested.Receipt", fields := [
+    {name := "amount", type := .structure "Nested.Amount"},
+    {name := "approved", type := .scalar .bool}
+  ]}]}
+}
+
+noctium_witness_circuit nestedPayment using nestedAmountWire, nestedReceiptWire where
+  private requested : UInt 8
+  output receipt := disclose(record(Payload nestedReceiptWire, {
+    amount := record(Payload nestedAmountWire, {units := requested}), approved := true}))
+end
+
+noctium_contract NestedPaymentTarget where
+  entry pay uses nestedPayment arguments [requested] where
+    return receipt
+  end
+end
+
+/-- error: entry 'pay' does not match interface 'Payment'. Return 'receipt' with direct scalar or opaque fields -/
+#guard_msgs (substring := true) in
+noctium_implements NestedPaymentTarget implements Payment
+
+noctium_circuit noPaymentInputs where
+end
+
+noctium_contract PackedPaymentTarget where
+  list items : Bytes 1
+  entry pay uses noPaymentInputs where
+    headOrDefault items as (present, payload)
+    returnMaybe receipt as (present, payload)
+  end
+end
+
+noctium_interface PackedPayment where
+  entry pay accepts [] yields [receipt := fields(is_some : Bool, value : UInt 8)]
+end
+
+/-- error: entry 'pay' does not match interface 'PackedPayment'. Return 'receipt' with direct scalar or opaque fields -/
+#guard_msgs (substring := true) in
+noctium_implements PackedPaymentTarget implements PackedPayment
+
+noctium_interface BytePayment where
+  entry pay accepts [] yields [receipt := fields(address : Bytes32)]
+end
+
+noctium_circuit bytePaymentInputs where
+  public target : ContractRef BytePayment
+  private expected : Bytes32
+  private opening : Native
+end
+
+noctium_contract ExplicitBytePayment where
+  entry forward uses bytePaymentInputs where
+    claimContractCall(target, disclose(callCommitment("pay", opening, [], [receipt := fields(expected)])))
+  end
+end
+
+/-- error: call requires one flat group of scalar or opaque fields, one scalar or unit. Use callCommitment for other layouts -/
+#guard_msgs (substring := true) in
+noctium_contract UnsupportedBytePayment where
+  entry forward uses bytePaymentInputs where
+    let receipt := call target.pay()
   end
 end

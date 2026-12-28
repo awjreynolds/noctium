@@ -284,3 +284,55 @@ fn grouped_result_layout_digest_and_private_suffix_are_ordered() -> Result<()> {
     assert!(site.validate(&plan, &inputs).is_err());
     Ok(())
 }
+
+#[test]
+fn grouped_result_skips_opaque_string_without_resolving_child() -> Result<()> {
+    let mut plan: Plan = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
+    ))?;
+    let mut site = plan.continuations.remove(0);
+    site.layout.result_group = Some("receipt".into());
+    site.layout.returns.push(Field {
+        name: "message".into(),
+        ty: "OpaqueString".into(),
+        nominal: None,
+    });
+    site.wires.push("message_wire".into());
+    site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&site.layout)?);
+    plan.circuit.inputs.push(crate::Input {
+        name: "message_wire".into(),
+        ty: "OpaqueString".into(),
+        visibility: "private".into(),
+    });
+    let inputs = BTreeMap::from([
+        ("target".into(), bytes32(HashOutput([22; 32]))),
+        ("enabled".into(), json!(false)),
+        ("amount".into(), json!("7")),
+    ]);
+    site.validate(&plan, &inputs)?;
+    let data = create_state(&plan, &BTreeMap::from([("marker".into(), json!("0"))]))?;
+    let mut cursor = PreparationCursor::from_context(
+        &plan,
+        &inputs,
+        QueryContext::new(data, ContractAddress(HashOutput([21; 32]))),
+        &INITIAL_PARAMETERS,
+        true,
+    )?;
+    while !claims(&plan.operations[cursor.next_operation]) {
+        assert!(matches!(cursor.step()?, PreparationStep::Operation { .. }));
+    }
+    let (additions, child) = resume_site(&site, &cursor.env, |_| -> Result<()> {
+        panic!("resolved skipped child")
+    })?;
+    assert!(child.is_none());
+    cursor.supply_inputs(&additions.0)?;
+    assert_eq!(
+        cursor.env["message_wire"],
+        Value::OpaqueString(String::new())
+    );
+    assert_eq!(
+        finish_preparation(cursor)?.returns_json()["result"],
+        json!("0")
+    );
+    Ok(())
+}
