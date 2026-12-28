@@ -9,12 +9,16 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import runpy
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+imports = runpy.run_path(str(ROOT / "scripts/code_rules/lean_coupling.py"))["imports"]
+
 LISTED = "scripts/code_rules/internal-modules.json"
-IMPORT = re.compile(r"^import (Noctium[\w.]*)", re.MULTILINE)
 NAMED = re.compile(r"`((?:\.\./)?\w+\.lean)`")
 
 
@@ -27,8 +31,9 @@ def reached(root: Path) -> set[str]:
     """Return every module that the library builds from its root file."""
     found, waiting = {"Noctium"}, ["Noctium"]
     while waiting:
-        for module in IMPORT.findall(source(root, waiting.pop()).read_text()):
-            if module not in found:
+        path = source(root, waiting.pop())
+        for _, module in imports(str(path), path.read_text()):
+            if module.split(".")[0] == "Noctium" and module not in found:
                 found.add(module)
                 waiting.append(module)
     return found
@@ -93,6 +98,12 @@ class DividedFolders(unittest.TestCase):
                 "Noctium/Core.lean",
                 "import Noctium.Core.Row\n",
                 "",
+                ["Noctium.Core.Row is not built"],
+            ),
+            (
+                "Noctium/Core.lean",
+                "import Noctium.Core.Row\nimport Noctium.Core.Deep\n",
+                "import Noctium.Core.Deep\n/-\nimport Noctium.Core.Row\n-/\n",
                 ["Noctium.Core.Row is not built"],
             ),
             (

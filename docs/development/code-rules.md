@@ -134,7 +134,7 @@ An import rule alone does not hide a helper, because Lean passes imports on: a f
 
 It also refuses an `Internal` namespace that is not listed, and `export` of internal names everywhere, because that makes them public. A user that needs nothing internal fails as `stale-internal-user`. The first division may name its users. With `--base`, that list may only shrink afterwards.
 
-The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. When two modules are divided, it does not see `open` of one of them followed by a bare `Internal.name` inside the folder of the other.
+The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. A short name such as `Internal.helper` can mean every folder that the `namespace` and `open` lines of the file lead to. Each of them must admit the file, otherwise write the full name. The check does not follow where a `namespace` or an `open` ends.
 
 ## Undefined names in JavaScript and TypeScript
 

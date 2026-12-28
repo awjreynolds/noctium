@@ -5,7 +5,8 @@
     "users": [
       "Noctium.Verification.HelperRules",
       "Noctium.Verification.HelperSource",
-      "proofs.SDKScalarRecording"
+      "proofs.SDKScalarRecording",
+      "tests.CurveLeafGuards"
     ],
     "public": [
       "Noctium.Helpers.Iteration",

@@ -218,6 +218,19 @@ class InternalModules(unittest.TestCase):
             ("class Core.Internal.B where\n", 1),
             ("opaque Core.Internal.b : Nat\n", 1),
             ("axiom Core.Internal.b : Nat\n", 1),
+            ("namespace Core\ninitialize Internal.b : IO.Ref Nat ← IO.mkRef 0\n", 2),
+            ("namespace Core\nbuiltin_initialize Internal.b : IO.Ref Nat ← IO.mkRef 0\n", 2),
+            ("initialize Core.b : IO.Ref Nat ← IO.mkRef 0\n", 0),
+            ("initialize do\n  discard Core.Internal.b\n", 0),
+            ("class inductive Core.Internal.B where\n", 1),
+            ("class abbrev Core.Internal.B := Nat\n", 1),
+            ("instance (priority := low) Core.Internal.b : Inhabited Nat := ⟨1⟩\n", 1),
+            ("register_option Core.Internal.b : Nat := {}\n", 1),
+            ("register_builtin_option Core.Internal.b : Nat := {}\n", 1),
+            ("register_simp_attr Core.Internal.b\n", 1),
+            ("declare_syntax_cat Core.Internal.b\n", 1),
+            ('syntax (name := Core.Internal.b) "b" : term\n', 1),
+            ('syntax (name := b) "b" : term\n', 0),
             ("namespace Core.Internal\ndef b := 1\n", 1),
             ("namespace Core\nnamespace Internal\ndef b := 1\n", 2),
         ):
@@ -228,6 +241,36 @@ class InternalModules(unittest.TestCase):
                 )
                 expected = ("internal-reach", "Noctium/Core/Tree.lean", line)
                 self.assertEqual([hit[:3] for hit in found], [expected] if line else [])
+
+    def test_a_short_name_needs_the_permission_of_every_folder_it_can_mean(self):
+        listed = {**FOLDER, "Noctium.IR": {"namespace": "Noctium.IR.Internal", "users": []}}
+        sources = {
+            **PARTS,
+            "Noctium/IR.lean": "import Noctium.IR.Term\n",
+            "Noctium/IR/Term.lean": "def Noctium.IR.Internal.size := 1\n",
+        }
+        for text, line in (
+            ("open Noctium.IR\n#check Internal.size\n", 2),
+            ("open Noctium IR\n#check Internal.size\n", 2),
+            ("open Noctium\nopen IR\n#check Internal.size\n", 3),
+            ("open Noctium.IR (a)\nopen Internal\n", 2),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check Internal.size\n", 3),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check Core.Internal.emit\n", 0),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check IR.Internal.size\n", 3),
+            ("namespace Noctium.Core\nopen Noctium.IR\ndef Internal.b := 1\n", 0),
+            ("open Noctium.IR\nnamespace Noctium.Core\nnamespace Internal\nend Internal\n", 0),
+            ("namespace Noctium\nnamespace Core\nopen IR\n#check Internal.size\n", 4),
+            ("namespace Noctium.Core\n#check Internal.emit\n", 0),
+            ("namespace Noctium\nnamespace Core\n#check Internal.emit\n", 0),
+            ("namespace Noctium.Core\nopen IR\n#check Internal.size\n", 3),
+            ("namespace Noctium.IR\ndef Internal.b := 1\n", 2),
+            ("#check Internal.size\n", 1),
+        ):
+            with self.subTest(text):
+                part = {"Noctium/Core/Pass.lean": f"import Noctium.Core.Row\n{text}"}
+                found = self.found({**sources, **part}, listed)
+                expected = [("internal-reach", "Noctium/Core/Pass.lean", line + 1)]
+                self.assertEqual([hit[:3] for hit in found], expected if line else [])
 
     def test_a_public_module_must_stand_in_its_folder(self):
         for name in ("Noctium.Core.Gone", "Noctium.Core", "Noctium.IR", "Noctium.CoreRow"):
