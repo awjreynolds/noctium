@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
+import { refused } from "./refused.mjs"
 
 import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
@@ -67,7 +68,6 @@ function local() {
   writeFileSync(file("Contract.lean"), source)
   writeFileSync(file("Proofs.lean"), `import Contract
 import Noctium.Verification
-import { refused } from "./refused.mjs"
 open Noctium Noctium.Verification
 axiom premise : True
 theorem claim : True := premise

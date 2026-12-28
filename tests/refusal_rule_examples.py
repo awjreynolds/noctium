@@ -52,14 +52,16 @@ REFUSALS = {
     "tests/crash.mjs": (
         "assert.notEqual(run.status, 0)\nassert.notEqual(run.status, 0, log)\n"
         "assert.ok(run.status > 0)\nassert.ok(run.status > 0, log)\n"
-        "assert.equal(run.status, 1, log)\nassert.equal(run.status, 0)\n",
-        {"crash-as-refusal": 4},
+        "assert.equal(run.status, 1, log)\nassert.equal(run.status, 0)\n"
+        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n",
+        {"crash-as-refusal": 5},
     ),
     "tests/crash.ts": (
         "assert.notEqual(run.status, 0)\nassert.ok(run.status > 0, log)\n"
         "assert.notEqual(run.status, 0, log)\nassert.ok(run.status > 0)\n"
-        "assert.equal(run.status, 1, log)\n",
-        {"crash-as-refusal": 4},
+        "assert.equal(run.status, 1, log)\n"
+        "const fixture = `import Contract\nimport { refused } from './refused.mjs'`\n",
+        {"crash-as-refusal": 5},
     ),
     "tests/crash.sh": (
         "#!/usr/bin/env bash\nif lean a > b 2>&1; then exit 1; fi\n"
