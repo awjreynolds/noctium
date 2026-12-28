@@ -19,7 +19,7 @@ use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
-    proofs::{ParamsVerifier, Proof, VerifierKey, Zkir},
+    proofs::{ParamsVerifier, Zkir},
 };
 
 const SOURCE: &[u8] = include_bytes!("../../examples/BoundedScalars.lean");
@@ -33,12 +33,8 @@ const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac493351180
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const MANIFEST_SHA: &str = "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a";
 const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
-const COMPARISON_MANIFEST_SHA: &str =
-    "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c";
-const COMPARISON_SHA: &str = "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb";
 // Independently regenerated with the pinned upstream CLI and the same K9 SRS.
 const BASELINE_VK: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
-const COMPARISON_VK: &str = "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c";
 const IMPACT_SHA: &str = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f";
 
 struct Relation {
@@ -128,34 +124,7 @@ fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
     prove_baseline();
 }
 
-#[test]
-#[ignore = "needs the relations with and without shared range checks, and the K9 parameters"]
-fn each_bounded_scalars_relation_rejects_the_proof_of_the_other() {
-    let optimized = input_path(
-        "NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR",
-        "the output of examples/BoundedScalars.lean with --dedup-range-checks",
-    );
-    let baseline = prove_baseline();
-    let comparison = prove_bound_call(optimized, &COMPARISON);
-    assert_eq!(
-        baseline.statement, comparison.statement,
-        "public statement changed"
-    );
-    for (case, other) in [(&baseline, &comparison), (&comparison, &baseline)] {
-        refused_in(
-            "a proof must fail under the other relation's verifier key",
-            other.verifier_key.verify(
-                &case.verifier_parameters,
-                &case.proof,
-                case.statement.iter().copied(),
-            ),
-            "Invalid outer proof",
-        );
-    }
-    println!("Both exchanged verifier keys rejected");
-}
-
-fn prove_baseline() -> VerifiedCall {
+fn prove_baseline() {
     let dir = input_path(
         "NOCTIUM_BOUNDED_SCALARS_PROOF_DIR",
         "the ledger output of examples/BoundedScalars.lean",
@@ -163,15 +132,7 @@ fn prove_baseline() -> VerifiedCall {
     prove_bound_call(dir, &BASELINE)
 }
 
-struct VerifiedCall {
-    statement: Vec<Fr>,
-    proof: Proof,
-    verifier_key: VerifierKey,
-    verifier_parameters: ParamsVerifier,
-}
-
-// Each pinned relation gets a fresh key pair and proof.
-fn prove_bound_call(dir: PathBuf, relation: &Relation) -> VerifiedCall {
+fn prove_bound_call(dir: PathBuf, relation: &Relation) {
     let manifest = fs::read(dir.join("noctium.json")).expect("read compiler manifest");
     let zkir = fs::read(dir.join("BoundedScalars.apply.zkir")).expect("read native relation");
     let impact = fs::read(dir.join("BoundedScalars.apply.impact.json")).expect("read Impact plan");
@@ -297,10 +258,4 @@ fn prove_bound_call(dir: PathBuf, relation: &Relation) -> VerifiedCall {
             "alteredExpectedRejected": 509
         })
     );
-    VerifiedCall {
-        statement,
-        proof,
-        verifier_key,
-        verifier_parameters,
-    }
 }

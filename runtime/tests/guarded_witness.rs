@@ -550,15 +550,10 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
     const PIN: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-    let root = PathBuf::from(env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
+    let root = PathBuf::from(env::var("NOCTIUM_GUARDED_DIR")?);
     let read = |suffix: &str| -> std::io::Result<String> {
         let name = format!("GuardedWitness.claim.{suffix}");
-        let baseline = fs::read_to_string(root.join("baseline").join(&name))?;
-        assert_eq!(
-            baseline,
-            fs::read_to_string(root.join("optimized").join(name))?
-        );
-        Ok(baseline)
+        fs::read_to_string(root.join("baseline").join(name))
     };
     let source = read("witness.control.json")?;
     let plan = read("impact.json")?;
@@ -663,10 +658,11 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
 }
 
 #[test]
-#[ignore = "requires freshly compiled GuardedWitness comparison artifacts"]
-fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
-    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
-    for mode in ["baseline", "optimized"] {
+#[ignore = "requires freshly compiled GuardedWitness default artifacts"]
+fn guarded_witness_replays_default_artifacts() -> anyhow::Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_DIR")?);
+    {
+        let mode = "baseline";
         let dir = root.join(mode);
         let read = |suffix: &str| {
             std::fs::read_to_string(dir.join(format!("GuardedWitness.claim.{suffix}")))

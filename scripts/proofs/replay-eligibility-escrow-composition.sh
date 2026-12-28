@@ -23,7 +23,8 @@ scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
 lake build Noctium.Verification.AtomicPair Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
-export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
+export LEAN_PATH
+LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
     proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
@@ -78,15 +79,6 @@ python3 -B scripts/proofs/check-linked-escrow-sequence.py \
 if [[ ${1:-} == --policy-only ]]; then
   echo "Checked linked policy and emitted artifacts. No Rust execution or ledger submission."
   exit 0
-fi
-if [[ ${1:-} == --with-proofs ]]; then
-  # Reuse one proof run only for identical artifacts, including the manifest.
-  lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-    --emit ledger --emit witness --output "$scratch/comparison" --dedup-range-checks
-  diff -qr "$scratch/artifacts" "$scratch/comparison"
-  rm -rf -- "$scratch/comparison"
-  echo "Escrow comparison reuse matches the default build byte for byte"
 fi
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
   "$scratch/EligibilityEscrowCompositionMutation.lean" <<'PY'

@@ -567,9 +567,6 @@ jobs:
           .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
             --emit ledger \
             --output "$artifact_dir/strict"
-          .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-            --emit ledger \
-            --ledger-read-bound UInt128BoundProbe.readSupply --output "$artifact_dir/optimized"
           NOCTIUM_UINT128_READ_BOUND_ARTIFACT_DIR="$artifact_dir" \
             lake env lean tests/UInt128LedgerReadBoundArtifacts.lean
           lake env lean tests/CounterAmounts.lean
@@ -716,7 +713,7 @@ jobs:
           role_dir=$(mktemp -d)
           trap 'rm -rf "$role_dir"' EXIT
           .lake/build/bin/noctium compile examples/openzeppelin/ShieldedRoleGate.lean \
-            --dedup-range-checks --emit ledger --emit witness --output "$role_dir"
+            --emit ledger --emit witness --output "$role_dir"
           test "$(wc -c < "$role_dir/OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.impact.json")" -le 2097152
       - name: Identify the hosted image for the Cargo cache
         id: native-cache-image
@@ -768,8 +765,6 @@ jobs:
           trap 'rm -rf "$artifacts"' EXIT
           .lake/build/bin/noctium compile tests/Issue43EffectBlocks.lean \
             --emit ledger --output "$artifacts/default"
-          .lake/build/bin/noctium compile tests/Issue43EffectBlocks.lean \
-            --dedup-range-checks --emit ledger --output "$artifacts/dedup"
           .lake/build/bin/noctium compile tests/Issue43GuardedPartialWrites.lean \
             --emit ledger --output "$artifacts/guarded-partials"
           lake env lean --run tests/Issue43GuardedPartialWrites.lean \

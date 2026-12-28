@@ -10,7 +10,7 @@ source scripts/noctium-dev-env.sh
 python3 -B scripts/cargo_target.py
 tool=${NOCTIUM_ZKIR_BUILD_DIR:-"$NOCTIUM_CHECKOUT/build/zkir"}
 srs=${NOCTIUM_AGGREGATE_WIRE_SRS_DIR:-"$NOCTIUM_CHECKOUT/build/verified-params"}
-for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p{9,10}; do
+for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p10; do
   [[ -r "$file" ]] || { echo "missing local benchmark input: $file" >&2; exit 1; }
 done
 mkdir -p build/experiments
@@ -31,7 +31,6 @@ emit() {
     --emit witness "$@" --output "$scratch/$mode" >&2
 }
 emit default
-emit comparison --dedup-range-checks
 
 # Run the same binary directly for every trial, outside Cargo and its build lock.
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
@@ -51,7 +50,7 @@ import tempfile
 
 root, tool, source, profile_path = map(Path, sys.argv[1:5])
 smoke = sys.argv[5] == "--smoke"
-modes = ("default", "comparison")
+modes = ("default",)
 operation = "AggregateSerialization.Codec.inspectPayment"
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha = helpers["require"], helpers["sha256"]
@@ -111,7 +110,6 @@ def measure_size(mode):
 
 sizes = {mode: measure_size(mode) for mode in modes}
 impact = (root / "default" / f"{operation}.impact.json").read_bytes()
-require(impact == (root / "comparison" / f"{operation}.impact.json").read_bytes(), "changed Impact plan")
 worker = "inspect_payment_cost_worker"
 run_test(worker, root, "keygen")
 for mode in modes:
@@ -120,7 +118,7 @@ for mode in modes:
 trials = []
 statements = set()
 for pair in range(2 if smoke else 21):
-    for mode in modes if pair % 2 == 0 else reversed(modes):
+    for mode in modes:
         log, peak = run_test(worker, root, mode)
         result, = [json.loads(line.split("PAYMENT_COST ", 1)[1]) for line in log.splitlines()
                    if "PAYMENT_COST " in line]

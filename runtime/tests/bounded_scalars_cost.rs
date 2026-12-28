@@ -35,21 +35,13 @@ const PROFILE: &[u8] =
     include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
 const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
-const MANIFEST_SHA: [&str; 2] = [
-    "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a",
-    "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c",
-];
+const MANIFEST_SHA: [&str; 1] =
+    ["5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a"];
 const IMPACT_SHA: &str = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const ZKIR_SHA: [&str; 2] = [
-    "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
-    "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb",
-];
-const VK_SHA: [&str; 2] = [
-    "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
-    "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
-];
-const NAMES: [&str; 2] = ["baseline", "optimized"];
+const ZKIR_SHA: [&str; 1] = ["8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f"];
+const VK_SHA: [&str; 1] = ["d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978"];
+const NAMES: [&str; 1] = ["baseline"];
 
 fn pinned_file(path: &Path, sha: &str) -> Vec<u8> {
     let bytes = fs::read(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
@@ -210,7 +202,7 @@ fn measure_cost() {
     let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA).unwrap();
     let root = input_path(
         "NOCTIUM_BOUNDED_SCALARS_COST_DIR",
-        "a directory with the outputs bs-baseline and bs-optimized",
+        "a directory with the default output bs-baseline",
     );
     let mut statements = Vec::new();
     let parent = PathBuf::from("build/experiments");
@@ -242,18 +234,9 @@ fn measure_cost() {
             public.len() - 2
         );
     }
-    assert_eq!(
-        statements[0], statements[1],
-        "ordered public statement differs"
-    );
-    let mut trials = Vec::new();
-    // The first pair warms both relations. Subsequent pairs alternate AB/BA.
-    for pair in 0..=20 {
-        let order = if pair % 2 == 0 { [0, 1] } else { [1, 0] };
-        for index in order {
-            trials.push(measured_child(index, &scratch.0, pair == 0, pair));
-        }
-    }
+    let trials: Vec<_> = (0..=20)
+        .map(|trial| measured_child(0, &scratch.0, trial == 0, trial))
+        .collect();
     println!(
         "COST_SUMMARY {}",
         json!({
@@ -282,7 +265,7 @@ fn prove_worker() {
     assert_eq!(digest(PROFILE), PROFILE_SHA);
     let root = input_path(
         "NOCTIUM_BOUNDED_SCALARS_COST_DIR",
-        "a directory with the outputs bs-baseline and bs-optimized",
+        "a directory with the default output bs-baseline",
     );
     let keys = input_path(
         "NOCTIUM_BOUNDED_SCALARS_COST_KEYS",

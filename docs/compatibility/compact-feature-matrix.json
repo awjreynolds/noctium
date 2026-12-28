@@ -718,7 +718,7 @@
       "conformanceContexts": ["source-only-c-control"],
       "conformanceCases": [],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/aggregate_serialization.rs::comparison_reuse_variants_generate_and_verify_the_same_payment_statement", "ledgerTargets": []},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/tests/aggregate_serialization.rs::inspect_payment_generates_and_verifies_the_default_statement", "ledgerTargets": []},
       "compactRun": {"result": "changed", "note": "Compact 0.38.0 evaluates the fields of a record in the order in which they are written, no longer in the declared order. One cited program builds such a record."},
       "implementationUpdate": {
         "checkedOn": "2026-12-01",

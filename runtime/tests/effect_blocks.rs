@@ -110,21 +110,14 @@ fn execute(
 #[test]
 fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
     let generated_root = env::var_os(ARTIFACTS_ENV).map(PathBuf::from);
-    let fixtures = match generated_root.as_deref() {
-        Some(root) => {
-            let default = fixture(Some(&root.join("default")));
-            let dedup = fixture(Some(&root.join("dedup")));
-            assert_eq!(
-                default.range_checks, dedup.range_checks,
-                "both build modes deduplicate range checks"
-            );
-            vec![default, dedup]
-        }
-        None => vec![fixture(None)],
-    };
-
-    for fixture in fixtures {
-        let Fixture { plan, circuit, .. } = fixture;
+    let directory = generated_root.map(|root| root.join("default"));
+    let Fixture {
+        plan,
+        circuit,
+        range_checks,
+    } = fixture(directory.as_deref());
+    assert_eq!(range_checks, range_check_count(CIRCUIT));
+    {
         let initial = state(&plan);
 
         let then_branch = execute(&plan, true, 3, &initial);

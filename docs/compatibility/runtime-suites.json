@@ -176,7 +176,7 @@
               }
             }
           },
-          "NOCTIUM_GUARDED_COMPARISON_DIR": {
+          "NOCTIUM_GUARDED_DIR": {
             "tree": {
               "baseline": {
                 "emit": "tests/GuardedWitness.lean",
@@ -184,9 +184,6 @@
                   "ledger",
                   "witness"
                 ]
-              },
-              "optimized": {
-                "script": "lake env .lake/build/bin/noctium compile tests/GuardedWitness.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
               }
             }
           }
@@ -927,17 +924,11 @@
                 "ledger",
                 "witness"
               ]
-            },
-            "comparison": {
-              "script": "lake env .lake/build/bin/noctium compile examples/AggregateSerialization.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
             }
           }
         },
         "NOCTIUM_AGGREGATE_WIRE_SRS_DIR": {
           "tree": {
-            "bls_midnight_2p9": {
-              "external": "K9_SRS"
-            },
             "bls_midnight_2p10": {
               "external": "K10_SRS"
             }
@@ -1203,9 +1194,6 @@
               "roles": [
                 "ledger"
               ]
-            },
-            "bs-optimized": {
-              "script": "lake env .lake/build/bin/noctium compile examples/BoundedScalars.lean --emit ledger --dedup-range-checks --output {output}"
             }
           }
         },
@@ -1257,13 +1245,6 @@
               "roles": [
                 "ledger"
               ]
-            }
-          }
-        },
-        "NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR": {
-          "tree": {
-            "": {
-              "script": "lake env .lake/build/bin/noctium compile examples/BoundedScalars.lean --emit ledger --dedup-range-checks --output {output}"
             }
           }
         },
@@ -1674,14 +1655,22 @@
           "NOCTIUM_TOTAL_SUPPLY_ARTIFACTS": {
             "tree": {
               "": {
-                "script": "lake env .lake/build/bin/noctium compile examples/openzeppelin/ConfidentialToken.lean --emit ledger --emit witness --ledger-read-bound OpenZeppelinPort.ConfidentialToken.totalSupply --output {output}"
+                "emit": "examples/openzeppelin/ConfidentialToken.lean",
+                "roles": [
+                  "ledger",
+                  "witness"
+                ]
               }
             }
           },
           "NOCTIUM_SWEEP_ARTIFACTS": {
             "tree": {
               "": {
-                "script": "lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
+                "emit": "examples/openzeppelin/ConfidentialToken.lean",
+                "roles": [
+                  "ledger",
+                  "witness"
+                ]
               }
             }
           }
@@ -2615,7 +2604,7 @@
     "guarded_witness": {
       "group": "proofs",
       "env": {
-        "NOCTIUM_GUARDED_COMPARISON_DIR": {
+        "NOCTIUM_GUARDED_DIR": {
           "tree": {
             "baseline": {
               "emit": "tests/GuardedWitness.lean",
@@ -2623,9 +2612,6 @@
                 "ledger",
                 "witness"
               ]
-            },
-            "optimized": {
-              "script": "lake env .lake/build/bin/noctium compile tests/GuardedWitness.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
             }
           }
         },

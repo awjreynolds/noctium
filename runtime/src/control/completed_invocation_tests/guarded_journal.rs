@@ -166,8 +166,9 @@ impl Fixture {
 #[test]
 #[ignore = "requires fresh guarded witness compiler products"]
 fn guarded_journal_retries() -> anyhow::Result<()> {
-    let root = std::env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?;
-    for mode in ["baseline", "optimized"] {
+    let root = std::env::var("NOCTIUM_GUARDED_DIR")?;
+    {
+        let mode = "baseline";
         let fixture = Fixture::load(&Path::new(&root).join(mode))?;
         for choice in [true, false] {
             assert!(fixture.execute(choice, "7", "6", "7")?.is_none());

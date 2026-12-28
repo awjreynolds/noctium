@@ -151,10 +151,10 @@ private def mixedReadImpactStreams : Verification.GuardedStatementConsumption.In
     transcriptInputs := [19, 29].map Verification.NativeRelation.scalar
   }).isNone
 
-private def checkGuardedRelation (circuitFile : String) (rewrites : Backend.Zkir.Rewrites) :
+private def checkGuardedRelation (circuitFile : String) :
     IO Unit := do
   let expected ← IO.ofExcept ((Backend.Zkir.lowerEntrypoint Issue43GuardedPartialWrites.state
-    issue43PartialEntry rewrites).mapError (·.message))
+    issue43PartialEntry .rangeAndAssertions).mapError (·.message))
   let bytes := (← IO.FS.readBinFile circuitFile).data.toList
   discard <| IO.ofExcept (Verification.GuardedZkirArtifact.check bytes expected)
   let instructions ← IO.ofExcept (Backend.Native.arrayField expected "instructions")
@@ -178,11 +178,8 @@ private def checkGuardedRelation (circuitFile : String) (rewrites : Backend.Zkir
     throw (IO.userError "guarded projection accepted ZKIR without its communications commitment")
 
 def main (args : List String) : IO Unit := do
-  let (artifact, circuit, rewrites) ← match args with
-    | [artifact, circuit] => pure (artifact, circuit, Backend.Zkir.Rewrites.rangeAndAssertions)
-    | [artifact, circuit, "dedup"] => pure (artifact, circuit, Backend.Zkir.Rewrites.includingComparisons)
-    | _ => throw (IO.userError "expected the guarded Impact and ZKIR files, with optional 'dedup'")
-  checkGuardedRelation circuit rewrites
+  let [artifact, circuit] := args | throw (IO.userError "expected the guarded Impact and ZKIR files")
+  checkGuardedRelation circuit
   let contract := Issue43GuardedPartialWrites
   let selected := Passes.pruneEntrypoint issue43PartialEntry
   let plan ← IO.ofExcept ((Backend.Impact.lower contract.state selected).mapError (·.message))

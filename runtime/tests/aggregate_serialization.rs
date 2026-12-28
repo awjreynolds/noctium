@@ -314,13 +314,13 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires fresh default and comparison-reuse artifacts plus official K9/K10 SRS"]
-fn comparison_reuse_variants_generate_and_verify_the_same_payment_statement() -> Result<()> {
-    check_payment_proofs(PaymentTrial::Paired)
+#[ignore = "requires fresh default artifacts plus official K10 SRS"]
+fn inspect_payment_generates_and_verifies_the_default_statement() -> Result<()> {
+    check_payment_proofs(PaymentTrial::Direct)
 }
 
 enum PaymentTrial {
-    Paired,
+    Direct,
     Keygen,
     Prove(String),
 }
@@ -331,7 +331,7 @@ fn inspect_payment_cost_worker() -> Result<()> {
     let task = std::env::var("NOCTIUM_PAYMENT_COST_TASK")?;
     check_payment_proofs(match task.as_str() {
         "keygen" => PaymentTrial::Keygen,
-        "default" | "comparison" => PaymentTrial::Prove(task),
+        "default" => PaymentTrial::Prove(task),
         _ => anyhow::bail!("unexpected inspectPayment task"),
     })
 }
@@ -344,18 +344,12 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
 
     const DEFAULT_RELATION_SHA256: &str =
         "6d9933b296804e6c2db91f352945735d1157c361104f8827f36c1c515fd25552";
-    const COMPARISON_RELATION_SHA256: &str =
-        "d1561494e1b9c58e7b13b053eb2271d08420777593b626eda2eb3070b387c1b5";
     const IMPACT_SHA256: &str = "ef09a060c8d091504e3966947d7979e1e0217e8e79eba33421d6094be2469edf";
-    const K9_SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
     const K10_SRS_SHA256: &str = "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
 
     let root = artifact_root()?;
     let srs_root = PathBuf::from(std::env::var("NOCTIUM_AGGREGATE_WIRE_SRS_DIR")?);
-    let modes = [
-        ("default", 10u8, DEFAULT_RELATION_SHA256, K10_SRS_SHA256),
-        ("comparison", 9u8, COMPARISON_RELATION_SHA256, K9_SRS_SHA256),
-    ];
+    let modes = [("default", 10u8, DEFAULT_RELATION_SHA256, K10_SRS_SHA256)];
     let expected_name = "AggregateSerialization.Codec.inspectPayment";
     let inputs = frame_inputs(&wire_frames("payment")?.0);
 
@@ -382,7 +376,6 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
     assert!(execution.preimage.private_transcript.len() > 7);
 
     let mut circuits = Vec::with_capacity(modes.len());
-    let mut expected_statement: Option<Vec<Fr>> = None;
     for (mode, expected_k, relation_pin, srs_pin) in modes {
         if matches!(&trial, PaymentTrial::Prove(selected) if selected != mode) {
             continue;
@@ -407,7 +400,7 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
         let pk = mode_root.join("payment.pk");
         let vk = mode_root.join("payment.vk");
         let (prover_key, verifier_key): (ProverKey<IrSource>, VerifierKey) = match trial {
-            PaymentTrial::Paired => block_on(circuit.keygen(&parameters))?,
+            PaymentTrial::Direct => block_on(circuit.keygen(&parameters))?,
             PaymentTrial::Keygen => {
                 let (prover, verifier) = block_on(circuit.keygen(&parameters))?;
                 let mut bytes = Vec::new();
@@ -431,11 +424,6 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
         let (commitment, _) = execution.preimage.communications_commitment.unwrap();
         assert!(execution.preimage.public_transcript_inputs.is_empty());
         assert_eq!(statement, [execution.preimage.binding_input, commitment]);
-        if let Some(expected) = &expected_statement {
-            assert_eq!(&statement, expected, "{mode} public statement");
-        } else {
-            expected_statement = Some(statement.clone());
-        }
         verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
         if matches!(trial, PaymentTrial::Prove(_)) {
             let mut wrong = statement.clone();

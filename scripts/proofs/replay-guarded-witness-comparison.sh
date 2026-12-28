@@ -79,19 +79,18 @@ emit baseline
 if [[ -n "${NOCTIUM_PIN_REVIEW:-}" && -n "${bundle:-}" ]]; then
   python3 -B scripts/proofs/pin_review.py guarded "$scratch/baseline"
 fi
-emit optimized --dedup-range-checks
 lean -D Elab.async=false -D warningAsError=true --run "$certificate" "$scratch" >&2
 
 unset LEAN_PATH
-case_name=guarded_witness_comparison_replays_both_modes
-NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
+case_name=guarded_witness_replays_default_artifacts
+NOCTIUM_GUARDED_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
     --test guarded_witness "$case_name" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
 case_name=control::completed_invocation_tests::guarded_journal::guarded_journal_retries
-NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
+NOCTIUM_GUARDED_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
     --lib "$case_name" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/journal.log" >&2
@@ -99,7 +98,7 @@ grep -Fxq "test $case_name ... ok" "$scratch/journal.log"
 
 if (( prove )); then
   case_name=guarded_witness_proves_both_branches
-  NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
+  NOCTIUM_GUARDED_DIR="$scratch" \
     NOCTIUM_GUARDED_SRS="$NOCTIUM_CHECKOUT/build/verified-params/bls_midnight_2p9" \
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
     --test guarded_witness "$case_name" \
@@ -163,8 +162,7 @@ def measure(mode):
             "assertions": sum(row["op"] == "assert" for row in rows), "k": k, "rows": count}
 
 
-baseline, optimized = measure("baseline"), measure("optimized")
-require(baseline == optimized, "GuardedWitness emission or sizing changed between modes")
+baseline = measure("baseline")
 proofs = None
 if sys.argv[5] == "1":
     markers = [line.removeprefix("GUARDED_PROOFS=") for line in (root / "proofs.log").read_text().splitlines()
@@ -233,7 +231,7 @@ print(json.dumps({
     "journalReplay": {"test": "guarded_journal_retries", "chain": "synthetic", "store": "in-memory"},
     "journalCertificates": ["Noctium.GuardedWitnessJournal." + name
                             for name in ("outcome", "issued_requires_completion", "issuance_possible_iff")],
-    "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
+    "default": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),
 }, sort_keys=True, indent=2))

@@ -33,7 +33,7 @@ fn inspect_payment_modes_reject_at_the_kept_comparison() -> Result<()> {
     assert_eq!(execution.preimage.private_transcript[0], Fr::from(44u64));
 
     // "unchecked" replaces the comparisons with true, so their error must disappear there.
-    for (mode, checked) in [("default", true), ("reuse", true), ("unchecked", false)] {
+    for (mode, checked) in [("default", true), ("unchecked", false)] {
         let circuit = rewrite_relation(&root.join(mode), operation)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         let mut changed = execution.preimage.clone();
