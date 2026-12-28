@@ -15,7 +15,7 @@
 "Noctium/Backend/NativeMeaning.lean": {"comment": 3, "outside-kernel": 9, "private-doc": 2},
 "Noctium/Backend/NativeProducer.lean": {"comment": 3, "private-doc": 1},
 "Noctium/Backend/RangeDedup.lean": {"private-doc": 2},
-"Noctium/Backend/Zkir.lean": {"comment": 7, "private-doc": 14, "proof-budget": 1300},
+"Noctium/Backend/Zkir.lean": {"comment": 5, "private-doc": 14, "proof-budget": 1300},
 "Noctium/Cli.lean": {"comment": 7},
 "Noctium/Compiler.lean": {"comment": 3, "outside-kernel": 9, "private-doc": 5},
 "Noctium/ComponentDisclosure.lean": {"comment": 2, "outside-kernel": 4},

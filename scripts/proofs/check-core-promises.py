@@ -67,7 +67,8 @@ def prepare(project):
     with (project / "lakefile.lean").open("a") as lake:
         lake.write("\nlean_lib CoreChallenge\n")
     check_text_pins(project)
-    shutil.copyfile(REVIEW / "Challenge.lean.in", project / "CoreChallenge.lean")
+    template = (REVIEW / "Challenge.lean.in").read_text()
+    (project / "CoreChallenge.lean").write_text(template.replace("{{proof}}", "by sorry"))
     shutil.copyfile(REVIEW / "Solution.lean", project / "Noctium/CoreSolution.lean")
     config = json.loads((REVIEW / "comparator.json").read_text())
     check_config(config, (project / "CoreChallenge.lean").read_text())
