@@ -984,7 +984,7 @@
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "86f6b325f41a44ec40390b2beb57873bc519442f0942de8e63ef7736d91a969a"
+      "digest": "390d48dd908c7848be2cf5c8485d50924c999caf1c16926d5f38ee06c3dd6059"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
