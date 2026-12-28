@@ -70,14 +70,20 @@ SUPPORT = {
         "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf",
     "runtime/src/control/session/completed_invocation_tests.rs":
         "3c646a93038f356a6c55236b1a3c9b8a424783b90cbc3db42cd15b1022bfaab1",
+    "runtime/src/control/session/completion.rs":
+        "e28f3e49ff88cd1f871e34e7f394c620318e262e79f11e9b499a518d467bc786",
     "runtime/src/control/session/constant_flow.rs":
         "caa15817ed4895cb1597ce3e8573ef4643de0a46f8ae25d70dba878168be66c6",
+    "runtime/src/control/session/native_inputs.rs":
+        "3aac5b47fc5d4fab1029ab2b9fb83b0181ec2809ebec57dcaf8a7dffa37be09f",
+    "runtime/src/control/session/start.rs":
+        "917f749c0b6209d4d1425a7b2ae024abac0e88da2a5ac6498bffde0e7233631a",
     "runtime/src/control/session/task.rs":
         "8e46b0df34a657f436b0d72baa1493db5460ad2eb548c907cfcfe5120625e2e5",
     "runtime/src/control/session/tracked.rs":
         "1c73e52d1dfd2fa39a19f22c5df3b520fd574b578f3762ffdda95081137c8213",
     "runtime/src/control/session.rs":
-        "63ccef6a287dda5b04ee1b6d34ac8adc9908372e7fcc2138487c236ab583c26f",
+        "cab27df0969d1b83fd946be4cc986be59c8c3c29f23c2149a55110b5e0747084",
     "runtime/src/control/syntax.rs":
         "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8",
     "runtime/src/control/target.rs":
