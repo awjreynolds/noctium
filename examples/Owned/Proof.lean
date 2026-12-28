@@ -221,7 +221,7 @@ theorem mintConserves {ctx : EvalContext} {env : EvalEnv} {book after : Book} {t
     (old : (Expr.ref (ty := coin) "old").eval ctx env = .ok (balance book to))
     (prior : supply.eval ctx env = .ok issued) (paid : amount.eval ctx env = .ok n)
     (writes : Writes ctx env (mint.effects.drop 6) book issued after next) :
-    total after = next := by
+    total after = next ∧ next = issued + n := by
   rw [mintShape.2.1] at writes
   change Writes ctx env [.writeMap "balances" key coin recipient (plus "old"),
     .writeCell "supply" coin (plus "before")] book issued after next at writes
@@ -234,7 +234,7 @@ theorem mintConserves {ctx : EvalContext} {env : EvalEnv} {book after : Book} {t
       cases final
       rw [added old paid hv, added prior paid hs]
       have h := credit book to (balance book to + n) unique
-      omega
+      exact ⟨by omega, rfl⟩
 
 theorem transferConserves {ctx : EvalContext} {env : EvalEnv} {book after : Book} {a b : Account}
     {issued n next : Nat} (unique : (book.map Prod.fst).Nodup)
