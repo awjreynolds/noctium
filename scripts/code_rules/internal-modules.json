@@ -1,3 +1,4 @@
 {
-  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []}
+  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []},
+  "Noctium.Modules": {"namespace": "Noctium.Modules.Internal", "users": []}
 }

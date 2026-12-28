@@ -78,7 +78,7 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 
 | Step | Where | What you add |
 | --- | --- | --- |
-| 1 | [IR.lean](Noctium/IR.lean) | The operation as a Lean value, with its type rules and refusals |
+| 1 | [IR/Effect.lean](Noctium/IR/Effect.lean) | The operation as a Lean value. Its type rules and refusals are in [EffectValidation](Noctium/IR/EffectValidation.lean) |
 | 2 | [Semantics.lean](Noctium/Semantics.lean) | What it does to the state |
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
 | 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |

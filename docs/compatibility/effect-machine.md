@@ -75,7 +75,7 @@ version 0, Misc (10), with the entire input as data. The 1,024-byte limit then
 applies to this entire input. The model excludes other log shapes, including
 maps, nested arrays and arbitrary storage graphs.
 
-The largest [declared payload](../../Noctium/IR.lean#L1212) is 578 bytes for
+The largest [declared payload](../../Noctium/IR/Effect.lean) is 578 bytes for
 shieldedReceive. Its data takes at most 647 bytes and the record at most 983.
 The whole-call fragment emits ledger eq for map emptiness on two eight-byte
 counts, at most ten serialized bytes each. `count_fits` proves this bound suffices.

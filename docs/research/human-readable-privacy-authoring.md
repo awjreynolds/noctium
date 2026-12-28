@@ -33,7 +33,7 @@ The prover and host receive private inputs. A remote proving service therefore b
 
 ## What the implementation already enforces
 
-`Noctium/IR.lean` distinguishes parameter, provider and private-state origins. `Noctium/Disclosure.lean:30` checks value origins separately from active control origins. Arithmetic, selection, hashing and Jubjub expressions propagate origins. Missing origin references fail closed.
+`Noctium/IR/Expression.lean` distinguishes parameter, provider and private-state origins. `Noctium/Disclosure.lean:30` checks value origins separately from active control origins. Arithmetic, selection, hashing and Jubjub expressions propagate origins. Missing origin references fail closed.
 
 `disclose` removes the wrapped expression's origins. `Noctium/Semantics.lean:265` states its evaluation identity: the marker changes no value. The marker permits release downstream, rather than publishing data immediately or checking end-user consent. Place disclosure near the actual sink. Releasing `hash(secret)` should leave other uses of `secret` private.
 

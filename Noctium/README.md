@@ -7,9 +7,9 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 | Stage | Files |
 | --- | --- |
 | Start | `Cli.lean`, `Installation.lean`, `Testing.lean` |
-| 1. Elaborate: syntax | `Frontend.lean`, `Frontend/`, `Authoring.lean`, `Modules.lean` |
+| 1. Elaborate: syntax | `Frontend.lean`, `Frontend/`, `Authoring.lean`, `Modules.lean`, [`Modules/`](Modules/README.md) |
 | 1. Elaborate: helpers and library | `Helpers.lean`, `Helpers/`, `CallContinuations.lean`, `Claim.lean`, `Crypto/`, `Midnight/`, `ShieldedBurn.lean` |
-| Typed contract | `IR.lean`, `Limits.lean`, `Core.lean`, `Types/`, `ScalarPolicy.lean`, `Foreign.lean`, `Field.lean`, `Merkle.lean`, `ExpressionNames.lean`, `GuardedExpression.lean`, `NativeExpression.lean` |
+| Typed contract | `IR.lean`, [`IR/`](IR/README.md), `Limits.lean`, `Core.lean`, `Types/`, `ScalarPolicy.lean`, `Foreign.lean`, `Field.lean`, `Merkle.lean`, `ExpressionNames.lean`, `GuardedExpression.lean`, `NativeExpression.lean` |
 | Meaning of a typed contract | `Semantics.lean`, `Evaluation.lean` |
 | 2. Validate | `Disclosure.lean`, `ComponentDisclosure.lean`, `AddressRole.lean`, `Target.lean` |
 | 3. Prune | `Passes.lean` |

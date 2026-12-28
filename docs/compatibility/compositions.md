@@ -4,7 +4,7 @@
 
 The inventory cites 23 theorems whose reader assumptions still need checks against current compiler output. A `proved` label describes a theorem under its premises. It gives no proof for the current emitted contract until those checks pass.
 
-The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Each unproved operation in the [IR](../../Noctium/IR.lean) inventory has one owner in `openProofs`.
+The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Each unproved operation in the [IR](../../Noctium/IR/Effect.lean) inventory has one owner in `openProofs`.
 
 [EffectCallAgree](../../proofs/EffectCallAgree.lean#L264) proves `effect.counterBound` for a successful compilation under its premises. The producer cites a whole-call proof for 42 counter bound rows. The `numbered-insertion` group tracks the missing whole-call proof for `numberedInsert`. The whole-call check covers unsigned less-than in stored expressions and entrypoint returns.
 

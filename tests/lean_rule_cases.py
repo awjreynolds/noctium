@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class LeanRules(unittest.TestCase):
     def test_a_listed_function_names_every_form(self):
-        path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"
+        path, before = "Noctium/IR/Effect.lean", "def other := match a with\n  | _ => none\n"
         named = before + "def Effect.writeTarget : Effect → Option String\n  | .write a | .put a => some a\n"
         good = named + "  | .read _ | .size (_ :: _) => none\n\n" + before.replace("other", "last")
 
