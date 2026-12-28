@@ -42,7 +42,7 @@ class ReaderPages(unittest.TestCase):
             *CHECK["WORKFLOWS"],
             "lean-toolchain",
             "runtime/Cargo.toml",
-            "runtime/src/lib.rs",
+            "runtime/src/plan.rs",
             CHECK["CONTRIBUTE"],
             CHECK["RECORDED_COMPARISON"],
             CHECK["CALL_LIST"],

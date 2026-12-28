@@ -79,8 +79,8 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
 | 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |
 | 5 | [Impact.lean](Noctium/Backend/Impact.lean) | The ledger instructions |
-| 6 | [Compiler.lean](Noctium/Compiler.lean) | The form in the plan file |
-| 7 | [lib.rs](runtime/src/lib.rs) | The host's reading of the plan file |
+| 6 | [OperationJson.lean](Noctium/Backend/OperationJson.lean) | The form in the plan file |
+| 7 | [plan.rs](runtime/src/plan.rs) | The host's reading of the plan file |
 | 8 | [tests](tests/README.md) | An accepted call, the limits, and each refusal |
 
 An operation that only computes a value has no ledger instruction. It needs a rule in [Zkir.lean](Noctium/Backend/Zkir.lean) in place of steps 5 to 7. Lean reports many of the places that you forget, but not all. The whole-call check refuses a new operation until it has a rule and a proof in [proofs](proofs/README.md). Without them the operation stays outside the main theorem. Say so in the pull request.

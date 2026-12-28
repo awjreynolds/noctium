@@ -437,7 +437,7 @@
 "runtime/src/abi_guard.rs": {"private-doc": 2},
 "runtime/src/aggregates.rs": {"panic": 1},
 "runtime/src/aggregates/buffers.rs": {"comment": 2},
-"runtime/src/aggregates/flatten.rs": {"panic": 1, "private-doc": 1},
+"runtime/src/aggregates/flatten.rs": {"panic": 1},
 "runtime/src/aggregates/hash.rs": {"private-doc": 5},
 "runtime/src/aggregates/json.rs": {"panic": 2},
 "runtime/src/aggregates/layout.rs": {"comment": 1},

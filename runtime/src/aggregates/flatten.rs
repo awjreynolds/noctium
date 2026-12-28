@@ -59,8 +59,6 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
         .map(|field| BigUint::from_bytes_le(&field.as_le_bytes()))
         .collect())
 }
-/// A Field takes 32 bytes in a leaf preimage.
-
 fn value_fields(tree: &JsonTree, raw: usize, fields: &[Field]) -> Result<Vec<usize>> {
     let values = tree.items(raw, "fields")?;
     ensure!(
