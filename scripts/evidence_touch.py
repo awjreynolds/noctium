@@ -15,10 +15,25 @@ from evidence_resources import inventory
 
 EVERYTHING = re.compile(r"lean-toolchain|lakefile\.lean|lake-manifest\.json|midnight-releases\.json|profiles/.*"
                         r"|\.github/workflows/.*|scripts/(?:evidence-graph\.json|evidence-steps\.sh"
-                        r"|refresh-evidence\.py|evidence_\w+\.py|noctium-dev-env\.sh)")
+                        r"|refresh-evidence\.py|evidence_\w+\.py|noctium-dev-env\.sh|cargo-target\.sh"
+                        r"|proofs/(?:pin_review\.py|reviewed-inputs\.json))")
 COMPILER = re.compile(r"Noctium/.*|Noctium(?:Main)?\.lean")
 RUNTIME = re.compile(r"runtime/(?:src/.*|Cargo\.(?:toml|lock)|\.cargo/.*)")
-WHOLE = ("step:R4", "step:R16-quick")
+READS = {
+    "R2": re.compile(r"Main\.lean|tests/.*\.lean|runtime/tests/(?:.*\.rs|fixtures/.*)"),
+    "R6-b": re.compile(r"scripts/proof_replay\.py"),
+    "R6-i0": re.compile(r"sdk/(?:node|web)/tests/.*|tests/test_private_pair_finality\.py"),
+    "R6-i4": re.compile(r"proofs/SDKScalar\w+\.lean|tests/WitnessSource\.lean"),
+    "R7-c": re.compile(r"tests/compact/\w+\.compact"),
+    "R7-c2": re.compile(r"tests/compact/\w+\.compact"),
+    "R9d-claim": re.compile(r"scripts/record-pins/private-claim\.json"),
+    "R11-pins": re.compile(r"scripts/record-pins/live-receipts\.json"),
+}
+NOTHING = re.compile(r"(?!)")
+
+
+def whole(step):
+    return step in ("R4", "R12-list") or step.startswith("R16-")
 
 
 def paths(root, *args):
@@ -30,12 +45,11 @@ def changed_since(root, base):
             | paths(root, "ls-files", "--others", "--exclude-standard"))
 
 
-def reached(root, changed):
-    """Return why every step must run, or "", and the changed paths that reach each step without its parents."""
+def direct(root, changed):
+    """Return the changed paths that the programs, names and declarations of each step reach."""
     graph = json.loads((root / evidence_pins.GRAPH).read_bytes())
     driver = (root / evidence_pins.DRIVER).read_text()
     files = sorted(paths(root, "ls-files") | {name for name in changed if (root / name).is_file()})
-    full = next((f"{name} decides what every step does" for name in sorted(changed) if EVERYTHING.fullmatch(name)), "")
     reads, tools, bodies = Reads(root, graph, driver, files), inventory(root, driver, files), commands(driver)
     checks, words = defaultdict(set), {}
     for step, node in graph.items():
@@ -44,17 +58,26 @@ def reached(root, changed):
             words[file] = set(WORDS.findall(reads.files[file]))
         named = set(WORDS.findall(bodies[step])).union(*(words[file] for file in read))
         for name in changed:
-            if (name in read or name in node["outputs"]
+            if (name in read or name in node["outputs"] or READS.get(step, NOTHING).fullmatch(name)
                     or not name.endswith(CODE) and Path(name).name in named
                     or COMPILER.fullmatch(name) and ("lake" in tools[step] or "$compiler" in bodies[step])
                     or RUNTIME.fullmatch(name) and "cargo" in tools[step]):
                 checks["step:" + step].add(name)
+    return checks
+
+
+def reached(root, changed):
+    """Return why every step must run, or "", and the changed paths that reach each step without its parents."""
+    graph = json.loads((root / evidence_pins.GRAPH).read_bytes())
+    checks = direct(root, changed)
+    full = next((f"{name} decides what every step does" for name in sorted(changed) if EVERYTHING.fullmatch(name)), "")
     known = set().union(*checks.values()) if checks else set()
     if unknown := sorted(name for name in changed - known if not name.endswith(".md")):
         full = full or f"no rule covers {unknown[0]}"
     if changed:
-        for step in (f"step:{name}" for name in graph) if full else WHOLE:
-            checks[step] |= changed
+        for step in graph:
+            if full or whole(step):
+                checks["step:" + step] |= changed
     return full, dict(checks)
 
 
@@ -87,7 +110,7 @@ def choose(graph, order, wanted, limit):
     chosen, why = [], {name: obstacle(name, graph[name], limit) for name in wanted}
     left = limit
     ready = (name for name in wanted if not why[name])
-    for name in sorted(ready, key=lambda step: ("step:" + step in WHOLE, seconds(graph[step]))):
+    for name in sorted(ready, key=lambda step: (whole(step), seconds(graph[step]))):
         needs = [p for p in graph[name]["after"] if graph[p].get("products") and p not in chosen]
         if blocked := [p for p in needs if why.get(p, obstacle(p, graph[p], limit)) or [
                 q for q in graph[p]["after"] if graph[q].get("products") and q not in chosen]]:
@@ -169,6 +192,8 @@ def run_steps(refresh, graph, chosen, overlap, helpers, limit):
             state, detail = "REVIEW", f"{len(reviews)} differences to read"
         elif code or lines[-1:] != [f"completed {name}".encode()]:
             state, detail = "FAILED", lines[-1].decode(errors="replace")[:200] if lines else "no output"
+            if absent := [p for p in graph[name]["after"] if graph[p]["outputs"] and p not in chosen]:
+                detail += f" (the records of {', '.join(absent)} were not renewed here)"
         else:
             state, detail = "PASS", f"{len(written)} files renewed"
             (folder / f"{name}.current").symlink_to(work.name)

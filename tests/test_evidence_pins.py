@@ -218,6 +218,7 @@ class Touched(Repository):
         self.assertEqual(self.reached("scripts/proofs/compare.py"), ("", {"R3"}))
         self.assertEqual(self.reached("out/fixture.json"), ("", {"R1"}))
         self.assertEqual(self.reached("guide.md"), ("", set()))
+        self.assertEqual(self.reached("scripts/proofs/live.py", "Main.lean"), ("", {"R9b", "R2"}))
         self.assertEqual(touch.reached(self.root, set()), ("", {}))
         self.assertEqual(touch.later(GRAPH, {"R1"}), set(GRAPH) - {"R1"})
 
@@ -272,6 +273,10 @@ class Touched(Repository):
                 self.assertIn(words, text)
                 self.git("checkout", "-q", ".")
                 (self.root / "stray").unlink(missing_ok=True)
+
+    def test_a_failure_names_the_parents_whose_records_are_old(self):
+        self.assertIn("records of R1 were not renewed", self.execute("exit 1", chosen=("R6-core",))[1])
+        self.assertNotIn("not renewed", self.execute("exit 1", chosen=("R1", "R6-core"))[1])
 
     def test_the_limit_stops_a_step_and_its_children(self):
         marker = self.root / "build/late"

@@ -18,7 +18,7 @@ A `not_run` reason in the graph records a decision not to run a step. The step t
 
 `--touched BASE` compares the checkout with the merge base of BASE, new files included. It prints each step that a change reaches, the last measured time, what happens to it here and which file or pin reaches it. Then it runs the shortest of these steps, those for the whole repository last, that fit in `--limit` seconds together, 300 by default, with the declared parents whose products they read. A step that needs a ledger, a measurement, a missing input or more time stays with the refresh, and the table says so. `--list` runs nothing. `--step NAME` runs one step without a limit. Commit first, because some steps need a clean tree. A step here gives no evidence, it only shows a fault early. Exit status 78 means that a reader has to look at a difference.
 
-The scan of names is a lower bound. A change of the toolchain, a profile, a workflow, the graph or its programs reaches every step, and so does a file that no rule covers.
+The scan of names is a lower bound. "Not reached" is advice for the author and no reason to keep evidence. A change of the toolchain, a profile, a workflow, the graph or its programs reaches every step, and so does a file that no rule covers.
 
 `--dry` starts every step without its work. It checks the graph, the programs that the driver starts, tools, images, parameters, named inputs and their digests, declared outputs and products, their order, the writes that the sandbox allows, and all pins. FAULT has to be repaired before a refresh. STOP names a known review, a missing input or an open pin. It cannot see a fault that depends on fresh bytes, such as a new proof export or ledger receipt.
 
