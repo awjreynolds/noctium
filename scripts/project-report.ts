@@ -93,7 +93,8 @@ export function coverage({ accepted, refused }: { accepted: number, refused: num
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number }
 type Call = { operation: string, refused: boolean }
-type Sample = { calls: number, tried: number, refused: number, notRefused: Record<string, string> }
+type Kept = { alone: number, withOthers: number }
+type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
 function snapshot(directory: string) {
   const files: Files = new Map()
@@ -175,27 +176,6 @@ export function replayCounts(calls: Call[], operation: string): Counts {
   return { accepted: selected.length - refused, refused }
 }
 
-export function changeReasons(text: string, checked: Record<string, Omit<Sample, "notRefused">>) {
-  const samples: Record<string, Sample> = Object.create(null)
-  let current: Sample | undefined
-  for (const line of text.split("\n").slice(2)) {
-    const reason = /^    ([^:]+): (.+)$/.exec(line)
-    const header = /^  (\S+): (\d+) changes to (\d+) accepted calls, (\d+) refused by the circuit$/.exec(line)
-    if (reason && current && !Object.hasOwn(current.notRefused, reason[1])) current.notRefused[reason[1]] = reason[2]
-    else if (header) {
-      const [tried, calls, refused] = header.slice(2).map(Number)
-      const sample = checked[header[1]]
-      if (samples[header[1]] || !sample || sample.tried !== tried || sample.calls !== calls || sample.refused !== refused)
-        fail("changed-value summary differs for " + header[1])
-      current = samples[header[1]] = { ...sample, notRefused: {} }
-    } else if (line && !line.endsWith(": NOT CHECKED, no accepted call in the tests") &&
-      line !== "  This is a sample. It does not prove that a circuit is fully constrained.")
-      fail("unknown changed-value result: " + line.trim())
-  }
-  for (const name of Object.keys(checked)) if (!samples[name]) fail("missing changed-value result for " + name)
-  return samples
-}
-
 function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<string, Sample> {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
@@ -208,7 +188,7 @@ function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<s
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(calls))
     if (!stdout.startsWith("PASS compiled circuit replay (" + calls.length + " calls)."))
       fail("replay call total differs from the suite")
-    return changeReasons(stdout, exact(stderr, "replay summary"))
+    return exact(stderr, "replay summary")
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -294,16 +274,26 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
   return { target: metadata.targetProfile, operations }
 }
 
+export function validSample({ calls, tried, trials, refused, notRefused }: Sample, accepted: number) {
+  const kept = Object.values(notRefused ?? {}).flatMap(values => Object.values(values))
+  return [calls, tried, trials, refused, ...kept.flatMap(row => [row.alone, row.withOthers])]
+    .every(count => Number.isSafeInteger(count) && count >= 0) &&
+    calls >= 1 && calls <= Math.min(4, accepted) && tried >= 1 && trials >= tried && refused <= tried &&
+    kept.every(row => row.alone + row.withOthers > 0) && (refused === tried || kept.length > 0)
+}
+
+export function keptText(values: Record<string, Kept>) {
+  return Object.entries(values).map(([name, { alone, withOthers }]) =>
+    name + " (" + alone + (withOthers ? ", with others " + withOthers : "") + ")").join(", ")
+}
+
 function changedValues(operations: Operations, checked: Record<string, Sample>, calls: number) {
   const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused, 0)
   if (total !== calls) fail("operation counts differ from replay call total")
   const notChecked = Object.keys(operations).filter(name => !Object.hasOwn(checked, name))
   for (const [name, sample] of Object.entries(checked)) {
     const accepted = operations[name]?.compiled.accepted
-    if (!accepted || !Number.isSafeInteger(sample.calls) ||
-      sample.calls < 1 || sample.calls > Math.min(4, accepted) || !Number.isSafeInteger(sample.tried) ||
-      !Number.isSafeInteger(sample.refused) || sample.tried < 1 || sample.refused < 0 || sample.refused > sample.tried)
-      fail("invalid changed-value counts for " + name)
+    if (!accepted || !validSample(sample, accepted)) fail("invalid changed-value counts for " + name)
   }
   if (notChecked.some(name => operations[name].compiled.accepted))
     fail("missing changed-value checks for accepted operation")
@@ -483,7 +473,7 @@ function main([project, action, file, ...rest]: string[]) {
     const maintenanceAuthority = declaration(project)
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
-    const report = { summary, warning, schema: 4, packFiles,
+    const report = { summary, warning, schema: 5, packFiles,
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
@@ -509,10 +499,10 @@ function main([project, action, file, ...rest]: string[]) {
     for (const name of report.changedValues.notChecked) console.log(name + " changed values: NOT CHECKED")
     for (const name of Object.keys(report.changedValues.checked)) {
       const sample = report.changedValues.checked[name]
-      console.log(name + " changed values: " + sample.tried + " changes to " + sample.calls +
-        " accepted calls, " + sample.refused + " refused by the circuit (sample only)")
+      console.log(name + " changed values: " + sample.tried + " different changes to " + sample.calls +
+        " accepted calls, " + sample.refused + " refused by the circuit, " + sample.trials + " trials (sample only)")
       for (const [reason, values] of Object.entries(sample.notRefused))
-        console.log(name + " changed values not refused, " + reason + ": " + values)
+        console.log(name + " changed values not refused, " + reason + ": " + keptText(values))
     }
     console.log("frontExecutableSha256: executable bytes only, build provenance unchecked")
     let incomplete = false

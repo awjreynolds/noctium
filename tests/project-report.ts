@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
-import { changeReasons, coverage, difference, packListing, replayCounts, savedReport, stagePack, suiteCommand } from "../scripts/project-report.ts"
+import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -209,10 +209,10 @@ function native() {
   const sample = data.changedValues.checked[op]
   assert.equal(sample.calls, 4)
   assert.ok(sample.tried > sample.refused && sample.refused > 0)
-  assert.ok(absent.includes(op + " changed values: " + sample.tried + " changes to 4 accepted calls, " + sample.refused + " refused"))
+  assert.ok(absent.includes(op + " changed values: " + sample.tried + " different changes to 4 accepted calls, " + sample.refused + " refused"))
   assert.ok(Object.keys(sample.notRefused).length)
   for (const [reason, values] of Object.entries(sample.notRefused))
-    assert.ok(absent.includes(op + " changed values not refused, " + reason + ": " + values))
+    assert.ok(absent.includes(op + " changed values not refused, " + reason + ": " + keptText(values)))
   assert.equal(data.suite.calls, 21)
   assert.equal(data.suite.replay, "pass")
   assert.deepEqual(data.suite.tests.map((t: { result: string }) => t.result), ["pass", "pass", "pass"])
@@ -256,7 +256,7 @@ function changedFields(half: number) {
   const all = [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
     ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
     ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
-    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]]
+    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["changedValues", "checked", op, "trials"], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]]
   for (const [index, fields] of all.entries()) if (index % 2 === half) change(data, fields)
 }
 
@@ -324,21 +324,14 @@ function separation() {
 }
 
 function reasons() {
-  const text = `PASS compiled circuit replay (3 calls). No proof or ledger run.
-Changed values, as a dishonest prover could send them:
-  Book.pay: 9 changes to 2 accepted calls, 4 refused by the circuit
-    NOT CHANGED: held (1)
-    accepted by the circuit, NOT JUDGED: amount (2, with others 1), held (1)
-  Book.stop: NOT CHECKED, no accepted call in the tests
-  This is a sample. It does not prove that a circuit is fully constrained.
-`
-  const checked = { "Book.pay": { calls: 2, tried: 9, refused: 4 } }
-  assert.deepEqual({ ...changeReasons(text, checked) }, { "Book.pay": { calls: 2, tried: 9, refused: 4, notRefused: {
-    "NOT CHANGED": "held (1)", "accepted by the circuit, NOT JUDGED": "amount (2, with others 1), held (1)" } } })
-  assert.throws(() => changeReasons(text, { "Book.pay": { calls: 2, tried: 9, refused: 5 } }), /summary differs for Book.pay/)
-  assert.throws(() => changeReasons(text, { ...checked, "Book.stop": checked["Book.pay"] }), /missing changed-value result for Book.stop/)
-  assert.throws(() => changeReasons(text.replace("    NOT", "  NOT"), checked), /unknown changed-value result: NOT CHANGED/)
-  console.log("PASS every changed-value reason kept, unknown and conflicting summaries refused")
+  const notRefused = { "NOT CHANGED": { held: { alone: 1, withOthers: 0 } }, "NOT JUDGED": { amount: { alone: 2, withOthers: 1 } } }
+  const sample = { calls: 2, tried: 9, trials: 12, refused: 5, notRefused }
+  assert.equal(validSample(sample, 2), true)
+  assert.equal(keptText({ ...notRefused["NOT CHANGED"], ...notRefused["NOT JUDGED"] }), "held (1), amount (2, with others 1)")
+  for (const changed of [{ calls: 3 }, { tried: 13 }, { refused: 10 }, { trials: 8 }, { notRefused: {} },
+    { notRefused: { "NOT CHANGED": { held: { alone: 0, withOthers: 0 } } } }])
+    assert.equal(validSample({ ...sample, ...changed }, 2), false, JSON.stringify(changed))
+  console.log("PASS every changed-value reason printed and conflicting counts refused")
 }
 
 function packContents() {

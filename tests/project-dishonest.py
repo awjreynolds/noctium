@@ -115,13 +115,51 @@ def sweep(suite, directory):
         return list(pool.map(lambda index: remove(bundle, calls, work, index), indexes))
 
 
+def summary(bundle, calls):
+    result = run(HOST, "replay", bundle, "--summary", input=json.dumps(calls))
+    assert result.returncode == 0, result.stdout
+    [row] = json.loads(result.stderr).values()
+    return row
+
+
+def owned(directory):
+    work = Path(directory) / "Owned"
+    work.mkdir()
+    bundle, calls = capture("examples/Owned", work)
+    calls = json.loads(calls)
+    [call] = [call for call in calls if call["operation"] == "transfer" and len(call["before"]["balances"]) == 2]
+    [mint] = [call for call in calls if call["operation"] == "mint" and len(call["before"]["balances"]) == 1]
+    once, twice = summary(bundle, [call]), summary(bundle, [call, call])
+    assert (twice["tried"], twice["refused"], twice["notRefused"]) == (once["tried"], once["refused"], once["notRefused"])
+    assert twice["trials"] == 2 * once["trials"] > 2 * once["tried"], (once, twice)
+    print("PASS repeated trials count once as a change")
+    kept = summary(bundle, [mint])["notRefused"]["another call that the source accepts"]
+    assert kept["amount"]["withOthers"] and kept["to"]["alone"] and "secret" not in kept, kept
+    print("PASS an unchanged input is not named")
+    metadata = json.loads((bundle / "noctium.json").read_text())
+    [entry] = [entry for entry in metadata["contracts"][0]["entrypoints"] if entry["name"] == "transfer"]
+    circuit = json.loads((bundle / entry["nativeCircuitFile"]).read_text())
+    [shown] = [step["output"] for step in circuit["instructions"]
+               if step["op"] == "cond_select" and step["bit"] == "%input_listed" and step["a"] == "0x01"]
+    [popped] = [step for step in circuit["instructions"] if step["op"] == "impact" and shown in step["inputs"]]
+    popped["inputs"] = ["0x01" if value == shown else value for value in popped["inputs"]]
+    record(bundle, metadata, entry, circuit)
+    code, report = replay(bundle, json.dumps([call]))
+    fault = "FAIL changed listed and into: accepted with a value that the ledger does not hold"
+    assert code == 1 and fault in report, report
+    print("PASS an unpublished membership flag is caught together with its value")
+
+
 def main():
     implied = json.loads(IMPLIED.read_text())
     scratch = ROOT / "build/experiments"
     scratch.mkdir(exist_ok=True, parents=True)
     wrong = []
+    selected = set(sys.argv[1:]) or None
     with TemporaryDirectory(dir=scratch) as directory:
-        for suite in sys.argv[1:] or SUITES:
+        if selected is None or "examples/Owned" in selected:
+            owned(directory)
+        for suite in SUITES if selected is None else selected - {"examples/Owned"}:
             rows = sweep(suite, directory)
             caught = [name for name, faults in rows if faults]
             print(f"{suite}: {len(caught)} of {len(rows)} removed constraints caught")

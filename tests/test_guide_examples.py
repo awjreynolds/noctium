@@ -324,7 +324,7 @@ class TokenGuide(unittest.TestCase):
                     sample = report["changedValues"]["checked"]["Token.claim"]
                     self.assertEqual(sample["calls"], 4)
                     self.assertGreater(sample["refused"], 0)
-                    self.assertIn(f'{sample["tried"]} changes to 4 accepted calls, {sample["refused"]} refused', output)
+                    self.assertIn(f'{sample["tried"]} different changes to 4 accepted calls, {sample["refused"]} refused', output)
                     self.assertEqual(len(report["localnetReceipt"]["additionalCalls"]), 1)
                     self.assertEqual(report["maintenanceAuthority"]["choice"], "locked")
                     self.assertIn("releaseSha256", report["packages"]["noctium"])
