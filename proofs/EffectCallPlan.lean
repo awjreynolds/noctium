@@ -1,0 +1,388 @@
+import proofs.EffectCallDecides
+
+/-! The plan file of one call, and its meaning. Each operand of the file is read back as a typed
+expression, and each entry as one operation of the compiler. The program of a plan is the
+instruction fields of its operations, evaluated over the values that the host may see. A checked
+plan gives exactly the program that the circuit publishes. -/
+namespace Noctium.EffectCall
+
+open Verification Verification.NativeRelation Verification.NativeRelationJson
+open OpenZeppelinPort.ConfidentialTokenNative
+open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Lean (Json)
+
+/-! ### Reading an operand -/
+
+abbrev Types := List (String × Ty)
+
+def typed (ty : Ty) (e : Sigma Expr) : Except String (Expr ty) :=
+  if same : e.1 = ty then .ok (same ▸ e.2) else .error "wrong operand type"
+
+def unsigned (e : Sigma Expr) : Except String ((maximum : Nat) × Expr (.uint maximum)) :=
+  match e with
+  | ⟨.uint maximum, e⟩ => .ok ⟨maximum, e⟩
+  | _ => .error "expected an unsigned operand"
+
+def decimal (text : String) : Except String Nat :=
+  match ImpactDecimal.parseCanonical text with
+  | some n => .ok n
+  | none => .error "noncanonical decimal"
+
+def typeNamed (name : String) : Except String Ty :=
+  if name = "Bytes<32>" then .ok (.bytes 32) else
+    match ImpactScalarType.parseScalarTypeName name with
+    | some ty => .ok ty
+    | none => .error "unsupported type"
+
+def pair (here : Json → Except String (Sigma Expr)) (raw : Json) :
+    Except String (Sigma Expr × Sigma Expr) := do
+  exactFields raw ["tag", "left", "right"]
+  return (← here (← raw.getObjVal? "left"), ← here (← raw.getObjVal? "right"))
+
+/-- Read the bindings in order. Each one is in scope for the next. -/
+def bindings (operand : Types → Json → Except String (Sigma Expr)) (types : Types) (body : Json) :
+    List (String × Json) → Except String (Sigma Expr)
+  | [] => operand types body
+  | (name, raw) :: rest => do
+    let value ← operand types raw
+    let inner ← bindings operand ((name, value.1) :: types) body rest
+    return ⟨inner.1, .letE name value.2 inner.2⟩
+
+def readExpr : Nat → Types → Json → Except String (Sigma Expr)
+  | 0, _, _ => throw "operand is nested too deeply"
+  | fuel + 1, types, raw => do
+    let here := readExpr fuel types
+    match ← stringField raw "tag" with
+    | "bytes32Literal" =>
+      exactFields raw ["tag", "values"]
+      return ⟨_, .bytes32Literal (← (← arrayField raw "values").toList.mapM Json.getNat?)⟩
+    | "boolAnd" =>
+      let (a, b) ← pair here raw
+      return ⟨_, .boolAnd (← typed .bool a) (← typed .bool b)⟩
+    | "boolOr" =>
+      let (a, b) ← pair here raw
+      return ⟨_, .boolOr (← typed .bool a) (← typed .bool b)⟩
+    | "boolXor" =>
+      let (a, b) ← pair here raw
+      return ⟨_, .boolXor (← typed .bool a) (← typed .bool b)⟩
+    | "persistentHash32" =>
+      exactFields raw ["tag", "value"]
+      return ⟨_, .persistentHash32 (← typed (.bytes 32) (← here (← raw.getObjVal? "value")))⟩
+    | _ => match ← ImpactExpressionNode.decode raw with
+      | .native text => return ⟨_, .native (← decimal text)⟩
+      | .bool b => return ⟨_, .bool b⟩
+      | .uint maximum text => return ⟨_, .uint (← decimal maximum) (← decimal text)⟩
+      | .reference name => match types.lookup name with
+        | some ty => return ⟨ty, .ref name⟩
+        | none => throw "operand names an undeclared value"
+      | .binary .eq left right =>
+        let a ← here left
+        return ⟨_, .eq a.2 (← typed a.1 (← here right))⟩
+      | .binary .less left right =>
+        return ⟨_, .ult (← unsigned (← here left)).2 (← unsigned (← here right)).2⟩
+      | .binary .add left right =>
+        return ⟨_, .add (← typed .native (← here left)) (← typed .native (← here right))⟩
+      | .binary .mul left right =>
+        return ⟨_, .mul (← typed .native (← here left)) (← typed .native (← here right))⟩
+      | .binary .sub left right =>
+        return ⟨_, .sub (← typed .native (← here left)) (← typed .native (← here right))⟩
+      | .unsigned .add maximum left right =>
+        let a ← unsigned (← here left)
+        let b ← unsigned (← here right)
+        ensure ((← decimal maximum) = a.1 + b.1) "wrong bound of a sum"
+        return ⟨_, .uadd a.2 b.2⟩
+      | .unsigned .sub maximum left right =>
+        let a ← unsigned (← here left)
+        ensure ((← decimal maximum) = a.1) "wrong bound of a difference"
+        return ⟨_, .usub a.2 (← unsigned (← here right)).2⟩
+      | .unsigned .mul maximum left right =>
+        let a ← unsigned (← here left)
+        let b ← unsigned (← here right)
+        ensure ((← decimal maximum) = a.1 * b.1) "wrong bound of a product"
+        return ⟨_, .umul a.2 b.2⟩
+      | .cast target value => return ⟨_, .cast (← typeNamed target) (← here value).2⟩
+      | .bind rows body => bindings (readExpr fuel) types body rows
+      | .assertThen condition body =>
+        return ⟨_, .assertE (← typed .bool (← here condition)) (← here body).2⟩
+      | .select condition yes no =>
+        let a ← here yes
+        return ⟨_, .select (← typed .bool (← here condition)) a.2 (← typed a.1 (← here no))⟩
+      | .poseidon2 domain left right =>
+        return ⟨_, .poseidon2 (← decimal domain) (← typed .native (← here left))
+          (← typed .native (← here right))⟩
+
+/-! ### Reading an operation -/
+
+structure Item where
+  guard : Option (Expr .bool)
+  op : Backend.Impact.Op
+
+def small (raw : Json) (name : String) (limit : Nat) : Except String Nat := do
+  let n ← naturalField raw name
+  ensure (n < limit) "operand exceeds its width"
+  return n
+
+def readAligned (types : Types) (raw : Json) : Except String Backend.Impact.Aligned := do
+  let e ← readExpr fuel types (← raw.getObjVal? "expression")
+  match ← stringField raw "alignment" with
+  | "field" => return .field (← typed .native e)
+  | "bit" => return .bitExpr (← typed .bool e)
+  | "bytes32" => return .bytes32 (← typed (.bytes 32) e)
+  | "u64" => return .counter (← typed _ e)
+  | text => match ImpactWireDecoder.byteAlignmentWidth text with
+    | some width => return .sized width (← typed .native e)
+    | none => throw "unsupported alignment"
+
+def readKey (types : Types) (raw : Json) : Except String Backend.Impact.Aligned := do
+  exactFields raw ["alignment", "expression"]
+  readAligned types raw
+
+def readKeys (types : Types) (raw : Json) : Except String (List Backend.Impact.Aligned) := do
+  (← arrayField raw "keys").toList.mapM (readKey types)
+
+def readBare (types : Types) (raw : Json) : Except String Backend.Impact.Op := do
+  match ← stringField raw "op" with
+  | "dup" => exactFields raw ["op"]; return .dup
+  | "new" => exactFields raw ["op"]; return .newMap
+  | "member" => exactFields raw ["op"]; return .member
+  | "insert" => exactFields raw ["op", "n"]; return .insert (← small raw "n" 16)
+  | "index" => match raw.getObjVal? "key" with
+    | .ok key =>
+      exactFields raw ["op", "slot", "pushPath", "key"]
+      ensure (!(← raw.getObjValAs? _root_.Bool "pushPath")) "a keyed index leaves no path"
+      return .mapIndex (← small raw "slot" 256) (← readKey types key)
+    | .error _ =>
+      exactFields raw ["op", "slot", "pushPath"]
+      return .index (← small raw "slot" 256) (← raw.getObjValAs? _root_.Bool "pushPath")
+  | "indexPath" =>
+    exactFields raw ["op", "slot", "pushPath", "keys"]
+    return .indexPath (← small raw "slot" 256) (← raw.getObjValAs? _root_.Bool "pushPath")
+      (← readKeys types raw)
+  | "push" =>
+    exactFields raw ["op", "storage", "alignment", "expression"]
+    return .push (← readAligned types raw) (← raw.getObjValAs? _root_.Bool "storage")
+  | "popeq" =>
+    exactFields raw ["op", "alignment", "expression"]
+    return .popeq (← readAligned types raw)
+  | _ => throw "unsupported operation"
+
+def readItem (types : Types) (raw : Json) : Except String Item := do
+  if (← stringField raw "op") = "guarded" then
+    exactFields raw ["op", "guard", "operation"]
+    return ⟨some (← typed .bool (← readExpr fuel types (← raw.getObjVal? "guard"))),
+      ← readBare types (← raw.getObjVal? "operation")⟩
+  return ⟨none, ← readBare types raw⟩
+
+/-- The name and type of one value that the host takes from the transcript. -/
+def readDeclared (raw : Json) : Except String (String × Ty) := do
+  return (← stringField raw "name", ← typeNamed (← stringField raw "type"))
+
+/-- Read the operations of a plan for this call. A plan may also name the circuit's outputs. A
+plan with calls to other contracts, hosted inputs or an earlier state is refused. -/
+def readPlan (call : Entrypoint) (raw : Json) : Except String (List Item) := do
+  ensure (PlanFields.listed raw) "unlisted plan field"
+  for name in ["continuations", "callInputs", "priorState", "opaqueBytesCodec"] do
+    ensure (raw.getObjVal? name).toOption.isNone "unsupported plan field"
+  ensure ((← stringField raw "entrypoint") = call.name) "plan of another entrypoint"
+  let reads ← (← arrayField raw "reads").toList.mapM readDeclared
+  let types := reads ++ call.circuit.outputs.map fun out => (out.name, out.ty)
+  (← arrayField raw "operations").toList.mapM (readItem types)
+
+def planItems (call : Entrypoint) (bytes : ArtifactBytes.Bytes) : Except String (List Item) :=
+  (ArtifactBytes.parseWithLimit (1024 * 1024) bytes).bind (readPlan call)
+
+/-! ### The program of a plan -/
+
+def groupValue (ctx : EvalContext) (env : EvalEnv) (group : List (Expr .native)) :
+    Option (List Scalar) :=
+  group.mapM fun e => (e.eval ctx env).toOption.map scalar
+
+def Item.active (ctx : EvalContext) (env : EvalEnv) (item : Item) : Option _root_.Bool :=
+  match item.guard with
+  | none => some Bool.true
+  | some condition => (condition.eval ctx env).toOption
+
+/-- The instructions of one entry. An entry whose condition is false gives none, and its operands
+are not evaluated. -/
+def Item.program (ctx : EvalContext) (env : EvalEnv) (item : Item) :
+    Option (List (List Scalar)) := do
+  let active ← item.active ctx env
+  if active then item.op.fieldGroups.mapM (groupValue ctx env) else some []
+
+def program (ctx : EvalContext) (env : EvalEnv) (items : List Item) :
+    Option (List (List Scalar)) :=
+  (items.mapM (Item.program ctx env)).map List.flatten
+
+/-! ### The check -/
+
+/-- The wire of one instruction field. A Bool is published as zero or one. -/
+def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
+  | .select condition (.native 1) (.native 0) => do
+    let f ← locate steps fuel Γ condition
+    let .field a := f.rep | none
+    return ⟨a, Bool.true⟩
+  | e => do
+    let f ← locate steps fuel Γ e
+    let .field a := f.rep | none
+    return ⟨a, Bool.false⟩
+
+def carried (steps : List Step) (Γ : Symbols) (g : Operand) :
+    List (Expr .native) → List Operand → _root_.Bool
+  | [], [] => Bool.true
+  | e :: es, a :: as' => (match partOf steps Γ e with
+    | some p => carries steps g p a
+    | none => Bool.false) && carried steps Γ g es as'
+  | _, _ => Bool.false
+
+/-- One Impact row for each instruction, in order. The rows that follow are returned. -/
+def rowsOf (steps : List Step) (Γ : Symbols) (g : Operand) : List (List (Expr .native)) →
+    List (Operand × List Operand) → Option (List (Operand × List Operand))
+  | [], rows => some rows
+  | group :: groups, (h, fields) :: rows =>
+    if g = h ∧ carried steps Γ g group fields then rowsOf steps Γ g groups rows else none
+  | _, _ => none
+
+def guardWire (steps : List Step) (Γ : Symbols) : Option (Expr .bool) → Option Operand
+  | none => some (.immediate one)
+  | some condition => do
+    let f ← locate steps fuel Γ condition
+    let .field g := f.rep | none
+    return g
+
+def fits (steps : List Step) (Γ : Symbols) :
+    List Item → List (Operand × List Operand) → _root_.Bool
+  | [], rows => rows.isEmpty
+  | item :: items, rows => match guardWire steps Γ item.guard with
+    | some g => match rowsOf steps Γ g item.op.fieldGroups rows with
+      | some rest => fits steps Γ items rest
+      | none => Bool.false
+    | none => Bool.false
+
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+  {env : EvalEnv}
+
+private theorem field_native {a : Operand} {v : Nat}
+    (is : (Rep.field a).Is ctx w .native v) : a.read w.native = scalar v := by
+  rw [← show (a.read w.native).val = v from is, scalar_val]
+
+private theorem partOf_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env)
+    {e : Expr .native} {p : Part} (found : partOf steps Γ e = some p) :
+    ∃ v, e.eval ctx env = .ok v ∧ p.read w = scalar v ∧ p.Fine w := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  unfold partOf at found
+  split at found
+  · rename_i condition
+    obtain ⟨⟨rep, _, _⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
+    cases rep <;> cases found
+    obtain ⟨b, value, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    have wired : _ = bit b := is
+    have positive : 1 < ctx.modulus := by rw [modulus]; decide
+    refine ⟨if b then 1 else 0, ?_, ?_, fun _ => ?_⟩
+    · rw [Expr.eval, value, Expr.eval, Expr.eval]
+      simp [positive, Nat.lt_trans Nat.zero_lt_one positive, Bind.bind, Except.bind, Pure.pure,
+        Except.pure]
+    · rw [Part.read, wired]; cases b <;> rfl
+    · rw [Part.read, wired]; cases b <;> simp [bit]
+  · obtain ⟨⟨rep, _, _⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
+    cases rep <;> cases found
+    obtain ⟨v, value, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    exact ⟨v, value, field_native is, by simp [Part.Fine]⟩
+
+private theorem carried_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {g : Operand}
+    (active : g.read w.native = one) {group : List (Expr .native)} {fields : List Operand}
+    (ok : carried steps Γ g group fields = Bool.true) :
+    groupValue ctx env group = some (fields.map (·.read w.native)) := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  induction group generalizing fields with
+  | nil => cases fields <;> first | rfl | contradiction
+  | cons e group ih =>
+    cases fields with
+    | nil => contradiction
+    | cons a fields =>
+      rw [carried, Bool.and_eq_true] at ok
+      obtain ⟨here, others⟩ := ok
+      split at here <;> try contradiction
+      rename_i p found
+      obtain ⟨v, value, reads, fine⟩ := partOf_sound modulus rows bound found
+      have next := ih others
+      unfold groupValue at next ⊢
+      rw [List.mapM_cons, next, value]
+      simp [Except.toOption, carries_read defined here fine active, reads]
+
+private theorem rowsOf_sound (modulus : ctx.modulus = Field.modulus)
+    (holds : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {g : Operand}
+    {groups : List (List (Expr .native))} {rows rest : List (Operand × List Operand)}
+    (ok : rowsOf steps Γ g groups rows = some rest) :
+    ∃ front, rows.filterMap (readRow w) = front ++ rest.filterMap (readRow w) ∧
+      (g.read w.native = one → groups.mapM (groupValue ctx env) = some front) ∧
+      (g.read w.native ≠ one → front = []) := by
+  induction groups generalizing rows with
+  | nil => cases ok; exact ⟨[], rfl, fun _ => rfl, fun _ => rfl⟩
+  | cons group groups ih =>
+    cases rows with
+    | nil => contradiction
+    | cons row rows =>
+      obtain ⟨h, fields⟩ := row
+      rw [rowsOf] at ok
+      split at ok <;> try contradiction
+      rename_i same
+      obtain ⟨rfl, same⟩ := same
+      obtain ⟨front, eq, on, off⟩ := ih ok
+      by_cases active : g.read w.native = one
+      · refine ⟨fields.map (·.read w.native) :: front, ?_, fun _ => ?_, fun no => absurd active no⟩
+        · rw [List.filterMap_cons, readRow, ite_eq_left active, eq]; rfl
+        · rw [List.mapM_cons, carried_sound modulus holds bound active same, on active]; rfl
+      · refine ⟨front, ?_, fun yes => absurd yes active, off⟩
+        rw [List.filterMap_cons, readRow, ite_eq_right active, eq]
+
+/-- A plan whose operations fit the Impact rows gives the program that the circuit publishes. -/
+theorem fits_sound (modulus : ctx.modulus = Field.modulus)
+    (holds : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env)
+    {items : List Item} {rows : List (Operand × List Operand)}
+    (ok : fits steps Γ items rows = Bool.true) :
+    program ctx env items = some (rows.filterMap (readRow w)) := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (holds step inside)
+  induction items generalizing rows with
+  | nil =>
+    cases List.isEmpty_iff.mp ok
+    rfl
+  | cons item items ih =>
+    rw [fits] at ok
+    split at ok <;> try contradiction
+    rename_i g wired
+    split at ok <;> try contradiction
+    rename_i rest split_
+    obtain ⟨front, eq, on, off⟩ := rowsOf_sound modulus holds bound split_
+    have condition : ∃ b, item.active ctx env = some b ∧ g.read w.native = bit b := by
+      unfold Item.active
+      cases found : item.guard with
+      | none => rw [found] at wired; cases wired; exact ⟨Bool.true, rfl, rfl⟩
+      | some c =>
+        rw [found] at wired
+        obtain ⟨⟨rep, _, _⟩, located, wired⟩ := Option.bind_eq_some_iff.mp wired
+        cases rep <;> cases wired
+        obtain ⟨b, value, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+          (.inl holds)
+        exact ⟨b, by simp [value, Except.toOption], is⟩
+    obtain ⟨b, guarded, flag⟩ := condition
+    have here : item.program ctx env = some front := by
+      unfold Item.program
+      rw [guarded]
+      cases b
+      · rw [off (by rw [flag]; decide)]; rfl
+      · exact on (by rw [flag]; rfl)
+    have next := ih ok
+    unfold program at next ⊢
+    rw [List.mapM_cons, here]
+    obtain ⟨parts, ran, flat⟩ := Option.map_eq_some_iff.mp next
+    rw [ran, eq, ← flat]
+    rfl
+
+end Noctium.EffectCall
