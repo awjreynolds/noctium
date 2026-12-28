@@ -127,7 +127,6 @@ fn witness_host(
             .cloned()
             .collect::<Vec<_>>();
         let mut context = context;
-        // Ledger witness slots come from the authenticated native cursor, never a host provider.
         context
             .providers
             .retain(|provider| !ledger_witnesses.contains(&provider.input));

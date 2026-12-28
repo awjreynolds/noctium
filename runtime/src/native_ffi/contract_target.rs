@@ -250,12 +250,6 @@ pub(super) fn check_deployment_checkpoint(
     Ok(())
 }
 
-/// Restore a journaled deployment. A checked descriptor may supply the prior verifier bundle
-/// and canonical lowercase hex of the tagged Schnorr public key used at staged deployment.
-///
-/// # Safety
-/// Same buffers as target_begin plus a public SDK60 deployment attempt identity. The explicit
-/// journal directory is host-authorized and contains the durable deployment attempt.
 #[cfg(feature = "localnet")]
 fn restore_deployment_target(
     begin: ContractTargetBegin,
@@ -315,6 +309,12 @@ fn restore_deployment_target(
     Ok((target, metadata, begin.journal_directory))
 }
 
+/// Restore a journaled deployment. A checked descriptor may supply the prior verifier bundle
+/// and canonical lowercase hex of the tagged Schnorr public key used at staged deployment.
+///
+/// # Safety
+/// Same buffers as target_begin plus a public SDK60 deployment attempt identity. The explicit
+/// journal directory is host-authorized and contains the durable deployment attempt.
 #[cfg(feature = "localnet")]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_native_contract_target_restore(

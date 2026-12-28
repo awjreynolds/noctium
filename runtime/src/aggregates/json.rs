@@ -125,7 +125,9 @@ impl Parser<'_> {
 
     fn array_frame(&mut self, stack: &mut Vec<JsonFrame>) -> Result<()> {
         self.ws();
-        let frame = stack.last().expect("array frame is present");
+        let frame = stack
+            .last_mut()
+            .ok_or_else(|| anyhow!("missing JSON array frame"))?;
         let index = frame.index;
         match frame.state {
             0 | 1 => {
@@ -138,7 +140,7 @@ impl Parser<'_> {
                 if let JsonNode::Array(items) = &mut self.nodes[index] {
                     items.push(child);
                 }
-                stack.last_mut().expect("array frame is present").state = 2;
+                frame.state = 2;
                 if compound {
                     stack.push(JsonFrame {
                         index: child,
@@ -151,7 +153,7 @@ impl Parser<'_> {
             2 => match self.bytes.get(self.at) {
                 Some(b',') => {
                     self.at += 1;
-                    stack.last_mut().expect("array frame is present").state = 1;
+                    frame.state = 1;
                 }
                 Some(b']') => {
                     self.at += 1;
@@ -159,14 +161,16 @@ impl Parser<'_> {
                 }
                 _ => bail!("malformed JSON array"),
             },
-            _ => unreachable!(),
+            _ => bail!("malformed JSON array"),
         }
         Ok(())
     }
 
     fn object_frame(&mut self, stack: &mut Vec<JsonFrame>) -> Result<()> {
         self.ws();
-        let frame = stack.last().expect("object frame is present");
+        let frame = stack
+            .last_mut()
+            .ok_or_else(|| anyhow!("missing JSON object frame"))?;
         let index = frame.index;
         match frame.state {
             0 | 1 => {
@@ -176,7 +180,6 @@ impl Parser<'_> {
                     return Ok(());
                 }
                 let key = self.string()?;
-                let frame = stack.last_mut().expect("object frame is present");
                 ensure!(frame.keys.insert(key.clone()), "duplicate JSON field");
                 frame.key = Some(key);
                 frame.state = 2;
@@ -187,22 +190,20 @@ impl Parser<'_> {
                     "malformed JSON object"
                 );
                 self.at += 1;
-                stack.last_mut().expect("object frame is present").state = 3;
+                frame.state = 3;
             }
             3 => {
                 let (child, compound) = self.value()?;
                 if let JsonNode::Object(fields) = &mut self.nodes[index] {
                     fields.push((
-                        stack
-                            .last_mut()
-                            .expect("object frame is present")
+                        frame
                             .key
                             .take()
                             .ok_or_else(|| anyhow!("missing JSON key"))?,
                         child,
                     ));
                 }
-                stack.last_mut().expect("object frame is present").state = 4;
+                frame.state = 4;
                 if compound {
                     stack.push(JsonFrame {
                         index: child,
@@ -215,7 +216,7 @@ impl Parser<'_> {
             4 => match self.bytes.get(self.at) {
                 Some(b',') => {
                     self.at += 1;
-                    stack.last_mut().expect("object frame is present").state = 1;
+                    frame.state = 1;
                 }
                 Some(b'}') => {
                     self.at += 1;
@@ -223,7 +224,7 @@ impl Parser<'_> {
                 }
                 _ => bail!("malformed JSON object"),
             },
-            _ => unreachable!(),
+            _ => bail!("malformed JSON object"),
         }
         Ok(())
     }
