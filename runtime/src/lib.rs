@@ -42,13 +42,7 @@ use transient_crypto::{
 
 pub const LEDGER_REVISION: &str = "e95ea686c5c586be7607af360b24f8e296cf6114";
 pub const ZKIR_REVISION: &str = profile::REVISION;
-pub const MAX_HASH_TO_CURVE_FIELDS: usize = 1024;
-pub const MAX_TRANSIENT_HASH_FIELDS: usize = 1024;
 pub(crate) const MAX_SCHNORR_MESSAGE_FIELDS: usize = aggregates::MAX_SEQUENCE;
-pub const MODULUS: &str =
-    "52435875175126190479447740508185965837690552500527637822603658699938581184513";
-pub type Db = InMemoryDB;
-pub type Program = Vec<Op<ResultModeVerify, Db>>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -87,31 +81,6 @@ impl Value {
             Self::JubjubPoint(value) => Ok(*value),
             _ => bail!("expected JubjubPoint value"),
         }
-    }
-}
-pub fn canonical_field(text: &str) -> Result<Fr> {
-    ensure!(
-        !text.is_empty()
-            && text.len() <= MODULUS.len()
-            && text.bytes().all(|b| b.is_ascii_digit())
-            && (text == "0" || !text.starts_with('0')),
-        "Native input must be a canonical decimal string"
-    );
-    let n =
-        BigUint::parse_bytes(text.as_bytes(), 10).ok_or_else(|| anyhow!("invalid Native input"))?;
-    ensure!(
-        n < BigUint::parse_bytes(MODULUS.as_bytes(), 10).unwrap(),
-        "Native input out of range"
-    );
-    Fr::from_le_bytes(&n.to_bytes_le()).ok_or_else(|| anyhow!("invalid Native encoding"))
-}
-pub fn field_decimal(n: Fr) -> String {
-    BigUint::from_bytes_le(&n.as_le_bytes()).to_str_radix(10)
-}
-pub fn field_value(n: Fr) -> AlignedValue {
-    AlignedValue {
-        value: FabValue(vec![n.into()]),
-        alignment: Alignment::singleton(AlignmentAtom::Field),
     }
 }
 fn aligned_bytes(value: &Value) -> Result<AlignedValue> {
@@ -9816,3 +9785,7 @@ mod shielded_claim_tests;
 
 #[cfg(test)]
 mod impact_vm_groups;
+
+mod primitives;
+
+pub use primitives::{Db, MAX_HASH_TO_CURVE_FIELDS, MAX_TRANSIENT_HASH_FIELDS, MODULUS, Program, canonical_field, field_decimal, field_value};

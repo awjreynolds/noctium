@@ -1,7 +1,7 @@
 //! Ordered native staging for the independent shielded operations. Kernel claims
 //! are sets, so they cannot recover multiplicity or the caller's chosen order.
 use super::*;
-use crate::funding::CONTRACT_SEGMENT;
+use crate::primitives::CONTRACT_SEGMENT;
 use coin_structure::coin::Commitment;
 use ledger::structure::GUARANTEED_SEGMENT;
 use onchain_runtime::{context::Effects, ops::expect_checked};

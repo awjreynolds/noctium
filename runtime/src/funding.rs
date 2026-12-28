@@ -27,7 +27,7 @@ use transient_crypto::{
 
 pub type UnsealedTransaction = Transaction<Signature, ProofMarker, PedersenRandomness, Db>;
 pub type SealedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
-pub const CONTRACT_SEGMENT: u16 = 1;
+pub use crate::primitives::CONTRACT_SEGMENT;
 pub const FUNDING_SEGMENT: u16 = 2;
 
 pub(crate) fn admissible_actions(intent: &ProvedNativeIntent) -> bool {

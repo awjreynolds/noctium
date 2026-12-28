@@ -45,6 +45,7 @@ SUPPLEMENT = (
     "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
+    "runtime/src/primitives.rs",
     "runtime/src/private_config_tests.rs",
     "runtime/src/shared_binding_tests.rs",
     "runtime/src/shielded_claim_tests.rs",
