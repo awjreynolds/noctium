@@ -66,7 +66,7 @@ The command fetches the locked crates, builds Midnight's key tool if its record 
 - a component without a licence text
 
 The public packer also refuses six unresolved [MIT copyright lines](licenses/upstream/SOURCES.md).
-The rehearsal includes upstream declarations and permission terms for inspection. See the
+The [link audit](licenses/link-audit.md) identifies base58 in the shipped programs. The rehearsal keeps its declaration and permission terms and omits the five unused entries. See the
 [Apache NOTICE audit](licenses/apache/UPSTREAM-NOTICE-AUDIT.md) and [GMP relinking steps](RELINK.md).
 Two standalone Lean checkers, lean4lean and con-leche, are omitted because they carry their own GMP copies.
 
