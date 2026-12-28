@@ -123,6 +123,30 @@ private def guarded (bytes : ArtifactBytes.Bytes) : IO Unit := do
               throw (IO.userError "wrong guarded write")
   IO.println "PASS guarded order, OR, XOR and NOT across 24 inputs and three opcode faults"
 
+private def checkBindings (dir : System.FilePath) : IO Unit := do
+  let mut refused := []
+  for name in ["boundLeft", "boundRight"] do
+    let some call := EffectCallOrder.entrypoints.find? (·.name == name)
+      | throw (IO.userError s!"missing {name}")
+    let bytes := (← IO.FS.readBinFile (dir / s!"EffectCallOrder.{name}.zkir")).data.toList
+    let rows ← IO.ofExcept (Backend.Native.arrayField (← IO.ofExcept (ArtifactBytes.parse bytes)) "instructions")
+    let ops := rows.toList.filterMap fun r => (r.getObjValAs? String "op").toOption
+    unless ops.contains "xor" && !ops.contains "not" && (circuitRows bytes).isOk do
+      throw (IO.userError s!"{name} did not emit typed XOR")
+    unless check EffectCallOrder.state call bytes do refused := name :: refused
+  unless refused.isEmpty do throw (IO.userError s!"typed XOR refused {refused}")
+  IO.println "PASS let-bound true on each side of XOR"
+
+private def checkOrder : IO Unit := do
+  let a := Operand.immediate zero
+  let b := Operand.immediate one
+  let rows := [instr (.lessThan a b 1 "%t1"), instr (.lessThan a b 1 "%t2"),
+    instr (.testEq (.reference "%t2") a "%g2"), instr (.select (.reference "%g2") b a "%v"),
+    instr (.testEq (.reference "%t1") a "%g1")]
+  unless ordered [] rows && ordered [] (shareGuards rows) do
+    throw (IO.userError "guard sharing introduced a forward reference")
+  IO.println "PASS earlier select keeps its available guard"
+
 def run (dir : System.FilePath) : IO Unit := do
   for call in [transfer, mint] do
     let bytes := (← IO.FS.readBinFile (dir / s!"Mine.{call.name}.zkir")).data.toList
@@ -134,6 +158,8 @@ def run (dir : System.FilePath) : IO Unit := do
       IO.ofExcept (faults bytes)
       IO.println "PASS short width, swapped operands, inverted result, missing and wrong range, dropped assertion, reversed Impact guard"
   guarded (← IO.FS.readBinFile (dir / "EffectCallOrder.compare.zkir")).data.toList
+  checkBindings dir
+  checkOrder
 
 end Noctium.OwnedReplay
 

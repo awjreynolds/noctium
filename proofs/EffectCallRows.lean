@@ -70,11 +70,16 @@ private def sameOrder (steps : List Step) (t : String) : Option String :=
       if d = t then wire steps fun n => instr (.lessThan a b k n) else none
     | _ => none
 
-private def commonGuard (steps : List Step) (g : String) : String :=
+private def candidateGuard (steps : List Step) (g : String) : String :=
   (do
     let t ← negatedOrder steps g
     let first ← sameOrder steps t
     wire steps fun d => instr (.testEq (.reference first) (.immediate zero) d)).getD g
+
+private def commonGuard (steps : List Step) (g : String) : String :=
+  let first := candidateGuard steps g
+  let position := fun name => steps.findIdx fun s => (outNames s).contains name
+  if position first < position g then first else g
 
 private def shareGuard (steps : List Step) : Step → Step
   | .base (.shared (.scalar (.select (.reference g) a b d))) =>
@@ -103,6 +108,10 @@ private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalC
       (mem : instr (.testEq (.reference t) (.immediate zero) d) ∈ steps) :
       w.native d = bit (decide (w.native t = zero)) := (fixed mem rfl).1
   unfold commonGuard
+  dsimp only
+  split
+  case isFalse => rfl
+  unfold candidateGuard
   cases h : (do
     let t ← negatedOrder steps g
     let first ← sameOrder steps t

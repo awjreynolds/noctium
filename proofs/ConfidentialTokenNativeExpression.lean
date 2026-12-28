@@ -99,9 +99,14 @@ private def typedGate (steps : List Step) (exclusive : _root_.Bool) (a b : Opera
   let dst ← wire steps fun d => instr (.add (.reference result) (.immediate zero) d)
   return (dst, flag)
 
-private def exclusiveGate (steps : List Step) (a b : Operand) : Option (String × Operand) :=
-  if a = .immediate one then inverted steps b
-  else if b = .immediate one then inverted steps a
+private def literalTrue : Expr .bool → _root_.Bool
+  | .bool Bool.true => Bool.true
+  | _ => Bool.false
+
+private def exclusiveGate (steps : List Step) (left right : Expr .bool) (a b : Operand) :
+    Option (String × Operand) :=
+  if literalTrue left ∧ a = .immediate one then inverted steps b
+  else if literalTrue right ∧ b = .immediate one then inverted steps a
   else typedGate steps Bool.true a b
 
 /-- The asserted comparisons of an operand with a literal. A repeated check has its own output. -/
@@ -323,7 +328,7 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       let u ← locate steps fuel Γ right
       let .field a := v.rep | none
       let .field b := u.rep | none
-      let (d, flag) ← exclusiveGate steps a b
+      let (d, flag) ← exclusiveGate steps left right a b
       return ⟨.field (.reference d), v.rows ++ u.rows,
         .reference d :: flag :: a :: b :: (v.bits ++ u.bits)⟩
     | _, .boolOr left right => do
@@ -1408,17 +1413,20 @@ private theorem typedGate_value (defined : ∀ step ∈ steps, Defines ctx w ste
 
 private theorem exclusiveGate_value (defined : ∀ step ∈ steps, Defines ctx w step)
     {a b flag : Operand} {d : String} {x y : _root_.Bool}
-    (found : exclusiveGate steps a b = some (d, flag)) (left : a.read w.native = bit x)
+    {l r : Expr .bool} (found : exclusiveGate steps l r a b = some (d, flag))
+    (left : a.read w.native = bit x)
     (right : b.read w.native = bit y) :
     w.native d = bit (x != y) ∧ (flag.read w.native = zero ∨ flag.read w.native = one) := by
   unfold exclusiveGate at found
   split at found
-  · subst a
+  · rename_i literal
+    obtain ⟨_, rfl⟩ := literal
     cases x
     · exact absurd left (by change one ≠ zero; decide)
     · simpa using inverted_value defined found right
   split at found
-  · subst b
+  · rename_i literal
+    obtain ⟨_, rfl⟩ := literal
     cases y
     · exact absurd right (by change one ≠ zero; decide)
     · simpa using inverted_value defined found left
