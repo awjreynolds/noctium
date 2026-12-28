@@ -10,6 +10,119 @@ use num_bigint::BigUint;
 use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 
+fn validate_packed_ranges(view: &ReturnView, schema: &Schema, leaf_types: &[String]) -> Result<()> {
+    let byte_ranges = schema.byte_leaf_ranges()?;
+    let mut reduction = 0usize;
+    let mut previous_end = None;
+    let mut packed_names = BTreeSet::new();
+    for packed in &view.packed_bytes_fields {
+        ensure!(
+            packed.byte_length > 0,
+            "packed byte return range is outside its schema"
+        );
+        ensure!(
+            packed.byte_length <= leaf_types.len() && packed.leaf_offset <= leaf_types.len(),
+            "packed byte return range is outside its schema"
+        );
+        let packed_end = packed
+            .leaf_offset
+            .checked_add(packed.byte_length)
+            .ok_or_else(|| anyhow!("packed byte return range overflows its schema"))?;
+        ensure!(
+            packed_end <= leaf_types.len(),
+            "packed byte return range is outside its schema"
+        );
+        let chunks = packed.byte_length.div_ceil(31);
+        let high_width = packed.byte_length - 31 * (chunks - 1);
+        let expected_widths = std::iter::once(high_width)
+            .chain(std::iter::repeat_n(31, chunks - 1))
+            .collect::<Vec<_>>();
+        ensure!(
+            packed.chunk_widths == expected_widths && packed.fields.len() == expected_widths.len(),
+            "packed byte return has invalid FAB chunk widths"
+        );
+        ensure!(
+            byte_ranges.contains(&(packed.leaf_offset, packed.byte_length)),
+            "packed byte return range does not select byte leaves"
+        );
+        ensure!(
+            previous_end.is_none_or(|end| end <= packed.leaf_offset),
+            "packed byte returns overlap or are out of logical order"
+        );
+        previous_end = Some(packed_end);
+        ensure!(
+            packed
+                .fields
+                .iter()
+                .all(|field| packed_names.insert(field.as_str())),
+            "packed byte return field is repeated"
+        );
+        let position = view
+            .fields
+            .iter()
+            .position(|field| field == &packed.fields[0])
+            .ok_or_else(|| anyhow!("packed byte return references a missing field"))?;
+        ensure!(
+            view.fields.get(position..position + packed.fields.len())
+                == Some(packed.fields.as_slice()),
+            "packed byte return chunks must be contiguous"
+        );
+        reduction = reduction
+            .checked_add(packed.byte_length - packed.fields.len())
+            .ok_or_else(|| anyhow!("packed byte return reduction overflow"))?;
+    }
+    ensure!(
+        reduction <= schema.counts().leaves
+            && schema.counts().leaves - reduction == view.fields.len(),
+        "composite return field count differs from its schema"
+    );
+    Ok(())
+}
+fn physical_return_types<'a>(
+    view: &'a ReturnView,
+    leaf_types: &'a [String],
+) -> Result<BTreeMap<&'a str, &'a str>> {
+    let packed = view
+        .packed_bytes_fields
+        .iter()
+        .map(|field| (field.leaf_offset, field))
+        .collect::<BTreeMap<_, _>>();
+    let mut logical_index = 0usize;
+    let mut physical_index = 0usize;
+    let mut physical_types = BTreeMap::new();
+    while logical_index < leaf_types.len() {
+        if let Some(field) = packed.get(&logical_index) {
+            ensure!(
+                view.fields
+                    .get(physical_index..physical_index + field.fields.len())
+                    == Some(field.fields.as_slice()),
+                "packed byte return fields do not follow logical schema order"
+            );
+            for name in &field.fields {
+                physical_types.insert(name.as_str(), "Native");
+            }
+            logical_index += field.byte_length;
+            physical_index += field.fields.len();
+        } else {
+            let field = view
+                .fields
+                .get(physical_index)
+                .ok_or_else(|| anyhow!("composite return field is missing"))?;
+            let expected_type = match leaf_types[logical_index].as_str() {
+                "OpaqueBytes" | "OpaqueString" => leaf_types[logical_index].as_str(),
+                _ => "Native",
+            };
+            physical_types.insert(field.as_str(), expected_type);
+            logical_index += 1;
+            physical_index += 1;
+        }
+    }
+    ensure!(
+        physical_index == view.fields.len(),
+        "composite return mapping did not consume all physical fields"
+    );
+    Ok(physical_types)
+}
 pub(crate) fn validate_return_views_specs<'a>(
     views: &[ReturnView],
     returns: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
@@ -43,111 +156,8 @@ pub(crate) fn validate_return_views_specs<'a>(
         let schema_bytes = serde_json::to_vec(&view.schema)?;
         let schema = Schema::from_json(&schema_bytes)?;
         let leaf_types = schema.leaf_types()?;
-        let byte_ranges = schema.byte_leaf_ranges()?;
-        let mut reduction = 0usize;
-        let mut previous_end = None;
-        let mut packed_names = BTreeSet::new();
-        for packed in &view.packed_bytes_fields {
-            ensure!(
-                packed.byte_length > 0,
-                "packed byte return range is outside its schema"
-            );
-            ensure!(
-                packed.byte_length <= leaf_types.len() && packed.leaf_offset <= leaf_types.len(),
-                "packed byte return range is outside its schema"
-            );
-            let packed_end = packed
-                .leaf_offset
-                .checked_add(packed.byte_length)
-                .ok_or_else(|| anyhow!("packed byte return range overflows its schema"))?;
-            ensure!(
-                packed_end <= leaf_types.len(),
-                "packed byte return range is outside its schema"
-            );
-            let chunks = packed.byte_length.div_ceil(31);
-            let high_width = packed.byte_length - 31 * (chunks - 1);
-            let expected_widths = std::iter::once(high_width)
-                .chain(std::iter::repeat_n(31, chunks - 1))
-                .collect::<Vec<_>>();
-            ensure!(
-                packed.chunk_widths == expected_widths
-                    && packed.fields.len() == expected_widths.len(),
-                "packed byte return has invalid FAB chunk widths"
-            );
-            ensure!(
-                byte_ranges.contains(&(packed.leaf_offset, packed.byte_length)),
-                "packed byte return range does not select byte leaves"
-            );
-            ensure!(
-                previous_end.is_none_or(|end| end <= packed.leaf_offset),
-                "packed byte returns overlap or are out of logical order"
-            );
-            previous_end = Some(packed_end);
-            ensure!(
-                packed
-                    .fields
-                    .iter()
-                    .all(|field| packed_names.insert(field.as_str())),
-                "packed byte return field is repeated"
-            );
-            let position = view
-                .fields
-                .iter()
-                .position(|field| field == &packed.fields[0])
-                .ok_or_else(|| anyhow!("packed byte return references a missing field"))?;
-            ensure!(
-                view.fields.get(position..position + packed.fields.len())
-                    == Some(packed.fields.as_slice()),
-                "packed byte return chunks must be contiguous"
-            );
-            reduction = reduction
-                .checked_add(packed.byte_length - packed.fields.len())
-                .ok_or_else(|| anyhow!("packed byte return reduction overflow"))?;
-        }
-        ensure!(
-            reduction <= schema.counts().leaves
-                && schema.counts().leaves - reduction == view.fields.len(),
-            "composite return field count differs from its schema"
-        );
-        let packed = view
-            .packed_bytes_fields
-            .iter()
-            .map(|field| (field.leaf_offset, field))
-            .collect::<BTreeMap<_, _>>();
-        let mut logical_index = 0usize;
-        let mut physical_index = 0usize;
-        let mut physical_types = BTreeMap::new();
-        while logical_index < leaf_types.len() {
-            if let Some(field) = packed.get(&logical_index) {
-                ensure!(
-                    view.fields
-                        .get(physical_index..physical_index + field.fields.len())
-                        == Some(field.fields.as_slice()),
-                    "packed byte return fields do not follow logical schema order"
-                );
-                for name in &field.fields {
-                    physical_types.insert(name.as_str(), "Native");
-                }
-                logical_index += field.byte_length;
-                physical_index += field.fields.len();
-            } else {
-                let field = view
-                    .fields
-                    .get(physical_index)
-                    .ok_or_else(|| anyhow!("composite return field is missing"))?;
-                let expected_type = match leaf_types[logical_index].as_str() {
-                    "OpaqueBytes" | "OpaqueString" => leaf_types[logical_index].as_str(),
-                    _ => "Native",
-                };
-                physical_types.insert(field.as_str(), expected_type);
-                logical_index += 1;
-                physical_index += 1;
-            }
-        }
-        ensure!(
-            physical_index == view.fields.len(),
-            "composite return mapping did not consume all physical fields"
-        );
+        validate_packed_ranges(view, &schema, &leaf_types)?;
+        let physical_types = physical_return_types(view, &leaf_types)?;
         let mut nominal_paths = BTreeSet::new();
         for nominal_field in &view.nominal_uint_fields {
             ensure!(
@@ -213,6 +223,23 @@ pub(crate) fn validate_return_views_json(plan: &Json) -> Result<()> {
     validate_return_views_specs(&views, returns)?;
     Ok(())
 }
+fn packed_return_chunk(value: Option<&Value>, width: usize) -> Result<Vec<u8>> {
+    let value = match value {
+        Some(Value::Native(value)) => BigUint::parse_bytes(field_decimal(*value).as_bytes(), 10)
+            .ok_or_else(|| anyhow!("invalid packed Native return"))?,
+        Some(_) => bail!("packed composite return field is not Native"),
+        None => bail!("packed composite return field is missing"),
+    };
+    let exclusive = BigUint::from(1u8) << (width * 8);
+    ensure!(
+        value < exclusive,
+        "packed byte return chunk exceeds its declared width"
+    );
+    let mut bytes = value.to_bytes_le();
+    ensure!(bytes.len() <= width, "packed byte return chunk is too wide");
+    bytes.resize(width, 0);
+    Ok(bytes)
+}
 pub(crate) fn reconstruct_return_views(
     views: &[ReturnView],
     return_values: &[(String, Value)],
@@ -250,26 +277,10 @@ pub(crate) fn reconstruct_return_views(
                     );
                     let mut high_first_chunks = Vec::with_capacity(packed.fields.len());
                     for (field_name, width) in packed.fields.iter().zip(&packed.chunk_widths) {
-                        let value = match values.get(field_name.as_str()).copied() {
-                            Some(Value::Native(value)) => {
-                                BigUint::parse_bytes(field_decimal(*value).as_bytes(), 10)
-                                    .ok_or_else(|| anyhow!("invalid packed Native return"))?
-                            }
-                            Some(_) => bail!("packed composite return field is not Native"),
-                            None => bail!("packed composite return field is missing"),
-                        };
-                        let exclusive = BigUint::from(1u8) << (width * 8);
-                        ensure!(
-                            value < exclusive,
-                            "packed byte return chunk exceeds its declared width"
-                        );
-                        let mut bytes = value.to_bytes_le();
-                        ensure!(
-                            bytes.len() <= *width,
-                            "packed byte return chunk is too wide"
-                        );
-                        bytes.resize(*width, 0);
-                        high_first_chunks.push(bytes);
+                        high_first_chunks.push(packed_return_chunk(
+                            values.get(field_name.as_str()).copied(),
+                            *width,
+                        )?);
                     }
                     for byte in high_first_chunks.into_iter().rev().flatten() {
                         leaves.push(Json::String(byte.to_string()));

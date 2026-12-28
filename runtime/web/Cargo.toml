@@ -21,3 +21,6 @@ zeroize = "1.9"
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom-web-02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom-web-04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[lints]
+workspace = true

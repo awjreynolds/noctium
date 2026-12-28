@@ -845,3 +845,67 @@ fn legacy_single_entrypoint_target_keeps_its_retained_address() {
     assert_eq!(hex::encode(call.address.0.0), target.address);
     assert_eq!(bytes(&target.intent).unwrap(), retained);
 }
+
+#[test]
+fn build_for_deployment_baseline_record() {
+    use rand::{SeedableRng, rngs::StdRng};
+
+    let (plan, config, circuit) = sample();
+    let operation = ContractOperation::new(None, None);
+    let make = |config: &Config, ttl: u64, randomness: Fr| {
+        let (initial, entry) = contract_initial_state(&plan, &config.state, &operation)?;
+        let mut rng = StdRng::seed_from_u64(232);
+        let deployment = ContractDeploy::new(&mut rng, initial.clone());
+        build_for_deployment(
+            &plan,
+            config,
+            &ledger::structure::INITIAL_PARAMETERS,
+            operation.clone(),
+            &circuit,
+            ttl,
+            initial,
+            entry,
+            deployment,
+            None,
+            None,
+            Caller::Absent,
+            Some(randomness),
+            &mut rng,
+        )
+    };
+
+    let built = make(&config, 2_000_000_000, Fr::from(232u64)).unwrap();
+    let mut record = Vec::new();
+    for value in [&built.deploy, &built.call] {
+        let (_, encoded) = roundtrip(value).unwrap();
+        record.extend_from_slice(&(encoded.len() as u64).to_le_bytes());
+        record.extend_from_slice(&encoded);
+    }
+    for value in [&built.initial, &built.predicted] {
+        let (_, encoded) = roundtrip(value).unwrap();
+        record.extend_from_slice(&(encoded.len() as u64).to_le_bytes());
+        record.extend_from_slice(&encoded);
+    }
+    let call_preimage = bytes(real_preimage(&built.call).unwrap()).unwrap();
+    record.extend_from_slice(&(call_preimage.len() as u64).to_le_bytes());
+    record.extend_from_slice(&call_preimage);
+    for count in [built.operations, built.guaranteed, built.fallible] {
+        record.extend_from_slice(&(count as u64).to_le_bytes());
+    }
+    assert_eq!(
+        digest(&record),
+        "846270d9fbd5d0667250dd6c24012675ad12ed2110a25f84125eb23025c2c254"
+    );
+    assert_eq!(built.operations, 8);
+    assert_eq!(built.guaranteed, 8);
+    assert_eq!(built.fallible, 0);
+    assert_ne!(built.communication_commitment_rand, Fr::from(0u64));
+
+    let zero_ttl = make(&config, 0, Fr::from(0u64)).err().unwrap();
+    assert_eq!(zero_ttl.to_string(), "TTL must be explicit Unix seconds");
+    let zero_randomness = make(&config, 2_000_000_000, Fr::from(0u64)).err().unwrap();
+    assert_eq!(
+        zero_randomness.to_string(),
+        "native call commitment randomness must be nonzero"
+    );
+}

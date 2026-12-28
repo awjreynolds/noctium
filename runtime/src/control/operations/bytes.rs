@@ -366,6 +366,11 @@ fn byte_decoding_operation(
     Ok((vec![byte_scalar_type(length)], ty, result))
 }
 
+fn byte_argument(index: usize) -> Box<crate::Expr> {
+    Box::new(crate::Expr::Reference {
+        name: index.to_string(),
+    })
+}
 pub(in crate::control) fn bytes_operation(
     operation: &str,
     count: usize,
@@ -380,12 +385,6 @@ pub(in crate::control) fn bytes_operation(
             return scalar_wire_operation(wire, encoded, count);
         }
     }
-    use ScalarType::{Bytes32, JubjubPoint, Native};
-    let argument = |index: usize| {
-        Box::new(crate::Expr::Reference {
-            name: index.to_string(),
-        })
-    };
     if let Some(encoded) = operation.strip_prefix("fromBytes:") {
         return byte_decoding_operation(true, encoded, count);
     }
@@ -393,145 +392,235 @@ pub(in crate::control) fn bytes_operation(
         return byte_decoding_operation(false, encoded, count);
     }
     if let Some(encoded_type) = operation.strip_prefix("foreignToBytes:") {
-        use crate::foreign::ForeignType;
-        ensure!(count == 1, "foreignToBytes argument count");
-        let ty = ForeignType::parse_source_name(encoded_type)?;
-        ensure!(
-            operation == format!("foreignToBytes:{}", ty.source_name()),
-            "noncanonical foreignToBytes operation"
-        );
-        return Ok((
-            vec![ScalarType::Foreign(ty)],
-            byte_scalar_type(ty.byte_len()),
-            crate::Expr::ForeignToBytes { value: argument(0) },
-        ));
+        return foreign_to_bytes_operation(operation, encoded_type, count);
     }
     if let Some(encoded) = operation.strip_prefix("__byteAt:") {
-        let (length, index) = match encoded.split_once(':') {
-            Some((length, index)) => (canonical_index(length)?, canonical_index(index)?),
-            None => (32, canonical_index(encoded)?),
-        };
-        ensure!(
-            count == 1 && length <= scalars::MAX_BYTE_INDEX_LENGTH && index < length,
-            "control byte index"
-        );
-        return Ok((
-            vec![byte_scalar_type(length)],
-            ScalarType::parse("UIntRange<256>")?,
-            crate::Expr::ByteAt {
-                value: argument(0),
-                index,
-            },
-        ));
+        return byte_at_operation(encoded, count);
     }
     if let Some(encoded_length) = operation.strip_prefix("reverseBytes:") {
-        let length = sequence_byte_length(encoded_length)?;
-        ensure!(count == 1, "reverseBytes argument count");
-        let ty = byte_scalar_type(length);
-        return Ok((
-            vec![ty.clone()],
-            ty,
-            crate::Expr::ReverseBytes {
-                length,
-                value: argument(0),
-            },
-        ));
+        return reverse_bytes_operation(encoded_length, count);
     }
     if let Some(encoded_length) = operation.strip_prefix("sha256:") {
-        let length = canonical_byte_length(encoded_length)?;
-        ensure!(count == 1, "sha256 argument count");
-        return Ok((
-            vec![byte_scalar_type(length)],
-            Bytes32,
-            crate::Expr::Sha256 {
-                length,
-                value: argument(0),
-            },
-        ));
+        return sha256_operation(encoded_length, count);
     }
     if let Some(encoded_length) = operation.strip_prefix("sha512:") {
-        let length = canonical_byte_length(encoded_length)?;
-        ensure!(count == 1, "sha512 argument count");
-        return Ok((
-            vec![byte_scalar_type(length)],
-            byte_scalar_type(64),
-            crate::Expr::Sha512 {
-                length,
-                value: argument(0),
-            },
-        ));
+        return sha512_operation(encoded_length, count);
     }
     if operation == "keccak256:Secp256k1Point" {
         ensure!(count == 1, "typed Keccak point argument count");
         let point = crate::foreign::ForeignType::parse_source_name("Secp256k1Point")?;
         return Ok((
             vec![ScalarType::Foreign(point)],
-            Bytes32,
-            crate::Expr::Keccak256Secp256k1Point { value: argument(0) },
+            ScalarType::Bytes32,
+            crate::Expr::Keccak256Secp256k1Point {
+                value: byte_argument(0),
+            },
         ));
     }
     if let Some(encoded_length) = operation.strip_prefix("keccak256:") {
-        let length = canonical_byte_length(encoded_length)?;
-        ensure!(count == 1, "keccak256 argument count");
-        return Ok((
-            vec![byte_scalar_type(length)],
-            byte_scalar_type(32),
-            crate::Expr::Keccak256 {
-                length,
-                value: argument(0),
-            },
-        ));
+        return keccak256_operation(encoded_length, count);
     }
     if let Some(encoded_bounds) = operation.strip_prefix("sliceBytes:") {
-        let fields = encoded_bounds.split(':').collect::<Vec<_>>();
-        ensure!(fields.len() == 3, "sliceBytes operation encoding");
-        let length = sequence_byte_length(fields[0])?;
-        let start = sequence_byte_length(fields[1])?;
-        let end = sequence_byte_length(fields[2])?;
-        ensure!(
-            count == 1 && start <= end && end <= length,
-            "sliceBytes bounds"
-        );
-        return Ok((
-            vec![byte_scalar_type(length)],
-            byte_scalar_type(end - start),
-            crate::Expr::SliceBytes {
-                length,
-                value: argument(0),
-                start,
-                end,
-            },
-        ));
+        return slice_bytes_operation(encoded_bounds, count);
     }
     if let Some(encoded_lengths) = operation.strip_prefix("concatBytes:") {
-        let fields = encoded_lengths.split(':').collect::<Vec<_>>();
-        ensure!(fields.len() == 2, "concatBytes operation encoding");
-        let left_length = sequence_byte_length(fields[0])?;
-        let right_length = sequence_byte_length(fields[1])?;
-        let length = left_length
-            .checked_add(right_length)
-            .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
-            .ok_or_else(|| anyhow!("concatBytes result exceeds the source byte limit"))?;
-        ensure!(count == 2, "concatBytes argument count");
-        return Ok((
-            vec![
-                byte_scalar_type(left_length),
-                byte_scalar_type(right_length),
-            ],
-            byte_scalar_type(length),
-            crate::Expr::ConcatBytes {
-                left_length,
-                right_length,
-                left: argument(0),
-                right: argument(1),
-            },
-        ));
+        return concat_bytes_operation(encoded_lengths, count);
     }
+    fixed_byte_operation(operation, count)
+}
+fn foreign_to_bytes_operation(
+    operation: &str,
+    encoded_type: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    use crate::foreign::ForeignType;
+    ensure!(count == 1, "foreignToBytes argument count");
+    let ty = ForeignType::parse_source_name(encoded_type)?;
+    ensure!(
+        operation == format!("foreignToBytes:{}", ty.source_name()),
+        "noncanonical foreignToBytes operation"
+    );
+    Ok((
+        vec![ScalarType::Foreign(ty)],
+        byte_scalar_type(ty.byte_len()),
+        crate::Expr::ForeignToBytes {
+            value: byte_argument(0),
+        },
+    ))
+}
+
+fn byte_at_operation(
+    encoded: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let (length, index) = match encoded.split_once(':') {
+        Some((length, index)) => (canonical_index(length)?, canonical_index(index)?),
+        None => (32, canonical_index(encoded)?),
+    };
+    ensure!(
+        count == 1 && length <= scalars::MAX_BYTE_INDEX_LENGTH && index < length,
+        "control byte index"
+    );
+    Ok((
+        vec![byte_scalar_type(length)],
+        ScalarType::parse("UIntRange<256>")?,
+        crate::Expr::ByteAt {
+            value: byte_argument(0),
+            index,
+        },
+    ))
+}
+
+fn reverse_bytes_operation(
+    encoded_length: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let length = sequence_byte_length(encoded_length)?;
+    ensure!(count == 1, "reverseBytes argument count");
+    let ty = byte_scalar_type(length);
+    Ok((
+        vec![ty.clone()],
+        ty,
+        crate::Expr::ReverseBytes {
+            length,
+            value: byte_argument(0),
+        },
+    ))
+}
+
+fn sha256_operation(
+    encoded_length: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let length = canonical_byte_length(encoded_length)?;
+    ensure!(count == 1, "sha256 argument count");
+    Ok((
+        vec![byte_scalar_type(length)],
+        ScalarType::Bytes32,
+        crate::Expr::Sha256 {
+            length,
+            value: byte_argument(0),
+        },
+    ))
+}
+
+fn sha512_operation(
+    encoded_length: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let length = canonical_byte_length(encoded_length)?;
+    ensure!(count == 1, "sha512 argument count");
+    Ok((
+        vec![byte_scalar_type(length)],
+        byte_scalar_type(64),
+        crate::Expr::Sha512 {
+            length,
+            value: byte_argument(0),
+        },
+    ))
+}
+
+fn keccak256_operation(
+    encoded_length: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let length = canonical_byte_length(encoded_length)?;
+    ensure!(count == 1, "keccak256 argument count");
+    Ok((
+        vec![byte_scalar_type(length)],
+        byte_scalar_type(32),
+        crate::Expr::Keccak256 {
+            length,
+            value: byte_argument(0),
+        },
+    ))
+}
+
+fn slice_bytes_operation(
+    encoded_bounds: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let fields = encoded_bounds.split(':').collect::<Vec<_>>();
+    ensure!(fields.len() == 3, "sliceBytes operation encoding");
+    let length = sequence_byte_length(fields[0])?;
+    let start = sequence_byte_length(fields[1])?;
+    let end = sequence_byte_length(fields[2])?;
+    ensure!(
+        count == 1 && start <= end && end <= length,
+        "sliceBytes bounds"
+    );
+    Ok((
+        vec![byte_scalar_type(length)],
+        byte_scalar_type(end - start),
+        crate::Expr::SliceBytes {
+            length,
+            value: byte_argument(0),
+            start,
+            end,
+        },
+    ))
+}
+
+fn concat_bytes_operation(
+    encoded_lengths: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    let fields = encoded_lengths.split(':').collect::<Vec<_>>();
+    ensure!(fields.len() == 2, "concatBytes operation encoding");
+    let left_length = sequence_byte_length(fields[0])?;
+    let right_length = sequence_byte_length(fields[1])?;
+    let length = left_length
+        .checked_add(right_length)
+        .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
+        .ok_or_else(|| anyhow!("concatBytes result exceeds the source byte limit"))?;
+    ensure!(count == 2, "concatBytes argument count");
+    Ok((
+        vec![
+            byte_scalar_type(left_length),
+            byte_scalar_type(right_length),
+        ],
+        byte_scalar_type(length),
+        crate::Expr::ConcatBytes {
+            left_length,
+            right_length,
+            left: byte_argument(0),
+            right: byte_argument(1),
+        },
+    ))
+}
+fn schnorr_challenge(count: usize) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    use crate::TransientHashOperand::Expression;
+    use ScalarType::{JubjubPoint, Native};
+    ensure!(
+        (2..=crate::expression::evaluate::MAX_SCHNORR_MESSAGE_FIELDS + 2).contains(&count),
+        "invalid Jubjub Schnorr challenge arity"
+    );
+    let mut parameters = vec![JubjubPoint, JubjubPoint];
+    parameters.resize(count, Native);
+    let mut values = Vec::with_capacity(count + 2);
+    for point in 0..2 {
+        for index in 0..2 {
+            values.push(Expression(crate::Expr::JubjubCoordinate {
+                point: byte_argument(point),
+                index,
+            }));
+        }
+    }
+    values.extend((2..count).map(|index| Expression(*byte_argument(index))));
+    Ok((parameters, Native, crate::Expr::TransientHash { values }))
+}
+fn fixed_byte_operation(
+    operation: &str,
+    count: usize,
+) -> Result<(Vec<ScalarType>, ScalarType, crate::Expr)> {
+    use ScalarType::{Bytes32, JubjubPoint, Native};
     Ok(match operation {
         "persistentHash32" => (
             vec![Bytes32],
             Bytes32,
-            crate::Expr::PersistentHash32 { value: argument(0) },
+            crate::Expr::PersistentHash32 {
+                value: byte_argument(0),
+            },
         ),
         "persistentHashVector32" => {
             ensure!((1..=32).contains(&count), "control byte hash vector size");
@@ -539,14 +628,16 @@ pub(in crate::control) fn bytes_operation(
                 vec![Bytes32; count],
                 Bytes32,
                 crate::Expr::PersistentHashVector32 {
-                    values: (0..count).map(|index| *argument(index)).collect(),
+                    values: (0..count).map(|index| *byte_argument(index)).collect(),
                 },
             )
         }
         "persistentHashNative" => (
             vec![Native],
             Bytes32,
-            crate::Expr::PersistentHashNative { value: argument(0) },
+            crate::Expr::PersistentHashNative {
+                value: byte_argument(0),
+            },
         ),
         "persistentHashNativeVector" => {
             ensure!((1..=32).contains(&count), "control field hash vector size");
@@ -554,30 +645,11 @@ pub(in crate::control) fn bytes_operation(
                 vec![Native; count],
                 Bytes32,
                 crate::Expr::PersistentHashNativeVector {
-                    values: (0..count).map(|index| *argument(index)).collect(),
+                    values: (0..count).map(|index| *byte_argument(index)).collect(),
                 },
             )
         }
-        "jubjubSchnorrChallenge" => {
-            use crate::TransientHashOperand::Expression;
-            ensure!(
-                (2..=crate::expression::evaluate::MAX_SCHNORR_MESSAGE_FIELDS + 2).contains(&count),
-                "invalid Jubjub Schnorr challenge arity"
-            );
-            let mut parameters = vec![JubjubPoint, JubjubPoint];
-            parameters.resize(count, Native);
-            let mut values = Vec::with_capacity(count + 2);
-            for point in 0..2 {
-                for index in 0..2 {
-                    values.push(Expression(crate::Expr::JubjubCoordinate {
-                        point: argument(point),
-                        index,
-                    }));
-                }
-            }
-            values.extend((2..count).map(|index| Expression(*argument(index))));
-            (parameters, Native, crate::Expr::TransientHash { values })
-        }
+        "jubjubSchnorrChallenge" => schnorr_challenge(count)?,
         "transientHashNativeVector" => {
             return curve_operation(&format!("transientHashNativeVector:{count}"));
         }
@@ -587,11 +659,11 @@ pub(in crate::control) fn bytes_operation(
             crate::Expr::PersistentHashNativeVector {
                 values: vec![
                     crate::Expr::JubjubCoordinate {
-                        point: argument(0),
+                        point: byte_argument(0),
                         index: 0,
                     },
                     crate::Expr::JubjubCoordinate {
-                        point: argument(0),
+                        point: byte_argument(0),
                         index: 1,
                     },
                 ],
@@ -600,7 +672,9 @@ pub(in crate::control) fn bytes_operation(
         "reverseBytes32" => (
             vec![Bytes32],
             Bytes32,
-            crate::Expr::ReverseBytes32 { value: argument(0) },
+            crate::Expr::ReverseBytes32 {
+                value: byte_argument(0),
+            },
         ),
         "nativeToBytes32" | "jubjubScalarToBytes32" | "jubjubPointToBytes32" => (
             vec![match operation {
@@ -609,13 +683,15 @@ pub(in crate::control) fn bytes_operation(
                 _ => JubjubPoint,
             }],
             Bytes32,
-            crate::Expr::ToBytes32 { value: argument(0) },
+            crate::Expr::ToBytes32 {
+                value: byte_argument(0),
+            },
         ),
         "degradeToNative" => (
             vec![Bytes32],
             Native,
             crate::Expr::BytesField {
-                value: argument(0),
+                value: byte_argument(0),
                 index: 1,
             },
         ),
@@ -662,4 +738,26 @@ fn strict_deserialize_control_frames() -> anyhow::Result<()> {
     }
     assert!(accepted.is_empty(), "{accepted:?}");
     Ok(())
+}
+
+#[test]
+fn byte_operations_pin_argument_order_and_rejections() {
+    let operation = bytes_operation("concatBytes:2:1", 2).unwrap();
+    let bytes = evaluate_operation(
+        operation,
+        vec![Value::Bytes(vec![4, 5]), Value::Bytes(vec![3])],
+    )
+    .unwrap();
+    assert_eq!(bytes, Value::Bytes(vec![4, 5, 3]));
+    for (operation, count, reason) in [
+        ("concatBytes:2:1", 1, "concatBytes argument count"),
+        ("sliceBytes:2:1:3", 1, "sliceBytes bounds"),
+        ("sha256:4", 2, "sha256 argument count"),
+        ("persistentHashVector32", 0, "control byte hash vector size"),
+    ] {
+        assert_eq!(
+            bytes_operation(operation, count).err().unwrap().to_string(),
+            reason
+        );
+    }
 }

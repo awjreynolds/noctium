@@ -66,7 +66,7 @@ impl ComposedPair {
     ) -> Result<Self> {
         require(caller_id != callee_id, Error::Identity)?;
         let tx = tagged_deserialize(bound.bytes()).map_err(|_| Error::InvalidTransaction)?;
-        let [first, second] = composed_subjects(&bound.data, &tx)?;
+        let [first, second] = super::attempt::composed_subjects(&bound.data, &tx)?;
         let mut pair = Self {
             writers: [
                 Writer::bind(

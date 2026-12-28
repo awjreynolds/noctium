@@ -863,3 +863,34 @@ fn discard_requires_confirmed_absence_and_no_prior_write() {
         assert!(!driver.detachable());
     }
 }
+
+#[test]
+fn native_step_characterizes_pending_and_failed_observation() {
+    let mut driver = submitted_driver();
+    let before = driver.status();
+    assert_eq!(driver.command(Command::Prepare), Err(client::Error::State));
+    assert_eq!(driver.status(), before);
+    assert!(driver.request().is_none());
+
+    driver.state.as_mut().unwrap().contract = Some(witness_test_contract().0);
+    assert_eq!(driver.command(Command::Prepare), Err(client::Error::State));
+    assert_eq!(driver.status(), before);
+    assert!(driver.request().is_none());
+    driver.state.as_mut().unwrap().contract = None;
+
+    begin_command(&mut driver, Command::Observe);
+    reply(&mut driver, ServiceReply::Observed(Observation::Pending));
+    let pending = driver.status();
+    assert_eq!(pending["status"], "step_done");
+    assert_eq!(pending["durableAcknowledged"], true);
+    assert!(driver.detachable());
+
+    begin_command(&mut driver, Command::Observe);
+    reply(&mut driver, ServiceReply::Failure);
+    let failed = driver.status();
+    assert_eq!(failed["status"], "step_error");
+    assert_eq!(failed["error"], client::Error::Uncertain.to_string());
+    assert_eq!(failed["durableAcknowledged"], true);
+    assert!(driver.request().is_none());
+    assert!(driver.detachable());
+}

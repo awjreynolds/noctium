@@ -79,6 +79,11 @@ fn value_fields(tree: &JsonTree, raw: usize, fields: &[Field]) -> Result<Vec<usi
         .collect()
 }
 
+enum FlattenTask {
+    Visit(usize, usize),
+    Pad(usize),
+}
+
 impl Schema {
     pub(super) fn flatten_value(&self, json: &[u8]) -> Result<Vec<BigUint>> {
         self.require_numeric_wire()?;
@@ -91,179 +96,11 @@ impl Schema {
         json: &[u8],
     ) -> Result<(Vec<BigUint>, BTreeMap<usize, serde_json::Value>)> {
         let tree = JsonTree::parse(json)?;
-        enum Task {
-            Visit(usize, usize),
-            Pad(usize),
-        }
-        let mut pending = vec![Task::Visit(self.root, tree.root)];
+        let mut pending = vec![FlattenTask::Visit(self.root, tree.root)];
         let mut leaves = vec![];
         let mut opaque = BTreeMap::new();
         while let Some(task) = pending.pop() {
-            match task {
-                Task::Pad(count) => leaves.extend((0..count).map(|_| BigUint::from(0u8))),
-                Task::Visit(layout, raw) => match &self.nodes[layout] {
-                    LayoutNode::Unit => {
-                        tree.exact(raw, &["kind"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "unit",
-                            "aggregate value kind mismatch"
-                        );
-                    }
-                    LayoutNode::Scalar(leaf) => {
-                        let number = match leaf {
-                            Leaf::Native => {
-                                tree.exact(raw, &["kind", "value"])?;
-                                ensure!(
-                                    tree.text(raw, "kind")? == "native",
-                                    "aggregate scalar kind mismatch"
-                                );
-                                decimal(tree.text(raw, "value")?)?
-                            }
-                            Leaf::Bool => {
-                                tree.exact(raw, &["kind", "value"])?;
-                                ensure!(
-                                    tree.text(raw, "kind")? == "bool",
-                                    "aggregate scalar kind mismatch"
-                                );
-                                match tree.nodes.get(tree.field(raw, "value")?) {
-                                    Some(JsonNode::Bool(value)) => BigUint::from(u8::from(*value)),
-                                    _ => bail!("aggregate Boolean is not a JSON boolean"),
-                                }
-                            }
-                            Leaf::UInt(maximum) => {
-                                tree.exact(raw, &["kind", "maximum", "value"])?;
-                                ensure!(
-                                    tree.text(raw, "kind")? == "uint"
-                                        && decimal(tree.text(raw, "maximum")?)? == *maximum,
-                                    "aggregate unsigned type mismatch"
-                                );
-                                decimal(tree.text(raw, "value")?)?
-                            }
-                        };
-                        ensure!(
-                            number <= scalar_maximum(leaf),
-                            "aggregate scalar outside declared range"
-                        );
-                        leaves.push(number);
-                    }
-                    LayoutNode::Opaque(_) => {
-                        let kind = tree.text(raw, "kind")?;
-                        let (ty, token) = match kind {
-                            "opaqueBytes" => {
-                                tree.exact(raw, &["kind", "values"])?;
-                                (crate::ScalarType::OpaqueBytes, "OpaqueBytes")
-                            }
-                            "opaqueString" => {
-                                tree.exact(raw, &["kind", "value"])?;
-                                (crate::ScalarType::OpaqueString, "OpaqueString")
-                            }
-                            _ => bail!("aggregate opaque scalar kind mismatch"),
-                        };
-                        let expected = match &self.nodes[layout] {
-                            LayoutNode::Opaque(expected) => expected,
-                            _ => unreachable!("opaque match arm has opaque layout"),
-                        };
-                        ensure!(*expected == ty, "aggregate opaque scalar type mismatch");
-                        let value = tree.value_json(raw)?;
-                        let value = crate::value::input_value(token, &value)?;
-                        opaque.insert(leaves.len(), value.public_json());
-                        leaves.push(BigUint::from(0u8));
-                    }
-                    LayoutNode::Curve(ty) => leaves.extend(curve_from_tree(&tree, raw, ty)?),
-                    LayoutNode::Tuple(items) => {
-                        tree.exact(raw, &["kind", "items"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "tuple",
-                            "aggregate value kind mismatch"
-                        );
-                        let values = tree.items(raw, "items")?;
-                        ensure!(
-                            values.len() == items.len(),
-                            "aggregate tuple arity mismatch"
-                        );
-                        pending.extend(
-                            items
-                                .iter()
-                                .zip(values)
-                                .rev()
-                                .map(|(layout, value)| Task::Visit(*layout, *value)),
-                        );
-                    }
-                    LayoutNode::Struct { id, fields } => {
-                        tree.exact(raw, &["kind", "id", "fields"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "struct" && tree.text(raw, "id")? == id,
-                            "aggregate nominal type mismatch"
-                        );
-                        let values = value_fields(&tree, raw, fields)?;
-                        pending.extend(
-                            fields
-                                .iter()
-                                .zip(values)
-                                .rev()
-                                .map(|(field, value)| Task::Visit(field.layout, value)),
-                        );
-                    }
-                    LayoutNode::Vector { length, element } => {
-                        tree.exact(raw, &["kind", "items"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "vector",
-                            "aggregate value kind mismatch"
-                        );
-                        let values = tree.items(raw, "items")?;
-                        ensure!(values.len() == *length, "aggregate vector length mismatch");
-                        pending.extend(
-                            values
-                                .iter()
-                                .rev()
-                                .map(|value| Task::Visit(*element, *value)),
-                        );
-                    }
-                    LayoutNode::Bytes { length } => {
-                        tree.exact(raw, &["kind", "values"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "bytes",
-                            "aggregate value kind mismatch"
-                        );
-                        let values = tree.items(raw, "values")?;
-                        ensure!(values.len() == *length, "aggregate byte length mismatch");
-                        for value in values {
-                            let value = tree.number(*value)?;
-                            ensure!(value <= 255, "aggregate byte out of range");
-                            leaves.push(value.into());
-                        }
-                    }
-                    LayoutNode::Enum {
-                        id,
-                        variants,
-                        payload,
-                    } => {
-                        tree.exact(raw, &["kind", "id", "variant", "fields"])?;
-                        ensure!(
-                            tree.text(raw, "kind")? == "enum" && tree.text(raw, "id")? == id,
-                            "aggregate nominal type mismatch"
-                        );
-                        let tag = variants
-                            .iter()
-                            .position(|variant| {
-                                variant.name == tree.text(raw, "variant").unwrap_or("")
-                            })
-                            .ok_or_else(|| anyhow!("unknown aggregate enum variant"))?;
-                        let variant = &variants[tag];
-                        let values = value_fields(&tree, raw, &variant.fields)?;
-                        leaves.push(tag.into());
-                        pending.push(Task::Pad(payload - variant.leaves));
-                        pending.extend(
-                            variant
-                                .fields
-                                .iter()
-                                .zip(values)
-                                .rev()
-                                .map(|(field, value)| Task::Visit(field.layout, value)),
-                        );
-                    }
-                },
-            }
+            self.flatten_task(task, &tree, &mut pending, &mut leaves, &mut opaque)?;
             ensure!(
                 leaves.len() <= self.counts().leaves,
                 "aggregate flattening count mismatch"
@@ -276,7 +113,252 @@ impl Schema {
         Ok((leaves, opaque))
     }
 
+    fn flatten_task(
+        &self,
+        task: FlattenTask,
+        tree: &JsonTree,
+        pending: &mut Vec<FlattenTask>,
+        leaves: &mut Vec<BigUint>,
+        opaque: &mut BTreeMap<usize, serde_json::Value>,
+    ) -> Result<()> {
+        match task {
+            FlattenTask::Pad(count) => {
+                leaves.extend((0..count).map(|_| BigUint::from(0u8)));
+                Ok(())
+            }
+            FlattenTask::Visit(layout, raw) => match &self.nodes[layout] {
+                LayoutNode::Unit => flatten_unit(tree, raw),
+                LayoutNode::Scalar(leaf) => flatten_scalar(tree, raw, leaf, leaves),
+                LayoutNode::Opaque(ty) => flatten_opaque(tree, raw, ty, leaves, opaque),
+                LayoutNode::Curve(ty) => {
+                    leaves.extend(curve_from_tree(tree, raw, ty)?);
+                    Ok(())
+                }
+                LayoutNode::Tuple(items) => flatten_tuple(tree, raw, items, pending),
+                LayoutNode::Struct { id, fields } => flatten_struct(tree, raw, id, fields, pending),
+                LayoutNode::Vector { length, element } => {
+                    flatten_vector(tree, raw, *length, *element, pending)
+                }
+                LayoutNode::Bytes { length } => flatten_bytes(tree, raw, *length, leaves),
+                LayoutNode::Enum {
+                    id,
+                    variants,
+                    payload,
+                } => flatten_enum(tree, raw, id, variants, *payload, pending, leaves),
+            },
+        }
+    }
+
     pub fn validate_value_json(&self, json: &[u8]) -> Result<()> {
         self.flatten_value_with_opaque(json).map(|_| ())
     }
+}
+
+fn flatten_unit(tree: &JsonTree, raw: usize) -> Result<()> {
+    tree.exact(raw, &["kind"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "unit",
+        "aggregate value kind mismatch"
+    );
+    Ok(())
+}
+
+fn flatten_scalar(
+    tree: &JsonTree,
+    raw: usize,
+    leaf: &Leaf,
+    leaves: &mut Vec<BigUint>,
+) -> Result<()> {
+    let fields: &[&str] = if matches!(leaf, Leaf::UInt(_)) {
+        &["kind", "maximum", "value"]
+    } else {
+        &["kind", "value"]
+    };
+    tree.exact(raw, fields)?;
+    let number = match leaf {
+        Leaf::Native => {
+            ensure!(
+                tree.text(raw, "kind")? == "native",
+                "aggregate scalar kind mismatch"
+            );
+            decimal(tree.text(raw, "value")?)?
+        }
+        Leaf::Bool => {
+            ensure!(
+                tree.text(raw, "kind")? == "bool",
+                "aggregate scalar kind mismatch"
+            );
+            match tree.nodes.get(tree.field(raw, "value")?) {
+                Some(JsonNode::Bool(value)) => BigUint::from(u8::from(*value)),
+                _ => bail!("aggregate Boolean is not a JSON boolean"),
+            }
+        }
+        Leaf::UInt(maximum) => {
+            ensure!(
+                tree.text(raw, "kind")? == "uint"
+                    && decimal(tree.text(raw, "maximum")?)? == *maximum,
+                "aggregate unsigned type mismatch"
+            );
+            decimal(tree.text(raw, "value")?)?
+        }
+    };
+    ensure!(
+        number <= scalar_maximum(leaf),
+        "aggregate scalar outside declared range"
+    );
+    leaves.push(number);
+    Ok(())
+}
+
+fn flatten_opaque(
+    tree: &JsonTree,
+    raw: usize,
+    expected: &crate::ScalarType,
+    leaves: &mut Vec<BigUint>,
+    opaque: &mut BTreeMap<usize, serde_json::Value>,
+) -> Result<()> {
+    let kind = tree.text(raw, "kind")?;
+    let (ty, token) = match kind {
+        "opaqueBytes" => {
+            tree.exact(raw, &["kind", "values"])?;
+            (crate::ScalarType::OpaqueBytes, "OpaqueBytes")
+        }
+        "opaqueString" => {
+            tree.exact(raw, &["kind", "value"])?;
+            (crate::ScalarType::OpaqueString, "OpaqueString")
+        }
+        _ => bail!("aggregate opaque scalar kind mismatch"),
+    };
+    ensure!(*expected == ty, "aggregate opaque scalar type mismatch");
+    let value = tree.value_json(raw)?;
+    let value = crate::value::input_value(token, &value)?;
+    opaque.insert(leaves.len(), value.public_json());
+    leaves.push(BigUint::from(0u8));
+    Ok(())
+}
+
+fn flatten_tuple(
+    tree: &JsonTree,
+    raw: usize,
+    items: &[usize],
+    pending: &mut Vec<FlattenTask>,
+) -> Result<()> {
+    tree.exact(raw, &["kind", "items"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "tuple",
+        "aggregate value kind mismatch"
+    );
+    let values = tree.items(raw, "items")?;
+    ensure!(
+        values.len() == items.len(),
+        "aggregate tuple arity mismatch"
+    );
+    pending.extend(
+        items
+            .iter()
+            .zip(values)
+            .rev()
+            .map(|(layout, value)| FlattenTask::Visit(*layout, *value)),
+    );
+    Ok(())
+}
+
+fn flatten_struct(
+    tree: &JsonTree,
+    raw: usize,
+    id: &str,
+    fields: &[Field],
+    pending: &mut Vec<FlattenTask>,
+) -> Result<()> {
+    tree.exact(raw, &["kind", "id", "fields"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "struct" && tree.text(raw, "id")? == id,
+        "aggregate nominal type mismatch"
+    );
+    let values = value_fields(tree, raw, fields)?;
+    pending.extend(
+        fields
+            .iter()
+            .zip(values)
+            .rev()
+            .map(|(field, value)| FlattenTask::Visit(field.layout, value)),
+    );
+    Ok(())
+}
+
+fn flatten_vector(
+    tree: &JsonTree,
+    raw: usize,
+    length: usize,
+    element: usize,
+    pending: &mut Vec<FlattenTask>,
+) -> Result<()> {
+    tree.exact(raw, &["kind", "items"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "vector",
+        "aggregate value kind mismatch"
+    );
+    let values = tree.items(raw, "items")?;
+    ensure!(values.len() == length, "aggregate vector length mismatch");
+    pending.extend(
+        values
+            .iter()
+            .rev()
+            .map(|value| FlattenTask::Visit(element, *value)),
+    );
+    Ok(())
+}
+
+fn flatten_bytes(
+    tree: &JsonTree,
+    raw: usize,
+    length: usize,
+    leaves: &mut Vec<BigUint>,
+) -> Result<()> {
+    tree.exact(raw, &["kind", "values"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "bytes",
+        "aggregate value kind mismatch"
+    );
+    let values = tree.items(raw, "values")?;
+    ensure!(values.len() == length, "aggregate byte length mismatch");
+    for value in values {
+        let value = tree.number(*value)?;
+        ensure!(value <= 255, "aggregate byte out of range");
+        leaves.push(value.into());
+    }
+    Ok(())
+}
+
+fn flatten_enum(
+    tree: &JsonTree,
+    raw: usize,
+    id: &str,
+    variants: &[super::Variant],
+    payload: usize,
+    pending: &mut Vec<FlattenTask>,
+    leaves: &mut Vec<BigUint>,
+) -> Result<()> {
+    tree.exact(raw, &["kind", "id", "variant", "fields"])?;
+    ensure!(
+        tree.text(raw, "kind")? == "enum" && tree.text(raw, "id")? == id,
+        "aggregate nominal type mismatch"
+    );
+    let tag = variants
+        .iter()
+        .position(|variant| variant.name == tree.text(raw, "variant").unwrap_or(""))
+        .ok_or_else(|| anyhow!("unknown aggregate enum variant"))?;
+    let variant = &variants[tag];
+    let values = value_fields(tree, raw, &variant.fields)?;
+    leaves.push(tag.into());
+    pending.push(FlattenTask::Pad(payload - variant.leaves));
+    pending.extend(
+        variant
+            .fields
+            .iter()
+            .zip(values)
+            .rev()
+            .map(|(field, value)| FlattenTask::Visit(field.layout, value)),
+    );
+    Ok(())
 }

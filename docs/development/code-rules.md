@@ -181,6 +181,12 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 - A Lean report that lists axioms needs no mark when a script in `scripts/proofs/` pins its SHA-256. The replay makes the same report again and compares it.
 - To correct a claim without a new run, set the `status` of the entry to `needs evidence`. The values in such an entry may change or go.
 
+## Rust function length
+
+From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. The job checks production libraries and binaries and skips test targets.
+
+Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
+
 ## Known hits
 
 `scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter.

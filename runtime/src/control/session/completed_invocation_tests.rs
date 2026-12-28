@@ -511,3 +511,44 @@ fn aggregate_advance_results_hold_their_reservation_until_drop() {
     let completion = session.private_completion(&relation).unwrap();
     assert_eq!(completion["inputs"]["$helper7"], "14");
 }
+
+#[test]
+fn control_expression_order_and_first_error() {
+    let difference = |left: Json, right: Json| {
+        host_plan(
+            "Native",
+            json!({"tag":"binary","operation":"sub","left":left,"right":right}),
+        )
+    };
+    let source = difference(
+        json!({"tag":"constant","value":"9"}),
+        json!({"tag":"constant","value":"4"}),
+    );
+    let parsed = Plan::parse(&source, None).unwrap();
+    let mut session = Session::from_json(
+        source,
+        BTreeMap::new(),
+        source_context(&parsed, &"b".repeat(64)),
+    )
+    .unwrap();
+    let completed = session.advance().unwrap();
+    assert_eq!(
+        completed,
+        json!({"abiVersion":1,"status":"completed","result":"5"})
+    );
+    assert!(session.tasks.is_empty() && session.values.is_empty());
+    assert_eq!(session.advance().unwrap(), completed);
+    let missing = json!({"tag":"reference","name":"missing"});
+    let unknown = json!({"tag":"unknown"});
+    for (left, right, reason) in [
+        (
+            missing.clone(),
+            unknown.clone(),
+            "unbound control reference",
+        ),
+        (unknown, missing, "unsupported control expression"),
+    ] {
+        let error = Plan::parse(&difference(left, right), None).err().unwrap();
+        assert_eq!(format!("{error:#}"), reason);
+    }
+}

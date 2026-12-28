@@ -253,3 +253,49 @@ fn storage_width_precedes_default_and_inactive_read_materialization() {
         }
     }
 }
+
+#[test]
+fn set_member_and_remove_check_the_key_before_storage() -> Result<()> {
+    let plan: Plan = serde_json::from_value(json!({
+        "schemaVersion": 2, "entrypoint": "inspect",
+        "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
+        "state": [{"name":"members","kind":{"tree":{"set":"Native"}}}],
+        "operations": [], "reads": []
+    }))?;
+    let key = Expr::Reference { name: "key".into() };
+    let member = ConstructorStep::Member {
+        state: "members".into(),
+        key: key.clone(),
+        destination: "present".into(),
+    };
+    let remove = ConstructorStep::Remove {
+        state: "members".into(),
+        key: key.clone(),
+    };
+    let mut bindings = BTreeMap::new();
+    for step in [&member, &remove] {
+        let mut slots = [StateValue::Null];
+        bindings.insert("key".into(), Value::Bool(false));
+        crate::refusal::refused(
+            step.apply(&plan, &mut slots, &mut bindings, true),
+            "constructor nested Map key type mismatch",
+        );
+        bindings.insert("key".into(), input_value("Native", &json!("7"))?);
+        crate::refusal::refused(
+            step.apply(&plan, &mut slots, &mut bindings, true),
+            "constructor expected a collection",
+        );
+    }
+    let mut slots = [StateValue::Map(HashMap::new())];
+    ConstructorStep::Insert {
+        state: "members".into(),
+        key,
+    }
+    .apply(&plan, &mut slots, &mut bindings, true)?;
+    member.apply(&plan, &mut slots, &mut bindings, true)?;
+    assert_eq!(bindings.remove("present"), Some(Value::Bool(true)));
+    remove.apply(&plan, &mut slots, &mut bindings, true)?;
+    member.apply(&plan, &mut slots, &mut bindings, true)?;
+    assert_eq!(bindings["present"], Value::Bool(false));
+    Ok(())
+}

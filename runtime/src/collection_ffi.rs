@@ -617,12 +617,10 @@ struct OrderedEntry {
     value: Option<Sp<AlignedValue>>,
 }
 
-fn collection_page(
+fn ordered_entries(
     state: &StateValue<Db>,
     schema: &CollectionSchema,
-    offset: usize,
-    limit: usize,
-) -> Result<Json, i32> {
+) -> Result<Vec<OrderedEntry>, i32> {
     let StateValue::Map(map) = state else {
         return Err(INVALID_ARGUMENT);
     };
@@ -690,6 +688,17 @@ fn collection_page(
     }
     entries.sort_by(|left, right| left.order.cmp(&right.order));
 
+    Ok(entries)
+}
+
+fn collection_page(
+    state: &StateValue<Db>,
+    schema: &CollectionSchema,
+    offset: usize,
+    limit: usize,
+) -> Result<Json, i32> {
+    let entries = ordered_entries(state, schema)?;
+    let map_size = entries.len();
     let end = offset.saturating_add(limit).min(entries.len());
     let mut page = Vec::with_capacity(end.saturating_sub(offset));
     for (index, entry) in entries.into_iter().enumerate() {
@@ -842,6 +851,33 @@ fn collection_size(state: &StateValue<Db>, schema: CollectionSizeSchema) -> Resu
     }))
 }
 
+fn validate_page_request(request: &Request) -> Result<(), i32> {
+    if request.abi_version != 1
+        || request.name.is_empty()
+        || !valid_digest(&request.plan_sha256)
+        || !valid_digest(&request.state_sha256)
+    {
+        return Err(INVALID_ARGUMENT);
+    }
+    if request.keys.len() > MAX_KEYS {
+        return Err(LIMIT);
+    }
+    match (request.offset, request.limit, &request.merkle_path) {
+        (Some(offset), Some(limit), None) => {
+            if offset > MAX_OFFSET || limit > MAX_PAGE_SIZE {
+                return Err(LIMIT);
+            }
+            if limit == 0 {
+                return Err(INVALID_ARGUMENT);
+            }
+        }
+        (None, None, Some(_)) => {}
+        _ => return Err(INVALID_ARGUMENT),
+    }
+
+    Ok(())
+}
+
 #[doc = "# Safety\nInputs must stay readable for their stated lengths until return. For one `u64`, `out_result` must be writable, correctly aligned and non-overlapping with all inputs."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_collection_page(
@@ -860,29 +896,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
             native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
         })
         .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-        match (request.offset, request.limit, &request.merkle_path) {
-            (Some(offset), Some(limit), None) => {
-                if offset > MAX_OFFSET || limit > MAX_PAGE_SIZE {
-                    return Err(LIMIT);
-                }
-                if limit == 0 {
-                    return Err(INVALID_ARGUMENT);
-                }
-            }
-            (None, None, Some(_)) => {}
-            _ => return Err(INVALID_ARGUMENT),
-        }
-
+        validate_page_request(&request)?;
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
         let snapshot_bytes =

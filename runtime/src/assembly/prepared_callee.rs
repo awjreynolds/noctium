@@ -136,6 +136,40 @@ fn bind_arguments(
     Ok(inputs)
 }
 
+fn physical_returns(plan: &Plan, site: &CallSite<'_>) -> Result<Vec<(String, String)>> {
+    let physical: Vec<(String, String)> = match (site.group, plan.return_views.as_slice()) {
+        (None, []) => site
+            .returns
+            .iter()
+            .map(|f| (f.name.clone(), f.ty.clone()))
+            .collect(),
+        (Some(name), [view]) => {
+            let fields = site.returns;
+            check_group(view, name, fields)?;
+            view.fields
+                .iter()
+                .zip(fields)
+                .map(|(name, field)| {
+                    let ty = match field.ty.as_str() {
+                        "OpaqueBytes" | "OpaqueString" => field.ty.as_str(),
+                        _ => "Native",
+                    };
+                    (name.clone(), ty.to_owned())
+                })
+                .collect()
+        }
+        _ => bail!("callee return layout mismatch"),
+    };
+    ensure!(
+        plan.returns
+            .iter()
+            .map(|o| (&o.name, &o.ty))
+            .eq(physical.iter().map(|(name, ty)| (name, ty))),
+        "callee return layout mismatch"
+    );
+    Ok(physical)
+}
+
 impl<'a> PreparedCallee<'a> {
     pub(crate) fn prepare(
         site: CallSite<'_>,
@@ -184,36 +218,7 @@ impl<'a> PreparedCallee<'a> {
         );
         ensure!(!plan.operations.iter().any(claims), "extra contract call");
         let inputs = bind_arguments(&plan, site.parameters, arguments)?;
-        let physical: Vec<_> = match (site.group, plan.return_views.as_slice()) {
-            (None, []) => site
-                .returns
-                .iter()
-                .map(|f| (f.name.clone(), f.ty.clone()))
-                .collect(),
-            (Some(name), [view]) => {
-                let fields = site.returns;
-                check_group(view, name, fields)?;
-                view.fields
-                    .iter()
-                    .zip(fields)
-                    .map(|(name, field)| {
-                        let ty = match field.ty.as_str() {
-                            "OpaqueBytes" | "OpaqueString" => field.ty.as_str(),
-                            _ => "Native",
-                        };
-                        (name.clone(), ty.to_owned())
-                    })
-                    .collect()
-            }
-            _ => bail!("callee return layout mismatch"),
-        };
-        ensure!(
-            plan.returns
-                .iter()
-                .map(|o| (&o.name, &o.ty))
-                .eq(physical.iter().map(|(name, ty)| (name, ty))),
-            "callee return layout mismatch"
-        );
+        let physical = physical_returns(&plan, &site)?;
         let circuit = crate::load_circuit(bundle.file(Role::Circuit)?)?;
         let mut context = QueryContext::new(deployed.data.clone(), site.target);
         context.call_context.balance = deployed.balance.clone();

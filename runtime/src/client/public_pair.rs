@@ -83,7 +83,7 @@ impl PublicPairStore {
 
     pub(super) fn persist(&self, tx: &BoundTransaction, hosts: [&host::Runtime; 2]) -> Result<()> {
         let native = tagged_deserialize(tx.bytes()).map_err(|_| Error::InvalidTransaction)?;
-        let calls = composed_subjects(&tx.data, &native)?;
+        let calls = super::attempt::composed_subjects(&tx.data, &native)?;
         for (runtime, (address, method)) in hosts.into_iter().zip(&calls) {
             require(runtime.has_target(address, method), Error::Identity)?;
             require(runtime.prepared_without_writes(), Error::State)?;

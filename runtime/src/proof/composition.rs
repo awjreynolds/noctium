@@ -765,3 +765,143 @@ fn shared_export_keys_match_authenticated_module() {
         Err(Error::BindingMismatch)
     );
 }
+
+#[cfg(feature = "localnet")]
+#[test]
+fn relay_destination_baseline_record() {
+    use crate::{
+        bundles::{Fixture, parameters::TestParameters},
+        proof::{
+            ContractOperationTarget, CurrentStateCompositionCall, CurrentStateContext,
+            WitnessContractTarget, prepare_relay_destination_composition,
+        },
+    };
+    use futures::executor::block_on;
+    use ledger::structure::{INITIAL_PARAMETERS, LedgerState};
+    use midnight_proofs::utils::SerdeFormat;
+    use rand::{SeedableRng, rngs::StdRng};
+    use std::collections::BTreeMap;
+    use storage::arena::Sp;
+    use transient_crypto::proofs::ParamsProverProvider;
+
+    fn parameters(k: u8) -> TrustedParameters {
+        let native = block_on(TestParameters.get_params(k)).unwrap();
+        let mut encoded = Vec::new();
+        native.0.write(&mut encoded, SerdeFormat::RawBytes).unwrap();
+        TrustedParameters::from_bytes(&encoded, k, &crate::artifacts::digest(&encoded)).unwrap()
+    }
+
+    fn member(
+        parameters: &TrustedParameters,
+        seed: u64,
+    ) -> (
+        WitnessContractTarget,
+        ContractOperationTarget,
+        CurrentStateContext,
+    ) {
+        let fixture = Fixture::new();
+        fixture.assemble_with_conditions(&[("call", 0)]);
+        let bundle = fixture.verified("call");
+        let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
+        let mut rng = StdRng::seed_from_u64(seed);
+        let witness = WitnessContractTarget::from_state_config(
+            bundles,
+            br#"{"state":{}}"#,
+            2_000_000_000,
+            &mut rng,
+        )
+        .unwrap();
+        let operation = witness
+            .operation("call", parameters, 2_000_000_000)
+            .unwrap();
+        let binding = witness.deployment_binding("call").unwrap();
+        let state = binding.expected_state().to_vec();
+        let current = binding
+            .admit_committed_state(&state, &state, &"a".repeat(64), true)
+            .unwrap();
+        (witness, operation, current)
+    }
+
+    let k = crate::load_circuit(crate::bundles::circuit_with_conditions(0).as_bytes())
+        .unwrap()
+        .k();
+    let parameter = parameters(k);
+    let wrong_parameter = parameters(2);
+    let (relay, relay_target, relay_token) = member(&parameter, 232);
+    let (destination, destination_target, destination_token) = member(&parameter, 233);
+    assert_ne!(relay.contract_address(), destination.contract_address());
+
+    let mut snapshot = LedgerState::<Db>::new("local-test");
+    snapshot.parameters = Sp::new(INITIAL_PARAMETERS.clone());
+    snapshot.contract = snapshot.contract.insert(
+        super::parse_contract_address(relay.contract_address()).unwrap(),
+        relay_token.state.clone(),
+    );
+    snapshot.contract = snapshot.contract.insert(
+        super::parse_contract_address(destination.contract_address()).unwrap(),
+        destination_token.state.clone(),
+    );
+
+    let mut relay_current = Some(relay_token);
+    let mut destination_current = Some(destination_token);
+    macro_rules! call {
+        ($target:expr, $current:expr, $selected_parameters:expr) => {
+            CurrentStateCompositionCall {
+                target: $target,
+                current: $current,
+                parameters: $selected_parameters,
+                inputs: BTreeMap::new(),
+            }
+        };
+    }
+    let mut rng = StdRng::seed_from_u64(234);
+
+    let zero_opening = prepare_relay_destination_composition(
+        call!(&relay_target, &mut relay_current, &parameter),
+        call!(&destination_target, &mut destination_current, &parameter),
+        &snapshot,
+        Fr::from(0u64),
+        &mut rng,
+    )
+    .err();
+    assert_eq!(zero_opening, Some(Error::BindingMismatch));
+    assert!(relay_current.is_some() && destination_current.is_some());
+
+    let wrong_parameters = prepare_relay_destination_composition(
+        call!(&relay_target, &mut relay_current, &parameter),
+        call!(
+            &destination_target,
+            &mut destination_current,
+            &wrong_parameter
+        ),
+        &snapshot,
+        Fr::from(234u64),
+        &mut rng,
+    )
+    .err();
+    assert_eq!(wrong_parameters, Some(Error::InvalidParameters));
+    assert!(relay_current.is_some() && destination_current.is_some());
+
+    let mut missing_relay: Option<CurrentStateContext> = None;
+    let missing_relay = prepare_relay_destination_composition(
+        call!(&relay_target, &mut missing_relay, &parameter),
+        call!(&destination_target, &mut destination_current, &parameter),
+        &snapshot,
+        Fr::from(234u64),
+        &mut rng,
+    )
+    .err();
+    assert_eq!(missing_relay, Some(Error::BindingMismatch));
+    assert!(destination_current.is_some());
+
+    let unlinked = prepare_relay_destination_composition(
+        call!(&relay_target, &mut relay_current, &parameter),
+        call!(&destination_target, &mut destination_current, &parameter),
+        &snapshot,
+        Fr::from(234u64),
+        &mut rng,
+    )
+    .err();
+    assert_eq!(unlinked, Some(Error::InvalidIntent));
+    assert!(relay_current.is_some() && destination_current.is_some());
+}

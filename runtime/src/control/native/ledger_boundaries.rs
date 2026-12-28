@@ -91,103 +91,141 @@ pub(in crate::control) fn validate_native_ledger_boundaries(
         .as_array()
         .ok_or_else(|| anyhow!("invalid native ledger call list"))?
     {
-        let end = field(row, "operationEnd")?
-            .as_u64()
-            .and_then(|value| usize::try_from(value).ok())
-            .ok_or_else(|| anyhow!("invalid native ledger operation boundary"))?;
-        ensure!(
-            end <= operations.len(),
-            "native ledger operation boundary exceeds plan"
-        );
-        let operation = unwrap_guarded_operation(
-            operations
-                .get(end - 1)
-                .ok_or_else(|| anyhow!("native ledger operation boundary is empty"))?,
-        );
-        match field(row, "read")? {
-            Json::String(read) => {
-                let read_matches = reads
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, descriptor)| {
-                        descriptor.get("name").and_then(Json::as_str) == Some(read.as_str())
-                    })
-                    .collect::<Vec<_>>();
-                ensure!(
-                    read_matches.len() == 1,
-                    "native ledger read is absent or duplicated in selected plan"
-                );
-                let (read_index, read_descriptor) = read_matches[0];
-                let ordinal = canonical_index(text(row, "ordinal")?)?;
-                let call = list(binding, "calls")?
-                    .get(ordinal)
-                    .ok_or_else(|| anyhow!("native ledger call ordinal is unknown"))?;
-                let signature_name = text(call, "name")?;
-                let signature = list(binding, "signatures")?
-                    .iter()
-                    .find(|signature| {
-                        signature.get("name").and_then(Json::as_str) == Some(signature_name)
-                    })
-                    .ok_or_else(|| anyhow!("native ledger signature is absent"))?;
-                let signature_result = text(signature, "resultType")?;
-                let result_scalar = ScalarType::parse(signature_result)?;
-                let operation_kind = operation.get("op").and_then(Json::as_str);
-                let operation_reads_root = match (&result_scalar, operation_kind) {
-                    (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeqFields")) => {
-                        field(operation, "schema")?.as_str() == Some(signature_result)
-                            && typed_scalar_field_count(&result_scalar).is_some_and(|count| {
-                                operation
-                                    .get("expressions")
-                                    .and_then(Json::as_array)
-                                    .is_some_and(|expressions| {
-                                        expressions.len() == count
-                                            && expressions.iter().all(|expression| {
-                                                expression_references(expression, read)
-                                            })
-                                    })
-                            })
-                    }
-                    (ScalarType::Foreign(_), Some("popeqFields")) => {
-                        field(operation, "schema")?.as_str() == Some(signature_result)
-                            && typed_scalar_field_count(&result_scalar).is_some_and(|count| {
-                                operation
-                                    .get("expressions")
-                                    .and_then(Json::as_array)
-                                    .is_some_and(|expressions| {
-                                        expressions.len() == count
-                                            && expressions.iter().all(|expression| {
-                                                expression_references(expression, read)
-                                            })
-                                    })
-                            })
-                    }
-                    (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeq")) => false,
-                    (ScalarType::Foreign(_), Some("popeq")) => false,
-                    (_, Some("popeq")) => operation
-                        .get("expression")
-                        .is_some_and(|expression| expression_references(expression, read)),
-                    _ => false,
-                };
-                let ledger_read_inputs = impact_ledger_read_inputs(read_descriptor)?;
-                ensure!(
-                    !source_input_names.contains(read)
-                        && read_index >= public_source_read_prologue_len(impact_plan)?
-                        && read_descriptor.get("components").is_none()
-                        && read_descriptor.get("schema").is_none()
-                        && read_descriptor.get("type") == signature.get("resultType")
-                        && operation_reads_root
-                        && ledger_read_inputs.iter().all(|expected| {
-                            ledger_inputs.iter().any(|actual| actual == expected)
-                        }),
-                    "native ledger read does not match its selected typed state read"
-                );
-            }
-            Json::Null => ensure!(
-                operation.get("op").and_then(Json::as_str) == Some("insert"),
-                "native ledger write boundary does not end at a write"
-            ),
-            _ => bail!("invalid native ledger read name"),
-        }
+        validate_native_ledger_boundary_row(
+            row,
+            binding,
+            impact_plan,
+            operations,
+            reads,
+            &source_input_names,
+            ledger_inputs,
+        )?;
     }
     Ok(())
+}
+
+fn validate_native_ledger_boundary_row(
+    row: &Json,
+    binding: &Json,
+    impact_plan: &Json,
+    operations: &[Json],
+    reads: &[Json],
+    source_input_names: &BTreeSet<String>,
+    ledger_inputs: &[Json],
+) -> Result<()> {
+    let end = field(row, "operationEnd")?
+        .as_u64()
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or_else(|| anyhow!("invalid native ledger operation boundary"))?;
+    ensure!(
+        end <= operations.len(),
+        "native ledger operation boundary exceeds plan"
+    );
+    let operation = unwrap_guarded_operation(
+        operations
+            .get(end - 1)
+            .ok_or_else(|| anyhow!("native ledger operation boundary is empty"))?,
+    );
+    match field(row, "read")? {
+        Json::String(read) => validate_native_ledger_read_boundary(
+            row,
+            read,
+            operation,
+            binding,
+            impact_plan,
+            reads,
+            source_input_names,
+            ledger_inputs,
+        ),
+        Json::Null => {
+            ensure!(
+                operation.get("op").and_then(Json::as_str) == Some("insert"),
+                "native ledger write boundary does not end at a write"
+            );
+            Ok(())
+        }
+        _ => bail!("invalid native ledger read name"),
+    }
+}
+
+fn validate_native_ledger_read_boundary(
+    row: &Json,
+    read: &str,
+    operation: &Json,
+    binding: &Json,
+    impact_plan: &Json,
+    reads: &[Json],
+    source_input_names: &BTreeSet<String>,
+    ledger_inputs: &[Json],
+) -> Result<()> {
+    let read_matches = reads
+        .iter()
+        .enumerate()
+        .filter(|(_, descriptor)| descriptor.get("name").and_then(Json::as_str) == Some(read))
+        .collect::<Vec<_>>();
+    ensure!(
+        read_matches.len() == 1,
+        "native ledger read is absent or duplicated in selected plan"
+    );
+    let (read_index, read_descriptor) = read_matches[0];
+    let ordinal = canonical_index(text(row, "ordinal")?)?;
+    let call = list(binding, "calls")?
+        .get(ordinal)
+        .ok_or_else(|| anyhow!("native ledger call ordinal is unknown"))?;
+    let signature_name = text(call, "name")?;
+    let signature = list(binding, "signatures")?
+        .iter()
+        .find(|signature| signature.get("name").and_then(Json::as_str) == Some(signature_name))
+        .ok_or_else(|| anyhow!("native ledger signature is absent"))?;
+    let signature_result = text(signature, "resultType")?;
+    let result_scalar = ScalarType::parse(signature_result)?;
+    let operation_reads_root =
+        operation_reads_ledger_read(operation, signature_result, &result_scalar, read)?;
+    let ledger_read_inputs = impact_ledger_read_inputs(read_descriptor)?;
+    ensure!(
+        !source_input_names.contains(read)
+            && read_index >= public_source_read_prologue_len(impact_plan)?
+            && read_descriptor.get("components").is_none()
+            && read_descriptor.get("schema").is_none()
+            && read_descriptor.get("type") == signature.get("resultType")
+            && operation_reads_root
+            && ledger_read_inputs
+                .iter()
+                .all(|expected| ledger_inputs.iter().any(|actual| actual == expected)),
+        "native ledger read does not match its selected typed state read"
+    );
+    Ok(())
+}
+
+fn operation_reads_ledger_read(
+    operation: &Json,
+    signature_result: &str,
+    result_scalar: &ScalarType,
+    read: &str,
+) -> Result<bool> {
+    let operation_kind = operation.get("op").and_then(Json::as_str);
+    Ok(match (result_scalar, operation_kind) {
+        (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeqFields"))
+        | (ScalarType::Foreign(_), Some("popeqFields")) => {
+            let schema_matches = field(operation, "schema")?.as_str() == Some(signature_result);
+            typed_scalar_field_count(result_scalar).is_some_and(|count| {
+                schema_matches
+                    && operation
+                        .get("expressions")
+                        .and_then(Json::as_array)
+                        .is_some_and(|expressions| {
+                            expressions.len() == count
+                                && expressions
+                                    .iter()
+                                    .all(|expression| expression_references(expression, read))
+                        })
+            })
+        }
+        (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeq"))
+        | (ScalarType::Foreign(_), Some("popeq")) => false,
+        (_, Some("popeq")) => operation
+            .get("expression")
+            .is_some_and(|expression| expression_references(expression, read)),
+        _ => false,
+    })
 }

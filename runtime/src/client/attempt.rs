@@ -1,5 +1,66 @@
 use super::*;
 
+pub(super) fn composed_subjects(
+    bound: &BoundData,
+    transaction: &SealedTransaction,
+) -> Result<[(String, String); 2]> {
+    let invalid = Error::InvalidTransaction;
+    let Transaction::Standard(standard) = transaction else {
+        return Err(invalid);
+    };
+    let intent = standard.intents.get(&CONTRACT_SEGMENT).ok_or(invalid)?;
+    require(
+        bound.event == ContractEvent::Call
+            && bound.checkpoint.is_none()
+            && intent.actions.len() == 2
+            && standard
+                .intents
+                .iter()
+                .all(|item| *item.0 == CONTRACT_SEGMENT || item.1.actions.is_empty()),
+        invalid,
+    )?;
+    let mut actions = intent.actions.iter_deref();
+    let (Some(ContractAction::Call(caller)), Some(ContractAction::Call(callee))) =
+        (actions.next(), actions.next())
+    else {
+        return Err(invalid);
+    };
+    require(
+        caller.address != callee.address
+            && crate::assembly::composition_parents(&[caller, callee])
+                .is_ok_and(|parents| parents == [None, Some(0)]),
+        invalid,
+    )?;
+    standard.sequencing_check().map_err(|_| invalid)?;
+
+    let caller_address = hex::encode(caller.address.0.0);
+    let callee_address = hex::encode(callee.address.0.0);
+    require(
+        caller_address == bound.contract_address
+            && bound.call_counts.len() == 2
+            && bound.call_counts.get(&caller_address) == Some(&1)
+            && bound.call_counts.get(&callee_address) == Some(&1)
+            && bound.secondary_states.len() == 1
+            && !bound.expected_state.is_empty()
+            && bound.expected_state.len() <= MAX_STATE
+            && bound
+                .secondary_states
+                .get(&callee_address)
+                .is_some_and(|state| !state.is_empty() && state.len() <= MAX_STATE),
+        invalid,
+    )?;
+    Ok([
+        (
+            caller_address,
+            String::from_utf8(caller.entry_point.0.clone()).map_err(|_| invalid)?,
+        ),
+        (
+            callee_address,
+            String::from_utf8(callee.entry_point.0.clone()).map_err(|_| invalid)?,
+        ),
+    ])
+}
+
 pub(super) fn journal_valid(journal: &serde_json::Value, identity: &JournalIdentity) -> Result<()> {
     let mut value = Private::new(journal.clone());
     let object = value.as_object_mut().ok_or(Error::Identity)?;
@@ -22,6 +83,156 @@ pub(super) fn journal_valid(journal: &serde_json::Value, identity: &JournalIdent
     )
 }
 
+fn decode_record_data(bytes: &[u8], kind: RecoveryKind) -> Result<RecoveryRecord> {
+    require(bytes.len() <= 32 * 1024 * 1024, Error::Persistence)?;
+    let record: RecoveryRecord = serde_json::from_slice(bytes).map_err(|_| Error::Persistence)?;
+    record.bound.policy.validate()?;
+    require(
+        record.version == kind.version()
+            && record.bound.transaction.len() <= MAX_TRANSACTION
+            && record.bound.expected_state.len() <= MAX_STATE
+            && (matches!(kind, RecoveryKind::PairCaller | RecoveryKind::PairCallee)
+                == record.pair_digest.is_some())
+            && (!matches!(kind, RecoveryKind::Single)
+                || (record.bound.call_counts.is_empty()
+                    && record.bound.secondary_states.is_empty()))
+            && record.journal.len() <= host::MAX_PRIVATE_BYTES,
+        Error::Persistence,
+    )?;
+    Ok(record)
+}
+
+fn decode_record_transaction(record: &RecoveryRecord) -> Result<SealedTransaction> {
+    let transaction: SealedTransaction =
+        tagged_deserialize(record.bound.transaction.as_slice()).map_err(|_| Error::Persistence)?;
+    require(
+        encode(&transaction)? == record.bound.transaction
+            && hex::encode(transaction.transaction_hash().0.0) == record.identity.transaction_id
+            && record.bound.transaction_id == record.identity.transaction_id,
+        Error::Identity,
+    )?;
+    Ok(transaction)
+}
+
+fn decode_record_journal(record: &RecoveryRecord) -> Result<Private<serde_json::Value>> {
+    let journal: Private<serde_json::Value> =
+        serde_json::from_slice(&record.journal).map_err(|_| Error::Identity)?;
+    require(
+        journal["attemptId"].as_str() == Some(&record.identity.attempt_id)
+            && journal["transactionId"].as_str() == Some(&record.identity.transaction_id)
+            && journal["baseRevision"].as_str() == Some(&record.identity.base_revision)
+            && journal["journalDigest"].as_str() == Some(&record.identity.journal_digest),
+        Error::Identity,
+    )?;
+    journal_valid(&journal, &record.identity)?;
+    Ok(journal)
+}
+
+fn validate_record_identity(
+    record: &RecoveryRecord,
+    transaction: &SealedTransaction,
+    journal: &Private<serde_json::Value>,
+    kind: RecoveryKind,
+) -> Result<String> {
+    let Transaction::Standard(stx) = transaction else {
+        return Err(Error::Identity);
+    };
+    let contract = stx.intents.get(&CONTRACT_SEGMENT).ok_or(Error::Identity)?;
+    require(
+        stx.network_id == record.bound.policy.network_id
+            && hex::encode(
+                contract
+                    .erase_proofs()
+                    .erase_signatures()
+                    .intent_hash(CONTRACT_SEGMENT)
+                    .0
+                    .0,
+            ) == record.bound.intent_id,
+        Error::Identity,
+    )?;
+    let journal_address = match kind {
+        RecoveryKind::Single => {
+            require(contract.actions.len() == 1, Error::Identity)?;
+            let (address, event) = match contract.actions.iter_deref().next() {
+                Some(ContractAction::Deploy(deployment)) => {
+                    (deployment.address(), ContractEvent::Deploy)
+                }
+                Some(ContractAction::Maintain(update)) => (update.address, ContractEvent::Maintain),
+                Some(ContractAction::Call(call)) => {
+                    require(
+                        journal["entrypoint"].as_str().map(str::as_bytes)
+                            == Some(call.entry_point.0.as_slice()),
+                        Error::Identity,
+                    )?;
+                    (call.address, ContractEvent::Call)
+                }
+                None => return Err(Error::Identity),
+            };
+            require(
+                record.bound.event == event
+                    && record.bound.contract_address == hex::encode(address.0.0),
+                Error::Identity,
+            )?;
+            hex::encode(address.0.0)
+        }
+        RecoveryKind::ComposedCallee | RecoveryKind::PairCaller | RecoveryKind::PairCallee => {
+            let [caller, callee] =
+                composed_subjects(&record.bound, transaction).map_err(|_| Error::Identity)?;
+            let (address, entrypoint) = if matches!(kind, RecoveryKind::PairCaller) {
+                caller
+            } else {
+                callee
+            };
+            require(
+                journal["entrypoint"].as_str() == Some(&entrypoint)
+                    && journal["writes"]
+                        .as_object()
+                        .is_some_and(|writes| !writes.is_empty()),
+                Error::Identity,
+            )?;
+            address
+        }
+    };
+    require(
+        journal["contractAddress"].as_str() == Some(&journal_address),
+        Error::Identity,
+    )?;
+    Ok(journal_address)
+}
+
+fn validate_record_checkpoint(
+    record: &RecoveryRecord,
+    transaction: &SealedTransaction,
+) -> Result<()> {
+    if let Some(prefix) = &record.bound.checkpoint {
+        let (address, entrypoint, segments) =
+            checkpoint_call(transaction).ok_or(Error::Identity)?;
+        require(
+            record.bound.event == ContractEvent::Call
+                && record.bound.contract_address == address
+                && prefix.entrypoint == entrypoint
+                && prefix.segments == segments
+                && prefix.state.len() <= MAX_STATE,
+            Error::Identity,
+        )?;
+    }
+    Ok(())
+}
+
+fn validate_partial_record(attempt: &SubmissionAttempt) -> Result<()> {
+    match (attempt.record.phase, &attempt.record.partial_receipt) {
+        (DurablePhase::PartiallyAccepted, Some(receipt)) => {
+            require(attempt.record.cas.is_none(), Error::Persistence)?;
+            attempt.transaction().check_partial_receipt(receipt)?;
+        }
+        (DurablePhase::PartiallyAccepted, None) | (_, Some(_)) => {
+            return Err(Error::Persistence);
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub struct SubmissionAttempt {
     pub(super) record: RecoveryRecord,
     journal_address: String,
@@ -32,6 +243,144 @@ pub struct SubmissionAttempt {
     /// The intent landed without an acceptable receipt, so the same bytes can never land again.
     pub(super) landed: bool,
 }
+fn initial_lifecycle(identity: &JournalIdentity) -> Result<Lifecycle> {
+    let mut model = Lifecycle::new(identity.attempt_id.clone(), identity.base_revision.clone())
+        .map_err(|_| Error::Identity)?;
+    model
+        .apply(Event::ExecutionSucceeded)
+        .map_err(|_| Error::State)?;
+    model
+        .apply(Event::Bind {
+            transaction_id: identity.transaction_id.clone(),
+        })
+        .map_err(|_| Error::Identity)?;
+    Ok(model)
+}
+
+fn apply_durable_phase(
+    model: &mut Lifecycle,
+    phase: DurablePhase,
+    identity: &JournalIdentity,
+) -> Result<()> {
+    let ids = || (identity.transaction_id.clone(), identity.attempt_id.clone());
+    if phase != DurablePhase::Prepared && phase != DurablePhase::Cancelled {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::Persisted {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    if matches!(
+        phase,
+        DurablePhase::Submitted
+            | DurablePhase::Uncertain
+            | DurablePhase::Accepted
+            | DurablePhase::PartiallyAccepted
+            | DurablePhase::Rejected
+            | DurablePhase::Committed
+            | DurablePhase::Conflicted
+    ) {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::Submitted {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    if phase == DurablePhase::Uncertain {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::Uncertain {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    apply_outcome_phase(model, phase, identity)
+}
+
+fn apply_outcome_phase(
+    model: &mut Lifecycle,
+    phase: DurablePhase,
+    identity: &JournalIdentity,
+) -> Result<()> {
+    let ids = || (identity.transaction_id.clone(), identity.attempt_id.clone());
+    if matches!(
+        phase,
+        DurablePhase::Accepted | DurablePhase::Committed | DurablePhase::Conflicted
+    ) {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::Accepted {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    if phase == DurablePhase::Rejected {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::Rejected {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    if phase == DurablePhase::PartiallyAccepted {
+        let (transaction_id, attempt_id) = ids();
+        model
+            .apply(Event::PartiallyAccepted {
+                transaction_id,
+                attempt_id,
+            })
+            .map_err(|_| Error::State)?;
+    }
+    if phase == DurablePhase::Cancelled {
+        model.apply(Event::Cancel).map_err(|_| Error::State)?;
+    }
+    Ok(())
+}
+
+fn apply_cas_phase(
+    model: &mut Lifecycle,
+    record: &RecoveryRecord,
+    identity: &JournalIdentity,
+) -> Result<()> {
+    if matches!(
+        record.phase,
+        DurablePhase::Committed | DurablePhase::Conflicted
+    ) {
+        let cas = record.cas.as_ref().ok_or(Error::State)?;
+        require(cas.identity == *identity, Error::Identity)?;
+        require(
+            cas.committed == (record.phase == DurablePhase::Committed),
+            Error::Identity,
+        )?;
+        let (transaction_id, attempt_id) =
+            (identity.transaction_id.clone(), identity.attempt_id.clone());
+        let event = if cas.committed {
+            Event::CasCommitted {
+                transaction_id,
+                attempt_id,
+                base_revision: identity.base_revision.clone(),
+                revision: cas.revision.clone(),
+            }
+        } else {
+            Event::CasConflict {
+                transaction_id,
+                attempt_id,
+                base_revision: identity.base_revision.clone(),
+                revision: cas.revision.clone(),
+            }
+        };
+        model.apply(event).map_err(|_| Error::State)?;
+    }
+    Ok(())
+}
+
 impl SubmissionAttempt {
     pub fn new(
         bound: BoundTransaction,
@@ -189,119 +538,11 @@ impl SubmissionAttempt {
         Ok(attempt)
     }
     pub(super) fn decode_record(bytes: &[u8], revision: u64, kind: RecoveryKind) -> Result<Self> {
-        require(bytes.len() <= 32 * 1024 * 1024, Error::Persistence)?;
-        let record: RecoveryRecord =
-            serde_json::from_slice(bytes).map_err(|_| Error::Persistence)?;
-        record.bound.policy.validate()?;
-        require(
-            record.version == kind.version()
-                && record.bound.transaction.len() <= MAX_TRANSACTION
-                && record.bound.expected_state.len() <= MAX_STATE
-                && (matches!(kind, RecoveryKind::PairCaller | RecoveryKind::PairCallee)
-                    == record.pair_digest.is_some())
-                && (!matches!(kind, RecoveryKind::Single)
-                    || (record.bound.call_counts.is_empty()
-                        && record.bound.secondary_states.is_empty()))
-                && record.journal.len() <= host::MAX_PRIVATE_BYTES,
-            Error::Persistence,
-        )?;
-        let transaction: SealedTransaction =
-            tagged_deserialize(record.bound.transaction.as_slice())
-                .map_err(|_| Error::Persistence)?;
-        require(
-            encode(&transaction)? == record.bound.transaction
-                && hex::encode(transaction.transaction_hash().0.0)
-                    == record.identity.transaction_id
-                && record.bound.transaction_id == record.identity.transaction_id,
-            Error::Identity,
-        )?;
-        let journal: Private<serde_json::Value> =
-            serde_json::from_slice(&record.journal).map_err(|_| Error::Identity)?;
-        require(
-            journal["attemptId"].as_str() == Some(&record.identity.attempt_id)
-                && journal["transactionId"].as_str() == Some(&record.identity.transaction_id)
-                && journal["baseRevision"].as_str() == Some(&record.identity.base_revision)
-                && journal["journalDigest"].as_str() == Some(&record.identity.journal_digest),
-            Error::Identity,
-        )?;
-        journal_valid(&journal, &record.identity)?;
-        let Transaction::Standard(stx) = &transaction else {
-            return Err(Error::Identity);
-        };
-        let contract = stx.intents.get(&CONTRACT_SEGMENT).ok_or(Error::Identity)?;
-        require(
-            stx.network_id == record.bound.policy.network_id
-                && hex::encode(
-                    contract
-                        .erase_proofs()
-                        .erase_signatures()
-                        .intent_hash(CONTRACT_SEGMENT)
-                        .0
-                        .0,
-                ) == record.bound.intent_id,
-            Error::Identity,
-        )?;
-        let journal_address = match kind {
-            RecoveryKind::Single => {
-                require(contract.actions.len() == 1, Error::Identity)?;
-                let (address, event) = match contract.actions.iter_deref().next() {
-                    Some(ContractAction::Deploy(deployment)) => {
-                        (deployment.address(), ContractEvent::Deploy)
-                    }
-                    Some(ContractAction::Maintain(update)) => {
-                        (update.address, ContractEvent::Maintain)
-                    }
-                    Some(ContractAction::Call(call)) => {
-                        require(
-                            journal["entrypoint"].as_str().map(str::as_bytes)
-                                == Some(call.entry_point.0.as_slice()),
-                            Error::Identity,
-                        )?;
-                        (call.address, ContractEvent::Call)
-                    }
-                    None => return Err(Error::Identity),
-                };
-                require(
-                    record.bound.event == event
-                        && record.bound.contract_address == hex::encode(address.0.0),
-                    Error::Identity,
-                )?;
-                hex::encode(address.0.0)
-            }
-            RecoveryKind::ComposedCallee | RecoveryKind::PairCaller | RecoveryKind::PairCallee => {
-                let [caller, callee] =
-                    composed_subjects(&record.bound, &transaction).map_err(|_| Error::Identity)?;
-                let (address, entrypoint) = if matches!(kind, RecoveryKind::PairCaller) {
-                    caller
-                } else {
-                    callee
-                };
-                require(
-                    journal["entrypoint"].as_str() == Some(&entrypoint)
-                        && journal["writes"]
-                            .as_object()
-                            .is_some_and(|writes| !writes.is_empty()),
-                    Error::Identity,
-                )?;
-                address
-            }
-        };
-        require(
-            journal["contractAddress"].as_str() == Some(&journal_address),
-            Error::Identity,
-        )?;
-        if let Some(prefix) = &record.bound.checkpoint {
-            let (address, entrypoint, segments) =
-                checkpoint_call(&transaction).ok_or(Error::Identity)?;
-            require(
-                record.bound.event == ContractEvent::Call
-                    && record.bound.contract_address == address
-                    && prefix.entrypoint == entrypoint
-                    && prefix.segments == segments
-                    && prefix.state.len() <= MAX_STATE,
-                Error::Identity,
-            )?;
-        }
+        let record = decode_record_data(bytes, kind)?;
+        let transaction = decode_record_transaction(&record)?;
+        let journal = decode_record_journal(&record)?;
+        let journal_address = validate_record_identity(&record, &transaction, &journal, kind)?;
+        validate_record_checkpoint(&record, &transaction)?;
         let attempt = Self {
             record,
             journal_address,
@@ -315,16 +556,7 @@ impl SubmissionAttempt {
             landed: false,
         };
         attempt.model()?;
-        match (attempt.record.phase, &attempt.record.partial_receipt) {
-            (DurablePhase::PartiallyAccepted, Some(receipt)) => {
-                require(attempt.record.cas.is_none(), Error::Persistence)?;
-                attempt.transaction().check_partial_receipt(receipt)?;
-            }
-            (DurablePhase::PartiallyAccepted, None) | (_, Some(_)) => {
-                return Err(Error::Persistence);
-            }
-            _ => {}
-        }
+        validate_partial_record(&attempt)?;
         Ok(attempt)
     }
     pub fn record(&self) -> &RecoveryRecord {
@@ -363,116 +595,9 @@ impl SubmissionAttempt {
     }
     fn model(&self) -> Result<Lifecycle> {
         let identity = &self.record.identity;
-        let mut model = Lifecycle::new(identity.attempt_id.clone(), identity.base_revision.clone())
-            .map_err(|_| Error::Identity)?;
-        model
-            .apply(Event::ExecutionSucceeded)
-            .map_err(|_| Error::State)?;
-        model
-            .apply(Event::Bind {
-                transaction_id: identity.transaction_id.clone(),
-            })
-            .map_err(|_| Error::Identity)?;
-        let ids = || (identity.transaction_id.clone(), identity.attempt_id.clone());
-        if self.record.phase != DurablePhase::Prepared
-            && self.record.phase != DurablePhase::Cancelled
-        {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::Persisted {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if matches!(
-            self.record.phase,
-            DurablePhase::Submitted
-                | DurablePhase::Uncertain
-                | DurablePhase::Accepted
-                | DurablePhase::PartiallyAccepted
-                | DurablePhase::Rejected
-                | DurablePhase::Committed
-                | DurablePhase::Conflicted
-        ) {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::Submitted {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if self.record.phase == DurablePhase::Uncertain {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::Uncertain {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if matches!(
-            self.record.phase,
-            DurablePhase::Accepted | DurablePhase::Committed | DurablePhase::Conflicted
-        ) {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::Accepted {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if self.record.phase == DurablePhase::Rejected {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::Rejected {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if self.record.phase == DurablePhase::PartiallyAccepted {
-            let (transaction_id, attempt_id) = ids();
-            model
-                .apply(Event::PartiallyAccepted {
-                    transaction_id,
-                    attempt_id,
-                })
-                .map_err(|_| Error::State)?;
-        }
-        if self.record.phase == DurablePhase::Cancelled {
-            model.apply(Event::Cancel).map_err(|_| Error::State)?;
-        }
-        if matches!(
-            self.record.phase,
-            DurablePhase::Committed | DurablePhase::Conflicted
-        ) {
-            let cas = self.record.cas.as_ref().ok_or(Error::State)?;
-            require(cas.identity == *identity, Error::Identity)?;
-            require(
-                cas.committed == (self.record.phase == DurablePhase::Committed),
-                Error::Identity,
-            )?;
-            let (transaction_id, attempt_id) = ids();
-            let event = if cas.committed {
-                Event::CasCommitted {
-                    transaction_id,
-                    attempt_id,
-                    base_revision: identity.base_revision.clone(),
-                    revision: cas.revision.clone(),
-                }
-            } else {
-                Event::CasConflict {
-                    transaction_id,
-                    attempt_id,
-                    base_revision: identity.base_revision.clone(),
-                    revision: cas.revision.clone(),
-                }
-            };
-            model.apply(event).map_err(|_| Error::State)?;
-        }
+        let mut model = initial_lifecycle(identity)?;
+        apply_durable_phase(&mut model, self.record.phase, identity)?;
+        apply_cas_phase(&mut model, &self.record, identity)?;
         Ok(model)
     }
     pub(super) fn notify(&self, runtime: &mut host::Runtime, event: &str) -> Result<bool> {
