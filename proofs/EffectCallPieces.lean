@@ -209,7 +209,7 @@ theorem locateCell_sound (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (bound : Bound ctx w Γ env) {ty : Ty}
     {e : Expr ty} {k : Cells} (found : locateCell steps Γ e = some k)
     (good : Good ctx hash w steps (e.eval ctx env)) :
-    ∃ v c, e.eval ctx env = .ok v ∧ (evaluator% canonical) ctx ty v = Bool.true ∧
+    ∃ v c, e.eval ctx env = .ok v ∧ Noctium.canonical ctx ty v = Bool.true ∧
       k.tys = [.scalar ty] ∧ k.cells = [c] ∧ encodeValue ty (Value.pack ty v) = some (c.read w) ∧
       k.Ok ctx hash w := by
   obtain ⟨f, located, found⟩ := Option.bind_eq_some_iff.mp found
@@ -233,7 +233,7 @@ theorem locateWord_sound (modulus : ctx.modulus = Field.modulus)
     (found : locateWord steps Γ e = some (a, k))
     (good : Good ctx hash w steps (e.eval ctx env)) :
     ∃ v : Nat, e.eval ctx env = .ok v ∧
-      (evaluator% canonical) ctx (.uint maximum) v = Bool.true ∧
+      Noctium.canonical ctx (.uint maximum) v = Bool.true ∧
       (a.read w.native).val = v ∧ v ≤ maximum ∧ k.cells = [] ∧ k.Ok ctx hash w := by
   obtain ⟨⟨rep, rows, bits⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
   dsimp only at found
@@ -256,24 +256,24 @@ theorem Cells.Ok.append {a b : Cells} (x : a.Ok ctx hash w) (y : b.Ok ctx hash w
     fun _ m => (List.mem_append.mp m).elim (x.fine _) (y.fine _)⟩
 
 theorem path_cons {ty : Ty} (e : Expr ty) (rest : List PathKey) :
-    (evaluator% evaluatePath) ctx env (.mk ty e :: rest) = e.eval ctx env >>= fun v =>
-      if (evaluator% canonical) ctx ty v then
-        (evaluator% evaluatePath) ctx env rest >>= fun vs => .ok (Value.pack ty v :: vs)
+    evaluatePath ctx env (.mk ty e :: rest) = e.eval ctx env >>= fun v =>
+      if Noctium.canonical ctx ty v then
+        evaluatePath ctx env rest >>= fun vs => .ok (Value.pack ty v :: vs)
       else .error "noncanonical nested map key" := by
-  unfold_evaluator evaluatePath
+  unfold evaluatePath
   rw [List.mapM_cons]
   dsimp only
   cases value : e.eval ctx env with
   | error _ => rfl
   | ok v =>
     simp only [bind, Except.bind]
-    cases good : (evaluator% canonical) ctx ty v <;> simp <;> rfl
+    cases good : Noctium.canonical ctx ty v <;> simp <;> rfl
 
 /-- A nonempty path has a key. -/
 theorem path_some (head : PathKey) (rest : List PathKey) : ¬ Keys ctx env (head :: rest) [] := by
   obtain ⟨ty, e⟩ := head
   intro path
-  replace path : (evaluator% evaluatePath) ctx env (.mk ty e :: rest) = .ok [] := path
+  replace path : evaluatePath ctx env (.mk ty e :: rest) = .ok [] := path
   rw [path_cons] at path
   cases value : e.eval ctx env with
   | error _ => rw [value] at path; cases path
@@ -287,7 +287,7 @@ theorem path_some (head : PathKey) (rest : List PathKey) : ¬ Keys ctx env (head
 theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (bound : Bound ctx w Γ env)
     {keys : List PathKey} {k : Cells} (found : locateKeys steps Γ keys = some k)
-    (good : Good ctx hash w steps ((evaluator% evaluatePath) ctx env keys)) :
+    (good : Good ctx hash w steps (evaluatePath ctx env keys)) :
     ∃ ks, Keys ctx env keys ks ∧ encodeKeys k.tys ks = some (k.cells.map (·.read w)) ∧
       k.Ok ctx hash w := by
   induction keys generalizing k with
@@ -308,13 +308,13 @@ theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨ks, path, more, fine⟩ := ih two (good.imp id fun h => ⟨h.1, by
       obtain ⟨_, _, ran⟩ := h
       simp only [value, canon, bind, Except.bind, ite_true] at ran
-      cases rest_ : (evaluator% evaluatePath) ctx env rest with
+      cases rest_ : evaluatePath ctx env rest with
       | error _ => rw [rest_] at ran; cases ran
       | ok vs => exact ⟨vs, rfl⟩⟩)
     refine ⟨Value.pack ty v :: ks, ?_, ?_, ok.append fine⟩
-    · change (evaluator% evaluatePath) ctx env _ = _
+    · change evaluatePath ctx env _ = _
       rw [path_cons]
-      simp only [value, canon, show (evaluator% evaluatePath) ctx env rest = _ from path, bind,
+      simp only [value, canon, show evaluatePath ctx env rest = _ from path, bind,
         Except.bind, ite_true]
     · rw [tys, cells]
       simp only [List.singleton_append, encodeKeys, encodeKey, enc, more, List.map_cons,
@@ -372,7 +372,7 @@ theorem locateFields_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨vs, path, tys, more, tail⟩ := ih others (good.imp id fun h => ⟨h.1, by
       obtain ⟨_, _, ran⟩ := h
       simp only [value, canon, bind, Except.bind, ite_true] at ran
-      cases rest_ : rest.mapM ((evaluator% evalLedgerField) ctx env) with
+      cases rest_ : rest.mapM (evalLedgerField ctx env) with
       | error _ => rw [rest_] at ran; cases ran
       | ok vs => exact ⟨vs, rest_⟩⟩)
     refine ⟨Value.pack ty v :: vs, ?_, by rw [tys]; rfl, ?_, ?_⟩

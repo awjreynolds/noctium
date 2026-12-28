@@ -168,7 +168,7 @@ private theorem arguments_run (bound : Bound ctx w Γ env) {inputs : List Input}
 abbrev returned (ctx : EvalContext) (outs : List Output) (env : EvalEnv) :
     Except String EvalEnv := outs.mapM fun out => do
   let value ← out.value.eval ctx env
-  if !(evaluator% canonical) ctx out.ty value then
+  if !Noctium.canonical ctx out.ty value then
     throw s!"noncanonical entrypoint return '{out.name}'"
   pure (out.name, Value.pack out.ty value)
 
@@ -192,11 +192,11 @@ private theorem returnWires_cons {b : String × (Ty × Rep)} {binds : Symbols}
 
 private theorem returned_cons {out : Output} {outs : List Output} {made : EvalEnv} :
     returned ctx (out :: outs) env = .ok made ↔ ∃ v rest, out.value.eval ctx env = .ok v ∧
-      (evaluator% canonical) ctx out.ty v = Bool.true ∧ returned ctx outs env = .ok rest ∧
+      Noctium.canonical ctx out.ty v = Bool.true ∧ returned ctx outs env = .ok rest ∧
         made = (out.name, Value.pack out.ty v) :: rest := by
   have split_ : returned ctx (out :: outs) env = (do
       let value ← out.value.eval ctx env
-      if !(evaluator% canonical) ctx out.ty value then
+      if !Noctium.canonical ctx out.ty value then
         throw s!"noncanonical entrypoint return '{out.name}'"
       let rest ← returned ctx outs env
       pure ((out.name, Value.pack out.ty value) :: rest)) := by
@@ -206,13 +206,13 @@ private theorem returned_cons {out : Output} {outs : List Output} {made : EvalEn
     | error _ => rfl
     | ok v =>
       simp only [bind, Except.bind]
-      cases (evaluator% canonical) ctx out.ty v <;> rfl
+      cases Noctium.canonical ctx out.ty v <;> rfl
   rw [split_]
   cases out.value.eval ctx env with
   | error _ => exact ⟨nofun, nofun⟩
   | ok v =>
     simp only [bind, Except.bind]
-    cases canon : (evaluator% canonical) ctx out.ty v
+    cases canon : Noctium.canonical ctx out.ty v
     · simp only [Bool.not_false, ite_true]
       exact ⟨nofun, fun ⟨_, _, eq, good, _⟩ => by cases eq; rw [canon] at good; cases good⟩
     · simp only [Bool.not_true, Bool.false_eq_true, ite_false, pure, Except.pure]
@@ -264,7 +264,7 @@ private theorem consumed_plain (w : Assignment) (names : List String) :
   exact congrFun List.filterMap_eq_map _
 
 theorem admitted_iff {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true) :
-    Admitted ctx ty v ↔ (evaluator% canonical) ctx ty v = Bool.true := by
+    Admitted ctx ty v ↔ Noctium.canonical ctx ty v = Bool.true := by
   unfold hosted at kind
   split at kind <;> first | contradiction | exact Iff.rfl
 

@@ -82,7 +82,7 @@ variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
 native circuit decodes a point from its coordinates, and the source receives it. -/
 def Admitted (ctx : EvalContext) : (ty : Ty) → ty.Denote → Prop
   | .jubjubPoint, p => ValidPoint ctx p ∧ ctx.jubjub.fromCoordinates p.1 p.2 = .ok p
-  | ty, v => (mint_semantics_helper% canonical) ctx ty v = Bool.true
+  | ty, v => Noctium.canonical ctx ty v = Bool.true
 
 theorem width_mem {wire : String} {bits : Nat} {step : Step}
     (h : width steps wire bits = some step) :
@@ -164,7 +164,7 @@ private theorem digest_bytes {lo hi : Scalar} (small : hi.val < 2 ^ 8) :
   · rw [List.mem_singleton.mp h]; exact small
 
 private theorem canonical_digest {v : List Nat} (valid : ValidDigest v) :
-    (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true := by
+    Noctium.canonical ctx (.bytes 32) v = Bool.true := by
   simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]
   exact ⟨valid.1, fun b m => Nat.le_of_lt_succ (valid.2 b m)⟩
 
@@ -198,7 +198,7 @@ private theorem input_native (modulus : ctx.modulus = Field.modulus) {f : Found}
   let v := w.native ("%input_" ++ name)
   have fits : v.val < ctx.modulus := by rw [modulus]; exact v.isLt
   refine ⟨v.val, ⟨?_, ?_⟩, rfl, by simp, by simp⟩
-  · change (mint_semantics_helper% canonical) ctx .native v.val = Bool.true
+  · change Noctium.canonical ctx .native v.val = Bool.true
     simpa [canonical_eq] using fits
   · simp [inputWires, encode, v, scalar_val]
 
@@ -234,7 +234,7 @@ private theorem input_uint (modulus : ctx.modulus = Field.modulus) {maximum : Na
     rcases good with all | ⟨v, carries⟩
     · have h : (w.native ("%input_" ++ name)).val < 2 ^ Nat.log2 (maximum + 1) := all _ mem
       omega
-    · have admitted : (mint_semantics_helper% canonical) ctx (.uint maximum) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.uint maximum) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, decide_eq_true_eq] at admitted
       have eq : w.native ("%input_" ++ name) = scalar v := by
@@ -294,7 +294,7 @@ private theorem input_public {f : Found}
       have rest : lo.val < 2 ^ 248 := all _ mem'
       obtain ⟨first, second⟩ := digest_limbs (lo := lo) (hi := hi) rest rfl
       exact ⟨_, ⟨by simp [littleEndian], digest_bytes top⟩, second, first⟩
-    · have admitted : (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.bytes 32) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
         decide_eq_true_eq] at admitted
@@ -332,7 +332,7 @@ private theorem input_private {f : Found}
     · obtain ⟨step, eq⟩ := mapM_some widths i (List.mem_range.mpr lt)
       obtain ⟨rfl, mem⟩ := width_mem eq
       exact all _ mem
-    · have admitted : (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.bytes 32) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
         decide_eq_true_eq] at admitted

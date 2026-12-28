@@ -93,7 +93,7 @@ private theorem evaluated_recipient (ctx : EvalContext) (env : EvalEnv) (recipie
     (keys : List PathKey) (evaluated : List Value)
     (binding : env.lookup "recipient" = some (.bytes 32 recipient))
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% evaluatePath) ctx env keys = .ok evaluated) :
+    (success : evaluatePath ctx env keys = .ok evaluated) :
     evaluated = [.bytes 32 recipient] := by
   unfold recipientKey at key
   split at key
@@ -103,7 +103,7 @@ private theorem evaluated_recipient (ctx : EvalContext) (env : EvalEnv) (recipie
     change List.mapM (fun (k : PathKey) => match k with
       | .mk ty expression => do
         let value ← expression.eval ctx env
-        if !(mint_semantics_helper% canonical) ctx ty value then throw "noncanonical nested map key"
+        if !Noctium.canonical ctx ty value then throw "noncanonical nested map key"
         pure (Value.pack ty value))
       [.mk (.bytes 32) (.disclose span (.ref "recipient"))] =
         (Except.ok evaluated : Except String (List Value)) at success
@@ -113,7 +113,7 @@ private theorem evaluated_recipient (ctx : EvalContext) (env : EvalEnv) (recipie
     by_cases valid : (32 == 32 && recipient.length == 32 &&
         recipient.all (fun x => decide (x ≤ 255))) = _root_.Bool.true
     · simp only [valid, ite_true] at success
-      cases canonical : (mint_semantics_helper% canonical) ctx (.bytes 32) recipient <;>
+      cases canonical : Noctium.canonical ctx (.bytes 32) recipient <;>
         simp only [canonical, _root_.Bool.not_false, _root_.Bool.not_true,
           _root_.Bool.false_eq_true, ite_false, ite_true, pure_bind] at success <;>
         cases success
@@ -143,9 +143,9 @@ private theorem tree_write (ctx : EvalContext) (env : EvalEnv) (state : LedgerSt
     (binding : env.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (path : (mint_semantics_helper% evaluatePath) ctx env keys = .ok evaluated)
+    (path : evaluatePath ctx env keys = .ok evaluated)
     (found : state.trees.lookup name = some root)
-    (wrote : (mint_semantics_helper% treeSet) root evaluated payload = some updated) :
+    (wrote : treeSet root evaluated payload = some updated) :
     MintAccountFrame recipient state
       {state with trees := updateAssoc name updated state.trees} := by
   rw [evaluated_recipient ctx env recipient keys evaluated binding key path] at wrote
@@ -190,7 +190,7 @@ private theorem account_record_bindings_fresh (recipient : String) (ctx : EvalCo
     (destinations : List (String × Ty)) (values : List Value)
     (typeError canonicalError : String) (bindings : EvalEnv)
     (fresh : destinations.all (fun destination => destination.1 != recipient) = _root_.Bool.true)
-    (result : (mint_semantics_helper% checkedRecordBindings) ctx destinations values
+    (result : checkedRecordBindings ctx destinations values
       typeError canonicalError = .ok bindings) :
     bindings.lookup recipient = none := by
   change (if (values.length == destinations.length) = _root_.Bool.true then
@@ -212,7 +212,7 @@ private theorem account_record_bindings_fresh (recipient : String) (ctx : EvalCo
 private theorem account_default_bindings_fresh (recipient : String)
     (destinations : List (String × Ty)) (bindings : EvalEnv)
     (fresh : destinations.all (fun destination => destination.1 != recipient) = _root_.Bool.true)
-    (result : (mint_semantics_helper% defaultBindings) destinations = .ok bindings) :
+    (result : defaultBindings destinations = .ok bindings) :
     bindings.lookup recipient = none := by
   change destinations.mapM (fun (destination, ty) => do
     pure (destination, ← defaultValue ty)) = .ok bindings at result
@@ -258,7 +258,7 @@ private theorem account_readCell_step_preserves (ctx : EvalContext)
     (ty : Ty) (guard : Option (Expr .bool))
     (fresh : destination ≠ "recipient")
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.readCell name destination ty) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
@@ -275,21 +275,21 @@ private theorem account_readCell_step_preserves (ctx : EvalContext)
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Except.bind, Bind.bind] at success
     | ok activeValue =>
       cases activeValue with
       | «true» =>
-        rw [(mint_semantics_helper% runGuardedEffectStep_active_readCell)
+        rw [runGuardedEffectStep_active_readCell
           _ _ _ _ _ _ condition active] at success
-        rw [(mint_semantics_helper% runGuardedActiveEffect_readCell)] at success
+        rw [runGuardedActiveEffect_readCell] at success
         obtain ⟨value, rfl⟩ := account_readCell_success_shape ctx frame.1 frame.2
           name destination ty after success
         constructor
         · simp only [List.lookup_cons, beq_false_of_ne fresh.symm, binding]
         · exact unchanged _ _
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp only [active, Bool.false_eq_true, ite_false, Except.bind, Bind.bind] at success
         cases defaultResult : defaultValue ty with
         | error message => simp [defaultResult] at success
@@ -314,17 +314,17 @@ private theorem account_require_success_same (ctx : EvalContext) (frame after : 
 
 private theorem account_memberPath_active_shape (ctx : EvalContext) (frame after : AccountState)
     (name destination : String) (keys : List PathKey)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.memberPath name destination keys) = .ok after) :
     ∃ value, after = ((destination, .bool value) :: frame.1, frame.2) := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
-      cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
+      cases memberResult : treeMember root evaluated with
       | error message =>
         simp [path, rootLookup, memberResult, Except.bind, Bind.bind] at success
       | ok value =>
@@ -336,24 +336,24 @@ private theorem account_memberPath_active_shape (ctx : EvalContext) (frame after
 
 private theorem account_memberPath_step_shape (ctx : EvalContext) (frame after : AccountState)
     (name destination : String) (keys : List PathKey) (guard : Option (Expr .bool))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.memberPath name destination keys) guard = .ok after) :
     ∃ value, after = ((destination, .bool value) :: frame.1, frame.2) := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_memberPath_active_shape ctx frame after name destination keys success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.memberPath name destination keys) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -369,24 +369,24 @@ private theorem account_memberPath_step_shape (ctx : EvalContext) (frame after :
             cases stateEq
             rfl
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨_root_.Bool.false, rfl⟩
 
 private theorem account_counterRead_active_shape (ctx : EvalContext) (frame after : AccountState)
     (name destination : String) (keys : List PathKey)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.counterRead name destination keys) = .ok after) :
     ∃ value, after = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
-      cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
+      cases counterResult : counterValueAt ctx root evaluated with
       | error message =>
         simp [path, rootLookup, counterResult, Except.bind, Bind.bind] at success
       | ok value =>
@@ -398,24 +398,24 @@ private theorem account_counterRead_active_shape (ctx : EvalContext) (frame afte
 
 private theorem account_counterRead_step_shape (ctx : EvalContext) (frame after : AccountState)
     (name destination : String) (keys : List PathKey) (guard : Option (Expr .bool))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.counterRead name destination keys) guard = .ok after) :
     ∃ value, after = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_counterRead_active_shape ctx frame after name destination keys success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.counterRead name destination keys) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -431,7 +431,7 @@ private theorem account_counterRead_step_shape (ctx : EvalContext) (frame after 
             cases stateEq
             rfl
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨0, rfl⟩
@@ -443,18 +443,18 @@ private theorem account_counterAdjust_active_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.counterAdjust name keys subtract amount) = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
+      cases counterResult : counterValueAt ctx root evaluated with
       | error message => simp [path, rootLookup, counterResult,
           Except.bind, Bind.bind] at success
       | ok current =>
@@ -462,11 +462,11 @@ private theorem account_counterAdjust_active_preserves (ctx : EvalContext)
         | error message => simp [path, rootLookup, counterResult,
             amountResult, Except.bind, Bind.bind] at success
         | ok amountValue =>
-          cases adjusted : (mint_semantics_helper% adjustCounter) current amountValue subtract with
+          cases adjusted : adjustCounter current amountValue subtract with
           | error message => simp [path, rootLookup, counterResult,
               amountResult, adjusted, Except.bind, Bind.bind] at success
           | ok nextValue =>
-            cases updated : (mint_semantics_helper% treeSet) root evaluated
+            cases updated : treeSet root evaluated
                 (.scalar (.uint (2 ^ 64 - 1) nextValue)) with
             | none => simp [path, rootLookup, counterResult,
                 amountResult, adjusted, updated, Except.bind, Bind.bind] at success
@@ -487,26 +487,26 @@ private theorem account_counterAdjust_step_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.counterAdjust name keys subtract amount) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_counterAdjust_active_preserves ctx recipient frame after name keys subtract
       amount binding allowed key success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.counterAdjust name keys subtract amount) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -515,7 +515,7 @@ private theorem account_counterAdjust_step_preserves (ctx : EvalContext)
           exact account_counterAdjust_active_preserves ctx recipient frame result name keys
             subtract amount binding allowed key activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -526,18 +526,18 @@ private theorem account_counterReset_active_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.counterReset name keys) = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases updated : (mint_semantics_helper% treeSet) root evaluated
+      cases updated : treeSet root evaluated
           (.scalar (.uint (2 ^ 64 - 1) 0)) with
       | none => simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
       | some nextTree =>
@@ -554,26 +554,26 @@ private theorem account_counterReset_step_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.counterReset name keys) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_counterReset_active_preserves ctx recipient frame after name keys
       binding allowed key success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.counterReset name keys) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -582,7 +582,7 @@ private theorem account_counterReset_step_preserves (ctx : EvalContext)
           exact account_counterReset_active_preserves ctx recipient frame result name keys
             binding allowed key activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -591,21 +591,21 @@ private theorem account_readCompositePath_active_shape (ctx : EvalContext)
     (frame after : AccountState) (name : String) (keys : List PathKey)
     (destination : String) (type : Types.CompositeType)
     (destinations : List (String × Ty))
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.readCompositePath name destination keys type destinations) = .ok after) :
     ∃ bindings leaves, after = (frame.1 ++ bindings, frame.2) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations leaves
+      checkedRecordBindings ctx destinations leaves
         (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
         (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") =
         .ok bindings := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases selected : (mint_semantics_helper% treeLookup) root evaluated with
+      cases selected : treeLookup root evaluated with
       | none => simp [path, rootLookup, selected, Except.bind, Bind.bind] at success
       | some selectedValue =>
         cases selectedValue <;>
@@ -621,7 +621,7 @@ private theorem account_readCompositePath_active_shape (ctx : EvalContext)
           | «true» =>
             have foundEq := eq_of_beq typeEq
             subst found
-            cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
+            cases recordResult : checkedRecordBindings ctx
                 destinations leaves
                 (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
                 (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
@@ -638,12 +638,12 @@ private theorem account_readCompositePath_step_preserves (ctx : EvalContext)
     (destinations : List (String × Ty)) (guard : Option (Expr .bool))
     (fresh : destinations.all (fun destination => destination.1 != "recipient") = _root_.Bool.true)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.readCompositePath name destination keys type destinations) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   have activePreserves (result : AccountState)
-      (activeSuccess : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+      (activeSuccess : runGuardedActiveEffect ctx frame.1 frame.2
         (.readCompositePath name destination keys type destinations) = .ok result) :
       result.1.lookup "recipient" = some (.bytes 32 recipient) ∧
         MintAccountFrame recipient frame.2 result.2 := by
@@ -657,19 +657,19 @@ private theorem account_readCompositePath_step_preserves (ctx : EvalContext)
     · exact unchanged _ _
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact activePreserves after success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2
             (.readCompositePath name destination keys type destinations) with
         | error message => simp [activeResult] at success
@@ -678,9 +678,9 @@ private theorem account_readCompositePath_step_preserves (ctx : EvalContext)
           cases success
           exact activePreserves result activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
-        cases defaultResult : (mint_semantics_helper% defaultBindings) destinations with
+        cases defaultResult : defaultBindings destinations with
         | error message => simp [defaultResult] at success
         | ok defaults =>
           simp [defaultResult] at success
@@ -697,22 +697,22 @@ private theorem account_writeCompositePath_active_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.writeCompositePath name keys type values) = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases leaves : values.mapM
-        (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
+        (fun field => evalLedgerField ctx frame.1 field) with
     | error message => simp [path, leaves, Except.bind, Bind.bind] at success
     | ok fields =>
       cases rootLookup : frame.2.trees.lookup name with
       | none => simp [path, leaves, rootLookup, Except.bind, Bind.bind] at success
       | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated
+        cases updated : treeSet root evaluated
             (.composite type fields) with
         | none => simp [path, leaves, rootLookup, updated,
             Except.bind, Bind.bind] at success
@@ -732,26 +732,26 @@ private theorem account_writeCompositePath_step_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.writeCompositePath name keys type values) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_writeCompositePath_active_preserves ctx recipient frame after name keys type
       values binding allowed key success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.writeCompositePath name keys type values) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -760,7 +760,7 @@ private theorem account_writeCompositePath_step_preserves (ctx : EvalContext)
           exact account_writeCompositePath_active_preserves ctx recipient frame result name keys
             type values binding allowed key activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -771,16 +771,16 @@ private theorem account_listPushFront_active_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.listPushFront name keys type values) = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases leaves : values.mapM
-        (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
+        (fun field => evalLedgerField ctx frame.1 field) with
     | error message => simp [path, leaves, Except.bind, Bind.bind] at success
     | ok fields =>
       by_cases empty : fields = []
@@ -789,7 +789,7 @@ private theorem account_listPushFront_active_preserves (ctx : EvalContext)
         | none => simp [path, leaves, empty, rootLookup,
             Except.bind, Bind.bind] at success
         | some root =>
-          cases payload : (mint_semantics_helper% listPayloadAt) root evaluated with
+          cases payload : listPayloadAt root evaluated with
           | error message =>
             simp [path, leaves, empty, rootLookup, payload,
               Except.bind, Bind.bind] at success
@@ -797,7 +797,7 @@ private theorem account_listPushFront_active_preserves (ctx : EvalContext)
             by_cases overflow : 2 ^ 64 - 1 ≤ entries.length
             · simp [path, leaves, empty, rootLookup, payload, overflow,
                 Except.bind, Bind.bind] at success
-            · cases updated : (mint_semantics_helper% treeSet) root evaluated
+            · cases updated : treeSet root evaluated
                   (.list (fields :: entries)) with
               | none =>
                 simp [path, leaves, empty, rootLookup, payload, overflow,
@@ -818,26 +818,26 @@ private theorem account_listPushFront_step_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.listPushFront name keys type values) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_listPushFront_active_preserves ctx recipient frame after name keys type
       values binding allowed key success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.listPushFront name keys type values) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -846,7 +846,7 @@ private theorem account_listPushFront_step_preserves (ctx : EvalContext)
           exact account_listPushFront_active_preserves ctx recipient frame result name keys
             type values binding allowed key activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -857,18 +857,18 @@ private theorem account_listReset_active_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.listReset name keys) = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+      cases updated : treeSet root evaluated (.list []) with
       | none => simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
       | some nextTree =>
         simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
@@ -884,26 +884,26 @@ private theorem account_listReset_step_preserves (ctx : EvalContext)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
     (allowed : name = "pending" ∨ name = "memos" ∨ name = "creditEpochs")
     (key : recipientKey keys = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.listReset name keys) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact account_listReset_active_preserves ctx recipient frame after name keys
       binding allowed key success
   | some condition =>
     cases active : condition.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind] at success
-        cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+        cases activeResult : runGuardedActiveEffect
             ctx frame.1 frame.2 (.listReset name keys) with
         | error message => simp [activeResult] at success
         | ok result =>
@@ -912,7 +912,7 @@ private theorem account_listReset_step_preserves (ctx : EvalContext)
           exact account_listReset_active_preserves ctx recipient frame result name keys
             binding allowed key activeResult
       | «false» =>
-        mint_unfold_semantics runGuardedEffectStep
+        unfold runGuardedEffectStep at *
         simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -921,7 +921,7 @@ private theorem account_require_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (condition : Expr .bool)
     (guard : Option (Expr .bool))
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.require condition) guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
@@ -936,19 +936,19 @@ private theorem account_require_step_preserves (ctx : EvalContext)
   | some guard =>
     cases active : guard.eval ctx frame.1 with
     | error message =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       simp [active, Bind.bind, Except.bind] at success
     | ok value =>
       cases value with
       | «true» =>
-        rw [(mint_semantics_helper% runGuardedEffectStep_active_require)
+        rw [runGuardedEffectStep_active_require
           _ _ _ _ guard active] at success
-        rw [(mint_semantics_helper% runGuardedActiveEffect_require)] at success
+        rw [runGuardedActiveEffect_require] at success
         have same := account_require_success_same ctx frame after condition success
         cases same
         exact ⟨binding, unchanged _ _⟩
       | «false» =>
-        rw [(mint_semantics_helper% runGuardedEffectStep_inactive_require)
+        rw [runGuardedEffectStep_inactive_require
           _ _ _ condition guard active] at success
         cases success
         exact ⟨binding, unchanged _ _⟩
@@ -957,7 +957,7 @@ private theorem account_step_preserves (ctx : EvalContext) (recipient : List Nat
     (frame after : AccountState) (effect : Effect) (guard : Option (Expr .bool))
     (allowed : admissible effect = _root_.Bool.true)
     (binding : frame.1.lookup "recipient" = some (.bytes 32 recipient))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       effect guard = .ok after) :
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
@@ -1001,8 +1001,8 @@ private theorem account_step_preserves (ctx : EvalContext) (recipient : List Nat
   all_goals
     cases guard with
     | none =>
-      rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
-      mint_unfold_semantics runGuardedActiveEffect
+      rw [runGuardedEffectStep_unguarded] at success
+      unfold runGuardedActiveEffect runEffectWithEnv at *
       repeat' first | mint_peel_success success | split at success
       all_goals
         simp only [Prod.fst, Prod.snd]
@@ -1020,8 +1020,8 @@ private theorem account_step_preserves (ctx : EvalContext) (recipient : List Nat
                               exact .inr (.inr allowed.1)) allowed.2 <;> assumption)
       all_goals try contradiction
     | some condition =>
-      mint_unfold_semantics runGuardedEffectStep
-      mint_unfold_semantics runGuardedActiveEffect
+      unfold runGuardedEffectStep at *
+      unfold runGuardedActiveEffect runEffectWithEnv at *
       repeat' first | mint_peel_success success | split at success
       all_goals
         simp only [Prod.fst, Prod.snd]

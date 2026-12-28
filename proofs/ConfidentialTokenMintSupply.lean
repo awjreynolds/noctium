@@ -1,25 +1,5 @@
 import examples.openzeppelin.ConfidentialToken
 import Noctium.Semantics
-import Lean
-
-open Lean Elab Tactic
-
-/-- `scalarCast` and `scalarNumber` are private in the evaluator module. Add
-their actual environment declarations to the simplifier so the checked proof
-can reduce the exact source cast without changing production visibility. -/
-elab "unfold_semantics_scalar_helpers" : tactic => do
-  let env ← getEnv
-  let mut simpTheorems ← Meta.getSimpTheorems
-  for (name, _) in env.constants.toList do
-    if name.toString.endsWith "Noctium.scalarCast" ||
-        name.toString.endsWith "Noctium.scalarNumber" then
-      simpTheorems := simpTheorems.addDeclToUnfoldCore name
-  let congrTheorems ← Meta.getSimpCongrTheorems
-  let context ← Meta.Simp.mkContext
-    (simpTheorems := #[simpTheorems]) (congrTheorems := congrTheorems)
-  let goal ← getMainGoal
-  let (goal?, _) ← Meta.simpTarget goal context
-  replaceMainGoal goal?.toList
 
 namespace OpenZeppelinPort.ConfidentialTokenMintSupply
 
@@ -159,7 +139,7 @@ private theorem supplyAddExpressionEval (ctx : EvalContext) (env : EvalEnv)
     simp [Expr.eval, Ty.isBytes, Ty.isJubjub, Ty.isForeign, oldSupplyInput,
       valueInput, Value.as, canonical_eq, modulus, uint128Policy,
       supplyNotMod, valueNotMod, supplyNoOver, valueNoOver, fits] <;>
-      unfold_semantics_scalar_helpers
+      simp [Noctium.scalarCast, Noctium.scalarNumber]
     simp_all
     change Except.ok (supply + value) = Except.ok (supply + value)
     rfl
@@ -167,7 +147,7 @@ private theorem supplyAddExpressionEval (ctx : EvalContext) (env : EvalEnv)
     simp [Expr.eval, Ty.isBytes, Ty.isJubjub, Ty.isForeign, oldSupplyInput,
       valueInput, Value.as, canonical_eq, modulus, uint128Policy,
       supplyNotMod, valueNotMod, supplyNoOver, valueNoOver, fits] <;>
-      unfold_semantics_scalar_helpers
+      simp [Noctium.scalarCast, Noctium.scalarNumber]
     have notFits : ¬ supply + value ≤ uint128Max := by omega
     simp_all
     intro h

@@ -16,7 +16,7 @@ open ConfidentialTokenBurnFrom.SourceEncoding (Encoder)
 /-- One active effect of the source interpreter. -/
 abbrev act (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (effect : Effect) :
     Except String (EvalEnv × LedgerState) :=
-  (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect
+  runGuardedActiveEffect ctx env state effect
 
 /-- The scalar that the transcript carries for a value read from the ledger. -/
 def wireOf : Value → Scalar
@@ -110,7 +110,7 @@ theorem keys_sound (modulus : ctx.modulus = Field.modulus) (bound : Bound ctx w 
     (hosts : Hosts host w Γ) {path : List PathKey} {names : List String}
     (found : path.mapM (keyName Γ) = some names) :
     ∃ ks, ks.length = names.length ∧ (∀ k ∈ ks, byteKey k = Bool.true) ∧
-      (mint_semantics_helper% evaluatePath) ctx env path = .ok (keys ks) ∧
+      evaluatePath ctx env path = .ok (keys ks) ∧
       (names.map Term.ref).mapM (key ctx host) = some ks := by
   induction path generalizing names with
   | nil => cases found; exact ⟨[], rfl, by simp, rfl, rfl⟩
@@ -131,7 +131,7 @@ theorem keys_sound (modulus : ctx.modulus = Field.modulus) (bound : Bound ctx w 
     obtain ⟨k, at_, is, value⟩ := ref_host modulus bound hosts look rfl
     refine ⟨k :: ks, by simp [len], List.forall_mem_cons.mpr ⟨digest_key is.1, valid⟩, ?_, ?_⟩
     · have ok := (refOf_eval (ctx := ctx) (env := env) ref_).trans (ref_eval modulus at_ is)
-      mint_unfold_semantics evaluatePath
+      unfold evaluatePath at *
       rw [List.mapM_cons, source]
       dsimp only
       rw [ok]
@@ -230,7 +230,7 @@ private theorem read_ran {effect : Effect} {d : String} {ty : Ty} {f : Found} {i
     (located : locateInput steps d .«public» ty = some f)
     (ready : Ready ctx w steps host Γ [(d, (ty, f.rep))] env state xs)
     (run : act ctx env state effect = r.map fun v => ((d, Value.pack ty v) :: env, state))
-    (typed : ∀ v, r = .ok v → (mint_semantics_helper% canonical) ctx ty v = Bool.true)
+    (typed : ∀ v, r = .ok v → Noctium.canonical ctx ty v = Bool.true)
     (native : ∀ v, evaluate ctx host (.ref d) = some (Value.pack ty v) →
       (r = .ok v → runItems ctx host items (start xs reads) =
         some (start xs (reads ++ cells effect [Value.pack ty v]))) ∧
@@ -268,7 +268,7 @@ private theorem read_ran {effect : Effect} {d : String} {ty : Ty} {f : Found} {i
           · simp only [encode, List.cons.injEq, and_true] at eq
             cases u <;> cases v <;> first | rfl | exact absurd eq (by decide)
           · simp only [encode, List.cons.injEq, and_true] at eq
-            change (mint_semantics_helper% canonical) ctx (.uint m) u = Bool.true at cu
+            change Noctium.canonical ctx (.uint m) u = Bool.true at cu
             have cv := typed v got
             simp only [canonical_eq, Bool.and_eq_true, decide_eq_true_eq, ready.modulus] at cu cv
             have := congrArg Fin.val eq
@@ -294,31 +294,31 @@ private theorem map_agrees {n : Nat} {f : Encoder} {a : Option LedgerValue} {b :
     cases xs.lookup (.bytes 32 k) <;> cases ys.lookup k <;> simp [Agree?]
 
 private theorem member_source {root : LedgerValue} (parents : List (List Nat)) (k : List Nat) :
-    (mint_semantics_helper% treeMember) root (keys (parents ++ [k])) =
-      match (mint_semantics_helper% treeLookup) root (keys parents) with
+    treeMember root (keys (parents ++ [k])) =
+      match treeLookup root (keys parents) with
       | some (.map entries) => .ok (entries.lookup (.bytes 32 k)).isSome
       | some _ => .error "nested membership parent is not a map"
       | none => .error "nested membership parent is missing" := by
-  mint_unfold_semantics treeMember
+  unfold treeMember at *
   have front : (keys (parents ++ [k])).take ((keys (parents ++ [k])).length - 1) =
       keys parents := by simp
   have last : (keys (parents ++ [k])).getLast? = some (.bytes 32 k) := by simp
   have some_ : (keys (parents ++ [k])).isEmpty = Bool.false := by simp
   simp only [front, last, some_, Bool.false_eq_true, ite_false]
-  cases (mint_semantics_helper% treeLookup) root (keys parents) with
+  cases treeLookup root (keys parents) with
   | none => rfl
   | some parent => cases parent <;> rfl
 
 private theorem act_member
     {name d : String} {path : List PathKey} {ks : List Value} {root : LedgerValue}
-    (source : (mint_semantics_helper% evaluatePath) ctx env path = .ok ks)
+    (source : evaluatePath ctx env path = .ok ks)
     (stored : state.trees.lookup name = some root) :
     act ctx env state (.memberPath name d path) =
-      ((mint_semantics_helper% treeMember) root ks).map fun b => ((d, .bool b) :: env, state) := by
+      (treeMember root ks).map fun b => ((d, .bool b) :: env, state) := by
   unfold act
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   simp only [source, stored, Bind.bind, Except.bind]
-  cases (mint_semantics_helper% treeMember) root ks <;> rfl
+  cases treeMember root ks <;> rfl
 
 theorem member_ran {name d : String} {path : List PathKey} {p : Piece}
     (compiled : effectPiece steps Γ (.memberPath name d path) = some p)
@@ -376,7 +376,7 @@ structure At (ctx : EvalContext) (env host : EvalEnv) (state : LedgerState) (xs 
     (content : Content) (ks : List (List Nat)) (root : LedgerValue) (node : Node) : Prop where
   length : ks.length = names.length
   bytes : ∀ k ∈ ks, byteKey k = Bool.true
-  source : (mint_semantics_helper% evaluatePath) ctx env path = .ok (keys ks)
+  source : evaluatePath ctx env path = .ok (keys ks)
   plan : (names.map Term.ref).mapM (key ctx host) = some ks
   stored : state.trees.lookup name = some root
   slot : xs[i]? = some node
@@ -404,7 +404,7 @@ theorem cell_ran {d : String} {p : Piece}
   refine read_ran (.inl rfl) located ready (r := .ok b) ?_ (fun _ _ => rfl) (fun u value => ?_)
     tried
   · unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [stored, Bind.bind, Except.bind, Value.as, canonical_eq]
     rfl
   · have cast_ : evaluate ctx host (.cast .native (.ref d)) = some (.native (bit u).val) := by
@@ -469,12 +469,12 @@ theorem amount_ran {d : String} {maximum : Nat} {p : Piece}
   obtain ⟨n, fits, stored, slot⟩ := amount_at ready.encoded
   have wide : uint128Max ≤ ScalarPolicy.maxUint := by decide
   have within : uint128Max < Field.modulus := by decide
-  have good : (mint_semantics_helper% canonical) ctx (.uint uint128Max) n = Bool.true := by
+  have good : Noctium.canonical ctx (.uint uint128Max) n = Bool.true := by
     simp [canonical_eq, ready.modulus, fits, wide, Nat.lt_of_le_of_lt fits within]
   refine read_ran (.inr ⟨_, rfl⟩) located ready (r := .ok n) ?_
     (fun v eq => by cases eq; exact good) (fun u value => ?_) tried
   · unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [stored, Bind.bind, Except.bind, Value.as, beq_self_eq_true, ite_true, good]
     rfl
   · have fine : ImpactScalarPrimitives.canonical ctx.modulus (.uint uint128Max u) = Bool.true := by
@@ -522,15 +522,15 @@ theorem amount_ran {d : String} {maximum : Nat} {p : Piece}
       · cases h
 
 theorem counter_value (modulus : ctx.modulus = Field.modulus) {root : LedgerValue}
-    {ks : List Value} : (mint_semantics_helper% counterValueAt) ctx root ks =
-      match (mint_semantics_helper% treeLookup) root ks with
+    {ks : List Value} : counterValueAt ctx root ks =
+      match treeLookup root ks with
       | some (.scalar (.uint maximum n)) => if maximum = 2 ^ 64 - 1 then
           if n ≤ 2 ^ 64 - 1 then .ok n else .error "noncanonical nested Counter value"
         else .error "nested Counter value type mismatch"
       | some (.scalar _) => .error "nested Counter value type mismatch"
       | _ => .error "missing nested Counter value" := by
-  mint_unfold_semantics counterValueAt
-  cases (mint_semantics_helper% treeLookup) root ks with
+  unfold counterValueAt at *
+  cases treeLookup root ks with
   | none => rfl
   | some leaf =>
     cases leaf <;> try rfl
@@ -569,12 +569,12 @@ theorem counter_ran {name d : String} {path : List PathKey} {p : Piece}
   rw [← deep, ← here.length] at child
   have agrees := get_agrees child
   refine read_ran (.inr ⟨_, rfl⟩) located ready
-    (r := (mint_semantics_helper% counterValueAt) ctx root (keys ks)) ?_ (fun v got => ?_)
+    (r := counterValueAt ctx root (keys ks)) ?_ (fun v got => ?_)
     (fun u value => ?_) tried
   · unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, Bind.bind, Except.bind]
-    cases (mint_semantics_helper% counterValueAt) ctx root (keys ks) <;> rfl
+    cases counterValueAt ctx root (keys ks) <;> rfl
   · rw [counter_value ready.modulus] at got
     split at got <;> try cases got
     split at got <;> try cases got
@@ -594,7 +594,7 @@ theorem counter_ran {name d : String} {path : List PathKey} {p : Piece}
     simp only [List.map_cons, List.map_nil] at items
     rw [items, native]
     rw [counter_value ready.modulus]
-    cases one : (mint_semantics_helper% treeLookup) root (keys ks) <;>
+    cases one : treeLookup root (keys ks) <;>
       cases two : getPath node ks <;> rw [one, two] at agrees <;> try contradiction
     · exact ⟨nofun, nofun⟩
     · rename_i a b
@@ -625,13 +625,13 @@ private theorem record_bindings (modulus : ctx.modulus = Field.modulus) {e f : S
     {destinations : List (String × Ty)} {ns : List Nat}
     (native : ∀ d ∈ destinations, d.2 = .native) (length : ns.length = destinations.length)
     (small : ∀ n ∈ ns, n < Field.modulus) :
-    (mint_semantics_helper% checkedRecordBindings) ctx destinations (ns.map Value.native) e f =
+    checkedRecordBindings ctx destinations (ns.map Value.native) e f =
       .ok (recordEnv destinations ns) := by
-  mint_unfold_semantics checkedRecordBindings
+  unfold checkedRecordBindings at *
   have all : (destinations.zip (ns.map Value.native)).mapM (m := Except String)
       (fun ((destination, ty), raw) => do
         let some value := raw.as ty | throw e
-        unless (mint_semantics_helper% canonical) ctx ty value do throw f
+        unless Noctium.canonical ctx ty value do throw f
         pure (destination, Value.pack ty value)) = .ok (recordEnv destinations ns) := by
     induction destinations generalizing ns with
     | nil => rfl
@@ -756,19 +756,19 @@ theorem composite_ran {name id : String} {path : List PathKey} {ty : Types.Compo
   simp only [List.map_cons, List.map_nil] at items
   rw [ran] at items
   have run : act ctx env state (.readCompositePath name id path (shape kind) destinations) = (do
-      let some (.composite found leaves) := (mint_semantics_helper% treeLookup) root (keys ks)
+      let some (.composite found leaves) := treeLookup root (keys ks)
         | throw s!"missing or non-composite nested map value '{name}'"
       unless found == shape kind do
         throw s!"nested composite state type mismatch '{name}'"
-      let new ← (mint_semantics_helper% checkedRecordBindings) ctx destinations leaves
+      let new ← checkedRecordBindings ctx destinations leaves
         s!"nested composite state type mismatch '{name}'"
         s!"noncanonical nested composite value '{name}'"
       pure (env ++ new, state)) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, Bind.bind, Except.bind]
     rfl
-  cases one : (mint_semantics_helper% treeLookup) root (keys ks) <;>
+  cases one : treeLookup root (keys ks) <;>
     cases two : getPath node ks <;> rw [one, two] at agrees <;> try contradiction
   · rw [one] at run
     rw [two] at items

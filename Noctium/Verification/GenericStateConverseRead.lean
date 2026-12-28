@@ -40,15 +40,15 @@ private theorem source_readCell_step_value (ctx : EvalContext)
 private theorem sourceCanonical (ctx : EvalContext) {ty : Ty}
     {value : ty.Denote} (scalar : ScalarCellType ty)
     (modulus : ctx.modulus = Field.modulus) (canonical : Canonical ty value) :
-    SourceEffects.canonicalValue ctx ty value = true := by
+    Noctium.canonical ctx ty value = true := by
   cases scalar with
   | native =>
-    simpa [SourceEffects.canonicalValue, Canonical, sourceNumber?, modulus] using canonical.1
+    simpa [Noctium.canonical, Canonical, sourceNumber?, modulus] using canonical.1
   | bool => rfl
   | uint maximum valid =>
     rcases canonical with ⟨bound, maximumBound, valueBound⟩
     have fieldBound : value < Field.modulus := by simpa [GenericStateEncoding.number] using bound
-    simp [SourceEffects.canonicalValue, modulus, fieldBound, maximumBound, valueBound]
+    simp [Noctium.canonical, modulus, fieldBound, maximumBound, valueBound]
 
 private theorem encodeDeclaration_cell_result (state : LedgerState)
     (declaration : StateDecl) (ty : Ty) (slot : NativeState.Slot)
@@ -165,7 +165,7 @@ theorem source_readCell_native (ctx : EvalContext)
         cases scalarType with
         | native =>
           have fieldBound : value < ctx.modulus := by
-            simpa [SourceEffects.canonicalValue] using sourceCanonicalValue
+            simpa [Noctium.canonical] using sourceCanonicalValue
           have sourceReadStep_eq : SourceEffects.step ctx (.readCell name destination .native)
               (sourceEnv, current) = runEffectWithEnv ctx
                 (.readCell name destination .native) sourceEnv current := by
@@ -188,7 +188,7 @@ theorem source_readCell_native (ctx : EvalContext)
         | uint maximum valid =>
           have bounds : (maximum ≤ ScalarPolicy.maxUint ∧ value ≤ maximum) ∧
               value < ctx.modulus := by
-            simpa [SourceEffects.canonicalValue] using sourceCanonicalValue
+            simpa [Noctium.canonical] using sourceCanonicalValue
           have sourceReadStep_eq : SourceEffects.step ctx
               (.readCell name destination (.uint maximum)) (sourceEnv, current) =
               runEffectWithEnv ctx (.readCell name destination (.uint maximum)) sourceEnv current := by
@@ -290,7 +290,7 @@ private theorem source_readCell_frame_canonical (ctx : EvalContext)
         cases scalarType with
         | native =>
           have fieldBound : value < ctx.modulus := by
-            simpa [SourceEffects.canonicalValue] using checkedCanonical
+            simpa [Noctium.canonical] using checkedCanonical
           rw [sourceReadStep_eq]
           simp [runEffectWithEnv, sourceLookup, sourceTyped,
             canonical_eq, fieldBound, pure, Except.pure]
@@ -301,7 +301,7 @@ private theorem source_readCell_frame_canonical (ctx : EvalContext)
         | uint maximum valid =>
           have bounds : (maximum ≤ ScalarPolicy.maxUint ∧ value ≤ maximum) ∧
               value < ctx.modulus := by
-            simpa [SourceEffects.canonicalValue] using checkedCanonical
+            simpa [Noctium.canonical] using checkedCanonical
           rw [sourceReadStep_eq]
           simp [runEffectWithEnv, sourceLookup, sourceTyped,
             canonical_eq, bounds, pure, Except.pure]

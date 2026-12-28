@@ -15,21 +15,21 @@ open NativeEscrow (KeyAgreement)
 open Randomizers (Params)
 open ImpactOperands (environment)
 open ImpactBytes (guards pair presence)
-open ImpactScalarPrimitives (canonical equal scalarType?)
+open ImpactScalarPrimitives (equal scalarType?)
 variable {ctx : EvalContext} {env outputs : EvalEnv} {state next : LedgerState}
   {r : Roots} {i : PrivateInputs.Inputs} {owner : List Nat} {req : EpochWitness.Epoch}
   {s : CompleteWitness.State} {out : CompleteWitness.Result} {bytes : ArtifactBytes.Bytes}
 
 private theorem flag {n : String} (found : env.lookup n = some (.bool Bool.true)) :
     evaluate ctx env (presence n) = some (.bool Bool.true) := by
-  simp [presence,evaluate,found,validated,valid,canonical,equal,scalarType?,guard]
+  simp [presence,evaluate,found,validated,valid,ImpactScalarPrimitives.canonical,equal,scalarType?,guard]
   rfl
 
 private theorem native_eq {n : String} {t : Term} {v : Scalar}
     (modulus : ctx.modulus = Field.modulus) (found : env.lookup n = some (.native v.val))
     (rhs : evaluate ctx env t = some (.native v.val)) :
     evaluate ctx env (.eq (.ref n) t) = some (.bool Bool.true) := by
-  simp [evaluate,found,rhs,validated,valid,canonical,equal,scalarType?,guard,modulus,v.isLt]
+  simp [evaluate,found,rhs,validated,valid,ImpactScalarPrimitives.canonical,equal,scalarType?,guard,modulus,v.isLt]
   rfl
 
 private theorem native_ref {n m : String} {v : Scalar}
@@ -37,7 +37,7 @@ private theorem native_ref {n m : String} {v : Scalar}
     (right : env.lookup m = some (.native v.val)) :
     evaluate ctx env (.eq (.ref n) (.ref m)) = some (.bool Bool.true) := by
   apply native_eq modulus left
-  simp [evaluate,right,validated,valid,canonical,modulus,v.isLt]
+  simp [evaluate,right,validated,valid,ImpactScalarPrimitives.canonical,modulus,v.isLt]
 
 private theorem coords {x y p : String} {v : RecordInputs.Pair}
     (modulus : ctx.modulus = Field.modulus) (good : RecordInputs.Good ctx v)
@@ -63,7 +63,7 @@ private theorem counter_guard {n : EpochWitness.Epoch}
   have cap : 2^64-1 ≤ ScalarPolicy.maxUint := by decide
   have fits : n.val ≤ 2^64-1 := Nat.le_sub_one_of_lt n.isLt
   have small : n.val < Field.modulus := Nat.lt_trans n.isLt (by decide)
-  simp [evaluate,actual,requested,validated,valid,canonical,modulus,cap,fits,small,equal,scalarType?,guard]
+  simp [evaluate,actual,requested,validated,valid,ImpactScalarPrimitives.canonical,modulus,cap,fits,small,equal,scalarType?,guard]
   rfl
 
 theorem passed (checked : CurveCircuit.check bytes = Bool.true)

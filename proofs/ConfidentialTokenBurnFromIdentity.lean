@@ -65,7 +65,7 @@ theorem bytes_read {ctx : EvalContext} {env : EvalEnv} {name : String}
 private theorem field_read {ctx : EvalContext} {env : EvalEnv} {name : String}
     {index x : Nat} {bs : List Nat} (found : env.lookup name = some (.bytes 32 bs))
     (run : (field name index).eval ctx env = .ok x) :
-    x = (mint_semantics_helper% bytesFieldChunk) 32 index bs := by
+    x = bytesFieldChunk 32 index bs := by
   unfold field at run
   rw [Expr.eval] at run
   obtain ⟨v, fetched, run⟩ := bind_ok run
@@ -80,8 +80,8 @@ private theorem equal_chunk {ctx : EvalContext} {env : EvalEnv} {index : Nat}
     (l : env.lookup "$helper1" = some (.bytes 32 left))
     (r : env.lookup "$helper13" = some (.bytes 32 right))
     (run : (matchesField index).eval ctx env = .ok Bool.true) :
-    (mint_semantics_helper% bytesFieldChunk) 32 index left =
-      (mint_semantics_helper% bytesFieldChunk) 32 index right := by
+    bytesFieldChunk 32 index left =
+      bytesFieldChunk 32 index right := by
   unfold matchesField at run
   rw [Expr.eval] at run
   obtain ⟨a, ha, run⟩ := bind_ok run

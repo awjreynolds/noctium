@@ -234,9 +234,9 @@ theorem load_fine {full : List SymCell} {rest : List Sym}
 /-- The value that a scalar read binds. -/
 def scalarAt (ctx : EvalContext) (root : LedgerValue) (ks : List Value) (ty : Ty) :
     Option ty.Denote :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.scalar raw) => (raw.as ty).bind fun t =>
-    if (evaluator% canonical) ctx ty t then some t else none
+    if Noctium.canonical ctx ty t then some t else none
   | _ => none
 
 theorem loadScalar_agrees (ready : Ready ctx w steps decls Γ env state xs) {name dst : String}
@@ -271,7 +271,7 @@ theorem loadScalar_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := tried.went fine
   unfold scalarAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -338,7 +338,7 @@ private theorem bit_fine {a : Operand} {b : _root_.Bool} (at_ : a.read w.native 
 
 /-- The map that a membership test reads, by all keys but the last. -/
 def memberAt (root : LedgerValue) (ks : List Value) : Option _root_.Bool :=
-  result ((evaluator% treeMember) root ks)
+  result (treeMember root ks)
 
 theorem loadMember_agrees (ready : Ready ctx w steps decls Γ env state xs) {name dst : String}
     {r : Reach} {used : Cells} {ks : List Value} {p : Piece} {effect : Effect}
@@ -386,7 +386,7 @@ theorem loadMember_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := Tried.went (p := piece) tried fine
   rw [memberAt, treeMember_snoc] at acted
   revert look
-  cases found : (evaluator% treeLookup) root kp with
+  cases found : treeLookup root kp with
   | none =>
     intro look
     rw [found] at acted
@@ -451,15 +451,15 @@ private theorem map_at {name : String} {r : Reach} {used : Cells} {ks : List Val
     (encoded : encodeState decls state = some xs)
     (placed : Placed decls state xs w name r used ks i inner d s root)
     (shape : ∃ key value, inner = .map key value) :
-    (∃ entries nodes, (evaluator% treeLookup) root ks = some (.map entries) ∧
+    (∃ entries nodes, treeLookup root ks = some (.map entries) ∧
       nodeAt (.array xs) (slotCell i :: used.cells.map (·.read w)) = some (.map nodes) ∧
       nodes.length = entries.length) ∨
-    ((evaluator% treeLookup) root ks = none ∧
+    (treeLookup root ks = none ∧
       ∀ n, nodeAt (.array xs) (slotCell i :: used.cells.map (·.read w)) = some n → n = .null) := by
   obtain ⟨_, stored, look⟩ := read_agrees encoded placed.slot placed.shape placed.keys
   cases Option.some.inj (placed.stored.symm.trans stored)
   revert look
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => exact fun look => .inr ⟨rfl, look⟩
   | some v =>
     rintro ⟨n, here, enc⟩
@@ -593,7 +593,7 @@ theorem loadEmpty_agrees (ready : Ready ctx w steps decls Γ env state xs) {name
 
 /-- The value that a counter read binds. -/
 def countAt (root : LedgerValue) (ks : List Value) : Option Nat :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.scalar (.uint m n)) => if m = 2 ^ 64 - 1 ∧ n ≤ m then some n else none
   | _ => none
 
@@ -630,7 +630,7 @@ theorem loadCount_agrees (ready : Ready ctx w steps decls Γ env state xs) {name
   have tried := Tried.went (p := piece) tried fine
   unfold countAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -693,7 +693,7 @@ theorem loadLength_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := Tried.went (p := piece) tried fine
   unfold lengthAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -779,7 +779,7 @@ theorem loadLess_agrees (ready : Ready ctx w steps decls Γ env state xs) {name 
   have tried := Tried.went (p := piece) tried fine
   unfold countAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -1025,7 +1025,7 @@ theorem store_agrees (ready : Ready ctx w steps decls Γ env state xs) {name : S
     (enc : ∀ inner, admits inner = Bool.true → encodeTree inner value = some node)
     (acted : ∀ i inner d s root, Placed decls state xs w name r used ks i inner d s root →
       admits inner = Bool.true →
-        Writes ctx env state effect d ((evaluator% treeSet) root ks value)) :
+        Writes ctx env state effect d (treeSet root ks value)) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨⟨i, inner⟩, placed, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, shape, compiled⟩ := Option.bind_eq_some_iff.mp compiled
@@ -1075,7 +1075,7 @@ theorem remove_agrees (ready : Ready ctx w steps decls Γ env state xs) {name : 
     (compiled : dropKey decls name r used = some p) (ok : used.Ok ctx hash w)
     (keys : encodeKeys used.tys ks = some (used.cells.map (·.read w)))
     (acted : ∀ i inner d s root, Placed decls state xs w name r used ks i inner d s root →
-      Writes ctx env state effect d ((evaluator% treeRemove) root ks)) :
+      Writes ctx env state effect d (treeRemove root ks)) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨⟨i, inner⟩, place_, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, some_, compiled⟩ := Option.bind_eq_some_iff.mp compiled

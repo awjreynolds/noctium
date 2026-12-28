@@ -62,7 +62,7 @@ theorem exprComplete_uintCast {sourceTy : Ty} (maximum : Nat)
   have castEvaluation := eval_cast_scalar ctx values expression sourceType
     (.uint maximum) childValue childSuccess
   rw [castEvaluation] at success
-  simp only [scalarCast] at success
+  simp only [ScalarNormalization.scalarCast] at success
   change (if maximum ≤ ScalarPolicy.maxUint && number sourceType childValue ≤ maximum &&
       number sourceType childValue < ctx.modulus then
     Except.ok (number sourceType childValue)

@@ -150,7 +150,7 @@ private theorem read_frame {env bindings : EvalEnv}
   rfl
 
 private theorem counter_shape {root : LedgerValue}
-    (valid : (mint_semantics_helper% counterValueAt) ctx root [] = .ok n) :
+    (valid : counterValueAt ctx root [] = .ok n) :
     root = countCell n := by
   conv at valid => lhs; whnf
   split at valid <;> try contradiction

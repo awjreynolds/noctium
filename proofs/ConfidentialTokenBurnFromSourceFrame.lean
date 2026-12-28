@@ -39,9 +39,9 @@ private theorem other_cell (entries : List (String × Value)) (payload : Value)
         List.lookup_cons, ih]
 
 private theorem reset_cells (state next : LedgerState) (name : String) (keys : List Value)
-    (run : (mint_semantics_helper% resetMapAt) state name keys = .ok next) :
+    (run : resetMapAt state name keys = .ok next) :
     next.cells = state.cells := by
-  mint_unfold_semantics resetMapAt
+  unfold resetMapAt at *
   repeat' first | contradiction | (cases run; rfl) | split at run
 
 private abbrev Frame := EvalEnv × LedgerState
@@ -49,9 +49,9 @@ private abbrev Frame := EvalEnv × LedgerState
 set_option maxHeartbeats 1800000 in
 private theorem active_cell (ctx : EvalContext) (query : String) (frame after : Frame)
     (effect : Effect) (ok : keepsCell query effect = _root_.Bool.true)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : after.2.cells.lookup query = frame.2.cells.lookup query := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [keepsCell, _root_.Bool.false_eq_true] at ok
   all_goals
     dsimp only at active
@@ -66,16 +66,16 @@ private theorem active_cell (ctx : EvalContext) (query : String) (frame after : 
 private theorem step_cell (ctx : EvalContext) (query : String) (frame after : Frame)
     (effect : Effect) (guard : Option (Expr .bool)) (ok : keepsCell query effect = _root_.Bool.true)
     (supported : supportedGuard effect guard = _root_.Bool.true)
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (run : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : after.2.cells.lookup query = frame.2.cells.lookup query := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at run
+    rw [runGuardedEffectStep_unguarded] at run
     exact active_cell ctx query frame after effect ok run
   | some condition =>
     cases effect <;> simp [supportedGuard] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at run
       repeat' first
         | (cases run; rfl)

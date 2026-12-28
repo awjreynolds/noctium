@@ -56,7 +56,7 @@ private theorem chunk_ok {bs : List Nat} {index : Nat}
     (modulus : ctx.modulus = Field.modulus) (valid : ValidDigest bs)
     (l : env.lookup "$helper1" = some (.bytes 32 bs))
     (r : env.lookup "$helper13" = some (.bytes 32 bs))
-    (small : (mint_semantics_helper% bytesFieldChunk) 32 index bs < Field.modulus) :
+    (small : bytesFieldChunk 32 index bs < Field.modulus) :
     (chunk index).eval ctx env = .ok Bool.true := by
   unfold chunk
   rw [Expr.eval, Expr.eval.eq_7, Expr.eval.eq_7, eval_bytes_ref l valid, eval_bytes_ref r valid]

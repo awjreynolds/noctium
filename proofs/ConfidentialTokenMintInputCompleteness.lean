@@ -190,8 +190,8 @@ theorem packed {bs : List Nat} (valid : ValidDigest bs) :
 
 /-- The evaluator and the native relation use the same high-first Bytes32 fields. -/
 theorem chunks {bs : List Nat} (v : ValidDigest bs) :
-    (mint_semantics_helper% bytesFieldChunk) 32 0 bs = bs[31]?.getD 0 ∧
-    (mint_semantics_helper% bytesFieldChunk) 32 1 bs = littleEndianValue (bs.take 31) := by
+    bytesFieldChunk 32 0 bs = bs[31]?.getD 0 ∧
+    bytesFieldChunk 32 1 bs = littleEndianValue (bs.take 31) := by
   obtain ⟨bound, _, packedEq⟩ := packed v
   have size : (littleEndian (littleEndianValue (bs.take 31)) 31).length = 31 := by rfl
   constructor

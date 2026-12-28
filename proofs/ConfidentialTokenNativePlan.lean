@@ -234,7 +234,7 @@ def Yields (ctx : EvalContext) (host : EvalEnv) (t : Term) (v : Value) : Prop :=
   evaluate ctx host t = some v ∧ valid ctx v = Bool.true
 
 private theorem canonical_valid {ty : Ty} {v : ty.Denote}
-    (ok : (mint_semantics_helper% canonical) ctx ty v = Bool.true)
+    (ok : Noctium.canonical ctx ty v = Bool.true)
     (shape : hosted ty = Bool.true) : valid ctx (Value.pack ty v) = Bool.true := by
   rw [canonical_eq] at ok
   unfold hosted at shape
@@ -295,7 +295,7 @@ private theorem difference_yields {a b : Term} {m n p q r : Nat}
     (modulus : ctx.modulus = Field.modulus)
     (left : Yields ctx host a (.uint m p)) (right : Yields ctx host b (.uint n q))
     (ok : (if p < q then Except.error "unsigned subtraction underflow" else
-      ((mint_semantics_helper% scalarCast) ctx (.uint m) (p - q) : Except String Nat)) = .ok r) :
+      (Noctium.scalarCast ctx (.uint m) (p - q) : Except String Nat)) = .ok r) :
     Yields ctx host (.usub m a b) (.uint m r) := by
   have cp : ImpactScalarPrimitives.canonical ctx.modulus (.uint m p) = Bool.true := left.2
   have cq : ImpactScalarPrimitives.canonical ctx.modulus (.uint n q) = Bool.true := right.2
@@ -304,7 +304,7 @@ private theorem difference_yields {a b : Term} {m n p q r : Nat}
   rename_i ordered
   have eq : p - q = r := by
     revert ok
-    mint_unfold_semantics scalarCast
+    unfold Noctium.scalarCast at *
     dsimp only
     split <;> intro ok <;> cases ok
     rfl
@@ -337,7 +337,7 @@ theorem term_sound (modulus : ctx.modulus = Field.modulus) (scope : List String)
       | none => rw [cast] at ok; cases ok
       | some x =>
         rw [cast] at ok
-        cases good : (mint_semantics_helper% canonical) ctx ty x with
+        cases good : Noctium.canonical ctx ty x with
         | «false» => dsimp only at ok; rw [good] at ok; cases ok
         | «true» =>
           simp only [good, pure, Except.pure] at ok
@@ -467,7 +467,7 @@ private theorem address_yields {a : Term} {x : List Nat}
 
 private theorem limb {a : Expr (.bytes 32)} {index : Nat} {x : Nat}
     (ok : (Expr.bytesField a index).eval ctx env = .ok x) :
-    ∃ v, a.eval ctx env = .ok v ∧ (mint_semantics_helper% bytesFieldChunk) 32 index v = x := by
+    ∃ v, a.eval ctx env = .ok v ∧ bytesFieldChunk 32 index v = x := by
   rw [Expr.eval] at ok
   obtain ⟨v, value, ok⟩ := peel ok
   dsimp only at ok

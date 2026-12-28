@@ -200,7 +200,7 @@ theorem read_agrees (encoded : encodeState decls state = some xs)
     (found : slotOf decls name = some (i, d, s)) {tys : List Key} {inner : Shape}
     {ks : List Value} {cs : List Cell} (at_ : s.at tys = some inner)
     (keys : encodeKeys tys ks = some cs) : ∃ root, stored state d = some root ∧
-      match (evaluator% treeLookup) root ks with
+      match treeLookup root ks with
       | some v => ∃ n, nodeAt (.array xs) (slotCell i :: cs) = some n ∧ encodeTree inner v = some n
       | none => ∀ n, nodeAt (.array xs) (slotCell i :: cs) = some n → n = .null := by
   obtain ⟨root, node, have_, enc, get⟩ := slot_stored encoded found

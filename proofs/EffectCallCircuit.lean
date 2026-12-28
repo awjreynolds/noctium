@@ -67,7 +67,7 @@ private theorem bind_iff {α : Type} {r : Except String PUnit} {f : PUnit → Ex
 /-- The typed value of one circuit input. -/
 def Typed (ctx : EvalContext) (env : EvalEnv) (input : Input) : Prop :=
   ∃ v, (env.lookup input.name).bind (·.as input.ty) = some v ∧
-    (evaluator% canonical) ctx input.ty v = Bool.true
+    Noctium.canonical ctx input.ty v = Bool.true
 
 theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made ↔
     c.validate (evaluationCapabilities ctx) = .ok () ∧
@@ -88,7 +88,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
   have typed : (forIn c.inputs PUnit.unit fun input (_ : PUnit) => do
       let some raw := env.lookup input.name | throw s!"missing input '{input.name}'"
       let some value := raw.as input.ty | throw s!"input type mismatch for '{input.name}'"
-      if !(evaluator% canonical) ctx input.ty value then
+      if !Noctium.canonical ctx input.ty value then
         throw s!"noncanonical input '{input.name}'"
       pure (ForInStep.yield PUnit.unit)) = (.ok ⟨⟩ : Except String PUnit) ↔
         ∀ input ∈ c.inputs, Typed ctx env input := by
@@ -101,7 +101,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
       cases raw.as input.ty with
       | none => exact .inr ⟨by simp, _, rfl⟩
       | some value =>
-        cases fine : (evaluator% canonical) ctx input.ty value
+        cases fine : Noctium.canonical ctx input.ty value
         · refine .inr ⟨?_, _, by simp only [fine]; rfl⟩
           rintro ⟨v, eq, good⟩
           cases eq

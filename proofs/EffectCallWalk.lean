@@ -13,7 +13,7 @@ abbrev Conditional := Effect × Option (Expr .bool)
 
 abbrev advance (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (item : Conditional) :
     Except String (EvalEnv × LedgerState) :=
-  (evaluator% runGuardedEffectStep) ctx env state item.1 item.2
+  runGuardedEffectStep ctx env state item.1 item.2
 
 
 /-- The transcript values of a read. An inactive read takes none. -/
@@ -423,7 +423,7 @@ theorem compiled_read {effect : Effect} {p : Piece}
 
 /-- The transcript admits a value only when it reads back. -/
 theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
-    (good : (evaluator% canonical) ctx ty v = Bool.true) : (Value.pack ty v).as ty = some v := by
+    (good : Noctium.canonical ctx ty v = Bool.true) : (Value.pack ty v).as ty = some v := by
   unfold hosted at kind
   split at kind <;> try contradiction
   case h_4 =>
@@ -432,9 +432,9 @@ theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
   all_goals simp [Value.pack, Value.as]
 
 private theorem size_typed {name : String} {ks : List Value} {v : Value} :
-    (evaluator% mapSizeAt) state name ks = .ok v →
+    mapSizeAt state name ks = .ok v →
       ∃ n, n ≤ 2 ^ 64 - 1 ∧ v = .uint (2 ^ 64 - 1) n := by
-  unfold_evaluator mapSizeAt
+  unfold mapSizeAt
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
   repeat' split
   all_goals intro ran
@@ -442,9 +442,9 @@ private theorem size_typed {name : String} {ks : List Value} {v : Value} :
   all_goals exact ⟨_, by omega, rfl⟩
 
 private theorem counter_typed {root : LedgerValue} {ks : List Value} {n : Nat} :
-    (evaluator% counterValueAt) ctx root ks = .ok n →
-      (evaluator% canonical) ctx (.uint (2 ^ 64 - 1)) n = Bool.true := by
-  unfold_evaluator counterValueAt
+    counterValueAt ctx root ks = .ok n →
+      Noctium.canonical ctx (.uint (2 ^ 64 - 1)) n = Bool.true := by
+  unfold counterValueAt
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
   repeat' split
   all_goals intro ran
@@ -456,7 +456,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     (sup : supported effect = Bool.true) (want : readType effect = some (name, ty))
     (modulus : ctx.modulus = Field.modulus) {out : EvalEnv × LedgerState} :
     result (act ctx env state effect) = some out →
-      ∃ v, (evaluator% canonical) ctx ty v = Bool.true ∧
+      ∃ v, Noctium.canonical ctx ty v = Bool.true ∧
         out.1 = (name, Value.pack ty v) :: env := by
   cases effect
   case readCell | readMap | readPath =>
@@ -510,7 +510,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
   case blockTimeCompare =>
     cases want
     unfold act runEffectWithEnv
-    unfold_evaluator blockTimeResult
+    unfold blockTimeResult
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -559,7 +559,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
   case «counterLessThan» =>
     cases want
     unfold act runEffectWithEnv
-    unfold_evaluator counterLessThanValue
+    unfold counterLessThanValue
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -587,7 +587,7 @@ theorem advance_on {effect : Effect} (sup : supported effect = Bool.true) {c : E
   split at sup <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     exact back _
 
@@ -602,7 +602,7 @@ theorem advance_eval {effect : Effect} (sup : supported effect = Bool.true) {c :
       split at sup <;> try contradiction
       all_goals
         unfold advance
-        unfold_evaluator runGuardedEffectStep
+        unfold runGuardedEffectStep
         simp only [Option.isSome_some, ite_true, value]
         rfl
     rw [this] at ran
@@ -619,7 +619,7 @@ theorem advance_off {effect : Effect} (sup : supported effect = Bool.true) {c : 
   split at sup <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     first
     | rfl
@@ -630,7 +630,7 @@ theorem advance_off {effect : Effect} (sup : supported effect = Bool.true) {c : 
 /-! ### One conditional effect -/
 
 private theorem admitted_canonical {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true) :
-    Admitted ctx ty v ↔ (evaluator% canonical) ctx ty v = Bool.true := by
+    Admitted ctx ty v ↔ Noctium.canonical ctx ty v = Bool.true := by
   unfold hosted at kind
   split at kind <;> first | contradiction | exact Iff.rfl
 
@@ -1252,7 +1252,7 @@ theorem fields_on {effect : Effect} (binds : bindsAll effect = some fields) {c :
   split at binds <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     exact back _
 
@@ -1267,7 +1267,7 @@ theorem fields_eval {effect : Effect} (binds : bindsAll effect = some fields) {c
       split at binds <;> try contradiction
       all_goals
         unfold advance
-        unfold_evaluator runGuardedEffectStep
+        unfold runGuardedEffectStep
         simp only [Option.isSome_some, ite_true, value]
         rfl
     rw [this] at ran
@@ -1278,8 +1278,8 @@ def blanks (fields : List (String × Ty)) : List Seen :=
   fields.map fun (name, ty) => ⟨name, ty, defaultDenote ty, Bool.false⟩
 
 private theorem blanks_bound (kinds : ∀ field ∈ fields, hosted field.2 = Bool.true) :
-    (evaluator% defaultBindings) fields = .ok ((blanks fields).map Seen.entry) := by
-  unfold_evaluator defaultBindings
+    defaultBindings fields = .ok ((blanks fields).map Seen.entry) := by
+  unfold defaultBindings
   induction fields with
   | nil => rfl
   | cons field rest ih =>
@@ -1304,7 +1304,7 @@ theorem fields_off {effect : Effect} (binds : bindsAll effect = some fields) {c 
   split at binds <;> cases binds
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value, blank_]
     rfl
 
@@ -1567,7 +1567,7 @@ def ItemTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step
 theorem log_back {gets : List Read} {log : List Seen}
     (located : ∀ r ∈ gets, readOf steps r.name r.ty = some r)
     (names : log.map Seen.field = gets.map Read.field)
-    (canon : ∀ e ∈ log, (evaluator% canonical) ctx e.ty e.value = Bool.true) :
+    (canon : ∀ e ∈ log, Noctium.canonical ctx e.ty e.value = Bool.true) :
     ∀ e ∈ log, e.packed.as e.ty = some e.value := by
   intro e inside
   have : e.field ∈ gets.map Read.field := names ▸ List.mem_map_of_mem inside

@@ -97,9 +97,9 @@ private theorem mask_not_zero {env : EvalEnv} {name : String} (s : Fin Jubjub.sc
 
 private theorem address_parts (layout : Layout p)
     (sat : Satisfies ctx hash p w args streams groups) :
-    (mint_semantics_helper% bytesFieldChunk) 32 0 (recipientBytes w) =
+    bytesFieldChunk 32 0 (recipientBytes w) =
         (w.native "%input_recipient_call_chunk_0").val ∧
-    (mint_semantics_helper% bytesFieldChunk) 32 1 (recipientBytes w) =
+    bytesFieldChunk 32 1 (recipientBytes w) =
         (w.native "%input_recipient_call_chunk_1").val := by
   have low := (typed_inputs layout sat).2.1
   have size : (littleEndian (w.native "%input_recipient_call_chunk_1").val 31).length = 31 := by
@@ -124,8 +124,8 @@ private theorem address_parts (layout : Layout p)
 private theorem chunk_zero {env : EvalEnv} {raw : List Nat} {index : Nat} {value : Scalar}
     (modulus : ctx.modulus = Field.modulus)
     (parsedBytes : (Expr.ref "$helper0" : Expr (.bytes 32)).eval ctx env = .ok raw)
-    (part : (mint_semantics_helper% bytesFieldChunk) 32 index raw = value.val)
-    (blank : (mint_semantics_helper% bytesFieldChunk) 32 index (List.replicate 32 0) = 0) :
+    (part : bytesFieldChunk 32 index raw = value.val)
+    (blank : bytesFieldChunk 32 index (List.replicate 32 0) = 0) :
     (chunkZero index).eval ctx env = .ok (decide (value.val = 0)) := by
   have pos : 0 < Field.modulus := by decide
   have literal : (Expr.bytes32Literal (List.replicate 32 0)).eval ctx env =

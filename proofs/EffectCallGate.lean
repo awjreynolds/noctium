@@ -419,13 +419,13 @@ theorem gateRequire_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool
 
 theorem gateKeys_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (keys : List PathKey) :
-    (evaluator% evaluatePath) ctx env (gateKeys c keys) =
-      (evaluator% evaluatePath) ctx env keys := by
+    evaluatePath ctx env (gateKeys c keys) =
+      evaluatePath ctx env keys := by
   induction keys with
   | nil => rfl
   | cons head rest ih =>
     obtain ⟨ty, e⟩ := head
-    change (evaluator% evaluatePath) ctx env (.mk ty (gate c e) :: gateKeys c rest) = _
+    change evaluatePath ctx env (.mk ty (gate c e) :: gateKeys c rest) = _
     rw [path_cons, path_cons, gate_eval modulus on, ih]
 
 def gateFields (c : Expr .bool) (values : List LedgerFieldExpr) : List LedgerFieldExpr :=
@@ -433,14 +433,14 @@ def gateFields (c : Expr .bool) (values : List LedgerFieldExpr) : List LedgerFie
 
 private theorem gate_field (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) {ty : Ty} (e : Expr ty) :
-    (evaluator% evalLedgerField) ctx env (.mk ty (gate c e)) =
-      (evaluator% evalLedgerField) ctx env (.mk ty e) := by
+    evalLedgerField ctx env (.mk ty (gate c e)) =
+      evalLedgerField ctx env (.mk ty e) := by
   rw [field_eval, field_eval, gate_eval modulus on]
 
 theorem gateFields_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (values : List LedgerFieldExpr) :
-    (gateFields c values).mapM ((evaluator% evalLedgerField) ctx env) =
-      values.mapM ((evaluator% evalLedgerField) ctx env) := by
+    (gateFields c values).mapM (evalLedgerField ctx env) =
+      values.mapM (evalLedgerField ctx env) := by
   induction values with
   | nil => rfl
   | cons head rest ih =>
@@ -450,8 +450,8 @@ theorem gateFields_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
 
 theorem gateRecord_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (values : List LedgerFieldExpr) :
-    (evaluator% evaluateRecordKey) ctx env (gateFields c values) =
-      (evaluator% evaluateRecordKey) ctx env values := by
+    evaluateRecordKey ctx env (gateFields c values) =
+      evaluateRecordKey ctx env values := by
   rw [record_eval, record_eval]
   congr 1
   induction values with
@@ -537,11 +537,11 @@ theorem gateAll_act (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     simp only [gateRequire_eval modulus on]
   case blockTimeCompare =>
     unfold act runEffectWithEnv
-    unfold_evaluator blockTimeResult
+    unfold blockTimeResult
     simp only [value]
   case «counterLessThan» =>
     unfold act runEffectWithEnv
-    unfold_evaluator counterLessThanValue
+    unfold counterLessThanValue
     simp only [keys, value]
   case readMap | readMember | readPath | memberPath | mapSize | mapIsEmpty | counterRead |
       counterBound | «counterAdjust» | writeCell | writeMap | insertPath | writePath |

@@ -80,8 +80,8 @@ private theorem then_ok {α β : Type} {r : Except String α} {g : α → Except
     {b : β} (ok : r = .ok a) (h : g a = .ok b) : (r >>= g) = .ok b := by rw [ok]; exact h
 
 private theorem point_ok (modulus : ctx.modulus = Field.modulus) (p v : Nat × Nat) :
-    (mint_semantics_helper% checkedJubjubPoint) ctx p = .ok v ↔ p = v ∧ ValidPoint ctx p := by
-  mint_unfold_semantics checkedJubjubPoint
+    checkedJubjubPoint ctx p = .ok v ↔ p = v ∧ ValidPoint ctx p := by
+  unfold checkedJubjubPoint at *
   unfold ValidPoint
   by_cases h : p.1 < Field.modulus ∧ p.2 < Field.modulus
   · cases e : ctx.jubjub.pointValid p <;>
@@ -94,9 +94,9 @@ private theorem point_ok (modulus : ctx.modulus = Field.modulus) (p v : Nat × N
     exact fun ⟨_, x, y, _⟩ => h ⟨x, y⟩
 
 private theorem hash_ok (pre v : List Nat) :
-    (mint_semantics_helper% evaluatePersistentHash) ctx pre = .ok v ↔
+    evaluatePersistentHash ctx pre = .ok v ↔
       ctx.persistentHash32 pre = .ok v ∧ ValidDigest v := by
-  mint_unfold_semantics evaluatePersistentHash
+  unfold evaluatePersistentHash at *
   unfold ValidDigest
   cases e : ctx.persistentHash32 pre with
   | error _ => simp [Bind.bind, Except.bind]
@@ -124,7 +124,7 @@ private theorem hash_vector (ctx : EvalContext) (env : EvalEnv) {values : List (
     (some_ : 1 ≤ values.length) (few : values.length ≤ 32) :
     (Expr.persistentHashVector32 values).eval ctx env =
       (values.mapM (fun e : Expr (.bytes 32) => e.eval ctx env) >>= fun xs =>
-        (mint_semantics_helper% evaluatePersistentHash) ctx xs.flatten) := by
+        evaluatePersistentHash ctx xs.flatten) := by
   have loop (values : List (Expr (.bytes 32))) (before : List Nat) :
       (forIn values before fun value (acc : List Nat) => do
         pure (.yield (acc ++ (← Expr.eval ctx env value)))) =
@@ -151,9 +151,9 @@ private theorem hash_vector (ctx : EvalContext) (env : EvalEnv) {values : List (
 private theorem hash_native_two (ctx : EvalContext) (env : EvalEnv) (a b : Expr .native) :
     (Expr.persistentHashNativeVector [a, b]).eval ctx env =
       (a.eval ctx env >>= fun x => b.eval ctx env >>= fun y =>
-        (mint_semantics_helper% evaluatePersistentHash) ctx
-          ((mint_semantics_helper% nativeFieldBytesLE) x ++
-            (mint_semantics_helper% nativeFieldBytesLE) y)) := by
+        evaluatePersistentHash ctx
+          (nativeFieldBytesLE x ++
+            nativeFieldBytesLE y)) := by
   rw [Expr.eval]
   cases ha : a.eval ctx env <;> cases hb : b.eval ctx env <;>
     simp [Bind.bind, Except.bind, pure, Except.pure, ha, hb]
@@ -162,8 +162,8 @@ private theorem hash_native_two (ctx : EvalContext) (env : EvalEnv) (a b : Expr 
 private theorem curve_row (modulus : ctx.modulus = Field.modulus) {r : Except String (Nat × Nat)}
     {d : String} (defines : w.point d = orOrigin r)
     (good : (r = .ok (w.point d) ∧ ValidPoint ctx (w.point d)) ∨
-      ∃ v, (r >>= (mint_semantics_helper% checkedJubjubPoint) ctx) = .ok v) :
-    (r >>= (mint_semantics_helper% checkedJubjubPoint) ctx) = .ok (w.point d) ∧
+      ∃ v, (r >>= checkedJubjubPoint ctx) = .ok v) :
+    (r >>= checkedJubjubPoint ctx) = .ok (w.point d) ∧
       r = .ok (w.point d) ∧ ValidPoint ctx (w.point d) := by
   rcases good with ⟨eq, valid⟩ | ⟨v, eq⟩
   · refine ⟨?_, eq, valid⟩
@@ -200,9 +200,9 @@ private theorem digest_row {alignment : List Atom} {inputs : List Operand} {pre 
     {rows : List Step} {f : Found} (defined : ∀ step ∈ steps, Defines ctx w step)
     (found : digestOf steps alignment inputs rows = some f)
     (packed : preimage alignment (inputs.map (·.read w.native)) = some pre)
-    (good : Good ctx hash w steps ((mint_semantics_helper% evaluatePersistentHash) ctx pre))
+    (good : Good ctx hash w steps (evaluatePersistentHash ctx pre))
     (before : ∀ step ∈ rows, Holds ctx hash w step) :
-    ∃ v, (mint_semantics_helper% evaluatePersistentHash) ctx pre = .ok v ∧
+    ∃ v, evaluatePersistentHash ctx pre = .ok v ∧
       f.rep.Is ctx w (.bytes 32) v ∧ f.bits = [] ∧ ∀ step ∈ f.rows, Holds ctx hash w step := by
   obtain ⟨d, hashed, found⟩ := bind_some found
   obtain ⟨⟨lo, hi⟩, split, found⟩ := bind_some found
@@ -247,7 +247,7 @@ theorem Rep.Is.unique {rep : Rep} {v u : ty.Denote} (a : rep.Is ctx w ty v)
   all_goals first | exact a.symm.trans b | exact a.1.symm.trans b.1
 
 theorem Rep.Is.canonical (modulus : ctx.modulus = Field.modulus) {rep : Rep} {v : ty.Denote}
-    (a : rep.Is ctx w ty v) : (mint_semantics_helper% canonical) ctx ty v = Bool.true := by
+    (a : rep.Is ctx w ty v) : Noctium.canonical ctx ty v = Bool.true := by
   rw [canonical_eq]
   cases rep <;> cases ty <;> simp only [Rep.Is] at a <;> try contradiction
   case field.native => simpa using in_field modulus _ a
@@ -756,7 +756,7 @@ private theorem sound_persistentHashNative (defined : ∀ step ∈ steps, Define
   obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
   rw [rep] at is
   have packed : preimage [.field] ([a].map (·.read w.native)) =
-      some ((mint_semantics_helper% nativeFieldBytesLE) x) := by
+      some (nativeFieldBytesLE x) := by
     rw [ConfidentialTokenMintBalanceConstruction.source_field_bytes, ← is]
     simp [preimage]
   obtain ⟨y, run, is', _, rows⟩ := digest_row defined two packed (good.after ok) fine.rows
@@ -880,7 +880,7 @@ private theorem sound_uadd (modulus : ctx.modulus = Field.modulus)
   rw [canonical_eq] at fits
   refine ⟨x + y, then_ok ok (then_ok ok' ?_), total,
     (fine.append (rep := v.rep) fine').prepend (limit_known defined small (value ▸ within))⟩
-  mint_unfold_semantics scalarCast
+  unfold Noctium.scalarCast at *
   exact ite_eq_left fits
 
 private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Expr .bool}
@@ -1302,8 +1302,8 @@ private theorem sound_persistentHashNativeVector (defined : ∀ step ∈ steps, 
   rw [rep'] at is'
   have both := fine.append (rep := v.rep) fine'
   have packed : preimage [.field, .field] ([a, b].map (·.read w.native)) =
-      some ((mint_semantics_helper% nativeFieldBytesLE) x ++
-        (mint_semantics_helper% nativeFieldBytesLE) y) := by
+      some (nativeFieldBytesLE x ++
+        nativeFieldBytesLE y) := by
     simp only [ConfidentialTokenMintBalanceConstruction.source_field_bytes]
     rw [← is, ← is']
     simp [preimage]
@@ -1455,7 +1455,7 @@ private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
   rw [canonical_eq] at fits
   refine ⟨x - y, then_ok ok (then_ok ok' ?_), diff, (fine.append (rep := v.rep) fine').cons ?_⟩
   · simp only [Nat.not_lt.mpr ordered, ite_false]
-    mint_unfold_semantics scalarCast
+    unfold Noctium.scalarCast at *
     exact ite_eq_left fits
   · change (w.native d).val < _
     rw [← bounds.1, eq]

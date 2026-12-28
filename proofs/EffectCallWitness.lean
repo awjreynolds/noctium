@@ -132,7 +132,7 @@ private theorem slice_reads {item : Conditional} {s : Slice}
 private theorem default_canonical (modulus : ctx.modulus = Field.modulus) {name : String}
     {ty : Ty} {r : Read} (found : readOf steps name ty = some r)
     (kind : hosted ty = Bool.true) :
-    (evaluator% canonical) ctx ty (defaultDenote ty) = Bool.true := by
+    Noctium.canonical ctx ty (defaultDenote ty) = Bool.true := by
   have fits : (0 : Nat) < Field.modulus := by decide
   unfold hosted at kind
   split at kind <;> try contradiction
@@ -194,7 +194,7 @@ private theorem item_seen (modulus : ctx.modulus = Field.modulus)
     (known : Known Γ env) (active : _root_.Bool) :
     Known (s.binds ++ Γ) after ∧
     (∀ e ∈ seen item.1 active after,
-      hosted e.ty = Bool.true ∧ (evaluator% canonical) ctx e.ty e.value = Bool.true) ∧
+      hosted e.ty = Bool.true ∧ Noctium.canonical ctx e.ty e.value = Bool.true) ∧
     ((seen item.1 active after).flatMap fun e => readWires e.name e.ty) =
       s.names.map Prod.snd := by
   obtain ⟨sup, shown, want⟩ := slice_reads compiled
@@ -229,7 +229,7 @@ private theorem item_seen (modulus : ctx.modulus = Field.modulus)
     rintro ⟨want, got⟩
     obtain ⟨_, got⟩ := Option.isSome_iff_exists.mp got
     have kind := read_hosted got
-    obtain ⟨v, canon, rfl⟩ : ∃ v, (evaluator% canonical) ctx r.ty v = Bool.true ∧
+    obtain ⟨v, canon, rfl⟩ : ∃ v, Noctium.canonical ctx r.ty v = Bool.true ∧
         after = (r.name, Value.pack r.ty v) :: env := by
       obtain ⟨effect, condition⟩ := item
       cases condition with
@@ -261,7 +261,7 @@ private theorem fields_seen (modulus : ctx.modulus = Field.modulus)
     (ran : advance ctx env state item = .ok (after, next)) (known : Known Γ env)
     (active : _root_.Bool) : Known (s.binds ++ Γ) after ∧
     (∀ e ∈ seenAll fields active after,
-      hosted e.ty = Bool.true ∧ (evaluator% canonical) ctx e.ty e.value = Bool.true) ∧
+      hosted e.ty = Bool.true ∧ Noctium.canonical ctx e.ty e.value = Bool.true) ∧
     ((seenAll fields active after).flatMap fun e => readWires e.name e.ty) =
       s.names.map Prod.snd := by
   obtain ⟨gets, rfl, located, new, got, same, symbols, wires⟩ := fields_slice binds compiled
@@ -271,12 +271,12 @@ private theorem fields_seen (modulus : ctx.modulus = Field.modulus)
     exact read_hosted (located r there)
   obtain ⟨log, rfl, names, canon⟩ : ∃ log : List Seen, after = env ++ log.map Seen.entry ∧
       log.map Seen.field = gets.map Read.field ∧
-        ∀ e ∈ log, (evaluator% canonical) ctx e.ty e.value = Bool.true := by
+        ∀ e ∈ log, Noctium.canonical ctx e.ty e.value = Bool.true := by
     have full (ran : act ctx env state item.1 = .ok (after, next)) :=
       let ⟨log, eq, names, all⟩ := act_fields binds ran
       (⟨log, eq, names, fun e inside => (all e inside).2⟩ : ∃ log : List Seen,
         after = env ++ log.map Seen.entry ∧ log.map Seen.field = gets.map Read.field ∧
-          ∀ e ∈ log, (evaluator% canonical) ctx e.ty e.value = Bool.true)
+          ∀ e ∈ log, Noctium.canonical ctx e.ty e.value = Bool.true)
     obtain ⟨effect, condition⟩ := item
     cases condition with
     | none => exact full ((advance_none effect).symm.trans ran)
@@ -313,7 +313,7 @@ private theorem next_seen (modulus : ctx.modulus = Field.modulus)
     (ran : advance ctx env state item = .ok (after, next)) (known : Known Γ env)
     (active : _root_.Bool) : Known (s.binds ++ Γ) after ∧
     (∀ e ∈ noted count item.1 active after,
-      hosted e.ty = Bool.true ∧ (evaluator% canonical) ctx e.ty e.value = Bool.true) ∧
+      hosted e.ty = Bool.true ∧ Noctium.canonical ctx e.ty e.value = Bool.true) ∧
     ((noted count item.1 active after).flatMap fun e => readWires e.name e.ty) =
       s.names.map Prod.snd := by
   rcases compileNext_some compiled with
@@ -335,7 +335,7 @@ private theorem log_seen (modulus : ctx.modulus = Field.modulus)
     (known : Known Γ env)
     (ran : observeFrom ctx count items env state = .ok (last, next, log)) :
     (∀ e ∈ log,
-      hosted e.ty = Bool.true ∧ (evaluator% canonical) ctx e.ty e.value = Bool.true) ∧
+      hosted e.ty = Bool.true ∧ Noctium.canonical ctx e.ty e.value = Bool.true) ∧
     (log.flatMap fun e => readWires e.name e.ty) =
       (slices.flatMap Slice.names).map Prod.snd := by
   induction items generalizing count Γ env state log slices with

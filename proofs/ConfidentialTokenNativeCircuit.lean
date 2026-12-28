@@ -35,7 +35,7 @@ private theorem bind_iff {α : Type} {r : Except String PUnit} {f : PUnit → Ex
 /-- The typed value of one circuit input. -/
 def Typed (ctx : EvalContext) (env : EvalEnv) (input : Input) : Prop :=
   ∃ v, (env.lookup input.name).bind (·.as input.ty) = some v ∧
-    (mint_semantics_helper% canonical) ctx input.ty v = Bool.true
+    Noctium.canonical ctx input.ty v = Bool.true
 
 theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made ↔
     c.validate (evaluationCapabilities ctx) = .ok () ∧
@@ -56,7 +56,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
   have typed : (forIn c.inputs PUnit.unit fun input (_ : PUnit) => do
       let some raw := env.lookup input.name | throw s!"missing input '{input.name}'"
       let some value := raw.as input.ty | throw s!"input type mismatch for '{input.name}'"
-      if !(mint_semantics_helper% canonical) ctx input.ty value then
+      if !Noctium.canonical ctx input.ty value then
         throw s!"noncanonical input '{input.name}'"
       pure (ForInStep.yield PUnit.unit)) = (.ok ⟨⟩ : Except String PUnit) ↔
         ∀ input ∈ c.inputs, Typed ctx env input := by
@@ -69,7 +69,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
       cases raw.as input.ty with
       | none => exact .inr ⟨by simp, _, rfl⟩
       | some value =>
-        cases fine : (mint_semantics_helper% canonical) ctx input.ty value
+        cases fine : Noctium.canonical ctx input.ty value
         · refine .inr ⟨?_, _, by simp only [fine]; rfl⟩
           rintro ⟨v, eq, good⟩
           cases eq
@@ -306,7 +306,7 @@ abbrev returnValues (ctx : EvalContext) (env : EvalEnv) (outs : List Output) :
     Except String EvalEnv :=
   outs.mapM fun out => do
     let value ← out.value.eval ctx env
-    if !(mint_semantics_helper% canonical) ctx out.ty value then
+    if !Noctium.canonical ctx out.ty value then
       throw s!"noncanonical entrypoint return '{out.name}'"
     pure (out.name, Value.pack out.ty value)
 
@@ -375,7 +375,7 @@ theorem returns_sound (modulus : ctx.modulus = Field.modulus)
         | error _ =>
           unfold returnValues at later
           rw [value, later] at ran
-          cases good : (mint_semantics_helper% canonical) ctx out.ty v <;>
+          cases good : Noctium.canonical ctx out.ty v <;>
             simp [good, Bind.bind, Except.bind, pure, Except.pure] at ran
         | ok rest => exact ⟨v, rest, rfl, rfl⟩
     obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound
