@@ -1,6 +1,7 @@
 //! Native proof ABI phase A plus explicit owned client tasks for phase B.
 //! No foreign callback, stack frame or borrowed buffer survives an ABI call.
 
+mod slots;
 mod status;
 mod typed_call;
 
@@ -9,19 +10,21 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod witness_status_tests;
 
+pub use slots::PendingCall;
+pub(crate) use slots::ServiceRequest;
 pub use status::{
     BUFFER_TOO_SMALL, INTENT_SHA256_MISMATCH, INTERNAL, INVALID_ARGUMENT, INVALID_CHAIN_PARAMETERS,
     INVALID_HANDLE, INVALID_RESPONSE, INVALID_STATE, LIMIT, MAX_BYTES, MAX_CONTRACT_STATE_BYTES,
     MISSING_INTENT_SHA256, OK, noctium_native_bundle_reason,
 };
-pub use typed_call::{PendingCall, noctium_native_prepare_call, take_prepared_call};
+pub use typed_call::{noctium_native_prepare_call, take_prepared_call};
 
 use crate::{
     abi_guard::{guard, guard_on_caller_stack, state_decode_status},
     artifacts,
     assembly::{CheckedNativeCall, CompositionOffer},
     proof::{CompositionDraft, CompositionMaterial, LocalProver, PreparedProof, TrustedParameters},
-    witness_execution::{WitnessExecution, WitnessProof, WitnessProvedCall},
+    witness_execution::WitnessExecution,
 };
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -35,6 +38,10 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use slots::{
+    CompositionOwner, CompositionOwnerSlot, ContractStateSlot, ContractTargetSlot, ContractWitness,
+    ContractWitnessSlot, Phase, Private, ProofReservation, ServiceResponse, Session, TargetContext,
+};
 use status::{
     MAX_DESCRIPTOR, MAX_PRIVATE, MAX_RECOVERY_CONTEXT, MAX_RESULTS, MAX_SESSIONS, MAX_WORK,
     OPERATION, bundle_status, guard_open, proof_status,
@@ -47,7 +54,6 @@ use std::{
     sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 use storage::arena::Sp;
-use transient_crypto::curve::Fr;
 use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Deserialize)]
@@ -146,92 +152,6 @@ struct Reply {
     operation: String,
     capability: String,
     profile: String,
-}
-
-enum Phase {
-    Pending,
-    Complete(Vec<u8>),
-    Cancelled,
-}
-
-struct Session {
-    prepared: Option<Arc<PreparedProof>>,
-    parameters: Option<Arc<TrustedParameters>>,
-    payload: Zeroizing<Vec<u8>>,
-    request_id: u64,
-    capability: String,
-    manifest: String,
-    max_response: usize,
-    phase: Phase,
-    local_started: bool,
-    proved: Option<crate::proof::ProvedIntent>,
-    deployment: Option<crate::proof::ProvedNativeIntent>,
-    client_started: [bool; 2],
-    source_runtime: Option<crate::host::Runtime>,
-    witness_context: Option<u64>,
-}
-
-struct TargetContext {
-    bundle_directory: PathBuf,
-    target: Arc<crate::proof::WitnessTarget>,
-    reservation: Option<ProofReservation>,
-}
-
-struct CompositionOwner {
-    bundle: artifacts::VerifiedBundle,
-    parameters: TrustedParameters,
-    entry_point: EntryPointBuf,
-    circuit: crate::CheckedCircuit,
-    execution: crate::Execution,
-    snapshot: LedgerState<crate::Db>,
-    address: ContractAddress,
-    communication_commitment_rand: Fr,
-    ttl: u64,
-    proved: bool,
-}
-
-struct CompositionOwnerSlot {
-    owner: Arc<Mutex<CompositionOwner>>,
-    busy: bool,
-}
-
-struct ContractTargetSlot {
-    target: Arc<crate::proof::WitnessContractTarget>,
-    #[cfg(feature = "localnet")]
-    journal_directory: PathBuf,
-    busy: bool,
-    deployment_started: bool,
-}
-
-struct ContractStateSlot {
-    current: Option<crate::proof::CurrentStateContext>,
-    busy: bool,
-}
-
-struct ContractWitness {
-    target_token: u64,
-    target: Arc<crate::proof::WitnessContractTarget>,
-    execution: Option<WitnessExecution>,
-    proof: Option<WitnessProof>,
-    proved_call: Option<WitnessProvedCall>,
-    parameters: Option<TrustedParameters>,
-}
-
-struct ContractWitnessSlot {
-    witness: Option<ContractWitness>,
-    busy: bool,
-    target_token: u64,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct ProofReservation {
-    session: u64,
-    request_id: u64,
-}
-
-struct Private {
-    bytes: Zeroizing<Vec<u8>>,
-    owner: u64,
 }
 
 struct Registry {
@@ -1975,20 +1895,6 @@ buffers!(
     noctium_native_private_free,
     true
 );
-
-// Phase-B tokens carry typed Rust service objects, never caller-claimed receipt fields.
-#[derive(Clone)]
-pub(crate) struct ServiceRequest {
-    pub owner: u64,
-    pub request: Arc<crate::native_client::Request>,
-}
-
-struct ServiceResponse {
-    owner: u64,
-    request_id: u64,
-    value: Option<crate::native_client::ServiceReply>,
-    retry: bool,
-}
 
 const MAX_SERVICES: usize = 16;
 

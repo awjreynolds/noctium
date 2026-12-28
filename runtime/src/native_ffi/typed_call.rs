@@ -1,3 +1,4 @@
+use super::slots::PendingCall;
 #[cfg(all(test, feature = "localnet"))]
 use super::status::OK;
 #[cfg(feature = "localnet")]
@@ -32,7 +33,6 @@ use serde_json::json;
 use std::collections::BTreeMap;
 #[cfg(feature = "localnet")]
 use std::{path::PathBuf, time::Duration};
-use zeroize::Zeroizing;
 
 #[cfg(feature = "localnet")]
 #[derive(Deserialize)]
@@ -68,15 +68,6 @@ struct Request {
     ttl: u64,
     caller: Operation,
     callee: Option<Operation>,
-}
-
-pub struct PendingCall {
-    pub proved: crate::proof::ProvedIntent,
-    pub policy: crate::client::NetworkPolicy,
-    pub height: u64,
-    pub block: String,
-    pub(super) summary: Vec<u8>,
-    pub(super) outputs: Zeroizing<Vec<u8>>,
 }
 
 #[cfg(feature = "localnet")]
