@@ -39,7 +39,6 @@ done
 cache=$NOCTIUM_CHECKOUT/build
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
 cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
-python3 -B scripts/proving_parameters.py --fetch "$cache/verified-params"
 [[ -f $cache/zkir/build-manifest.json ]] || node scripts/zkir/bootstrap-native.mjs "$cache/zkir"
 
 separator=$'\x1f'

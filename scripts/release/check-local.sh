@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 tests/installed-paths.sh
 node tests/project-parameters.ts
+node tests/installed-parameters.ts
 clone=$(pwd -P)
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 common=${common%/.git}

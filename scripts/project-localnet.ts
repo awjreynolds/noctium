@@ -6,9 +6,11 @@ import { authority, bin, cli, lean, library, release, root, runnerPath, scratch,
 import { disposable, preflight } from "./project-node.mjs"
 import { sequenceConfig, summary, supported } from "./project-receipts.mjs"
 
+import { cache as installedCache, prepare } from "./project-parameters.ts"
+
 const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const target = "profiles/" + profile + "-target.json"
-const cache = release ? join(root, "params") : join(process.env.NOCTIUM_CHECKOUT ?? root, "build/verified-params")
+const cache = release ? installedCache : join(process.env.NOCTIUM_CHECKOUT ?? root, "build/verified-params")
 const read = (path: string) => JSON.parse(readFileSync(path, "utf8"))
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex")
 function write(file: string, data: unknown) {
@@ -83,6 +85,7 @@ async function deploy(project: string, work: string, save: boolean) {
   execFileSync(runnerPath, ["cost", artifacts, "--save", costs], { stdio: "inherit" })
   const sizes = operationSizes(operations, read(costs), pins)
   const params = join(work, "params")
+  if (release) await prepare(pins.parameters, cache, process.env.NOCTIUM_OFFLINE !== undefined)
   parameters(pins, Array.from(sizes.values(), size => size.k), params)
   const port = await preflight(work, pins)
   execFileSync(runnerPath, ["check-replay", artifacts], { stdio: "inherit" })
