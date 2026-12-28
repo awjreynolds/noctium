@@ -6,8 +6,8 @@
   "comparison": "Compact JavaScript, without proof and without ledger",
   "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "44d7b02f3607f8958720d9058a67571e8fff75d2",
-  "recordedOn": "2026-12-27",
+  "revision": "941e7099167eebeac474fcca39ab546886086efc",
+  "recordedOn": "2026-12-28",
   "check": "event_assertion_rollback",
   "outcome": "passed",
   "compact": {

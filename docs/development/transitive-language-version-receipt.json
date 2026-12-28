@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "scope": "Compact and Noctium reject an incompatible version requirement in an imported module before they emit anything",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "44d7b02f3607f8958720d9058a67571e8fff75d2",
-  "recordedOn": "2026-12-27",
+  "revision": "941e7099167eebeac474fcca39ab546886086efc",
+  "recordedOn": "2026-12-28",
   "check": "transitive_language_version",
   "outcome": "passed",
   "compact": {
