@@ -561,7 +561,7 @@ pub(in crate::control) fn bytes_operation(
         "jubjubSchnorrChallenge" => {
             use crate::TransientHashOperand::Expression;
             ensure!(
-                (2..=crate::MAX_SCHNORR_MESSAGE_FIELDS + 2).contains(&count),
+                (2..=crate::expression::evaluate::MAX_SCHNORR_MESSAGE_FIELDS + 2).contains(&count),
                 "invalid Jubjub Schnorr challenge arity"
             );
             let mut parameters = vec![JubjubPoint, JubjubPoint];

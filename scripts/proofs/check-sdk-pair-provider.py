@@ -102,6 +102,21 @@ SUPPORT = {
         "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88",
     "runtime/src/control/witness_artifacts.rs":
         "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb",
+    "runtime/src/aggregates/buffers.rs": "bc4132dce658a07491c7d277c39201fce08f00e76466d552e3045d53b73ef866",
+    "runtime/src/aggregates/flatten.rs": "e0d31031e125d1e96089b90c08f1c3258299e304c6b80e40816faa95c373854f",
+    "runtime/src/aggregates/hash.rs": "72c8b18b3eae9604a81e92318bcf3714ef5f2041b2c1921e41b83bec9c6a09bf",
+    "runtime/src/aggregates/json.rs": "1cd88ccacb177d4c273af41e96df7e01f2127055e5e410c0d08a75d28cca1b4a",
+    "runtime/src/aggregates/layout.rs": "d19f7566f309be1c678da07bb92e255a8e2776a1ac0dcd5640730b1bcf5d853a",
+    "runtime/src/aggregates/leaves.rs": "7263964e32e83d2f2fd23abd3fa7f4f36b112bf4757aeb4ab2e19a8e62c6d0e6",
+    "runtime/src/aggregates/limits.rs": "f689679d00d2cd5c917371cbb00fa68e1a2e3bb4eec75d8a93d8923528882311",
+    "runtime/src/aggregates/merkle.rs": "c0c5b6953539fe33e7d2543c2ffcc4e3194a8300d2a6e798f4ad0795a7e70004",
+    "runtime/src/aggregates/projection.rs": "228485f2def43259af70e5e03a3b4985a4eced3f3a8698c02b75ec6805a5cf75",
+    "runtime/src/aggregates/render.rs": "c2a012ec5a5852ebd3e25669cb9bcbb1cf513845fa5f4e2e0cb278383b41aacb",
+    "runtime/src/aggregates/returns.rs": "b62a05e4c219be1d43e4f4dd286fe9d768b0997b92f3f288fa98756baebb1bbd",
+    "runtime/src/aggregates/source.rs": "5c3b00dcfea296f929b3c1f111ada1252548a786818f9bdcd5fec0299de35ee5",
+    "runtime/src/aggregates/tests.rs": "6fa1e7ddaa51ee7e133b9419ae4cde185974b8f5f25c81c77faa081b917db15a",
+    "runtime/src/aggregates/wire.rs": "e62f178a70c4d32ead35437f35a074174516fc7f768ae97b7231975a02bfc8b7",
+    "runtime/src/wipe.rs": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad",
     "runtime/src/aggregates.rs":
         "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95",
     "scripts/proofs/SDKPairProviderControls.lean":

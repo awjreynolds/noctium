@@ -6,6 +6,7 @@ use super::super::operations::{
 };
 use super::super::syntax::{Expr, ExprKind, Signature};
 use super::super::types::{Type, byte_scalar_type, join, parse_type, scalar_type, subtype};
+use crate::value::unsigned;
 use crate::{ScalarType, Value, canonical_field, max_uint, scalars, witness};
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::Value as Json;
@@ -321,7 +322,7 @@ impl Parser<'_> {
             }
             "uint" => {
                 shape(v, &["tag", "maximum", "value"], true)?;
-                let x = scalars::unsigned_literal(text(v, "maximum")?, text(v, "value")?)?;
+                let x = unsigned::unsigned_literal(text(v, "maximum")?, text(v, "value")?)?;
                 (Type::Scalar(x.scalar_type()), ExprKind::Literal(x))
             }
             "reference" => {

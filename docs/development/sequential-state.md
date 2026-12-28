@@ -9,7 +9,7 @@ The implementation is commit `cd4eb2bb0ad57d088c155b11a665487ff8e8da51`. Its com
 
 ## Runtime behavior
 
-`runtime/src/lib.rs` keeps the full operation order produced by Impact lowering. Each native `Insert` records a completed mutation boundary. When `prepare` reaches an unresolved cell read after a write, `advance_native_state_prefix` runs only the unmaterialized operation suffix through the latest completed `Insert` with `QueryContext::query`. `read_cell` then decodes the value from this native context and preserves the existing canonical Bool and UInt checks.
+`runtime/src/preparation/advance.rs` keeps the full operation order produced by Impact lowering. Each native `Insert` records a completed mutation boundary. When `prepare` reaches an unresolved cell read after a write, `advance_native_state_prefix` in `runtime/src/preparation/ops.rs` runs only the unmaterialized operation suffix through the latest completed `Insert` with `QueryContext::query`. `read_state_cell` then decodes the value from this native context and preserves the existing canonical Bool and UInt checks.
 
 Each completed suffix runs once. Prefix queries receive the same runtime cost model as final native execution. Reads before the first write use the original context and skip prefix execution. The prefix context supplies values for later reads only. The existing full-program native query, transcript partitioning, transcript execution, and returned successor-state path remain in place.
 

@@ -1,0 +1,190 @@
+use crate::call_inputs::call_input_header;
+use crate::environment::aligned_call_inputs;
+use crate::expression::evaluate::evaluate;
+use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
+use crate::preparation::{Execution, PreparationCursor};
+use crate::return_views::{reconstruct_return_views, validate_return_views_specs};
+use crate::value::Value;
+use crate::value::encoding::{
+    aligned, aligned_bytes, aligned_call_returns, aligned_opaque_bytes, aligned_opaque_string,
+};
+use crate::{ScalarType, constructor, jubjub, scalars, transaction_shape};
+use anyhow::{Context, Result, anyhow, ensure};
+use ledger::construct::PreTranscript;
+use onchain_runtime::ops::Op;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use transient_crypto::curve::Fr;
+use transient_crypto::fab::{AlignedValueExt, ValueReprAlignedValue};
+use transient_crypto::proofs::{KeyLocation, ProofPreimage};
+use transient_crypto::repr::FieldRepr;
+
+impl PreparationCursor {
+    /// Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds.
+    pub fn finish(self) -> Result<Execution> {
+        ensure!(!self.poisoned, "preparation cursor is poisoned");
+        ensure!(self.completed, "preparation cursor is not complete");
+        let PreparationCursor {
+            plan,
+            env,
+            context,
+            params,
+            user_offer,
+            program,
+            shielded_actions,
+            activity_schedule,
+            read_index,
+            ..
+        } = self;
+        let cost = &params.cost_model.runtime_cost_model;
+        ensure!(
+            activity_schedule
+                .iter()
+                .filter(|entry| entry.is_none())
+                .count()
+                == program.len(),
+            "native activity schedule does not match emitted operations"
+        );
+        ensure!(read_index == plan.reads.len(), "read schema mismatch");
+        let queried = context.query(&program, None, cost).map_err(|_| {
+            anyhow!("native state transcript rejected (spent nullifier or state mismatch)")
+        })?;
+        validate_declared_opaque_bytes_state(&plan, &queried.context.state)?;
+        constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
+        ensure!(plan.returns.len() <= 256, "too many call returns");
+        let mut return_values = Vec::with_capacity(plan.returns.len());
+        let mut return_names = BTreeSet::new();
+        for output in &plan.returns {
+            ensure!(
+                output.visibility == "public"
+                    && !output.name.is_empty()
+                    && return_names.insert(output.name.as_str()),
+                "invalid call return declaration"
+            );
+            let ty = ScalarType::parse(&output.ty)?;
+            let value = evaluate(&output.expression, &env)?;
+            ensure!(value.scalar_type() == ty, "call return type mismatch");
+            value.validate()?;
+            return_values.push((output.name.clone(), value));
+        }
+        let grouped_return_fields = validate_return_views_specs(
+            &plan.return_views,
+            plan.returns.iter().map(|output| {
+                (
+                    output.name.as_str(),
+                    output.ty.as_str(),
+                    output.visibility.as_str(),
+                )
+            }),
+        )?;
+        let logical_return_views = reconstruct_return_views(&plan.return_views, &return_values)?;
+        let output = aligned_call_returns(&return_values)?;
+        let randomness = Fr::from(0u64); // Diagnostic checker context. Final transactions need fresh randomness.
+        let call_input = aligned_call_inputs(&plan, &env)?;
+        let comm =
+            onchain_runtime::communication_commitment(call_input.clone(), output, randomness);
+        let partition = transaction_shape::split_calls(
+            &[PreTranscript {
+                context: context.clone(),
+                program: program.clone(),
+                comm_comm: Some(comm),
+            }],
+            user_offer.as_ref(),
+            &params,
+        )
+        .context("native transcript partitioning failed")?;
+        let (guaranteed, fallible) = partition
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow!("missing transcript partition"))?;
+        let mut after = context;
+        if let Some(t) = &guaranteed {
+            after = after
+                .run_transcript(t, cost)
+                .map_err(|error| anyhow!("{error}").context("guaranteed transcript failed"))?
+                .context;
+        }
+        if let Some(t) = &fallible {
+            after = after
+                .run_transcript(t, cost)
+                .map_err(|error| anyhow!("{error}").context("fallible transcript failed"))?
+                .context;
+        }
+        let mut public_transcript_inputs = Vec::new();
+        let mut public_transcript_outputs = Vec::new();
+        for op in guaranteed
+            .iter()
+            .chain(fallible.iter())
+            .flat_map(|t| t.program.iter_deref())
+        {
+            op.field_repr(&mut public_transcript_inputs);
+            if let Op::Popeq { result, .. } = op {
+                result.value_only_field_repr(&mut public_transcript_outputs);
+            }
+        }
+        let mut private_transcript = Vec::new();
+        let call_input_names: BTreeSet<_> = plan.call_inputs.iter().map(String::as_str).collect();
+        for input in
+            plan.circuit.inputs.iter().filter(|i| {
+                i.visibility == "private" && !call_input_names.contains(i.name.as_str())
+            })
+        {
+            match &env[&input.name] {
+                Value::Bytes(bytes) if bytes.len() > scalars::MAX_BYTEWISE_INPUT_LENGTH => {
+                    aligned_bytes(&env[&input.name])?.value_only_field_repr(&mut private_transcript)
+                }
+                Value::Bytes(bytes) => {
+                    private_transcript.extend(bytes.iter().map(|byte| Fr::from(*byte as u64)))
+                }
+                Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
+                    aligned_opaque_bytes(&env[&input.name])?
+                        .value_only_field_repr(&mut private_transcript)
+                }
+                Value::OpaqueString(_) => aligned_opaque_string(&env[&input.name])?
+                    .value_only_field_repr(&mut private_transcript),
+                Value::JubjubScalar(value) => {
+                    private_transcript.push(jubjub::scalar_native(*value)?)
+                }
+                Value::JubjubPoint(value) => {
+                    private_transcript.extend(jubjub::coordinates(*value)?)
+                }
+                Value::Foreign(value) => private_transcript.extend(value.encode()?),
+                value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
+            }
+        }
+        let preimage = ProofPreimage {
+            inputs: ValueReprAlignedValue(call_input.clone()).field_vec(),
+            private_transcript,
+            public_transcript_inputs,
+            public_transcript_outputs,
+            binding_input: Fr::from(0u64),
+            communications_commitment: Some((comm, randomness)),
+            key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
+            inner_proofs: vec![],
+        };
+        let failed_assertion = plan
+            .circuit
+            .diagnostics
+            .iter()
+            .map_while(|(expr, diagnostic)| {
+                Some((evaluate(expr, &env).ok()?.boolean().ok()?, diagnostic))
+            })
+            .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()));
+        Ok(Execution {
+            failed_assertion,
+            shielded_actions,
+            program,
+            activity_schedule,
+            after,
+            logs: queried.events,
+            guaranteed,
+            fallible,
+            preimage,
+            call_input,
+            call_input_header: call_input_header(&plan.circuit.inputs, &plan.call_inputs)?,
+            return_values,
+            logical_return_views,
+            grouped_return_fields,
+        })
+    }
+}

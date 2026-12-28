@@ -166,14 +166,16 @@ fn a_flat_root_of_a_wide_contract_is_refused() {
 fn the_marker_of_opaque_bytes_must_stay() {
     let mut plan = plan(14, 0);
     plan.state[3].kind = serde_json::json!({"cell": "OpaqueBytes"});
-    plan.opaque_bytes_codec = Some(crate::OPAQUE_BYTES_CODEC.into());
+    plan.opaque_bytes_codec = Some(crate::ledger_schema::key_codec::OPAQUE_BYTES_CODEC.into());
     let mut values = fields(&plan);
     let bytes = |bytes: &[u8]| {
         let value = crate::Value::OpaqueBytes(bytes.to_vec());
-        StateValue::Cell(Sp::new(crate::aligned_opaque_bytes(&value).unwrap()))
+        StateValue::Cell(Sp::new(
+            crate::value::encoding::aligned_opaque_bytes(&value).unwrap(),
+        ))
     };
     values[3] = bytes(&[0]);
-    values.push(crate::opaque_bytes_marker_cell());
+    values.push(crate::ledger_schema::key_codec::opaque_bytes_marker_cell());
     let state = |fields: &[Field]| ChargedState::new(StateValue::Array(fields.to_vec().into()));
     let deployed = state(&values);
     let check = |fields: &[Field]| check_staged_storage(&plan, &deployed, &state(fields));

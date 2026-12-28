@@ -123,7 +123,7 @@ impl Session {
             Some(value) => self.plan.registry.flatten_leaves(result_type, value)?,
             None => leaf_types
                 .iter()
-                .map(|ty| crate::inactive_read_value(ty).map(|value| value.public_json()))
+                .map(|ty| crate::value::inactive_read_value(ty).map(|value| value.public_json()))
                 .collect::<Result<Vec<_>>>()?,
         };
         let output_names = list(call, "inputs")?;

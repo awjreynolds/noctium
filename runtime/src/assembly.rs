@@ -13,7 +13,7 @@ use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
 use crate::create_state;
 use crate::{
     Config, Db, Execution, LEDGER_REVISION, Plan, PreparationCursor, ZKIR_REVISION, field_value,
-    finish_preparation,
+    preparation::finish_preparation,
     transaction_shape::{UserOffer, split_calls},
     unshielded_caller::SnapshotUnshieldedSpendScope,
 };
@@ -2236,7 +2236,7 @@ mod tests {
             bytes(&initial_state.data).unwrap()
         );
         assert_eq!(
-            crate::read_state_cell(
+            crate::native_state::read::read_state_cell(
                 &plan,
                 &QueryContext::new(predicted.data.clone(), deployment.address()),
                 1,
@@ -2245,7 +2245,7 @@ mod tests {
                 "bytes:2"
             )
             .unwrap(),
-            crate::input_value("UIntRange<511>", &json!("7")).unwrap()
+            crate::value::input_value("UIntRange<511>", &json!("7")).unwrap()
         );
         assert_eq!(bytes(&target.intent).unwrap(), retained_bytes);
         assert_eq!(target.address, original_address);

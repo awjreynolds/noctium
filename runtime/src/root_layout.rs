@@ -6,8 +6,10 @@
 //! the same way until at most fifteen remain. A plan names a field by its
 //! declaration index; this module turns that index into the path in the state.
 
-use crate::{AlignedValue, Db, StateValue};
+use crate::Db;
 use anyhow::{Result, anyhow, bail, ensure};
+use base_crypto::fab::AlignedValue;
+use onchain_runtime::state::StateValue;
 
 /// Most entries that one Array of the root holds.
 pub(crate) const SEGMENT: usize = 15;
@@ -180,9 +182,10 @@ pub(crate) fn root_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::field_value;
     use crate::refusal::{refused, refused_in};
-    use crate::{Fr, field_value};
     use storage::arena::Sp;
+    use transient_crypto::curve::Fr;
 
     /// Compact's `batch` in determine-ledger-paths.ss: cut the fields in segments from the
     /// end and repeat on the segments while more than fifteen remain.

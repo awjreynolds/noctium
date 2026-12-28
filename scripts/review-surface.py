@@ -177,7 +177,10 @@ for path, start, end, name, body, test in rust_functions():
     ):
         functions[path, start, name] = blank_literals(body)
 roots = {
-    "lib.rs": {"execute_next", "finish", "check", "create_state"},
+    "advance.rs": {"execute_next"},
+    "finish.rs": {"finish"},
+    "preparation.rs": {"check"},
+    "create.rs": {"create_state"},
     "circuit.rs": {"load_circuit"},
     "proof.rs": {
         "from_witness_inputs",

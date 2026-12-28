@@ -68,7 +68,7 @@ pub(super) fn impact_ledger_read_inputs(read: &Json) -> Result<Vec<Json>> {
                 length <= scalars::MAX_BYTE_OPERATION_LENGTH,
                 "native ledger byte read exceeds the storage limit"
             );
-            let expected = crate::byte_projection_bindings(&read_name, length)?;
+            let expected = crate::value::byte_projection_bindings(&read_name, length)?;
             checked_impact_projections(read, &expected)
         }
         ScalarType::JubjubPoint => {
@@ -213,7 +213,8 @@ pub(in crate::control) fn expected_ledger_inputs(impact_plan: &Json) -> Result<V
                 length <= scalars::MAX_BYTE_OPERATION_LENGTH,
                 "Impact byte read exceeds the storage limit"
             );
-            let projection_bindings = crate::byte_projection_bindings(text(read, "name")?, length)?;
+            let projection_bindings =
+                crate::value::byte_projection_bindings(text(read, "name")?, length)?;
             checked_impact_projections(read, &projection_bindings)?;
             for (expected_name, expected_type) in projection_bindings {
                 append_impact_ledger_input(
@@ -262,13 +263,13 @@ pub(in crate::control) fn expected_ledger_inputs(impact_plan: &Json) -> Result<V
                 shape(component, &["name", "type"], false)?;
                 let name = name(text(component, "name")?)?;
                 let projections = match ScalarType::parse(text(component, "type")?)? {
-                    ScalarType::Bytes32 => crate::byte_projection_bindings(&name, 32)?,
+                    ScalarType::Bytes32 => crate::value::byte_projection_bindings(&name, 32)?,
                     ScalarType::Bytes(length) => {
                         ensure!(
                             length <= scalars::MAX_BYTE_OPERATION_LENGTH,
                             "Impact component byte read exceeds the storage limit"
                         );
-                        crate::byte_projection_bindings(&name, length)?
+                        crate::value::byte_projection_bindings(&name, length)?
                     }
                     ScalarType::JubjubPoint => expected_point_projection_bindings(&name),
                     _ => {

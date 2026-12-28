@@ -1,5 +1,5 @@
 {
-  "sources": "5d452a7eac8e283114e240f3e5451efe67448080ee5747585069e24554226cf6",
+  "sources": "e6503b8cf576d98d3a0c6f2233642bfc8336ff4ae1b963bb38e49b1619f72866",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -32,7 +32,7 @@
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
     "docs/compatibility/zkir-overloads.md": "2a1c34a9af86878f199d678fd72a4640d7a1c6b1ca3a96fc03ac2f12fb0199ac",
     "docs/designs/architecture.md": "d37ced7fea444e01124c1fd1bd3c5e368d6f946f5c8018a96f25fd617d804697",
-    "docs/designs/code-map.md": "b72baa0477ff3206d96388c8a2e9796a513f1e97f7f62f3d0daa5b596ee30634",
+    "docs/designs/code-map.md": "9eb95500f8674a072ba9f58656876643fb6c3fa7cdab52bf39cb53e55cb0d58c",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
     "docs/designs/foreign-types.md": "97260a0b2a956cbbe7bfdb8fe20dc3901aeda1b36a82a932aa3dcffca4b8681a",
     "docs/designs/inner-proofs.md": "d8e9a00960fa0fa5c6b1052d21a5d6869ceda5c4a3ff5999bee80a8d8895142c",
@@ -162,7 +162,7 @@
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
     "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
-    "docs/development/sequential-state.md": "1a35f4048c190cd4a1bf00461c7f2e024bfb2193a8e588fd6e91f0eb5b91614e",
+    "docs/development/sequential-state.md": "6b79a1b37cf70a43b96b74d18bd08fffac2a468536c461c7092cf1ca8537df45",
     "docs/development/shielded-coins.md": "94fd404ba8b5101f75fe13b33410e0d2bc80769291441f28034687592846c5e5",
     "docs/development/signatures.md": "5862277ab4e534c13ec10755cfa5614536db10a5dc795e969302ccd3f4a5fc2a",
     "docs/development/source-api-versions.md": "3a62c5674cc1edf241c4d82ff920d5f51be62c12118925646b200bcbed3c9907",
@@ -180,7 +180,7 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "199bc6bf77f6e36b66227c971e2cbdf55f94fd2b52a98cfd612a59c2d5053ab3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/development/zkir-missing-overloads.md": "566556da2394890006d9d834b2e3768d37978c60d481b659751d3c3600287947",
+    "docs/development/zkir-missing-overloads.md": "9c7ca28c899de5dc842e72f6d7f1316ed257075ba4a4a03d27f11be298e846dc",
     "docs/guide/README.md": "41f1ee702ab5c10cceb3066b01d13c0504a6140176024e0e160898e619dd7aff",
     "docs/guide/audit.md": "04e166391fe4fda117be09b0b213e3e47fbf0dd5ebd7284759dfa511fd54878a",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
@@ -220,10 +220,10 @@
     "docs/research/verity-lessons.md": "3c5fcf9718a180e482c92c80d462b2e235e15ddb69f84436dc65eb6589a2fd20",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
     "docs/review/README.md": "55f3f9e56a7373e853532d25a1444f13f4a44f27f634173ec96d2340b217dca1",
-    "docs/review/core-promises.txt": "5ae7a4132bef969e6ef81ff0baceec418f4f6a546f20d799205aeacb5e904e23",
+    "docs/review/core-promises.txt": "aa9b4f4a9d90174219ae3bc11504965d811bc838ad64fd759160ccf4e4e0124e",
     "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
-    "docs/review/reading-path.md": "943bd421fe3b1fd72c223dd1899b1233b45662509705f46acf916f062e1465ab",
+    "docs/review/reading-path.md": "cd6a533cc7a95b43e2f60c8ff0aaddecc6c3d16f90503c7e79bcac4bbc926316",
     "docs/review/runbook.md": "c7097e7e54d21fd9230f113432db963ab6950af02a283b5407ffe4959f65e9fe",
     "docs/review/scope.md": "f1538d9e9e669f61d8cccbf56c82dcf1cb6ff2c6a4ab0c5e609f434fe1ec14ee",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
@@ -241,7 +241,7 @@
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
-    "runtime/src/host.rs": "18705f85e072b1bc2aada6b135a552c86a4714903eb9d25e778207b469791163",
+    "runtime/src/host.rs": "8232325f29fbb9b1f47b83a11274460827197724d522569592ba83fb84699c24",
     "runtime/src/lifecycle.rs": "7a3f020ba351559458479fad148df9879f8667bb3080a05cf22f9dc897166ce2",
     "runtime/src/localnet/aggregate_state_test.rs": "839a1a3f8afb81356e1c5e16828204f60b362367058dc6d0b1a7d277c8aade5e",
     "runtime/src/localnet/staged_upgrade_node.rs": "5f7b7511e20353a1a985e2e47e685d3a82df1759453d3a692267538392dc3f21",
@@ -2071,7 +2071,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "fa9fce098d3a8ad0ef01e42df626966dd44cb16e590eb117c46504154bbdfcf5"
+      "digest": "9aeec83aafb7e42d0f99242eb953fa281bea1882f89b8926a2a88882b09737fd"
     },
     {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
@@ -2113,19 +2113,19 @@
       "record": "runtime/src/control/native/binding.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "a9c49e3520d7a23f911e2de29a6320693fa7d2a660b6b6f1812075e3a16be661"
+      "digest": "7930634e73cef4a1353a30c52fe018cd5f613130d05001a43d93ad96e290dd01"
     },
     {
       "record": "runtime/src/control/native/guard.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "9f188b4ad1b4aa7f57c9c57a99a17b140b4979cd56b55ed48f4264a0f3ba5b29"
+      "digest": "d1059b952becc1edbf3a1f3f214e1b7746f68c7fd35e4fb8f2af61ae1af25c03"
     },
     {
       "record": "runtime/src/control/native/impact_inputs.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "386b768f11d5ac66d81ef858fce70e093f552cbd6a7e47191eea5e24bcd08b5b"
+      "digest": "7d4b6fa0928d7e0115f9406afdf1f42351196cbd064345bbc35d66416364536b"
     },
     {
       "record": "runtime/src/control/native/ledger_boundaries.rs",
@@ -2143,7 +2143,7 @@
       "record": "runtime/src/control/native/relation.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "0ecd600e4ba4613a11b8cb7a8fb8df4627fea32ac334d70bda8a2bd22790c625"
+      "digest": "d5dbc9a47e0bfee21a128e45f65b799a84742d178ecb90fc216f5bd3493a8095"
     },
     {
       "record": "runtime/src/control/native/tests.rs",
@@ -2167,7 +2167,7 @@
       "record": "runtime/src/control/operation_tests/curves.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "b42453f06b02d9dbf4d802ccac1172de549bd1341c564bedac77d3eeedf34044"
+      "digest": "ddcd4652c2767f049b56543249600411a6848b93b78bf5c2640056648cc87abe"
     },
     {
       "record": "runtime/src/control/operation_tests/scalars.rs",
@@ -2185,7 +2185,7 @@
       "record": "runtime/src/control/operations/bytes.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "1b64e610b96e3371980be05f270c61969eb8e73cfa03b89c7124fbf11ef85591"
+      "digest": "b20dcbea92dfd590e34ec1573b2fca8d907a228da6e07fbbb96b457bfef30144"
     },
     {
       "record": "runtime/src/control/operations/curves.rs",
@@ -2209,7 +2209,7 @@
       "record": "runtime/src/control/plan/expressions.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "41d16582ca6e0b400ef0b458bb1d94b1b63d50eb86b4f891057d76cc22462987"
+      "digest": "040f1a1273d8772ae2409c95cc1f07d9239f2096beed1babc99c0329a1bf7c43"
     },
     {
       "record": "runtime/src/control/plan/loop_depth.rs",
@@ -2263,31 +2263,31 @@
       "record": "runtime/src/control/session/constant_flow.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "caa15817ed4895cb1597ce3e8573ef4643de0a46f8ae25d70dba878168be66c6"
+      "digest": "cc991fa864e817c34caadd70035ce6077f323d5a90fcd8ec11434974ad160bf2"
     },
     {
       "record": "runtime/src/control/session/exchange.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "068cf90169cd38cbac63e0954af98f85b9ceaa5603b662d4e9baaf5c8a650f06"
+      "digest": "a19ea72902ac9b3395efc513df94bc138e27189f1634ab4276a640102e83a714"
     },
     {
       "record": "runtime/src/control/session/native_inputs.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "3aac5b47fc5d4fab1029ab2b9fb83b0181ec2809ebec57dcaf8a7dffa37be09f"
+      "digest": "a1d5ec0fd23014d0707985495188499efc3b4e104583754e5fa24b2882052328"
     },
     {
       "record": "runtime/src/control/session/start.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "917f749c0b6209d4d1425a7b2ae024abac0e88da2a5ac6498bffde0e7233631a"
+      "digest": "f2b846d22660cfbd3899efc313737430c5dae23f95a38173cb6f042cb1ed4c90"
     },
     {
       "record": "runtime/src/control/session/step.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "5eb9c3792c9e057ee37b9f69618d6c0cd0e769f31987adf29a43190cc3fd870c"
+      "digest": "cc6fe1ca256c3d0c1d89e1f3cddbf2164807c40277fd7610d4634fa29a540760"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2299,7 +2299,7 @@
       "record": "runtime/src/control/session/tracked.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "1c73e52d1dfd2fa39a19f22c5df3b520fd574b578f3762ffdda95081137c8213"
+      "digest": "5e1a8c1ab8a57ebc247a5b7acc53345c043207e7866c9b994513f624cdfffb48"
     },
     {
       "record": "runtime/src/control/session.rs",
@@ -2335,13 +2335,13 @@
       "record": "runtime/src/control/value_wire.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88"
+      "digest": "23acf007ccb9308e0503dbd477c0dd4266c2f6d6f6e41c131ba0def69d3b5cdb"
     },
     {
       "record": "runtime/src/control/witness_artifacts.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb"
+      "digest": "8db7527c94aa9a3510eebfb33c17e24fc8e842d5d2de867cf557c3aede26cb2a"
     },
     {
       "record": "runtime/src/localnet.rs",
@@ -2359,7 +2359,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "274bd92f1aea02547a38cf04dd2602aaa41bd13867eaa609d1f62221e9561230"
+      "digest": "ae89ef86e24c7e15a04cc4c6e19dc0e313879600590b6b83136615da89f853bc"
     },
     {
       "record": "runtime/src/proof/ir_maintenance.rs",
@@ -2941,7 +2941,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "6530e026040702fe41608286e116dc1406f8463df735004c8579eb0525efd5c4"
+      "digest": "237342af5559e56816c17acc587df6570f126d0e34be66c3f70005c46fb1e011"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -2953,7 +2953,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "36eeb4cfa34cd804430fa006f02677ee3e1ac9cc1a8f44357fde580b8965d4b9"
+      "digest": "81b1b1cec963ab00ecf558aad49a9d6698b5408bc037df6c4c3ed442c77ef5c8"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3157,7 +3157,7 @@
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
-      "digest": "fcf25f91ef4487996ec4821de7591219cff165e95588a885edb4b202903b5cf5"
+      "digest": "620dc9302004f1dba994414a6c22ba84fd7c452a492df7e243c138314fb1cb5b"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -3265,7 +3265,7 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2e445c5802ca58391f908d6c92811dd4c9cfebd6b6f28e683d9a48f6b62fe7ba"
+      "digest": "2b0385d02e6aef0910b24c9035d1bc136bad1d133b501a5b97f091b466c1d6e9"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
@@ -3319,7 +3319,7 @@
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "2a61470ab6065f6af3afa5a7522e7d8b230255f16700c28f57fc2a6472a108d9"
+      "digest": "a7df6fa7cd56feddf8212f9821de8b6f242b71a31bfa9b0d0c860923f7859b4d"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",

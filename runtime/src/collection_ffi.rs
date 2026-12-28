@@ -1,4 +1,5 @@
 //! Bounded native ABI for collection pages and paths in a pinned state snapshot.
+use crate::value::encoding;
 use crate::{
     Db, ScalarType, StateDecl, Value,
     abi_guard::{guard, state_decode_status},
@@ -178,7 +179,7 @@ fn admit_snapshot<'a>(
         return Err(INVALID_ARGUMENT);
     }
     let plan: crate::Plan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
-    crate::validate_environment_schema(&plan).map_err(|_| INVALID_ARGUMENT)?;
+    crate::environment::validate_environment_schema(&plan).map_err(|_| INVALID_ARGUMENT)?;
     if matches!(read, SnapshotRead::Collection) && !plan.circuit.shared_bindings.is_empty() {
         return Err(INVALID_ARGUMENT);
     }
@@ -187,12 +188,12 @@ fn admit_snapshot<'a>(
     }
 
     let keys = keys
-        .map(|(ty, value)| crate::input_value(ty, value).map_err(|_| INVALID_ARGUMENT))
+        .map(|(ty, value)| crate::value::input_value(ty, value).map_err(|_| INVALID_ARGUMENT))
         .collect::<Result<Vec<_>, _>>()?;
     let state = decode_state(snapshot_bytes)?;
-    if crate::validate_opaque_bytes_state(
+    if crate::ledger_schema::key_codec::validate_opaque_bytes_state(
         plan.opaque_bytes_codec.as_deref(),
-        crate::stored_opaque_bytes(&plan.state),
+        crate::ledger_schema::key_codec::stored_opaque_bytes(&plan.state),
         plan.state.len(),
         &state.data,
     )
@@ -200,7 +201,10 @@ fn admit_snapshot<'a>(
     {
         return Err(INVALID_ARGUMENT);
     }
-    let entries = plan.state.len() + usize::from(crate::stored_opaque_bytes(&plan.state));
+    let entries = plan.state.len()
+        + usize::from(crate::ledger_schema::key_codec::stored_opaque_bytes(
+            &plan.state,
+        ));
     split_root(state.data.get_ref(), entries).map_err(|_| INVALID_ARGUMENT)?;
 
     Ok(AdmittedSnapshot { plan, state, keys })
@@ -211,7 +215,7 @@ fn counter_value(node: &StateValue<Db>) -> Result<u64, i32> {
         return Err(INVALID_ARGUMENT);
     };
     let Value::UInt { number, .. } =
-        crate::decode_state_cell(value, "UIntRange<18446744073709551616>", "u64")
+        encoding::decode_state_cell(value, "UIntRange<18446744073709551616>", "u64")
             .map_err(|_| INVALID_ARGUMENT)?
     else {
         return Err(INVALID_ARGUMENT);
@@ -230,33 +234,36 @@ pub(crate) fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) ->
 
     if let Some(ty) = kind.get("cell").and_then(Json::as_str) {
         let parsed = crate::ScalarType::parse(ty).map_err(|_| INVALID_ARGUMENT)?;
-        return crate::decode_state_cell(value, ty, &crate::stored_alignment(&parsed))
+        return encoding::decode_state_cell(value, ty, &encoding::stored_alignment(&parsed))
             .map(|value| value.public_json())
             .map_err(|_| INVALID_ARGUMENT);
     }
 
     if kind.get("opaqueString") == Some(&Json::Bool(true)) {
-        return crate::decode_state_cell(value, "OpaqueString", "compress")
+        return encoding::decode_state_cell(value, "OpaqueString", "compress")
             .map(|value| value.public_json())
             .map_err(|_| INVALID_ARGUMENT);
     }
 
     if let Some(tree) = kind.get("tree") {
-        crate::validate_tree_schema(tree, 0, true).map_err(|_| INVALID_ARGUMENT)?;
+        crate::ledger_schema::trees::validate_tree_schema(tree, 0, true)
+            .map_err(|_| INVALID_ARGUMENT)?;
         let tree = tree
             .as_object()
             .filter(|tree| tree.len() == 1)
             .ok_or(INVALID_ARGUMENT)?;
         if let Some(ty) = tree.get("scalar").and_then(Json::as_str) {
-            let parsed = crate::validate_tree_scalar_type(ty).map_err(|_| INVALID_ARGUMENT)?;
-            return crate::decode_state_cell(value, ty, &crate::stored_alignment(&parsed))
+            let parsed = crate::ledger_schema::trees::validate_tree_scalar_type(ty)
+                .map_err(|_| INVALID_ARGUMENT)?;
+            return encoding::decode_state_cell(value, ty, &encoding::stored_alignment(&parsed))
                 .map(|value| value.public_json())
                 .map_err(|_| INVALID_ARGUMENT);
         }
         if let Some(schema) = tree.get("composite") {
-            let schema = crate::checked_cell_record_schema(schema).map_err(|_| INVALID_ARGUMENT)?;
-            let values =
-                crate::decode_record_value(&schema, value).map_err(|_| INVALID_ARGUMENT)?;
+            let schema = crate::ledger_schema::records::checked_cell_record_schema(schema)
+                .map_err(|_| INVALID_ARGUMENT)?;
+            let values = crate::ledger_schema::record_values::decode_record_value(&schema, value)
+                .map_err(|_| INVALID_ARGUMENT)?;
             return record_values_json(&schema, &values);
         }
     }
@@ -404,7 +411,7 @@ fn merkle_page(tree: &MerkleTreeSnapshot, offset: usize, limit: usize) -> Result
 
 enum CollectionValueSchema {
     Scalar { ty: ScalarType, name: String },
-    Record(crate::CheckedRecordSchema),
+    Record(crate::ledger_schema::records::CheckedRecordSchema),
 }
 
 enum CollectionSchema {
@@ -420,9 +427,12 @@ enum CollectionSchema {
     },
 }
 
-fn collection_record_key_schema(key: &Json) -> Result<crate::CheckedRecordSchema, i32> {
-    let record = crate::ordinary_record_key_schema(key).ok_or(INVALID_ARGUMENT)?;
-    crate::checked_record_key_schema(record).map_err(|_| INVALID_ARGUMENT)
+fn collection_record_key_schema(
+    key: &Json,
+) -> Result<crate::ledger_schema::records::CheckedRecordSchema, i32> {
+    let record =
+        crate::ledger_schema::records::ordinary_record_key_schema(key).ok_or(INVALID_ARGUMENT)?;
+    crate::ledger_schema::records::checked_record_key_schema(record).map_err(|_| INVALID_ARGUMENT)
 }
 
 fn numbered_entries<'a>(
@@ -438,7 +448,7 @@ fn numbered_entries<'a>(
     let Some(StateValue::Cell(counter)) = parts.get(0) else {
         return Err(INVALID_ARGUMENT);
     };
-    crate::decode_state_cell(counter, "UIntRange<18446744073709551616>", "u64")
+    encoding::decode_state_cell(counter, "UIntRange<18446744073709551616>", "u64")
         .map_err(|_| INVALID_ARGUMENT)?;
     if parts.len() != 2 {
         return Err(INVALID_ARGUMENT);
@@ -448,13 +458,14 @@ fn numbered_entries<'a>(
 
 fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
     if let Some(key) = schema.get("numberedSet") {
-        crate::validate_tree_schema(schema, 0, true).map_err(|_| INVALID_ARGUMENT)?;
+        crate::ledger_schema::trees::validate_tree_schema(schema, 0, true)
+            .map_err(|_| INVALID_ARGUMENT)?;
         return collection_schema(&json!({"map":[key,"UIntRange<18446744073709551616>"]}));
     }
     if let Some(set) = schema.get("set") {
         let key = if let Some(key_name) = set.as_str() {
             let key_name = key_name.to_owned();
-            let ty = crate::ledger_key_type(&Json::String(key_name.clone()))
+            let ty = crate::ledger_schema::paths::ledger_key_type(&Json::String(key_name.clone()))
                 .map_err(|_| INVALID_ARGUMENT)?;
             CollectionValueSchema::Scalar { ty, name: key_name }
         } else {
@@ -469,7 +480,7 @@ fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
             .ok_or(INVALID_ARGUMENT)?;
         let key = if let Some(key_name) = fields[0].as_str() {
             let key_name = key_name.to_owned();
-            let ty = crate::ledger_key_type(&Json::String(key_name.clone()))
+            let ty = crate::ledger_schema::paths::ledger_key_type(&Json::String(key_name.clone()))
                 .map_err(|_| INVALID_ARGUMENT)?;
             CollectionValueSchema::Scalar { ty, name: key_name }
         } else {
@@ -487,13 +498,15 @@ fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
                 .ok_or(INVALID_ARGUMENT)?;
             if let Some(name) = descriptor.get("scalar").and_then(Json::as_str) {
                 CollectionValueSchema::Scalar {
-                    ty: crate::validate_tree_scalar_type(name).map_err(|_| INVALID_ARGUMENT)?,
+                    ty: crate::ledger_schema::trees::validate_tree_scalar_type(name)
+                        .map_err(|_| INVALID_ARGUMENT)?,
                     name: name.to_owned(),
                 }
             } else {
                 let record = descriptor.get("composite").ok_or(INVALID_ARGUMENT)?;
                 CollectionValueSchema::Record(
-                    crate::checked_typed_record_schema(record).map_err(|_| INVALID_ARGUMENT)?,
+                    crate::ledger_schema::records::checked_typed_record_schema(record)
+                        .map_err(|_| INVALID_ARGUMENT)?,
                 )
             }
         };
@@ -506,13 +519,15 @@ fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
             .ok_or(INVALID_ARGUMENT)?;
         let element = if let Some(name) = element.get("scalar").and_then(Json::as_str) {
             CollectionValueSchema::Scalar {
-                ty: crate::validate_tree_scalar_type(name).map_err(|_| INVALID_ARGUMENT)?,
+                ty: crate::ledger_schema::trees::validate_tree_scalar_type(name)
+                    .map_err(|_| INVALID_ARGUMENT)?,
                 name: name.to_owned(),
             }
         } else {
             let record = element.get("composite").ok_or(INVALID_ARGUMENT)?;
             CollectionValueSchema::Record(
-                crate::checked_list_record_schema(record).map_err(|_| INVALID_ARGUMENT)?,
+                crate::ledger_schema::records::checked_list_record_schema(record)
+                    .map_err(|_| INVALID_ARGUMENT)?,
             )
         };
         return Ok(Some(CollectionSchema::List { element }));
@@ -526,12 +541,13 @@ fn validate_collection_value(
 ) -> Result<(), i32> {
     match schema {
         CollectionValueSchema::Scalar { ty, name } => {
-            crate::decode_state_cell(value, name, &crate::stored_alignment(ty))
+            encoding::decode_state_cell(value, name, &encoding::stored_alignment(ty))
                 .map(|_| ())
                 .map_err(|_| INVALID_ARGUMENT)
         }
         CollectionValueSchema::Record(schema) => {
-            let values = crate::decode_record_value(schema, value).map_err(|_| INVALID_ARGUMENT)?;
+            let values = crate::ledger_schema::record_values::decode_record_value(schema, value)
+                .map_err(|_| INVALID_ARGUMENT)?;
             if schema.aggregate.is_some() {
                 record_values_json(schema, &values)?;
             }
@@ -546,13 +562,14 @@ fn collection_value_json(
 ) -> Result<Json, i32> {
     match schema {
         CollectionValueSchema::Scalar { ty, name } => {
-            crate::decode_state_cell(value, name, &crate::stored_alignment(ty))
+            encoding::decode_state_cell(value, name, &encoding::stored_alignment(ty))
                 .map(|value| value.public_json())
                 .map_err(|_| INVALID_ARGUMENT)
         }
         CollectionValueSchema::Record(record_schema) => {
             let values =
-                crate::decode_record_value(record_schema, value).map_err(|_| INVALID_ARGUMENT)?;
+                crate::ledger_schema::record_values::decode_record_value(record_schema, value)
+                    .map_err(|_| INVALID_ARGUMENT)?;
             record_values_json(record_schema, &values)
         }
     }
@@ -561,20 +578,22 @@ fn collection_value_json(
 fn collection_map_key(key: &CollectionValueSchema, value: &Json) -> Result<AlignedValue, i32> {
     match key {
         CollectionValueSchema::Scalar { ty, name } => {
-            let value = crate::input_value(name, value).map_err(|_| INVALID_ARGUMENT)?;
-            let value = crate::binary_key_value(value).map_err(|_| INVALID_ARGUMENT)?;
-            crate::aligned(&value, crate::stored_alignment(ty).as_ref())
+            let value = crate::value::input_value(name, value).map_err(|_| INVALID_ARGUMENT)?;
+            let value = crate::value::binary_key_value(value).map_err(|_| INVALID_ARGUMENT)?;
+            crate::value::encoding::aligned(&value, encoding::stored_alignment(ty).as_ref())
                 .map_err(|_| INVALID_ARGUMENT)
         }
         CollectionValueSchema::Record(schema) => {
             let values =
-                crate::record_values_from_json(schema, value).map_err(|_| INVALID_ARGUMENT)?;
+                crate::ledger_schema::record_values::record_values_from_json(schema, value)
+                    .map_err(|_| INVALID_ARGUMENT)?;
             let values = values
                 .into_iter()
-                .map(crate::binary_key_value)
+                .map(crate::value::binary_key_value)
                 .collect::<anyhow::Result<Vec<_>>>()
                 .map_err(|_| INVALID_ARGUMENT)?;
-            crate::aligned_record_value(schema, &values).map_err(|_| INVALID_ARGUMENT)
+            crate::ledger_schema::record_values::aligned_record_value(schema, &values)
+                .map_err(|_| INVALID_ARGUMENT)
         }
     }
 }
@@ -609,7 +628,10 @@ fn collection_map_lookup(
     }
 }
 
-fn record_values_json(schema: &crate::CheckedRecordSchema, values: &[Value]) -> Result<Json, i32> {
+fn record_values_json(
+    schema: &crate::ledger_schema::records::CheckedRecordSchema,
+    values: &[Value],
+) -> Result<Json, i32> {
     if let Some(aggregate) = &schema.aggregate {
         let leaves = values
             .iter()
@@ -697,8 +719,12 @@ fn collection_page(
             | CollectionSchema::Set {
                 key: CollectionValueSchema::Scalar { ty, name },
             } => {
-                let key = crate::decode_map_key(key, name, crate::stored_alignment(ty).as_ref())
-                    .map_err(|_| INVALID_ARGUMENT)?;
+                let key = crate::value::encoding::decode_map_key(
+                    key,
+                    name,
+                    encoding::stored_alignment(ty).as_ref(),
+                )
+                .map_err(|_| INVALID_ARGUMENT)?;
                 let order = key_order(&key)?;
                 (order, key.public_json())
             }
@@ -710,7 +736,8 @@ fn collection_page(
                 key: CollectionValueSchema::Record(record_schema),
             } => {
                 let values =
-                    crate::decode_record_key(record_schema, key).map_err(|_| INVALID_ARGUMENT)?;
+                    crate::ledger_schema::record_values::decode_record_key(record_schema, key)
+                        .map_err(|_| INVALID_ARGUMENT)?;
                 let mut order = Vec::new();
                 for value in &values {
                     let part = key_order(value)?;
@@ -803,7 +830,7 @@ fn checked_list_entries(
             return Err(INVALID_ARGUMENT);
         };
         let Value::UInt { number, .. } =
-            crate::decode_state_cell(count, "UIntRange<18446744073709551616>", "u64")
+            encoding::decode_state_cell(count, "UIntRange<18446744073709551616>", "u64")
                 .map_err(|_| INVALID_ARGUMENT)?
         else {
             return Err(INVALID_ARGUMENT);
@@ -1006,6 +1033,7 @@ mod opaque_marker_tests {
     use super::*;
     use crate::Plan;
     use base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use onchain_runtime::state::ChargedState;
     use std::collections::BTreeMap;
     use storage::{arena::Sp, storage::HashMap};
     use transient_crypto::curve::Fr;
@@ -1123,7 +1151,7 @@ mod opaque_marker_tests {
         plan
     }
 
-    fn snapshot(data: crate::ChargedState<Db>) -> Vec<u8> {
+    fn snapshot(data: ChargedState<Db>) -> Vec<u8> {
         let mut state = ContractState::<Db>::default();
         state.data = data;
         let mut bytes = Vec::new();
@@ -1159,7 +1187,7 @@ mod opaque_marker_tests {
             opaque_bytes_sidecar,
         ];
 
-        let state = snapshot(crate::ChargedState::new(StateValue::Array(slots.into())));
+        let state = snapshot(ChargedState::new(StateValue::Array(slots.into())));
         assert!(state.len() > MAX_BYTES);
         assert!(state.len() <= MAX_CONTRACT_STATE_BYTES);
         assert_eq!(
@@ -1224,9 +1252,10 @@ mod opaque_marker_tests {
         let legacy_plan = serde_json::to_vec(&legacy_plan).unwrap();
         assert_eq!(admit(&legacy_plan, &state).err(), Some(INVALID_ARGUMENT));
 
-        let old_data = crate::ChargedState::new(StateValue::Array(
+        let old_data = ChargedState::new(StateValue::Array(
             vec![StateValue::Cell(Sp::new(
-                crate::aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap(),
+                crate::value::encoding::aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0]))
+                    .unwrap(),
             ))]
             .into_iter()
             .collect(),
@@ -1618,8 +1647,12 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
             let bytes32_parents = keys
                 .iter()
                 .all(|key| key.scalar_type() == ScalarType::Bytes32);
-            crate::validate_tree_schema(final_schema, keys.len(), bytes32_parents)
-                .map_err(|_| INVALID_ARGUMENT)?;
+            crate::ledger_schema::trees::validate_tree_schema(
+                final_schema,
+                keys.len(),
+                bytes32_parents,
+            )
+            .map_err(|_| INVALID_ARGUMENT)?;
             if final_schema.get("map").is_some() || final_schema.get("numberedSet").is_some() {
                 CollectionSizeSchema::Map
             } else if final_schema.get("set").is_some() {

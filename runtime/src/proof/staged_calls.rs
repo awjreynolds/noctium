@@ -78,10 +78,10 @@ fn check_staged_storage(
     deployed: &ChargedState<Db>,
     current: &ChargedState<Db>,
 ) -> anyhow::Result<()> {
-    let entries = crate::root_entries(plan);
+    let entries = crate::ledger_schema::key_codec::root_entries(plan);
     let before = split_root(deployed.get_ref(), entries)?;
     let after = split_root(current.get_ref(), entries)?;
-    crate::validate_declared_opaque_bytes_state(plan, current)?;
+    crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state(plan, current)?;
     crate::constructor::check_sealed_state(plan, deployed, current)?;
     for (declaration, (before, after)) in plan.state.iter().zip(before.iter().zip(&after)) {
         let name = &declaration.name;

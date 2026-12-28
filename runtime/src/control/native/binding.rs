@@ -27,7 +27,7 @@ pub(in crate::control) fn validate_native_binding(
 ) -> Result<Vec<Json>> {
     let has_ledger_inputs = binding.get("ledgerInputs").is_some();
     let has_ledger_calls = binding.get("ledgerCalls").is_some();
-    let call_inputs = crate::call_input_names(binding)?;
+    let call_inputs = crate::call_inputs::call_input_names(binding)?;
     let binding_version = native_binding_version(binding)?;
     ensure!(
         binding_version == 1 || binding_version == 2,

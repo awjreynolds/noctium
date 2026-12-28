@@ -3,29 +3,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use std::{
     collections::BTreeMap,
-    hint::black_box,
     io::{Result as IoResult, Write},
     ops::{Deref, DerefMut},
 };
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
-/// Overwrite every leaf and turn numbers and Booleans into null. A byte string arrives as an
-/// array of numbers, so numbers are as private as text.
-pub(crate) fn wipe_json(value: &mut Json) {
-    match value {
-        Json::String(text) => return text.zeroize(),
-        Json::Array(items) => return items.iter_mut().for_each(wipe_json),
-        Json::Object(items) => return items.values_mut().for_each(wipe_json),
-        Json::Number(number) => {
-            *number = 0.into();
-            // The next write replaces the number, so keep the compiler from dropping this one.
-            black_box(&*number);
-        }
-        Json::Bool(flag) => flag.zeroize(),
-        Json::Null => {}
-    }
-    *value = Json::Null;
-}
+pub(crate) use crate::wipe::wipe_json;
 
 pub(crate) trait Wipe {
     fn wipe(&mut self);

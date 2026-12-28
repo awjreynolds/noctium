@@ -146,11 +146,11 @@ fn validate_scalar(ty: &ScalarType, value: &Json) -> Result<()> {
         | ScalarType::JubjubScalar
         | ScalarType::JubjubPoint => {
             let token = Type::Scalar(ty.clone()).token();
-            crate::input_value(&token, value)?;
+            crate::value::input_value(&token, value)?;
         }
         ScalarType::Foreign(_) => {
             let token = Type::Scalar(ty.clone()).token();
-            crate::input_value(&token, value)?;
+            crate::value::input_value(&token, value)?;
         }
     }
     Ok(())

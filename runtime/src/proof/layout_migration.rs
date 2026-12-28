@@ -562,7 +562,8 @@ fn check_cells(old: &Plan, step: &Plan, new: &Plan, sealed: &StateValue<Db>) -> 
     if !same(read, &old.state) || !same(&step.state, &new.state) || read.len() != step.state.len() {
         return Err(Error::LayoutMismatch);
     }
-    let fixed = split_root(sealed, crate::root_entries(new)).map_err(|_| Error::BindingMismatch)?;
+    let fixed = split_root(sealed, crate::ledger_schema::key_codec::root_entries(new))
+        .map_err(|_| Error::BindingMismatch)?;
     let mut distinct = false;
     for (slot, (old, new)) in old.state.iter().zip(&new.state).enumerate() {
         distinct |= stored_form(old)? != stored_form(new)?
@@ -606,7 +607,8 @@ fn writes_that_use_no_prior_cell(step: &Plan) -> Result<Vec<(usize, StateValue<D
         let Ok(value) = crate::evaluate(expression, &BTreeMap::new()) else {
             continue;
         };
-        let written = crate::aligned(&value, alignment).map_err(|_| Error::InvalidArtifacts)?;
+        let written = crate::value::encoding::aligned(&value, alignment)
+            .map_err(|_| Error::InvalidArtifacts)?;
         let key = crate::evaluate(key, &BTreeMap::new())
             .and_then(|key| key.field_encoding())
             .map_err(|_| Error::InvalidArtifacts)?;
@@ -621,10 +623,12 @@ fn writes_that_use_no_prior_cell(step: &Plan) -> Result<Vec<(usize, StateValue<D
 fn stored_form(cell: &crate::StateDecl) -> Result<String> {
     let ty = crate::constructor::cell_type(cell).map_err(|_| Error::BindingMismatch)?;
     let ty = crate::ScalarType::parse(ty).map_err(|_| Error::InvalidArtifacts)?;
-    Ok(match crate::stored_alignment(&ty).as_ref() {
-        "bytes32" => "bytes:32".to_owned(),
-        form => form.to_owned(),
-    })
+    Ok(
+        match crate::value::encoding::stored_alignment(&ty).as_ref() {
+            "bytes32" => "bytes:32".to_owned(),
+            form => form.to_owned(),
+        },
+    )
 }
 
 /// Refuse while `attempt` could still change the contract or needs its private commit.
@@ -724,7 +728,7 @@ fn refuse_checkpoints(version: &WitnessContractTarget) -> Result<()> {
             .map_err(|_| Error::InvalidArtifacts)?;
         let plan: Plan = serde_json::from_slice(plan).map_err(|_| Error::InvalidArtifacts)?;
         let splits = plan.operations.iter().any(|operation| {
-            let (operation, _) = crate::unguarded_operation(operation);
+            let (operation, _) = crate::plan::unguarded_operation(operation);
             matches!(operation, crate::Instruction::Checkpoint)
         });
         if splits {
@@ -747,10 +751,13 @@ fn decode_planned_cells(
     fixed: &ChargedState<Db>,
     data: &ChargedState<Db>,
 ) -> Result<Option<BTreeMap<String, Json>>> {
-    let Ok(slots) = split_root(data.get_ref(), crate::root_entries(plan)) else {
+    let Ok(slots) = split_root(
+        data.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    ) else {
         return Ok(None);
     };
-    let fits = crate::validate_declared_opaque_bytes_state(plan, data)
+    let fits = crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state(plan, data)
         .and_then(|()| crate::constructor::check_sealed_state(plan, fixed, data));
     if fits.is_err() {
         return Ok(None);

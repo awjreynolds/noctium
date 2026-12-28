@@ -31,10 +31,6 @@
   "count": 1,
   "reason": "Production branch maps an invalid opaque bytes state to INVALID_ARGUMENT."
  },
- "runtime/src/lib.rs": {
-  "count": 1,
-  "reason": "Production branch marks a failed preparation step."
- },
  "runtime/src/localnet.rs": {
   "count": 8,
   "reason": "Feature-gated localnet event, finality and receipt checks."

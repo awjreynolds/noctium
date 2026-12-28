@@ -673,6 +673,8 @@ class Rules(unittest.TestCase):
             rust: "/// Return zero.\nfn answer() -> u8 { 0 }\n",
         }
         self.assertEqual(example_hits(sources), {})
+        scoped = sources[rust].replace("fn answer", "pub(super) fn answer")
+        self.assertEqual(example_hits({**sources, rust: scoped}), {})
         for path, extra in [(lean, "/-- Return one. -/\nprivate def other := 1\n"),
                             (rust, "/// Return one.\nfn other() -> u8 { 1 }\n")]:
             self.assertEqual(example_hits({**sources, path: sources[path] + extra}),
@@ -682,6 +684,8 @@ class Rules(unittest.TestCase):
         for path, bad, reason in [
             (listing, sources[listing] * 2, "empty or repeated core promise entries"),
             (lean, sources[lean] * 2, declaration),
+            (rust, sources[rust] + scoped, declaration),
+            (rust, scoped.replace("zero.", "zero"), missing),
             (rust, "/// Another promise.\n" + sources[rust], missing),
             (lean, sources[lean].replace("zero.", "zero. TODO."), missing),
             (rust, sources[rust].replace("answer", "other"), declaration),
@@ -698,6 +702,34 @@ class Rules(unittest.TestCase):
 
     def test_good_examples_are_accepted(self):
         self.assertEqual(example_hits(ACCEPTED), {})
+
+    def test_runtime_dependency_cycles(self):
+        from code_rules.runtime_dependencies import cyclic_edges, dependencies, production
+
+        retained = {
+            "abi_guard": "native_ffi",
+            "artifacts": "compiler_record proof",
+            "assembly": "artifacts chain_parameters compiler_record unshielded_caller",
+            "chain_parameters": "proof",
+            "client": "assembly chain_parameters funding localnet native_ffi proof",
+            "compiler_record": "artifacts",
+            "composition_wire": "assembly",
+            "control_ffi": "abi_guard native_ffi",
+            "funding": "client proof unshielded_caller unshielded_mint",
+            "localnet": "client funding localnet::shielded_call proof unshielded_caller unshielded_mint witness_execution",
+            "localnet::journal": "client",
+            "localnet::shielded_call": "client funding localnet proof",
+            "native_client": "artifacts assembly client funding proof",
+            "native_ffi": "abi_guard artifacts assembly chain_parameters client composition_wire control_ffi localnet::journal native_client proof witness_execution",
+            "proof": "artifacts assembly client funding localnet native_ffi unshielded_caller",
+            "unshielded_caller": "client proof",
+            "unshielded_mint": "proof",
+            "witness_execution": "artifacts assembly chain_parameters client funding native_client proof",
+        }
+        allowed = {(source, target) for source, targets in retained.items()
+                   for target in targets.split()}
+        graph = dependencies(production(ROOT / "runtime/src"))
+        self.assertEqual(cyclic_edges(graph) - allowed, set())
 
     def test_missing_module_path_is_an_error(self):
         with self.assertRaisesRegex(TOOLS.ToolError, "missing.rs"):
