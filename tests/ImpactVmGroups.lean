@@ -113,12 +113,35 @@ private partial def branches (term : Lean.Expr) : MetaM (Array Lean.Expr) := do
     branches ((value.instantiateLevelParams (← getConstInfo name).levelParams levels).beta
       term.getAppArgs)
 
-private partial def leastWord (term : Lean.Expr) : MetaM (Array Nat) := do
+private def isLength (term : Lean.Expr) : _root_.Bool :=
+  term.isAppOfArity ``List.length 2 || term.isConstOf `bound
+
+private inductive Word where
+  | fixed (value : Nat)
+  | withOperand (value : Nat)
+
+private def Word.plus (term : Lean.Expr) : Word → Word → MetaM Word
+  | .fixed left, .fixed right => pure (.fixed (left + right))
+  | .withOperand left, .fixed right | .fixed left, .withOperand right =>
+    pure (.withOperand (left + right))
+  | .withOperand _, .withOperand _ => throwError "unread opcode operands {term}"
+
+private partial def words (term : Lean.Expr) : MetaM (Array Word) := do
   (← branches term).flatMapM fun term => do
-    if let some word := term.rawNatLit? then return #[word]
-    if term.isAppOfArity ``OfNat.ofNat 3 then return ← leastWord term.appFn!.appArg!
-    if term.isAppOfArity ``HAdd.hAdd 6 then return ← leastWord term.appFn!.appArg!
+    if let some word := term.rawNatLit? then return #[.fixed word]
+    if isLength term then return #[.withOperand 0]
+    if term.isAppOfArity ``OfNat.ofNat 3 then return ← words term.appFn!.appArg!
+    if term.isAppOfArity ``HAdd.hAdd 6 then
+      let right ← words term.appArg!
+      return ← (← words term.appFn!.appArg!).flatMapM fun left => right.mapM (Word.plus term left ·)
     throwError "unread opcode {term}"
+
+private def opcodes (term : Lean.Expr) : MetaM (Array Nat) := do
+  (← words term).mapM fun
+    | .fixed word => pure word
+    | .withOperand word => do
+      unless 0x30 ≤ word ∧ word < 0xff do throwError "opcode {word} takes no operand: {term}"
+      pure word
 
 private partial def firstWords (group : Lean.Expr) : MetaM (Array Nat) := do
   (← branches group).flatMapM fun group => do
@@ -126,7 +149,7 @@ private partial def firstWords (group : Lean.Expr) : MetaM (Array Nat) := do
     unless group.isAppOfArity ``List.cons 3 do throwError "unread opcode group {group}"
     (← branches group.appFn!.appArg!).flatMapM fun word => do
       unless word.isAppOfArity ``Noctium.Expr.native 1 do throwError "unread opcode word {word}"
-      leastWord word.appArg!
+      opcodes word.appArg!
 
 private partial def groupWords (groups : Lean.Expr) : MetaM (Array Nat) := do
   (← branches groups).flatMapM fun groups => do
@@ -145,13 +168,40 @@ private def compared : List Nat :=
     | .native word :: _ => some word
     | _ => none).toArray
 
+private def writable (encoder : Name) : MetaM (List Nat) := do
+  let mut body := (← getConstInfo encoder).value!
+  while body.isLambda do body := body.bindingBody!.instantiate1 (mkConst `bound)
+  return ordered (← groupWords body)
+
+private def missing (encoder : Name) : MetaM (List Nat) := do
+  return (← writable encoder).filter (!compared.contains ·)
+
 run_meta do
-  let encoder := (← getConstInfo ``Op.fieldGroups).value!
-  let writable := ordered (← groupWords encoder.bindingBody!)
-  unless writable == compared do
-    throwError "the fixture lacks the opcodes {writable.filter (!compared.contains ·)}, \
-      and the encoder does not write {compared.filter (!writable.contains ·)}"
+  let written ← writable ``Op.fieldGroups
+  unless written == compared do
+    throwError "the fixture lacks the opcodes {← missing ``Op.fieldGroups}, \
+      and the encoder does not write {compared.filter (!written.contains ·)}"
   let families := compared.length
   unless families == 31 do throwError "{families} opcode families, expected 31"
+
+private def shiftedSize : List (List Scalar) := [[.native (0x04 + 3)]]
+private def indexed (keys : List Aligned) : List (List Scalar) :=
+  [[.native ((if keys.isEmpty then 0x70 else 0x50) + keys.length + 1)]]
+private def sizeWithOperand (keys : List Aligned) : List (List Scalar) :=
+  [[.native (0x04 + keys.length)]]
+private def doubled (keys : List Aligned) : List (List Scalar) :=
+  [[.native (0x50 + 2 * keys.length)]]
+
+private def refusal (encoder : Name) : MetaM String := do
+  try discard (writable encoder); return "read"
+  catch problem => return (← problem.toMessageData.toString)
+
+run_meta do
+  unless (← missing ``shiftedSize) == [7] do throwError "a shifted opcode was not reported"
+  unless (← writable ``indexed) == [0x50, 0x70] do throwError "an indexed opcode was not read"
+  unless (← refusal ``sizeWithOperand).startsWith "opcode 4 takes no operand" do
+    throwError "an operand on opcode 4 was accepted"
+  unless (← refusal ``doubled).startsWith "unread opcode" do
+    throwError "an unread operand was accepted"
 
 end WritableOpcodes
