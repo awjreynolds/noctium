@@ -9,12 +9,11 @@ import Noctium.Control
 import Noctium.Witness
 import Noctium.Modules
 import Noctium.Crypto.Signatures
-import Noctium.Backend.Impact
 import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
-import Noctium.Authoring.QuoteCircuit
-import Noctium.Authoring.QuoteModule
+import Noctium.Frontend.QuoteCircuit
+import Noctium.Frontend.QuoteModule
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -3674,7 +3673,7 @@ private def effectGuardTerm (state : EntryEffects) (parent : Option (TSyntax `te
   | none, some condition => `(some $condition)
   | some parent, none => `(some $parent)
   | some parent, some condition =>
-    `(some (Noctium.Backend.Impact.activityGuardWithin $parent $condition))
+    `(some (Noctium.GuardedExpression.activityGuardWithin $parent $condition))
 
 private def merkleForeignFieldWidths : Foreign.Kind → List Nat
   | .base _ | .scalar .secp256k1 | .scalar .secp256r1 => [24, 8]
@@ -3897,13 +3896,13 @@ private def elaborateUnshieldedMintTo (state : EntryEffects)
   let claim ← `(Noctium.Effect.claimUnshieldedCoinSpend
     $color $wideAmount (Noctium.Expr.bool Bool.true) $isContract $recipient)
   let credit ← `(Noctium.Effect.incUnshieldedInputs $color $wideAmount (Noctium.Expr.bool Bool.true))
-  let creditSelf ← `(Noctium.Backend.Impact.activityGuardWithin
+  let creditSelf ← `(Noctium.GuardedExpression.activityGuardWithin
     $isContract $isSelf)
   let (creditGuard, result) ← match guard with
     | `(term| none) => pure (← `(some $creditSelf), color)
     | `(term| some $active) => do
-      let creditGuard ← `(some (Noctium.Backend.Impact.activityGuardWithin $active $creditSelf))
-      let result ← `(Noctium.Backend.Impact.valueWithin $active $color)
+      let creditGuard ← `(some (Noctium.GuardedExpression.activityGuardWithin $active $creditSelf))
+      let result ← `(Noctium.GuardedExpression.valueWithin $active $color)
       pure (creditGuard, result)
     | _ => throwError "invalid unshielded mint activity guard"
   pure {state with
@@ -4084,7 +4083,7 @@ private def elaborateListHeadOrDefault (schema : List (String × StateKind))
   let headGuard ← match guard with
     | `(term| none) => `(some $presentValue)
     | `(term| some $outer) =>
-      `(some (Noctium.Backend.Impact.activityGuardWithin $outer $presentValue))
+      `(some (Noctium.GuardedExpression.activityGuardWithin $outer $presentValue))
     | _ => throwError "invalid optional List head effect guard"
   let presentName := present.getId.toString
   let updated : EntryEffects := {
@@ -4577,7 +4576,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
       let empty ← match guard with
         | `(term| none) => pure isZero
         | `(term| some $condition) =>
-          `(Noctium.Backend.Impact.activityGuardWithin $condition $isZero)
+          `(Noctium.GuardedExpression.activityGuardWithin $condition $isZero)
         | _ => throwError "invalid List emptiness effect guard"
       return {updated with env := (destination.getId.toString, .bool, empty) :: updated.env}
     unless selected.isCollection do
@@ -4934,7 +4933,7 @@ private def guardWithin (guard condition : TSyntax `term) : CommandElabM (TSynta
   match guard with
   | `(term| none) => `(some $condition)
   | `(term| some $outer) =>
-    `(some (Noctium.Backend.Impact.activityGuardWithin $outer $condition))
+    `(some (Noctium.GuardedExpression.activityGuardWithin $outer $condition))
   | _ => throwError "invalid coin operation guard"
 
 private def bytes32Equal (left right : TSyntax `term) : CommandElabM (TSyntax `term) :=
@@ -6371,11 +6370,11 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         | some expression => pure expression
         | none => `(Noctium.Expr.bool Bool.true)
       let thenPath : Option (TSyntax `term) := some (←
-        `(Noctium.Backend.Impact.activityGuardWithin
+        `(Noctium.GuardedExpression.activityGuardWithin
           $parentExpression $condition))
       let negated ← `(Noctium.Expr.eq $condition (Noctium.Expr.bool Bool.false))
       let elsePath : Option (TSyntax `term) := some (←
-        `(Noctium.Backend.Impact.activityGuardWithin
+        `(Noctium.GuardedExpression.activityGuardWithin
           $parentExpression $negated))
       let branchEnv := state.env
       let branchNominalUIntBindings := state.nominalUIntBindings
