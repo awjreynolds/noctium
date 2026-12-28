@@ -31,7 +31,7 @@ impl Folder {
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::remove_dir_all(&self.0).expect("remove journal copy");
     }
 }
 
@@ -111,7 +111,7 @@ fn damaged_copy_is_never_a_missing_attempt() {
             fs::write(copy.file(), &damaged).unwrap();
             let store = copy.open();
             assert!(!store.is_absent(id).await);
-            assert!(store.load(id).await.is_err());
+            assert!(matches!(store.load(id).await, Err(HostFailure)));
             assert_eq!(
                 SubmissionAttempt::recover(&store, id).await.err(),
                 Some(Error::Persistence)

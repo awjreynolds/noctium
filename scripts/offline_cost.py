@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"](ROOT, {})
 CLI = ROOT / ".lake/build/bin/noctium"
 CASES = {
     "Faucet.reprice": "Faucet/Contract.lean",
@@ -57,17 +59,17 @@ fn observed_transfer(directory: std::path::PathBuf)
 mod offline_cost;
 """)
     log = run("cargo", "test", "--locked", "--offline", "--release", "--test", "cost",
-              "--no-run", "--message-format=json-render-diagnostics", cwd=runtime, CARGO_TARGET_DIR=str(ROOT / "runtime/target"))
+              "--no-run", "--message-format=json-render-diagnostics", cwd=runtime, CARGO_TARGET_DIR=str(TARGET))
     results = [json.loads(line) for line in log.splitlines() if line.startswith("{")]
     binary, = [r["executable"] for r in results if r.get("executable") and r["target"]["name"] == "cost"]
-    runner = ROOT / "runtime/target/release/noctium-replay"
+    runner = TARGET / "release/noctium-replay"
     if not any(r.get("executable") == str(runner) for r in results):
         raise ValueError("Cargo did not build the cost runner")
     return binary
 
 
 def check_cost(directory, entries, probe):
-    runner = ROOT / "runtime/target/release/noctium-replay"
+    runner = TARGET / "release/noctium-replay"
     baseline = directory.parent / "baseline.json"
     baseline.unlink(missing_ok=True)
     run(runner, "cost", directory, "--save", baseline)

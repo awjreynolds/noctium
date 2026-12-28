@@ -1,5 +1,5 @@
 use super::{bytes, observed_transfer};
-use anyhow::ensure;
+use anyhow::{Context, ensure};
 type Result<T> = std::result::Result<T, Error>;
 use base_crypto::{cost_model::CostDuration, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
@@ -176,11 +176,11 @@ fn measure() -> anyhow::Result<()> {
         assert_eq!(activity, s.execution.activity_schedule);
         vk.verify(&PARAMS_VERIFIER, &proof, expected.iter().copied())?;
         expected[1] = expected[1] + Fr::from(1u64);
-        ensure!(
-            vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter())
-                .is_err(),
-            "changed commitment accepted"
-        );
+        match vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter()) {
+            Ok(()) => anyhow::bail!("changed commitment accepted"),
+            Err(error) if error.to_string() == "Invalid outer proof" => (),
+            Err(error) => return Err(error).context("unexpected changed commitment refusal"),
+        }
         metrics.push(json!({
             "name":s.name, "rows":circuit.model().rows(), "k":circuit.k(),
             "proof":size(&proof)?, "pk":pk_bytes, "vk":size(&vk)?, "state":size(&s.execution.after.state)?,
