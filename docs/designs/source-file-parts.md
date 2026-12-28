@@ -55,7 +55,7 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 **`Noctium/Helpers.lean` and `Noctium/Helpers/Specialization.lean`** (done by Night 234). [The folder's README](../../Noctium/Helpers/README.md) names each part and its subject. Every part but one has 1 to 25 KB. Imports go only to parts above in the README, except that the front file stands on top. What the code said otherwise than the plan:
 
-- *More parts.* The plan had 7 parts of up to 47 KB for `Helpers.lean`, chosen for the fewest shared names. The parts by concept are 18, and they share 103 private names instead of 72. No part shares more than 23.
+- *More parts.* The plan had 7 parts of up to 47 KB for `Helpers.lean`, chosen for the fewest shared names. The parts by concept are 18 and share 101 private names instead of 72. No part shares more than 23. `Specialization.lean` has 9 parts and shares 29.
 - *Result types and layouts lie below everything.* Lowering needs `subtype` and two scalar rules, not the overloads. With `ResultTypes` and `AggregateLayout` as files of their own, `LoweredValues` and `LoweringState` do not import type checking.
 - *`Trace` is no part of compilation.* Only tests use it, so only tests import it.
 - *`TermLowering` stays over the limit* with 54 KB. It is one mutual block, so no move can cut it. It needs the step by family, where a function gets the recursion as an argument.
