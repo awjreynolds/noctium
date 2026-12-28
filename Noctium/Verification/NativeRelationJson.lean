@@ -1,3 +1,4 @@
+import Noctium.Zkir.Row.Operand
 import Lean
 import Noctium.Backend.NativeProducer
 import Noctium.PlanFields
@@ -12,18 +13,6 @@ private theorem bind_ok {ε α β} {first : Except ε α} {next : α → Except 
     {value : β} : (first >>= next) = .ok value ↔
     ∃ intermediate, first = .ok intermediate ∧ next intermediate = .ok value := by
   cases first <;> simp [Bind.bind, Except.bind]
-
-def ensure (condition : Bool) (message : String) : Except String Unit :=
-  if condition then .ok () else .error message
-
-def objectFields (value : Json) : Except String (List String) := do
-  pure ((← value.getObj?).toList.map Prod.fst)
-
-def exactFields (value : Json) (expected : List String) : Except String Unit := do
-  let actual ← objectFields value
-  ensure (actual.length == expected.length && actual.eraseDups.length == actual.length &&
-    actual.all expected.contains && expected.all actual.contains)
-    "missing, unknown or mismatched native JSON fields"
 
 /-- Fuel-bounded structural JSON equality avoids Lean.Json's opaque partial
 BEq implementation in kernel certificates. Exhausted fuel rejects. -/
@@ -107,38 +96,6 @@ def nativeType : Json := toJson ("Scalar<BLS12-381>" : String)
 def checkNativeType (value : Json) : Except String Unit := do
   ensure ((← value.getStr?) == "Scalar<BLS12-381>") "unsupported native value type/encoding"
 
-def hexDigit (value : Char) : Option Nat :=
-  if '0' ≤ value && value ≤ '9' then some (value.toNat - '0'.toNat)
-  else if 'a' ≤ value && value ≤ 'f' then some (value.toNat - 'a'.toNat + 10)
-  else none
-
-def decodeHexBytes : List Char → Except String (List Nat)
-  | [] => pure []
-  | high :: low :: rest => do
-    let some high := hexDigit high | throw "invalid native hexadecimal immediate"
-    let some low := hexDigit low | throw "invalid native hexadecimal immediate"
-    pure ((high * 16 + low) :: (← decodeHexBytes rest))
-  | _ => throw "native immediate must contain complete lowercase hexadecimal bytes"
-
-def littleEndianValue : List Nat → Nat
-  | [] => 0
-  | byte :: rest => byte + 256 * littleEndianValue rest
-
-/-- Decode the producer's canonical little-endian byte spelling for a scalar.
-This handles the full canonical field range, including the claim's 0, 1, 2,
-and 3 constants. -/
-def decodeImmediate (text : String) : Except String Nat := do
-  ensure (text.startsWith "0x") "native immediate must start with lowercase 0x"
-  let bytes ← decodeHexBytes (text.toList.drop 2)
-  ensure (!bytes.isEmpty && bytes.length ≤ 32) "native immediate has an invalid byte width"
-  ensure (bytes.length == 1 || bytes.getLast? != some 0) "nonminimal native immediate"
-  let number := littleEndianValue bytes
-  ensure (number < Field.modulus) "noncanonical native field immediate"
-  pure number
-
-def validIdentifier (name : String) : Bool :=
-  name.startsWith "%" && name.length > 1 && name.utf8ByteSize ≤ 1024
-
 /-- A percent-prefixed SSA reference cannot be parsed as a hexadecimal
 immediate. -/
 theorem reference_not_immediate {text : String} (reference : text.startsWith "%" = true) :
@@ -205,12 +162,8 @@ theorem generatedIdentifier_fits_output_capacity (index : Nat)
     decide
   omega
 
-def decodeOperand (value : Json) : Except String Operand := do
-  let text ← value.getStr?
-  if text.startsWith "0x" then
-    return .immediate (scalar (← decodeImmediate text))
-  ensure (validIdentifier text) "invalid native SSA reference"
-  return .reference text
+def decodeOperand (value : Json) : Except String Operand :=
+  readNativeOperand value (fun n => Operand.immediate (scalar n)) Operand.reference
 
 def decodeOperands (value : Json) : Except String (List Operand) := do
   let values ← value.getArr?
