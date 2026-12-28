@@ -249,7 +249,7 @@ python3 -B scripts/proofs/check-bounded-scalars-policy.py \
 
 The Foundation checker
 [pins](../../scripts/proofs/foundation-bounded-completeness.py) the same model digest and proof export
-`dea66727ad56393fac6d0480bc1231565c32b17af52c60d24637907a6fb7ea9f`.
+`8a7a00ac6ec76178fde29f95fdffa829c5a62c78475d7c571f9dd482d96ee72e`.
 The [kernel check](../../scripts/proofs/AuditBoundedScalarsPolicy.lean)
 compares every proof with every statement. Five pairs match and the other
 20 must fail. The report includes the actual propositions and axioms.
