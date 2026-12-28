@@ -26,7 +26,7 @@ def scalarExpr : {ty : Ty} → Expr ty → _root_.Bool
   | _, .native _ | _, .bool _ | _, .uint .. => Bool.true
   | ty, .ref _ => scalarType ty
   | _, .add a b | _, .mul a b | _, .sub a b | _, .uadd a b | _, .usub a b | _, .umul a b
-  | _, .boolAnd a b => scalarExpr a && scalarExpr b
+  | _, .boolAnd a b | _, .boolOr a b | _, .boolXor a b | _, .ult a b => scalarExpr a && scalarExpr b
   | ty, .cast (source := source) _ value => scalarType source && scalarType ty && scalarExpr value
   | _, .letE (source := source) _ value body =>
     scalarType source && scalarExpr value && scalarExpr body
@@ -40,6 +40,9 @@ def scalarExpr : {ty : Ty} → Expr ty → _root_.Bool
 which has the same value. -/
 def flat : {ty : Ty} → Expr ty → Expr ty
   | _, .boolAnd a b => .select (flat a) (flat b) (.bool Bool.false)
+  | _, .boolOr a b => .select (flat a) (.bool Bool.true) (flat b)
+  | _, .boolXor a b => .eq (.eq (flat a) (flat b)) (.bool Bool.false)
+  | _, .ult a b => .ult (flat a) (flat b)
   | _, .add a b => .add (flat a) (flat b)
   | _, .mul a b => .mul (flat a) (flat b)
   | _, .sub a b => .sub (flat a) (flat b)
@@ -63,15 +66,17 @@ theorem flat_scalar {ty : Ty} (e : Expr ty) (ok : scalarExpr e = Bool.true) :
   all_goals try simp only [Bool.and_eq_true, reduceCtorEq] at ok
   all_goals simp only [flat]
   all_goals constructor
+  all_goals try exact .eq _ _ .bool (by simp_all) (by simp_all)
   all_goals first | assumption | exact ScalarType.bool | exact .bool _ | exact kind (by simp_all) |
     simp_all
 
 private theorem flat_eval {ty : Ty} {e : Expr ty} (ok : scalarExpr e = Bool.true)
     (env : EvalEnv) : (flat e).eval ctx env = e.eval ctx env := by
   fun_induction scalarExpr e generalizing env <;> simp_all [flat, Expr.eval]
-  rename_i a b _ _
-  cases a.eval ctx env <;> cases b.eval ctx env <;>
-    first | rfl | (rename_i x y; cases x <;> cases y <;> rfl)
+  all_goals
+    rename_i a b _ _
+    cases a.eval ctx env <;> cases b.eval ctx env <;>
+      first | rfl | (rename_i x y; cases x <;> cases y <;> rfl)
 
 private theorem flat_zero {ty : Ty} : flat (GuardedExpression.zeroValue ty) =
     GuardedExpression.zeroValue ty := by
@@ -115,7 +120,8 @@ def calm (copied : _root_.Bool) : {ty : Ty} → Expr ty → _root_.Bool
     calm copied value && (n ≤ m || blankable copied value)
   | _, .cast (source := .native) (.uint _) value => calm copied value && blankNative copied value
   | _, .usub a b => calm copied a && calm copied b && blankable copied a && blankable copied b
-  | _, .add a b | _, .eq a b | _, .boolAnd a b | _, .uadd a b =>
+  | _, .add a b | _, .eq a b | _, .boolAnd a b | _, .uadd a b
+  | _, .boolXor a b | _, .boolOr a b | _, .ult a b =>
     calm copied a && calm copied b
   | _, .assertE c body => calm copied c && blankTrue copied c && calm copied body
   | _, .select c a b => calm copied c && calm copied a && calm copied b
@@ -255,7 +261,7 @@ theorem calm_eval (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx
       obtain ⟨x, left⟩ := ih one_ bound off still.1
       obtain ⟨y, right⟩ := ih two bound off still.2
       exact ⟨_, by rw [Expr.eval, ok_bind left, ok_bind right]; rfl⟩
-    case boolAnd a b =>
+    case boolAnd a b | boolOr a b | boolXor a b | ult a b =>
       simp only [locate] at found
       obtain ⟨_, one_, found⟩ := some_ found
       obtain ⟨_, two, _⟩ := some_ found

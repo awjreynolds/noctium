@@ -95,6 +95,28 @@ def AcceptedIn (circuit : ArtifactBytes.Bytes) (ctx : EvalContext) (hash : Hash)
       some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
     out.returned = (returnRow steps).map (·.read w.native)
 
+theorem accepted_unshared {bytes : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash}
+    {xs : List Node} {prior : List (EventKind × List Nat)} {out : Outcome} :
+    Accepted bytes ctx hash xs prior out ↔
+      ∃ steps w, unsharedRows bytes = .ok steps ∧ Satisfies ctx hash steps w out.streams ∧
+        execute (published w steps) (holding [] xs prior) =
+          some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) := by
+  unfold Accepted circuitRows
+  cases decoded : unsharedRows bytes with
+  | error _ => simp [Except.map]
+  | ok steps =>
+    simp only [Except.map, Except.ok.injEq]
+    constructor
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨original, _, pub, ret⟩ := shareGuards_exact (.inr sat)
+      rw [pub] at ran
+      rw [ret] at returned
+      exact ⟨_, w, rfl, original, ran, returned⟩
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨_, shared, pub, ret⟩ := shareGuards_exact (.inl sat)
+      exact ⟨_, w, rfl, shared, by rw [pub]; exact ran, by rw [ret]; exact returned⟩
+
 /-- The source call with the arguments `env` succeeds and has this outcome. It mentions
 neither a witness nor a decoded circuit. -/
 def CalledWith (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
