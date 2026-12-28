@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import sys
 import time
@@ -29,20 +30,36 @@ def request(work, revision):
                 eligible=sorted(key for key, state in states.items() if state.get("awaitsReader")))
 
 
-def approved(path, expected):
-    pin = digest(path)
+def approved(path, expected, pin):
+    if digest(path) != pin:
+        raise ValueError("native review changed after completion")
     reviews = REPLAY["load_reviews"](path, REPLAY["Inventory"](), expected["revision"])
     if not reviews or reviews.keys() - set(expected["eligible"]) or digest(path) != pin:
         raise ValueError("expected reviewed open rows from the completed matrix")
     return pin
 
 
-def wait_for(path, deadline):
+def completed(path, request_pin):
+    marker = path.with_name(path.name + ".complete")
+    if marker.is_symlink():
+        raise ValueError("expected regular native review completion file")
+    if not marker.is_file():
+        return None
+    raw = marker.read_bytes()
+    match = re.fullmatch(rb"([0-9a-f]{64}) ([0-9a-f]{64})\n", raw)
+    if not match or match[1].decode() != request_pin or not path.is_file():
+        return None
+    pin = digest(path)
+    if match[2].decode() == pin:
+        return pin
+
+
+def wait_for(path, request_pin, deadline):
     while time.monotonic() < deadline:
-        if path.exists():
-            return True
+        if pin := completed(path, request_pin):
+            return pin
         time.sleep(2)
-    return False
+    return None
 
 
 def main(work, revision):
@@ -57,14 +74,15 @@ def main(work, revision):
         return 78
     path = Path(os.environ["NATIVE_REVIEWS"])
     if os.getenv("NOCTIUM_WAIT_FOR_NATIVE_REVIEW") == "1":
-        if not wait_for(path, time.monotonic() + 4 * 3600):
+        pin = wait_for(path, original, time.monotonic() + 4 * 3600)
+        if not pin:
             print(TIMEOUT, flush=True)
             return 78
-    elif not path.exists():
+    elif not (pin := completed(path, original)):
         return 78
     if request(work, revision) != expected or digest(snapshot) != original:
         raise ValueError("changed native replay during review")
-    pin = approved(path, expected)
+    approved(path, expected, pin)
     (work / "reviews.sha256").write_text(pin + "\n")
     return 0
 

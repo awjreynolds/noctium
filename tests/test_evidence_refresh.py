@@ -65,12 +65,36 @@ class NativeReview(unittest.TestCase):
             self.assertEqual(scheduler.ready, {"R12": key})
             self.assertNotIn("R12", scheduler.results)
 
+    def test_native_review_needs_complete_tsv_for_this_request(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/rows",
+                NOCTIUM_WAIT_FOR_NATIVE_REVIEW="0"):
+            work = Path(tmp)
+            path = work / "rows"
+            marker = work / "rows.complete"
+            snapshot = work / "review-pins/request.json"
+            expected = dict(revision="a" * 40, eligible=["row"], run=work.name, session="new", rows={"row": "pin"})
+            path.write_text("first row\n")
+            with patch.object(review, "request", return_value=expected), \
+                    patch.dict(REPLAY, load_reviews=lambda *args: {"row": {}}) as replay:
+                with patch.dict(replay, load_reviews=lambda *args: self.fail("read incomplete or stale TSV")):
+                    self.assertEqual(review.main(work, "head"), 78)
+                    pin = review.digest(snapshot)
+                    for request, rows in (("0" * 64, review.digest(path)), (pin, "0" * 64), (pin, "")):
+                        marker.write_text(f"{request} {rows}\n")
+                        self.assertEqual(review.main(work, "head"), 78)
+                    self.assertFalse((work / "reviews.sha256").exists())
+                path.write_text("first row\nsecond row\n")
+                marker.write_text(f"{pin} {review.digest(path)}\n")
+                self.assertEqual(review.main(work, "head"), 0)
+                self.assertEqual((work / "reviews.sha256").read_text().strip(), review.digest(path))
+
     def test_native_review_deadline_is_closed(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(review.time, "monotonic", return_value=5):
             path = Path(tmp) / "decision"
             path.touch()
-            self.assertFalse(review.wait_for(path, 5))
-            self.assertTrue(review.wait_for(path, 6))
+            (Path(tmp) / "decision.complete").write_text(f"{'a' * 64} {review.digest(path)}\n")
+            self.assertFalse(review.wait_for(path, "a" * 64, 5))
+            self.assertTrue(review.wait_for(path, "a" * 64, 6))
 
     def test_wait_expires_without_approval(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/missing",
@@ -92,13 +116,13 @@ class NativeReview(unittest.TestCase):
             header = "\t".join(REPLAY["REVIEW_FIELDS"]) + "\n"
             path.write_text(header)
             with self.assertRaisesRegex(ValueError, "expected reviewed open rows"):
-                review.approved(path, expected)
+                review.approved(path, expected, review.digest(path))
             path.write_text(header + "\t".join([key, expected["revision"], "reader", "success", "boundary", "work"]) + "\n")
-            self.assertEqual(review.approved(path, expected), review.digest(path))
+            self.assertEqual(review.approved(path, expected, review.digest(path)), review.digest(path))
             with self.assertRaisesRegex(ValueError, "expected reviewed open rows"):
-                review.approved(path, dict(expected, eligible=[]))
+                review.approved(path, dict(expected, eligible=[]), review.digest(path))
             with self.assertRaisesRegex(REPLAY["ReplayError"], "was read at"):
-                review.approved(path, dict(expected, revision="b" * 40))
+                review.approved(path, dict(expected, revision="b" * 40), review.digest(path))
 
     def test_rebind_rejects_a_changed_tsv_or_head(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/review"):
