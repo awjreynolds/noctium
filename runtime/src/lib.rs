@@ -43,36 +43,6 @@ use transient_crypto::{
 pub const LEDGER_REVISION: &str = "e95ea686c5c586be7607af360b24f8e296cf6114";
 pub const ZKIR_REVISION: &str = profile::REVISION;
 
-fn explicit_shielded_recipient(
-    is_contract: &Expr,
-    recipient: &Expr,
-    env: &Environment,
-) -> Result<Recipient> {
-    let is_contract = evaluate(is_contract, env)?.boolean()?;
-    let recipient = claim_hash_output(evaluate(recipient, env)?, "shielded recipient")?;
-    Ok(if is_contract {
-        Recipient::Contract(ContractAddress(recipient))
-    } else {
-        Recipient::User(PublicKey(recipient))
-    })
-}
-
-fn evaluate_immediate_amount(amount: &ImmediateAmount, env: &Environment) -> Result<u32> {
-    match amount {
-        ImmediateAmount::Literal(amount) => Ok(*amount),
-        ImmediateAmount::Expression(expression) => {
-            let Value::UInt { number, maximum } = evaluate(expression, env)? else {
-                bail!("counter adjustment amount must be unsigned")
-            };
-            ensure!(
-                maximum <= BigUint::from(u32::MAX),
-                "counter adjustment amount must be bounded by UInt32"
-            );
-            u32::try_from(number).map_err(|_| anyhow!("counter adjustment amount exceeds u32"))
-        }
-    }
-}
-
 fn event_payload_length(tag: u8) -> Result<usize> {
     match tag {
         0 => Ok(32),
@@ -952,25 +922,6 @@ fn push_native_state(value: StateValue<Db>, storage: bool) -> Result<Op<ResultMo
             .try_into_checked()
             .map_err(|_| anyhow!("invalid native state value for Push"))?,
     })
-}
-
-fn mint_amount(amount: &Expr, env: &Environment) -> Result<u64> {
-    let Value::UInt { number, maximum } = evaluate(amount, env)? else {
-        bail!("mint amount must be UInt64");
-    };
-    ensure!(maximum == u64::MAX.into(), "mint amount must be UInt64");
-    Ok(number.try_into()?)
-}
-
-fn unshielded_amount(amount: &Expr, env: &Environment) -> Result<u128> {
-    let Value::UInt { number, maximum } = evaluate(amount, env)? else {
-        bail!("unshielded amount must be UInt128");
-    };
-    ensure!(
-        maximum == u128::MAX.into(),
-        "unshielded amount must be UInt128"
-    );
-    Ok(number.try_into()?)
 }
 
 fn append_unshielded_spend_claim(
@@ -1940,32 +1891,6 @@ fn bind_context_scalar(
     );
     env.insert(destination.to_owned(), value);
     Ok(read_event(read, active, env, vec![destination.to_owned()]))
-}
-
-fn balance_amount(value: u128) -> Value {
-    Value::UInt {
-        number: value.into(),
-        maximum: u128::MAX.into(),
-    }
-}
-
-fn token_type(color: HashOutput, is_unshielded: bool) -> TokenType {
-    if is_unshielded {
-        TokenType::Unshielded(UnshieldedTokenType(color))
-    } else {
-        TokenType::Shielded(ShieldedTokenType(color))
-    }
-}
-
-fn balance_limit(expression: &Expr, env: &Environment) -> Result<u128> {
-    let Value::UInt { number, maximum } = evaluate(expression, env)? else {
-        bail!("token balance comparison limit must be UInt128");
-    };
-    ensure!(
-        maximum == u128::MAX.into(),
-        "token balance comparison limit must be UInt128"
-    );
-    Ok(number.try_into()?)
 }
 
 fn push_amount(value: u128) -> Result<Op<ResultModeVerify, Db>> {
@@ -4510,3 +4435,7 @@ use native_state::{empty_native_list, merkle_tree_default_state, merkle_tree_par
 use native_state::read::{native_list_value, read_state_aligned, read_state_cell, read_state_value};
 
 pub use native_state::create::create_state;
+
+mod amounts;
+
+use amounts::{balance_amount, balance_limit, evaluate_immediate_amount, explicit_shielded_recipient, mint_amount, token_type, unshielded_amount};

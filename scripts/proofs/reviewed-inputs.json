@@ -112,6 +112,7 @@
   ["R6-i0", "runtime/src/control/types.rs", "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/control/value_wire.rs", "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/control/witness_artifacts.rs", "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb", "scripts/proofs/check-sdk-pair-provider.py"],
+  ["R6-i0", "runtime/src/amounts.rs", "a11018c2aaceb4058331b0fbd1bebedc393223ebfb4d6ea73dcfe27165e0a951", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/call_inputs.rs", "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/expression.rs", "fedd19696985b34d0e7ed92b3b3dc58f6934895a960e001416515caf235653bf", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/expression/evaluate.rs", "479098384c21ee31a5faafbb1d54a6fd2865cab3d82aaa58cb2cee75d52c7c37", "scripts/proofs/check-sdk-constructor-conformance.py"],
