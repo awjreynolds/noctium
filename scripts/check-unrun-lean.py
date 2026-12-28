@@ -67,6 +67,7 @@ PREPARED = {
 }
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
+EXERCISE_JOB = "ci:review-workflow"
 OPEN_PROOFS = {
     "tests/exercises/start/BoothProof.lean": 2,
     "tests/exercises/start/ClaimProperty.lean": 5,
@@ -309,6 +310,7 @@ def emit_token(sources: list[str], scratch: Path) -> None:
     """Compile the confidential token now if a source reads its artifacts."""
     if not any(TOKEN_FIXTURE in (ROOT / source).read_text() for source in sources):
         return
+    subprocess.run(["lake", "build", "noctium"], check=True)
     output = scratch / "token-artifacts"
     command = [".lake/build/bin/noctium", "compile", "examples/openzeppelin/ConfidentialToken.lean"]
     command += ["--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"]
@@ -368,13 +370,27 @@ def check_selected(sources: list[str]) -> int:
     with TemporaryDirectory(dir=parent, prefix="selected.") as directory:
         scratch = Path(directory)
         lean = lean_command(scratch, modules)
-        if any(TOKEN_FIXTURE in Path(source).read_text() for source in inputs):
-            subprocess.run(["lake", "build", "noctium"], check=True)
-            emit_token(inputs, scratch)
+        emit_token(inputs, scratch)
         os.environ["LEAN_NUM_THREADS"] = "1"
         failures = compile_jobs(lean, jobs, {}, 4, scratch)
     print(f"{len(sources)} selected modules, {len(jobs)} files including imports, {failures} failures")
     return failures
+
+
+def preflight(root: Path, graph: dict[str, dict[str, str]]) -> dict[str, dict]:
+    """Return the expected failures. Refuse a missing expected file and a prepared file without its job."""
+    expected = json.loads((root / EXPECTED).read_text())
+    if missing := sorted((set(expected) | set(CELL_WARNINGS)) - set(graph)):
+        raise SystemExit(f"diagnostic expectations name missing files: {missing}")
+    if gone := unprepared(root, PREPARED):
+        raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
+    return expected
+
+
+def separate_jobs(names: set[str]) -> dict[str, str]:
+    """Name the job of each given file that this check cannot compile."""
+    return {name: PREPARED[name][0] if name in PREPARED else EXERCISE_JOB
+            for name in names if name in PREPARED or name.startswith(EXERCISES)}
 
 
 def main() -> int:
@@ -386,11 +402,7 @@ def main() -> int:
     os.chdir(ROOT)
     files = repository_files(ROOT)
     graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
-    expected = json.loads(EXPECTED.read_text())
-    if missing := sorted((set(expected) | set(CELL_WARNINGS)) - set(graph)):
-        raise SystemExit(f"diagnostic expectations name missing files: {missing}")
-    if gone := unprepared(ROOT, PREPARED):
-        raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
+    expected = preflight(ROOT, graph)
     selected = every(graph) if args.all else set(unrun(ROOT, graph))
     sources = sorted(selected | set(expected))
     if args.list:

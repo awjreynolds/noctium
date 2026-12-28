@@ -14,6 +14,8 @@ TOOL_PROGRAM = Path(__file__).with_name("evidence_tool.py")
 SHARED = {"cargo": str(use_checkout_target(".", {})), "native-220": "build/native-220"}
 CODE = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 WORDS = re.compile(r"[\w.-]+")
+SCHEDULER = {"evidence-steps.sh", "refresh-evidence.py", "evidence_overlap.py", "evidence_pins.py", "evidence_start.py",
+             "evidence_touch.py"}
 CALLED = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts|rs|lean)\b")
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 MODULE = re.compile(r"\b(?:proofs|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
@@ -51,9 +53,8 @@ def commands(driver):
 class Reads:
     def __init__(self, root, graph, driver, files):
         self.root, self.graph, self.commands = root, graph, commands(driver)
-        own = {"evidence-steps.sh", "refresh-evidence.py", Path(__file__).name}
         self.files = {f: (root / f).read_text(errors="replace") for f in files
-                      if f.endswith(CODE) and Path(f).name not in own and (root / f).is_file()}
+                      if f.endswith(CODE) and Path(f).name not in SCHEDULER and (root / f).is_file()}
         self.named = {}
         for file in self.files:
             self.named.setdefault(Path(file).name, set()).add(file)
@@ -79,18 +80,21 @@ class Reads:
             text += "\nreplay-native-220.py" if tool == "replay" else f"\n{called}.py"
         return self.called(text)
 
-    def closure(self, name):
-        waiting, found = self.commanded(name), set()
+    def depths(self, name):
+        """Return each file that a step names, directly or through another file, with its distance."""
+        waiting, found, depth = self.commanded(name), {}, 0
         while waiting:
-            file = waiting.pop()
-            if file not in found:
-                found.add(file)
-                if file not in self.calls:
-                    self.calls[file] = {other for other in self.called(self.files[file])
-                                        if not file.endswith((".lean", ".rs"))
-                                        or Path(other).suffix == Path(file).suffix}
-                waiting |= self.calls[file] - found
+            found.update(dict.fromkeys(waiting, depth))
+            for file in waiting - self.calls.keys():
+                self.calls[file] = {other for other in self.called(self.files[file])
+                                    if not file.endswith((".lean", ".rs"))
+                                    or Path(other).suffix == Path(file).suffix}
+            waiting = set().union(*(self.calls[file] for file in waiting)) - found.keys()
+            depth += 1
         return found
+
+    def closure(self, name):
+        return set(self.depths(name))
 
     def used(self, file):
         if file not in self.uses:

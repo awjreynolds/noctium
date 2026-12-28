@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62537, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62453, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -1514,7 +1514,7 @@
 "tests/test_bounded_scalars_report.py": {"comment": 2, "unrun-test-file": 1},
 "tests/test_browser_indexer_state.py": {"comment": 1},
 "tests/test_cargo_target.py": {"comment": 9, "skipped-test": 1},
-"tests/test_code_rules.py": {"oversized-file": 101191},
+"tests/test_code_rules.py": {"oversized-file": 80176},
 "tests/test_confidential_token_funded_public.py": {"comment": 1},
 "tests/test_confidential_token_mint_case.py": {"comment": 1, "oversized-file": 63229},
 "tests/test_device_qualification.py": {"comment": 8},

@@ -9,8 +9,9 @@ import sys
 import tempfile
 import time
 
+from code_rules.withdrawn_rows import main_base
+
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
 REFERENCE = "b71952b888f4c54958cf90e662497869383a73ec"
 
 
@@ -45,7 +46,9 @@ def checkout(folder):
 
     head = git("rev-parse", "HEAD")
     tree = git("rev-parse", "HEAD^{tree}")
-    commit = git("commit-tree", tree, "-p", BASE, "-p", head, "-m", "Local quick rehearsal")
+    base = main_base(ROOT)
+    git("update-ref", "refs/remotes/origin/main", base)
+    commit = git("commit-tree", tree, "-p", base, "-p", head, "-m", "Local quick rehearsal")
     git("checkout", "--quiet", "--detach", commit)
     if git("rev-parse", "HEAD^{tree}") != tree or git("status", "--porcelain"):
         raise ValueError("rehearsal checkout differs from the source")

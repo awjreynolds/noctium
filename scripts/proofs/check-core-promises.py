@@ -55,7 +55,7 @@ def prepare(project):
     changed = []
     for name, digest in trusted.items():
         source = ROOT / name
-        data = source.read_bytes()
+        data = source.read_bytes() if source.is_file() else b""
         if hashlib.sha256(data).hexdigest() != digest:
             changed.append(name)
             continue

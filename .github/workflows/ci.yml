@@ -80,11 +80,9 @@ jobs:
       - name: Check retained opcode and workload evidence
         run: |
           python3 -B tests/test_pending_evidence.py
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            python3 -B scripts/pending_evidence.py --base HEAD^1
-          else
-            python3 -B scripts/pending_evidence.py
-          fi
+          python3 -B tests/test_evidence_pins.py
+          [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
+          python3 -B scripts/pending_evidence.py "$@"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_statement_inventory.py
@@ -164,11 +162,9 @@ jobs:
             tests/test_eligibility_escrow_funded.py \
             tests/test_eligibility_receipt_reference.py \
             tests/test_event_receipts.py \
-            tests/test_export_pins.py \
-            tests/test_inventory_noctium_worktrees.py \
+            tests/test_export_pins.py tests/test_impact.py tests/test_inventory_noctium_worktrees.py \
             tests/test_list_source_pin_consumers.py \
-            tests/test_live_record_runs.py \
-            tests/test_local_lake_pruning.py \
+            tests/test_live_record_runs.py tests/test_local_lake_pruning.py \
             tests/test_localnet10_images.py \
             tests/test_localnet10_runtime.py \
             tests/test_partial_observer.py \
@@ -198,7 +194,6 @@ jobs:
             tests/test_sdk_policy_reviews.py \
             tests/test_sdk_scalar_edition.py \
             tests/test_sdk_scalar_traces.py \
-            tests/test_sdk_source_pins.py \
             tests/test_standard_helper_event_delivery.py \
             tests/test_summarize_compiler_ci.py \
             tests/test_workflow_files.py
@@ -335,8 +330,7 @@ jobs:
           python3 -B tests/operation-policy/edits.py claim
       - name: Compile the Lean files that no other step runs
         run: |
-          python3 -B -m unittest tests/test_unrun_lean.py
-          python3 -B -m unittest tests/test_lean_mutations.py
+          python3 -B -m unittest tests/test_unrun_lean.py tests/test_lean_mutations.py tests/test_impact_run.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs

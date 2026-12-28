@@ -35,6 +35,10 @@ the compiler or run a Lean test. A PR that changes
 only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
 
+Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
+After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. A new digest without a run stays open. Every pull request checks this.
+Run `python3 -B scripts/refresh-evidence.py --dry` after you change a step or its programs. It starts every step without the work and names each fault.
+
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux
 integration, manually run [POC compiler checks](.github/workflows/ci.yml)
 on the desired branch. [Native proof generation](.github/workflows/native-proofs.yml)
@@ -100,6 +104,7 @@ Ask in an issue first when the change adds syntax or changes what an existing co
 - Tests at the affected boundary, including invalid inputs and failure behavior where relevant.
 - For language or lowering changes, updated semantics, disclosure rules and preservation evidence, or an explicit unsupported gate.
 - For proof changes, the exact statement, subject, assumptions and observer scope. Include a negative case which rejects the relevant source or artifact mutation.
+- The result of `python3 -B scripts/refresh-evidence.py --touched main`, with the name of each reached step that did not run.
 - For native claims, the exact source revision, profile, toolchain and retained public evidence. Keep private witnesses, wallet seeds and private journals out of commits.
 
 Keep source semantics, formal models and native implementation evidence distinguishable. A passing fixture does not establish generic compiler correctness. A functional theorem does not establish privacy.

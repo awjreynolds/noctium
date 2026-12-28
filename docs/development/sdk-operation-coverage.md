@@ -81,7 +81,7 @@ Review a new program in this order.
    ```
 
    Before any build, both passes compare the pinned source files of all checkers and name every wrong
-   pin (`python3 -B scripts/proofs/check-sdk-source-pins.py` does only this).
+   pin (`python3 -B scripts/evidence_pins.py --sdk` does only this).
 
    The first pass goes on after a failed check. Before the coverage it lists every failed check and
    ends with an error. Its folder keeps the new reports, exports and records. Read them, commit them

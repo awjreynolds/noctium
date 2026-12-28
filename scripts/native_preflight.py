@@ -73,6 +73,17 @@ def separate_localnet_tests(root):
     return {root / name for name in found} - moved
 
 
+def check_sources(root):
+    wrong = []
+    for check in (check_pair, check_live, check_calls):
+        try:
+            check(root)
+        except (OSError, ValueError, ToolError) as error:
+            wrong.append(str(error))
+    if wrong:
+        raise ValueError("\n".join(wrong))
+
+
 def select(native, inventory, changed):
     replay = native["replay"]
     root = replay["ROOT"]
@@ -188,11 +199,12 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--base", default="main")
     selection.add_argument("--changed", nargs="+")
+    selection.add_argument("--sources", action="store_true", help="only the checks that need no build")
     args = parser.parse_args()
     check_runtime_profile()
-    check_pair(ROOT)
-    check_live(ROOT)
-    check_calls(ROOT)
+    check_sources(ROOT)
+    if args.sources:
+        return
     new = paths("ls-files", "--others", "--exclude-standard")
     changes = args.changed or (paths("diff", "--name-only", "--no-renames", "--merge-base", args.base) | new)
     if not changes:
