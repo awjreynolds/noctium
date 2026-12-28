@@ -92,7 +92,10 @@ test("only generated value layouts and bounded frames enter the bridge", () => {
     sdk.structure("Unsupported", {bytes: sdk.fixedBytes(2)}), {...sdk.boolean}])
     invalid(() => wire(codec, 4))
   for (const length of [1, 3.5, 1025, NaN]) invalid(() => wire(sdk.boolean, length))
+  const refused = request => assert.throws(() => runtime.contractValueWire(JSON.stringify(request)), code => code === 1)
   for (const token of ["JubjubScalar", "OpaqueBytes", "UIntRange<0>"])
-    assert.throws(() => runtime.contractValueWire(JSON.stringify({tokens: [token], length: 34,
-      data: {deserialize: Array(34).fill(0)}})))
+    refused({tokens: [token], length: 34, data: {deserialize: Array(34).fill(0)}})
+  refused({tokens: ["Bool"], length: 3, data: {deserialize: [0, 0, 1, 0]}})
+  refused({tokens: ["Bool"], length: 3, data: {serialize: [true, false]}})
+  refused({tokens: ["UIntRange<256>"], length: 3, data: {serialize: ["256"]}})
 })
