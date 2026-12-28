@@ -8,3 +8,4 @@
 - `assets/`, `github.svg`: style, fonts and pictures.
 - `FirstProof.lean`: the proof on the home page.
 - `reviewed.json`: the digest of each reviewed page. Change it only after you read the built page.
+- `native-counts.json` records the reviewed counts of accepted, open and paused rows.

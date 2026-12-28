@@ -12,3 +12,5 @@ Each client calls the [Rust host](../runtime/README.md). None contains compiler 
 | `bridge/` | [Paused](../docs/development/paused-hosts.md) | Checks that the Swift and Kotlin clients share |
 
 Start with the [TypeScript client](typescript/README.md).
+
+See [`backup.md`](backup.md) for recovery after losing a machine.

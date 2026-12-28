@@ -86,7 +86,10 @@ def lean(source):
 def home(counts):
     circuit = (ROOT / "examples/BoundedScalars.lean").read_text().split("noctium_contract")[0]
     return Template((SITE / "home.html").read_text()).substitute(
-        ICONS, accepted=counts["accepted"], source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
+        ICONS, accepted=counts["accepted"],
+        qualification="." if counts["accepted"] else (
+            ", because the earlier test runs used older code or older Midnight versions. A refresh comes next."),
+        source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
 
 
 def guide():
@@ -124,7 +127,10 @@ def sources(counts=None):
     if counts is None:
         counts = native_counts()
     pages["index"] = home(counts)
-    pages["guarantees"] = Template(pages["guarantees"]).substitute(counts)
+    pages["guarantees"] = Template(pages["guarantees"]).substitute(
+        counts, qualification="" if counts["accepted"] else (
+            "This does not mean that nothing works. It means that no result is recent enough to count. "
+            "The code and the target changed after the earlier runs."))
     return pages, commands
 
 
@@ -268,7 +274,8 @@ def check_wording(name, html, counts=None):
     visible = unescape(re.sub("<[^>]+>", "", html))
     if name in ("index.html", "guarantees/index.html"):
         count = (native_counts() if counts is None else counts)["accepted"]
-        visible = visible.replace(f"The native register lists {count} of 220 rows with current evidence.", "", 1)
+        phrase = ("count today." if count else "count today,") if name == "index.html" else "rows count today."
+        visible = visible.replace(f"{count} of 220 {phrase}", "", 1)
     if re.search(r"\b177\b", visible):
         raise ValueError(f"stale evidence count on {name}")
     if match := BANNED.search(visible):

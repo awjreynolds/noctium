@@ -66,6 +66,8 @@ class Site(unittest.TestCase):
             for name in ("index.html", "guarantees/index.html"):
                 page = pages[name]
                 self.assertIn("177 of 220", page)
+                self.assertNotIn("no result is recent enough", page)
+                self.assertNotIn("A refresh comes next", page)
                 for target, bad in ((name, page.replace("177 of 220", "177 of 2200 unrelated items")),
                                     (name, page + page), (name, page + " 177 rows."), ("guide/index.html", page)):
                     with self.subTest(name=name, target=target), self.assertRaisesRegex(ValueError, "stale evidence count"):
@@ -89,8 +91,8 @@ class Site(unittest.TestCase):
         self.assertIn("One row is one thing that a contract or its host can do", text["guarantees/index.html"])
         for name in ("index.html", "guarantees/index.html"):
             self.assertIn(f"{SITE['native_counts']()['accepted']} of 220", text[name])
-            self.assertIn("The native register lists ", text[name])
-            self.assertIn("of 220 rows with current evidence.", text[name])
+            phrase = ("count today." if SITE["native_counts"]()["accepted"] else "count today,") if name == "index.html" else "rows count today."
+            self.assertIn(f"of 220 {phrase}", text[name])
         self.assertNotIn("Capability rows", text["index.html"])
         for key in SITE["claims"]("index", SITE["register"]()):
             self.assertNotIn(key, text["index.html"])
@@ -296,8 +298,8 @@ class SiteCountReview(unittest.TestCase):
         for name in ("index.html", "guarantees/index.html", "guarantees/index.md.txt"):
             section = diff.split("+++ b/" + name + "\n")[-1].split("--- a/")[0]
             self.assertIn("+++ b/" + name + "\n", diff)
-            self.assertIn(f'lists {old["accepted"]} of 220', section)
-            self.assertIn(f'lists {new["accepted"]} of 220', section)
+            self.assertIn(f'{old["accepted"]} of 220', section)
+            self.assertIn(f'{new["accepted"]} of 220', section)
 
 
 if __name__ == "__main__":
