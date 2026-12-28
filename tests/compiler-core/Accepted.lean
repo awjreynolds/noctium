@@ -77,3 +77,37 @@ private def stepText : String :=
 #guard refusal (.migration `Step step) (bytes stepText) == none
 #guard (refusal (.migration `Step {step with next := [{name := "count", ty := .native, value := .native 2}]})
   (bytes stepText)).isSome
+
+private def doubling : Circuit := {adding with name := "doubling", constraints := []}
+private def both : List Target := [.circuit `adding adding, .circuit `doubling doubling]
+private def file (path text : String) : WrittenFile := {path, text}
+private def drafted : List WrittenFile :=
+  [file "adding.zkir" (text adding), file "doubling.zkir" (text doubling), file "noctium.json" "{}"]
+private def verdict (files : List WrittenFile) (targets : List Target := both) : String :=
+  match complete targets files with
+  | .ok ⟨written, _⟩ => String.intercalate " " (written.map (·.path))
+  | .error refusal => refusal.text
+
+#guard verdict drafted == "adding.zkir doubling.zkir noctium.json"
+#guard verdict drafted.reverse == "adding.zkir doubling.zkir noctium.json"
+#guard match complete both drafted with
+  | .ok ⟨written, _⟩ => written.map (·.target?.map (·.path)) ==
+      [some "adding.zkir", some "doubling.zkir", none] && written.map (·.text) == drafted.map (·.text)
+  | .error _ => false
+#guard (List.range 2).all fun index =>
+  (verdict (drafted.eraseIdx index)).endsWith "is not accepted: the file is missing"
+#guard (verdict [file "adding.zkir" (text doubling), file "doubling.zkir" (text adding)]).startsWith
+  "circuit file 'adding.zkir' is not accepted: "
+#guard (verdict (drafted.modify 1 fun item => {item with text := item.text ++ "x"})) ==
+  "circuit file 'doubling.zkir' is not accepted: trailing JSON artifact bytes"
+#guard verdict (drafted ++ [file "stray.zkir" (text adding)]) ==
+  "circuit file 'stray.zkir' belongs to no selected circuit"
+#guard verdict drafted [.circuit `adding adding] ==
+  "circuit file 'doubling.zkir' belongs to no selected circuit"
+#guard verdict (drafted ++ [file "Noctium.json" "{}"]) ==
+  "two written files have the same name apart from letter case"
+#guard verdict (drafted ++ [file "Adding.zkir" (text adding)]) ==
+  "circuit file 'Adding.zkir' belongs to no selected circuit"
+#guard verdict [file "adding.zkir" (text adding), file "Adding.zkir" (text adding)]
+  [.circuit `adding adding, .circuit `Adding adding] ==
+  "two written files have the same name apart from letter case"

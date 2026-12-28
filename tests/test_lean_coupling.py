@@ -5,6 +5,7 @@ uv run --project scripts/code_rules python -B tests/test_lean_coupling.py
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 import runpy
@@ -15,6 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+LEAN = importlib.import_module("code_rules.lean")
 CHECK = runpy.run_path(str(ROOT / "scripts/check-code-rules.py"))
 COUPLING = CHECK["coupling_hits"].__globals__
 WRONG, STALE, UNPLACED = "wrong-import", "stale-import-exception", "unplaced-module"
@@ -492,6 +494,80 @@ class LeanCoupling(unittest.TestCase):
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
         for rule in (WRONG, STALE, UNPLACED):
             self.assertFalse([path for path, rules in listed.items() if rule in rules], rule)
+
+
+class LeanRules(unittest.TestCase):
+    """Each form is named, and the compiler writes in one place."""
+
+    @staticmethod
+    def write_name(call):
+        return call.removeprefix("IO.") if "FS.re" in call else call.removeprefix("IO.FS.")
+
+    def test_the_compiler_writes_in_one_place(self):
+        def hits(path, code):
+            return [(hit.line, hit.text) for hit in LEAN.lean_hits(path, code)
+                    if hit.rule == "second-write"]
+
+        calls = ("IO.FS.writeFile", "IO.FS.writeBinFile", "IO.FS.withFile", "IO.FS.Handle.mk",
+                 "IO.FS.rename", "IO.FS.removeFile", "IO.FS.removeDirAll", "writeFile",
+                 "IO.FS.createTempFile", "IO.FS.createTempDir")
+        one = "def a := do\n  IO.FS.writeBinFile path bytes\n"
+        for call in calls:
+            more = one + f"def b := {call} path\n"
+            with self.subTest(call):
+                self.assertEqual(hits("Noctium/Compile/A.lean", more.replace(one, "\n\n")),
+                                 [(3, self.write_name(call))])
+                self.assertEqual(hits("Noctium/Compiler.lean", more), [(3, self.write_name(call))])
+                for writer in LEAN.WRITERS:
+                    self.assertEqual(hits(writer, more), [])
+                self.assertEqual(hits("tests/A.lean", more), [])
+                self.assertEqual(hits("Noctium/Verification/A.lean", more), [])
+        self.assertEqual(hits("Noctium/Compiler.lean", one), [])
+        self.assertEqual(hits("Noctium/Compiler.lean", one.replace("writeBinFile", "writeFile")),
+                         [(2, "writeFile")])
+        self.assertEqual(hits("Noctium/Compile/A.lean", 'def a := "rename the file, writeFile"\n'), [])
+        text = (ROOT / LEAN.ONE_WRITE).read_text()
+        self.assertEqual(hits(LEAN.ONE_WRITE, text), [])
+        self.assertEqual(text.count("writeBinFile"), 1)
+
+    def test_a_listed_function_names_every_form(self):
+        path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"
+        named = before + "def Effect.writeTarget : Effect → Option String\n  | .write a | .put a => some a\n"
+        good = named + "  | .read _ | .size (_ :: _) => none\n\n" + before.replace("other", "last")
+
+        def texts(code):
+            code = LEAN.blanked(code, list(LEAN.spans(code)))
+            return [(hit.rule, hit.line, hit.text) for hit in LEAN.catch_all_hits(path, code)]
+
+        self.assertEqual(texts(good), [])
+        for pattern in (
+            "_", "other", "(_)", "effect@_", ".read _ | _", "_other", "other'", "Other", "élse",
+            "(_ : Effect)", "(_other : Effect)", "_ : Effect", "effect@(_)", "effect@same:_", "«else»",
+        ):
+            with self.subTest(pattern):
+                hits = texts(named + f"  | {pattern} => none\n")
+                self.assertEqual([(rule, line) for rule, line, _ in hits], [("silent-default", 5)])
+        self.assertEqual(
+            texts(before), [("silent-default", 1, "no definition of Effect.writeTarget")]
+        )
+        self.assertEqual(texts(named.replace("writeTarget", "writeTargets"))[0][1], 1)
+
+    def test_a_returning_catch_all_fails_in_each_listed_function(self):
+        for path, names in LEAN.COMPLETE_MATCHES.items():
+            text = (ROOT / path).read_text()
+            self.assertEqual(list(LEAN.catch_all_hits(path, text)), [])
+            for name in names:
+                with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                    start = text.index(f"def {name}")
+                    end = text.index("\n\n", start)
+                    last = text.rindex("\n", 0, end)
+                    broken = text[:last] + "\n    | _ => default" + text[last:]
+                    target = Path(directory, path)
+                    target.parent.mkdir(parents=True)
+                    target.write_text(broken)
+                    found = [hit for hit in LEAN.file_hits((Path(directory), path))
+                             if hit.rule == "silent-default"]
+                    self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
 
 
 if __name__ == "__main__":

@@ -167,11 +167,10 @@ private def compileArtifacts (directory display : String) (request : Compile.Req
   checkRequiredTarget request.profile
   let made ← accepted (Compile.compile request (← unsafe do evaluatedSource (← rebuildModuleOutputs)))
   let root : System.FilePath := directory
-  for (path, text) in made.files.map (fun file => (file.path, file.text)) |>.push
-      ("noctium.json", made.metadata) do
-    let target := root / path
+  for file in made.files do
+    let target := root / file.path
     liftIO <| IO.FS.createDirAll (target.parent.getD root)
-    liftIO <| IO.FS.writeFile target text
+    liftIO <| IO.FS.writeBinFile target file.text.toUTF8
   let relations := s!"{made.circuits} circuit relation(s)"
   let entries := s!"{made.entrypoints} native entrypoint relation(s)"
   if made.controls == 0 then

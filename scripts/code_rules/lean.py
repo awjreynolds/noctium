@@ -50,6 +50,17 @@ NEGATIVE_TESTS = (
     "tests/proof-corpus/negatives/",
 )
 KERNEL_PATHS = ("Noctium/", "proofs/")
+WRITE = re.compile(
+    r"\b(?:writeFile|writeBinFile|withFile|createTempFile|createTempDir)\b"
+    r"|\bFS\.(?:rename|removeFile|removeDir|removeDirAll|symlink|hardLink)\b|\bHandle\.mk\b"
+)
+ONE_WRITE = "Noctium/Compiler.lean"
+WRITERS = (
+    "Noctium/Cli.lean",
+    "Noctium/Installation.lean",
+    "Noctium/Testing.lean",
+    "Noctium/Backend/AggregateFixture.lean",
+)
 COMPLETE_MATCHES = {
     "Noctium/Backend/Impact.lean": ("sourceNames",),
     "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
@@ -155,11 +166,21 @@ def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
             yield Hit("silent-default", path, line, f"{name}: {found[0].strip()}")
 
 
+def write_hits(path: str, code: str) -> Iterator[Hit]:
+    """Report each place where the compiler touches a file, except its one write of the output."""
+    if not path.startswith("Noctium/") or path.startswith((*WRITERS, "Noctium/Verification/")):
+        return
+    for index, found in enumerate(WRITE.finditer(code)):
+        if path != ONE_WRITE or index or found[0] != "writeBinFile":
+            yield Hit("second-write", path, 1 + code.count("\n", 0, found.start()), found[0])
+
+
 def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
     """Report every rule that a Lean source breaks. The text starts at line first of the file."""
     found = list(spans(text))
     code = blanked(text, found)
     yield from comment_hits(path, text, code, found, first)
+    yield from write_hits(path, code)
     if path.startswith("Noctium/Frontend"):
         for span in found:
             if span.kind == "literal" and text[max(0, span.start - 2) : span.start] == "s!":

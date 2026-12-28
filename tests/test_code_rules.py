@@ -37,6 +37,10 @@ def pin(text: str) -> str:
 
 
 REFUSED = {
+    "Noctium/Compile/SecondWrite.lean": (
+        "def save := IO.FS.writeFile path text\n",
+        {"second-write": 1},
+    ),
     "runtime/Cargo.toml": ('[dependencies]\nscale-value = { version = "0.18" }\n', {"scale-parser": 1}),
     "runtime/Cargo.lock": ('[[package]]\nname = "base58"\n', {"scale-parser": 1}),
     "generated.rs": (SOURCES.GENERATED_HEADERS[".rs"] + "\n", {"comment": 1}),
@@ -610,45 +614,6 @@ class Rules(unittest.TestCase):
         self.assertEqual([hit.rule for hit in LEAN.lean_hits(path, bad)], ["positioned-name"])
         good = 'def pos := fileMap.toPosition (stx.getPos?.getD 0)\ndef name := s!"${stem}_{index}"'
         self.assertEqual(list(LEAN.lean_hits(path, good)), [])
-
-    def test_a_listed_function_names_every_form(self):
-        path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"
-        named = before + "def Effect.writeTarget : Effect → Option String\n  | .write a | .put a => some a\n"
-        good = named + "  | .read _ | .size (_ :: _) => none\n\n" + before.replace("other", "last")
-
-        def texts(code):
-            code = LEAN.blanked(code, list(LEAN.spans(code)))
-            return [(hit.rule, hit.line, hit.text) for hit in LEAN.catch_all_hits(path, code)]
-
-        self.assertEqual(texts(good), [])
-        for pattern in (
-            "_", "other", "(_)", "effect@_", ".read _ | _", "_other", "other'", "Other", "élse",
-            "(_ : Effect)", "(_other : Effect)", "_ : Effect", "effect@(_)", "effect@same:_", "«else»",
-        ):
-            with self.subTest(pattern):
-                hits = texts(named + f"  | {pattern} => none\n")
-                self.assertEqual([(rule, line) for rule, line, _ in hits], [("silent-default", 5)])
-        self.assertEqual(
-            texts(before), [("silent-default", 1, "no definition of Effect.writeTarget")]
-        )
-        self.assertEqual(texts(named.replace("writeTarget", "writeTargets"))[0][1], 1)
-
-    def test_a_returning_catch_all_fails_in_each_listed_function(self):
-        for path, names in LEAN.COMPLETE_MATCHES.items():
-            text = (ROOT / path).read_text()
-            self.assertEqual(list(LEAN.catch_all_hits(path, text)), [])
-            for name in names:
-                with self.subTest(name), tempfile.TemporaryDirectory() as directory:
-                    start = text.index(f"def {name}")
-                    end = text.index("\n\n", start)
-                    last = text.rindex("\n", 0, end)
-                    broken = text[:last] + "\n    | _ => default" + text[last:]
-                    target = Path(directory, path)
-                    target.parent.mkdir(parents=True)
-                    target.write_text(broken)
-                    found = [hit for hit in LEAN.file_hits((Path(directory), path))
-                             if hit.rule == "silent-default"]
-                    self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
 
     def test_partial_call_reset(self):
         fields = ["unshieldedInputs", "unshieldedOutputs", "unshieldedSpendClaims",
