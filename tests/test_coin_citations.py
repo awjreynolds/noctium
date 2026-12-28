@@ -35,3 +35,7 @@ class CoinCitationTests(unittest.TestCase):
                 row["id"] = key
             with self.assertRaisesRegex(ValueError, "coin citation inventory differs"):
                 coins.citations(json.dumps(data), "rows", "evidence", expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

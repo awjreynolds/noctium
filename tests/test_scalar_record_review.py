@@ -89,3 +89,7 @@ class ScalarRecordReview(unittest.TestCase):
                     (work / "pins").write_bytes(pins)
                     check()
                     path.unlink()
+
+
+if __name__ == "__main__":
+    unittest.main()
