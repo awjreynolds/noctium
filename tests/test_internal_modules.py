@@ -45,6 +45,15 @@ class InternalModules(unittest.TestCase):
 
     def test_the_folder_and_its_front_may_use_the_parts(self):
         self.assertEqual(self.found(PARTS), [])
+        for name in (
+            "Internal",
+            "Core.Internal",
+            "_root_.Noctium.Core.Internal",
+            "Core.«Internal»",
+        ):
+            with self.subTest(name):
+                part = {"Noctium/Core/Pass.lean": f"open Noctium.Core\nopen {name}\n"}
+                self.assertEqual(self.found({**PARTS, **part}), [])
 
     def test_an_import_from_outside_is_refused(self):
         for line in (
@@ -75,10 +84,18 @@ class InternalModules(unittest.TestCase):
                 )
 
     def test_the_folder_may_not_export_its_internal_names(self):
-        for line in ("export Internal (emit)", "export Noctium.Core.Internal (emit)"):
+        for line in (
+            "export Internal (emit)",
+            "export Noctium.Core.Internal (emit)",
+            "export Noctium.Core (Internal.emit)",
+            "export Noctium.Core (row Internal.emit)",
+            "export Noctium.Core (row\n  «Internal».emit last)",
+            "export Noctium (row Core.Internal.emit last)",
+            "export Noctium.«Core».«Internal» (emit)",
+        ):
             with self.subTest(line):
                 found = self.found(
-                    {**PARTS, "Noctium/Core/Row.lean": f"namespace Noctium.Core\n{line}\n"}
+                    {**PARTS, "Noctium/Core/Row.lean": f"namespace Noctium.Other\n{line}\n"}
                 )
                 self.assertEqual(
                     [hit[:3] for hit in found], [("internal-reach", "Noctium/Core/Row.lean", 2)]

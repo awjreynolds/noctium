@@ -104,6 +104,19 @@ PLACES = {
     "examples": "examples/A.lean",
     "scripts": "scripts/A.lean",
 }
+USER_HITS = [
+    (1, "open_deep first"),
+    (1, "open_deep second"),
+    (2, "open_deep third.inner"),
+    (4, "deep% first"),
+    (5, "deep% «odd name»"),
+]
+LETTER_RANGES = (
+    *((0x3B1, 0x3BA), (0x3BC, 0x3C9), (0x391, 0x39F), (0x3A1, 0x3A2), (0x3A4, 0x3A9)),
+    *((0x3CA, 0x3FB), (0x1F00, 0x1FFE), (0x2100, 0x214F), (0x1D49C, 0x1D59F), (0x5F, 0x5F)),
+    *((0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0xFF), (0x100, 0x17F), (0x41, 0x5A), (0x61, 0x7A)),
+)
+LATER_RANGES = ((0x30, 0x39), (0x21, 0x21), (0x3F, 0x3F), (0x27, 0x27))
 OUTSIDE = "proofs tests examples scripts"
 REFUSED_AREAS = {
     "Base": f"Verification {OUTSIDE}",
@@ -248,6 +261,36 @@ class LeanCoupling(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(self.hits({CORE: text}), [])
 
+    def test_every_letter_of_lean_may_stand_in_a_module_name(self):
+        for first, last in LETTER_RANGES:
+            for code in (first, last):
+                for name in (f"Foo{chr(code)}", f"{chr(code)}Foo", f"Foo.{chr(code)}"):
+                    with self.subTest(hex(code), name=name):
+                        found = self.hits({CORE: f"import {name}\nimport {IMPACT}\n"})
+                        self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
+        for first, last in (
+            (0x2080, 0x2089),
+            (0x2090, 0x209C),
+            (0x1D62, 0x1D6A),
+            (0x2C7C, 0x2C7C),
+            *LATER_RANGES,
+        ):
+            for code in (first, last):
+                with self.subTest(hex(code)):
+                    found = self.hits({CORE: f"import Foo{chr(code)}\nimport {IMPACT}\n"})
+                    self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
+
+    def test_a_header_line_that_is_not_understood_stops_the_check(self):
+        for text, line in (
+            (f"import Lean\nimport Fooλ\nimport {IMPACT}\n", 2),
+            (f"import Foo×Bar\nimport {IMPACT}\n", 1),
+            (f"import Lean\nimport 7a\nimport {IMPACT}\n", 2),
+            (f"import Lean.\nimport {IMPACT}\n", 1),
+            ("import Lean\npublic import\n", 2),
+        ):
+            with self.subTest(text), self.assertRaisesRegex(Exception, f"{CORE}:{line}: "):
+                self.hits({CORE: text})
+
     def test_an_exception_excuses_one_import_and_no_other(self):
         self.excuse({CORE: [IMPACT]})
         self.assertEqual(self.hits({CORE: f"import {IMPACT}\n"}), [])
@@ -287,19 +330,32 @@ class LeanCoupling(unittest.TestCase):
             "def a (env : Lean.Environment) := Lean.mkPrivateName env `a\n",
             "def a := names.find? (privateToUserName? · == some `a)\n",
             "open_things in\n#eval openPrivate `Noctium.IR `Noctium #[]\n",
-            "def a := env.constants.toList\n",
             "import all Noctium.IR\n",
+            "def a := Lean.privateHeader ++ `a\n",
+            "def a := do\n  let env ← getEnv\n  return env.constants.toList\n",
+            "def a := do\n  let found ← importModules #[] {}\n  return found.constants\n",
+            "def a := (← Lean.getEnv).constants.toList\n",
+            "def a (now later : Lean.Environment) := later.constants.toList\n",
+            "def a := Lean.Environment.constants b\n",
+            "def a := b.constants.map₁.toList\n",
+            "def a := b.constants.foldStage2 c d\n",
+            "def a := for mod in env.header.moduleData do b\n",
             "def a := _private.Noctium\n",
         ):
-            with self.subTest(text):
-                self.assertEqual([hit[0] for hit in self.hits({"proofs/A.lean": text})], [PRIVATE])
+            for path in ("proofs/A.lean", "scripts/A.lean"):
+                with self.subTest(text, path=path):
+                    self.assertEqual([hit[0] for hit in self.hits({path: text})], [PRIVATE])
 
     def test_words_that_open_nothing_do_not_count(self):
         for path, text in (
             ("proofs/A.lean", '-- mkPrivateNameCore\ndef a := "mkPrivateNameCore"\n'),
             ("proofs/A.lean", 'def a := s!"{privateToUserName b}"\n'),
             ("proofs/A.lean", "theorem a_private : mkPrivateName' = constants := b\n"),
-            ("scripts/A.lean", "def a := env.constants.map₂\n"),
+            ("proofs/A.lean", "def mkPrivateNameExample := 1\n"),
+            ("proofs/A.lean", "def amkPrivateName := reopenPrivate openPrivate₁ mkPrivateName℘\n"),
+            ("proofs/A.lean", "def a := x.constants\n"),
+            ("proofs/A.lean", "def a := do\n  let env ← getEnv\n  return x.constants.toList\n"),
+            ("proofs/A.lean", "def a := x.constants.toList ++ x.constants.contains b\n"),
         ):
             with self.subTest(text):
                 self.assertEqual(self.hits({path: text}), [])
@@ -312,15 +368,32 @@ class LeanCoupling(unittest.TestCase):
         )
         found = self.hits({"proofs/Opener.lean": OPENER, "proofs/User.lean": user})
         self.assertEqual(
-            sorted(hit[2:] for hit in found if hit[1] == "proofs/User.lean"),
-            [
-                (1, "open_deep first"),
-                (1, "open_deep second"),
-                (1, "open_deep third.inner"),
-                (4, "deep% first"),
-                (5, "deep% «odd name»"),
-            ],
+            sorted(hit[2:] for hit in found if hit[1] == "proofs/User.lean"), USER_HITS
         )
+        for gap in ("\n\n  ", "\n\n", "\n-- a\n\n\n  ", " /- a -/ "):
+            for word in (
+                "theorem a : b := c",
+                "private def a := b",
+                "open_deep other",
+                "#eval a",
+                "noctium_circuit a where",
+                "@[simp] def a := b",
+                "variable (a : b)",
+                "in theorem a : b := c",
+                "end a",
+                "macro_rules | a => b",
+                "deep_word",
+            ):
+                with self.subTest(gap, word=word):
+                    text = f"open_deep first{gap}second{gap}last₁{gap}{word}\n"
+                    found = self.hits({"proofs/Opener.lean": OPENER, "proofs/User.lean": text})
+                    names = [hit[3] for hit in found if hit[1] == "proofs/User.lean"]
+                    more = {
+                        "open_deep other": ["open_deep other"],
+                        "deep_word": ["open_deep deep_word"],
+                    }
+                    expected = [f"open_deep {name}" for name in ("first", "second", "last₁")]
+                    self.assertEqual(names, expected + more.get(word, []))
 
     def test_a_local_command_counts_in_its_own_file_only(self):
         use = "\ntheorem a : b := by\n  unfold_deep\n"

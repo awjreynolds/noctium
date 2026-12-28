@@ -88,7 +88,7 @@ Never shorten names or join lines to pass. Move one concept to its own file.
 
 ## Layers of the Lean code
 
-The check reads the import lines of every Lean file. Each module of `Noctium/` belongs to one area. `AREAS` in `scripts/code_rules/lean_coupling.py` lists them. Give a new module an area there.
+The check reads the import lines of every Lean file, with the letters that Lean allows in a name. An import line that it does not understand stops it. Each module of `Noctium/` belongs to one area. `AREAS` in `scripts/code_rules/lean_coupling.py` lists them. Give a new module an area there.
 
 | Importing files | Must not import |
 | --- | --- |
@@ -108,7 +108,7 @@ Compiler includes `Cli` and `Testing`. `Noctium/Verification.lean` is the audit 
 Two counts in the list of known hits may only shrink:
 
 - `proof-imports-test` counts the imports of `tests` and `scripts` under `proofs/`.
-- `private-reach` counts the private names that a file opens, each name once for each command. It also counts each place that builds a private name: `mkPrivateName`, `mkPrivateNameCore`, `privateToUserName?`, `openPrivate`, `import all`, `_private` and a search through `.constants`. The check finds the commands by their definition: an `elab`, `macro` or `syntax` whose body does one of these. So a new command counts from its first use.
+- `private-reach` counts the private names that a file opens, each name once for each command. It also counts each place that builds a private name: `mkPrivateName`, `mkPrivateNameCore`, `privateToUserName?`, `privateHeader`, `openPrivate`, `import all` and `_private`. A walk through the declarations of an environment counts too, because it can find a private one by its name: `.constants` of an environment, and `.header.moduleData`. Each script that does this has its own entry. The check finds the commands by their definition: an `elab`, `macro` or `syntax` whose body does one of these. So a new command counts from its first use. Its list of names ends at the next command. If the check takes an unknown command word for a name, add the word to `COMMAND_WORDS`.
 
 A listed file that grows fails, also with `--base` when another file shrank. With `--base`, no new file may join these counts. When you divide a listed file, name its parts in `scripts/code_rules/divided-files.json` and move its count by hand. The parts together must not count more than the file did.
 
@@ -209,6 +209,7 @@ The directions and the two counts have their tests in `tests/test_lean_coupling.
 
 - `wrong-import` reads direct imports. An IR file that imports a Helpers file reaches Semantics through it, and no direction refuses that.
 - The place of a module in `AREAS` is a choice of the reviewer. The check refuses a module without a place, but it does not see a wrong place unless one of its imports then breaks a direction.
+- `private-reach` knows an environment by `getEnv`, `importModules` or the type `Environment` in the same file. It does not see one that a function without a type receives, as in `fun env => env.constants.toList`.
 - `private-reach` does not count `reuse_free`, which copies private lowering helpers to public names. It does not see a command whose private name comes from a helper function other than `openPrivate`, but it counts that helper function.
 - The list counts hits per file. One comment that replaces another does not show.
 - Comments in Compact, TOML and Lake files that are not Lean are not read. Code inside a string of another program is not read, except in heredocs.

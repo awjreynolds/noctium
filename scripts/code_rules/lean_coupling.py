@@ -12,6 +12,7 @@ import re
 from code_rules.hits import Hit
 from code_rules.lean import DECLARATION, blanked, spans
 from code_rules.source_size import DIVIDED
+from code_rules.sources import ToolError
 
 IMPORT = "wrong-import"
 STALE = "stale-import-exception"
@@ -90,18 +91,42 @@ DIRECTIONS = (
     Direction(("Frontend",), ("Authoring",), "the authoring forms build on the front end"),
 )
 
-PART = r"(?:«[^»\n]+»|[^\W\d][\w'!?]*)"
-NAME = rf"{PART}(?:\.(?:{PART}|\d+))*"
-HEADER_WORD = re.compile(r"\s*(?:module|prelude)\b(?!\s*\.)")
-IMPORT_LINE = re.compile(
-    r"\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?"
-    rf"(?P<module>{NAME})"
+LETTER = (
+    r"a-zA-Z_\u03b1-\u03ba\u03bc-\u03c9\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03ca-\u03fb"
+    r"\u1f00-\u1ffe\u2100-\u214f\U0001d49c-\U0001d59f\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
 )
+REST = rf"{LETTER}0-9'!?\u2080-\u2089\u2090-\u209c\u1d62-\u1d6a\u2c7c"
+PART = rf"(?:«[^»\n]+»|[{LETTER}][{REST}]*)"
+NAME = rf"{PART}(?:\.{PART})*"
+START, STOP = rf"(?<![{REST}»])", rf"(?![{REST}])"
+COMMAND_WORDS = frozenset(
+    "add_decl_doc attribute axiom binder_predicate builtin_initialize class declare_syntax_cat def "
+    "deriving elab elab_rules end example export abbrev import in include inductive infix infixl "
+    "infixr init_quot initialize instance lemma local macro macro_rules meta mutual namespace "
+    "noncomputable nonrec notation omit opaque open partial postfix prefix private protected public "
+    "register_builtin_option register_option register_simp_attr run_cmd run_elab run_meta scoped "
+    "section seal set_option structure syntax theorem universe unlock_limits unsafe unseal variable".split()
+)
+PROJECT_COMMAND = re.compile(r"noctium_\w+")
+HEADER_WORD = re.compile(r"\s*(?:module|prelude)(?=\s|\Z)")
+IMPORT_START = re.compile(rf"\s*(?:(?:public|private|meta)\s+)*import{STOP}")
+IMPORT_LINE = re.compile(rf"{IMPORT_START.pattern}\s+(?:all\s+)?(?P<module>{NAME})(?=\s|\Z)")
 IMPORT_ALL = re.compile(r"\bimport\s+all\s")
 PRIVATE_API = re.compile(
-    r"(?<![\w'])(?:mkPrivateName\w*|privateToUserName\?|openPrivate|_private(?=\.))(?![\w'])"
+    rf"{START}(?:mkPrivateName|mkPrivateNameCore|privateToUserName\?|privateHeader|openPrivate){STOP}"
+    rf"|{START}(?<!\.)_private(?=\.)"
 )
-NAME_SEARCH = re.compile(r"\.constants\b")
+ENVIRONMENT_NAME = re.compile(
+    rf"{START}(?P<read>{PART})\s*←\s*(?:{PART}\.)*(?:getEnv|importModules){STOP}"
+    rf"|(?P<typed>{PART}(?:\s+{PART})*)\s*:\s*(?:Lean\.)?Environment{STOP}"
+)
+ENVIRONMENT = re.compile(r"\.\s*(?:constants|moduleData)")
+NAME_SEARCH = (
+    r"getEnv\s*\)\s*(?:\|>\s*)?\.constants",
+    r"Environment\.constants",
+    r"\.constants\s*\.\s*(?:map₁|map₂|foldStage2)",
+    r"\.header\s*\.\s*moduleData",
+)
 ACCESS_COMMAND = re.compile(
     r'\b(?:elab|macro|syntax)\b(?::\w+)?\s*(?:\(name\s*:=[^)]*\)\s*)?"\s*(?P<token>[^"\s]+)\s*"'
     r"(?:\s*\w+\s*:\s*ident(?P<many>\+?))?"
@@ -118,8 +143,11 @@ def plain(text: str) -> str:
     return blanked(text, [span for span in spans(text) if text[span.start] != "«"])
 
 
-def imports(text: str) -> list[tuple[int, str]]:
-    """Return the line and the module of each import in the header of a Lean source."""
+def imports(path: str, text: str) -> list[tuple[int, str]]:
+    """Return the line and the module of each import in the header of a Lean source.
+
+    An import that is not understood stops the check, because it would hide the imports after it.
+    """
     code, position, found = plain(text), 0, []
     while word := HEADER_WORD.match(code, position):
         position = word.end()
@@ -127,7 +155,23 @@ def imports(text: str) -> list[tuple[int, str]]:
         position = line.end()
         module = line["module"].replace("«", "").replace("»", "")
         found.append((code.count("\n", 0, line.start("module")) + 1, module))
+    if IMPORT_START.match(code, position):
+        start = position + len(code[position:]) - len(code[position:].lstrip())
+        line = code.count("\n", 0, start) + 1
+        raise ToolError(f"{path}:{line}: this import is not understood")
     return found
+
+
+def name_search(code: str) -> re.Pattern[str]:
+    """Match a walk through the declarations of an environment that the file names as one."""
+    names = set()
+    for found in ENVIRONMENT_NAME.finditer(code):
+        names |= {found["read"]} if found["read"] else set(re.findall(PART, found["typed"]))
+    known = [rf"(?<!\.){re.escape(name)}\.constants" for name in sorted(names)]
+    return re.compile(
+        f"{START}(?:{'|'.join([*NAME_SEARCH[:2], *known])}){STOP}"
+        f"|(?:{'|'.join(NAME_SEARCH[2:])}){STOP}"
+    )
 
 
 def area(module: str) -> str | None:
@@ -169,7 +213,7 @@ def import_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         source = module_name(path)
         if source.startswith(f"{LIBRARY}.") and area(source) is None:
             yield Hit(UNPLACED, path, 1, f"{source} has no area")
-        for line, target in imports((root / path).read_text()):
+        for line, target in imports(path, (root / path).read_text()):
             if source.startswith("proofs.") and area(target) in ("tests", "scripts"):
                 yield Hit(TEST_IMPORT, path, line, f"import {target}")
             reasons = broken_directions(source, target)
@@ -192,15 +236,31 @@ def access_commands(text: str, code: str) -> Iterator[tuple[str, str | None, boo
     """Yield token, argument form and scope of each command that opens a private name."""
     for source, body in bodies(text, code):
         command = ACCESS_COMMAND.search(source)
-        if command and (PRIVATE_API.search(body) or NAME_SEARCH.search(body)):
+        if command and (PRIVATE_API.search(body) or name_search(body).search(body)):
             yield command["token"], command["many"], source.lstrip().startswith("local")
 
 
-def command_pattern(token: str, many: str | None) -> re.Pattern[str]:
-    """Match a use of an access command with the names that it opens."""
-    more = rf"(?:[ \t]*\n?[ \t]+{NAME})*" if many else ""
-    names = "" if many is None else rf"\s*(?P<names>{NAME}{more})"
-    return re.compile(rf"(?<![\w'.%]){re.escape(token)}(?![\w'%]){names}")
+def opened_names(
+    code: str, token: str, many: str | None, words: frozenset[str]
+) -> Iterator[tuple[int, str]]:
+    """Yield the offset and each name that a use of an access command opens.
+
+    A list of names ends before the next command. An unknown command word counts as a name.
+    """
+    use = re.compile(rf"(?<![{REST}.%]){re.escape(token)}(?![{REST}%])")
+    argument = re.compile(rf"\s*(?P<name>{NAME})")
+    for found in use.finditer(code):
+        if many is None:
+            yield found.start(), ""
+            continue
+        position = found.end()
+        while name := argument.match(code, position):
+            if many and (name["name"] in words or PROJECT_COMMAND.fullmatch(name["name"])):
+                break
+            yield name.start("name"), name["name"]
+            position = name.end()
+            if not many:
+                break
 
 
 def private_hits(root: Path, files: list[str]) -> Iterator[Hit]:
@@ -210,7 +270,7 @@ def private_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     local: dict[str, dict[str, str | None]] = {}
     codes = {}
     for path, text in sources.items():
-        if PRIVATE_API.search(text) or NAME_SEARCH.search(text) or IMPORT_ALL.search(text):
+        if PRIVATE_API.search(text) or ENVIRONMENT.search(text) or IMPORT_ALL.search(text):
             codes[path] = plain(text)
             for token, many, inside in access_commands(text, codes[path]):
                 (local.setdefault(path, {}) if inside else shared)[token] = many
@@ -224,18 +284,16 @@ def private_hits(root: Path, files: list[str]) -> Iterator[Hit]:
 
 def places(path: str, code: str, commands: Mapping[str, str | None]) -> Iterator[Hit]:
     """Report the routes to private names in one file without its comments and strings."""
-    patterns = [PRIVATE_API, IMPORT_ALL] + ([] if path.startswith("scripts/") else [NAME_SEARCH])
-    for pattern in patterns:
+    for pattern in (PRIVATE_API, IMPORT_ALL, name_search(code)):
         for found in pattern.finditer(code):
             yield Hit(PRIVATE, path, code.count("\n", 0, found.start()) + 1, found[0].strip())
     for token, many in sorted(commands.items()):
         seen = set()
-        for found in command_pattern(token, many).finditer(code):
-            for name in [""] if many is None else re.findall(NAME, found["names"]):
-                if name not in seen:
-                    seen.add(name)
-                    line = code.count("\n", 0, found.start()) + 1
-                    yield Hit(PRIVATE, path, line, f"{token} {name}".strip())
+        for start, name in opened_names(code, token, many, COMMAND_WORDS | commands.keys()):
+            if name not in seen:
+                seen.add(name)
+                line = code.count("\n", 0, start) + 1
+                yield Hit(PRIVATE, path, line, f"{token} {name}".strip())
 
 
 def coupling_hits(root: Path, files: list[str]) -> list[Hit]:

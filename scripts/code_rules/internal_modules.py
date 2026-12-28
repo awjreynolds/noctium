@@ -9,14 +9,14 @@ from pathlib import Path
 import re
 
 from code_rules.hits import Hit
-from code_rules.lean_coupling import imports, module_name, plain
+from code_rules.lean_coupling import NAME, PART, REST, imports, module_name, plain
 from code_rules.sources import ToolError
 
 RULE = "internal-reach"
 STALE = "stale-internal-user"
 LISTED = "scripts/code_rules/internal-modules.json"
-INTERNAL = re.compile(r"(?<![\w.])(?:_root_\.)?((?:[\w'!?]+\.)*)Internal(?![\w'!?])")
-EXPORT = re.compile(r"\bexport\s+(?:[\w'!?]+\.)*Internal(?![\w'!?])")
+NAMES = re.compile(rf"(?<![{REST}.]){NAME}")
+EXPORT = re.compile(rf"(?<![{REST}.])export\s+(?P<names>{NAME}\s*\((?:\s*{NAME})*\s*\))")
 
 
 @dataclass(frozen=True)
@@ -49,9 +49,13 @@ def folders(root: Path) -> list[Folder]:
     return found
 
 
-def unquoted(text: str) -> str:
-    """Return the code without comments, strings and the quotes around names."""
-    return re.sub("[«»]", "", plain(text))
+def internal_names(code: str) -> Iterator[tuple[int, str]]:
+    """Yield the offset of each name with a part Internal, and what stands before that part."""
+    for found in NAMES.finditer(code):
+        parts = [part.strip("«»") for part in re.findall(PART, found[0])]
+        if "Internal" in parts:
+            before = parts[: parts.index("Internal")]
+            yield found.start(), "".join(f"{part}." for part in before if part != "_root_")
 
 
 def names_folder(prefix: str, folder: Folder) -> bool:
@@ -67,8 +71,8 @@ def internal_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     for name in files:
         if name.endswith(".lean"):
             text = (root / name).read_text()
-            codes[name] = unquoted(text) if "Internal" in text else ""
-            reached[name] = imports(text)
+            codes[name] = plain(text) if "Internal" in text else ""
+            reached[name] = imports(name, text)
     used: set[tuple[str, str]] = set()
     for name, code in codes.items():
         module = module_name(name)
@@ -79,12 +83,14 @@ def internal_hits(root: Path, files: list[str]) -> Iterator[Hit]:
                     if not folder.admits(module):
                         yield Hit(RULE, name, line, f"import {target}")
         for found in EXPORT.finditer(code):
-            yield Hit(RULE, name, code.count("\n", 0, found.start()) + 1, found[0])
-        for found in INTERNAL.finditer(code):
-            owners = [folder for folder in listed if names_folder(found[1], folder)]
+            if any(internal_names(found["names"])):
+                line = code.count("\n", 0, found.start()) + 1
+                yield Hit(RULE, name, line, " ".join(found[0].split()))
+        for start, prefix in internal_names(code):
+            owners = [folder for folder in listed if names_folder(prefix, folder)]
             used.update((folder.module, module) for folder in owners)
             if not any(folder.admits(module) for folder in owners):
-                yield Hit(RULE, name, code.count("\n", 0, found.start()) + 1, found[0])
+                yield Hit(RULE, name, code.count("\n", 0, start) + 1, f"{prefix}Internal")
     for folder in listed:
         if f"{folder.module.replace('.', '/')}.lean" not in codes:
             yield Hit(STALE, LISTED, 1, f"{folder.module} is no module")
