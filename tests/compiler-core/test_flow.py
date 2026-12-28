@@ -221,6 +221,20 @@ noctium_module_contract ModuleLimit from moduleRequest""")
                 result = self.run_command("lean", f"tests/compiler-core/{name}.lean")
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
 
+    def test_output_folder_leaves_no_trace(self):
+        for name in ("prior", "replacement"):
+            made = []
+            for folder in ("a", "a-much-longer-folder-name"):
+                output = self.work / name / folder
+                result = self.run_command(CLI, "compile", f"tests/staged-layouts/{name}/StagedLayouts.lean",
+                                          "--output", output)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                made.append({path.relative_to(output).as_posix(): path.read_bytes()
+                             for path in output.rglob("*") if path.is_file()})
+            self.assertGreater(len(made[0]), 10)
+            self.assertEqual(sorted(made[0]), sorted(made[1]))
+            self.assertEqual([path for path in made[0] if made[0][path] != made[1][path]], [])
+
     def test_rows(self):
         output = self.work / "rows"
         result = self.run_command(CLI, "compile", "tests/compiler-core/Rows.lean", "--output", output)

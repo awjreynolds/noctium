@@ -35,6 +35,9 @@ def Resolved.owners (resolved : Resolved) : Array Owner :=
       entrypoints := [migration.entrypoint]
       span := migration.span}}
 
+def Resolved.selectedOwners (resolved : Resolved) (request : Request) : Array Owner :=
+  if request.emits .ledger then resolved.owners else #[]
+
 private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint) :
     Option Witness.Compiled :=
   let standalone := resolved.witnesses.find? (·.1.circuit.toString == entry.circuit.name)

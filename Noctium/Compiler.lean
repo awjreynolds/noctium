@@ -1,17 +1,5 @@
 import Noctium.Frontend
-import Noctium.Compile.Entry
-import Noctium.Compile.Resolve
-import Noctium.Compile.Standalone
-import Noctium.Backend.PlanJson
-import Noctium.Backend.Migration
-import Noctium.Backend.KeyGeneration
-import Noctium.EntryPointHash
-import Noctium.Target
-import Noctium.ArtifactRole
-import Noctium.StateLayout
-import Noctium.PlanFields
-import Noctium.RustBinding
-import Noctium.TypeScriptBinding
+import Noctium.Compile
 
 namespace Noctium.Compiler
 open Lean Elab Command
@@ -132,7 +120,9 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
     fun name => return (name, ← Evaluation.evalComplete Migration ``Migration name)
   let controls ← ((controlRegistry.getState env).filter (!env.isImportedConst ·)).mapM
     fun name => return (name, ← Evaluation.evalComplete Json ``Lean.Json name)
-  return {contracts, circuits, witnesses, migrations, controls}
+  let assertions := (assertionRegistry.getState env).map fun (name, operation, diagnostics) =>
+    {name, operation, diagnostics}
+  return {contracts, circuits, witnesses, migrations, controls, assertions}
 
 private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
@@ -172,151 +162,27 @@ elab "#noctium_check_target" profileJson:str : command => do
   checkTarget profile
 
 /-- Reject an unsupported target before writing the selected artifacts. -/
-private def compileArtifacts (directory : String) (profile : TargetProfile)
-    (displayDirectory : String := directory) (roles : List ArtifactRole := [])
-    (rustBindings typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
-  checkRequiredTarget profile
-  let moduleOutputs ← unsafe rebuildModuleOutputs
-  let source ← unsafe evaluatedSource moduleOutputs
-  let resolved ← accepted (Compile.resolve source)
-  let {migrations, controls, ..} := resolved
-  let circuits := resolved.circuits.map fun item => (item.name, item.circuit)
-  let request : Compile.Request := {profile, roles, rust := rustBindings, typescript := typescriptBindings}
-  if typescriptBindings && !migrations.isEmpty then
-    throwError "a migration has no TypeScript binding; the layout migration host runs it"
-  let migrationNamed := fun name => (migrations.find? (·.1 == name)).map (·.2)
-  let emit := request.emits
-  let owners := if emit .ledger then resolved.owners else #[]
-  let contracts := owners.map fun owner => (owner.name, owner.contract)
-  -- Lower and validate the requested products before publishing files.
-  let standalone ← accepted (Compile.compileStandalone request resolved)
-  let mut lowered := standalone.files.map fun file => (file.role, file.path, file.content)
-  let mut witnessMetadata := standalone.witnessRows
-  let circuitInfos := circuitRegistry.getState (← getEnv)
-  let controls := if emit .control then controls else #[]
-  for owner in owners do
-    for stored in owner.contract.entrypoints do
-      let item ← accepted (Compile.entrySource request resolved owner stored)
-      let made ← accepted (Compile.compileEntry request item)
-      lowered := lowered ++ made.files.map fun file => (file.role, file.path, file.content)
-      witnessMetadata := witnessMetadata ++ made.witnessRow?.toArray
-  if lowered.isEmpty then throwError "source has no artifacts for the selected roles"
-  if typescriptBindings && !(lowered.any (·.1 == .typescriptBinding)) then
-    throwError "--bindings typescript requires a ledger entrypoint"
-  if rustBindings && !(lowered.any (·.1 == .rustBinding)) then
-    throwError "--bindings rust requires a ledger entrypoint with a host witness"
-  let ordered := lowered.toList.mergeSort fun left right =>
-    if left.2.1 == right.2.1 then decide (left.1.label < right.1.label)
-    else if left.2.1.toLower == right.2.1.toLower then decide (left.2.1 < right.2.1)
-    else decide (left.2.1.toLower < right.2.1.toLower)
-  let mut previous : Option (String × ArtifactRole) := none
-  for (role, file, _) in ordered do
-    if let some (previousFile, previousRole) := previous then
-      if previousFile == file then
-        throwError "generated artifact filenames collide: '{file}' ({previousRole.label} and {role.label}); rename the circuit or contract entrypoint"
-      if previousFile.toLower == file.toLower then
-        throwError "generated artifact filenames differ only in letter case: '{previousFile}' and '{file}'; rename the circuit or contract entrypoint"
-    previous := some (file, role)
-  let fileText := fun (content : String) => content ++ "\n"
-  let fileDigest? := fun (file : String) =>
-    (lowered.find? (·.2.1 == file)).map fun (_, _, content) =>
-      EntryPointHash.sha256Hex (fileText content).toUTF8
-  let assertions := assertionRegistry.getState (← getEnv)
-  let diagnostics := fun (name : Name) (operation : Option String) =>
-    match assertions.find? (fun row => row.1 == name && row.2.1 == operation) with
-    | none => []
-    | some (_, _, rows) => rows
-  let diagnosticFields := fun (rows : List Json) =>
-    if rows.isEmpty then [] else [("assertionDiagnostics", toJson rows)]
-  let contractMetadata ← contracts.mapM fun (name, contract) => do
-    let entrypoints ← contract.entrypoints.mapM fun ep => do
-      let baseFields : List (String × Json) := [
-        ("name", toJson ep.name), ("circuit", toJson ep.circuit.name),
-        ("nativeCircuitFile", toJson (nativeCircuitFile name ep)),
-        ("nativePlanFile", toJson (nativePlanFile name ep)),
-        ("nativeCircuitQualified", toJson Bool.false),
-        ("effects", toJson (ep.effects.zipIdx.map fun (effect, index) =>
-          guardedEffectJson (ep.effectGuards[index]?.getD none) effect))]
-      let callInputFields : List (String × Json) := if ep.callInputs.isEmpty then [] else [
-        ("callInputs", toJson ep.callInputs)]
-      let callInputViewFields := if ep.callInputViews.isEmpty then [] else [
-        ("callInputViews", inputViewsJson ep.callInputViews)]
-      let returnFields : List (String × Json) := if ep.returns.isEmpty then [] else [
-        ("returns", toJson (ep.returns.map fun returned => Json.mkObj [
-          ("name", toJson returned.name), ("type", toJson (NativeExpression.typeName returned.ty)),
-          ("visibility", toJson ("public" : String)),
-          ("expression", NativeExpression.toJson returned.value)]))]
-      let returnViews ← ofExcept (returnViewsJsonChecked ep.returnViews)
-      let returnViewFields : List (String × Json) := if ep.returnViews.isEmpty then [] else [
-        ("returnViews", returnViews)]
-      let some planDigest := fileDigest? (nativePlanFile name ep)
-        | throwError "no digest for the plan of entrypoint '{ep.name}'"
-      let some circuitDigest := fileDigest? (nativeCircuitFile name ep)
-        | throwError "no digest for the circuit of entrypoint '{ep.name}'"
-      let digestFields : List (String × Json) := [
-        ("nativePlanSha256", toJson planDigest), ("nativeCircuitSha256", toJson circuitDigest)]
-      let checks := diagnostics ep.circuit.name.toName none ++ diagnostics name (some ep.name)
-      pure (Json.mkObj (baseFields ++ diagnosticFields checks ++ digestFields ++ callInputFields ++
-        callInputViewFields ++ returnFields ++ returnViewFields))
-    let constructorFields ← match contract.constructor with
-      | none => pure []
-      | some ctor => do
-        let encoded ← match constructorJsonChecked ctor with
-          | .ok value => pure value
-          | .error message => throwError "invalid constructor metadata: {message}"
-        pure [("constructor", encoded)]
-    let state ← ofExcept (contract.state.mapM stateJsonChecked)
-    let priorFields ← match migrationNamed name with
-      | none => pure []
-      | some migration => do
-        pure [("priorState", toJson (← ofExcept (migration.priorState.mapM stateJsonChecked)))]
-    pure (Json.mkObj ([
-      ("name", toJson name.toString),
-      ("state", toJson state),
-      ("entrypoints", toJson entrypoints)] ++ constructorFields ++ priorFields))
-  let controlFields := if controls.isEmpty then [] else [
-    ("hostControlPlans", toJson (controls.toList.map fun (name, _) => Json.mkObj [
-      ("name", toJson name.toString), ("file", toJson (artifactName name ++ ".control.json")),
-      ("nativeGuardQualified", toJson Bool.false)]))]
-  let witnessFields := if witnessMetadata.isEmpty then [] else [("hostWitnessPlans", Json.arr witnessMetadata)]
-  let selectedRoles := ArtifactRole.selectable.filter emit ++
-    (if rustBindings then [.rustBinding] else []) ++
-    (if typescriptBindings then [.typescriptBinding] else [])
-  let inventory := [("artifacts", Json.arr (lowered.map fun (role, file, content) =>
-    Json.mkObj ([("role", toJson role.label), ("file", toJson file)] ++
-      if role == .typescriptBinding then
-        [("abiVersion", toJson (1 : Nat)), ("sha256", toJson (EntryPointHash.sha256Hex (content ++ "\n").toUTF8))]
-      else if role == .rustBinding then
-        [("sha256", toJson (EntryPointHash.sha256Hex (content ++ "\n").toUTF8))]
-      else [])))]
-  let circuitSchemas := (if emit .standalone then circuits else #[]).map fun (name, circuit) =>
-    let info := circuitInfos.find? (fun (info : CircuitInfo) => info.declName == name)
-    let views := (info.map CircuitInfo.aggregateInputs).getD []
-    let schema := circuitSchemaJson name circuit (inputViews := views)
-    (diagnosticFields (diagnostics name none)).foldl (fun (json : Json) (key, value) => json.setObjVal! key value) schema
-  let metadata := Json.mkObj ([
-    ("schemaVersion", toJson (4 : Nat)),
-    ("stateLayout", StateLayout.json),
-    ("roles", toJson (selectedRoles.map ArtifactRole.label)), ("target", toJson profile.name),
-    ("targetProfile", toJson profile),
-    ("qualification", toJson ("unqualified-relation-and-state-description" : String)),
-    ("deployable", toJson Bool.false),
-    ("contracts", Json.arr contractMetadata),
-    ("circuits", toJson circuitSchemas)] ++
-    controlFields ++ witnessFields ++ inventory)
-  let path : System.FilePath := directory
-  liftIO <| IO.FS.createDirAll path
-  if typescriptBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "typescript")
-  if rustBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "rust")
-  for (_, name, content) in lowered do
-    liftIO <| IO.FS.writeFile (path / name) (fileText content)
-  liftIO <| IO.FS.writeFile (path / "noctium.json") (metadata.pretty ++ "\n")
-  let nativeCount : Nat := contracts.foldl (fun total (_, contract) => total + contract.entrypoints.length) 0
-  let standaloneCount := if emit .standalone then circuits.size else 0
-  if controls.isEmpty then
-    logInfo m!"emitted {standaloneCount} circuit relation(s), {nativeCount} native entrypoint relation(s), and state metadata to {displayDirectory}; not a deployable contract bundle"
+private def compileArtifacts (directory display : String) (request : Compile.Request) :
+    CommandElabM Unit := do
+  checkRequiredTarget request.profile
+  let made ← accepted (Compile.compile request (← unsafe do evaluatedSource (← rebuildModuleOutputs)))
+  let root : System.FilePath := directory
+  for (path, text) in made.files.map (fun file => (file.path, file.text)) |>.push
+      ("noctium.json", made.metadata) do
+    let target := root / path
+    liftIO <| IO.FS.createDirAll (target.parent.getD root)
+    liftIO <| IO.FS.writeFile target text
+  let relations := s!"{made.circuits} circuit relation(s)"
+  let entries := s!"{made.entrypoints} native entrypoint relation(s)"
+  if made.controls == 0 then
+    logInfo m!"emitted {relations}, {entries}, and state metadata to {display}; not a deployable contract bundle"
   else
-    logInfo m!"emitted {controls.size} host-only control plan(s), {standaloneCount} circuit relation(s), and {nativeCount} native entrypoint relation(s) to {displayDirectory}; structured native guards unavailable"
+    logInfo m!"emitted {made.controls} host-only control plan(s), {relations}, and {entries} to {display}; structured native guards unavailable"
+
+private def pathArgument (text setting : String) : CommandElabM String := do
+  if !text.isEmpty then return text
+  let some value ← IO.getEnv setting | throwError "the compile command has no output directory"
+  return value
 
 elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(str)? selection:(str)?
     bindings:(str)? extra:str* : command => do
@@ -334,8 +200,12 @@ elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(s
   let rustBindings := target == "rust"
   match ArtifactRole.validateSelection selection rustBindings (target == "typescript") with
   | .ok _ =>
-    let display := (displayDirectory.map (·.getString)).getD directory.getString
-    compileArtifacts directory.getString profile display selection rustBindings (target == "typescript")
+    let folder ← pathArgument directory.getString "NOCTIUM_COMPILE_OUTPUT"
+    let display := (displayDirectory.map (·.getString)).getD folder
+    let display ← if directory.getString.isEmpty then pathArgument "" "NOCTIUM_COMPILE_DISPLAY"
+      else pure display
+    compileArtifacts folder display {profile, roles := selection, rust := rustBindings
+                                     typescript := target == "typescript"}
   | .error message => throwError "{message}"
 
 end Noctium.Compiler
