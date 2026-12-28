@@ -444,6 +444,10 @@ def applyBytes (site : Syntax) (operation : BytesOp) (values : List Lowered) : E
     | .error message => throwErrorAt site message
   pure (mergeLowered (.scalar result) (.bytes operation (values.map (·.term))) values)
 
+def sliceBytes (site : Syntax) (value : Lowered) (width start stop : Nat) : ExprM Lowered := do
+  let {type, term, ..} ← applyBytes site (.sliceBytes width start stop) [value]
+  pure {value with type, term}
+
 def lowerBytesOperation (context : LowerContext) (site : Syntax) (operation : BytesOp)
     (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
   let (expected, _) ← match operation.signature arguments.length with

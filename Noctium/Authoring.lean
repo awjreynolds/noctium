@@ -1542,11 +1542,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let length := limit - first
     modify fun state => {state with requiresOutputViews := _root_.Bool.true}
     if let .scalar (.bytes width) := value.type then
-      let operation := Noctium.Helpers.BytesOp.sliceBytes width first limit
-      match operation.signature 1 with
-      | .error message => throwErrorAt stx message
-      | .ok _ => pure ()
-      return {value with type := .scalar (.bytes length), term := .bytes operation [value.term]}
+      return ← sliceBytes stx value width first limit
     let span ← liftM (spanValue stx)
     let (before, references, _) ← stageIterationValues callPrefix env span [value]
     let [reference] := references | throwErrorAt stx "sequence slice staging failed"

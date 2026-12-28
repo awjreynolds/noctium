@@ -48,6 +48,9 @@ TYPES = {
     "eb": "Curve25519Base", "es": "Curve25519Scalar", "ep": "Curve25519Point",
     "score": "FormCases.Score", "level": "FormCases.Level", "amount": "FormCases.Amount",
 }
+TWINS = {
+    "jn": "JubjubPoint", "kt": "Secp256k1Scalar", "rt": "Secp256r1Scalar", "en": "Curve25519Point",
+}
 ONLY = {
     "core": {"phase": "FormCases.Phase", "trio": "[Native, Bool, UInt 8]"},
     "authored": {
@@ -62,9 +65,14 @@ VALUES = {
              "toBytes32(byteAt(shieldedBurnKey(), 0))",
              "deserialize(Curve25519Base, serialize(shieldedBurnKey(), 34))"],
     "authored": [*TYPES, *ONLY["authored"], "1", "missing", "witness FormCases.lookup(number)",
-                 "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)"],
+                 "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)", "tuple(score, flag)",
+                 "vector(small, small)", "some(small)", "some(score)", "tuple(pair, status)",
+                 "elementAt(flags, small)", "default(Payload pairWire)"],
 }
 BESIDE = ("number", "small", "1")
+SPREADS = ["..flags, flag", "flag, ..flags", "..tuple(small, flag), digest", "..two, small", "..digest",
+           "..pair", "..small", "small, ..short, small", "..tuple(score, flag), score", "..default(Unit)",
+           "small, ..vector(small, wide)", "..some(small)"]
 NEAR = [("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "digest"),
         ('assert(flag, "held", flag)', "flag"), ("small", "wide"), ("score", "level"), ("score", "small"), ("amount", "number"),
         ("digest", "short"), ("kp", "rp"), ("ks", "es"), ("jp", "js"), ("phase", "score"),
@@ -80,7 +88,7 @@ OPERANDS = {
 }
 OPTIONS = {
     "num": ["0", "1", "4", "20", "34"], "str": ['"abcd"', '"' + "x" * 40 + '"'],
-    "nlorder": ["<", "<=", ">", ">="], "ident": ["pairWire", "missing"],
+    "nlorder": ["<", "<=", ">", ">="], "ident": ["pairWire", "statusWire", "flagsWire", "eitherWire", "missing"],
     "nltype": [*dict.fromkeys(TYPES.values()), "UInt 128", "UIntRange 200", "Bytes 36", "Missing",
                "ContractRef PeerCall", "[Native, Bool]", "Vector(2, Native)", "Maybe(Native)",
                "Either(Native, Bool)"],
@@ -95,23 +103,29 @@ OPTIONS = {
 FAB = ["composites", "nativePairType", "number, number"]
 RIGHT = {
     **{head: [point.split(", ")] for head, point in GENERATOR.items()},
-    'secp256k1EcdsaVerify(': [["digest", "ks", "ks", "kp"]],
-    'secp256r1EcdsaVerify(': [["digest", "rs", "rs", "rp"]],
-    'jubjubSchnorrVerify(': [["number", "jp", "js", "jp"]],
-    'ed25519Verify(': [["short", "ep", "es", "ep"]],
+    'secp256k1EcdsaVerify(': [["digest", "ks", "kt", "kp"]],
+    'secp256r1EcdsaVerify(': [["digest", "rs", "rt", "rp"]],
+    'jubjubSchnorrVerify(': [["number", "jp", "js", "jn"]],
+    'ed25519Verify(': [["short", "ep", "es", "en"]],
     'tupleAt(': [["trio", "0"], ["trio", "2"], ["number", "0"]],
-    '<ident>': [[name] for name in [*TYPES, *ONLY["core"], *ONLY["authored"]]],
+    '<ident>': [[name] for name in [*TYPES, *TWINS, *ONLY["core"], *ONLY["authored"]]],
     'curveMul(': [["kp", "ks"], ["rp", "rs"], ["ep", "es"], ["kp", "rs"]],
     'jubjubMul(': [["jp", "js"]],
     'let': [["held", "small", "held"], ["held", "digest", "held"], ["small", "flag", "small"]],
-    'record(': [["pairWire", "count := small, ready := flag"], ["statusWire", ""]],
+    'record(': [["pairWire", "count := small, ready := flag"], ["statusWire", ""],
+                ["pairWire", "..record(Payload pairWire, {count := small, ready := flag}), count := small"]],
     'enumMember(': [["statusWire", "Done"], ["statusWire", "Absent"], ["pairWire", "count"]],
     'enumTag(': [["status"]],
-    'field(': [["pair", "count"], ["pair", "absent"], ["small", "count"]],
-    'elementAt(': [["flags", "1"], ["pair", "0"], ["tuple(small, flag)", "1"]],
+    'field(': [["either", "is_left"], ["either", "right"], ["some(small)", "value"],
+               ["some(score)", "value"], ["tuple(small, flag)", "count"], ["pair", "count"], ["pair", "absent"], ["small", "count"]],
+    'elementAt(': [["flags", "1"], ["flags", "2"], ["flags", "cast(UInt 8, witness FormCases.lookup(number))"],
+                   ["tuple(score, flag)", "0"], ["vector(small, small)", "small"], ["pair", "0"], ["tuple(small, flag)", "1"]],
     'encode(': [["pairWire", "pair"], ["statusWire", "status"]],
     'decode(': [["pairWire", "two"], ["statusWire", "two"]],
-    'left(': [["eitherWire", "pair"], ["pairWire", "pair"]],
+    'slice(': [["flags", "0", "1"], ["flags", "1", "1"], ["flags", "1", "3"], ["digest", "0", "20"],
+               ["tuple(small, flag)", "1", "2"], ["tuple(score, flag)", "0", "1"], ["pair", "0", "1"],
+               ["default(Unit)", "0", "0"]],
+    'left(': [["eitherWire", "default(Payload pairWire)"], ["eitherWire", "pair"], ["pairWire", "pair"]],
     'right(': [["eitherWire", "flags"], ["pairWire", "pair"]],
     'witness': [["FormCases.lookup", "number"], ["missing", "number"]],
     'map(': [["flags", "item", "item"], ["flags", "item", "boolNot(item)"],
@@ -131,6 +145,19 @@ RIGHT = {
     'deserialize(': [["pairWire", "short"], ["statusWire", "short"]],
     'none(': [["Unit"], ["FormCases.Amount"], ["FormCases.Score"], ["pairWire"]],
     'call': [["helper", "small"], ["missing", "small"], ["helper", ""]],
+}
+NOMINAL_BYTES = [
+    "sliceBytes(sha512(tuple(score)), 0, 32)", "slice(sha512(tuple(score)), 0, 32)",
+    "keccak256(tuple(score))", "reverseBytes32(keccak256(tuple(score)))",
+    "reverseBytes(keccak256(tuple(score)))", "sha256(keccak256(tuple(score)))",
+    "disclose(keccak256(tuple(score)))", "toBytes32(transientHashValue(tuple(score)))",
+    "concatBytes(sliceBytes(sha512(tuple(score)), 0, 4), sliceBytes(sha512(tuple(score)), 4, 32))",
+    "deserialize(Bytes32, serialize(keccak256(tuple(score)), 34))",
+]
+ONCE = {
+    "ite(": [["flag", value, 'bytes32("")'] for value in NOMINAL_BYTES],
+    "if": [["flag", 'bytes32("")', value] for value in NOMINAL_BYTES],
+    "eq(": [[value, 'bytes32("")'] for value in NOMINAL_BYTES],
 }
 DECLARATION = re.compile(
     r"^scoped syntax(?::\d+)?\s*(?:\(name := \w+\)\s*)?(.*?):\s*nlexpr\s*$", re.M | re.S)
@@ -178,8 +205,8 @@ def choices(hole, values):
     if hole == "nlexpr":
         return values
     if hole in ("nlexpr*", "noctium_tuple_item*"):
-        spread = ["..flags, flag"] if hole == "noctium_tuple_item*" else []
-        long = [", ".join([value] * count) for value in ("number", "digest") for count in (33, 1025)]
+        spread = SPREADS if hole == "noctium_tuple_item*" else []
+        long = [", ".join([value] * count) for value in ("number", "digest") for count in (32, 33, 1024, 1025)]
         return ["", *values, "small, small", "digest, digest", *long, *spread]
     return OPTIONS[hole]
 
@@ -203,7 +230,7 @@ def assignments(parts, frontend):
     right = [base for base in RIGHT.get(head, []) if len(base) == len(holes)]
     if holes == ["nltype", "nlexpr"]:
         right.append(["Native", "small"])
-    found = [*right, first]
+    found = [*right, first, *ONCE.get(head, [])]
     for value in values if operands else []:
         alike = [value if hole == "nlexpr" else text for hole, text in zip(holes, first)]
         found.append(alike)
@@ -243,7 +270,7 @@ def refused(frontend, name):
 
 def case_lines(parts, frontend):
     """Return one command for each case of a form."""
-    types = TYPES | ONLY[frontend]
+    types = TYPES | TWINS | ONLY[frontend]
     lines = []
     for texts in assignments(parts, frontend):
         value = spelled(parts, texts)
@@ -378,7 +405,7 @@ def unusable_operands(records):
         cases = records.get(f"{frontend} <ident>")
         if cases is None:
             continue
-        for name in {**TYPES, **ONLY[frontend]}:
+        for name in {**TYPES, **TWINS, **ONLY[frontend]}:
             if name != "trio" and not cases[f"{frontend}_form {name}"]["files"]:
                 found.append(f"{frontend} {name}: no case with this operand can be accepted")
     return found

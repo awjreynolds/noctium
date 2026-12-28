@@ -131,7 +131,7 @@ def lowerBytes (context : LowerContext) (site : TSyntax `nlexpr) :
     applyBytes site (.reverseBytes length) [value]
   | .slice value start stop => do
     let (length, value) ← bytesOf context site "sliceBytes requires a fixed byte-string value" value
-    applyBytes site (.sliceBytes length start.getNat stop.getNat) [value]
+    sliceBytes site value length start.getNat stop.getNat
   | .concat left right => lowerConcat context site left right
   | .convert conversion value => lowerConversion context site conversion value
   | .encode value length => lowerEncode context site value length.getNat
