@@ -64,6 +64,7 @@ struct Fixture {
     wait: bool,
     wrong_address: bool,
     unlocked: bool,
+    lose_reply: bool,
 }
 impl Fixture {
     fn new() -> Self {
@@ -81,6 +82,7 @@ impl Fixture {
             wait: false,
             wrong_address: false,
             unlocked: false,
+            lose_reply: false,
         }
     }
     fn hash(&self, height: u64) -> String {
@@ -96,7 +98,11 @@ impl ChainAdapter for Fixture {
     }
     async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
         assert!(self.approvals.get() > self.inner.sent.borrow().len());
-        self.inner.submit(tx).await
+        let result = self.inner.submit(tx).await;
+        if self.lose_reply {
+            unsafe { libc::raise(libc::SIGKILL) };
+        }
+        result
     }
     async fn observe(
         &self,
@@ -413,7 +419,12 @@ fn child_process() {
         DEPLOY
     };
     chain.wait = kind == "hold";
-    session::KILL_AFTER.set(n.parse().unwrap());
+    chain.lose_reply = n == "lost";
+    session::KILL_AFTER.set(if chain.lose_reply {
+        0
+    } else {
+        n.parse().unwrap()
+    });
     let root = std::env::current_dir().unwrap();
     block_on(session::run(
         &root,
@@ -467,15 +478,101 @@ fn kill_after_each_sync_then_recover_without_dispatch() {
                     p.run(READ, &chain).err(),
                     Some("Attempt cancelled or rejected.")
                 );
+            } else if n == 2 {
+                chain.inner.unaccepted.set(Some(|| Observation::Pending));
+                assert_eq!(p.run(READ, &chain).err(), Some(PENDING));
+                assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+                chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+                assert_eq!(p.run(READ, &chain).err(), Some("Transaction rejected."));
             } else {
                 p.run(READ, &chain).unwrap();
                 p.run(READ, &chain).unwrap();
             }
             assert_eq!(
                 p.journal().revision("test").unwrap(),
-                format!("r{}", prior + usize::from(n > 1))
+                format!("r{}", prior + usize::from(n > 2))
             );
             assert_eq!(chain.inner.sent.borrow().len(), prior);
         }
     }
+}
+
+#[test]
+fn killed_inside_submit_recovers_without_a_second_send() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let status = p.child("call:lost").output().unwrap().status;
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    chain.height.set(24);
+    chain.altered.set(Some(22));
+    assert_eq!(p.run(READ, &chain).err(), Some(RESET));
+    chain.altered.set(None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    p.run(READ, &chain).unwrap();
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    assert_eq!(p.journal().revision("test").unwrap(), "r2");
+}
+
+#[test]
+fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let journal = p.journal();
+    let tx = bound();
+    let mut host = runtime('c', tx.contract_address(), "14");
+    let attempt = SubmissionAttempt::new(tx, &"c".repeat(64), &mut host).unwrap();
+    assert!(block_on(journal.persist(attempt.record(), None)).is_err());
+    let path = p.0.join("journal/state.json");
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    for pointer in ["/namespaces/test/revision", "/receipts", "/attempts"] {
+        let mut broken = saved.clone();
+        *broken.pointer_mut(pointer).unwrap() = if pointer.ends_with("revision") {
+            0.into()
+        } else {
+            serde_json::json!({})
+        };
+        fs::write(&path, broken.to_string()).unwrap();
+        assert_eq!(
+            p.run(READ, &chain).err(),
+            Some("Project journal unavailable or inconsistent.")
+        );
+    }
+}
+
+#[test]
+fn rejected_and_unresolved_outcomes_never_commit_private_writes() {
+    for outcome in [Observation::Rejected, Observation::FailedInPart] {
+        let p = Project::new();
+        let chain = Fixture::new();
+        p.run(DEPLOY, &chain).unwrap();
+        if matches!(outcome, Observation::Rejected) {
+            chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+            assert_eq!(p.run(CALL, &chain).err(), Some("Transaction rejected."));
+            p.run(READ, &chain).unwrap();
+        } else {
+            chain
+                .inner
+                .unaccepted
+                .set(Some(|| Observation::FailedInPart));
+            assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+            assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+        }
+        assert_eq!(p.journal().revision("test").unwrap(), "r1");
+        assert_eq!(chain.inner.sent.borrow().len(), 2);
+    }
+}
+
+#[test]
+fn divergent_finality_refuses_before_private_commit() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    chain.altered.set(Some(22));
+    assert_eq!(p.run(DEPLOY, &chain).err(), Some(RESET));
+    assert_eq!(p.journal().revision("test").unwrap(), "r0");
+    chain.altered.set(None);
+    p.run(READ, &chain).unwrap();
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
 }

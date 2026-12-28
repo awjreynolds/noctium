@@ -99,7 +99,6 @@ pub struct Quote<'a> {
     pub cap: u128,
 }
 
-#[allow(async_fn_in_trait)]
 pub trait ProjectAdapter: ChainAdapter {
     fn network(&self) -> Result<Network>;
     fn finalized_hash(&self, height: u64) -> Result<String>;
@@ -256,7 +255,14 @@ impl Record {
                     hash: receipt.block_hash,
                 };
                 check_anchor(chain, &latest)?;
-                check_anchor(chain, &pending.before)?;
+                check_anchor(
+                    chain,
+                    &Anchor {
+                        height: receipt.finalized_height,
+                        hash: receipt.finalized_hash,
+                    },
+                )?;
+                self.check(chain, store).await?;
                 if !attempt
                     .commit_private(&mut runtime, store, 1)
                     .await
