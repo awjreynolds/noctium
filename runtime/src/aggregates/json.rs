@@ -1,4 +1,4 @@
-use super::{MAX_JSON_NODES, MAX_TRANSPORT_BYTES};
+use super::limits::{MAX_JSON_NODES, MAX_TRANSPORT_BYTES};
 use anyhow::{Result, anyhow, bail, ensure};
 use std::collections::BTreeSet;
 use zeroize::Zeroize;

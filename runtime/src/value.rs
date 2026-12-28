@@ -1,7 +1,8 @@
-pub(crate) mod unsigned;
-use crate::scalars::{MAX_OPAQUE_BYTES_LENGTH, binary_key_atom, opaque_string_atom};
 pub(crate) mod encoding;
+pub(crate) mod unsigned;
+
 use crate::primitives::canonical_field;
+use crate::scalars::{MAX_OPAQUE_BYTES_LENGTH, binary_key_atom, opaque_string_atom};
 use crate::{ScalarType, canonical_unsigned, foreign, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};
 use num_bigint::BigUint;

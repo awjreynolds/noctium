@@ -1,16 +1,26 @@
 //! Canonical composite schema/value transport. Compiler layout construction remains Lean.
+mod buffers;
+mod flatten;
+mod hash;
+mod json;
+mod layout;
+mod leaves;
+pub(crate) mod limits;
+mod merkle;
+mod projection;
+mod render;
+mod returns;
+mod source;
+#[cfg(test)]
+mod tests;
+mod wire;
+
 use anyhow::{Result, anyhow, bail, ensure};
 use num_bigint::BigUint;
 
-pub const MAX_TRANSPORT_BYTES: usize = 1_048_576;
-pub const MAX_LEAVES: usize = 4096;
-pub use limits::MAX_NODES;
+pub(crate) use limits::MAX_FAB_OPERANDS;
+pub use limits::{MAX_DECLARATIONS, MAX_LEAVES, MAX_NODES, MAX_TRANSPORT_BYTES};
 pub const MAX_SEQUENCE: usize = crate::scalars::MAX_BYTES_LENGTH;
-pub(crate) const MAX_FAB_OPERANDS: usize = 4096;
-pub const MAX_DECLARATIONS: usize = 1024;
-// Each checked layout/value node has fewer than sixteen JSON metadata nodes.
-// This bounds malformed syntax before semantic layout validation, without a depth cap.
-const MAX_JSON_NODES: usize = 16 * MAX_NODES + 16;
 pub const MAGIC: &[u8] = b"noctium:aggregate:value:v1:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,43 +178,14 @@ impl Schema {
     }
 }
 
-pub(crate) mod limits;
-
-#[cfg(test)]
-mod tests;
-
 #[cfg(feature = "localnet")]
 pub(crate) use json::validate_call_arguments;
 
-mod json;
-
-mod layout;
-
 pub(crate) use hash::FabHashField;
 
-mod hash;
-
-mod flatten;
-
-mod merkle;
-
-mod leaves;
-
-mod source;
-
-mod render;
-
-mod wire;
-
-mod returns;
-
 pub use projection::{ProjectedValue, Projection};
-
-mod projection;
 
 pub use buffers::{
     noctium_aggregate_abi_version, noctium_aggregate_buffer_copy, noctium_aggregate_buffer_free,
     noctium_aggregate_buffer_length, noctium_aggregate_decode, noctium_aggregate_encode,
 };
-
-mod buffers;
