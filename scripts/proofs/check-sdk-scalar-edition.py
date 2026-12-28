@@ -46,6 +46,8 @@ SUPPLEMENT = (
     "runtime/src/call_inputs.rs",
     "runtime/src/expression.rs",
     "runtime/src/expression/evaluate.rs",
+    "runtime/src/ledger_schema.rs",
+    "runtime/src/ledger_schema/key_codec.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
     "runtime/src/plan.rs",
