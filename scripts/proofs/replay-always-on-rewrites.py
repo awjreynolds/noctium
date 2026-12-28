@@ -68,12 +68,14 @@ GATE = "validateProduced entry.span (optimizedExpected rewrites expected) progra
 ENTRY = "lowerPrunedEntrypoint state (Passes.pruneEntrypoint entry) rewrites"
 EDITS = (
     ("Noctium.Backend.Zkir\n", "Noctium.Backend.ReuseBaseline\n", 2),
+    ("namespace Noctium.Backend.ReuseBaseline\n",
+     "namespace Noctium.Backend.ReuseBaseline\n\nopen Noctium.Backend.Zkir (Rewrites optimizedInstructions optimizedExpected)\n", 1),
     (
         "structure LowerState where\n",
         f"{SWITCHES}structure LowerState where\n  reuse : Reuse := {{}}\n",
         1,
     ),
-    (".expressions.lookup", ".findRow", 38),
+    (".expressions.lookup", ".findRow", 37),
     (".pointCoordinates.lookup", ".findPoint", 1),
     (POINTS, POINTS + FIND.replace(".find ", ".lookup "), 1),
     ("private def packBytes (bytes : List String) : LowerM String :=\n", PACK_EVERY, 1),

@@ -331,6 +331,7 @@ jobs:
         if: matrix.shard == 4
         run: |
           source scripts/noctium-dev-env.sh
+          python3 -B -m unittest tests/test_reuse_baseline.py
           python3 -B scripts/proofs/replay-always-on-rewrites.py build/native-220/published/zkir-v4
       - name: Prove the ticket pair certificates and compare its circuits with the record
         if: matrix.shard == 4
