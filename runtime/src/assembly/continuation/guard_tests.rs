@@ -211,12 +211,17 @@ fn grouped_result_layout_digest_and_private_suffix_are_ordered() -> Result<()> {
     site.validate(&plan, &inputs)?;
     let layout = json!({
         "interface":"Payment", "method":"pay",
-        "parameters":[{"name":"amount","type":"Native"}],
+        "parameters":[{"name":"requested","type":"UIntRange<256>"}],
         "resultGroup":"receipt",
-        "returns":[{"name":"amount","type":"Native"},{"name":"approved","type":"Bool"}]
+        "returns":[{"name":"amount","type":"UIntRange<256>"},{"name":"approved","type":"Bool"}]
     });
     site.layout = serde_json::from_value(layout.clone())?;
     site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&layout)?);
+    assert_eq!(
+        site.interface_digest,
+        "d357a6e39bc3e8e270d4b7369972e05d8f077747e8a0073d4190fb59b36cfc43"
+    );
+    plan.circuit.inputs.last_mut().unwrap().ty = "UIntRange<256>".into();
     site.wires.push("noctium_result_2".into());
     plan.circuit.inputs.push(serde_json::from_value(json!({
         "name":"noctium_result_2","visibility":"private","type":"Bool"
