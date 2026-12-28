@@ -445,6 +445,8 @@
     "runtime/src/proof/ir_maintenance/tests/sequence.rs",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs",
     "runtime/src/proof/layout_migration/tests.rs",
+    "runtime/src/proof/layout_migration/tests/deployment.rs",
+    "runtime/src/proof/layout_migration/tests/journal.rs",
     "runtime/src/witness_execution.rs",
     "runtime/src/witness_execution/contract_client.rs",
     "runtime/src/witness_execution/tests.rs",

@@ -2650,6 +2650,18 @@
       "digest": "c51f4f4eac69fb774dc263ca97276d837315dc4a33a81260472fa42c8bfec0c5"
     },
     {
+      "record": "runtime/src/proof/layout_migration/tests/deployment.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "a33f7130d16177d9d1d8233d8c9537df775c1f09dc41f01e339551f61c380c8c"
+    },
+    {
+      "record": "runtime/src/proof/layout_migration/tests/journal.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "a284457de4863949c084626928343c5988b5271e56d999216ab126f30b4b5a98"
+    },
+    {
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
