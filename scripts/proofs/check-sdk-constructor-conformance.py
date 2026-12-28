@@ -26,6 +26,24 @@ REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
 PROOFS = "cab4f4650051a169ef0bc5eda7b3ddf8f761d8ff791948ff401fa187669e6b00"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-constructor-readback"]
+PENDING_R6_I0 = {
+    "runtime/src/native_ffi/buffers.rs": "31a957b8dcd559810cdcf6a2e5526488d4df82a7baf9030df57e8128784f108a",
+    "runtime/src/native_ffi/client.rs": "6651b5d62053de47c8160314d7072c4353d175ad7fabc019c5d570d031e8913d",
+    "runtime/src/native_ffi/composition_owner.rs": "856879da21c327e78875fab364614e3b5db7bd3b3b8c16f1f854dc0ae9ba8369",
+    "runtime/src/native_ffi/contract_client.rs": "7f016dff06e4e667041269a8911df7773abed29be91ac5f6e224f40eec1add4f",
+    "runtime/src/native_ffi/contract_maintenance.rs": "6de7acbf58f2cad666898ab1ee6296edfa39bf5dea369a70cfe8f714f666b855",
+    "runtime/src/native_ffi/contract_state.rs": "10517636f3ac55bf406161a29016b6030949ac5eacee8e600a3824d2695dd918",
+    "runtime/src/native_ffi/contract_target.rs": "19eec5084e01701066c04541b27007c205de252f74622e7d35c5404e6ab5faa5",
+    "runtime/src/native_ffi/contract_witness.rs": "2d53c680e26bcb255e09370730524e451bcaed5176d3c60e347432efc6c74c54",
+    "runtime/src/native_ffi/registry.rs": "10f5c472c4c322924cedb9349544376e71cc6f063404f98d41c772f8cf0d0734",
+    "runtime/src/native_ffi/session.rs": "7f8064ed6b6d12297a91ce87144576294e8bb5e4d5d50cd48c8500541d1aa53f",
+    "runtime/src/native_ffi/slots.rs": "afd2665e1c311a0c4f0fd80981ffdfcc0342f90cfcfffcbb7ebb79e6658538b5",
+    "runtime/src/native_ffi/status.rs": "e3a61b130617ab1a641fc8e04625256b0245433e420974a5eb7f7ac922902233",
+    "runtime/src/native_ffi/tests.rs": "6dbde99927ad41b6b4f54dbeb11642494c889fd17588de1395be7a39df339777",
+    "runtime/src/native_ffi/typed_call.rs": "8738d444ba95f46bc188f3944cedb29499f07041622508e6a76e26415de0b0ee",
+    "runtime/src/native_ffi/witness_status_tests.rs": "fe4bf4d7039b8eae11be4b99ef3a2d9399b051af9fc4cf34b0c3a8e784e4fab1",
+    "runtime/src/native_ffi/witness_target.rs": "4db00a40a37bd3abc9ed6de678cfc0300579a480eeab5d80045f4a65435e8d25",
+}
 SUPPORT = {
     INITIAL["SOURCE"]: INITIAL["SOURCE_SHA256"],
     INSPECT["SOURCE"]: INSPECT["SOURCE_SHA256"],
@@ -74,6 +92,13 @@ def check_frames(lean, generated, cells):
 
 
 def check_inputs(scratch, runtime):
+    if PENDING_R6_I0:
+        for path, pin in PENDING_R6_I0.items():
+            VERIFY["check"](ROOT / path, pin)
+        runpy.run_path(str(HERE / "pin_review.py"))["review"](
+            "R6-i0 native FFI modules", "pending", str(PENDING_R6_I0), sources=tuple(PENDING_R6_I0)
+        )
+        raise ValueError("R6-i0 native FFI modules await review")
     for path, pin in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT,
                       RUNTIME: READBACK, **SUPPORT}.items():
         VERIFY["check"](ROOT / path, pin)

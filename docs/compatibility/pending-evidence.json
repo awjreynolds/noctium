@@ -1,5 +1,5 @@
 {
-  "sources": "1446dbf4ce8e43f4d3215aec8d044b5af3db25cd226a160f935db5ef40b0d281",
+  "sources": "3065e5c78a2c36fbe5b167e24c5c7204f91f83d2b922ad163465f415a5c5100f",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -2694,8 +2694,8 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
-      "digest": "352b2671e836517e50324b791bc0e04d35122b36df0e97b430728eca57d9f1ce"
+      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
+      "digest": "6913f8d6ec990c4c1b09651ec88bad2455912a852e947929c06e75ef39ea1418"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -2898,8 +2898,8 @@
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
-      "reason": "held source awaits reading",
-      "digest": "b32034737b4e619cd6e77e04f50002a6a17681c6cbe31678ad2225f7db35b60b"
+      "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
+      "digest": "fcf25f91ef4487996ec4821de7591219cff165e95588a885edb4b202903b5cf5"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
