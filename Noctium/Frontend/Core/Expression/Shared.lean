@@ -241,6 +241,12 @@ def stringTerm (value : String) : TSyntax `term := ⟨Syntax.mkStrLit value⟩
 
 def natTerm (value : Nat) : TSyntax `term := ⟨Syntax.mkNumLit (toString value)⟩
 
+def natListTerm : List Nat → CommandElabM (TSyntax `term)
+  | [] => `(([] : List Nat))
+  | value :: rest => do
+    let tail ← natListTerm rest
+    `($(natTerm value) :: $tail)
+
 abbrev Bindings := List (String × Ty × TSyntax `term)
 
 private partial def constantMentions (environment : Environment) (name : String)

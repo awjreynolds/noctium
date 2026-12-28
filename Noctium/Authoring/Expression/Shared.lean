@@ -433,4 +433,30 @@ def lowerAs (context : LowerContext) (source : TSyntax `nlexpr) (type : Ty) : Ex
     if takesNumeral type then return ← numeralValue number type
   context.lower source none Bool.false
 
+def rejectNominalFieldErasure (stx : Syntax) (boundary : String) (value : Lowered) :
+    CommandElabM Unit := do
+  if value.nominalField.isSome then
+    throwErrorAt stx s!"nominal Field values require an explicit cast to Native before {boundary}"
+
+def applyBytes (site : Syntax) (operation : BytesOp) (values : List Lowered) : ExprM Lowered := do
+  let (_, result) ← match operation.signature values.length with
+    | .ok signature => pure signature
+    | .error message => throwErrorAt site message
+  pure (mergeLowered (.scalar result) (.bytes operation (values.map (·.term))) values)
+
+def lowerBytesOperation (context : LowerContext) (site : Syntax) (operation : BytesOp)
+    (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
+  let (expected, _) ← match operation.signature arguments.length with
+    | .ok signature => pure signature
+    | .error message => throwErrorAt site message
+  unless arguments.length == expected.length do
+    throwErrorAt site s!"{operation.operationName} argument count mismatch"
+  let values ← (arguments.zip expected).mapM fun (argument, type) => lowerAs context argument type
+  for (value, type) in values.zip expected do
+    if type == .native then rejectNominalFieldErasure site operation.operationName value
+    let .scalar found := value.type
+      | throwErrorAt site "byte operation argument cannot be Unit"
+    unless found == type do throwErrorAt site s!"{operation.operationName} argument type mismatch"
+  applyBytes site operation values
+
 end Noctium.Authoring.Internal
