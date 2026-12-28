@@ -1,0 +1,171 @@
+use super::slots::{
+    CompositionOwnerSlot, ContractStateSlot, ContractTargetSlot, ContractWitnessSlot, PendingCall,
+    Private, ServiceRequest, ServiceResponse, Session, TargetContext,
+};
+use super::status::{INTERNAL, LIMIT, MAX_BYTES, MAX_RESULTS, MAX_WORK};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
+};
+
+pub(super) struct Registry {
+    pub(super) typed_calls: BTreeMap<u64, PendingCall>,
+    next: u64,
+    pub(super) sessions: BTreeMap<u64, Session>,
+    pub(super) targets: BTreeMap<u64, TargetContext>,
+    pub(super) composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
+    pub(super) contract_targets: BTreeMap<u64, ContractTargetSlot>,
+    pub(super) contract_states: BTreeMap<u64, ContractStateSlot>,
+    pub(super) contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
+    pub(super) contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
+    pub(super) results: BTreeMap<u64, Vec<u8>>,
+    pub(super) private: BTreeMap<u64, Private>,
+    pub(super) active_work: usize,
+    pub(super) clients: BTreeMap<u64, Option<crate::native_client::Driver>>,
+    pub(super) requests: BTreeMap<u64, ServiceRequest>,
+    pub(super) replies: BTreeMap<u64, ServiceResponse>,
+}
+
+impl Default for Registry {
+    fn default() -> Self {
+        Self {
+            next: 1 << 62,
+            typed_calls: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+            targets: BTreeMap::new(),
+            composition_owners: BTreeMap::new(),
+            contract_targets: BTreeMap::new(),
+            contract_states: BTreeMap::new(),
+            contract_witnesses: BTreeMap::new(),
+            contract_client_targets: BTreeMap::new(),
+            results: BTreeMap::new(),
+            private: BTreeMap::new(),
+            active_work: 0,
+            clients: BTreeMap::new(),
+            requests: BTreeMap::new(),
+            replies: BTreeMap::new(),
+        }
+    }
+}
+
+pub(super) static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
+
+pub(super) fn lock() -> LockResult<MutexGuard<'static, Registry>> {
+    REGISTRY
+        .get_or_init(|| Mutex::new(Registry::default()))
+        .lock()
+}
+
+pub(super) fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().map_err(|_| INTERNAL)?)
+}
+
+/// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
+/// and refusing it would keep private bytes and slots until the process ends.
+pub(super) fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+impl Registry {
+    pub(super) fn token(&mut self) -> Result<u64, i32> {
+        self.next = self
+            .next
+            .checked_add(1)
+            .filter(|n| *n < 1 << 63)
+            .ok_or(LIMIT)?;
+        Ok(self.next)
+    }
+    pub(super) fn result(&mut self, bytes: Vec<u8>) -> Result<u64, i32> {
+        if bytes.len() > MAX_BYTES || self.results.len() >= MAX_RESULTS {
+            return Err(LIMIT);
+        }
+        let token = self.token()?;
+        self.results.insert(token, bytes);
+        Ok(token)
+    }
+    pub(super) fn revoke_private(&mut self, owner: u64) {
+        self.private.retain(|_, p| p.owner != owner);
+    }
+    pub(super) fn live_contexts(&self) -> usize {
+        self.sessions.len()
+            + self.typed_calls.len()
+            + self.clients.len()
+            + self.targets.len()
+            + self.composition_owners.len()
+            + self.contract_targets.len()
+            + self.contract_states.len()
+            + self.contract_witnesses.len()
+    }
+}
+
+// Work outlives cancellation of its session. Its resource slot ends only when the call returns.
+pub(crate) struct Work;
+
+impl Work {
+    pub(crate) fn reserve() -> Result<Self, i32> {
+        registry(|r| {
+            if r.active_work >= MAX_WORK {
+                return Err(LIMIT);
+            }
+            r.active_work += 1;
+            Ok(Self)
+        })
+    }
+}
+
+pub(super) struct ResultRegistration {
+    token: u64,
+    committed: bool,
+}
+
+impl ResultRegistration {
+    pub(super) fn reserve() -> Result<Self, i32> {
+        registry(|r| {
+            if r.results.len() >= MAX_RESULTS {
+                return Err(LIMIT);
+            }
+            let token = r.token()?;
+            r.results.insert(token, Vec::new());
+            Ok(Self {
+                token,
+                committed: false,
+            })
+        })
+    }
+
+    pub(super) fn commit(mut self, bytes: Vec<u8>) -> Result<u64, i32> {
+        if bytes.len() > MAX_BYTES {
+            return Err(LIMIT);
+        }
+        registry(|r| {
+            let result = r.results.get_mut(&self.token).ok_or(INTERNAL)?;
+            if !result.is_empty() {
+                return Err(INTERNAL);
+            }
+            *result = bytes;
+            Ok(())
+        })?;
+        self.committed = true;
+        Ok(self.token)
+    }
+}
+
+impl Drop for ResultRegistration {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = release(|r| {
+                r.results.remove(&self.token).ok_or(INTERNAL)?;
+                Ok(())
+            });
+        }
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let _ = release(|r| {
+            r.active_work -= 1;
+            Ok(())
+        });
+    }
+}

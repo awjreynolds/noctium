@@ -1,17 +1,20 @@
+use super::output;
+#[cfg(feature = "localnet")]
+use super::registry::Work;
+use super::registry::registry;
 use super::slots::PendingCall;
 #[cfg(all(test, feature = "localnet"))]
 use super::status::OK;
 #[cfg(feature = "localnet")]
 use super::status::{INTERNAL, INVALID_ARGUMENT, LIMIT, MAX_BYTES, MAX_DESCRIPTOR, MAX_SESSIONS};
 use super::status::{INVALID_HANDLE, INVALID_STATE};
-#[cfg(feature = "localnet")]
-use super::{Work, encoded, input};
 #[cfg(all(test, feature = "localnet"))]
 use super::{
     copy, noctium_native_advance, noctium_native_free, noctium_native_private_request,
     noctium_native_result_free,
 };
-use super::{output, registry};
+#[cfg(feature = "localnet")]
+use super::{encoded, input};
 use crate::abi_guard::guard;
 #[cfg(feature = "localnet")]
 use crate::{

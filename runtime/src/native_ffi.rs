@@ -1,6 +1,7 @@
 //! Native proof ABI phase A plus explicit owned client tasks for phase B.
 //! No foreign callback, stack frame or borrowed buffer survives an ABI call.
 
+mod registry;
 mod slots;
 mod status;
 mod typed_call;
@@ -10,6 +11,7 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod witness_status_tests;
 
+pub(crate) use registry::Work;
 pub use slots::PendingCall;
 pub(crate) use slots::ServiceRequest;
 pub use status::{
@@ -35,6 +37,7 @@ use onchain_runtime::{
     state::{ContractState, EntryPointBuf},
 };
 use rand::{Rng, SeedableRng, rngs::StdRng};
+use registry::{Registry, ResultRegistration, lock, registry, release};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
@@ -43,15 +46,15 @@ use slots::{
     ContractWitnessSlot, Phase, Private, ProofReservation, ServiceResponse, Session, TargetContext,
 };
 use status::{
-    MAX_DESCRIPTOR, MAX_PRIVATE, MAX_RECOVERY_CONTEXT, MAX_RESULTS, MAX_SESSIONS, MAX_WORK,
-    OPERATION, bundle_status, guard_open, proof_status,
+    MAX_DESCRIPTOR, MAX_PRIVATE, MAX_RECOVERY_CONTEXT, MAX_RESULTS, MAX_SESSIONS, OPERATION,
+    bundle_status, guard_open, proof_status,
 };
 #[cfg(feature = "localnet")]
 use std::time::Duration;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 use storage::arena::Sp;
 use zeroize::{Zeroize, Zeroizing};
@@ -152,168 +155,6 @@ struct Reply {
     operation: String,
     capability: String,
     profile: String,
-}
-
-struct Registry {
-    typed_calls: BTreeMap<u64, PendingCall>,
-    next: u64,
-    sessions: BTreeMap<u64, Session>,
-    targets: BTreeMap<u64, TargetContext>,
-    composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
-    contract_targets: BTreeMap<u64, ContractTargetSlot>,
-    contract_states: BTreeMap<u64, ContractStateSlot>,
-    contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
-    contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
-    results: BTreeMap<u64, Vec<u8>>,
-    private: BTreeMap<u64, Private>,
-    active_work: usize,
-    clients: BTreeMap<u64, Option<crate::native_client::Driver>>,
-    requests: BTreeMap<u64, ServiceRequest>,
-    replies: BTreeMap<u64, ServiceResponse>,
-}
-
-impl Default for Registry {
-    fn default() -> Self {
-        Self {
-            next: 1 << 62,
-            typed_calls: BTreeMap::new(),
-            sessions: BTreeMap::new(),
-            targets: BTreeMap::new(),
-            composition_owners: BTreeMap::new(),
-            contract_targets: BTreeMap::new(),
-            contract_states: BTreeMap::new(),
-            contract_witnesses: BTreeMap::new(),
-            contract_client_targets: BTreeMap::new(),
-            results: BTreeMap::new(),
-            private: BTreeMap::new(),
-            active_work: 0,
-            clients: BTreeMap::new(),
-            requests: BTreeMap::new(),
-            replies: BTreeMap::new(),
-        }
-    }
-}
-
-static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-
-fn lock() -> LockResult<MutexGuard<'static, Registry>> {
-    REGISTRY
-        .get_or_init(|| Mutex::new(Registry::default()))
-        .lock()
-}
-
-fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut *lock().map_err(|_| INTERNAL)?)
-}
-
-/// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
-/// and refusing it would keep private bytes and slots until the process ends.
-fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
-}
-
-impl Registry {
-    fn token(&mut self) -> Result<u64, i32> {
-        self.next = self
-            .next
-            .checked_add(1)
-            .filter(|n| *n < 1 << 63)
-            .ok_or(LIMIT)?;
-        Ok(self.next)
-    }
-    fn result(&mut self, bytes: Vec<u8>) -> Result<u64, i32> {
-        if bytes.len() > MAX_BYTES || self.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
-        let token = self.token()?;
-        self.results.insert(token, bytes);
-        Ok(token)
-    }
-    fn revoke_private(&mut self, owner: u64) {
-        self.private.retain(|_, p| p.owner != owner);
-    }
-    fn live_contexts(&self) -> usize {
-        self.sessions.len()
-            + self.typed_calls.len()
-            + self.clients.len()
-            + self.targets.len()
-            + self.composition_owners.len()
-            + self.contract_targets.len()
-            + self.contract_states.len()
-            + self.contract_witnesses.len()
-    }
-}
-
-// Work outlives cancellation of its session. Its resource slot ends only when the call returns.
-pub(crate) struct Work;
-
-impl Work {
-    pub(crate) fn reserve() -> Result<Self, i32> {
-        registry(|r| {
-            if r.active_work >= MAX_WORK {
-                return Err(LIMIT);
-            }
-            r.active_work += 1;
-            Ok(Self)
-        })
-    }
-}
-
-struct ResultRegistration {
-    token: u64,
-    committed: bool,
-}
-
-impl ResultRegistration {
-    fn reserve() -> Result<Self, i32> {
-        registry(|r| {
-            if r.results.len() >= MAX_RESULTS {
-                return Err(LIMIT);
-            }
-            let token = r.token()?;
-            r.results.insert(token, Vec::new());
-            Ok(Self {
-                token,
-                committed: false,
-            })
-        })
-    }
-
-    fn commit(mut self, bytes: Vec<u8>) -> Result<u64, i32> {
-        if bytes.len() > MAX_BYTES {
-            return Err(LIMIT);
-        }
-        registry(|r| {
-            let result = r.results.get_mut(&self.token).ok_or(INTERNAL)?;
-            if !result.is_empty() {
-                return Err(INTERNAL);
-            }
-            *result = bytes;
-            Ok(())
-        })?;
-        self.committed = true;
-        Ok(self.token)
-    }
-}
-
-impl Drop for ResultRegistration {
-    fn drop(&mut self) {
-        if !self.committed {
-            let _ = release(|r| {
-                r.results.remove(&self.token).ok_or(INTERNAL)?;
-                Ok(())
-            });
-        }
-    }
-}
-
-impl Drop for Work {
-    fn drop(&mut self) {
-        let _ = release(|r| {
-            r.active_work -= 1;
-            Ok(())
-        });
-    }
 }
 
 pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
