@@ -45,6 +45,7 @@ SUPPORT = {
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
     "runtime/src/amounts.rs": "a11018c2aaceb4058331b0fbd1bebedc393223ebfb4d6ea73dcfe27165e0a951",
     "runtime/src/call_inputs.rs": "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da",
+    "runtime/src/environment.rs": "6c9b975ddc72ec85d14a5289e66f4903f464f9f7fc45bdd0ab25ff898abffc77",
     "runtime/src/expression.rs": "fedd19696985b34d0e7ed92b3b3dc58f6934895a960e001416515caf235653bf",
     "runtime/src/expression/evaluate.rs": "479098384c21ee31a5faafbb1d54a6fd2865cab3d82aaa58cb2cee75d52c7c37",
     "runtime/src/impact_widths.rs": "4dda3e6260bf9f320ea91ca75e41e2a057f74995f90d5902b114a5fe00180ea2",

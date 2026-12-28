@@ -45,6 +45,7 @@ SUPPLEMENT = (
     "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
     "runtime/src/amounts.rs",
     "runtime/src/call_inputs.rs",
+    "runtime/src/environment.rs",
     "runtime/src/expression.rs",
     "runtime/src/expression/evaluate.rs",
     "runtime/src/impact_widths.rs",
