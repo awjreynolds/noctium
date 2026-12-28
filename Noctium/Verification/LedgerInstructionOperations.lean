@@ -44,7 +44,8 @@ abbrev Decodes (ctx : EvalContext) (env : EvalEnv) (group : List Scalar) : Prop 
   group ≠ [] → ReadsAs ctx env instruction group
 
 theorem slot_fits {slot : Nat} (small : slot < 256) : Fitting (slotKey slot) := by
-  refine ⟨by decide, by decide, fun ctx env word modulus evaluated => ?_⟩
+  intro ctx env word modulus evaluated
+  refine ⟨by decide, by decide, ?_⟩
   rw [(native_eval modulus evaluated).1]
   exact small
 
@@ -446,7 +447,7 @@ private theorem callers_decode (modulus : ctx.modulus = Field.modulus) (address 
   have required := parts_cell (ctx := ctx) (env := env) modulus
     (parts := [⟨.native 1, [.native 1]⟩, ⟨.native 32, (List.range 2).map (.bytesField address)⟩,
       ⟨.native 32, [.native 0, .native 0]⟩]) (by simp)
-    (List.forall_mem_cons.mpr ⟨width_part modulus (by decide) (by decide)
+    (List.forall_mem_cons.mpr ⟨width_part modulus
         (fun _ evaluated => by rw [(native_eval modulus evaluated).1]; decide), List.forall_mem_cons.mpr
       ⟨bytes_part modulus (by decide) address, List.forall_mem_cons.mpr
         ⟨zero_digest_part modulus, List.forall_mem_nil _⟩⟩⟩)

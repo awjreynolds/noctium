@@ -108,7 +108,7 @@ private theorem limb_part (modulus : ctx.modulus = Field.modulus) (kind : Foreig
         rcases kind with c | c | c <;> cases c <;> match index with
           | 0 | 1 | 2 | 3 | 4 | _ + 5 => cases wide <;> decide
       simp only [limbPart, wide]
-      refine width_part modulus bounds.1 bounds.2 fun word evaluated => ?_
+      refine width_part modulus fun word evaluated => ⟨bounds.1, bounds.2, ?_⟩
       rw [Expr.eval] at evaluated
       obtain ⟨_, _, evaluated⟩ := bind_ok.mp evaluated
       obtain ⟨fields, encoded, evaluated⟩ := bind_ok.mp evaluated
@@ -127,17 +127,16 @@ private theorem sized_bytes_part (modulus : ctx.modulus = Field.modulus) {length
   | zero => exact empty_part modulus _ value
   | succ length => exact bytes_part modulus small value
 
-private theorem uint_part (modulus : ctx.modulus = Field.modulus) {maximum : Nat}
-    (value : Expr (.uint maximum)) (evaluates : ∃ word, (Expr.cast .native value).eval ctx env = .ok word) :
-    (⟨.native (Nat.log2 maximum / 8 + 1), [.cast .native value]⟩ : Part).Reads ctx env := by
-  obtain ⟨_, evaluated⟩ := evaluates
-  have bounded := (cast_word modulus evaluated).1
+theorem uint_word (modulus : ctx.modulus = Field.modulus) {maximum word : Nat}
+    {value : Expr (.uint maximum)} (evaluated : (Expr.cast .native value).eval ctx env = .ok word) :
+    0 < Nat.log2 maximum / 8 + 1 ∧ Nat.log2 maximum / 8 + 1 ≤ 31 ∧
+      word < 256 ^ (Nat.log2 maximum / 8 + 1) := by
+  obtain ⟨bounded, below⟩ := cast_word modulus evaluated
   have width : Nat.log2 maximum < 248 := by
     by_cases zero : maximum = 0
     · simp [zero]
     · exact (Nat.log2_lt zero).mpr (Nat.lt_of_le_of_lt bounded (by decide))
-  refine width_part modulus (by omega) (by omega) fun word evaluated => ?_
-  refine Nat.lt_of_le_of_lt (cast_word modulus evaluated).2 ?_
+  refine ⟨by omega, by omega, Nat.lt_of_le_of_lt below ?_⟩
   refine Nat.lt_of_lt_of_le Nat.lt_log2_self ?_
   rw [show (256 : Nat) = 2 ^ 8 from rfl, ← Nat.pow_mul]
   exact Nat.pow_le_pow_right (by decide) (by omega)
@@ -147,7 +146,7 @@ def Sized : LedgerFieldExpr → Prop
   | _ => True
 
 private theorem record_part (modulus : ctx.modulus = Field.modulus) (value : LedgerFieldExpr)
-    (sized : Sized value) (filled : ∃ words, Evaluates ctx env (ledgerFieldPayloads value) words) :
+    (sized : Sized value) :
     ∀ part ∈ recordParts value, part.Reads ctx env := by
   obtain ⟨ty, value⟩ := value
   intro part inside
@@ -160,13 +159,11 @@ private theorem record_part (modulus : ctx.modulus = Field.modulus) (value : Led
     exact limb_part modulus kind value index
   | uint maximum =>
     cases List.mem_singleton.mp inside
-    obtain ⟨_, filled⟩ := filled
-    obtain ⟨word, evaluated, _⟩ := evaluates_one.mp filled
-    exact uint_part modulus value ⟨word, evaluated⟩
+    exact width_part modulus fun _ => uint_word modulus
   | bool =>
     cases List.mem_singleton.mp inside
-    exact width_part modulus (by decide) (by decide) fun word evaluated =>
-      Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)
+    exact width_part modulus fun word evaluated =>
+      ⟨by decide, by decide, Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)⟩
   | jubjubPoint =>
     rcases List.mem_cons.mp inside with rfl | inside
     · exact field_part modulus _
@@ -178,17 +175,6 @@ private theorem record_part (modulus : ctx.modulus = Field.modulus) (value : Led
   | native | jubjubScalar =>
     cases List.mem_singleton.mp inside
     exact field_part modulus _
-
-private theorem filled_member {items : List α} {payload : α → List Scalar} {words : List Nat}
-    (filled : Evaluates ctx env (items.flatMap payload) words) {item : α} (inside : item ∈ items) :
-    ∃ words, Evaluates ctx env (payload item) words := by
-  induction items generalizing words with
-  | nil => cases inside
-  | cons first items ih =>
-    obtain ⟨_, _, one, more, _⟩ := evaluates_append.mp filled
-    rcases List.mem_cons.mp inside with rfl | inside
-    · exact ⟨_, one⟩
-    · exact ih more inside
 
 private theorem count_atoms (values : List LedgerFieldExpr) (start : Nat) :
     values.foldl (fun count value => count + atomCount value) start =
@@ -235,18 +221,16 @@ private theorem record_reads (modulus : ctx.modulus = Field.modulus) (values : L
       simp only [List.map_flatMap, (parts_shape _).1]
     intro words evaluated
     rw [count_atoms, Nat.zero_add, tags, payloads] at evaluated
-    obtain ⟨_, _, _, filled, _⟩ := evaluates_append.mp evaluated
     refine cell_reads modulus (fun part inside => ?_) small words evaluated
     obtain ⟨value, member, inside⟩ := List.mem_flatMap.mp inside
-    rw [← payloads] at filled
-    exact record_part modulus value (sized value member) (filled_member filled member) part inside
+    exact record_part modulus value (sized value member) part inside
 
 def Fitting : Aligned → Prop
   | .bytes length _ => length < 2 ^ 32
   | .nativeFields values => values.length < 2 ^ 32
-  | .sized width value => 0 < width ∧ width ≤ 31 ∧
+  | .sized width value =>
       ∀ (ctx : EvalContext) (env : EvalEnv) (word : Nat), ctx.modulus = Field.modulus →
-        value.eval ctx env = .ok word → word < 256 ^ width
+        value.eval ctx env = .ok word → 0 < width ∧ width ≤ 31 ∧ word < 256 ^ width
   | _ => True
 
 private theorem one_part_reads (modulus : ctx.modulus = Field.modulus) {part : Part}
@@ -277,13 +261,13 @@ theorem aligned_reads (modulus : ctx.modulus = Field.modulus) (value : Aligned)
     rcases kind with c | c | c <;> cases c <;> exact read
   | bit value =>
     refine one_part_reads modulus (part := ⟨.native 1, [.native (if value then 1 else 0)]⟩)
-      (width_part modulus (by decide) (by decide) fun word evaluated => ?_)
+      (width_part modulus fun word evaluated => ⟨by decide, by decide, ?_⟩)
     obtain ⟨rfl, _⟩ := native_eval modulus evaluated
     cases value <;> decide
   | bitExpr value =>
     exact one_part_reads modulus (part := ⟨.native 1, [.select value (.native 1) (.native 0)]⟩)
-      (width_part modulus (by decide) (by decide) fun word evaluated =>
-        Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide))
+      (width_part modulus fun word evaluated =>
+        ⟨by decide, by decide, Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)⟩)
   | bytes32 value => exact one_part_reads modulus (bytes_part modulus (by decide) value)
   | bytes length value =>
     have read := one_part_reads modulus (sized_bytes_part (ctx := ctx) (env := env) modulus fits value)
@@ -293,10 +277,10 @@ theorem aligned_reads (modulus : ctx.modulus = Field.modulus) (value : Aligned)
   | nativeFields values => exact natives_read modulus values fits
   | counter value =>
     exact one_part_reads modulus (part := ⟨.native 8, [.cast .native value]⟩)
-      (width_part modulus (by decide) (by decide) fun word evaluated =>
-        Nat.lt_of_le_of_lt (cast_word modulus evaluated).2 (by decide))
+      (width_part modulus fun word evaluated =>
+        ⟨by decide, by decide, Nat.lt_of_le_of_lt (cast_word modulus evaluated).2 (by decide)⟩)
   | sized width value =>
-    exact one_part_reads modulus (width_part modulus fits.1 fits.2.1 (fun word => fits.2.2 ctx env word modulus))
+    exact one_part_reads modulus (width_part modulus (fun word => fits ctx env word modulus))
 
 def FittingRecord (values : List LedgerFieldExpr) : Prop :=
   (∀ value ∈ values, Sized value) ∧ atoms values < 2 ^ 32
@@ -315,13 +299,13 @@ theorem empty_reads (modulus : ctx.modulus = Field.modulus) (name : String) (val
 theorem amount_reads (modulus : ctx.modulus = Field.modulus) (value : Expr (.uint balanceMaximum)) :
     ReadsAs ctx env cell [.native 1, .native 16, .cast .native value] :=
   one_part_reads modulus (part := ⟨.native 16, [.cast .native value]⟩)
-    (width_part modulus (by decide) (by decide) fun _ evaluated =>
-      Nat.lt_of_le_of_lt (cast_word modulus evaluated).2 (by decide))
+    (width_part modulus fun _ evaluated =>
+      ⟨by decide, by decide, Nat.lt_of_le_of_lt (cast_word modulus evaluated).2 (by decide)⟩)
 
 theorem bit_part (modulus : ctx.modulus = Field.modulus) (condition : Expr .bool) :
     (⟨.native 1, [.select condition (.native 1) (.native 0)]⟩ : Part).Reads ctx env :=
-  width_part modulus (by decide) (by decide) fun _ evaluated =>
-    Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)
+  width_part modulus fun _ evaluated =>
+    ⟨by decide, by decide, Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)⟩
 
 private theorem chosen {condition : Expr .bool} {yes no : Scalar} {word bound : Nat}
     (first : ∀ word, yes.eval ctx env = .ok word → word < bound)

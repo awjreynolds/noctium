@@ -32,7 +32,7 @@ private theorem ite_ok {p : Prop} [Decidable p] {first second : Except ε α} {r
       (p ∧ first = .ok result) ∨ (¬p ∧ second = .ok result) := by
   split <;> simp_all
 
-private theorem guard_ok {p : Prop} [Decidable p] {message : ε} {stopped : β → Except ε α}
+theorem guard_ok {p : Prop} [Decidable p] {message : ε} {stopped : β → Except ε α}
     {next : Except ε α} {result : α}
     (same : (if p then (throw message : Except ε β) >>= stopped else next) = .ok result) :
     next = .ok result := by

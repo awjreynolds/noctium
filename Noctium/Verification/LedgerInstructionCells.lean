@@ -154,13 +154,13 @@ private theorem width_alignment {width : Nat} (small : width < 2 ^ 32) :
     show width ≠ Field.modulus - 1 by omega]
 
 theorem width_part (modulus : ctx.modulus = Field.modulus) {width : Nat} {value : Scalar}
-    (positive : 0 < width) (one : width ≤ 31)
-    (fits : ∀ word, value.eval ctx env = .ok word → word < 256 ^ width) :
+    (fits : ∀ word, value.eval ctx env = .ok word → 0 < width ∧ width ≤ 31 ∧ word < 256 ^ width) :
     Part.Reads ctx env ⟨.native width, [value]⟩ := by
   intro tag words tagged filled
   obtain ⟨rfl, _⟩ := native_eval modulus tagged
   obtain ⟨word, evaluated, rfl⟩ := evaluates_one.mp filled
-  refine ⟨.bytes tag, _, width_alignment (by omega), atom_one ?_ (fits word evaluated)⟩
+  obtain ⟨positive, one, small⟩ := fits word evaluated
+  refine ⟨.bytes tag, _, width_alignment (by omega), atom_one ?_ small⟩
   obtain ⟨length, rfl⟩ := Nat.exists_eq_add_of_lt positive
   simp only [Nat.zero_add, Alignment.wordBounds]
   rw [Nat.mod_eq_of_lt (by omega), Nat.div_eq_of_lt (by omega)]
