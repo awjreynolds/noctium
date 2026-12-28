@@ -283,6 +283,15 @@ jobs:
           use-github-cache: false
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
+      - name: Run the build steps of the README
+        run: |
+          set -euo pipefail
+          steps=$(sed -n '/^cd noctium$/,/^```$/p' README.md | sed '1d;$d')
+          [[ $steps == "lake build"* ]]
+          bash -euo pipefail -c "$steps"
+          test -s build/bounded/BoundedScalars.apply.zkir
+          test -s build/bounded/BoundedScalars.apply.impact.json
+          rm -r build/bounded
       - name: Replay the default-build source correspondence
         run: |
           bash scripts/proofs/replay-shipped-operations.sh

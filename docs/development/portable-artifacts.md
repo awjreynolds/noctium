@@ -46,7 +46,7 @@ lake exe noctium compile examples/PrivateStateCounter.lean \
   --emit ledger --emit witness --output build/private-counter
 ```
 
-Repeat `--emit` to select artifact roles. The target profile still selects the ledger and ZKIR versions. The compiler checks the full source and emits the selected products into a new or empty directory.
+Repeat `--emit` to select artifact roles. The target profile still selects the ledger and ZKIR versions. The compiler checks the full source and emits the selected products into a new or empty directory. It removes repeated range checks and assertions by default. Generate fresh keys whenever a circuit changes.
 
 ### Pin the target in the source
 

@@ -229,9 +229,10 @@ class PausedHosts(unittest.TestCase):
         self.assertEqual(sum(len(r.get("pausedHostCases", [])) for r in features), 5)
         for feature in features:
             self.assertFalse(any(map(policy.paused, feature["observedEvidence"])), feature["id"])
-        for page in (ROOT / "README.md", COMPAT / "comparison.md"):
-            for name in ("C / C++", "Swift / Apple", "Kotlin / Android"):
-                self.assertIn(f"| {name} | [paused](", page.read_text())
+        for name in ("C / C++", "Swift / Apple", "Kotlin / Android"):
+            self.assertIn(f"| {name} | [paused](", (COMPAT / "comparison.md").read_text())
+        self.assertIn("Swift, Kotlin and C/C++ hosts are [paused](docs/development/paused-hosts.md)",
+                      (ROOT / "README.md").read_text())
 
     def test_only_node_tracks_the_scalar_state_pin(self):
         writer = runpy.run_path(str(ROOT / "scripts/proofs/write-scalar-states.py"))

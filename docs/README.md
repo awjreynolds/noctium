@@ -21,7 +21,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Replace a verifier and lock a contract | [Staged upgrade](development/staged-verifier-upgrade.md), [Node submission and recovery](development/big-bang-12-handoff.md#prepared-maintenance-submission), [Node adapter](../sdk/node/README.md#submit-and-recover-a-staged-maintenance-transaction) |
 | Exchange contract state with Compact | [State layout](development/state-layout.md) |
 | Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C/C++ control header](../runtime/include/noctium_control.h) |
-| Build a native application | [Rust client](development/native-client.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
+| Build an application | [Rust client](development/native-client.md), [TypeScript with WASM](development/web-witness-sdk.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
 | Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
@@ -89,6 +89,13 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Resumable native preparation](development/native-preparation-cursor.md), checked ledger reads before private inputs arrive, with one ordered native executor.
 - [Sequential native cell reads](development/sequential-state.md), with source-generated read-after-write fixtures and historical Ledger 9 runtime records. Generic state preservation remains separate proof work.
 - [Composite type identity and bounded layouts](development/composite-types.md), plus [checked values and Rust codecs](development/composite-values.md). [Component-aware helper outputs](development/component-disclosure.md) compile to native circuit leaves with disclosure checks. Bytes32-keyed ledger records support nonempty Native-only layouts.
+- [Constructors](development/constructors.md) with sealed metadata, and [Counter operations](development/native-counter.md).
+- [Lists](development/native-lists.md) and [conditional removal from a Map](development/native-map-remove.md).
+- [Explicit copy](development/native-copy.md), [field inversion with its refusal of zero](../tests/NativeInverse.lean) and [byte reversal](../tests/NativeByteReverse.lean).
+- [Committed results and typed call arguments](development/committed-returns.md), which bind values to Midnight's communication commitment.
+- [Disclosure to one named reader](development/directed-disclosure.md), an example with a sealed Jubjub key.
+- [Confidential token](development/confidential-token.md), the largest example contract, with its evidence and gaps.
+- [Names in Lean, C and headers](development/namespaces.md).
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.
 - [Compiler optimisation strategy](research/compiler-optimisation-strategy.md), a primary-source review of Lean compilation, explicit artifact targets, ZKIR constraints and plan size.

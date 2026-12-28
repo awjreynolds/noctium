@@ -2,7 +2,7 @@
   "sources": "7204ae4c580e35321c80632457f89650d1e1a2bc38ff6921f20889b3b157f301",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "ec8fccc9763fbc059af7d04bb52acf8dea2122736f1446cf70e0c4812c3ff7a2",
+    "docs/README.md": "3903dd368421c16c57f611a542dd6ba5c9841272c3e1931c0ed368ab4f280c55",
     "docs/ROADMAP.md": "fd436a6908306bca8b601d0ceee9e838b52dce4256236a22fed214328545fef7",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
@@ -136,7 +136,7 @@
     "docs/development/packed-composite-returns.md": "4975c40fff6b7a70a4e73afb5a724a919c55b444a89c1892f2bae4b4a1971c6e",
     "docs/development/paused-hosts.md": "903aa6b77da1502aa8f65c7e48dbdce638cec8bed09289027812e3fb51c1a3b0",
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
-    "docs/development/portable-artifacts.md": "d88c90040c83c45ea098a75c9950fee42a3610d2e796f620882ced3cf1f13d44",
+    "docs/development/portable-artifacts.md": "02d96e2e6e4eb0cc75d18a336d2bb35030fb369cdccd012f592e290b457b2abb",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
     "docs/development/private-claim-artifact-certificates.md": "5add9b04b02a2c372c09bf9c5287c481a2a68d665741369f9ebe73eae576ccd2",
     "docs/development/private-claim-deployment-audit.md": "01611d6039ddb2240ffa4232067600be284ba0101b9614367e0a06630dcbe1df",

@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
-COMPILER, PICTURE = CHECK["COMPILER"], CHECK["PICTURE"]
+README, COMPILER, PICTURE = CHECK["README"], CHECK["COMPILER"], CHECK["PICTURE"]
 
 
 class ReaderPages(unittest.TestCase):
@@ -17,12 +17,13 @@ class ReaderPages(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name).resolve()
-        for folder in ("Noctium", "proofs"):
+        for folder in ("Noctium", "proofs", "examples"):
             (self.root / folder).symlink_to(ROOT / folder)
-        for name in {*CHECK["PAGES"], PICTURE, CHECK["LIBRARY_LIST"], *CHECK["REPLAYS"],
+        for name in {*CHECK["PAGES"], PICTURE, CHECK["LIBRARY_LIST"], CHECK["CAPABILITIES"],
                      *CHECK["REPLAYS"].values()}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(ROOT / name, self.root / name)
+            if not (self.root / name).exists():
+                shutil.copy(ROOT / name, self.root / name)
         self.assertEqual(CHECK["errors"](self.root), [])
 
     def refused(self, name, text):
@@ -96,13 +97,28 @@ class ReaderPages(unittest.TestCase):
         self.refuse_each(CHECK["CALL_LIST"], r"^      ``(iff_source),", "other", "iff_source is missing")
 
     def test_the_number_of_replayed_entrypoints(self):
-        self.refuse_each(COMPILER, r"on (\d+) entrypoints", "34", "replay checks 33")
+        for page in CHECK["PAGES"]:
+            self.refuse_each(page, r"on (\d+) entrypoints", "34", "replay checks 33")
         self.refuse_each(CHECK["CALL_LIST"], r'^( +\("NativeSet\.update", updateSets\), )', "",
                          "replay checks 32")
 
+    def test_every_fact_of_the_readme(self):
+        self.refuse_each(README, r"^(Noctium is a compiler)", "Noctium has a compiler", "first sentence")
+        self.refuse_each(README, r"^(# Noctium)$", "# A compiler", "first sentence")
+        self.refuse_each(README, r"(Comparisons with `<` and `<=` are not in it\.)", "", "covers `<`")
+        for group in (1, 2):
+            self.refuse_each(README, r"(\d+) of \[(\d+) listed", "7", "0 of 220 rows", group)
+        self.refuse_each(CHECK["CAPABILITIES"], r'"status": "(needs evidence)"', "accepted",
+                         "1 of 220 rows")
+        text = (self.root / README).read_text()
+        room = CHECK["README_WORDS"] - len(text.split())
+        self.assertEqual(self.refused(README, text + "word " * room), [])
+        self.assertRegex("\n".join(self.refused(README, text + "word " * (room + 1))), "601 words")
+
     def test_what_the_compiler_and_the_check_leave_out(self):
-        self.refuse_each(COMPILER, r"(The compiler does not run this check today\.)", "",
-                         "whether the compiler runs")
+        for page in CHECK["PAGES"]:
+            self.refuse_each(page, r"(The compiler does not run this check today\.)", "",
+                             "whether the compiler runs")
         for form in CHECK["WITHOUT_RULE"]:
             self.refuse_each(COMPILER, rf"has no rule for[^.\n]*({re.escape(form)})", "",
                              "no rule for")
@@ -126,6 +142,7 @@ class ReaderPages(unittest.TestCase):
             "proofs", CHECK["RULES"], source.replace("    | _, _ => none",
                                                      "    | _, .ult left right => none\n    | _, _ => none"))
         self.assertIn("the check has no rule for ['`boolNot`', '`boolOr`', '`boolXor`']", found)
+        self.assertIn("README.md: say whether the check covers `<` and `<=`", found)
 
 
 if __name__ == "__main__":

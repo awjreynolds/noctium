@@ -1,6 +1,7 @@
 """Compare the pages for new readers with the sources that they describe."""
 
 from functools import cache
+import json
 from pathlib import Path
 import posixpath
 import re
@@ -10,7 +11,10 @@ import xml.etree.ElementTree as ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = "docs/compiler.md"
 PICTURE = "docs/assets/compiler.svg"
-PAGES = (COMPILER,)
+README = "README.md"
+PAGES = (README, COMPILER)
+README_WORDS = 600
+CAPABILITIES = "docs/compatibility/native-220.json"
 LIBRARY_LIST = "tests/PublishedTheorems.lean"
 CALL_LIST = "scripts/proofs/EffectCallReplay.lean"
 TOKEN_SCRIPT = "scripts/proofs/replay-confidential-token-transfer.sh"
@@ -40,15 +44,13 @@ def listed(text, name):
                for found in re.findall(r"``([\w.]+)", text))
 
 
-def unlisted(root, page, file, name):
+def unlisted(root, file, name):
     """Name the list that must check the axioms of a theorem and leaves it out."""
     full = qualified((root / file).read_text(), name)
     if file.startswith("Noctium/"):
         return [] if listed((root / LIBRARY_LIST).read_text(), full) else [LIBRARY_LIST]
-    scripts = [script for script in REPLAYS if script in (root / page).read_text()]
-    if any(listed((root / REPLAYS[script]).read_text(), full) for script in scripts):
-        return []
-    return ["a replay script on the page"]
+    found = any(listed((root / name).read_text(), full) for name in REPLAYS.values())
+    return [] if found else ["every replay script"]
 
 
 def declaration_errors(root, page):
@@ -62,7 +64,7 @@ def declaration_errors(root, page):
         elif found[1] == "theorem":
             places.setdefault(name, []).append(file)
             errors += [f"{page}: {name} is missing from {place}"
-                       for place in unlisted(root, page, file, name)]
+                       for place in unlisted(root, file, name)]
     for block in BLOCK.findall(text):
         name = re.match(r"theorem (\w+)\b", block)
         files = places.get(name[1], []) if name else [
@@ -104,20 +106,48 @@ def compiler_errors(root):
     axioms = re.search(r"uses three axioms.*?: ([^\n]+)$", text, re.MULTILINE)
     if not axioms or set(re.findall(r"`([^`]+)`", axioms[1])) != AXIOMS:
         errors.append(f"{COMPILER}: wrong list of axioms")
+    line = re.search(r"The check has no rule for ([^.\n]+)\.", text)
+    if set(re.findall(r"`[^`]+`", line[1]) if line else []) != without_rule(root):
+        errors.append(f"{COMPILER}: the check has no rule for {sorted(without_rule(root))}")
+    return errors
+
+
+def without_rule(root):
+    rules = (root / RULES).read_text()
+    return {spelled for spelled, form in WITHOUT_RULE.items()
+            if not re.search(rf"\| _, \.{form}\b", rules)}
+
+
+def replayed(root):
     replay = (root / CALL_LIST).read_text()
     entries = re.search(r"from do\n  let some directory(.*?)\n  for name in ", replay, re.DOTALL)
-    count = len(re.findall(r'\("[A-Z][\w.]+\.\w+",', entries[1]))
-    if re.findall(r"on (\d+) entrypoints", text) != [str(count)]:
-        errors.append(f"{COMPILER}: the replay checks {count} entrypoints")
+    return len(re.findall(r'\("[A-Z][\w.]+\.\w+",', entries[1]))
+
+
+def check_status_errors(root, page):
+    text = (root / page).read_text()
+    errors = []
+    if re.findall(r"on (\d+) entrypoints", text) != [str(replayed(root))]:
+        errors.append(f"{page}: the replay checks {replayed(root)} entrypoints")
     users = compiler_users((root / "Noctium").resolve())
     if users or "The compiler does not run this check today." not in text:
-        errors.append(f"{COMPILER}: say whether the compiler runs the check {users}")
-    line = re.search(r"The check has no rule for ([^.\n]+)\.", text)
-    named = set(re.findall(r"`[^`]+`", line[1])) if line else set()
-    missing = {spelled for spelled, form in WITHOUT_RULE.items()
-               if not re.search(rf"\| _, \.{form}\b", (root / RULES).read_text())}
-    if named != missing:
-        errors.append(f"{COMPILER}: the check has no rule for {sorted(missing)}")
+        errors.append(f"{page}: say whether the compiler runs the check {users}")
+    return errors
+
+
+def readme_errors(root):
+    text = (root / README).read_text()
+    errors = []
+    if len(text.split()) > README_WORDS:
+        errors.append(f"{README}: {len(text.split())} words, at most {README_WORDS}")
+    if not text.startswith("# Noctium\n\nNoctium is a compiler"):
+        errors.append(f"{README}: say what Noctium is in the first sentence")
+    order = "Comparisons with `<` and `<=` are not in it."
+    if (order in text) != ({"`<`", "`<=`"} <= without_rule(root)):
+        errors.append(f"{README}: say whether the check covers `<` and `<=`")
+    rows = [row["status"] for row in json.loads((root / CAPABILITIES).read_text())["rows"]]
+    if re.findall(r"(\d+) of \[(\d+) listed", text) != [(str(rows.count("accepted")), str(len(rows)))]:
+        errors.append(f"{README}: {rows.count('accepted')} of {len(rows)} rows are accepted")
     return errors
 
 
@@ -132,7 +162,8 @@ def axiom_policy_errors(root):
 
 def errors(root=ROOT):
     return [*(error for page in PAGES for error in declaration_errors(root, page)),
-            *compiler_errors(root), *axiom_policy_errors(root)]
+            *(error for page in PAGES for error in check_status_errors(root, page)),
+            *readme_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
 
 
 def main():
