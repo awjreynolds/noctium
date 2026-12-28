@@ -10,7 +10,7 @@ use crate::value::encoding::{
 };
 use crate::value::unsigned;
 use crate::{ScalarType, aggregates, foreign, jubjub, scalars};
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::fab::AlignedValue;
 use base_crypto::hash::HashOutput;
 use base_crypto::repr::BinaryHashRepr;
