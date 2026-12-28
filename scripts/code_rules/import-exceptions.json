@@ -1,5 +1,5 @@
 {
   "Noctium/Backend/LedgerReadOptimization.lean": ["Noctium.Verification.NativeRelationJson"],
-  "Noctium/Types/ValueExpressions.lean": ["Noctium.Semantics"],
-  "Noctium/Witness.lean": ["Noctium.Backend.Zkir"]
+  "Noctium/Frontend/Core.lean": ["Noctium.Compile.Witness"],
+  "Noctium/Types/ValueExpressions.lean": ["Noctium.Semantics"]
 }

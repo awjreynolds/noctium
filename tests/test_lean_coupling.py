@@ -71,6 +71,10 @@ REFUSED = {
             *("Noctium/Witness/Semantics.lean", "Noctium/Authoring.lean"),
         )
     ],
+    "before the compile stage": [
+        (source, "Noctium.Compile.Witness")
+        for source in ("Noctium/Witness.lean", "Noctium/Control.lean", CORE)
+    ],
     "front end": [(CORE, "Noctium.Authoring"), (CORE, "Noctium.Authoring.QuoteModule")],
 }
 ACCEPTED = [
@@ -120,13 +124,13 @@ LATER_RANGES = ((0x30, 0x39), (0x21, 0x21), (0x3F, 0x3F), (0x27, 0x27))
 OUTSIDE = "proofs tests examples scripts"
 REFUSED_AREAS = {
     "Base": f"Verification {OUTSIDE}",
-    "IR": f"Semantics Backend Verification {OUTSIDE}",
-    "Semantics": f"Backend Verification {OUTSIDE}",
-    "Helpers": f"Backend Verification {OUTSIDE}",
+    "IR": f"Semantics Backend Compiler Verification {OUTSIDE}",
+    "Semantics": f"Backend Compiler Verification {OUTSIDE}",
+    "Helpers": f"Backend Compiler Verification {OUTSIDE}",
     "Backend": f"Helpers Witness Authoring Frontend Compiler Verification root {OUTSIDE}",
-    "Witness": f"Backend Verification {OUTSIDE}",
-    "Authoring": f"Backend Verification {OUTSIDE}",
-    "Frontend": f"Backend Authoring Verification {OUTSIDE}",
+    "Witness": f"Backend Compiler Verification {OUTSIDE}",
+    "Authoring": f"Backend Compiler Verification {OUTSIDE}",
+    "Frontend": f"Backend Compiler Authoring Verification {OUTSIDE}",
     "Compiler": f"Verification {OUTSIDE}",
     "Verification": f"Witness Authoring Frontend Compiler root {OUTSIDE}",
     "audit": f"Verification {OUTSIDE}",

@@ -4502,7 +4502,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       match Helpers.Wire.attach program (codecs.map (·.2)) with
       | .ok _ => pure ()
       | .error message => throwErrorAt stx message
-    let describeOutputs (program : Program) (compiled : Witness.Compiled) : CommandElabM _ := do
+    let describeOutputs (program : Program) (prepared : Witness.Prepared) : CommandElabM _ := do
       let mut logicalEnv : List (String × Ty × TSyntax `term) := []
       for input in inputs do
         let value ← `(@Noctium.Expr.ref $(← tyTerm input.ty) $(stringTerm input.name))
@@ -4531,7 +4531,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           | .expression source =>
             Noctium.quoteSourceExpression logicalEnv source binding.ty
           | .call site => do
-            let some call := compiled.calls.find? (·.site == site)
+            let some call := prepared.calls.find? (·.site == site)
               | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
             unless call.result == .scalar binding.ty do
               throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical alias"
@@ -4547,7 +4547,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
             | .expression expression =>
               Noctium.quoteSourceExpression logicalEnv expression fieldType
             | .call site => do
-              let some call := compiled.calls.find? (·.site == site)
+              let some call := prepared.calls.find? (·.site == site)
                 | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
               unless call.result == .scalar fieldType do
                 throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical output"
@@ -4558,7 +4558,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           logicalOutputAliases := logicalOutputAliases ++ [(item.name, fieldType, aliasName)]
       let mut registeredAggregates := []
       if useOutputViews then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"
@@ -4611,7 +4611,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         unless remaining.isEmpty do
           throwErrorAt stx "circuit output layout did not consume the compiled Native fields"
       else if authoredOutputs.any (·.value.nominalUInt.isSome) then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"

@@ -1,6 +1,5 @@
 import Noctium.Control
 import Noctium.Witness.Ledger
-import Noctium.Backend.Zkir
 import Noctium.NativeExpression
 import Noctium.Target
 
@@ -90,6 +89,12 @@ private def inputBindings (program : Program) (plan : Json) (entry : Export) : E
       ("type", toJson (← resultToken program plan entry.span type)), ("inputs", toJson names)]]
   pure (toJson bindings)
 
+structure Prepared where
+  circuit : Circuit
+  plan : Json
+  binding : Json
+  calls : List Helpers.WitnessCallBinding := []
+
 structure Compiled where
   circuit : Circuit
   plan : Json
@@ -104,10 +109,15 @@ private def boundedNativePlan (plan binding : Json) : Except Diagnostic Json := 
   if plan.compress.utf8ByteSize > 1048576 then fail {} "bound witness plan exceeds byte limit"
   pure plan
 
-private def bindHosted (program : Program) (entry : Export) (entryName : String)
+protected def bind (prepared : Prepared) (relation : Json) : Except Diagnostic Compiled := do
+  let binding ← setField prepared.binding "nativeRelation" relation
+  let plan ← boundedNativePlan prepared.plan binding
+  pure {circuit := prepared.circuit, plan, binding, calls := prepared.calls}
+
+private def describeHosted (program : Program) (entry : Export) (entryName : String)
     (plan : Json) (circuit : Circuit) (calls : List Helpers.WitnessCallBinding)
-    (native : Json) (bindingOutputs : List Output) (forceGuards : Bool := false) :
-    Except Diagnostic Compiled := do
+    (bindingOutputs : List Output) (forceGuards : Bool := false) :
+    Except Diagnostic Prepared := do
   let guardedCalls := forceGuards || calls.any (·.guarded)
   let mut callRows := []
   for call in calls do
@@ -127,14 +137,13 @@ private def bindHosted (program : Program) (entry : Export) (entryName : String)
       ("type", toJson (scalarName input.ty)), ("visibility", toJson (if input.visibility == .public then "public" else "private"))])),
     ("circuitOutputs", toJson (bindingOutputs.map fun output => Json.mkObj [("name", toJson output.name),
       ("type", toJson (scalarName output.ty))])),
-    ("calls", toJson callRows), ("nativeRelation", native)]
-  pure {circuit, binding, calls, plan := ← boundedNativePlan plan binding}
+    ("calls", toJson callRows)]
+  pure {circuit, binding, calls, plan}
 
 /-- The native workflow requires declared providers and an exact ordered map
 from executed calls to actual fresh private inputs. Host-only control is separate. -/
-def compileWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
-    (circuitName : String := "") (outputName : String := "")
-    (rewrites : Backend.Zkir.Rewrites := .disabled) : Except Diagnostic Compiled := do
+def prepareWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
+    (circuitName : String := "") (outputName : String := "") : Except Diagnostic Prepared := do
   let program ← Helpers.prepareProgramWithLimits limits program
   let plan ← Control.compileTypedWithLimits limits program entryName 1048576
   let some entry := program.exports.find? (·.name == entryName) | fail {} "unknown witness entrypoint"
@@ -149,12 +158,11 @@ def compileWithLimits (limits : Helpers.Limits) (program : Program) (entryName :
     if circuit.inputs.any (·.name == outputName) then
       fail entry.span "witness output name collides with an input"
     circuit := {circuit with outputs := [{output with name := outputName}]}
-  let native ← Backend.Zkir.lowerCircuit circuit rewrites
-  bindHosted program entry entryName plan circuit lowered.calls native circuit.outputs
+  describeHosted program entry entryName plan circuit lowered.calls circuit.outputs
 
-def compile (program : Program) (entryName : String) (circuitName : String := "")
-    (outputName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled) : Except Diagnostic Compiled :=
-  compileWithLimits {} program entryName circuitName outputName rewrites
+def prepare (program : Program) (entryName : String) (circuitName : String := "")
+    (outputName : String := "") : Except Diagnostic Prepared :=
+  prepareWithLimits {} program entryName circuitName outputName
 
 /-- Bind the same source invocation to the actual ledger call relation, rather
 than substituting the standalone relation's public-return convention. -/
@@ -175,9 +183,16 @@ def bindEntrypoint (compiled : Compiled) (relation : Json) (contractName entrypo
     ("nativeCircuitFile", toJson nativeCircuitFile), ("targetProfile", toJson targetProfile)])
   pure {compiled with binding, plan := ← boundedNativePlan compiled.plan binding}
 
-structure CompiledEntrypoint where
+structure LedgerCall where
+  ordinal : Nat
+  effect : Nat
+  read : Option String
+
+structure PreparedEntrypoint where
   entrypoint : Entrypoint
-  witness : Compiled
+  witness : Prepared
+  ledgerCalls : List LedgerCall
+  span : SourceSpan
 
 /-- Host execution is needed for provider calls and invocation-local private stages. -/
 def needsLedgerHost (program : Program) : Except Diagnostic Bool := do
@@ -185,10 +200,8 @@ def needsLedgerHost (program : Program) : Except Diagnostic Bool := do
   pure (summaries.any fun summary => summary.effects.any fun effect =>
     effect == .witness || effect == .privateState)
 
-/-- Compile one source body into the typed host scheduler and its native ledger relation. -/
-def compileLedger (program : Program) (entryName : String) (ledger : List StateDecl)
-    (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled) :
-    Except Diagnostic CompiledEntrypoint := do
+def prepareLedger (program : Program) (entryName : String) (ledger : List StateDecl)
+    (circuitName : String := "") : Except Diagnostic PreparedEntrypoint := do
   let transformed ← Ledger.transform program
   let plan ← Control.compileTypedWithLimits {} transformed.host entryName
   let some entry := transformed.host.exports.find? (·.name == entryName)
@@ -197,9 +210,7 @@ def compileLedger (program : Program) (entryName : String) (ledger : List StateD
     (eraseProgram transformed.native) entryName ledger
   let compiledEntry := if circuitName.isEmpty then lowered.entrypoint else
     {lowered.entrypoint with circuit := {lowered.entrypoint.circuit with name := circuitName}}
-  let native ← Backend.Zkir.lowerEntrypoint ledger compiledEntry rewrites
-  let (impact, boundaries) ← Backend.Impact.lowerWithEffectBoundaries ledger compiledEntry
-  let mut rows := []
+  let mut ledgerCalls := []
   for call in lowered.calls do
     if let some descriptor := transformed.calls.find? (·.site == call.site) then
       let preceding := compiledEntry.effects.take call.effectCount
@@ -231,32 +242,36 @@ def compileLedger (program : Program) (entryName : String) (ledger : List StateD
             fail entry.span "ledger callback map write mismatch"
           pure none
         | _ => fail entry.span "ledger callback must follow a typed cell or map effect"
-      let some operationEnd := boundaries[index]?
-        | fail entry.span "ledger callback operation boundary is absent"
-      unless operationEnd > 0 && operationEnd ≤ impact.operations.length do
-        fail entry.span "ledger callback operation boundary is invalid"
-      rows := rows ++ [Json.mkObj [("ordinal", toJson (toString call.ordinal)),
-        ("operationEnd", toJson operationEnd), ("read", toJson read)]]
-  let compiled ← bindHosted transformed.host entry entryName plan compiledEntry.circuit lowered.calls native
-    compiledEntry.returns true
-  let binding ← setField compiled.binding "ledgerCalls" (toJson rows)
-  let compiled := {compiled with binding, plan := ← boundedNativePlan compiled.plan binding}
-  pure {entrypoint := compiledEntry, witness := compiled}
+      ledgerCalls := ledgerCalls ++ [{ordinal := call.ordinal, effect := index, read}]
+  let witness ← describeHosted transformed.host entry entryName plan compiledEntry.circuit
+    lowered.calls compiledEntry.returns true
+  pure {entrypoint := compiledEntry, witness, ledgerCalls, span := entry.span}
+
+def bindLedger (prepared : PreparedEntrypoint) (relation : Json) (operations : Nat)
+    (boundaries : List Nat) : Except Diagnostic Compiled := do
+  let mut rows := []
+  for call in prepared.ledgerCalls do
+    let some operationEnd := boundaries[call.effect]?
+      | fail prepared.span "ledger callback operation boundary is absent"
+    unless operationEnd > 0 && operationEnd ≤ operations do
+      fail prepared.span "ledger callback operation boundary is invalid"
+    rows := rows ++ [Json.mkObj [("ordinal", toJson (toString call.ordinal)),
+      ("operationEnd", toJson operationEnd), ("read", toJson call.read)]]
+  let binding ← setField prepared.witness.binding "ledgerCalls" (toJson rows)
+  Witness.bind {prepared.witness with binding} relation
 
 /-- Existing state-only bodies retain their native-only path. -/
-def compileStateEntrypointWithWitness (program : Program) (entryName : String)
-    (ledger : List StateDecl) (circuitName : String := "")
-    (rewrites : Backend.Zkir.Rewrites := .disabled) :
-    Except Diagnostic (Entrypoint × Option Compiled) := do
+def prepareStateEntrypoint (program : Program) (entryName : String) (ledger : List StateDecl)
+    (circuitName : String := "") : Except Diagnostic (Entrypoint × Option PreparedEntrypoint) := do
   let program ← Helpers.bindLedgerEntrypoint {} program entryName ledger
   if ← needsLedgerHost program then
-    let compiled ← compileLedger program entryName ledger circuitName rewrites
-    return (compiled.entrypoint, some compiled.witness)
+    let prepared ← prepareLedger program entryName ledger circuitName
+    return (prepared.entrypoint, some prepared)
   let entry ← Helpers.compileEntrypointFor program entryName ledger
   return (entry, none)
 
 def compileStateEntrypoint (program : Program) (entryName : String) (ledger : List StateDecl) :
     Except Diagnostic Entrypoint := do
-  return (← compileStateEntrypointWithWitness program entryName ledger).1
+  return (← prepareStateEntrypoint program entryName ledger).1
 
 end Noctium.Witness

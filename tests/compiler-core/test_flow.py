@@ -14,6 +14,7 @@ HEADER = "import Noctium.Compiler\nopen scoped Noctium\n"
 PLAIN = "noctium_circuit plain where\nend\n"
 TARGET = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LIMIT = "native producer invariant: native producer resource limit exceeded"
+ROLES = [[], *(["--emit", role] for role in ("control", "ledger", "observations", "specialization", "standalone"))]
 
 
 class CompilerFlow(unittest.TestCase):
@@ -154,27 +155,30 @@ end
         body = (HERE / "WitnessLimit.lean").read_text()
         source = self.work / f"{self._testMethodName}.lean"
         program = body + declaration + "\n#noctium_check\n"
-        source.write_text(program.replace(".bytes 1024", ".bytes 1"))
+        source.write_text(program.replace("1024", "1"))
         control = self.run_command("lean", source)
         self.assertEqual(control.returncode, 0, control.stdout)
         self.assertIn("checked 1 circuit(s)", control.stdout)
         declarations = body + declaration + "\n"
         source.write_text(declarations)
         declared = self.run_command("lean", source)
+        self.assertEqual((declared.returncode, declared.stdout), (0, ""))
         source.write_text(program)
         result = self.run_command("lean", source)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertNotIn("checked ", result.stdout)
         site = f"{source}:{len(declarations.splitlines()) + 1}:0: error: "
-        if declared.returncode == 0:
-            self.assertTrue(any(line.startswith(site) and line.endswith(LIMIT)
-                                for line in result.stdout.splitlines()), result.stdout)
-        else:
-            self.assertEqual(declared.returncode, 1, declared.stdout)
-            self.assertIn(site + "source contains no Noctium circuit declarations", result.stdout.splitlines())
-            for output in (declared.stdout, result.stdout):
-                self.assertTrue(any(": error: " in line and line.endswith(LIMIT)
-                                    for line in output.splitlines()), output)
+        errors = [line for line in result.stdout.splitlines() if ": error: " in line]
+        self.assertEqual(len(errors), 1, result.stdout)
+        self.assertTrue(errors[0].startswith(site) and errors[0].endswith(LIMIT), result.stdout)
+        self.assertNotIn("checked ", result.stdout)
+        source.write_text(declarations)
+        output = self.work / f"{self._testMethodName}-output"
+        for command in (["check"], *(["compile", "--output", output, *roles] for roles in ROLES)):
+            with self.subTest(command=command):
+                refused = self.run_command(CLI, command[0], source, *command[1:])
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn(LIMIT, refused.stdout)
+                self.assertFalse(output.exists())
 
     def test_witness_circuit_limit(self):
         self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')
@@ -184,6 +188,27 @@ end
   cell saved : Native
   entry pick from oversized entry "pick" end
 end''')
+
+    def test_module_witness_limit(self):
+        self.witness_limit("""def moduleSource : Specialization.Program := {
+  base := {witnesses := oversized.witnesses}
+  declarations := [{
+    id := ⟨0, 0⟩, name := "pick"
+    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
+    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
+  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
+    {name := "first", type := .bytes (.literal 1024), visibility := .private},
+    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
+def moduleRoot : Modules.Definition := {
+  members := [
+    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
+      program := `moduleSource, exportName := "pick"}},
+    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
+  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
+  exports := [{name := "pick", target := .localMember 1}]}
+noctium_module from moduleRoot
+def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
+noctium_module_contract ModuleLimit from moduleRequest""")
 
     def test_rows(self):
         output = self.work / "rows"

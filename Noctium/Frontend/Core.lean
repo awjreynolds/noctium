@@ -6,7 +6,7 @@ import Noctium.Helpers
 import Noctium.Helpers.Specialization
 import Noctium.ComponentDisclosure
 import Noctium.Control
-import Noctium.Witness
+import Noctium.Compile.Witness
 import Noctium.Modules
 import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
@@ -272,10 +272,6 @@ initialize witnessRegistry : SimplePersistentEnvExtension WitnessInfo (Array Wit
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
-
-/-- Reuse checked witness compilations within this elaboration environment. -/
-initialize checkedWitnesses : EnvExtension (NameMap Witness.Compiled) ←
-  registerEnvExtension (pure {})
 
 initialize moduleSourceRegistry : SimplePersistentEnvExtension ModuleSourceInfo (Array ModuleSourceInfo) ←
   registerSimplePersistentEnvExtension {
@@ -9361,7 +9357,7 @@ scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" i
 `describeOutputs` also names each output and its leaves. -/
 unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportName : String)
     (outputName : String := "") (observationArtifact? : Option String := none)
-    (describeOutputs : Helpers.Program → Witness.Compiled →
+    (describeOutputs : Helpers.Program → Witness.Prepared →
       CommandElabM (List (String × Ty × Name) × List (String × Name × List String) ×
         List LeafTrace.OutputName × List (String × NominalUIntType)) :=
       fun _ _ => pure ([], [], [], []))
@@ -9370,19 +9366,19 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     (nominalUIntInputs : List (String × NominalUIntType) := []) : CommandElabM Unit := do
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     let fullName := (← getCurrNamespace) ++ name.getId
-    let compiled ← match Witness.compile program exportName fullName.toString outputName with
+    let prepared ← match Witness.prepare program exportName fullName.toString outputName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
     let (logicalOutputs, aggregateOutputs, outputNames, nominalUIntOutputs) ←
-      describeOutputs program compiled
-    let outputs := compiled.circuit.outputs.map fun value => (value.name, value.ty)
+      describeOutputs program prepared
+    let outputs := prepared.circuit.outputs.map fun value => (value.name, value.ty)
     let sourceTerm := mkCIdent sourceName
     let fullNameTerm := stringTerm fullName.toString
     let exportNameTerm := stringTerm exportName
     let outputNameTerm := stringTerm outputName
     let name : TSyntax `ident := ⟨name⟩
     if useCheckedCircuitValue then do
-      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr compiled.circuit
+      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr prepared.circuit
       let hints := ReducibilityHints.regular (getMaxHeight (← getEnv) circuitValue + 1)
       liftCoreM <| Lean.addAndCompile <| Declaration.defnDecl {
         name := fullName
@@ -9395,11 +9391,11 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       Lean.Elab.addDeclarationRangesFromSyntax fullName name.raw
     else do
       let circuitDefinition ← `(def $name : Noctium.Circuit :=
-        match Noctium.Witness.compile $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
+        match Noctium.Witness.prepare $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
         | .ok value => value.circuit
         | .error _ => {name := $fullNameTerm, inputs := [], outputs := [], constraints := []})
       elabCommand circuitDefinition
-    match Disclosure.circuit compiled.circuit with
+    match Disclosure.circuit prepared.circuit with
     | .ok _ => pure ()
     | .error diagnostic => failDisclosure diagnostic
     let some exported := program.exports.find? (·.name == exportName)
@@ -9413,8 +9409,8 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       pure (CallInputView.mk input.name fields)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
-      inputs := compiled.circuit.inputs.map fun input => (input.name, input.ty),
-      publicInputs := (compiled.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
+      inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
+      publicInputs := (prepared.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
       outputs,
       nominalUIntInputs,
       nominalUIntOutputs,
@@ -9427,7 +9423,6 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       specializationArtifact?}
     modifyEnv fun env => witnessRegistry.addEntry env {
       circuitName := fullName, sourceName, exportName, outputName, observationArtifact?}
-    modifyEnv fun env => checkedWitnesses.modifyState env (·.insert fullName compiled)
 
 @[command_elab witnessCircuitCommand] unsafe def elabWitnessCircuit : CommandElab := fun stx => do
   match stx with
@@ -9544,8 +9539,8 @@ unsafe def rebuildModuleBuild (buildInfo : ModuleBuildInfo) : CommandElabM Modul
     | .error diagnostic => failDisclosure diagnostic
     let circuit ← match source.kind with
       | .witness => do
-        match Witness.compile program source.outputName source.outputName with
-        | .ok compiled => pure compiled.circuit
+        match Witness.prepare program source.outputName source.outputName with
+        | .ok prepared => pure prepared.circuit
         | .error diagnostic => failDisclosure diagnostic *> throwError "module witness compilation failed"
       | .circuit =>
         match Helpers.compile program source.outputName with
@@ -9628,7 +9623,7 @@ private def moduleCircuitBodyTerm (source : Modules.ModuleCircuitSource)
   let outputName := stringTerm source.outputName
   match source.kind with
   | .witness =>
-    `(match Noctium.Witness.compile $program $outputName $outputName with
+    `(match Noctium.Witness.prepare $program $outputName $outputName with
       | .ok value => value.circuit
       | .error _ => {name := $outputName, inputs := [], outputs := [], constraints := []})
   | .circuit =>

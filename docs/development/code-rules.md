@@ -99,10 +99,10 @@ The check reads the import lines of every Lean file, with the letters that Lean 
 | all of `Noctium/` except `Noctium/Verification/` | `Noctium.Verification.*` |
 | `Noctium/Verification/` | Compiler, Frontend, Authoring, Witness, `Noctium` |
 | IR | Semantics |
-| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend |
+| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend, Compiler |
 | Frontend, except the umbrella `Noctium/Frontend.lean` | Authoring |
 
-Compiler includes `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
+Compiler includes `Compile/`, `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
 
 `scripts/code_rules/import-exceptions.json` names each import that may stay until its repair. Another import in the same file fails. When you repair one, take it out by hand, because a stale exception fails. With `--base`, a new exception fails.
 

@@ -1,4 +1,5 @@
 import Noctium.Frontend
+import Noctium.Compile.Witness
 import Noctium.Backend.PlanJson
 import Noctium.Backend.Migration
 import Noctium.Backend.KeyGeneration
@@ -14,6 +15,8 @@ namespace Noctium.Compiler
 open Lean Elab Command
 
 private def sourceCapabilities : Capabilities := Capabilities.source
+
+private def shippedRewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
 
 private def failDiagnostic (d : Diagnostic) : CommandElabM α :=
   throwError "{d.span.file}:{d.span.line}:{d.span.column}: {d.message}"
@@ -100,8 +103,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
         | .ok _ => circuits := circuits.push (info.declName, circuit)
   return circuits
 
-private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites) :
+private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBuildOutput)) :
     CommandElabM (Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   let env ← getEnv
   let mut contracts : Array (Name × Contract) := #[]
@@ -125,7 +127,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
             let program := program.withNominalFieldMapKeys stateNominalFieldMapKeys
             let program := program.withNominalFieldMapValues stateNominalFieldMapValues
             let (fresh, hostWitness) ← match Witness.compileStateEntrypointWithWitness program exportName
-                contract.state compiledEntry.circuit.name rewrites with
+                contract.state compiledEntry.circuit.name shippedRewrites with
               | .ok value => pure value
               | .error d => failDiagnostic d
             let namedCircuit := {fresh.circuit with name := compiledEntry.circuit.name}
@@ -144,6 +146,21 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
         | .ok _ => contracts := contracts.push (name, contract)
   return (contracts, hosted)
 
+private unsafe def registeredWitnesses (moduleOutputs : Array (Name × ModuleBuildOutput)) :
+    CommandElabM (Array (WitnessInfo × Witness.Compiled)) := do
+  let env ← getEnv
+  let mut witnesses := #[]
+  for info in witnessRegistry.getState env do
+    unless env.isImportedConst info.circuitName do
+      let program ← match moduleWitnessProgramFor moduleOutputs info with
+        | some fresh => pure fresh
+        | none => Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
+      match Witness.compile program info.exportName info.circuitName.toString info.outputName
+          shippedRewrites with
+      | .ok compiled => witnesses := witnesses.push (info, compiled)
+      | .error diagnostic => failDiagnostic diagnostic
+  return witnesses
+
 private def validateArtifactStem (text : String) : CommandElabM Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
     throwError "declaration name is not a safe artifact filename: {text}"
@@ -157,13 +174,18 @@ private def migrationUnit (migration : Migration) : Contract where
   entrypoints := [migration.entrypoint]
   span := migration.span
 
-private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites := .disabled) :
-    CommandElabM (Array (Name × Circuit) × Array (Name × Contract) × Array (Name × Migration) ×
-      Array (Name × String × Witness.Compiled)) := do
+private structure Inspection where
+  circuits : Array (Name × Circuit)
+  contracts : Array (Name × Contract)
+  migrations : Array (Name × Migration)
+  hosted : Array (Name × String × Witness.Compiled)
+  witnesses : Array (WitnessInfo × Witness.Compiled)
+
+private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuildOutput)) :
+    CommandElabM Inspection := do
   if (← get).messages.hasErrors then
     throwError "cannot export Noctium artifacts after source elaboration errors"
-  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites
+  let (contracts, hosted) ← registeredContracts moduleOutputs
   let circuits ← registeredCircuits moduleOutputs contracts
   let sourceEnv ← getEnv
   let controls := (controlRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·)
@@ -185,11 +207,11 @@ private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuil
       validateArtifactStem ep.name
       unless circuits.any (fun (_, circuit) => circuit.name == ep.circuit.name) do
         throwError "contract entrypoint references imported circuit '{ep.circuit.name}'; include its source declaration in this compilation unit"
-  return (circuits, contracts, migrations, hosted)
+  return {circuits, contracts, migrations, hosted, witnesses := ← registeredWitnesses moduleOutputs}
 
 private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
-  let (circuits, contracts, migrations, _) ← inspectWithModules moduleOutputs
+  let {circuits, contracts, migrations, ..} ← inspectWithModules moduleOutputs
   let counted := s!"checked {circuits.size} circuit(s), {contracts.size} contract(s)"
   return if migrations.isEmpty then counted else s!"{counted}, {migrations.size} migration(s)"
 
@@ -228,9 +250,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     (displayDirectory : String := directory) (roles : List ArtifactRole := [])
     (rustBindings typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
   checkRequiredTarget profile
-  let rewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
   let moduleOutputs ← unsafe rebuildModuleOutputs
-  let (circuits, contracts, migrations, hosted) ← unsafe inspectWithModules moduleOutputs rewrites
+  let {circuits, contracts, migrations, hosted, witnesses} ← unsafe inspectWithModules moduleOutputs
   if typescriptBindings && !migrations.isEmpty then
     throwError "a migration has no TypeScript binding; the layout migration host runs it"
   let migrationNamed := fun name => (migrations.find? (·.1 == name)).map (·.2)
@@ -244,7 +265,6 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let circuitInfos := circuitRegistry.getState sourceEnv
   let controls := if emit .control then
     (controlRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·) else #[]
-  let witnesses := (witnessRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·.circuitName)
   let mut witnessMetadata : Array Json := #[]
   let mut standaloneWitnesses : Array (String × Witness.Compiled) := #[]
   for name in controls do
@@ -252,7 +272,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     let plan ← unsafe Evaluation.evalComplete Json ``Lean.Json name
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
-    match Backend.Zkir.lowerCircuit circuit rewrites with
+    match Backend.Zkir.lowerCircuit circuit shippedRewrites with
     | .error d => failDiagnostic d
     | .ok json =>
       requireKeyGeneration circuit.span json
@@ -268,24 +288,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         | .ok artifact => pure artifact
         | .error message => throwError "invalid generic specialization signature artifact: {message}"
       lowered := lowered.push (.specialization, artifactName name ++ ".specialization.json", (Lean.toJson artifact).pretty)
-  for info in witnesses do
+  for (info, compiled) in witnesses do
     let witnessPrefix := artifactName info.circuitName
     if emit .witness && (emit .standalone || entryCircuits.contains info.circuitName.toString) then
-      let moduleProgram := moduleWitnessProgramFor moduleOutputs info
-      -- Ledger-only bindings replace the standalone relation with the checked ledger relation.
-      let cached := if moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
-        (checkedWitnesses.getState sourceEnv).find? info.circuitName
-        else none
-      let compiled ← match cached with
-        | some value => pure value
-        | none => do
-          let program ← match moduleProgram with
-            | some fresh => pure fresh
-            | none =>
-              unsafe Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
-          match Witness.compile program info.exportName info.circuitName.toString info.outputName rewrites with
-          | .ok value => pure value
-          | .error diagnostic => failDiagnostic diagnostic
       standaloneWitnesses := standaloneWitnesses.push (info.circuitName.toString, compiled)
       if emit .standalone then
         lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
@@ -302,14 +307,14 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   for (name, contract) in contracts do
     for ep in contract.entrypoints do
       let ep := Passes.pruneEntrypoint ep
-      if !(emit .witness) && witnesses.any (·.circuitName.toString == ep.circuit.name) then
+      if !(emit .witness) && witnesses.any (·.1.circuitName.toString == ep.circuit.name) then
         throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
       let (plan, json) ← if let some migration := migrationNamed name then
-        match migration.lower rewrites with
+        match migration.lower shippedRewrites with
         | .error diagnostic => failDiagnostic diagnostic
         | .ok artifacts => pure artifacts
       else
-        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites with
+        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep shippedRewrites with
         | .error d => failDiagnostic d
         | .ok artifacts => pure artifacts
       requireKeyGeneration ep.circuit.span json
