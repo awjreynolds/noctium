@@ -154,6 +154,97 @@ class CargoTests(Checkouts):
                     ],
                 )
 
+    def test_seed_rebuilds_workspace_even_with_older_sources(self):
+        seed = self.main.parent / "dependencies"
+        write_crate(self.worktree, "worktree")
+        for root in (self.main, self.worktree):
+            with (root / "runtime/Cargo.toml").open("a") as file:
+                file.write("\n[profile.dev]\ndebug = 0\nincremental = false\n")
+            (root / "runtime/web").mkdir()
+            (root / "runtime/web/Cargo.toml").write_text("")
+            for name in ("cargo_seed.py", "cargo_target.py"):
+                shutil.copy(ROOT / "scripts" / name, root / "scripts")
+        os.utime(self.worktree / "runtime/src/lib.rs", (1_700_000_000, 1_700_000_000))
+        pin = self.shell(f'python3 -B "$MAIN/scripts/cargo_seed.py" make "{seed}"').splitlines()[-1]
+        use = f'python3 -B "$WORKTREE/scripts/cargo_seed.py" use "{seed}" {pin}'
+        with self.assertRaises(subprocess.CalledProcessError) as changed:
+            self.shell(use, CFLAGS="-DOTHER_BUILD")
+        self.assertIn("digest mismatch", changed.exception.stderr)
+        self.assertFalse((self.worktree / "runtime/target").exists())
+        self.shell(use)
+        self.assertIn("library worktree and program worktree", self.results(self.worktree))
+
+
+class DependencySeedTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.seed = self.root / "seed"
+        self.seed.mkdir()
+        self.artifact = self.seed / "libdependency.rlib"
+        self.artifact.write_bytes(b"original")
+        self.target = self.root / "target"
+        self.tools = runpy.run_path(str(ROOT / "scripts/cargo_seed.py"))
+        self.pin = self.tools["fingerprint"](self.seed, "inputs")
+
+    def restore(self, inputs="inputs"):
+        self.tools["restore"](self.seed, self.target, inputs, self.pin)
+
+    def test_only_locked_external_packages_enter_seed(self):
+        (self.root / "Cargo.lock").write_text(
+            '[[package]]\nname="shared"\nsource="registry+https://example.org"\n'
+            '[[package]]\nname="local"\n[[package]]\nname="shared-name"\n'
+            '[[package]]\nname="shared-name"\nsource="registry+https://example.org"\n')
+        built = self.root / "built"
+        for name in ("shared", "unlisted", "local", "shared-name"):
+            folder = built / "debug/build" / name
+            folder.mkdir(parents=True)
+            (folder / "output").write_text(name)
+        publish = self.tools["publish"]
+        with patch.dict(publish.__globals__, RUNTIME=self.root):
+            pin = publish(built, self.root / "export", "inputs")
+        self.tools["restore"](self.root / "export", self.target, "inputs", pin)
+        packages = self.target / "debug/build"
+        self.assertEqual(list(packages.iterdir()), [packages / "shared"])
+        self.assertEqual((packages / "shared/output").read_text(), "shared")
+
+    def test_copy_does_not_share_files(self):
+        self.restore()
+        copy = self.target / self.artifact.name
+        self.assertEqual(copy.read_bytes(), b"original")
+        copy.write_bytes(b"changed")
+        self.assertEqual(self.artifact.read_bytes(), b"original")
+
+    def test_changed_inputs_leave_no_target(self):
+        with self.assertRaisesRegex(ValueError, "digest"):
+            self.restore("other compiler")
+        self.assertFalse(self.target.exists())
+
+    def test_changed_artifact_leaves_no_target(self):
+        self.artifact.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            self.restore()
+        self.assertFalse(self.target.exists())
+
+    def test_workspace_files_and_links_are_never_signed(self):
+        for name in ("noctium-runtime", "libnoctium_runtime.rlib", "linked"):
+            with self.subTest(name=name):
+                path = self.seed / name
+                if name == "linked":
+                    path.symlink_to(self.artifact)
+                else:
+                    path.touch()
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    self.tools["fingerprint"](self.seed, "inputs")
+                path.unlink()
+
+    def test_existing_target_survives(self):
+        self.target.mkdir()
+        with self.assertRaisesRegex(ValueError, "exists"):
+            self.restore()
+        self.assertEqual(list(self.target.iterdir()), [])
+
 
 class ScriptTests(unittest.TestCase):
     """The rule stays in one place."""

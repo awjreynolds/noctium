@@ -268,6 +268,34 @@ and emitted byte-identical PrivateClaim metadata, Impact and ZKIR. Changing
 the CLI version rebuilt the affected targets in 2.40 seconds and produced the
 updated version string.
 
+## Seed Cargo dependencies for local development
+
+For repeated local development builds, start in a trusted Git checkout with
+no Cargo target. After sourcing the helper, choose a new seed directory under
+an existing parent. The first command builds the runtime library offline and
+prints a SHA-256 digest. Save the digest separately from the seed.
+
+```sh
+mkdir -p build/experiments
+python3 -B scripts/cargo_seed.py make "$PWD/build/experiments/runtime-deps"
+```
+
+In another trusted worktree on the same machine, source the helper before
+the first Cargo build. Supply the absolute seed path and the digest from the
+first command. Use only seeds you built yourself. Dependencies include
+executable build tools.
+
+```sh
+python3 -B scripts/cargo_seed.py use "$seed" "$digest"
+cargo +1.100.0 build --offline --locked --manifest-path runtime/Cargo.toml --lib
+```
+
+The seed includes only locked external package directories. Restore checks
+the copied files, manifests, lockfile, tool versions and build settings before
+installing a private target. Cargo builds the workspace from source. The tool
+refuses custom Cargo configuration, a named target or an existing target.
+Keep archive builds, clean-build checks and evidence runs on their usual paths.
+
 ## What a useful change includes
 
 Before requesting review, the Implementer or contributor checks the diff and confirms the PR's evidence matches what ran. The Orchestrator routes [decisions and approvals](docs/agents/human-decisions.md) that need human action. Review issue and PR comments as context. Use the repository's documented commands and public fixtures, and keep secrets and private inputs out of agent prompts and PR evidence.
