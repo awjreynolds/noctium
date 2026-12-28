@@ -6,9 +6,11 @@ import runpy
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
+TRACKED = CHECK["tracked"](ROOT)
 README, COMPILER, PICTURE = CHECK["README"], CHECK["COMPILER"], CHECK["PICTURE"]
 
 
@@ -151,6 +153,54 @@ class ReaderPages(unittest.TestCase):
                                                      "    | _, .ult left right => none\n    | _, _ => none"))
         self.assertIn("the check has no rule for ['`boolNot`', '`boolOr`', '`boolXor`']", found)
         self.assertIn("README.md: say whether the check covers `<` and `<=`", found)
+
+    def index(self, folder, text=None, extra=(), without=()):
+        names = [name for name in TRACKED if name not in without] + list(extra)
+        root = self.root / "index"
+        for name in {name.partition("/")[0] for name in names if "/" in name and name[0] != "."}:
+            (root / name).mkdir(parents=True, exist_ok=True)
+            source = ROOT / name / "README.md"
+            (root / name / "README.md").write_text(source.read_text() if source.exists() else "")
+        if text is not None:
+            (root / folder / "README.md").write_text(text)
+        return "\n".join(CHECK["all_index_errors"](root, names))
+
+    def indexed_folders(self):
+        folders = {name.partition("/")[0] for name in TRACKED if "/" in name}
+        return sorted(name for name in folders - CHECK["OPEN_INDEXES"] if name[0] != ".")
+
+    def test_every_entry_of_every_directory_readme(self):
+        self.assertEqual(self.index("sdk"), "")
+        for folder in self.indexed_folders():
+            text = (ROOT / folder / "README.md").read_text()
+            parts = {name.split("/")[1] for name in TRACKED
+                     if name.startswith(folder + "/")}
+            entries = [match for match in re.finditer(r"`([^`\n ]+)`", text)
+                       if match[1].strip("/") in parts or "*" in match[1]]
+            self.assertTrue(entries)
+            for match in entries:
+                with self.subTest(folder=folder, entry=match[1]):
+                    start, end = match.span(1)
+                    renamed = "absent/" if match[1].endswith("/") else "absent.file"
+                    self.assertIn(f"{renamed} is no part of {folder}",
+                                  self.index(folder, text[:start] + renamed + text[end:]))
+                    self.assertIn("is not listed", self.index(
+                        folder, "\n".join(line for line in text.splitlines() if match[0] not in line)))
+
+    def test_a_new_part_a_catch_all_and_a_long_readme(self):
+        for folder in self.indexed_folders():
+            text = (ROOT / folder / "README.md").read_text()
+            with self.subTest(folder):
+                self.assertIn(f"{folder}/README.md: new/ is not listed",
+                              self.index(folder, extra=[f"{folder}/new/file"]))
+                self.assertIn("* matches every file", self.index(folder, text + "\n- `*`\n"))
+                self.assertIn("more than 25 lines", self.index(folder, text + "\n" * 25))
+        self.assertIn("proofs/README.md: NewTopic.lean is not listed",
+                      self.index("proofs", extra=["proofs/NewTopic.lean"]))
+
+    def test_a_new_directory_without_a_readme(self):
+        with patch.object(Path, "is_file", lambda path: path.parent.name != "sdk"):
+            self.assertEqual(self.index("sdk"), "sdk: no README.md")
 
 
 if __name__ == "__main__":

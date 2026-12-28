@@ -1,10 +1,12 @@
 """Compare the pages for new readers with the sources that they describe."""
 
+import fnmatch
 from functools import cache
 import json
 from pathlib import Path
 import posixpath
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
 
@@ -24,6 +26,8 @@ REPLAYS = {"scripts/proofs/replay-effect-calls.sh": CALL_LIST, TOKEN_SCRIPT: TOK
 RULES = "proofs/ConfidentialTokenNativeExpression.lean"
 WITHOUT_RULE = {"`<`": "ult", "`<=`": "ult", "`boolNot`": "boolXor", "`boolOr`": "boolOr",
                 "`boolXor`": "boolXor"}
+OPEN_INDEXES = {"docs", "examples"}
+INDEX_LINES = 25
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 NAMED = re.compile(r"\[`([\w.]+)`\]\(([^)#\s]+\.lean)\)")
 BLOCK = re.compile(r"^```lean\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
@@ -166,6 +170,47 @@ def version_errors(root):
     return errors
 
 
+def index_errors(folder, text, children, folders):
+    """Require each part of a directory by name, or a file by a pattern with letters in it."""
+    page = f"{folder}/README.md"
+    links = re.findall(r"\[`([^`]+)`\]\([^)]+\)", text)
+    plain = re.findall(r"`([^`\n]+)`", re.sub(r"\[`?[^\]]+`?\]\([^)]+\)", "", text))
+    names = {name for name in [*links, *plain]
+             if " " not in name and re.fullmatch(r"\*|[\w*.-]+/|[\w*-][\w*.-]*[.*][\w*.-]*", name)}
+    errors = [f"{page}: {name} is no part of {folder}" for name in sorted(names)
+              if not (fnmatch.filter(children, name) or name in folders)]
+    errors += [f"{page}: {name} matches every file" for name in sorted(names)
+               if "*" in name and not re.search(r"\w", name)]
+    named = {child for name in names for child in fnmatch.filter(children, name)
+             if not child.endswith("/") or child == name}
+    errors += [f"{page}: {child} is not listed" for child in sorted(set(children) - named)
+               if child not in ("README.md", ".gitignore")]
+    if len(text.splitlines()) > INDEX_LINES:
+        errors.append(f"{page}: more than {INDEX_LINES} lines")
+    return errors
+
+
+def tracked(root):
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True)
+    return [name for name in listed.stdout.split("\0") if name]
+
+
+def all_index_errors(root, names):
+    parts = {}
+    for name in names:
+        folder, _, rest = name.partition("/")
+        if rest and not folder.startswith("."):
+            parts.setdefault(folder, set()).add(re.sub(r"/.*", "/", rest))
+    errors = []
+    for folder, children in sorted(parts.items()):
+        page = root / folder / "README.md"
+        if not page.is_file():
+            errors.append(f"{folder}: no README.md")
+        elif folder not in OPEN_INDEXES:
+            errors += index_errors(folder, page.read_text(), children, {f"{name}/" for name in parts})
+    return errors
+
+
 def axiom_policy_errors(root):
     errors = []
     for name in (LIBRARY_LIST, *REPLAYS.values()):
@@ -182,7 +227,7 @@ def errors(root=ROOT):
 
 
 def main():
-    found = errors()
+    found = [*errors(), *all_index_errors(ROOT, tracked(ROOT))]
     print("\n".join(found) or f"Compared {len(PAGES)} reader pages with their sources")
     return 1 if found else 0
 

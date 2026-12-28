@@ -1,0 +1,10 @@
+# The website
+
+`python3 -B scripts/build-site.py` writes the site to `build/noctium-site`. It needs Pandoc 3.9.0.2. It refuses dead links, untested commands and pages that changed without a review.
+
+- `pages.json`: every page, its title and its source. Most pages come from [docs/guide](../docs/guide/README.md).
+- `pages/`: the pages that exist only here.
+- `home.html`, `layout.html`, `404.html`: the frame.
+- `assets/`, `github.svg`: style, fonts and pictures.
+- `FirstProof.lean`: the proof on the home page.
+- `reviewed.json`: the digest of each reviewed page. Change it only after you read the built page.

@@ -1,0 +1,22 @@
+# Scripts
+
+A person needs these. Most of the rest runs in CI or keeps evidence records.
+
+- [noctium-dev-env.sh](noctium-dev-env.sh): `source` it to share build caches between checkouts.
+- [check-source.sh](check-source.sh): one short check of the compiler. [check-lean.sh](check-lean.sh): the long one.
+- [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
+- [query-capability.py](query-capability.py): the evidence for one capability.
+- [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs.
+
+| Part | Content |
+| --- | --- |
+| `proofs/` | Scripts that repeat proofs, with the Lean files that they run |
+| [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
+| [`localnet10/`](localnet10/README.md), `localnet/` | A disposable local ledger, and programs that call it |
+| [`preview/`](preview/README.md) | Wallet checks |
+| `release/` | The archive for users |
+| `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
+| `check-*`, `list-*`, `count-*`, `review-*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*` | Checks and reports |
+| `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `proof_*` | Evidence records |
+| `project*`, `Project*.lean`, `Brief.json`, `rehearse-*` | Parts of the `noctium` command and its trial |
+| `build-site.py`, `noctium-dev-env.sh`, `cargo*`, `compiler_identity.py`, `execution_identity.py`, `run_identity.py`, `midnight_targets.py`, `development_chain.py`, `compact_tools.py`, `proving_parameters.py`, `paused*`, `factory-queue-snapshot.py`, `prune-local-lake-cache.py`, `ledger_workers.py`, `lean-mutations.py`, `rust_test_inventory.py`, `started_by.py`, `claim_fixtures.py` | Build, versions and shared code |
