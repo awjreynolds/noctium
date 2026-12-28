@@ -1,5 +1,5 @@
 use super::buffers::encoded;
-use super::contract_witness_status;
+use super::contract_witness::contract_witness_status;
 use serde_json::{Value as Json, json};
 
 // The execution engine produces these five typed scheduling fields. Its full
