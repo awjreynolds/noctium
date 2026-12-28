@@ -50,6 +50,29 @@ class ReleaseLowering(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertNotRegex((ROOT / source).read_text(), r"LedgerRead(Bound|Optimization)|UInt128ReadBound|LedgerByteReadBounds")
 
+    def test_default_runtime_inputs(self):
+        suites = json.loads((ROOT / "docs/compatibility/runtime-suites.json").read_text())["suites"]
+        for suite, key, directory, source in (
+            ("--lib", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
+            ("guarded_witness", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
+            ("aggregate_serialization", "AGGREGATE_WIRE_ARTIFACTS", "", "examples/AggregateSerialization"),
+            ("bounded_scalars_cost", "BOUNDED_SCALARS_COST_DIR", "bs-baseline", "examples/BoundedScalars"),
+            ("bounded_scalars_proof_binding", "BOUNDED_SCALARS_PROOF_DIR", "", "examples/BoundedScalars"),
+            ("confidential_token", "TOTAL_SUPPLY_ARTIFACTS", "", "examples/openzeppelin/ConfidentialToken"),
+            ("confidential_token", "SWEEP_ARTIFACTS", "", "examples/openzeppelin/ConfidentialToken"),
+        ):
+            with self.subTest(suite=suite, key=key):
+                rows = suites[suite]
+                rows = rows if isinstance(rows, list) else [rows]
+                trees = [row["env"]["NOCTIUM_" + key]["tree"] for row in rows if "NOCTIUM_" + key in row.get("env", {})]
+                roles = ["ledger"] if suite.startswith("bounded_scalars") else ["ledger", "witness"]
+                self.assertEqual(trees, [{directory: {"emit": source + ".lean", "roles": roles}}])
+        lookup = suites["fixed_byte_record_read_bound"]["env"]
+        bundle = lookup["NOCTIUM_FIXED_BYTE_RECORD_LOOKUP_BUNDLE"]["tree"][""]
+        self.assertEqual(bundle, lookup["NOCTIUM_FIXED_BYTE_RECORD_LOOKUP_BUNDLE_SHA256"]["manifestOf"])
+        self.assertEqual(bundle, {"source": "tests/NestedRecordKeyByteValues.lean",
+                                  "assemble": "NestedRecordKeyByteValues.lookup", "roles": ["ledger"]})
+
     def test_default_artifact_readers(self):
         self.assertEqual(CHECK["CHECKERS"]["ScalarArtifactReaders"], ("{bounded}", "{bounded-standalone}"))
         for name in ("MintInitialMemory", "ConfidentialTokenMintReplay"):

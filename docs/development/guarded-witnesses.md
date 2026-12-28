@@ -249,8 +249,8 @@ Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`
 with the official K9 parameters in
 `build/verified-params/bls_midnight_2p9` in the main checkout.
 The optional path to the published program follows the flag. `--bundle-dir`
-also needs `NOCTIUM_ZKIR_BUILD_DIR`, because a bundle records how its zkir was built. The replay checks both
-emissions for byte equality before using one key pair for both branches.
+also needs `NOCTIUM_ZKIR_BUILD_DIR`, because a bundle records how its zkir was built. The replay uses the default relation
+and one key pair for both branches.
 The pinned CLI regenerates the verifier from the text relation in a fresh
 directory. The script removes temporary keys and compiler outputs on exit.
 

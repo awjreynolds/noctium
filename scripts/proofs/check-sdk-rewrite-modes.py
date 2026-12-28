@@ -83,11 +83,9 @@ def timing_summary(log: Path) -> dict:
     report = SIZE["strict_json"](reports[0][len(start):], log.name)
     expected = {
         "operation": OP, "sourceSha256": SOURCE, "profileSha256": SIZE["PROFILE_PIN"],
-        "manifestSha256": list(MANIFESTS.values()), "impactSha256": IMPACT,
-        "zkirSha256": list(CIRCUITS.values()),
-        "verifierKeySha256": [
-            "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
-        ],
+        "manifestSha256": MANIFESTS["baseline"], "impactSha256": IMPACT,
+        "zkirSha256": CIRCUITS["baseline"],
+        "verifierKeySha256": "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
         "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         "statementSha256": "e9a5b80c2f56bd4358348a6d2fe19315e71f0b1043d7245c799fcb306ecd8e63",
         "measurement": "Instant around native prove call only; key generation outside timing",
@@ -98,8 +96,8 @@ def timing_summary(log: Path) -> dict:
     trials = report.get("trials")
     require(isinstance(trials, list) and len(trials) == 21, "expected 21 trials")
     for index, row in enumerate(trials):
-        require(isinstance(row, dict) and type(row.get("pair")) is int
-                and row["pair"] == index and row.get("relation") == "baseline"
+        require(isinstance(row, dict) and type(row.get("trial")) is int
+                and row["trial"] == index and row.get("relation") == "baseline"
                 and row.get("warmup") is (index == 0) and row.get("verified") is True,
                 f"invalid proof or order for trial {index}")
         require(all(type(row.get(k)) is int and row[k] > 0 for k in ("proveNanoseconds", "peakRss")),

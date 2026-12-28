@@ -917,13 +917,6 @@
                 "ledger",
                 "witness"
               ]
-            },
-            "default": {
-              "emit": "examples/AggregateSerialization.lean",
-              "roles": [
-                "ledger",
-                "witness"
-              ]
             }
           }
         },

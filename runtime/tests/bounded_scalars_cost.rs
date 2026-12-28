@@ -35,13 +35,12 @@ const PROFILE: &[u8] =
     include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
 const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
-const MANIFEST_SHA: [&str; 1] =
-    ["5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a"];
+const MANIFEST_SHA: &str = "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a";
 const IMPACT_SHA: &str = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const ZKIR_SHA: [&str; 1] = ["8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f"];
-const VK_SHA: [&str; 1] = ["d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978"];
-const NAMES: [&str; 1] = ["baseline"];
+const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
+const VK_SHA: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
+const NAME: &str = "baseline";
 
 fn pinned_file(path: &Path, sha: &str) -> Vec<u8> {
     let bytes = fs::read(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
@@ -49,10 +48,10 @@ fn pinned_file(path: &Path, sha: &str) -> Vec<u8> {
     bytes
 }
 
-fn artifacts(dir: &Path, index: usize) -> (Plan, IrSource) {
-    pinned_file(&dir.join("noctium.json"), MANIFEST_SHA[index]);
+fn artifacts(dir: &Path) -> (Plan, IrSource) {
+    pinned_file(&dir.join("noctium.json"), MANIFEST_SHA);
     let impact = pinned_file(&dir.join("BoundedScalars.apply.impact.json"), IMPACT_SHA);
-    let zkir = pinned_file(&dir.join("BoundedScalars.apply.zkir"), ZKIR_SHA[index]);
+    let zkir = pinned_file(&dir.join("BoundedScalars.apply.zkir"), ZKIR_SHA);
     let plan: Plan = serde_json::from_slice(&impact).unwrap();
     assert!(noctium_runtime::profile::validate_plan(
         plan.target.as_deref(),
@@ -135,7 +134,7 @@ impl Drop for Scratch {
     }
 }
 
-fn measured_child(index: usize, scratch: &Path, warmup: bool, pair: usize) -> serde_json::Value {
+fn measured_child(scratch: &Path, trial: usize) -> serde_json::Value {
     let executable = env::current_exe().unwrap();
     // /usr/bin/time -l calls a restricted sysctl on managed macOS hosts.
     // Python's getrusage reports the direct child's maximum RSS without it.
@@ -153,14 +152,14 @@ fn measured_child(index: usize, scratch: &Path, warmup: bool, pair: usize) -> se
             "--nocapture",
             "--test-threads=1",
         ])
-        .env("NOCTIUM_BOUNDED_SCALARS_COST_WORKER", NAMES[index])
+        .env("NOCTIUM_BOUNDED_SCALARS_COST_WORKER", NAME)
         .env("NOCTIUM_BOUNDED_SCALARS_COST_KEYS", scratch)
         .output()
         .expect("run fresh proving worker under /usr/bin/time");
     assert!(
         output.status.success(),
         "{} worker failed: {} {}",
-        NAMES[index],
+        NAME,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
@@ -182,8 +181,8 @@ fn measured_child(index: usize, scratch: &Path, warmup: bool, pair: usize) -> se
     } else {
         "KiB"
     });
-    result["pair"] = json!(pair);
-    result["warmup"] = json!(warmup);
+    result["trial"] = json!(trial);
+    result["warmup"] = json!(trial == 0);
     result
 }
 
@@ -204,7 +203,6 @@ fn measure_cost() {
         "NOCTIUM_BOUNDED_SCALARS_COST_DIR",
         "a directory with the default output bs-baseline",
     );
-    let mut statements = Vec::new();
     let parent = PathBuf::from("build/experiments");
     fs::create_dir_all(&parent).unwrap();
     let nonce = SystemTime::now()
@@ -216,26 +214,25 @@ fn measure_cost() {
         std::process::id()
     )));
     fs::create_dir(&scratch.0).unwrap();
-    for (index, name) in NAMES.iter().enumerate() {
-        let (plan, circuit) = artifacts(&root.join(format!("bs-{name}")), index);
-        let (accepted, public) = execution(&plan, &circuit);
-        let (pk, vk) = block_on(circuit.keygen(&parameters)).unwrap();
-        let vk_bytes = serialized(&vk);
-        assert_eq!(digest(&vk_bytes), VK_SHA[index]);
-        fs::write(scratch.0.join(format!("{name}.pk")), serialized(&pk)).unwrap();
-        fs::write(scratch.0.join(format!("{name}.vk")), vk_bytes).unwrap();
-        let mut statement_bytes = Vec::new();
-        for field in &public {
-            statement_bytes.extend(serialized(field));
-        }
-        statements.push(digest(&statement_bytes));
-        assert_eq!(
-            accepted.preimage.public_transcript_inputs.len(),
-            public.len() - 2
-        );
+    let name = NAME;
+    let (plan, circuit) = artifacts(&root.join(format!("bs-{name}")));
+    let (accepted, public) = execution(&plan, &circuit);
+    let (pk, vk) = block_on(circuit.keygen(&parameters)).unwrap();
+    let vk_bytes = serialized(&vk);
+    assert_eq!(digest(&vk_bytes), VK_SHA);
+    fs::write(scratch.0.join(format!("{name}.pk")), serialized(&pk)).unwrap();
+    fs::write(scratch.0.join(format!("{name}.vk")), vk_bytes).unwrap();
+    let mut statement_bytes = Vec::new();
+    for field in &public {
+        statement_bytes.extend(serialized(field));
     }
+    let statement_sha = digest(&statement_bytes);
+    assert_eq!(
+        accepted.preimage.public_transcript_inputs.len(),
+        public.len() - 2
+    );
     let trials: Vec<_> = (0..=20)
-        .map(|trial| measured_child(0, &scratch.0, trial == 0, trial))
+        .map(|trial| measured_child(&scratch.0, trial))
         .collect();
     println!(
         "COST_SUMMARY {}",
@@ -244,7 +241,7 @@ fn measure_cost() {
             "sourceSha256": SOURCE_SHA, "profileSha256": PROFILE_SHA,
             "manifestSha256": MANIFEST_SHA, "impactSha256": IMPACT_SHA,
             "zkirSha256": ZKIR_SHA, "verifierKeySha256": VK_SHA,
-            "srsSha256": SRS_SHA, "statementSha256": statements[0],
+            "srsSha256": SRS_SHA, "statementSha256": statement_sha,
             "measurement": "Instant around native prove call only; key generation outside timing",
             "rssScope": "peak child process includes circuit, SRS, key, preparation, proof, verification and runtime",
             "trials": trials,
@@ -257,10 +254,7 @@ fn measure_cost() {
 fn prove_worker() {
     let name = env::var("NOCTIUM_BOUNDED_SCALARS_COST_WORKER")
         .expect("NOCTIUM_BOUNDED_SCALARS_COST_WORKER: only measure_cost starts this test");
-    let index = NAMES
-        .iter()
-        .position(|candidate| *candidate == name)
-        .unwrap();
+    assert_eq!(name, NAME);
     assert_eq!(digest(SOURCE), SOURCE_SHA);
     assert_eq!(digest(PROFILE), PROFILE_SHA);
     let root = input_path(
@@ -271,7 +265,7 @@ fn prove_worker() {
         "NOCTIUM_BOUNDED_SCALARS_COST_KEYS",
         "the key directory that measure_cost writes",
     );
-    let (plan, circuit) = artifacts(&root.join(format!("bs-{name}")), index);
+    let (plan, circuit) = artifacts(&root.join(format!("bs-{name}")));
     let (accepted, public) = execution(&plan, &circuit);
     let srs = pinned_file(
         &input_path(
@@ -288,7 +282,7 @@ fn prove_worker() {
             .as_slice(),
     )
     .unwrap();
-    let vk_bytes = pinned_file(&keys.join(format!("{name}.vk")), VK_SHA[index]);
+    let vk_bytes = pinned_file(&keys.join(format!("{name}.vk")), VK_SHA);
     let vk: VerifierKey = tagged_deserialize(vk_bytes.as_slice()).unwrap();
     let start = Instant::now();
     let (proof, proved_statement, activity) =
