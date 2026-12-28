@@ -48,8 +48,7 @@ private def constructorActions (metadata : Json) (name : String) : Array Json :=
 
 #guard match GuardedConstructorListCounter.constructor with
   | some {actions := [
-      .counterIncrement {state := "total", amount := .cast _ (.ref "amount"),
-        guard := some (.ref "enabled")},
+      .counterIncrement ⟨"total", .cast _ (.ref "amount"), some (.ref "enabled")⟩,
       .step (.listPushFront "items" [] (.scalar .native) [.mk .native (.ref "first")])
         (some (.ref "enabled"))], ..} => _root_.Bool.true
   | _ => _root_.Bool.false
