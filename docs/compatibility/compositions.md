@@ -99,18 +99,27 @@ The statement covers the decoded circuit and a Lean model of the ledger instruct
 
 ### Plan file
 
-[`accepted_builds`](../../proofs/EffectCallPlan.lean#L1055) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. [`called_builds`](../../proofs/EffectCallPlan.lean#L1083) says the same for every successful source call. When the circuit accepts, a host that [follows the plan](../../proofs/EffectCallPlan.lean#L1030) gets this:
+[`accepted_builds`](../../proofs/EffectCallPlan.lean#L1153) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. [`called_builds`](../../proofs/EffectCallPlan.lean#L1185) says the same for every successful source call. `checkPlan` does two things.
 
-- Its operations are exactly the ledger instructions that the circuit publishes. They run from the entering state to the next state of the source call.
-- Its declared reads, in order and under their conditions, are the public transcript.
-- It tests the assertions of the source, in order. Each one holds.
-- Its returns are the returned fields, under the declared names.
+It compares the whole file with [the plans that the compiler writes](../../proofs/EffectCallPlan.lean#L835) for the call, as JSON values. This covers every field: the target, the names, the state, the constructor, the circuit, the operations, the reads, the assertions and the returns.
 
-The host evaluates the plan with the source evaluator. Its values are those of the source run. Private inputs that the plan does not name are left out. An assertion of an absent key uses the value false.
+It also reads the parts that have a meaning for a call, and compares them with the decoded circuit. When the circuit accepts, [the theorem](../../proofs/EffectCallPlan.lean#L1124) gives this for an evaluation of the plan by the source evaluator, over the values of the source run:
 
-A test under a condition is checked to hold, but it is not compared with the assertion in the source. `checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses records, coins, Merkle trees, context reads, calls to other contracts and hosted inputs. The state layout, the contract name and the constructor in the plan are not covered. No theorem says that the Rust host follows the plan as this definition says.
+- The declared reads, in order and under their conditions, are the public transcript.
+- Each output expression of the plan's circuit has the value of that output.
+- The operations are exactly the ledger instructions that the circuit publishes. They run from the entering state to the next state of the source call.
+- The returns are the returned fields.
+- Each entry of `guards` and of the circuit's `constraints` holds. The unconditional entries of `guards` are the assertions of the source, in order.
 
-[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 19 emitted plans. It refuses each copy with an exchanged, missing or repeated part, a changed condition or a changed operand, in all four parts of the plan. It also requires the refusal of 10 plans with records.
+The evaluation leaves out private inputs that no part of the plan names. An assertion of an absent key uses the value false. These things are not proved:
+
+- What the state layout, the constructor and the names in the plan mean. They are only equal to what the compiler writes.
+- That the form of a conditional entry of `guards` means the source assertion. It is equal to what the compiler writes, and it holds.
+- That the Rust host evaluates a plan as this definition says. The host does not evaluate `guards` or `constraints`. It uses them for error messages, and the circuit enforces the assertions.
+
+`checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses record operands, coins, Merkle trees, context reads, calls to other contracts and hosted inputs.
+
+[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 20 emitted plans and requires the refusal of 23,155 changed copies. The changes cover every field of the file. It also requires the refusal of 9 plans with record operands.
 
 [Two theorems](../../scripts/proofs/OwnedCalls.lean) join this to the [Owned token](../guide/owner.md). They have the two checks as premises. The emitted Owned circuits do not pass `check` yet, so these theorems do not apply to them.
 

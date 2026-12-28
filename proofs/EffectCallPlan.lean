@@ -787,7 +787,7 @@ def HostPlan.names (plan : HostPlan) : List String :=
     plan.outputs.flatMap (fun out => expressionNames out.value.2) ++
     plan.constraints.flatMap expressionNames
 
-/-- The private inputs that the host needs for this plan. -/
+/-- The private inputs that some part of this plan names. -/
 def opened (call : Entrypoint) (plan : HostPlan) : List String :=
   ((privateInputs call).map (·.name)).filter plan.names.contains
 
