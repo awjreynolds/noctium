@@ -253,6 +253,8 @@ def pack(source, target, commit, *, rehearsal=False, known=(), owner=None):
         raise PackError("\n".join(problems))
     node, rust = licence_inputs()
     linked, missing = notices.crates(notices.cargo_metadata(), rust / "licenses")
+    if not rehearsal:
+        problems += notices.public_problems(linked)
     problems += [*known, *source_problems(source, commit)]
     problems += profile_problems(source) + missing
     problems += notices.lean_problems(source / "toolchain", node.read_text())

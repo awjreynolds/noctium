@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "scripts/release"
@@ -115,7 +116,8 @@ class Release(unittest.TestCase):
 
     @classmethod
     def pack(cls, folder, target, **options):
-        return ARCHIVE["pack"](folder, target, COMMIT, **options)
+        with patch.object(NOTICES, "public_problems", return_value=[]):
+            return ARCHIVE["pack"](folder, target, COMMIT, **options)
 
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -457,6 +459,10 @@ class Release(unittest.TestCase):
         for words in ("  midnight-zkir 4.0.0-rc.2 (Apache-2.0)", "GNU MP library under LGPL-3.0",
                       "Microsoft Corporation, Daan Leijen", "spend.verifier"):
             self.assertIn(words, text)
+        self.assertNotIn("<copyright holders>", text)
+        self.assertIn("Copyright (c) 2018 Jack O'Connor", text)
+        self.assertIn("Copyright (c) 2017 Victor Polevoy", text)
+        self.assertIn("objc2-foundation", text)
         self.assertIn("libuv project contributors", (root / "notices/node.txt").read_text())
         self.assertTrue((root / "notices/rust-standard-library.html").stat().st_size)
 
@@ -482,6 +488,10 @@ class Release(unittest.TestCase):
             if "midnightntwrk" in crate.source and crate.licence == "Apache-2.0":
                 self.assertTrue(any("Apache License" in text for text in crate.texts), crate.name)
                 self.assertNotIn("carries no licence file", "".join(crate.texts), crate.name)
+
+    def test_public_archive_requires_original_notices(self):
+        with self.assertRaisesRegex(PackError, "unresolved upstream MIT copyright for base58"):
+            ARCHIVE["pack"](self.folder, self.work / "out", COMMIT)
 
     def test_a_crate_without_a_text_is_a_problem(self):
         empty = self.work / "crate"
