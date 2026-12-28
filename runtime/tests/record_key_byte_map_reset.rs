@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -239,7 +241,10 @@ fn record_key_byte_map_reset_matches_compact() -> Result<()> {
     state = run(&clear, &clear_inputs(1, true), &state)?.after.state;
     check_structure(&state, &compact, "cleared", &[], false)?;
     let cleared_bytes = tagged_bytes(&state)?;
-    assert!(run(&lookup, &lookup_inputs(1, 4), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_inputs(1, 4), &state),
+        "missing map path key",
+    );
     assert_eq!(tagged_bytes(&state)?, cleared_bytes);
     assert_eq!(compact["clearedStrictReadRejected"], true);
     check_lookup(&lookup, &state, 2, 4, &compact["profiles"]["sibling"])?;

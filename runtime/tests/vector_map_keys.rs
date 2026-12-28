@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     CheckedCircuit, Db, Execution, Plan, check, create_state, field_value, load_circuit, prepare,
@@ -171,16 +173,15 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
         ("second".into(), json!("22")),
         ("third".into(), json!("22")),
     ]);
-    assert!(
+    exact::refused(
         prepare(
             &strict_lookup_plan,
             &absent_key,
             &equal_state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err(),
-        "strict lookup of an absent vector key must reject at prepare"
+        ),
+        "missing map path key",
     );
     let populated_again = run(
         &strict_lookup_plan,
@@ -198,16 +199,15 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
     assert_eq!(equal_remove_returns["lookupA"], json!("0"));
     assert_eq!(equal_remove_returns["size"], json!("0"));
     assert_map(&equal_removed.after.state, &remove_plan, &[]);
-    assert!(
+    exact::refused(
         prepare(
             &strict_lookup_plan,
             &equal_keys,
             &equal_removed.after.state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err(),
-        "strict lookup of the removed vector key must reject at prepare"
+        ),
+        "missing map path key",
     );
     let original_after_removal = run(
         &strict_lookup_plan,

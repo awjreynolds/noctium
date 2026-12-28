@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
@@ -140,11 +142,17 @@ fn opaque_string_map_round_trips_canonical_utf8() {
                 json!({"kind":"opaqueBytes", "values":[0x41u8]}),
             ),
         ]);
-        assert!(prepare(&store_plan, &wrong_tag, &state, params, address).is_err());
+        exact::refused(
+            prepare(&store_plan, &wrong_tag, &state, params, address),
+            "invalid input 'value': invalid opaque string object",
+        );
         assert_eq!(state, unchanged);
 
         let trailing_nul = input_map(&[0x44; 32], Some("é\0"));
-        assert!(prepare(&store_plan, &trailing_nul, &state, params, address).is_err());
+        exact::refused(
+            prepare(&store_plan, &trailing_nul, &state, params, address),
+            "invalid input 'value': opaque string has trailing zero bytes",
+        );
         assert_eq!(state, unchanged);
 
         if !text.is_empty() {

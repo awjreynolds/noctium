@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 #[path = "common/saved_files.rs"]
@@ -213,9 +215,9 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
         ),
     ] {
         assert_eq!(oracle[flag], true);
-        assert!(
-            prepare(&inspect, &path, state, parameters, address).is_err(),
-            "{flag}"
+        exact::refused(
+            prepare(&inspect, &path, state, parameters, address),
+            "missing map path key",
         );
     }
 

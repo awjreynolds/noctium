@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
@@ -334,7 +336,10 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     assert_eq!(empty_pop.after.state, second_pop.after.state);
     assert_heads(&read(&result.context.state), [false, false], "", &[]);
 
-    assert!(prepare(&push, &inputs("bad\0", &bytes), &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&push, &inputs("bad\0", &bytes), &state, parameters, address),
+        "invalid input 'text': opaque string has trailing zero bytes",
+    );
     let trailing = prepare(
         &push,
         &inputs(text, &[0x41, 0]),
@@ -399,15 +404,15 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
         check(&execution, circuit).expect("native List relation checks");
         execution
     };
-    assert!(
+    exact::refused(
         prepare(
             &inspect,
             &at_owner(0x33, None),
             &initial,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "missing map path key",
     );
 
     let owner_clear = run(&clear, &clear_circuit, &initial, 0x11, None);

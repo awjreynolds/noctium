@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{CheckedCircuit, Db, Plan, check, construct_state, load_circuit, prepare};
 use onchain_runtime::state::ChargedState;
@@ -94,9 +96,9 @@ fn generic_scalar_cell_constructor_reads_initialized_values() -> anyhow::Result<
     assert_read(&read_flag, &flag_relation, &state, json!(true))?;
     assert_read(&read_count, &count_relation, &state, json!("42"))?;
 
-    assert!(
-        construct_state(&read_field, &constructor_arguments(65_536)).is_err(),
-        "constructor must reject an initialCount outside UInt16"
+    exact::refused(
+        construct_state(&read_field, &constructor_arguments(65_536)),
+        "unsigned value outside declared type",
     );
     Ok(())
 }
@@ -137,16 +139,15 @@ fn generic_scalar_cell_constructor_updates_only_the_selected_cell() -> anyhow::R
             assert_read(plan, relation, &state, expected.clone())?;
         }
     }
-    assert!(
+    exact::refused(
         prepare(
             &updates[2].0,
             &update_inputs(true, json!("65536")),
             &state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "UInt16 update must reject 65536"
+        ),
+        "invalid input 'next': unsigned value outside declared type",
     );
     Ok(())
 }

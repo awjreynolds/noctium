@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
@@ -77,6 +79,9 @@ fn nominal_record_head_checks_present_and_absent_payloads() -> Result<()> {
         assert_eq!(&execution.after.state, state);
     }
     plan.return_views[0].nominal_uint_fields[0].maximum = "254".into();
-    assert!(prepare(&plan, &BTreeMap::new(), &empty, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &BTreeMap::new(), &empty, parameters, address),
+        "nominal UInt return field maximum differs from its checked schema",
+    );
     Ok(())
 }

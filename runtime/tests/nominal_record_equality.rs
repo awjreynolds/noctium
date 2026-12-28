@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -104,6 +106,9 @@ fn nominal_record_equality_compares_each_field() -> Result<()> {
     }
 
     let wrong_id = reading("NominalRecordEquality.OtherReading", "9", "17", true);
-    assert!(wire_session(&control, left, wrong_id).is_err());
+    exact::refused(
+        wire_session(&control, left, wrong_id),
+        "aggregate nominal type mismatch",
+    );
     Ok(())
 }

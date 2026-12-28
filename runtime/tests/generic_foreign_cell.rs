@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -92,16 +94,15 @@ fn generic_foreign_cells_preserve_all_nine_typed_encodings() -> anyhow::Result<(
                     .replace("Curve25519", "Secp256k1")
             )
         };
-        assert!(
+        exact::refused(
             prepare(
                 &update,
                 &BTreeMap::from([("next".into(), wrong_family)]),
                 &result.after.state,
                 &INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "{name}"
+            ),
+            "invalid input 'next': invalid foreign value object",
         );
         let retained = query(&result.after.state)?;
         check(&retained, &read_relation)?;

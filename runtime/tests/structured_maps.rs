@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
@@ -204,15 +206,15 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     assert_eq!(inactive.returns_json()["innerSize"], "0");
     assert_eq!(oracle["inactive"], "0");
     assert_eq!(inactive.after.state, empty_after_remove);
-    assert!(
+    exact::refused(
         prepare(
             &count.0,
             &query(missing, true),
             &empty_after_remove,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "missing map path key",
     );
     assert_eq!(oracle["missingRejected"], true);
 
@@ -354,7 +356,7 @@ fn record_map_keys_preserve_strict_lookup_and_distinct_members() -> anyhow::Resu
         Ok(execution.returns_json()["storedValue"].clone())
     };
 
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     let records = [(true, 513, 11u16), (false, 513, 22u16), (true, 514, 33u16)];
     for (active, amount, value) in records {
         let arguments = update_args(active, amount, value);
@@ -403,10 +405,13 @@ fn record_map_keys_preserve_strict_lookup_and_distinct_members() -> anyhow::Resu
     assert_eq!(removed.returns_json()["presentBefore"], json!(true));
     assert_eq!(removed.returns_json()["presentAfter"], json!(false));
     state = removed.after.state;
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     assert_eq!(read(false, 513, &state)?, json!("22"));
     assert_eq!(read(true, 514, &state)?, json!("33"));
-    assert!(read(true, 65536, &state).is_err());
+    exact::refused(
+        read(true, 65536, &state),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
@@ -476,24 +481,30 @@ fn record_map_composes_typed_keys_and_values() -> anyhow::Result<()> {
     assert_eq!(removed.returns_json()["presentBefore"], json!(true));
     assert_eq!(removed.returns_json()["presentAfter"], json!(false));
     state = removed.after.state;
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     assert_eq!(read(false, 513, &state)?, (json!(false), json!("22")));
-    assert!(run(&put, &put_args(true, 65536, false, 7), &state).is_err());
-    assert!(run(&put, &put_args(true, 513, false, 65536), &state).is_err());
+    exact::refused(
+        run(&put, &put_args(true, 65536, false, 7), &state),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
+    exact::refused(
+        run(&put, &put_args(true, 513, false, 65536), &state),
+        "invalid input 'code': unsigned value outside declared type",
+    );
     let mut wrong_value_plan = lookup.0.clone();
     wrong_value_plan.state[0].kind["tree"]["map"][1]["composite"]["fields"]
         .as_array_mut()
         .expect("composed Map value fields")
         .swap(0, 1);
-    assert!(
+    exact::refused(
         prepare(
             &wrong_value_plan,
             &key(false, 513),
             &state,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record Map read differs from state schema",
     );
     Ok(())
 }
@@ -637,7 +648,10 @@ fn nested_record_key_map_reads_inserts_and_guarded_removes() -> anyhow::Result<(
     assert_eq!(miss.returns_json()["storedValue"], json!("0"));
     let mut invalid_miss_args = miss_args;
     invalid_miss_args.insert("shouldRead".into(), json!(true));
-    assert!(prepare(&lookup, &invalid_miss_args, &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&lookup, &invalid_miss_args, &state, parameters, address),
+        "missing map path key",
+    );
 
     let mut inactive_args = key_args(1, false, 513);
     inactive_args.insert("removeIt".into(), json!(false));
@@ -808,7 +822,10 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
     assert_eq!(absent.returns_json()["storedCode"], json!("0"));
     let mut invalid_miss = miss;
     invalid_miss.insert("shouldRead".into(), json!(true));
-    assert!(prepare(&lookup.0, &invalid_miss, &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&lookup.0, &invalid_miss, &state, parameters, address),
+        "missing map path key",
+    );
 
     let inactive_default = run(&default, &default_args(1, true, 513, false), &default_state)?;
     assert_eq!(

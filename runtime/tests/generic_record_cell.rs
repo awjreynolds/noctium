@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -123,9 +125,9 @@ fn generic_record_cell_constructor_and_guarded_write_round_trip() -> Result<()> 
         check(&execution, &update.1)?;
         Ok(())
     });
-    assert!(
-        invalid_execution.is_err(),
-        "a byte input outside 0..=255 must reject"
+    exact::refused(
+        invalid_execution,
+        "native circuit assertion or preimage check failed",
     );
 
     let mut wrong_width = constructor_inputs;
@@ -133,7 +135,10 @@ fn generic_record_cell_constructor_and_guarded_write_round_trip() -> Result<()> 
         "initialTag".into(),
         json!({"kind":"bytes", "values":[1, 2, 3]}),
     );
-    assert!(construct_state(&inspect.0, &wrong_width).is_err());
+    exact::refused(
+        construct_state(&inspect.0, &wrong_width),
+        "byte input length mismatch",
+    );
 
     Ok(())
 }

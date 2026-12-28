@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
@@ -236,7 +238,10 @@ fn indexed_merkle_writes_match_compact_and_keep_the_highest_cursor() {
     }
     for index in [4, u64::MAX] {
         let args = inputs(index, "leafHash", digest(3));
-        assert!(prepare(&hash.0, &args, &state, params, address).is_err());
+        exact::refused(
+            prepare(&hash.0, &args, &state, params, address),
+            "MerkleTree insertion index exceeds its capacity",
+        );
     }
     let mut args = inputs(u64::MAX, "leafHash", digest(3));
     args.insert("active".into(), json!(false));

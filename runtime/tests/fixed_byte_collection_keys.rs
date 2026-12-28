@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -120,7 +122,10 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
 
     let mut invalid = direct_inputs;
     invalid.insert("longKey".into(), json!({"kind":"bytes","values":[1]}));
-    assert!(run(&direct, &direct_state, &invalid).is_err());
+    exact::refused(
+        run(&direct, &direct_state, &invalid),
+        "invalid input 'longKey': byte input length mismatch",
+    );
 
     let compact: Json =
         serde_json::from_reader(File::open(env::var("NOCTIUM_FIXED_BYTE_KEYS_COMPACT")?)?)?;
@@ -175,17 +180,19 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
     );
     for operation in [&insert_nested, &remove_nested] {
         let before = state.clone();
-        for invalid in [nested_inputs(&[0], &[167]), nested_inputs(&[], &[167, 168])] {
-            assert!(
+        for (name, invalid) in [
+            ("emptyKey", nested_inputs(&[0], &[167])),
+            ("shortKey", nested_inputs(&[], &[167, 168])),
+        ] {
+            exact::refused(
                 prepare(
                     &operation.0,
                     &invalid,
                     &state,
                     &ledger::structure::INITIAL_PARAMETERS,
                     ContractAddress::default(),
-                )
-                .is_err(),
-                "wrong-width key must fail during preparation"
+                ),
+                &format!("invalid input '{name}': byte input length mismatch"),
             );
         }
         assert_eq!(

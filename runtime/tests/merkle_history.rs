@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -111,15 +113,15 @@ fn historic_merkle_readds_an_evicted_root_after_indexed_overwrite() {
     let genesis = ("0".into(), "0".into(), BTreeSet::from(["0".into()]));
     assert_eq!(snapshot(&initial), genesis);
     let before = state_bytes(&initial);
-    assert!(
+    exact::refused(
         prepare(
             &write_index.0,
             &BTreeMap::from([("position".into(), json!("4")), ("leaf".into(), json!("7"))]),
             &initial,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "MerkleTree insertion index exceeds its capacity",
     );
     assert_eq!(state_bytes(&initial), before);
     assert_eq!(snapshot(&initial), genesis);
@@ -301,7 +303,7 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
             assert_eq!(read.returns_json()["fullStatus"], cursor == "4");
         }
     }
-    assert!(
+    exact::refused(
         prepare(
             &index_hash.0,
             &BTreeMap::from([
@@ -310,9 +312,9 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
             ]),
             &state,
             &INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "MerkleTree insertion index exceeds its capacity",
     );
 
     let (tip, cursor, _) = snapshot(&state);

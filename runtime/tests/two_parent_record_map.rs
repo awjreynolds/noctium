@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -154,30 +156,30 @@ fn two_parent_record_default_overwrite_and_read_match_compact() {
     inspect_value(&state, 2, 10, 513, true, 99);
 
     let before_invalid = state_bytes(&state);
-    assert!(
+    exact::refused(
         prepare(
             &inspect.0,
             &key(1, 10, 514),
             &state,
             &INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "missing map path key",
     );
     for (owner, group) in [(3, 10), (1, 12)] {
         for (fixture, inputs) in [
             (&default, default_inputs(owner, group, true)),
             (&upsert, write_inputs(owner, group, 41, true)),
         ] {
-            assert!(
+            exact::refused(
                 prepare(
                     &fixture.0,
                     &inputs,
                     &state,
                     &INITIAL_PARAMETERS,
-                    ContractAddress::default()
-                )
-                .is_err()
+                    ContractAddress::default(),
+                ),
+                "native map membership query rejected",
             );
         }
     }

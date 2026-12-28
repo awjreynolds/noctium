@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
@@ -144,9 +146,18 @@ fn nested_ordinary_merkle_appends_match_compact_through_capacity() {
     observe(&full_status, &state, selected, 0, "0");
 
     for missing in [(8, 1), (7, 3)] {
-        assert!(evaluate(&append_field.0, field_args(missing, 1), &state).is_err());
-        assert!(evaluate(&append_hash.0, hash_args(missing, 1), &state).is_err());
-        assert!(evaluate(&full_status.0, path_args(missing), &state).is_err());
+        exact::refused(
+            evaluate(&append_field.0, field_args(missing, 1), &state),
+            "missing map path key",
+        );
+        exact::refused(
+            evaluate(&append_hash.0, hash_args(missing, 1), &state),
+            "missing map path key",
+        );
+        exact::refused(
+            evaluate(&full_status.0, path_args(missing), &state),
+            "missing map path key",
+        );
     }
 
     let typed = run(&append_field, field_args(selected, 1), &state)

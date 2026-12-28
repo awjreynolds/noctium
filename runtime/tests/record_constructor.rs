@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Context as _;
@@ -79,15 +81,15 @@ fn nested_record_cell_matches_compact() -> anyhow::Result<()> {
         run_inspect(&updated.after.state)?,
         expected("19", "97", false)
     );
-    assert!(
+    exact::refused(
         prepare(
             &replace,
             &record("19", "65536", false),
             &updated.after.state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "invalid input 'countArg': unsigned value outside declared type",
     );
 
     let mut forged = replace;
@@ -182,7 +184,10 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         params,
         address,
     );
-    assert!(invalid_write.is_err(), "a 39 byte payload must reject");
+    exact::refused(
+        invalid_write,
+        "invalid input 'payloadArg': byte input length mismatch",
+    );
     assert_eq!(run_inspect(&initial)?, expected(&zero_payload, "0", "0"));
 
     let mut written = prepare(&write, &write_inputs(&payload), &initial, params, address)
@@ -487,7 +492,10 @@ fn record_constructor_initializes_cell_and_map_with_guard() -> anyhow::Result<()
         assert_eq!(execution.after.state, initial);
 
         let missing = BTreeMap::from([("owner".into(), other_json.clone())]);
-        assert!(prepare(&plan, &missing, &initial, parameters, address).is_err());
+        exact::refused(
+            prepare(&plan, &missing, &initial, parameters, address),
+            "missing map path key",
+        );
     }
     Ok(())
 }

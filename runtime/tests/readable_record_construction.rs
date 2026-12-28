@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -216,16 +218,14 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
             "kind": if choice { "vector" } else { "tuple" },
             "items": [uint("7", "255"), uint(invalid, maximum)],
         });
-        assert!(
-            invocation
-                .resume_typed(reply(&pending["request"], &attempt, value))
-                .is_err()
+        exact::refused(
+            invocation.resume_typed(reply(&pending["request"], &attempt, value)),
+            "aggregate scalar outside declared range",
         );
         assert_eq!(invocation.advance()?, pending);
-        assert!(
-            invocation
-                .private_completion(&binding["nativeRelation"])
-                .is_err()
+        exact::refused(
+            invocation.private_completion(&binding["nativeRelation"]),
+            "native witness inputs require a completed bound execution",
         );
     }
     Ok(())
@@ -272,7 +272,10 @@ fn check_named_case(
         assert_eq!(session.private_request()?["arguments"]["marker"], marker);
         if name == "observeCount" {
             let overflow = reply(&pending["request"], &attempt, json!("256"));
-            assert!(session.resume_typed(overflow).is_err());
+            exact::refused(
+                session.resume_typed(overflow),
+                "unsigned value outside declared type",
+            );
             assert_eq!(session.advance()?, pending);
         }
         session.resume_typed(reply(&pending["request"], &attempt, value))?;

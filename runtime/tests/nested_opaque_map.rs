@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -435,16 +437,27 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     wrong_bytes.insert("payload".into(), opaque_string_json("wrong kind"));
     let mut wrong_string = path_inputs(0x11, 0x44);
     wrong_string.insert("value".into(), opaque_bytes_json(b"wrong kind"));
-    for (operation, inputs) in [(&store_bytes, &wrong_bytes), (&store_string, &wrong_string)] {
-        assert!(
+    for (operation, inputs, reason) in [
+        (
+            &store_bytes,
+            &wrong_bytes,
+            "invalid input 'payload': invalid opaque byte object",
+        ),
+        (
+            &store_string,
+            &wrong_string,
+            "invalid input 'value': invalid opaque string object",
+        ),
+    ] {
+        exact::refused(
             prepare(
                 &operation.0,
                 inputs,
                 &state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            reason,
         );
     }
 

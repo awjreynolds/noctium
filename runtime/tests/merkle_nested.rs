@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
@@ -177,8 +179,14 @@ fn nested_merkle_operations_match_compact_and_preserve_siblings() {
         assert_eq!(&call.after.state, state);
         call
     };
-    assert!(evaluate(&read.0, read_args("0"), &initial).is_err());
-    assert!(evaluate(&reset.0, path_args(selected), &initial).is_err());
+    exact::refused(
+        evaluate(&read.0, read_args("0"), &initial),
+        "missing map path key",
+    );
+    exact::refused(
+        evaluate(&reset.0, path_args(selected), &initial),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     let initial_history =
         "35694116202192454536022596311527311726911393046632366691736512928127990181458";
     let after_append = (
@@ -242,7 +250,10 @@ fn nested_merkle_operations_match_compact_and_preserve_siblings() {
         read_tampered.preimage.check(read.1.as_ir()),
         "Public transcript input mismatch",
     );
-    assert!(evaluate(&indexed.0, indexed_args(selected, 4, 1, 4), &state).is_err());
+    exact::refused(
+        evaluate(&indexed.0, indexed_args(selected, 4, 1, 4), &state),
+        "MerkleTree insertion index exceeds its capacity",
+    );
 
     let ordinary_tip =
         "26990056723722507304411228356670923454980478117046661243568979107406641904749";

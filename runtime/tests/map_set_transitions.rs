@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::{Context, Result};
@@ -97,12 +99,9 @@ fn unchanged(state: &State, entry: &str, inputs: &Inputs, expected: Json) -> Res
     Ok(())
 }
 
-fn reject(state: &State, entry: &str, inputs: &Inputs) -> Result<()> {
+fn reject(state: &State, entry: &str, inputs: &Inputs, reason: &str) -> Result<()> {
     let before = bytes(state);
-    assert!(
-        execute(&plan(&edge(entry))?, inputs, state).is_err(),
-        "{entry}"
-    );
+    exact::refused(execute(&plan(&edge(entry))?, inputs, state), reason);
     assert_eq!(bytes(state), before, "{entry}");
     Ok(())
 }
@@ -128,7 +127,18 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
     ];
     for (entry, expected) in &cases {
         unchanged(&state, entry, &disabled, expected.clone()).context("unresolved owner")?;
-        reject(&state, entry, &active)?;
+        let reason = match *entry {
+            "put" => "native state prefix rejected",
+            "hasRoute" | "hasMember" => "native map membership query rejected",
+            "addMember" | "dropMember" | "clearMembers" => {
+                "native state transcript rejected (spent nullifier or state mismatch)"
+            }
+            "follow" | "routesEmpty" | "countRoutes" | "countMembers" | "membersEmpty" => {
+                "missing map path key"
+            }
+            _ => unreachable!(),
+        };
+        reject(&state, entry, &active, reason)?;
     }
     unchanged(&state, "clearRoutes", &disabled, json!({"hasOwner":false}))?;
     assert_eq!(apply(&mut state, "clearRoutes", &active)?["hasOwner"], true);
@@ -142,7 +152,7 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
         unchanged(&state, entry, &active, json!({"selectedCount":"0"}))?;
     }
     unchanged(&state, "hasRoute", &active, json!({"found":false}))?;
-    reject(&state, "follow", &active)?;
+    reject(&state, "follow", &active, "missing map path key")?;
     unchanged(&state, "addMember", &disabled, json!({}))?;
     apply(&mut state, "put", &active)?;
     apply(&mut state, "addMember", &active)?;
@@ -151,7 +161,12 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
     }
     unchanged(&state, "clearRoutes", &disabled, json!({"hasOwner":true}))?;
     for entry in ["put", "hasRoute", "addMember", "dropMember", "hasMember"] {
-        reject(&state, entry, &path(7, 2, 256, true))?;
+        reject(
+            &state,
+            entry,
+            &path(7, 2, 256, true),
+            "invalid input 'item': unsigned value outside declared type",
+        )?;
     }
     for entry in ["routesEmpty", "membersEmpty"] {
         unchanged(&state, entry, &active, json!({"empty":false}))?;

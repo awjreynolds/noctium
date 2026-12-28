@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -184,15 +186,15 @@ fn nested_record_list_uint16_leaves_match_fresh_artifacts_and_bounds() -> Result
     assert_eq!(older_head.after.state, after_first_pop.after.state);
     assert_uint16_head(&older_head, true, 513, true, 17);
 
-    assert!(
+    exact::refused(
         prepare(
             &push.0,
             &push_inputs(65_536, true, 17),
             &empty,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'first': unsigned value outside declared type",
     );
     Ok(())
 }

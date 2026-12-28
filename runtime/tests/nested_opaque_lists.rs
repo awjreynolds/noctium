@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -240,16 +242,15 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     let config = BTreeMap::from([("texts".into(), json!([])), ("deepTexts".into(), json!([]))]);
     let initial = create_state(&clear, &config)?;
 
-    assert!(
+    exact::refused(
         prepare(
             &inspect,
             &inputs(&inspect, owner, ""),
             &initial,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "active read through a missing parent must reject"
+        ),
+        "missing map path key",
     );
 
     let owner_clear = run(&clear, &clear_circuit, owner, "", &initial);
@@ -441,16 +442,15 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
         ("missingGroupRejected", missing_group, &clear_a.after.state),
     ] {
         assert_eq!(deep[flag].as_bool(), Some(true));
-        assert!(
+        exact::refused(
             prepare(
                 &inspect,
                 &inputs(&inspect, path, ""),
                 state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "strict inspection through a missing parent must reject"
+            ),
+            "missing map path key",
         );
     }
     state = run(&clear, &clear_circuit, path_b, "", &clear_a.after.state)

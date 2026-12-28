@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     CheckedCircuit, Db, Expr, Instruction, PathPart, Plan, check, create_state, field_value,
@@ -76,30 +78,30 @@ fn typed_record_set_keeps_both_fields_in_one_key() -> anyhow::Result<()> {
         assert_eq!(set.get(&key).is_some(), (before || adding) && !removing);
     }
 
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(true, 65536, true, false),
             &state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "invalid input 'amount': unsigned value outside declared type",
     );
     let mut mismatched = plan.clone();
     mismatched.state[0].kind["tree"]["set"]["composite"]["fields"]
         .as_array_mut()
         .expect("typed key schema fields")
         .swap(0, 1);
-    assert!(
+    exact::refused(
         prepare(
             &mismatched,
             &inputs(true, 513, true, false),
             &state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record key differs from its indexed schema or guard",
     );
     Ok(())
 }
@@ -262,30 +264,30 @@ fn nested_record_set_preserves_members_and_sibling_buckets() -> anyhow::Result<(
         assert_eq!(set.size(), size);
         state = step.after.state;
     }
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(0x11, true, 65536, true, false),
             &state,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "invalid input 'amount': unsigned value outside declared type",
     );
     let mut wrong_schema = plan.clone();
     wrong_schema.state[0].kind["tree"]["map"][1]["set"]["composite"]["fields"]
         .as_array_mut()
         .expect("nested typed key schema fields")
         .swap(0, 1);
-    assert!(
+    exact::refused(
         prepare(
             &wrong_schema,
             &inputs(0x11, true, 513, false, true),
             &state,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record key differs from its indexed schema or guard",
     );
     Ok(())
 }
@@ -441,7 +443,10 @@ fn root_fixed_byte_record_set_keeps_exact_late_byte_after_removal() -> anyhow::R
     );
 
     inputs.insert("lateId".into(), bytes_value(&late_id[..32]));
-    assert!(prepare(&plan, &inputs, &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &inputs, &state, parameters, address),
+        "invalid input 'lateId': byte input length mismatch",
+    );
     Ok(())
 }
 
@@ -612,15 +617,15 @@ fn native_sets_initialize_mutate_reset_and_preserve_siblings() {
 
     let mut malformed = plan.clone();
     assert!(malformed.operations.iter_mut().any(append_set_key_to_path));
-    assert!(
+    exact::refused(
         prepare(
             &malformed,
             &inputs(1, 7, true, false, false),
             &state_with_two_groups.expect("second group was initialized"),
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "record path exceeds declared schema",
     );
 }
 
@@ -655,15 +660,15 @@ fn guarded_set_emptiness_does_not_reveal_cardinality() {
     assert_eq!(skipped_empty.returns_json()["registeredEmpty"], json!(true));
     assert_eq!(skipped_empty.returns_json()["groupsEmpty"], json!(true));
     assert_eq!(skipped_empty.returns_json()["selectedEmpty"], json!(false));
-    assert!(
+    exact::refused(
         prepare(
             &inspect,
             &inspect_inputs(true),
             &initial,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "missing map path key",
     );
 
     let change = |state: &ChargedState<Db>, tag: u8, clearing: bool| {
@@ -808,7 +813,10 @@ fn record_set_constructor_checks_guard_key_encoding_and_duplicates() -> anyhow::
         assert_eq!(execution.after.state, state);
     }
     arguments.insert("lateId".into(), bytes_value(&late_id[..32]));
-    assert!(noctium_runtime::construct_state(&plan, &arguments).is_err());
+    exact::refused(
+        noctium_runtime::construct_state(&plan, &arguments),
+        "byte input length mismatch",
+    );
     Ok(())
 }
 

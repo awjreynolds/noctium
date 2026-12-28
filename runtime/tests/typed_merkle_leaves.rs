@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -350,15 +352,15 @@ fn typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
     assert_bool_leaf(&set_default.0, &defaulted, "ordinary", &[], 3, true);
     assert_bool_leaf(&set_default.0, &defaulted, "archives", &owner, 0, false);
     assert_bool_leaf(&set_default.0, &defaulted, "archives", &owner, 3, true);
-    assert!(
+    exact::refused(
         merkle_tree_at(&set_default.0.state, &defaulted, "ordinary", &[])
             .unwrap()
             .structured_path(
                 0,
                 &bool_schema(),
-                &serde_json::to_vec(&json!({"kind":"bool", "value":true})).unwrap()
-            )
-            .is_err()
+                &serde_json::to_vec(&json!({"kind":"bool", "value":true})).unwrap(),
+            ),
+        "no matching hash at the MerkleTree index",
     );
 
     let out_of_range = prepare(
@@ -368,7 +370,10 @@ fn typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(out_of_range.is_err());
+    exact::refused(
+        out_of_range,
+        "MerkleTree insertion index exceeds its capacity",
+    );
 
     let skipped = run(&set_index, false, 4, false, &defaulted);
     assert_eq!(skipped.after.state, defaulted);

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     CheckedCircuit, Db, Plan, canonical_field, check, create_state, field_decimal, field_value,
@@ -84,10 +86,16 @@ fn typed_map_record_insert_lookup_and_remove() -> anyhow::Result<()> {
     check(&removed, &remove_relation)?;
     assert_eq!(removed.returns_json()["presentAfterRemove"], json!(false));
     assert_eq!(removed.after.state.get_ref(), initial.get_ref());
-    assert!(prepare(&read, &key, &removed.after.state, params, address).is_err());
+    exact::refused(
+        prepare(&read, &key, &removed.after.state, params, address),
+        "missing map path key",
+    );
 
     inputs.insert("amount".into(), json!("65536"));
-    assert!(prepare(&store, &inputs, &initial, params, address).is_err());
+    exact::refused(
+        prepare(&store, &inputs, &initial, params, address),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
@@ -446,15 +454,14 @@ fn mixed_ledger_records_preserve_types_alignment_order_and_guarded_defaults() {
     };
     let malformed_point =
         replace_nested_record(&second.after.state, 4, 7, record_alignment(&invalid_point));
-    assert!(
+    exact::refused(
         prepare(
             &guarded,
             &inputs(4, 7, &newest, true),
             &malformed_point,
             parameters,
             address,
-        )
-        .is_err(),
-        "an invalid stored Jubjub point must be rejected"
+        ),
+        "invalid Jubjub point",
     );
 }

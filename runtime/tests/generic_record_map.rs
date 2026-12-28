@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -148,16 +150,15 @@ fn check_map(
     let overwritten = insert(&disabled, true, 11, 202, false)?;
     read(&overwritten, 11, "202", false)?;
     read(&overwritten, 12, "303", true)?;
-    assert!(
+    exact::refused(
         prepare(
             &lookup.0,
             &key(13),
             &overwritten,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "lookup of a missing key must reject"
+        ),
+        "missing map path key",
     );
     Ok(())
 }
@@ -202,16 +203,15 @@ fn check_record_key_map() -> Result<()> {
     let overwritten = insert(&disabled, true, true, 513, 202)?;
     read(&overwritten, true, 513, 202)?;
     read(&overwritten, false, 513, 303)?;
-    assert!(
+    exact::refused(
         prepare(
             &lookup.0,
             &record_key(true, 514),
             &overwritten,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "lookup of a missing checked record key must reject"
+        ),
+        "missing map path key",
     );
     Ok(())
 }
@@ -280,16 +280,15 @@ fn check_record_key_receipt_map() -> Result<()> {
     let overwritten = insert(&disabled, true, true, 513, 202, false)?;
     read(&overwritten, true, 513, "202", false)?;
     read(&overwritten, false, 513, "303", true)?;
-    assert!(
+    exact::refused(
         prepare(
             &lookup.0,
             &record_key(true, 514),
             &overwritten,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "lookup of a missing checked record key and value must reject"
+        ),
+        "missing map path key",
     );
     Ok(())
 }
@@ -338,15 +337,15 @@ fn check_curve_map(
     }
     let sibling = run(&lookup, &key(2), &state)?;
     assert_eq!(sibling.returns_json().get("result"), Some(&values[1]));
-    assert!(
+    exact::refused(
         prepare(
             &lookup.0,
             &key(3),
             &state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "missing map path key",
     );
     Ok(())
 }

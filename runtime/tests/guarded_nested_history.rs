@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 #[path = "common/saved_files.rs"]
@@ -326,15 +328,15 @@ fn guarded_nested_history_clear_and_read_match_compact() {
         if read {
             inputs.insert("digest".into(), json!("0"));
         }
-        assert!(
+        exact::refused(
             prepare(
                 &fixture.0,
                 &inputs,
                 &state,
                 &INITIAL_PARAMETERS,
-                ContractAddress::default()
-            )
-            .is_err()
+                ContractAddress::default(),
+            ),
+            "missing map path key",
         );
     }
     assert_eq!(state_bytes(&state), before_invalid);

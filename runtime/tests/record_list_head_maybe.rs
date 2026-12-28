@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -104,6 +106,9 @@ fn record_list_head_preserves_bool_and_uint_fields() -> Result<()> {
         );
     }
     inputs.insert("amount".into(), json!("65536"));
-    assert!(prepare(&seed, &inputs, &empty, &INITIAL_PARAMETERS, address).is_err());
+    exact::refused(
+        prepare(&seed, &inputs, &empty, &INITIAL_PARAMETERS, address),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }

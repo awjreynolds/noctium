@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/saved_files.rs"]
 mod saved_files;
 use coin_structure::contract::ContractAddress;
@@ -82,15 +84,15 @@ fn enum_historic_merkle_leaves_match_compact() -> anyhow::Result<()> {
         assert_eq!(execution.returns_json()["knownRoot"], json!(known));
         assert_eq!(execution.after.state, state);
     }
-    assert!(
+    exact::refused(
         prepare(
             &append_plan,
             &args("2"),
             &state,
             &INITIAL_PARAMETERS,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'marker': unsigned value outside declared type",
     );
     Ok(())
 }
@@ -392,7 +394,7 @@ fn record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(rejected.is_err());
+    exact::refused(rejected, "MerkleTree insertion index exceeds its capacity");
 
     let skipped = run(&set_index, 4, false, &defaulted);
     assert_eq!(skipped.after.state, defaulted);
@@ -577,7 +579,7 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(rejected.is_err());
+    exact::refused(rejected, "MerkleTree insertion index exceeds its capacity");
 
     let skipped = run(&set_index, 4, false, &replaced);
     assert_eq!(skipped.after.state, replaced);

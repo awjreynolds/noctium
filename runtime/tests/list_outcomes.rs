@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -96,7 +98,10 @@ fn guarded_list_reads_and_writes_respect_the_selected_path() -> Result<()> {
     );
 
     let populated = push.run(&sentinel, 1, true, 255)?.after.state;
-    assert!(push.prepare(&sentinel, 1, true, 256).is_err());
+    exact::refused(
+        push.prepare(&sentinel, 1, true, 256),
+        "invalid input 'value': unsigned value outside declared type",
+    );
     assert_eq!(
         empty.run(&populated, 1, true, 0)?.returns_json()["result"],
         false
@@ -111,16 +116,23 @@ fn guarded_list_reads_and_writes_respect_the_selected_path() -> Result<()> {
         let skipped = read.run(&populated, 2, false, 0)?;
         assert_eq!(skipped.returns_json()["result"], default);
         assert_eq!(skipped.after.state, populated);
-        assert!(read.prepare(&populated, 2, true, 0).is_err());
+        exact::refused(read.prepare(&populated, 2, true, 0), "missing map path key");
     }
-    for write in [&push, &pop, &clear] {
+    for (write, reason) in [
+        (&push, "missing map path key"),
+        (&pop, "missing map path key"),
+        (
+            &clear,
+            "native state transcript rejected (spent nullifier or state mismatch)",
+        ),
+    ] {
         for owner in [1, 2] {
             assert_eq!(
                 write.run(&populated, owner, false, 3)?.after.state,
                 populated
             );
         }
-        assert!(write.prepare(&populated, 2, true, 3).is_err());
+        exact::refused(write.prepare(&populated, 2, true, 3), reason);
     }
     assert_eq!(clear.run(&populated, 1, true, 0)?.after.state, sentinel);
 
@@ -144,7 +156,10 @@ fn guarded_list_reads_and_writes_respect_the_selected_path() -> Result<()> {
     // A Null in the place of a List comes from no program. Only a reset accepts it.
     let null = selected_node(StateValue::Null);
     for entry in [&empty, &count, &push, &pop] {
-        assert!(entry.prepare(&null, 1, true, 255).is_err());
+        exact::refused(
+            entry.prepare(&null, 1, true, 255),
+            "expected native List array",
+        );
     }
     let reset = clear.run(&null, 1, true, 0)?.after.state;
     assert_eq!(reset, sentinel);

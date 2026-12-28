@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
 use serde_json::json;
@@ -40,6 +42,9 @@ fn seeded_sealed_counter_and_list_match_the_compact_read() -> anyhow::Result<()>
         ])
     );
     assert_eq!(read.after.state.get_ref(), before.get_ref());
-    assert!(construct_state(&plan, &args("65536")).is_err());
+    exact::refused(
+        construct_state(&plan, &args("65536")),
+        "unsigned value outside declared type",
+    );
     Ok(())
 }

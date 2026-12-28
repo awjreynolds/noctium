@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -139,7 +141,10 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
     }
 
     let short_tuple = json!({"kind":"tuple","items":[baseline.clone()]});
-    assert!(session(&control, short_tuple).is_err());
+    exact::refused(
+        session(&control, short_tuple),
+        "aggregate tuple arity mismatch",
+    );
     let short_vector = pair(
         json!({
             "kind":"struct", "id":"GroupedRecordTupleInput.Packet", "fields":[
@@ -151,7 +156,10 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
         }),
         "7",
     );
-    assert!(session(&control, short_vector).is_err());
+    exact::refused(
+        session(&control, short_vector),
+        "aggregate vector length mismatch",
+    );
 
     let mut invocation = session(&control, pair(packet(true, "0", "255"), "7"))?;
     assert_eq!(invocation.advance()?["status"], "completed");

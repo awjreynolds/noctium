@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -116,27 +118,26 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     assert_eq!(value(&initial, &[9]), AlignedValue::from(9u64));
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(&plan, 4, false),
             &initial,
             parameters,
             address,
-        )
-        .is_err(),
-        "incrementing maximum without reset must reject"
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(tagged(initial.clone()), before);
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(&plan, 8, true),
             &initial,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(tagged(initial.clone()), before);
 

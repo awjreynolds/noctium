@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -160,15 +162,15 @@ fn typed_bytes4_and_prehashed_history_match_compact_through_capacity() {
             BTreeMap::from([("leafHash".into(), bytes(vec![4; 32]))]),
         ),
     ] {
-        assert!(
+        exact::refused(
             prepare(
                 &operation.0,
                 &inputs,
                 &state,
                 &INITIAL_PARAMETERS,
-                ContractAddress::default()
-            )
-            .is_err()
+                ContractAddress::default(),
+            ),
+            "MerkleTree is full",
         );
     }
     assert_eq!(state_bytes(&state), full_bytes);

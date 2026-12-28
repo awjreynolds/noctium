@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -130,31 +132,29 @@ fn check_map(
     let sibling = put(&first, keys[1].clone(), values[1].clone())?;
     lookup(&sibling, keys[0].clone(), &values[0])?;
     lookup(&sibling, keys[1].clone(), &values[1])?;
-    assert!(
+    exact::refused(
         prepare(
             &read.0,
             &read_inputs(keys[2].clone()),
             &sibling,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "lookup of a missing foreign Map key must reject"
+        ),
+        "missing map path key",
     );
 
     if let Some(wrong_type) = wrong_family_key_type {
         let mut wrong_key = keys[0].clone();
         wrong_key["type"] = json!(wrong_type);
-        assert!(
+        exact::refused(
             prepare(
                 &insert.0,
                 &insert_inputs(wrong_key, values[0].clone()),
                 &sibling,
                 &INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "wrong-family foreign Map key must reject"
+            ),
+            "invalid input 'key': invalid foreign value object",
         );
         lookup(&sibling, keys[0].clone(), &values[0])?;
         lookup(&sibling, keys[1].clone(), &values[1])?;

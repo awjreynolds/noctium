@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/parameters.rs"]
 mod parameters;
 #[path = "common/refusal.rs"]
@@ -369,7 +371,15 @@ fn invalid_witness_or_late_write_failure_returns_no_deployment_or_journal() -> R
             }
             Ok(reply)
         });
-        assert!(called && result.is_err());
+        assert!(called);
+        exact::refused(
+            result,
+            if stale {
+                "invalid typed control host response"
+            } else {
+                "expected canonical Native decimal"
+            },
+        );
     }
     let mut late = plan.clone();
     late.constructor.as_mut().unwrap().initializers[0].value = InitialValue::ScalarExpression {

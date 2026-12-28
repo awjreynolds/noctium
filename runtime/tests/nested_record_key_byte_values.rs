@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
@@ -298,11 +300,20 @@ fn compare_record_key_values(
     );
 
     let wrong_id = [3; 32];
-    assert!(run(&lookup, &lookup_at(1, &wrong_id), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_at(1, &wrong_id), &state),
+        "invalid input 'id': byte input length mismatch",
+    );
     assert_eq!(compact["wrongIdWidthRejected"], true);
-    assert!(run(&store, &store_at(1, &first_id, &[13], &[6; 32]), &state,).is_err());
+    exact::refused(
+        run(&store, &store_at(1, &first_id, &[13], &[6; 32]), &state),
+        "invalid input 'digest': byte input length mismatch",
+    );
     assert_eq!(compact["wrongDigestWidthRejected"], true);
-    assert!(run(&lookup, &lookup_at(1, &first_id), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_at(1, &first_id), &state),
+        "missing map path key",
+    );
     assert_eq!(compact["removedLookupRejected"], true);
     Ok(())
 }

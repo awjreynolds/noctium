@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -158,7 +160,7 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
     }
 
     let before_invalid = state_bytes(&state);
-    assert!(
+    exact::refused(
         prepare(
             &sparse.0,
             &BTreeMap::from([
@@ -169,8 +171,8 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
             &state,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "MerkleTree insertion index exceeds its capacity",
     );
     assert_eq!(state_bytes(&state), before_invalid);
     assert_eq!(snapshot(&sparse.0, &state, 8), (ADJACENT_ROOT.into(), 1));
