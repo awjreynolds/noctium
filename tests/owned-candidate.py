@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
     kit = home / "noctium-macos-arm64"
     for path in (home, tmp, downloads):
         path.mkdir()
+    start = time.monotonic()
     archive, = (root / "build/release").glob("*-rehearsal-macos-arm64.tar.xz")
     subprocess.run(["cp", "-c", archive, downloads], check=True)
     key = work / "TEST-key"
@@ -42,6 +43,7 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
     (work / "signers").write_text('noctium-release namespaces="noctium-release" ' + key.with_suffix(".pub").read_text())
     subprocess.run([root / "scripts/release/sign.sh", "--rehearsal", downloads, key], check=True)
     key.unlink()
+    print(f"TEST signing {time.monotonic() - start:.2f}s {archive.stat().st_size} archive bytes", flush=True)
     run("install", home, 'cd ../downloads\nbash install.sh --rehearsal install . ../signers "$HOME/noctium-macos-arm64"', "INSTALLED")
     run("deny checkout", work, f'cat "{root}/lean-toolchain"', "Operation not permitted", reject=True)
     faucet = work / "Faucet"
@@ -75,11 +77,12 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
     run("prove", project, setup + "cp Tests.lean" + create, "PASS offline proof Mine.transfer", "changed commitment rejected")
     (project / "Brief.json").write_text(brief)
     create, verify = pack.split("cd ../OwnedReview\n")
-    run("pack", project, create)
+    run("pack", project, create, *counts[2:], "localnetReceipt: missing")
+    subprocess.run(["du", "-sk", review], check=True)
     report = json.loads((review / "report.json").read_text())
     if "Proof.Mine.Accounting.transferAuthorized" not in report["theoremAxioms"] or (review / "return.json").exists():
         raise RuntimeError("missing authorization proof or exposed proof input")
     start = time.monotonic()
     shutil.rmtree(project)
     print(f"removed original {time.monotonic() - start:.3f}s")
-    run("check copy", review, verify, "Verification report matches local evidence.")
+    run("check copy", review, verify, "Verification report matches local evidence.", *counts[2:])
