@@ -626,7 +626,8 @@ class DryStart(Repository):
     def test_a_missing_image_compact_tool_or_helper_is_a_fault(self):
         folder = self.root / "bin"
         self.write("scripts/noctium-dev-env.sh", f'PATH="{folder}:$PATH"\n')
-        self.write("scripts/compact_tools.py", 'raise SystemExit("no pinned COMPACTC")\n')
+        self.write("scripts/compact_tools.py", 'import os\nif "COMPACTC" not in os.environ:\n'
+                   '    raise SystemExit("no pinned COMPACTC")\n')
         listed = ["one@sha256:1", "two@sha256:2", "three@sha256:3", "four@sha256:4"]
         self.write("bin/node", "#!/bin/sh\nprintf '%s\\n' " + " ".join(listed) + "\n")
         self.write("bin/docker", '#!/bin/sh\n[ "$3" != "$MISSING" ]\n')
@@ -634,7 +635,7 @@ class DryStart(Repository):
             (folder / name).chmod(0o755)
         with patch.object(dry.proving_parameters, "wrong_files", return_value=[]):
             for image in listed:
-                with patch.dict(os.environ, MISSING=image, PATH=f"{folder}:{os.environ['PATH']}"):
+                with patch.dict(os.environ, MISSING=image, COMPACTC="given", PATH=f"{folder}:{os.environ['PATH']}"):
                     found = list(dry.machine(self.root))
                 self.assertEqual([line for line in found if line.startswith("image")],
                                  [f"image {image} is not on this machine"])

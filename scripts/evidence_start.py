@@ -173,7 +173,9 @@ def machine(root):
         yield "run npm ci --prefix sdk/typescript --ignore-scripts"
     if missing := proving_parameters.wrong_files(root / "build/verified-params"):
         yield f"build/verified-params: missing or changed {', '.join(missing[:4])} and {len(missing[4:])} more"
-    tools = subprocess.run([sys.executable, "-B", "scripts/compact_tools.py"], cwd=root, capture_output=True, text=True)
+    env = {name: value for name, value in os.environ.items() if name not in ("COMPACTC", "COMPACT_RUNTIME")}
+    tools = subprocess.run([sys.executable, "-B", "scripts/compact_tools.py"], cwd=root, capture_output=True, text=True,
+                           env=env)
     if tools.returncode:
         yield (tools.stderr.strip() or "scripts/compact_tools.py failed").splitlines()[-1]
     if shutil.which("docker"):
