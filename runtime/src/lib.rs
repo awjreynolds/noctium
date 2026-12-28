@@ -44,46 +44,6 @@ pub const LEDGER_REVISION: &str = "e95ea686c5c586be7607af360b24f8e296cf6114";
 pub const ZKIR_REVISION: &str = profile::REVISION;
 pub(crate) const MAX_SCHNORR_MESSAGE_FIELDS: usize = aggregates::MAX_SEQUENCE;
 
-fn aligned_bytes(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
-    let Value::Bytes(bytes) = value else {
-        bail!("expected bytes value")
-    };
-    Ok(AlignedValue {
-        value: FabValue(vec![ValueAtom::from(bytes.as_slice())]),
-        alignment: Alignment::singleton(AlignmentAtom::Bytes {
-            length: bytes.len() as u32,
-        }),
-    })
-}
-
-fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
-    if let Value::BinaryKey(bytes) = value {
-        return aligned_compressed_atom(scalars::binary_key_atom(bytes)?);
-    }
-    let Value::OpaqueBytes(bytes) = value else {
-        bail!("expected opaque bytes value")
-    };
-    aligned_compressed_atom(scalars::opaque_bytes_atom(bytes)?)
-}
-
-fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
-    let Value::OpaqueString(text) = value else {
-        bail!("expected opaque string value")
-    };
-    aligned_compressed_atom(scalars::opaque_string_atom(text)?)
-}
-
-fn aligned_compressed_atom(atom: ValueAtom) -> Result<AlignedValue> {
-    AlignedValue::new(
-        FabValue(vec![atom]),
-        Alignment::singleton(AlignmentAtom::Compress),
-    )
-    .ok_or_else(|| anyhow!("invalid opaque compressed alignment"))
-}
-
 fn claim_hash_output(value: Value, label: &str) -> Result<HashOutput> {
     let Value::Bytes(bytes) = value else {
         bail!("{label} must be Bytes32")
@@ -107,27 +67,6 @@ fn explicit_shielded_recipient(
     } else {
         Recipient::User(PublicKey(recipient))
     })
-}
-
-fn byte_alignment_length(alignment: &str) -> Result<Option<usize>> {
-    if alignment == "bytes32" {
-        return Ok(Some(32));
-    }
-    let Some(length) = alignment.strip_prefix("bytes:") else {
-        return Ok(None);
-    };
-    ensure!(
-        !length.is_empty()
-            && length.bytes().all(|byte| byte.is_ascii_digit())
-            && (length == "0" || !length.starts_with('0')),
-        "noncanonical byte alignment length"
-    );
-    let length = length.parse::<usize>()?;
-    ensure!(
-        length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH && length != 32,
-        "byte alignment length outside the source limit"
-    );
-    Ok(Some(length))
 }
 
 fn evaluated_bytes(value: &Expr, length: usize, env: &Environment) -> Result<Vec<u8>> {
@@ -158,68 +97,6 @@ fn evaluated_operation_bytes(value: &Expr, length: usize, env: &Environment) -> 
     evaluated_bytes(value, length, env)
 }
 
-/// A Bool or UInt in the byte width of its type, little-endian.
-fn aligned_number(value: &Value, width: usize) -> Result<AlignedValue> {
-    let atom = ValueAtom(value.field_encoding()?.as_le_bytes()).normalize();
-    ensure!(
-        width > 0 && atom.0.len() <= width,
-        "value does not fit its byte width"
-    );
-    Ok(AlignedValue {
-        value: FabValue(vec![atom]),
-        alignment: Alignment::singleton(AlignmentAtom::Bytes {
-            length: width as u32,
-        }),
-    })
-}
-
-fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
-    if let Some(length) = byte_alignment_length(alignment)? {
-        return match value {
-            Value::Bytes(bytes) => {
-                ensure!(bytes.len() == length, "byte alignment length mismatch");
-                aligned_bytes(value)
-            }
-            Value::Native(_) | Value::Bool(_) | Value::UInt { .. } => aligned_number(value, length),
-            _ => bail!("byte alignment requires bytes or a number"),
-        };
-    }
-    match alignment {
-        "compress" => match value {
-            Value::OpaqueBytes(_) | Value::BinaryKey(_) => aligned_opaque_bytes(value),
-            Value::OpaqueString(_) => aligned_opaque_string(value),
-            _ => bail!("Compress alignment requires an opaque byte or string value"),
-        },
-        "nativeFields" if matches!(value, Value::JubjubPoint(_)) => aligned_curve(value),
-        "field" if matches!(value, Value::JubjubScalar(_)) => aligned_curve(value),
-        "field" => Ok(field_value(value.field_encoding()?)),
-        "foreign" => match value {
-            Value::Foreign(_) => aligned_curve(value),
-            _ => bail!("foreign alignment requires a foreign value"),
-        },
-        "bit" => Ok(AlignedValue {
-            value: FabValue(vec![ValueAtom(if value.boolean()? {
-                vec![1]
-            } else {
-                vec![]
-            })]),
-            alignment: Alignment::singleton(AlignmentAtom::Bytes { length: 1 }),
-        }),
-        "u64" => {
-            let Value::UInt { number, maximum } = value else {
-                bail!("counter alignment requires UInt64")
-            };
-            ensure!(
-                *maximum == BigUint::from(u64::MAX),
-                "counter alignment requires UInt64"
-            );
-            let number =
-                u64::try_from(number.clone()).map_err(|_| anyhow!("counter value exceeds u64"))?;
-            Ok(number.into())
-        }
-        _ => bail!("unsupported alignment"),
-    }
-}
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "tag", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Expr {
@@ -638,51 +515,6 @@ fn aligned_fab_uint(value: &Value, maximum: &BigUint) -> Result<AlignedValue> {
         "FAB unsigned field outside declared type"
     );
     aligned_number(value, scalars::unsigned_byte_width(maximum))
-}
-
-/// The ledger alignment of each field of a curve value: a byte width, or none for a Field.
-fn curve_field_widths(ty: &ScalarType) -> Result<Vec<Option<usize>>> {
-    Ok(match ty {
-        ScalarType::JubjubScalar => vec![None],
-        ScalarType::JubjubPoint => vec![None, None],
-        ScalarType::Foreign(ty) => ty.field_widths(),
-        _ => bail!("unsupported curve alignment"),
-    })
-}
-
-fn aligned_fab_curve_bytes(value: Fr, width: usize) -> Result<AlignedValue> {
-    let bytes = BigUint::from_bytes_le(&value.as_le_bytes()).to_bytes_le();
-    ensure!(
-        bytes.len() <= width,
-        "FAB curve limb exceeds its byte alignment"
-    );
-    AlignedValue::new(
-        FabValue(vec![ValueAtom(bytes).normalize()]),
-        Alignment::singleton(AlignmentAtom::Bytes {
-            length: u32::try_from(width)?,
-        }),
-    )
-    .ok_or_else(|| anyhow!("invalid FAB curve byte alignment"))
-}
-
-/// Encode a curve value as the ledger stores and hashes it.
-fn aligned_curve(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
-    let fields = typed_scalar_fields(value)?;
-    let widths = curve_field_widths(&value.scalar_type())?;
-    ensure!(
-        fields.len() == widths.len(),
-        "curve alignment field count differs from native encoding"
-    );
-    let parts = fields
-        .into_iter()
-        .zip(widths)
-        .map(|(field, width)| match width {
-            None => Ok(field_value(field)),
-            Some(width) => aligned_fab_curve_bytes(field, width),
-        })
-        .collect::<Result<Vec<_>>>()?;
-    Ok(AlignedValue::concat(&parts))
 }
 
 fn aligned_fab_values(
@@ -4262,21 +4094,6 @@ fn aligned_record_value(schema: &CheckedRecordSchema, values: &[Value]) -> Resul
     Ok(AlignedValue::concat(parts.iter()))
 }
 
-fn decode_map_key(value: &AlignedValue, name: &str, alignment: &str) -> Result<Value> {
-    if name == "OpaqueBytes" {
-        let [atom] = value.value.0.as_slice() else {
-            bail!("invalid binary key atom count")
-        };
-        let key = Value::BinaryKey(atom.0.clone());
-        ensure!(
-            aligned_opaque_bytes(&key)? == *value,
-            "binary key alignment mismatch"
-        );
-        return Ok(key);
-    }
-    decode_state_cell(value, name, alignment)
-}
-
 fn decode_record_value(schema: &CheckedRecordSchema, value: &AlignedValue) -> Result<Vec<Value>> {
     decode_record_parts(schema, value, decode_state_cell)
 }
@@ -4361,70 +4178,6 @@ pub(crate) fn default_record_value(schema: &Json) -> Result<Json> {
         })
         .collect::<Result<serde_json::Map<_, _>>>()?;
     Ok(Json::Object(fields))
-}
-
-fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
-    let name = schema.as_str()?;
-    is_typed_scalar(&ScalarType::parse(name).ok()?).then_some(name)
-}
-
-fn is_typed_scalar(ty: &ScalarType) -> bool {
-    matches!(
-        ty,
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
-    )
-}
-
-fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
-    Ok(match ty {
-        ScalarType::JubjubScalar => 1,
-        ScalarType::JubjubPoint => 2,
-        ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
-        _ => bail!("unsupported typed storage scalar"),
-    })
-}
-
-fn typed_scalar_fields(value: &Value) -> Result<Vec<Fr>> {
-    Ok(match value {
-        Value::JubjubScalar(value) => vec![jubjub::scalar_native(*value)?],
-        Value::JubjubPoint(value) => jubjub::coordinates(*value)?.to_vec(),
-        Value::Foreign(value) => value.encode()?,
-        _ => bail!("expected typed storage scalar"),
-    })
-}
-
-fn decode_typed_scalar(ty: &ScalarType, fields: &[Fr]) -> Result<Value> {
-    Ok(match ty {
-        ScalarType::JubjubScalar => {
-            ensure!(fields.len() == 1, "JubjubScalar storage requires one field");
-            Value::JubjubScalar(jubjub::scalar(&field_decimal(fields[0]))?)
-        }
-        ScalarType::JubjubPoint => {
-            ensure!(fields.len() == 2, "JubjubPoint storage requires two fields");
-            Value::JubjubPoint(jubjub::point(fields[0], fields[1])?)
-        }
-        ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::decode(*ty, fields)?),
-        _ => bail!("unsupported typed storage scalar"),
-    })
-}
-
-fn aligned_storage_cell(value: &Value) -> Result<AlignedValue> {
-    match value {
-        Value::Bytes(_) => aligned_bytes(value),
-        Value::OpaqueBytes(_) | Value::BinaryKey(_) => aligned_opaque_bytes(value),
-        Value::OpaqueString(_) => aligned_opaque_string(value),
-        Value::JubjubScalar(_) | Value::JubjubPoint(_) => aligned_curve(value),
-        Value::Foreign(_) => aligned_curve(value),
-        _ => match value.scalar_type().stored_width() {
-            Some(width) => aligned_number(value, width),
-            None => aligned(value, "field"),
-        },
-    }
-}
-
-fn aligned_fields(fields: &[Fr]) -> AlignedValue {
-    let fields: Vec<_> = fields.iter().copied().map(field_value).collect();
-    AlignedValue::concat(fields.iter())
 }
 
 fn aligned_call_inputs(plan: &Plan, env: &Environment) -> Result<AlignedValue> {
@@ -4606,20 +4359,6 @@ fn bind_list_scalar_read(
     Ok(read_event(read, active, env, produced))
 }
 
-/// The alignment of a scalar in a Cell, a Map key or value, a Set or a List.
-pub(crate) fn stored_alignment(ty: &ScalarType) -> Cow<'static, str> {
-    match ty {
-        ScalarType::Bytes32 => Cow::Borrowed("bytes32"),
-        ScalarType::Bytes(length) => Cow::Owned(format!("bytes:{length}")),
-        ScalarType::OpaqueBytes | ScalarType::OpaqueString => Cow::Borrowed("compress"),
-        ScalarType::JubjubPoint => Cow::Borrowed("nativeFields"),
-        ScalarType::Foreign(_) => Cow::Borrowed("foreign"),
-        _ => match ty.stored_width() {
-            Some(width) => Cow::Owned(format!("bytes:{width}")),
-            None => Cow::Borrowed("field"),
-        },
-    }
-}
 #[derive(Clone, Deserialize)]
 pub struct Config {
     #[serde(deserialize_with = "deserialize_unique_config_map")]
@@ -5520,106 +5259,6 @@ fn read_state_cell(
     decode_state_cell(&stored, ty, alignment)
 }
 
-fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<Value> {
-    ensure!(
-        value.alignment.fits(&value.value),
-        "state cell encoding mismatch"
-    );
-    let parsed = ScalarType::parse(ty)?;
-    validate_storage_scalar_type(&parsed)?;
-    let decoded = if matches!(parsed, ScalarType::OpaqueBytes | ScalarType::OpaqueString) {
-        ensure!(
-            alignment == "compress",
-            "opaque read requires Compress alignment"
-        );
-        ensure!(
-            value.alignment == Alignment::singleton(AlignmentAtom::Compress),
-            "opaque state cell alignment mismatch"
-        );
-        ensure!(value.value.0.len() == 1, "invalid opaque atom count");
-        let atom = &value.value.0[0];
-        let decoded = if parsed == ScalarType::OpaqueBytes {
-            Value::OpaqueBytes(scalars::decode_opaque_bytes_atom(atom)?)
-        } else {
-            scalars::validate_opaque_string_atom(atom)?;
-            Value::OpaqueString(String::from_utf8(atom.0.clone())?)
-        };
-        decoded.validate()?;
-        decoded
-    } else if let Some(length) = parsed.bytes_length() {
-        ensure!(
-            byte_alignment_length(alignment)? == Some(length),
-            "byte state read alignment mismatch"
-        );
-        ensure!(
-            value.alignment
-                == Alignment::singleton(AlignmentAtom::Bytes {
-                    length: length as u32,
-                }),
-            "byte state cell alignment mismatch"
-        );
-        ensure!(value.value.0.len() == 1, "invalid byte state atom count");
-        let atom = value.value.0.first().expect("one atom checked");
-        ensure!(atom.0.len() <= length, "byte state cell length mismatch");
-        let mut bytes = atom.0.clone();
-        bytes.resize(length, 0);
-        Value::Bytes(bytes)
-    } else {
-        ensure!(
-            matches!(alignment, "bit" | "u64") || alignment == stored_alignment(&parsed),
-            "state read alignment differs from its type"
-        );
-        let mut fields = Vec::new();
-        value.value_only_field_repr(&mut fields);
-        match &parsed {
-            ScalarType::Native => {
-                ensure!(fields.len() == 1, "expected scalar state cell");
-                Value::Native(fields[0])
-            }
-            ScalarType::Bool => {
-                ensure!(fields.len() == 1, "expected scalar state cell");
-                Value::Bool(
-                    bool::try_from(fields[0]).map_err(|_| anyhow!("noncanonical state bool"))?,
-                )
-            }
-            ScalarType::UInt(_) => {
-                ensure!(fields.len() == 1, "expected scalar state cell");
-                input_value(ty, &Json::String(field_decimal(fields[0])))?
-            }
-            ScalarType::Bytes32
-            | ScalarType::Bytes(_)
-            | ScalarType::OpaqueBytes
-            | ScalarType::OpaqueString => {
-                unreachable!("decoded above")
-            }
-            ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
-                decode_typed_scalar(&parsed, &fields)?
-            }
-            ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
-        }
-    };
-    let typed_scalar = matches!(
-        &parsed,
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
-    );
-    let encoded = if parsed == ScalarType::OpaqueBytes {
-        aligned_opaque_bytes(&decoded)?
-    } else if parsed == ScalarType::OpaqueString {
-        aligned_opaque_string(&decoded)?
-    } else if parsed.bytes_length().is_some() {
-        aligned_bytes(&decoded)?
-    } else if typed_scalar {
-        aligned_storage_cell(&decoded)?
-    } else {
-        aligned(&decoded, alignment)?
-    };
-    ensure!(
-        *value == encoded,
-        "state cell alignment or encoding mismatch"
-    );
-    Ok(decoded)
-}
-
 fn tree_schema_at_path(plan: &Plan, slot: u32, depth: usize) -> Result<&Json> {
     let mut schema = plan
         .state
@@ -6064,32 +5703,6 @@ fn native_member_result(
     } else {
         bail!("native Member returned a noncanonical Bool")
     }
-}
-
-fn aligned_call_returns(values: &[(String, Value)]) -> Result<AlignedValue> {
-    aligned_call_values(values.iter().map(|(_, value)| value))
-}
-
-fn aligned_call_values<'a>(values: impl Iterator<Item = &'a Value>) -> Result<AlignedValue> {
-    let mut fields = Vec::new();
-    for value in values {
-        value.validate()?;
-        match value {
-            Value::Bytes(_) => aligned_bytes(value)?.value_only_field_repr(&mut fields),
-            Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
-                aligned_opaque_bytes(value)?.value_only_field_repr(&mut fields)
-            }
-            Value::OpaqueString(_) => {
-                aligned_opaque_string(value)?.value_only_field_repr(&mut fields)
-            }
-            Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
-            Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
-            Value::Foreign(value) => fields.extend(value.encode()?),
-            _ => fields.push(value.field_encoding()?),
-        }
-    }
-    ensure!(fields.len() <= 256, "too many native call payload fields");
-    Ok(aligned_fields(&fields))
 }
 
 fn reconstruct_return_views(
@@ -9511,3 +9124,5 @@ mod value;
 pub use value::Value;
 
 use value::{binary_key_value, byte_projection_bindings, inactive_read_value, input_value, record_type_name, validate_storage_scalar_type};
+
+use value::encoding::{aligned, aligned_bytes, aligned_call_returns, aligned_call_values, aligned_curve, aligned_fields, aligned_number, aligned_opaque_bytes, aligned_opaque_string, aligned_storage_cell, byte_alignment_length, curve_field_widths, decode_map_key, decode_state_cell, decode_typed_scalar, is_typed_scalar, stored_alignment, typed_scalar_field_count, typed_scalar_fields, typed_scalar_schema_token};

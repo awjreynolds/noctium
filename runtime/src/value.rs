@@ -1,3 +1,4 @@
+pub(crate) mod encoding;
 use crate::primitives::canonical_field;
 use crate::{ScalarType, canonical_unsigned, foreign, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};

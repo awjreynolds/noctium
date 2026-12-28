@@ -7,7 +7,7 @@ use crate::{
     scalars,
 };
 use anyhow::{Result, anyhow, bail, ensure};
-use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue};
+use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -292,17 +292,7 @@ pub enum InitialValue {
     OpaqueStringLiteral { value: String },
 }
 
-pub(crate) fn opaque_string(value: &Json) -> Result<AlignedValue> {
-    let text = value
-        .as_str()
-        .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
-    let atom = scalars::opaque_string_atom(text)?;
-    AlignedValue::new(
-        FabValue(vec![atom]),
-        Alignment::singleton(AlignmentAtom::Compress),
-    )
-    .ok_or_else(|| anyhow!("invalid opaque string alignment"))
-}
+pub(crate) use crate::value::encoding::opaque_string;
 
 /// Decode a canonical UTF-8 metadata atom.
 pub fn decode_opaque_string(value: &AlignedValue) -> Result<String> {
