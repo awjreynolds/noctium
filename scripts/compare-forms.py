@@ -2,7 +2,7 @@
 """Compare every expression form with right and wrong operands, in both front ends.
 
 The forms come from the grammar in the Lean sources. Each case is compared by its messages with
-their positions, its address traces and its output files. Run from a built checkout.
+their positions, its address traces and its output files. Run after lake build noctium.
 
 python3 scripts/compare-forms.py
 python3 scripts/compare-forms.py --record build/before.json
@@ -252,12 +252,22 @@ def run(command, label):
         raise SystemExit(f"FAIL {label}\n{result.stdout}{result.stderr}")
 
 
-def run_form(frontend, name, parts):
+def native_library():
+    """Return the compiled library. Refuse a stale one, because Lean would run its old code."""
+    run(["lake", "build", "--no-build", "noctium"], "the build of noctium is not current")
+    found = [path for path in Path(".lake/build/lib").glob("libnoctium_Noctium.*")
+             if path.suffix in (".dylib", ".so")]
+    if len(found) != 1:
+        raise SystemExit(f"FAIL expected one compiled library, found {found}")
+    return found[0]
+
+
+def run_form(library, frontend, name, parts):
     """Elaborate and compile the cases of one form. Return the record of each case."""
     lines = case_lines(name, parts, frontend)
     path = WORK / f"{frontend}_{digest(name.encode())[:12]}.lean"
     path.write_text("import FormCases\nopen scoped Noctium\nopen FormCases\n" + "\n".join(lines) + "\n")
-    run(["lean", path], f"{frontend} {name}")
+    run(["lean", f"--load-dynlib={library}", path], f"{frontend} {name}")
     records = [json.loads(line) for line in Path(f"{path}.messages").read_text().splitlines()]
     if [record["case"] for record in records] != [line.split()[1] for line in lines]:
         raise SystemExit(f"FAIL {frontend} {name}: a case has no record")
@@ -272,9 +282,9 @@ def run_form(frontend, name, parts):
     return found
 
 
-def attempt(task):
+def attempt(library, task):
     try:
-        return run_form(*task), None
+        return run_form(library, *task), None
     except SystemExit as error:
         return {}, str(error)[:2000]
 
@@ -284,6 +294,7 @@ def run_all(jobs, only):
     os.chdir(ROOT)
     if WORK.exists():
         raise SystemExit(f"FAIL {WORK} exists. Another run uses it, or one was stopped.")
+    library = native_library()
     WORK.mkdir(parents=True)
     try:
         search = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], text=True).strip()
@@ -293,7 +304,7 @@ def run_all(jobs, only):
         tasks = [(frontend, name, parts) for name, parts in forms.items()
                  for frontend in FRONTENDS if re.search(only, name)]
         with ThreadPoolExecutor(jobs) as pool:
-            results = list(pool.map(attempt, tasks))
+            results = list(pool.map(lambda task: attempt(library, task), tasks))
     finally:
         shutil.rmtree(WORK)
     if failures := [failure for _, failure in results if failure]:
