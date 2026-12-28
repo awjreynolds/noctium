@@ -32,3 +32,23 @@ NOCTIUM_RELEASE="$PWD/build/noctium-macos-arm64" NOCTIUM_TRIAL=1 python3 -B test
 ```
 
 Only run trusted Lean projects. The local build uses checksums for consistency and has no signature. Linux x86_64 packaging and the proof scaffolder are outside this build. To turn the folder into an archive with notices and a signature, see [release Noctium](release-guide.md).
+
+## Prepare the Owned sequence
+
+Run `python3 -B tests/owned-candidate.py` after the rehearsal build to install a fresh TEST copy, exercise the [Owned guide](../../docs/guide/owner.md) offline and check the review pack after removing the original. The test uses the public example keys and denies network and checkout access to the installed commands. It starts no node.
+
+For a separate local run, put the matching installation on PATH. Start in the repository root. Choose a new directory. The first command creates a project, runs seven tests with 16 replay calls and locks circuit replacement. Stop here to prepare without Docker.
+
+```sh
+scripts/release/prepare-owned.sh build/experiments/OwnedTrial
+```
+
+After the [disposable node prerequisites](../../docs/guide/localnet.md) are ready, run the following from the same repository root.
+
+```sh
+cd build/experiments/OwnedTrial/Owned
+unset LEDGER_PORT
+noctium localnet . --save-evidence
+```
+
+Check localnet.txt for one finalized deployment and two distinct finalized calls at increasing heights. Supply starts at zero. The client drops the mint reply, reopens the journal and recovers by observation without resubmission. Alice must hold 40 once. Her transfer leaves 25 for Alice and 15 for Bob, supply 40. Call 3 uses Bob’s secret against Alice’s balance. Expect a local refusal before submission, the same ledger state and no third call receipt. The typed test checks the refusal message. The node never receives the refused transfer. Keep the two verifier files and localnet.txt with the project. The development chain gives no rc.2 network qualification.
