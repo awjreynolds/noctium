@@ -344,6 +344,7 @@ function installedPackListing() {
   cpSync(process.execPath, node)
   for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
     cpSync(join("scripts", name), join(kit, "scripts", name))
+  cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
   writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
   writeFileSync(join(kit, "noctium/lake-manifest.json"), "{}")
   const digest = createHash("sha256").update("test manifest").digest("hex")

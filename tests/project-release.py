@@ -535,6 +535,28 @@ class Release(unittest.TestCase):
         self.pack_refused(self.folder, "unexpected fault", owner=owner,
                           known=["unexpected fault"], rehearsal=True)
 
+    def test_a_changed_sdk_is_refused_by_the_packer_and_by_the_installed_start(self):
+        sdk = self.folder / "sdk/node/project.mjs"
+        sdk.parent.mkdir(parents=True, exist_ok=True)
+        original = held("sdk/node/project.mjs")
+        self.addCleanup(sdk.write_bytes, original)
+        manifest = self.folder / "SHA256SUMS"
+        self.addCleanup(manifest.write_bytes, manifest.read_bytes())
+        sdk.write_bytes(original + b" ")
+        self.pack_refused(self.folder, "sdk/node/project.mjs is not the file sdk/node/project.mjs")
+        sdk.write_bytes(original)
+        relink = (ROOT / "scripts/release/relink.sh").read_text()
+        [listing] = re.findall(r"^find .*?> SHA256SUMS$", relink, re.MULTILINE | re.DOTALL)
+        for name in ("template", "profiles", "noctium", "scripts", "toolchain", "libexec"):
+            (self.folder / name).mkdir(exist_ok=True)
+        run("/bin/bash", "-c", listing, cwd=self.folder, check=True)
+        startup = ["/usr/bin/shasum", "-a", "256", "-c", "--quiet", "SHA256SUMS"]
+        self.assertEqual(run(*startup, cwd=self.folder).returncode, 0)
+        sdk.write_bytes(original + b" ")
+        refused = run(*startup, cwd=self.folder)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn("sdk/node/project.mjs: FAILED", refused.stdout)
+
     def test_wrong_signing_fingerprint(self):
         self.downloads.mkdir()
         shutil.copy2(self.packed / f"{self.name}.tar.xz", self.downloads)

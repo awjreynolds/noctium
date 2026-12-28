@@ -1,5 +1,5 @@
 {
-  "sources": "e08924d1e409cf2be59365e0a488ca8e229c4653d1ac2477d76c71d92785826f",
+  "sources": "2ffc3bb9f2173ee3131a2462169c02b6eed4a8cde212742ae67c7df495e6b3ef",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -69,7 +69,7 @@
     "docs/development/curve25519-scalar-arithmetic.md": "d072a42bc8fc8e6def20515a8bb8501a89ba4aa5d740d1b65b0ec14fa79ec58c",
     "docs/development/curve25519.md": "bc07849bc9154823fdabfa587a1b06b641b4fbe021184f350e0be455b18268df",
     "docs/development/device-qualification.md": "3f3677d768ebaba077e2b6ded41abe0fc54c98daed04b73e3f46bbef035095c7",
-    "docs/development/direct-impact.md": "283d975fda9ceab44fe7f1fc2a06641537fbe69803ac1d9ba082a7d61868dfc5",
+    "docs/development/direct-impact.md": "75f43585c6298ae030d04e4b1e0809c199efba9d559fc70c31dec960a6c2eb70",
     "docs/development/directed-disclosure.md": "35c79f2dfea5c5d714f97ab123b261a3119bb408dc3e628eae29f260a2cd1f87",
     "docs/development/disclosure.md": "327ee9bc841ec962e1afa26902abbfce01bc79d5ba4b8adae0508ba5d626675f",
     "docs/development/eligibility-escrow-authoring.md": "3d26d916b9c37288860405ef46ecbb975250b0a66abc40ae479ff86c9a783c59",
@@ -86,7 +86,7 @@
     "docs/development/foreign-storage.md": "e2c71c7a30dd1ab5a36ffd7da3ce0ff706a837c8814a2f0a07cee16cc83222f8",
     "docs/development/foreign-transport.md": "b97d9f1790edc18adca2d8d0f8675999c20e719158a5b6e1cb7bcce9b875ed9b",
     "docs/development/foreign-trees.md": "3ed50fee362782ead747d94d615dfd7e347263d7a3dbad2837612086dcb7ebfe",
-    "docs/development/generics.md": "ce6dad64f28feeab98ee7dbb798567521897ae7c083291b765b76b75bd700cf5",
+    "docs/development/generics.md": "6109abb8f8ac67f98e500254bd50fc68c7fef1c58a7260f04aa1de53cbc14af9",
     "docs/development/hash-padding-boundaries.md": "1618900efe7cccc683c8ca890272d6ed02e3832639b815152ac5adeb91d5935f",
     "docs/development/hash-to-curve.md": "f80865b8b7cb577427b34c627965daad7fc7038e2c03e5849c9d9334bbfa42d6",
     "docs/development/historical-composition-artifact-rebuild.md": "485362ab469a4165ffe69d66bb52751c043bea24ec6a7ef80e034f9a9adf2805",
@@ -190,7 +190,7 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
     "docs/guide/limits.md": "fd898278201c64c203b65fd249466523730397a53e9c604d5782e88186beefea",
-    "docs/guide/localnet.md": "83a7f50cf9c563f2967e9f1b658a72615051bf3e5d86ae1b34450beff524203e",
+    "docs/guide/localnet.md": "71aa8b529388fa980340b3293058a938ff356652bfb63ae09f5adbc129bba09b",
     "docs/guide/owner.md": "66231a77914f66435045c4e73b29bf62c0cc5c7c4f7672cbf600ad5b5a5b5190",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
@@ -701,7 +701,7 @@
     "scripts/proofs/replay-shipped-operations.sh": "7fb58175c693e40eb15eaa5bb9904604fb00c6eee6a4d7e2af96f7e768b84194",
     "scripts/proofs/run-native-assurance.py": "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "scripts/proofs/sdk-gate-records.py": "27c92f575364c54141a23440c6f39c3bea6f2e299663cb5639593faef2532214",
-    "scripts/proving_parameters.py": "5c76a616be9cf4896df2f4260538632c7dd58a6213ffa70e7ec797dc62a6de2b",
+    "scripts/proving_parameters.py": "a7b28aa95c0f7e445d43c8c3b38158f31d7f27af284ee421a70250caf17d19cc",
     "scripts/zkir/check-second-authority-rotation.mjs": "aa2142e6a403b21a5a156b000b18cb56b80e1e6146c3afc1a7ad4d68c11185a6",
     "scripts/zkir/check-staged-upgrade.mjs": "37b331b602af8c33991e0c15a51d469d9c3ae5f9737ccbad8395cb567f2d3c27",
     "scripts/zkir/package-lock.json": "d3e8aa8918bbff2e10f81fac2005ba640b2d989e05c2405e9ebd954d475637a8",
@@ -709,7 +709,7 @@
     "sdk/bridge/check-kotlin.sh": "5bf8d008605127ad68be5462feb5aeb4428ec4615d31d588634b83c40cd744f6",
     "sdk/bridge/fake_client.c": "2d00844d9ce7993ea7d9b6913cff74fc1ccedb8d5951482fec425134580fa4f0",
     "sdk/bridge/refusals.json": "833b9e5a2cd382e5cc8e9f0ec1f646c16dffac72a0e7270729f7fedbf4e1ef35",
-    "sdk/node/package.json": "4d8aef408b7a073afe232ce64cbfc7c620c0be341043c8c461db921cb5b5b125",
+    "sdk/node/package.json": "68540892104568ae3aa9703006fcf99d8f32d29c237747c4e4155ad922170b4b",
     "sdk/node/tests/pair-result-recovery.mjs": "bf68ff2733c1cf25600bba9676e52c9a12fd4ae24bbe14b8346edab2860b435f",
     "sdk/node/tests/pair-result-replay.mjs": "2346e8e58ff4f375b054d88078c3b8cb597cdcebd44065429bc921b2adae0eaa",
     "sdk/node/tests/pair-witness-replay.mjs": "341170c9e154cb23df61b69054ac3cb22a1cb97fa34cb450f70d0289d1689346",
@@ -841,7 +841,7 @@
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "06be1f9d95118208a2024898e968d5b3f7d7ced449a8a90f3ba143c467ccf863"
+      "digest": "57c0c18a8775a8ada0a8b5cedf774847d6ca2cc1c5e23afdc996401b5465637e"
     },
     {
       "record": "Noctium/Foreign.lean",
@@ -2065,7 +2065,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2f8a7e57efbf1cd5bc8f2e356d4ad718cfa5965077047261f232f183ade946e5"
+      "digest": "16557275723db9021b24c827ea1cc142e772c32fe77c2d880c7648e3cb3ead1d"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2353,13 +2353,13 @@
       "record": "runtime/src/host.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "e6e3d1ca284e5a35e9eab7521307ba5d77d11ddd69d3ff759ac944a7586fd03d"
+      "digest": "387b1c856c34a3f8e6e926bd1685c3eb9b8ec9290372b1623f7b1a636ea84cec"
     },
     {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "a68efaa0238a81b23bcd78d1daa24934bb82e0d3b4bc5e3d3bc62f9faed476c7"
+      "digest": "366e2793c6c9d227a63472071ea92d4663f4128505a451f914fe3777aa159183"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2395,7 +2395,7 @@
       "record": "runtime/src/localnet/image.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "84a8b8612df3aa126925555750d94dc070aeaf7ea6a8fd5c7c8264d7d6d1f757"
+      "digest": "554ead4aaae403e7fe847f61a07bebffd2e3b6caaa364dffd907743e1384f268"
     },
     {
       "record": "runtime/src/localnet/inclusion.rs",
@@ -2425,7 +2425,7 @@
       "record": "runtime/src/localnet/proof_cache.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
+      "digest": "23b427e64c4d0c54ee3fe03c937ffee763a0732e52a28b7de4447050125ba465"
     },
     {
       "record": "runtime/src/localnet/replay.rs",
@@ -2563,7 +2563,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "05ff75269b341866e72cd2a0e4bdb2bc694ad0ef402c04a1e05aca6aee23d58e"
+      "digest": "2a0393d2fce03c5b96d2ba83e4d02a88db169e9d379367be1472342b663eb8f3"
     },
     {
       "record": "runtime/src/proof/current_state.rs",
@@ -2617,7 +2617,7 @@
       "record": "runtime/src/proof/restore.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "476ac314ddf7dd693b7106d5b709f65d6514bd1ea8d5c81caba92723da25d857"
+      "digest": "175b2fe3638ae15bd79fd0a66585113ddee4da82188d452b00411730d5196dcc"
     },
     {
       "record": "runtime/src/proof/service.rs",
@@ -2665,7 +2665,7 @@
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "35a2d21d7b3918f40c389f8ce26da1b2ee711ff659fb8e1ce275106622cbad9a"
+      "digest": "f5455c3dd7152ec1663e677f28bb20f646e013e594a31302e89b30d0b3ced7cc"
     },
     {
       "record": "runtime/src/witness_execution/contract_client.rs",
@@ -3265,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "7e3ee8146f5568925dde4e3280f32486d3ac13e4b9a0c2b680787d96600d9722"
+      "digest": "584fed870d03c44d0e48842e0b02e0aff8a8f072bcebac1b08a5414aa4b4fc37"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3283,13 +3283,13 @@
       "record": "scripts/localnet10/README.md",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "cf5227a1398241bb2a1c028226d8480c115063590aa6fdf0ca992b269bb4bcb9"
+      "digest": "a2b3872c01ce635ccfe84001b21b8e36333e115fe8ec8b61ce474546e4e61416"
     },
     {
       "record": "scripts/localnet10/stack.mjs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "25412580cb3890acb57d094841d293b09d30be96420dbf351296281316aaeb03"
+      "digest": "b7c70f83f13776b9a6e7f83b27dc0c175fa3a1204c0e498f1efba0dece3344e3"
     },
     {
       "record": "scripts/proofs/SDKScalarStatementJoin.lean",

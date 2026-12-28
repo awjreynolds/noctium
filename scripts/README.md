@@ -12,7 +12,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | --- | --- |
 | `proofs/` | Scripts that repeat proofs, with the Lean files that they run |
 | [`zkir/`](zkir/README.md) | Midnight's own ZKIR tools, to check compiler output |
-| [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
+| [`localnet10/`](localnet10/README.md), `localnet/`, `persistent-local-smoke.sh`, `persistent-local-recovery.py`, `grouped-call-localnet.sh` | A disposable local ledger, and programs that call it |
 | [`preview/`](preview/README.md) | Wallet checks |
 | `release/` | The archive for users |
 | `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |

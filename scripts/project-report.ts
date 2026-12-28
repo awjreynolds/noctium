@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSy
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
 import { finalizedRows } from "./project-receipts.mjs"
-import { homedir } from "node:os"
+import { sessionDirectory } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
 const notPacked = "not a pack, other files in the directory are unchecked"
@@ -473,8 +473,7 @@ export function deploymentEvidence(record: {address: string, revisions: Revision
 }
 
 function localDeployment(project: string) {
-  const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
-  const journal = join(homedir(), ".noctium", "projects", id)
+  const journal = sessionDirectory(project)
   if (existsSync(journal)) {
     try {
       return JSON.parse(run(join(bin, release ? "native_client" : "examples/native_client"), ["--project-record", journal]))
@@ -601,7 +600,10 @@ if (import.meta.main) try {
     const { localnet } = await import("./project-localnet.ts")
     await localnet(project, args)
   } else if (command === "report") main([project, ...args])
-  else fail("expected localnet or report")
+  else if (["node", "deploy", "call", "read"].includes(command)) {
+    const { session } = await import("./project-session.ts")
+    await session(process.argv.slice(2))
+  } else fail("expected localnet, report, node, deploy, call or read")
 } catch (error) {
   console.error(error instanceof Error ? error.message : "report failed")
   process.exitCode = 1

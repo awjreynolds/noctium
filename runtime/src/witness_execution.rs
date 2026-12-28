@@ -2,9 +2,11 @@
 //!
 //! A `WitnessExecution` owns one authenticated source invocation and its frozen deployment
 //! target. `prepare_proof` keeps that invocation available until every proof-side check passes,
-//! then moves its private Runtime into `WitnessProof`. The Runtime never leaves an opaque
-//! proof/client owner as a detached value.
+//! then moves its private Runtime into `WitnessProof`. Outside this crate the Runtime never
+//! leaves an opaque proof/client owner as a detached value.
 
+#[cfg(feature = "localnet")]
+mod project_call;
 use crate::{
     artifacts::{Role, VerifiedBundle},
     client,

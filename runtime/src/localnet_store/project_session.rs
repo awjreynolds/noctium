@@ -17,13 +17,18 @@ use crate::{
     lifecycle::Phase,
 };
 use serde_json::Value as Json;
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 const STORE: &str = "Project journal unavailable or inconsistent.";
 const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
 const PENDING: &str = "Unsettled attempt. Run read to observe the original transaction.";
 const MISMATCH: &str = "Deployment identity mismatch.";
 const EMPTY: &str = "No deployment.";
+const SOURCE: &str = "Contract.lean differs from the built contract. Build it again. Nothing sent.";
 const ACCOUNT: &str = "dev-genesis";
 
 pub struct PrivateState<'a>(&'a DirectoryJournal);
@@ -34,6 +39,27 @@ impl PrivateState<'_> {
     pub fn value(&self, namespace: &str, key: &str) -> Result<Option<Json>> {
         self.0.private_value(namespace, key).map_err(|_| STORE)
     }
+    pub(super) async fn attempt(&self, id: &str) -> Result<SubmissionAttempt> {
+        SubmissionAttempt::recover(self.0, id)
+            .await
+            .map_err(|_| STORE)
+    }
+}
+
+pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
+    DirectoryJournal::new(directory, Duration::from_secs(1))
+        .and_then(|store| {
+            store.with_state(false, |state| {
+                let deployment = state
+                    .project
+                    .as_ref()
+                    .and_then(|saved| saved.record.deployment.as_ref());
+                Ok(deployment
+                    .and_then(|deployment| deployment.revisions.last())
+                    .map(|revision| revision.bundle.clone()))
+            })
+        })
+        .map_err(|_| STORE)
 }
 
 pub struct Quote<'a> {
@@ -58,7 +84,13 @@ pub trait ProjectAdapter: ChainAdapter {
     fn runtime_hashes(&self) -> Result<(String, String)>;
     fn finalized_hash(&self, height: u64) -> Result<String>;
     fn public_state(&self, deployment: &Deployment) -> Result<Vec<u8>>;
-    fn prepare(
+    fn source(&self) -> Result<String>;
+    fn retain(&self, session: &Path) -> Result<()>;
+    #[expect(
+        async_fn_in_trait,
+        reason = "one command awaits its adapter on the calling thread"
+    )]
+    async fn prepare(
         &self,
         command: &Command,
         bundle: &str,
@@ -357,6 +389,50 @@ fn open_writer(directory: &Path) -> Result<DirectoryJournal> {
     Ok(store)
 }
 
+struct Staged {
+    path: PathBuf,
+    replaced: DirectoryJournal,
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if self.path.exists()
+            && let Err(error) = fs::remove_dir_all(&self.path)
+        {
+            eprintln!("Cannot remove {}: {error}", self.path.display());
+        }
+    }
+}
+
+impl Staged {
+    fn new(store: &mut DirectoryJournal, parent: &Path, name: &str) -> Result<Self> {
+        let path = parent.join(format!(".{name}.staged-{:032x}", rand::random::<u128>()));
+        let replaced = std::mem::replace(store, open_writer(&path)?);
+        Ok(Self { path, replaced })
+    }
+
+    fn publish(self, store: &mut DirectoryJournal, parent: &Path, name: &str) -> Result<()> {
+        let current = self.replaced.root.clone();
+        let archived = parent.join(format!("{name}.archive-{:032x}", rand::random::<u128>()));
+        if archived.try_exists().map_err(|_| STORE)? {
+            return Err(STORE);
+        }
+        fs::rename(&current, &archived).map_err(|_| STORE)?;
+        if let Err(error) = fs::rename(&self.path, &current) {
+            fs::rename(&archived, &current).map_err(|_| STORE)?;
+            eprintln!("Cannot start the new session: {error}. The old session stays in place.");
+            return Err(STORE);
+        }
+        eprintln!(
+            "Archived {}. The old deployment and its private state are no longer used.",
+            archived.display()
+        );
+        sync_directory(parent).map_err(|_| STORE)?;
+        store.root = current;
+        Ok(())
+    }
+}
+
 fn fresh(network: &Network) -> Record {
     Record {
         network: network.clone(),
@@ -414,6 +490,7 @@ pub async fn run<'a>(
     }
     let before = check_network(chain, &network).await?;
     let archive = matches!(command, Command::Deploy { new: true, .. });
+    let mut staged = None;
     if archive {
         if record.deployment.is_none()
             && record.pending.is_none()
@@ -441,17 +518,7 @@ pub async fn run<'a>(
                 return Err(PENDING);
             }
         }
-        let archived = parent.join(format!("{name}.archive-{:032x}", rand::random::<u128>()));
-        if archived.try_exists().map_err(|_| STORE)? {
-            return Err(STORE);
-        }
-        fs::rename(&store.root, &archived).map_err(|_| STORE)?;
-        eprintln!(
-            "Archived {}. The old deployment and its private state are no longer used.",
-            archived.display()
-        );
-        sync_directory(&parent).map_err(|_| STORE)?;
-        store = open_writer(directory)?;
+        staged = Some(Staged::new(&mut store, &parent, &name)?);
         record = fresh(&network);
     }
     record.check(chain, &store).await?;
@@ -495,6 +562,9 @@ pub async fn run<'a>(
             (_, Some(_)) => return Err("Already deployed."),
             _ => return Err(EMPTY),
         };
+        if chain.source()? != source {
+            return Err(SOURCE);
+        }
         if store
             .with_state(false, |state| Ok(state.attempts.len() >= MAX_ATTEMPTS))
             .map_err(|_| STORE)?
@@ -509,6 +579,7 @@ pub async fn run<'a>(
                 record.deployment.as_ref(),
                 PrivateState(&store),
             )
+            .await
             .map_err(|error| match error {
                 PreparationFailure::Assertion(message) => message,
                 PreparationFailure::Internal => "Preparation refused.",
@@ -590,6 +661,12 @@ pub async fn run<'a>(
         if !fits {
             return Err("Journal lacks space for settlement. Nothing sent.");
         }
+        if event == ContractEvent::Deploy {
+            chain.retain(&store.root)?;
+        }
+        if let Some(staged) = staged.take() {
+            staged.publish(&mut store, &parent, &name)?;
+        }
         store.checkpoint = Some(record.clone());
         match attempt.submit_once(&mut runtime, chain, &store).await {
             Ok(_) => record.settle(chain, &store).await?,
@@ -611,7 +688,7 @@ pub async fn run<'a>(
     let advance = head.height > deployment.finalized.height;
     check_anchor(chain, &deployment.finalized)?;
     deployment.finalized = head;
-    let public_state = chain.public_state(deployment).map_err(|_| RESET)?;
+    let public_state = chain.public_state(deployment)?;
     check_anchor(chain, &deployment.origin)?;
     check_anchor(chain, &deployment.latest)?;
     check_anchor(chain, &deployment.finalized)?;

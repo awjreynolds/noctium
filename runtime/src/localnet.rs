@@ -7,6 +7,8 @@ mod headers;
 mod image;
 mod inclusion;
 pub mod journal;
+#[path = "localnet_store/live_project.rs"]
+pub mod live_project;
 mod metadata;
 mod node;
 #[cfg(test)]
@@ -17,6 +19,8 @@ mod project_config;
 mod project_session;
 mod proof_cache;
 mod replay;
+#[path = "localnet_store/retained_bundles.rs"]
+mod retained_bundles;
 mod rpc;
 mod seal;
 mod shielded_call;

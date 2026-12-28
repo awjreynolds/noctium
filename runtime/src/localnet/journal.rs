@@ -1,3 +1,4 @@
+pub use super::live_project;
 pub use super::store::DirectoryJournal;
 
 pub mod project_session {

@@ -261,15 +261,23 @@ mod tests {
             let state = crate::create_state(&plan, &BTreeMap::new()).unwrap();
             let inputs =
                 BTreeMap::from([("owner".into(), json!(owner)), ("open".into(), json!(open))]);
-            crate::prepare(
+            let execution = crate::prepare(
                 &plan,
                 &inputs,
                 &state,
                 &INITIAL_PARAMETERS,
                 ContractAddress::default(),
             )
-            .unwrap()
-            .failed_assertion()
+            .unwrap();
+            let located = execution.failed_assertion();
+            let message = execution.failed_assertion_message();
+            assert_eq!(
+                message.as_deref(),
+                located
+                    .as_deref()
+                    .map(|value| value.split_once(": ").unwrap().1)
+            );
+            located
         };
         let owner = Some("Claim.lean:3:5: not the owner".into());
         assert_eq!(failed(&both, true, true), None);

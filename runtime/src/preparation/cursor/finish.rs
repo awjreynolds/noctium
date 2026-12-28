@@ -121,14 +121,17 @@ impl PreparationCursor {
     }
 }
 
-fn failed_assertion(plan: &Plan, env: &Environment) -> Option<String> {
+fn failed_assertion(
+    plan: &Plan,
+    env: &Environment,
+) -> Option<crate::plan::diagnostics::AssertionDiagnostic> {
     plan.circuit
         .diagnostics
         .iter()
         .map_while(|(expr, diagnostic)| {
             Some((evaluate(expr, env).ok()?.boolean().ok()?, diagnostic))
         })
-        .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()))
+        .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.clone()))
 }
 
 fn private_inputs(plan: &Plan, env: &Environment) -> Result<Vec<Fr>> {

@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62194, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62191, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -759,7 +759,7 @@
 "scripts/localnet/check-standard-helper-events-indexer.mjs": {"comment": 2},
 "scripts/localnet10/counter.mjs": {"comment": 1, "private-doc": 1},
 "scripts/localnet10/counter/src/main.rs": {"private-doc": 4},
-"scripts/localnet10/stack.mjs": {"private-doc": 5},
+"scripts/localnet10/stack.mjs": {"private-doc": 4},
 "scripts/noctium-dev-env.sh": {"comment": 4, "shell-warning": 1, "swallowed-error": 2},
 "scripts/preview/preflight.mjs": {"comment": 3},
 "scripts/proofs/AlwaysOnBaseline.lean": {"comment": 1},

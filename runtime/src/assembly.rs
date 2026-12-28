@@ -5,6 +5,7 @@ pub mod continuation;
 #[cfg(test)]
 mod mint_parent_replay;
 pub(crate) mod prepared_callee;
+mod retained;
 
 use crate::CheckedCircuit;
 use crate::artifacts::{Role, VerifiedBundle};
@@ -592,26 +593,6 @@ impl PreparedOperationMapDeployment {
             address,
             contract: self.contract.clone(),
         }
-    }
-
-    pub(crate) fn with_retained_deployment(
-        &self,
-        deployment: ContractDeploy<Db>,
-        ttl: u64,
-        rng: &mut (impl Rng + CryptoRng),
-    ) -> Result<Self> {
-        ensure!(ttl > 0, "TTL must be explicit Unix seconds");
-        ensure!(
-            deployment.initial_state == self.ready_state()?,
-            "retained deployment differs from authenticated initialization"
-        );
-        let address = hex::encode(deployment.address().0.0);
-        let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
-        Ok(Self {
-            intent,
-            address,
-            contract: self.contract.clone(),
-        })
     }
 }
 

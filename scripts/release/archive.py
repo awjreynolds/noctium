@@ -43,6 +43,7 @@ SOURCES = {
     "noctium/lake-manifest.json": "lake-manifest.json",
     "profiles/midnight-releases.json": "midnight-releases.json",
     "profiles/noctium_native.h": "runtime/include/noctium_native.h",
+    "sdk/node/project.mjs": "sdk/node/project.mjs",
     "template/Brief.json": "scripts/Brief.json",
     "template/Contract.lean": "examples/SharedPrice/Contract.lean",
     "template/Tests.lean": "examples/SharedPrice/Tests.lean",

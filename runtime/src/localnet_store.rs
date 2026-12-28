@@ -229,7 +229,7 @@ pub(super) fn sync_directory(_: &Path) -> Result<(), HostFailure> {
 }
 
 #[cfg(unix)]
-fn provision_directory(path: &Path) -> Result<(), HostFailure> {
+pub(super) fn provision_directory(path: &Path) -> Result<(), HostFailure> {
     use std::os::unix::fs::DirBuilderExt;
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
