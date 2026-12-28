@@ -1,4 +1,5 @@
-use super::{Json, contract_witness_status, encoded, json};
+use super::{contract_witness_status, encoded};
+use serde_json::{Value as Json, json};
 
 // The execution engine produces these five typed scheduling fields. Its full
 // control status and private request belong to different ABI channels.

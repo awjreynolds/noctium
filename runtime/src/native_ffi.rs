@@ -1,5 +1,21 @@
 //! Native proof ABI phase A plus explicit owned client tasks for phase B.
 //! No foreign callback, stack frame or borrowed buffer survives an ABI call.
+
+mod status;
+mod typed_call;
+
+#[cfg(test)]
+pub(crate) mod tests;
+#[cfg(test)]
+mod witness_status_tests;
+
+pub use status::{
+    BUFFER_TOO_SMALL, INTENT_SHA256_MISMATCH, INTERNAL, INVALID_ARGUMENT, INVALID_CHAIN_PARAMETERS,
+    INVALID_HANDLE, INVALID_RESPONSE, INVALID_STATE, LIMIT, MAX_BYTES, MAX_CONTRACT_STATE_BYTES,
+    MISSING_INTENT_SHA256, OK, noctium_native_bundle_reason,
+};
+pub use typed_call::{PendingCall, noctium_native_prepare_call, take_prepared_call};
+
 use crate::{
     abi_guard::{guard, guard_on_caller_stack, state_decode_status},
     artifacts,
@@ -19,6 +35,10 @@ use rand::{Rng, SeedableRng, rngs::StdRng};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use status::{
+    MAX_DESCRIPTOR, MAX_PRIVATE, MAX_RECOVERY_CONTEXT, MAX_RESULTS, MAX_SESSIONS, MAX_WORK,
+    OPERATION, bundle_status, guard_open, proof_status,
+};
 #[cfg(feature = "localnet")]
 use std::time::Duration;
 use std::{
@@ -29,32 +49,6 @@ use std::{
 use storage::arena::Sp;
 use transient_crypto::curve::Fr;
 use zeroize::{Zeroize, Zeroizing};
-
-pub const OK: i32 = 0;
-pub const INVALID_ARGUMENT: i32 = 1;
-pub const INVALID_HANDLE: i32 = 2;
-pub const INVALID_STATE: i32 = 3;
-pub const INVALID_RESPONSE: i32 = 4;
-pub const LIMIT: i32 = 5;
-pub const INTERNAL: i32 = 6;
-pub const BUFFER_TOO_SMALL: i32 = 7;
-/// The bytes given as the chain's current ledger parameters are empty or malformed.
-pub const INVALID_CHAIN_PARAMETERS: i32 = 8;
-pub const MISSING_INTENT_SHA256: i32 = 9;
-pub const INTENT_SHA256_MISMATCH: i32 = 10;
-// Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
-pub const MAX_BYTES: usize = 1_048_576;
-/// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
-/// The admission test measures 1 MiB of raw OpaqueBytes across FAB map chunks plus
-/// tagged state metadata at 1,053,037 bytes. Plan schema has a separate 1 MiB limit.
-pub const MAX_CONTRACT_STATE_BYTES: usize = 2 * 1_048_576;
-const MAX_DESCRIPTOR: usize = 65_536;
-const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
-const MAX_SESSIONS: usize = 8;
-const MAX_RESULTS: usize = 64;
-const MAX_PRIVATE: usize = 16;
-const MAX_WORK: usize = 2;
-const OPERATION: &str = "native.prove.v1";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -69,6 +63,7 @@ struct Begin {
     proof_service_capability: String,
     max_response_bytes: usize,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WitnessTargetBegin {
@@ -80,6 +75,7 @@ struct WitnessTargetBegin {
     k: u8,
     ttl: u64,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WitnessProofBegin {
@@ -92,6 +88,7 @@ struct WitnessProofBegin {
     proof_service_capability: String,
     max_response_bytes: usize,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CompositionOwnerBegin {
@@ -105,12 +102,14 @@ struct CompositionOwnerBegin {
     network_id: String,
     contract_address: String,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractBundleBegin {
     bundle_directory: PathBuf,
     trusted_manifest_sha256: String,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractTargetBegin {
@@ -120,6 +119,7 @@ struct ContractTargetBegin {
     journal_directory: PathBuf,
     operations: Vec<ContractBundleBegin>,
 }
+
 #[cfg(feature = "localnet")]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -127,6 +127,7 @@ struct StagedVerifierRestore {
     prior: ContractBundleBegin,
     bootstrap_key_hex: String,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractCallBegin {
@@ -136,6 +137,7 @@ struct ContractCallBegin {
     ttl: u64,
     proof_parameters_sha256: String,
 }
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Reply {
@@ -145,11 +147,13 @@ struct Reply {
     capability: String,
     profile: String,
 }
+
 enum Phase {
     Pending,
     Complete(Vec<u8>),
     Cancelled,
 }
+
 struct Session {
     prepared: Option<Arc<PreparedProof>>,
     parameters: Option<Arc<TrustedParameters>>,
@@ -166,11 +170,13 @@ struct Session {
     source_runtime: Option<crate::host::Runtime>,
     witness_context: Option<u64>,
 }
+
 struct TargetContext {
     bundle_directory: PathBuf,
     target: Arc<crate::proof::WitnessTarget>,
     reservation: Option<ProofReservation>,
 }
+
 struct CompositionOwner {
     bundle: artifacts::VerifiedBundle,
     parameters: TrustedParameters,
@@ -183,10 +189,12 @@ struct CompositionOwner {
     ttl: u64,
     proved: bool,
 }
+
 struct CompositionOwnerSlot {
     owner: Arc<Mutex<CompositionOwner>>,
     busy: bool,
 }
+
 struct ContractTargetSlot {
     target: Arc<crate::proof::WitnessContractTarget>,
     #[cfg(feature = "localnet")]
@@ -194,10 +202,12 @@ struct ContractTargetSlot {
     busy: bool,
     deployment_started: bool,
 }
+
 struct ContractStateSlot {
     current: Option<crate::proof::CurrentStateContext>,
     busy: bool,
 }
+
 struct ContractWitness {
     target_token: u64,
     target: Arc<crate::proof::WitnessContractTarget>,
@@ -206,22 +216,23 @@ struct ContractWitness {
     proved_call: Option<WitnessProvedCall>,
     parameters: Option<TrustedParameters>,
 }
+
 struct ContractWitnessSlot {
     witness: Option<ContractWitness>,
     busy: bool,
     target_token: u64,
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct ProofReservation {
     session: u64,
     request_id: u64,
 }
+
 struct Private {
     bytes: Zeroizing<Vec<u8>>,
     owner: u64,
 }
-mod typed_call;
-pub use typed_call::{PendingCall, noctium_native_prepare_call, take_prepared_call};
 
 struct Registry {
     typed_calls: BTreeMap<u64, PendingCall>,
@@ -240,6 +251,7 @@ struct Registry {
     requests: BTreeMap<u64, ServiceRequest>,
     replies: BTreeMap<u64, ServiceResponse>,
 }
+
 impl Default for Registry {
     fn default() -> Self {
         Self {
@@ -261,20 +273,25 @@ impl Default for Registry {
         }
     }
 }
+
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
+
 fn lock() -> LockResult<MutexGuard<'static, Registry>> {
     REGISTRY
         .get_or_init(|| Mutex::new(Registry::default()))
         .lock()
 }
+
 fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
     f(&mut *lock().map_err(|_| INTERNAL)?)
 }
+
 /// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
 /// and refusing it would keep private bytes and slots until the process ends.
 fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
     f(&mut lock().unwrap_or_else(PoisonError::into_inner))
 }
+
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {
         self.next = self
@@ -306,8 +323,10 @@ impl Registry {
             + self.contract_witnesses.len()
     }
 }
+
 // Work outlives cancellation of its session. Its resource slot ends only when the call returns.
 pub(crate) struct Work;
+
 impl Work {
     pub(crate) fn reserve() -> Result<Self, i32> {
         registry(|r| {
@@ -324,6 +343,7 @@ struct ResultRegistration {
     token: u64,
     committed: bool,
 }
+
 impl ResultRegistration {
     fn reserve() -> Result<Self, i32> {
         registry(|r| {
@@ -355,6 +375,7 @@ impl ResultRegistration {
         Ok(self.token)
     }
 }
+
 impl Drop for ResultRegistration {
     fn drop(&mut self) {
         if !self.committed {
@@ -365,6 +386,7 @@ impl Drop for ResultRegistration {
         }
     }
 }
+
 impl Drop for Work {
     fn drop(&mut self) {
         let _ = release(|r| {
@@ -373,6 +395,7 @@ impl Drop for Work {
         });
     }
 }
+
 pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
     if pointer.is_null() {
         return Err(INVALID_ARGUMENT);
@@ -382,6 +405,7 @@ pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
     }
     Ok(())
 }
+
 pub(crate) unsafe fn input<'a>(
     pointer: *const u8,
     length: usize,
@@ -395,6 +419,7 @@ pub(crate) unsafe fn input<'a>(
     }
     Ok(unsafe { std::slice::from_raw_parts(pointer, length) })
 }
+
 /// The current ledger parameters, exactly as the caller read them from the chain.
 unsafe fn chain_input(
     p: *const u8,
@@ -416,6 +441,7 @@ pub unsafe extern "C" fn noctium_native_check_chain_parameters(
 ) -> i32 {
     guard(|| unsafe { chain_input(chain_parameters, chain_parameters_len) }.map(drop))
 }
+
 pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng, i32> {
     if length != 32 {
         return Err(INVALID_ARGUMENT);
@@ -427,6 +453,7 @@ pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng
     seed.zeroize();
     Ok(rng)
 }
+
 fn proof_result(
     proved: &crate::proof::ProvedIntent,
     deployment: Option<&crate::proof::ProvedNativeIntent>,
@@ -447,6 +474,7 @@ fn proof_result(
 fn encoded(value: serde_json::Value) -> Result<Vec<u8>, i32> {
     serde_json::to_vec(&value).map_err(|_| INTERNAL)
 }
+
 fn pending(session: &Session) -> Result<(), i32> {
     if matches!(session.phase, Phase::Pending) {
         Ok(())
@@ -473,6 +501,7 @@ where
 }
 
 struct CompositionOwnerReservation(u64);
+
 impl CompositionOwnerReservation {
     fn reserve(token: u64) -> Result<(Self, Arc<Mutex<CompositionOwner>>), i32> {
         let owner = registry(|r| {
@@ -486,6 +515,7 @@ impl CompositionOwnerReservation {
         Ok((Self(token), owner))
     }
 }
+
 impl Drop for CompositionOwnerReservation {
     fn drop(&mut self) {
         let _ = release(|r| {
@@ -503,6 +533,7 @@ struct ContractTargetReservation {
     journal_directory: PathBuf,
     deployment_started: bool,
 }
+
 impl ContractTargetReservation {
     fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
@@ -521,6 +552,7 @@ impl ContractTargetReservation {
         })
     }
 }
+
 impl Drop for ContractTargetReservation {
     fn drop(&mut self) {
         let _ = release(|r| {
@@ -536,6 +568,7 @@ struct ContractStateReservation {
     current: Option<crate::proof::CurrentStateContext>,
     replaced: bool,
 }
+
 impl ContractStateReservation {
     fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
@@ -561,6 +594,7 @@ impl ContractStateReservation {
         self.current.take();
     }
 }
+
 impl Drop for ContractStateReservation {
     fn drop(&mut self) {
         if self.replaced {
@@ -584,6 +618,7 @@ struct ContractStateRegistration {
     token: u64,
     committed: bool,
 }
+
 impl ContractStateRegistration {
     fn reserve() -> Result<Self, i32> {
         registry(|r| {
@@ -643,6 +678,7 @@ impl ContractStateRegistration {
         Ok(self.token)
     }
 }
+
 impl Drop for ContractStateRegistration {
     fn drop(&mut self) {
         if !self.committed {
@@ -658,6 +694,7 @@ struct ContractWitnessRegistration {
     token: u64,
     committed: bool,
 }
+
 impl ContractWitnessRegistration {
     fn reserve(state: u64, target: u64) -> Result<Self, i32> {
         registry(|r| {
@@ -721,6 +758,7 @@ impl ContractWitnessRegistration {
         }
     }
 }
+
 impl Drop for ContractWitnessRegistration {
     fn drop(&mut self) {
         if !self.committed {
@@ -737,6 +775,7 @@ struct ContractWitnessLease {
     witness: Option<ContractWitness>,
     finished: bool,
 }
+
 impl ContractWitnessLease {
     fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
@@ -779,6 +818,7 @@ impl ContractWitnessLease {
         Ok(())
     }
 }
+
 impl Drop for ContractWitnessLease {
     fn drop(&mut self) {
         if self.finished {
@@ -799,6 +839,7 @@ struct ContractClientRegistration {
     token: u64,
     committed: bool,
 }
+
 impl ContractClientRegistration {
     fn reserve() -> Result<Self, i32> {
         registry(|r| {
@@ -866,6 +907,7 @@ impl ContractClientRegistration {
         Ok(self.token)
     }
 }
+
 impl Drop for ContractClientRegistration {
     fn drop(&mut self) {
         if !self.committed {
@@ -878,6 +920,7 @@ impl Drop for ContractClientRegistration {
 }
 
 struct NativePrivateInputs(BTreeMap<String, Json>);
+
 impl Drop for NativePrivateInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
@@ -1285,46 +1328,6 @@ pub extern "C" fn noctium_native_target_context_free(token: u64) -> i32 {
     })
 }
 
-fn limit_or_invalid(limit: bool) -> i32 {
-    if limit { LIMIT } else { INVALID_ARGUMENT }
-}
-
-thread_local! {
-    static BUNDLE_REASON: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
-}
-
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-#[doc = "# Safety\nA non-null output must be writable for capacity bytes and must not overlap the reason text."]
-pub unsafe extern "C" fn noctium_native_bundle_reason(out: *mut u8, capacity: usize) -> usize {
-    let code = BUNDLE_REASON.get().as_bytes();
-    if out.is_null() || capacity < code.len() {
-        return 0;
-    }
-    unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), out, code.len()) };
-    code.len()
-}
-
-fn guard_open(operation: impl FnOnce() -> Result<(), i32>) -> i32 {
-    let mut reason = "";
-    let status = guard(|| {
-        BUNDLE_REASON.set("");
-        let result = operation();
-        reason = BUNDLE_REASON.get();
-        result
-    });
-    BUNDLE_REASON.set(reason);
-    status
-}
-
-fn bundle_status(error: artifacts::BundleError) -> i32 {
-    BUNDLE_REASON.set(error.code);
-    limit_or_invalid(error.is_limit())
-}
-
-fn proof_status(error: crate::proof::Error) -> i32 {
-    limit_or_invalid(error.is_limit())
-}
-
 pub(crate) fn request_payload(
     prepared: &PreparedProof,
     parameters: &TrustedParameters,
@@ -1636,6 +1639,7 @@ pub unsafe extern "C" fn noctium_native_begin(
         })
     })
 }
+
 /// # Safety
 /// out_result must reference a writable token. Request metadata is host-private transport.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -1670,6 +1674,7 @@ pub unsafe extern "C" fn noctium_native_advance(session: u64, out_result: *mut u
         })
     })
 }
+
 /// # Safety
 /// out_payload must reference a writable token. The returned token grants explicit private service access.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -1710,6 +1715,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
         })
     })
 }
+
 /// # Safety
 /// Reply metadata/proof must remain readable until return. No asynchronous work survives return.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -1775,6 +1781,7 @@ pub unsafe extern "C" fn noctium_native_resume(
         })
     })
 }
+
 /// # Safety
 /// Fresh 32-byte host entropy and out_response must remain valid until return. This call performs CPU work.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -1825,6 +1832,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
         })
     })
 }
+
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
     guard(|| {
@@ -1842,6 +1850,7 @@ pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
         })
     })
 }
+
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     guard(|| {
@@ -1856,6 +1865,7 @@ pub extern "C" fn noctium_native_free(session: u64) -> i32 {
         })
     })
 }
+
 unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
     guard_on_caller_stack(|| {
         if out.is_null() {
@@ -1877,6 +1887,7 @@ unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
         })
     })
 }
+
 unsafe fn copy(
     token: u64,
     buffer: *mut u8,
@@ -1911,6 +1922,7 @@ unsafe fn copy(
         })
     })
 }
+
 fn free(token: u64, private: bool) -> i32 {
     guard_on_caller_stack(|| {
         release(|r| {
@@ -1923,6 +1935,7 @@ fn free(token: u64, private: bool) -> i32 {
         })
     })
 }
+
 macro_rules! buffers {
     ($len:ident,$copy:ident,$free:ident,$private:expr) => {
         /// # Safety
@@ -1948,12 +1961,14 @@ macro_rules! buffers {
         }
     };
 }
+
 buffers!(
     noctium_native_result_length,
     noctium_native_result_copy,
     noctium_native_result_free,
     false
 );
+
 buffers!(
     noctium_native_private_length,
     noctium_native_private_copy,
@@ -1961,25 +1976,22 @@ buffers!(
     true
 );
 
-#[cfg(test)]
-mod witness_status_tests;
-
-#[cfg(test)]
-pub(crate) mod tests;
-
 // Phase-B tokens carry typed Rust service objects, never caller-claimed receipt fields.
 #[derive(Clone)]
 pub(crate) struct ServiceRequest {
     pub owner: u64,
     pub request: Arc<crate::native_client::Request>,
 }
+
 struct ServiceResponse {
     owner: u64,
     request_id: u64,
     value: Option<crate::native_client::ServiceReply>,
     retry: bool,
 }
+
 const MAX_SERVICES: usize = 16;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ClientReply {
@@ -1992,6 +2004,7 @@ struct ClientReply {
     schema: String,
     profile: String,
 }
+
 fn check_approval_digest(expected: Option<&str>, supplied: &Json) -> Result<(), i32> {
     match expected {
         Some(_) if supplied.is_null() => Err(MISSING_INTENT_SHA256),
@@ -2000,15 +2013,18 @@ fn check_approval_digest(expected: Option<&str>, supplied: &Json) -> Result<(), 
         _ => Ok(()),
     }
 }
+
 fn client_revoke(r: &mut Registry, owner: u64) {
     r.requests.retain(|_, q| q.owner != owner);
     r.replies.retain(|_, q| q.owner != owner);
     r.revoke_private(owner);
 }
+
 struct ClientLease {
     token: u64,
     driver: Option<crate::native_client::Driver>,
 }
+
 impl ClientLease {
     fn take(token: u64) -> Result<Self, i32> {
         registry(|r| {
@@ -2024,6 +2040,7 @@ impl ClientLease {
         self.driver.as_mut().ok_or(INTERNAL)
     }
 }
+
 impl Drop for ClientLease {
     fn drop(&mut self) {
         let value = self.driver.take();
@@ -2034,6 +2051,7 @@ impl Drop for ClientLease {
         });
     }
 }
+
 /// Poll under a reservation that the caller made before it changed the client.
 fn client_poll(token: u64, _work: &Work) -> Result<serde_json::Value, i32> {
     let mut lease = ClientLease::take(token)?;
@@ -2053,12 +2071,14 @@ fn client_poll(token: u64, _work: &Work) -> Result<serde_json::Value, i32> {
     })?;
     Ok(status)
 }
+
 /// The work and result slots of one client call. Reserve both before the call changes the client,
 /// so that `LIMIT` always means that nothing happened and the same call can be repeated.
 struct ClientCall {
     work: Work,
     result: ResultRegistration,
 }
+
 impl ClientCall {
     fn reserve() -> Result<Self, i32> {
         Ok(Self {
@@ -2074,6 +2094,7 @@ impl ClientCall {
         Ok(())
     }
 }
+
 fn service_request(r: &Registry, token: u64) -> Result<ServiceRequest, i32> {
     let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
     let current = r
@@ -2162,6 +2183,7 @@ fn service_reply(request: u64, value: crate::native_client::ServiceReply) -> Res
     }
     Ok(slot.token())
 }
+
 /// # Safety
 /// All input/output pointers must remain valid until return. Setup is a separate private channel.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2288,6 +2310,7 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
         })
     })
 }
+
 /// # Safety
 /// Every input must remain readable until return and `out_client` must be writable.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2312,6 +2335,7 @@ pub unsafe extern "C" fn noctium_client_recover_checked(
         unsafe { register_recovery(driver, out_client) }
     })
 }
+
 /// # Safety
 /// `out_client` must be writable.
 unsafe fn register_recovery(
@@ -2329,6 +2353,7 @@ unsafe fn register_recovery(
         Ok(())
     })
 }
+
 /// # Safety
 /// command bytes and writable output token must remain valid until return.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2355,6 +2380,7 @@ pub unsafe extern "C" fn noctium_client_command(
         call.poll(client, out_result)
     })
 }
+
 /// # Safety
 /// out_result must reference a writable token.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2364,6 +2390,7 @@ pub unsafe extern "C" fn noctium_client_advance(client: u64, out_result: *mut u6
         ClientCall::reserve()?.poll(client, out_result)
     })
 }
+
 /// # Safety
 /// out_request must reference a writable opaque service token.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2419,6 +2446,7 @@ unsafe fn client_request(client: u64, out_request: *mut u64, out_reply: Option<*
         })
     })
 }
+
 /// # Safety
 /// Reply correlation metadata/output token must remain valid until return. Reply payload is a checked Rust token.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2486,6 +2514,7 @@ pub unsafe extern "C" fn noctium_client_resume(
         call?.poll(client, out_result)
     })
 }
+
 /// # Safety
 /// out_reply must reference writable memory. This explicitly reports a host service failure, never rejection evidence.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2497,6 +2526,7 @@ pub unsafe extern "C" fn noctium_client_service_failure(request: u64, out_reply:
         Ok(())
     })
 }
+
 /// # Safety
 /// out_payload must reference writable memory. This separate token contains private native bytes.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2543,6 +2573,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
         })
     })
 }
+
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
     guard(|| {
@@ -2562,6 +2593,7 @@ pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
         })
     })
 }
+
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
     guard(|| {
@@ -2582,6 +2614,7 @@ pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
         })
     })
 }
+
 unsafe fn client_bytes(client: u64, out: *mut u64, state: bool) -> i32 {
     guard(|| {
         unsafe { output(out)? };
@@ -2614,12 +2647,14 @@ unsafe fn client_bytes(client: u64, out: *mut u64, state: bool) -> i32 {
         })
     })
 }
+
 /// # Safety
 /// out_result must reference writable memory. Returns only sealed public native transaction bytes.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_client_transaction(client: u64, out_result: *mut u64) -> i32 {
     unsafe { client_bytes(client, out_result, false) }
 }
+
 /// # Safety
 /// out_result must reference writable memory. Returns full checked finalized public contract state.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -2668,6 +2703,7 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
 pub(crate) fn service_public_bytes(bytes: Vec<u8>) -> Result<u64, i32> {
     registry(|r| r.result(bytes))
 }
+
 pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Result<u64, i32> {
     registry(|r| {
         if bytes.len() > MAX_BYTES || r.private.len() >= MAX_PRIVATE {
@@ -2678,6 +2714,7 @@ pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Re
         Ok(token)
     })
 }
+
 pub(crate) fn service_private_revoke(owner: u64) {
     let _ = release(|r| {
         r.revoke_private(owner);

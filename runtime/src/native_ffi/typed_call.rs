@@ -1,10 +1,38 @@
-use super::*;
-
+#[cfg(all(test, feature = "localnet"))]
+use super::status::OK;
+#[cfg(feature = "localnet")]
+use super::status::{INTERNAL, INVALID_ARGUMENT, LIMIT, MAX_BYTES, MAX_DESCRIPTOR, MAX_SESSIONS};
+use super::status::{INVALID_HANDLE, INVALID_STATE};
+#[cfg(feature = "localnet")]
+use super::{Work, encoded, input};
+#[cfg(all(test, feature = "localnet"))]
+use super::{
+    copy, noctium_native_advance, noctium_native_free, noctium_native_private_request,
+    noctium_native_result_free,
+};
+use super::{output, registry};
+use crate::abi_guard::guard;
 #[cfg(feature = "localnet")]
 use crate::{
+    artifacts,
     assembly::continuation::{Material, prepare_and_prove},
-    proof::{PrivateCallResult, SecretInputs},
+    proof::{PrivateCallResult, SecretInputs, TrustedParameters},
 };
+#[cfg(feature = "localnet")]
+use base_crypto::hash::HashOutput;
+#[cfg(feature = "localnet")]
+use coin_structure::contract::ContractAddress;
+#[cfg(feature = "localnet")]
+use futures::executor::block_on;
+#[cfg(feature = "localnet")]
+use serde::Deserialize;
+#[cfg(feature = "localnet")]
+use serde_json::json;
+#[cfg(all(test, feature = "localnet"))]
+use std::collections::BTreeMap;
+#[cfg(feature = "localnet")]
+use std::{path::PathBuf, time::Duration};
+use zeroize::Zeroizing;
 
 #[cfg(feature = "localnet")]
 #[derive(Deserialize)]
