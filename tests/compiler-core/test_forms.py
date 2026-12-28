@@ -90,6 +90,15 @@ class Forms(unittest.TestCase):
         self.assertNotEqual(first, inventory({"part/case0.zkir": b"A"}))
         self.assertEqual(first, inventory({"case0.zkir": b"A"}))
 
+    def test_an_operand_that_is_never_accepted_is_reported(self):
+        accepted, refused = {"files": {"a": "1"}}, {"files": {}}
+        names = [*script["TYPES"], *script["ONLY"]["core"]]
+        cases = {f"core_form {name}": accepted for name in names}
+        check = script["unusable_operands"]
+        self.assertEqual(check({"core <ident>": cases}), [])
+        found = check({"core <ident>": {**cases, "core_form score": refused}})
+        self.assertEqual(found, ["core score: no case with this operand can be accepted"])
+
     def outcome(self, found, expected, *options, full=None):
         with tempfile.TemporaryDirectory() as directory:
             pins, record = Path(directory) / "pins.json", Path(directory) / "full.json"

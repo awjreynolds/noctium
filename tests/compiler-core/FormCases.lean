@@ -94,12 +94,17 @@ def report (name : Ident) (records : List Json) : CommandElabM Unit := do
   let line := Json.mkObj [("case", toJson name.getId.toString), ("records", toJson records)]
   IO.FS.withFile ((← getFileName) ++ ".messages") .append (·.putStrLn line.compress)
 
-private def foundType? (record : Json) : Option String := do
-  let messages ← (record.getObjValAs? (List (String × String × String)) "elaborated").toOption
-  messages.findSome? fun (_, _, text) =>
+def nominalTypes : List String :=
+  ["FormCases.Score", "FormCases.Level", "FormCases.Amount", "FormCases.Phase"]
+
+private def resultTypes (record : Json) : List String :=
+  let messages := (record.getObjValAs? (List (String × String × String)) "elaborated").toOption
+  match (messages.getD []).map (·.2.2) with
+  | [text] =>
     match text.splitOn "Expected Native, found " with
-    | [_, rest] => (rest.splitOn ".\nhelp:").head?
-    | _ => none
+    | [_, rest] => (rest.splitOn ".\nhelp:").take 1
+    | _ => if ["nominal", "enum"].any fun word => (text.splitOn word).length > 1 then nominalTypes else []
+  | _ => []
 
 declare_syntax_cat form_input
 syntax ident ":" noctium_witness_input_type : form_input
@@ -117,7 +122,7 @@ elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : c
       end)
   let first ← caseRecord name (← circuit (← `(nltype| Native)))
   let mut records := [first]
-  if let some found := foundType? first then
+  for found in resultTypes first do
     if let .ok type := Parser.runParserCategory (← getEnv) `nltype found then
       records := records ++ [← caseRecord name (← circuit ⟨type⟩)]
   let (names, types) := inputs.unzip
@@ -137,26 +142,34 @@ elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : c
   report name (records ++ [← caseRecord name built (emits := Bool.false)])
 
 private def authored (name : Ident) (inputs : Array (TSyntax `form_input))
-    (last : Array (TSyntax `noctium_witness_statement)) : CommandElabM Unit := do
+    (last : Array (TSyntax `noctium_witness_statement)) : CommandElabM Json := do
   let inputs ← inputs.mapM fun input => do
     let `(form_input| $id:ident : $type:noctium_witness_input_type) := input
       | throwErrorAt input "authored input"
     `(noctium_witness_statement| public $id:ident : $type)
   let statements := inputs ++ last
-  report name [← caseRecord name (← `(noctium_witness_circuit $name:ident
+  caseRecord name (← `(noctium_witness_circuit $name:ident
       using $(mkIdent `pairWire), $(mkIdent `statusWire), $(mkIdent `otherWire),
         $(mkIdent `flagsWire), $(mkIdent `eitherWire) with $(mkIdent `helper) where
       $statements:noctium_witness_statement*
-    end))]
+    end))
 
 elab "authored_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
-  authored name inputs.getElems #[← `(noctium_witness_statement|
+  let first ← authored name inputs.getElems #[← `(noctium_witness_statement|
     output $(mkIdent `answer):ident := disclose(tuple($value:nlexpr)))]
+  let mut records := [first]
+  if (resultTypes first).length > 1 then
+    for nominal in nominalTypes do
+      if let .ok type := Parser.runParserCategory (← getEnv) `nltype nominal then
+        let type : TSyntax `nltype := ⟨type⟩
+        records := records ++ [← authored name inputs.getElems #[← `(noctium_witness_statement|
+          output $(mkIdent `answer):ident : $type := disclose($value:nlexpr))]]
+  report name records
 
 elab "asserted_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
-  authored name inputs.getElems #[
+  report name [← authored name inputs.getElems #[
     ← `(noctium_witness_statement| assert $value:nlexpr, "holds"),
-    ← `(noctium_witness_statement| output $(mkIdent `answer):ident : Bool := true)]
+    ← `(noctium_witness_statement| output $(mkIdent `answer):ident : Bool := true)]]
 
 end FormCases
 open FormCases

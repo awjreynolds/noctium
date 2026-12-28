@@ -46,10 +46,10 @@ TYPES = {
     "kb": "Secp256k1Base", "ks": "Secp256k1Scalar", "kp": "Secp256k1Point",
     "rb": "Secp256r1Base", "rs": "Secp256r1Scalar", "rp": "Secp256r1Point",
     "eb": "Curve25519Base", "es": "Curve25519Scalar", "ep": "Curve25519Point",
-    "score": "Score", "level": "Level", "amount": "Amount",
+    "score": "FormCases.Score", "level": "FormCases.Level", "amount": "FormCases.Amount",
 }
 ONLY = {
-    "core": {"phase": "Phase", "trio": "[Native, Bool, UInt 8]"},
+    "core": {"phase": "FormCases.Phase", "trio": "[Native, Bool, UInt 8]"},
     "authored": {
         "pair": "Payload pairWire", "status": "Payload statusWire", "other": "Payload otherWire",
         "flags": "Payload flagsWire", "either": "Payload eitherWire",
@@ -99,7 +99,7 @@ RIGHT = {
     'jubjubSchnorrVerify(': [["number", "jp", "js", "jp"]],
     'ed25519Verify(': [["short", "ep", "es", "ep"]],
     'tupleAt(': [["trio", "0"], ["trio", "2"], ["number", "0"]],
-    '<ident>': [[name] for name in TYPES],
+    '<ident>': [[name] for name in [*TYPES, *ONLY["core"], *ONLY["authored"]]],
     'curveMul(': [["kp", "ks"], ["rp", "rs"], ["ep", "es"], ["kp", "rs"]],
     'jubjubMul(': [["jp", "js"]],
     'let': [["held", "small", "held"], ["held", "digest", "held"], ["small", "flag", "small"]],
@@ -128,7 +128,7 @@ RIGHT = {
     'default(': [["statusWire"], ["pairWire"], ["eitherWire"]],
     'cast(': [["statusWire", "small"], ["statusWire", "other"], ["pairWire", "small"]],
     'deserialize(': [["pairWire", "short"], ["statusWire", "short"]],
-    'none(': [["Unit"], ["Amount"], ["pairWire"]],
+    'none(': [["Unit"], ["FormCases.Amount"], ["FormCases.Score"], ["pairWire"]],
     'call': [["helper", "small"], ["missing", "small"], ["helper", ""]],
 }
 DECLARATION = re.compile(
@@ -369,6 +369,19 @@ def selected(rows, only):
     return {name: row for name, row in rows.items() if re.search(only, name.split(" ", 1)[1])}
 
 
+def unusable_operands(records):
+    """Name each declared operand that its front end does not accept as a value of its own."""
+    found = []
+    for frontend in FRONTENDS:
+        cases = records.get(f"{frontend} <ident>")
+        if cases is None:
+            continue
+        for name in {**TYPES, **ONLY[frontend]}:
+            if name != "trio" and not cases[f"{frontend}_form {name}"]["files"]:
+                found.append(f"{frontend} {name}: no case with this operand can be accepted")
+    return found
+
+
 def differences(expected, actual):
     """Name each form or case that is missing, new or different."""
     found = []
@@ -403,7 +416,7 @@ def main():
     record = args.record.resolve() if args.record else None
     actual = run_all(args.jobs, args.only)
     pinned = summary(actual)
-    wrong = wrongly_refused(pinned)
+    wrong = [*wrongly_refused(pinned), *unusable_operands(actual)]
     if wrong and (record or args.update):
         raise SystemExit("\n".join([*wrong, "FAIL nothing recorded"]))
     if record:
