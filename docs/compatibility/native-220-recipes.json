@@ -4590,6 +4590,15 @@
     }
   },
   "committed": {
+    "tests/compiler-core": {
+      "source": "tests/compiler-core/Rows.lean",
+      "roles": [],
+      "files": [
+        "rowForms.zkir",
+        "RowContract.update.zkir",
+        "RowContract.update.impact.json"
+      ]
+    },
     "runtime/tests/fixtures/skipped-opaque-reads/321": {
       "source": "tests/SkippedOpaqueReads.lean",
       "roles": [],
