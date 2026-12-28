@@ -1,5 +1,5 @@
 {
-  "sources": "bbbd4e6ebc4ea42a6f719c4df34f845d6efae1b65c8f74b33eaab06a753537a7",
+  "sources": "620a5fbd3c96d4362ddd894aab18fe60f0e854b3277e819085d991533b5ad270",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -162,7 +162,7 @@
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
     "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
-    "docs/development/sequential-state.md": "6b79a1b37cf70a43b96b74d18bd08fffac2a468536c461c7092cf1ca8537df45",
+    "docs/development/sequential-state.md": "7146761b8a94ed10c83b151831081a4e1550803db9376061f6ec1b44c1f0687e",
     "docs/development/shielded-coins.md": "94fd404ba8b5101f75fe13b33410e0d2bc80769291441f28034687592846c5e5",
     "docs/development/signatures.md": "5862277ab4e534c13ec10755cfa5614536db10a5dc795e969302ccd3f4a5fc2a",
     "docs/development/source-api-versions.md": "3a62c5674cc1edf241c4d82ff920d5f51be62c12118925646b200bcbed3c9907",
@@ -220,10 +220,10 @@
     "docs/research/verity-lessons.md": "3c5fcf9718a180e482c92c80d462b2e235e15ddb69f84436dc65eb6589a2fd20",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
     "docs/review/README.md": "55f3f9e56a7373e853532d25a1444f13f4a44f27f634173ec96d2340b217dca1",
-    "docs/review/core-promises.txt": "aa9b4f4a9d90174219ae3bc11504965d811bc838ad64fd759160ccf4e4e0124e",
+    "docs/review/core-promises.txt": "3fddd4a4ddebc291a09ef9d9a2a50d87acd22ee47901954c4e76d40abb563c1b",
     "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
-    "docs/review/reading-path.md": "cd6a533cc7a95b43e2f60c8ff0aaddecc6c3d16f90503c7e79bcac4bbc926316",
+    "docs/review/reading-path.md": "646e700ee2b161d3e9d42199bf63a2935db4a4f198cb56a0555df8bed8764175",
     "docs/review/runbook.md": "c7097e7e54d21fd9230f113432db963ab6950af02a283b5407ffe4959f65e9fe",
     "docs/review/scope.md": "f1538d9e9e669f61d8cccbf56c82dcf1cb6ff2c6a4ab0c5e609f434fe1ec14ee",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
@@ -2011,7 +2011,7 @@
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "4154d9c9ba8340fccac9e80e66f94e6b8cbcc490e10abbd66625daeda593c740"
+      "digest": "36b7031eb96a3b1c9b90a77a89acea90db728eebc1c124ac8a8818aaedbd323c"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2065,7 +2065,19 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c290c667e80cc349d4e7af3fc4869d0caebb8fa16db8e3be23f4b1b4bc8db5ea"
+      "digest": "2f8a7e57efbf1cd5bc8f2e356d4ad718cfa5965077047261f232f183ade946e5"
+    },
+    {
+      "record": "runtime/src/assembly/output.rs",
+      "step": "R6-i",
+      "reason": "held source awaits reading",
+      "digest": "e12628cdfc6f5a555a14f5ac817b427486885d637a67a559c0d9436c6e75bffe"
+    },
+    {
+      "record": "runtime/src/assembly/tests.rs",
+      "step": "R6-i",
+      "reason": "held source awaits reading",
+      "digest": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361"
     },
     {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
@@ -2347,7 +2359,7 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "c906f752739b8715fcb200359c458b88cb79f084ee2bfc4a70408859f0ee7157"
+      "digest": "a68efaa0238a81b23bcd78d1daa24934bb82e0d3b4bc5e3d3bc62f9faed476c7"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2404,10 +2416,10 @@
       "digest": "af9b360beaf984091cee599ae0d72903998aefc23dec69cffc4585dfb8d686ec"
     },
     {
-      "record": "runtime/src/localnet/observed.rs",
+      "record": "runtime/src/observed.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e8fef30d582228061a4be4d2a7f3493f96541b61d1c6c08610baa6119448fe2e"
+      "digest": "b6010c77b48324a7a6211151972f2788ce20f998da0c171b39dfefa9b96c999b"
     },
     {
       "record": "runtime/src/localnet/proof_cache.rs",
@@ -2437,7 +2449,7 @@
       "record": "runtime/src/localnet/submission.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bf1277e856c29a94863a245a6ec16b9a9a48e098db263113331f734df5c1d819"
+      "digest": "c38f7a88f292062ea2edc29d76754deb07a3dd6a3a716f1f0a4b34f042349b65"
     },
     {
       "record": "runtime/src/localnet/tests.rs",
@@ -2551,7 +2563,79 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "89dae04a3531aa6bae84205d6bc48bec81403f1acb77ee5f12153b04951ce44a"
+      "digest": "05ff75269b341866e72cd2a0e4bdb2bc694ad0ef402c04a1e05aca6aee23d58e"
+    },
+    {
+      "record": "runtime/src/proof/current_state.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "f728c65b4beed2329a6961a9a424caaa7773ba6afe6379c74a2543456dfd027a"
+    },
+    {
+      "record": "runtime/src/proof/encoding.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "e5e0720267873643da7f518b989b779fd517515cd316a36b836c2d0bdf333232"
+    },
+    {
+      "record": "runtime/src/proof/gas_preview.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "1997c7086900f256b29e234ba9aaef02076c9bff777f88d999fa7a82c94bf2dc"
+    },
+    {
+      "record": "runtime/src/proof/key_material.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "5832a84fef7c7d5006df0898df7c030f052603263469d0414da337a0f592784c"
+    },
+    {
+      "record": "runtime/src/proof/maintenance.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "46ddf4cc333de2ff49c31c9a1f4f532ad903e77fd0a0bcb76825484362823ae0"
+    },
+    {
+      "record": "runtime/src/proof/operation_call.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "8753058f6a97dbe5877741ac98426e1fd3d96694ed2fdb692ad4ec8edd09f91e"
+    },
+    {
+      "record": "runtime/src/proof/prepared.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "bbffa97f41107191b19e893f3b7f11feeb831a4f3ee0b74c6ce6909176d22386"
+    },
+    {
+      "record": "runtime/src/proof/proving.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "631ed14402c6104652c00cff9827ac88a8ed859346533a9884011b6c82fd663b"
+    },
+    {
+      "record": "runtime/src/proof/restore.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "476ac314ddf7dd693b7106d5b709f65d6514bd1ea8d5c81caba92723da25d857"
+    },
+    {
+      "record": "runtime/src/proof/service.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "46028a84a07176291e76f9a62592d5cc82e1fad13e429214ed3c29211ec2e014"
+    },
+    {
+      "record": "runtime/src/proof/state_composition.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "dca04c4ad55e4c1ea96ea60fa750b74794d1586a2551ce4933add51effa07964"
+    },
+    {
+      "record": "runtime/src/proof/tests.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "eca54ca6b301bd0a2b0bd76e3631b13b4f5e2ea1a1b66d9e4b2389e0d657c878"
     },
     {
       "record": "runtime/src/proof/ir_maintenance.rs",
@@ -2563,13 +2647,37 @@
       "record": "runtime/src/proof/layout_migration/tests.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "c51f4f4eac69fb774dc263ca97276d837315dc4a33a81260472fa42c8bfec0c5"
+      "digest": "967ade8ace0fa26b952d4fc9e4eb105152dcad6df5bcb2bf8e67b0ec0a2fc43d"
+    },
+    {
+      "record": "runtime/src/proof/layout_migration/tests/deployment.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "a33f7130d16177d9d1d8233d8c9537df775c1f09dc41f01e339551f61c380c8c"
+    },
+    {
+      "record": "runtime/src/proof/layout_migration/tests/journal.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "a284457de4863949c084626928343c5988b5271e56d999216ab126f30b4b5a98"
     },
     {
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "faad82ba88d87ca75fc752adca7e80fa4e91ea11b6c3d55c8e0b53755e703d51"
+      "digest": "35a2d21d7b3918f40c389f8ce26da1b2ee711ff659fb8e1ce275106622cbad9a"
+    },
+    {
+      "record": "runtime/src/witness_execution/contract_client.rs",
+      "step": "R4",
+      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "digest": "a68d1bb4e34a6ab8c9878ba9cbeb8f252e9b1b5720c8c44514bc9a107eaf4e35"
+    },
+    {
+      "record": "runtime/src/witness_execution/tests.rs",
+      "step": "R4",
+      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "digest": "9a9eadf91018688ec0e658886987696310c2bf17de6536f551a3ac5733a4dcc9"
     },
     {
       "record": "runtime/src/witness_execution/named_result_tests.rs",
@@ -3145,7 +3253,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "0a97120211560a24107fb32a0818e0d02c2083661ae95ce764ddb2935e81793b"
+      "digest": "2f22c0f37d2d7a2ef1807650774dc12ce1ef03c5166dc4f211e07b4deb18ce6b"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -3157,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "a4affe66fd66ca0a893768f38c6563d3e22e4f70e5f71daf7cac4088f54aa354"
+      "digest": "3d5ceec926e6d9aa126a0eda3cd468fe17ddc0a0ebf3e3d2407817573e2923c0"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3229,7 +3337,7 @@
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
       "step": "R6-R6d-mint",
       "reason": "The live mint proof paths changed. The historical basis pins cannot qualify those drivers.",
-      "digest": "e223420cff889ae48fabe9d84ce1d937a3de76ac9d3140768305eb9593f1e0a0"
+      "digest": "39f16c6201770460c7424a03ae3b59e25dc8e542d40aacf75bf07a1f74624f03"
     },
     {
       "record": "scripts/proofs/check-escrow-linked-evidence.py",
@@ -3355,13 +3463,13 @@
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "e1019f1965a7846b3bf99524ee31ff6b9155886d4de16f8700848a27b10c5025"
+      "digest": "903fec6db531aa76bd62e0ad15bf24d578ac06155690df625537dfef704f75d7"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
-      "digest": "c6f12e0defebddd8651054e4d35131b87d204aaf5e51293c1946117e976184a9"
+      "digest": "2461a076d77dfb1dbdd24fa8d6637cd9328395042e4ba7038eba4a59d95b0dff"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -3475,7 +3583,7 @@
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "85becba8aae2f11f3905c9fc3d9c83b90d4c1239f4b45f22c834bd2a436d2f4b"
+      "digest": "656a76f975eba55ce7e0a16219000965833a46495d12063ee060166f130d0906"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
@@ -3523,7 +3631,7 @@
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "a7df6fa7cd56feddf8212f9821de8b6f242b71a31bfa9b0d0c860923f7859b4d"
+      "digest": "089511b35fcf0885633c0207a1e1e3bc3019a1402ba20ba140d82f1d51c8f80a"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",

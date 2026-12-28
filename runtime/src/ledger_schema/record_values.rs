@@ -6,8 +6,10 @@ use crate::value::encoding::{
     aligned_storage_cell, decode_map_key, decode_state_cell, stored_alignment,
 };
 use crate::value::{Value, inactive_read_value, input_value, record_type_name};
+use crate::{Db, StateDecl};
 use anyhow::{Result, anyhow, ensure};
 use base_crypto::fab::{AlignedValue, Value as FabValue};
+use onchain_runtime::state::StateValue;
 use serde_json::Value as Json;
 
 pub(crate) fn validate_record_values(schema: &CheckedRecordSchema, values: &[Value]) -> Result<()> {
@@ -227,6 +229,82 @@ pub(crate) fn default_record_value(schema: &Json) -> Result<Json> {
                 .ok_or_else(|| anyhow!("mixed record field lacks a name"))?;
             let value = inactive_read_value(record_type_name(&field.ty)?.as_ref())?.public_json();
             Ok((name, value))
+        })
+        .collect::<Result<serde_json::Map<_, _>>>()?;
+    Ok(Json::Object(fields))
+}
+
+pub(crate) fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json> {
+    let StateValue::Cell(value) = node else {
+        return Err(anyhow!("invalid stored cell"));
+    };
+    let kind = declaration
+        .kind
+        .as_object()
+        .ok_or_else(|| anyhow!("invalid cell declaration"))?;
+    if kind.len() != 1 {
+        return Err(anyhow!("invalid stored cell"));
+    }
+
+    if let Some(ty) = kind.get("cell").and_then(Json::as_str) {
+        let parsed = crate::ScalarType::parse(ty)?;
+        return decode_state_cell(value, ty, &stored_alignment(&parsed))
+            .map(|value| value.public_json());
+    }
+
+    if kind.get("opaqueString") == Some(&Json::Bool(true)) {
+        return decode_state_cell(value, "OpaqueString", "compress")
+            .map(|value| value.public_json());
+    }
+
+    if let Some(tree) = kind.get("tree") {
+        crate::ledger_schema::trees::validate_tree_schema(tree, 0, true)?;
+        let tree = tree
+            .as_object()
+            .filter(|tree| tree.len() == 1)
+            .ok_or_else(|| anyhow!("invalid cell declaration"))?;
+        if let Some(ty) = tree.get("scalar").and_then(Json::as_str) {
+            let parsed = crate::ledger_schema::trees::validate_tree_scalar_type(ty)?;
+            return decode_state_cell(value, ty, &stored_alignment(&parsed))
+                .map(|value| value.public_json());
+        }
+        if let Some(schema) = tree.get("composite") {
+            let schema = crate::ledger_schema::records::checked_cell_record_schema(schema)?;
+            let values = decode_record_value(&schema, value)?;
+            return record_values_json(&schema, &values);
+        }
+    }
+
+    Err(anyhow!("invalid stored cell"))
+}
+
+pub(crate) fn record_values_json(schema: &CheckedRecordSchema, values: &[Value]) -> Result<Json> {
+    if let Some(aggregate) = &schema.aggregate {
+        let leaves = values
+            .iter()
+            .map(|value| match value {
+                Value::Native(field) => Ok(Json::String(crate::field_decimal(*field))),
+                Value::Bool(value) => Ok(Json::String(u8::from(*value).to_string())),
+                Value::UInt { number, .. } => Ok(Json::String(number.to_string())),
+                _ => Err(anyhow!("invalid aggregate leaf")),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let rendered = aggregate.from_native_leaves_json(&leaves)?;
+        return serde_json::from_slice(&rendered).map_err(Into::into);
+    }
+
+    let fields = schema
+        .fields
+        .iter()
+        .zip(values)
+        .map(|(field, value)| {
+            Ok((
+                field
+                    .name
+                    .clone()
+                    .ok_or_else(|| anyhow!("missing record field name"))?,
+                value.public_json(),
+            ))
         })
         .collect::<Result<serde_json::Map<_, _>>>()?;
     Ok(Json::Object(fields))

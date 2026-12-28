@@ -56,23 +56,27 @@
     }
   },
   "execute_nextText": {
-    "source": "runtime/src/preparation/advance.rs#execute_next",
+    "source": "runtime/src/preparation/cursor/advance.rs#execute_next",
     "lines": {
-      "20": "let index = *stored_next_operation;",
-      "21": "let i = &plan.operations[index];",
-      "338": "*stored_next_operation += 1;",
-      "1820": "*stored_next_operation += 1;",
-      "1827": "Ok(PreparationStep::Operation { index, read: event })"
+      "1": "let index = self.next_operation;",
+      "3": "let (instruction, guard) = unguarded_operation(&self.plan.operations[index]);",
+      "26": "let active = step.guarded(instruction, &mut self.activity_schedule)?;",
+      "27": "if active {",
+      "32": "let op = dispatch(&mut step, instruction)?;",
+      "33": "step.program.push(op);",
+      "42": "self.next_operation += 1;",
+      "45": "let read = step.event;",
+      "47": "Ok(PreparationStep::Operation { index, read })"
     }
   },
   "finishText": {
-    "source": "runtime/src/preparation/finish.rs#finish",
+    "source": "runtime/src/preparation/cursor/finish.rs#finish",
     "lines": {
       "1": "ensure!(!self.poisoned, \"preparation cursor is poisoned\");",
       "2": "ensure!(self.completed, \"preparation cursor is not complete\");",
       "25": "let queried = context.query(&program, None, cost).map_err(|_| {",
       "27": "})?;",
-      "149": "Ok(Execution {"
+      "78": "Ok(Execution {"
     }
   },
   "advanceText": {
@@ -91,7 +95,7 @@
     }
   },
   "verify_service_responseText": {
-    "source": "runtime/src/proof.rs#verify_service_response",
+    "source": "runtime/src/proof/proving.rs#verify_service_response",
     "lines": {
       "7": "if max_response_bytes == 0",
       "8": "|| max_response_bytes > MAX_RESPONSE",

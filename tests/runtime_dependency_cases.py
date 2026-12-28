@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,53 @@ USES = {
 
 class RuntimeDependencies(unittest.TestCase):
     """The reader of runtime modules sees each way to name an item of another module."""
+
+    def test_localnet_public_exports(self):
+        source = (Path(__file__).resolve().parents[1] / "runtime/src/localnet.rs").read_text()
+        exports = set(re.findall(r"^pub (?:mod|struct|enum|type|trait|fn|const) (\w+)", source, re.M))
+        for tree in re.findall(r"^pub use ([^;]+);", source, re.M):
+            exports.update(name for _, name in DEPENDENCIES.imports(tree))
+        self.assertEqual(exports, {
+            "journal", "FinalizedContractState", "Error", "WitnessPreparationError",
+            "DevelopmentFunding", "DEVELOPMENT_GENESIS", "Metadata", "Node",
+            "ObservedInclusion", "ObservedSnapshot", "ProofCache", "Rpc", "ExplicitSeal",
+        })
+
+    def test_runtime_layers(self):
+        root = Path(__file__).resolve().parents[1]
+        table = (root / "docs/designs/runtime-layers.md").read_text()
+        levels = {}
+        for level, row in re.findall(r"^\| (\d+) \| [^|]+ \| ([^|]+) \|$", table, re.M):
+            for name in re.findall(r"`([^`]+)`", row):
+                self.assertNotIn(name, levels)
+                levels[name] = int(level)
+        graph = DEPENDENCIES.dependencies(DEPENDENCIES.production(root / "runtime/src"))
+        layers = {}
+        for name in graph.keys() - {"lib"}:
+            group = name.partition("::")[0] + "::*"
+            layers[name] = levels.get(name, levels.get(group) if "::" in name else None)
+            self.assertIsNotNone(layers[name], name)
+        self.assertEqual({
+            (user, target) for user in layers for target in graph[user] - {"lib"}
+            if layers[user] < layers[target]
+        }, set())
+
+    def test_preparation_dispatch_dependencies(self):
+        sources = DEPENDENCIES.production(Path(__file__).resolve().parents[1] / "runtime/src")
+        prefix = "preparation::cursor::"
+        advance, stack = prefix + "advance", prefix + "stack"
+        families = {"context", "counters", "lists", "maps", "merkle", "reads", "stack", "tokens"}
+        graph = DEPENDENCIES.dependencies(sources)
+        with self.subTest("active families"):
+            self.assertEqual({prefix + name for name in families} - graph[advance], set())
+        with self.subTest("recursive dispatch"):
+            sources[advance] = sources[advance].replace("fn dispatch(", "pub(super) fn dispatch(", 1)
+            sources[stack] = sources[stack].replace(
+                "Ok(Op::Dup { n: 0 })", "super::advance::dispatch(self, &crate::plan::Instruction::Dup)", 1
+            )
+            cycles = DEPENDENCIES.cyclic_edges(DEPENDENCIES.dependencies(sources))
+            self.assertIn((stack, advance), cycles)
+            self.assertIn((advance, stack), cycles)
 
     def graph(self, **changed: str) -> dict:
         with tempfile.TemporaryDirectory() as folder:

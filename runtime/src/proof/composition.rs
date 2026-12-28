@@ -1,9 +1,9 @@
+use super::proving::{prove_intent, verify_service_response};
 use super::{
     Abort, ContractAction, ContractBundleSet, ContractCall, ContractState, EntryPointBuf, Error,
     Material, NativeIntent, ProofKind, ProofMarker, ProofPreimageVersioned, ProofRequest,
     ProofService, ProofVersioned, ProvedIntent, ProvedNativeIntent, Result, SelectedProof,
-    ServiceError, TrustedParameters, VerifiedBundle, preview_call_activity, prove_intent,
-    verify_service_response,
+    ServiceError, TrustedParameters, VerifiedBundle, preview_call_activity,
 };
 use crate::{
     Db,

@@ -1,13 +1,23 @@
-use super::*;
+pub use super::project_config::{Authority, Command, Network, Result};
+pub use super::store::{Anchor, Deployment, Revision};
+#[cfg(all(test, unix))]
+pub(crate) use super::store::{BYTE_LIMIT, KILL_AFTER};
+use super::store::{
+    Checked, DirectoryJournal, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal, byte_limit, hash,
+    sync_directory,
+};
 use crate::client::{
-    ChainAdapter, ContractEvent, NetworkPolicy, ObservedReceipt, SubmissionAttempt, canonical_hash,
+    ChainAdapter, ContractEvent, JournalStore, NetworkPolicy, ObservedReceipt, SubmissionAttempt,
+    canonical_hash,
 };
 use crate::host;
-use zeroize::Zeroize;
-
-#[path = "config.rs"]
-mod config;
-pub use config::{Authority, Command, Network, Result};
+use crate::{
+    client::HostFailure,
+    host::private_json::{Private, private_json_bytes},
+    lifecycle::Phase,
+};
+use serde_json::Value as Json;
+use std::{fs, path::Path, time::Duration};
 
 const STORE: &str = "Project journal unavailable or inconsistent.";
 const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
@@ -15,116 +25,6 @@ const PENDING: &str = "Unsettled attempt. Run read to observe the original trans
 const MISMATCH: &str = "Deployment identity mismatch.";
 const EMPTY: &str = "No deployment.";
 const ACCOUNT: &str = "dev-genesis";
-
-#[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Anchor {
-    pub height: u64,
-    pub hash: String,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Deployment {
-    pub revisions: Vec<Revision>,
-    pub address: String,
-    pub transaction: String,
-    pub attempt: String,
-    pub origin: Anchor,
-    pub latest: Anchor,
-    pub finalized: Anchor,
-    pub last_attempt: String,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Revision {
-    pub source: String,
-    pub bundle: String,
-    pub authority: Authority,
-    pub transaction: String,
-    pub block: Anchor,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Terminal {
-    attempt: String,
-    transaction: String,
-    outcome: Outcome,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    unchanged: Option<Anchor>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Pending {
-    source: String,
-    bundle: String,
-    authority: Authority,
-    attempt: String,
-    transaction: String,
-    address: String,
-    event: ContractEvent,
-    before: Anchor,
-    context: Vec<u8>,
-}
-#[derive(Clone, Copy, Serialize, Deserialize)]
-enum Outcome {
-    Partial,
-    Conflict,
-    FailedInPart,
-    Merged,
-    Superseded,
-}
-impl Outcome {
-    fn reason(self) -> &'static str {
-        match self {
-            Self::Partial => "Partial acceptance. Reconciliation required.",
-            Self::Conflict => "Private state conflict. Reconciliation required.",
-            Self::FailedInPart => "Failed in part. Reconciliation required.",
-            Self::Merged => "Merged transaction. Reconciliation required.",
-            Self::Superseded => "State superseded. Reconciliation required.",
-        }
-    }
-}
-impl Drop for Pending {
-    fn drop(&mut self) {
-        self.context.zeroize();
-    }
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Record {
-    network: Network,
-    outcomes: Vec<Terminal>,
-    account: String,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    deployment: Option<Deployment>,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    pending: Option<Pending>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Checked {
-    record: Record,
-    digest: String,
-}
-
-impl Checked {
-    pub(super) fn new(record: Record) -> std::result::Result<Self, HostFailure> {
-        let digest = hash(&private_json_bytes(&record).map_err(|_| HostFailure)?);
-        Ok(Self { record, digest })
-    }
-    pub(super) fn verify(&self) -> std::result::Result<(), HostFailure> {
-        if self.digest != hash(&private_json_bytes(&self.record).map_err(|_| HostFailure)?) {
-            return Err(HostFailure);
-        }
-        Ok(())
-    }
-}
 
 pub struct PrivateState<'a>(&'a DirectoryJournal);
 impl PrivateState<'_> {
@@ -596,9 +496,7 @@ pub async fn run<'a>(
             _ => return Err(EMPTY),
         };
         if store
-            .with_state(false, |state| {
-                Ok(state.attempts.len() >= super::MAX_ATTEMPTS)
-            })
+            .with_state(false, |state| Ok(state.attempts.len() >= MAX_ATTEMPTS))
             .map_err(|_| STORE)?
         {
             return Err("Journal full. No transaction prepared. Preserve this session.");
@@ -727,21 +625,6 @@ pub async fn run<'a>(
     })
 }
 
-#[cfg(all(test, unix))]
-thread_local! {
-    pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(super::MAX_FILE) };
-    pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(all(test, unix))]
-pub(super) fn after_write() {
-    KILL_AFTER.with(|count| {
-        if count.get() == 1 {
-            unsafe { libc::raise(libc::SIGKILL) };
-        }
-        count.set(count.get().saturating_sub(1));
-    });
-}
 pub async fn audit_record(directory: &Path) -> Result<Json> {
     let store = open_writer(directory)?;
     let record = store

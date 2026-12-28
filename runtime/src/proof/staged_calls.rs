@@ -122,7 +122,8 @@ fn check_staged_storage(
             "field {name} is not a scalar cell and differs from the deployment"
         );
         ensure!(
-            before == after || crate::collection_ffi::root_cell_value(declaration, after).is_ok(),
+            before == after
+                || crate::ledger_schema::record_values::root_cell_value(declaration, after).is_ok(),
             "cell {name} holds no value of its type"
         );
     }

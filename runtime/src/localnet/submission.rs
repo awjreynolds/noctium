@@ -3,7 +3,7 @@ use super::{
     error::{Result, WitnessPreparationError},
     image::DEVELOPMENT_GENESIS,
     node::Node,
-    observed::{ObservedInclusion, ObservedSnapshot},
+    {ObservedInclusion, ObservedSnapshot},
 };
 use crate::client::{Observation, Snapshot};
 use serde_json::json;

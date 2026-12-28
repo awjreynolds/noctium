@@ -7,6 +7,7 @@
 //!
 //! The ledger does not know which layout its data follows. This host decides from the finalized
 //! state itself and refuses a bundle whose layout does not fit.
+use super::maintenance_proposal::KeyUpdate;
 use super::*;
 use crate::{
     client::{
@@ -569,7 +570,7 @@ fn check_cells(old: &Plan, step: &Plan, new: &Plan, sealed: &StateValue<Db>) -> 
         distinct |= stored_form(old)? != stored_form(new)?
             || new.sealed
                 && fixed.get(slot).is_some_and(|value| {
-                    crate::collection_ffi::root_cell_value(old, value).is_err()
+                    crate::ledger_schema::record_values::root_cell_value(old, value).is_err()
                 });
     }
     let kept = writes_that_use_no_prior_cell(step)?
@@ -766,7 +767,7 @@ fn decode_planned_cells(
     for (index, declaration) in plan.state.iter().enumerate() {
         let Some(Ok(value)) = slots
             .get(index)
-            .map(|slot| crate::collection_ffi::root_cell_value(declaration, slot))
+            .map(|slot| crate::ledger_schema::record_values::root_cell_value(declaration, slot))
         else {
             return Ok(None);
         };

@@ -615,19 +615,9 @@ fn coin_json(nonce: u8, value: u128) -> Value {
     })
 }
 
-fn flat_record_set_schema() -> Value {
-    json!({
-        "id":"RecordSetCollections.Memo",
-        "fields":[
-            {"name":"active","type":"Bool"},
-            {"name":"amount","type":"UIntRange<65536>"}
-        ]
-    })
-}
-
-fn flat_record_set_key(active: bool, amount: u16) -> AlignedValue {
-    AlignedValue::concat([AlignedValue::from(active), AlignedValue::from(amount)].iter())
-}
+#[path = "collection_reads/cells.rs"]
+mod cells;
+use cells::{flat_record_set_key, flat_record_set_schema};
 
 fn flat_record_set_snapshot(entries: Vec<(AlignedValue, StateValue<Db>)>) -> Snapshot {
     let set = entries

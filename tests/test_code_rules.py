@@ -610,6 +610,10 @@ class Rules(unittest.TestCase):
                     self.assertEqual(CHECK["raised"](root, "main"),
                                      ["runtime/src/café.rs:2: unlisted core documentation"])
 
+    def test_doc_moves_within_file(self):
+        diff = "--- a/a\n+++ b/a\n@@ -1 +0,0 @@\n-/// A.\n@@ -3,0 +4,2 @@\n+/// A.\n+/// A.\n"
+        self.assertEqual(list(CHECK["new_docs"](diff, set())), [("a", 5)])
+
     def test_moved_docs(self):
         for doc in ("/// A.", "/** A. */", "/-- A. -/"):
             for removed, added, dest, generated, expected in (
@@ -709,12 +713,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(example_hits(ACCEPTED), {})
 
     def test_runtime_dependency_cycles(self):
-        known = json.loads((ROOT / "scripts/code_rules/runtime-cycles.json").read_text())
-        listed = {(user, target) for user, targets in known.items() for target in targets}
         graph = DEPENDENCIES.dependencies(DEPENDENCIES.production(ROOT / "runtime/src"))
-        found = DEPENDENCIES.cyclic_edges(graph)
-        self.assertEqual(found - listed, set(), "new edges on a cycle between runtime modules")
-        self.assertEqual(listed - found, set(), "edges that must leave runtime-cycles.json")
+        self.assertEqual(DEPENDENCIES.cyclic_edges(graph), set())
 
     def test_missing_module_path_is_an_error(self):
         with self.assertRaisesRegex(TOOLS.ToolError, "missing.rs"):

@@ -20,26 +20,153 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-#[path = "localnet_store/project_session.rs"]
-pub mod project_session;
+use super::project_config::{Authority, Network};
+use crate::client::ContractEvent;
+use zeroize::Zeroize;
 
-const MAX_ATTEMPTS: usize = 256;
+#[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Anchor {
+    pub height: u64,
+    pub hash: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deployment {
+    pub revisions: Vec<Revision>,
+    pub address: String,
+    pub transaction: String,
+    pub attempt: String,
+    pub origin: Anchor,
+    pub latest: Anchor,
+    pub finalized: Anchor,
+    pub last_attempt: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Revision {
+    pub source: String,
+    pub bundle: String,
+    pub authority: Authority,
+    pub transaction: String,
+    pub block: Anchor,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Terminal {
+    pub(super) attempt: String,
+    pub(super) transaction: String,
+    pub(super) outcome: Outcome,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) unchanged: Option<Anchor>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Pending {
+    pub(super) source: String,
+    pub(super) bundle: String,
+    pub(super) authority: Authority,
+    pub(super) attempt: String,
+    pub(super) transaction: String,
+    pub(super) address: String,
+    pub(super) event: ContractEvent,
+    pub(super) before: Anchor,
+    pub(super) context: Vec<u8>,
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) enum Outcome {
+    Partial,
+    Conflict,
+    FailedInPart,
+    Merged,
+    Superseded,
+}
+impl Outcome {
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Self::Partial => "Partial acceptance. Reconciliation required.",
+            Self::Conflict => "Private state conflict. Reconciliation required.",
+            Self::FailedInPart => "Failed in part. Reconciliation required.",
+            Self::Merged => "Merged transaction. Reconciliation required.",
+            Self::Superseded => "State superseded. Reconciliation required.",
+        }
+    }
+}
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.context.zeroize();
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Record {
+    pub(super) network: Network,
+    pub(super) outcomes: Vec<Terminal>,
+    pub(super) account: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) deployment: Option<Deployment>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) pending: Option<Pending>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Checked {
+    pub(super) record: Record,
+    digest: String,
+}
+
+impl Checked {
+    pub(super) fn new(record: Record) -> std::result::Result<Self, HostFailure> {
+        let digest = hash(&private_json_bytes(&record).map_err(|_| HostFailure)?);
+        Ok(Self { record, digest })
+    }
+    fn verify(&self) -> std::result::Result<(), HostFailure> {
+        if self.digest != hash(&private_json_bytes(&self.record).map_err(|_| HostFailure)?) {
+            return Err(HostFailure);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_FILE) };
+    pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(all(test, unix))]
+fn after_write() {
+    KILL_AFTER.with(|count| {
+        if count.get() == 1 {
+            unsafe { libc::raise(libc::SIGKILL) };
+        }
+        count.set(count.get().saturating_sub(1));
+    });
+}
+
+pub(super) const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;
 
-fn byte_limit() -> usize {
+pub(super) fn byte_limit() -> usize {
     #[cfg(all(test, unix))]
-    return project_session::BYTE_LIMIT.get();
+    return BYTE_LIMIT.get();
     #[cfg(not(all(test, unix)))]
     MAX_FILE
 }
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 #[derive(Serialize, Deserialize)]
-struct StoredAttempt {
+pub(super) struct StoredAttempt {
     revision: u64,
     body: String,
     digest: String,
@@ -47,8 +174,8 @@ struct StoredAttempt {
     phase: String,
 }
 #[derive(Default, Serialize, Deserialize)]
-struct Namespace {
-    revision: u64,
+pub(super) struct Namespace {
+    pub(super) revision: u64,
     values: BTreeMap<String, Json>,
 }
 impl Drop for Namespace {
@@ -57,13 +184,13 @@ impl Drop for Namespace {
     }
 }
 #[derive(Serialize, Deserialize)]
-struct State {
+pub(super) struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    project: Option<project_session::Checked>,
+    pub(super) project: Option<Checked>,
     version: u32,
-    attempts: BTreeMap<String, StoredAttempt>,
-    namespaces: BTreeMap<String, Namespace>,
-    receipts: BTreeMap<String, CasReceipt>,
+    pub(super) attempts: BTreeMap<String, StoredAttempt>,
+    pub(super) namespaces: BTreeMap<String, Namespace>,
+    pub(super) receipts: BTreeMap<String, CasReceipt>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -84,7 +211,7 @@ impl Drop for StoredAttempt {
 }
 
 #[cfg(unix)]
-fn sync_directory(path: &Path) -> Result<(), HostFailure> {
+pub(super) fn sync_directory(path: &Path) -> Result<(), HostFailure> {
     use std::os::unix::fs::OpenOptionsExt;
     let directory = OpenOptions::new()
         .read(true)
@@ -97,7 +224,7 @@ fn sync_directory(path: &Path) -> Result<(), HostFailure> {
     directory.sync_all().map_err(|_| HostFailure)
 }
 #[cfg(not(unix))]
-fn sync_directory(_: &Path) -> Result<(), HostFailure> {
+pub(super) fn sync_directory(_: &Path) -> Result<(), HostFailure> {
     Err(HostFailure)
 }
 
@@ -134,9 +261,9 @@ fn provision_directory(path: &Path) -> Result<(), HostFailure> {
 }
 
 pub struct DirectoryJournal {
-    project_writer: Option<File>,
-    checkpoint: Option<project_session::Record>,
-    root: PathBuf,
+    pub(super) project_writer: Option<File>,
+    pub(super) checkpoint: Option<Record>,
+    pub(super) root: PathBuf,
     timeout: Duration,
 }
 impl DirectoryJournal {
@@ -169,7 +296,7 @@ impl DirectoryJournal {
             timeout,
         })
     }
-    fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
+    pub(super) fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         if exclusive {
@@ -211,7 +338,7 @@ impl DirectoryJournal {
         }
         Ok(())
     }
-    fn with_state<T>(
+    pub(super) fn with_state<T>(
         &self,
         write: bool,
         action: impl FnOnce(&mut State) -> Result<T, HostFailure>,
@@ -290,7 +417,7 @@ impl DirectoryJournal {
             }
             written?;
             #[cfg(all(test, unix))]
-            project_session::after_write();
+            after_write();
         }
         drop(lock);
         Ok(result)
@@ -370,7 +497,7 @@ impl JournalStore for DirectoryJournal {
             if previous.is_none()
                 && let Some(checkpoint) = &self.checkpoint
             {
-                state.project = Some(project_session::Checked::new(checkpoint.clone())?);
+                state.project = Some(Checked::new(checkpoint.clone())?);
             }
             let revision = if let Some(old) = previous {
                 if old.revision == 0
@@ -474,297 +601,5 @@ impl JournalStore for DirectoryJournal {
                 .insert(id.attempt_id.clone(), receipt.clone());
             Ok(receipt)
         })
-    }
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use crate::client::{BoundTransaction, SubmissionAttempt, tests::prepared_driver_fixture};
-    use crate::host;
-    use futures::executor::block_on;
-    use std::{
-        ffi::CString,
-        os::unix::{
-            ffi::OsStrExt,
-            fs::{PermissionsExt, symlink},
-        },
-    };
-    fn temporary() -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "noctium-journal-files-{}-{}",
-            std::process::id(),
-            rand::random::<u64>()
-        ))
-    }
-
-    struct TemporaryJournal(PathBuf);
-    impl TemporaryJournal {
-        fn open(&self) -> DirectoryJournal {
-            DirectoryJournal::new(&self.0, Duration::from_secs(1)).unwrap()
-        }
-    }
-    impl Drop for TemporaryJournal {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    const KEY: &str = "claims/used";
-
-    async fn accepted_write(
-        store: &DirectoryJournal,
-        transaction: BoundTransaction,
-        attempt: char,
-        namespace: &str,
-        base_revision: &str,
-        value: &str,
-    ) -> JournalIdentity {
-        let attempt_id = attempt.to_string().repeat(64);
-        let context = serde_json::from_value(serde_json::json!({
-            "protocolVersion": 1,
-            "attemptId": attempt_id,
-            "namespace": namespace,
-            "baseRevision": base_revision,
-            "capabilities": [{
-                "id": "store", "namespace": namespace, "keyPrefix": "claims/",
-                "operations": [host::STAGE, host::CAS]
-            }],
-            "operations": [],
-            "providers": [],
-            "commitCapability": "store"
-        }))
-        .unwrap();
-        let mut runtime = host::Runtime::new(
-            context,
-            &BTreeMap::new(),
-            transaction.contract_address().into(),
-            "claim".into(),
-        )
-        .unwrap();
-        runtime
-            .stage(host::Stage {
-                abi_version: 1,
-                operation: host::STAGE.into(),
-                capability: "store".into(),
-                key: KEY.into(),
-                ty: "Native".into(),
-                value: serde_json::json!(value),
-            })
-            .unwrap();
-        runtime.execution_finished(true).unwrap();
-        let prepared = SubmissionAttempt::new(transaction, &attempt_id, &mut runtime).unwrap();
-        let mut revision = store
-            .persist(prepared.record(), None)
-            .await
-            .unwrap()
-            .revision;
-        // Supply the store's normal durable phases directly. These tests exercise local
-        // CAS and receipt retention with host-bound journals and fixture acceptance.
-        let mut encoded = serde_json::to_value(prepared.record()).unwrap();
-        for phase in ["Submitted", "Accepted"] {
-            encoded["phase"] = serde_json::json!(phase);
-            let record = serde_json::from_value(encoded.clone()).unwrap();
-            revision = store
-                .persist(&record, Some(revision))
-                .await
-                .unwrap()
-                .revision;
-        }
-        prepared.record().identity().clone()
-    }
-
-    async fn exchange_saved(store: &DirectoryJournal, identity: &JournalIdentity) -> CasReceipt {
-        let stored = store.load(&identity.attempt_id).await.unwrap();
-        let record: RecoveryRecord = serde_json::from_slice(&stored.private_bytes).unwrap();
-        assert!(record.identity() == identity);
-        assert_eq!(record.phase(), Phase::AwaitingCas);
-        store.compare_exchange(&record).await.unwrap()
-    }
-
-    fn check_receipt(receipt: &CasReceipt, identity: &JournalIdentity, committed: bool) {
-        assert!(receipt.identity == *identity);
-        assert_eq!(receipt.committed, committed);
-        assert_eq!(receipt.revision, "r1");
-    }
-
-    fn check_value(store: &DirectoryJournal, namespace: &str, revision: &str, value: &str) {
-        assert_eq!(store.revision(namespace).unwrap(), revision);
-        assert_eq!(
-            store.private_value(namespace, KEY).unwrap(),
-            Some(serde_json::json!({"type": "Native", "value": value}))
-        );
-    }
-
-    async fn accepted_pair(
-        store: &DirectoryJournal,
-    ) -> (BoundTransaction, JournalIdentity, JournalIdentity) {
-        let transaction = prepared_driver_fixture().0.transaction();
-        let caller = accepted_write(store, transaction.clone(), 'a', "caller", "r0", "11").await;
-        let callee = accepted_write(store, transaction.clone(), 'b', "callee", "r0", "12").await;
-        assert_eq!(caller.transaction_id, callee.transaction_id);
-        assert_ne!(caller.attempt_id, callee.attempt_id);
-        assert_ne!(caller.journal_digest, callee.journal_digest);
-        (transaction, caller, callee)
-    }
-
-    #[test]
-    fn a_reused_process_id_and_stale_private_files_do_not_block_the_journal() {
-        let directory = TemporaryJournal(temporary());
-        let store = directory.open();
-        for sequence in 0..4_096 {
-            let name = format!("write-{}-{sequence}", std::process::id());
-            fs::write(directory.0.join(name), b"private").unwrap();
-        }
-        fs::create_dir(directory.0.join("write-directory")).unwrap();
-        fs::write(directory.0.join("notes"), b"keep").unwrap();
-        let (attempt, _) = prepared_driver_fixture();
-        let saved = block_on(store.persist(attempt.record(), None));
-        assert_eq!(saved.map(|ack| ack.revision).ok(), Some(1));
-        let mut names: Vec<_> = fs::read_dir(&directory.0)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        assert_eq!(names, ["lock", "notes", "state.json", "write-directory"]);
-    }
-
-    #[test]
-    fn recovery_tells_an_absent_record_from_an_unreadable_journal() {
-        let directory = TemporaryJournal(temporary());
-        let store = directory.open();
-        let recover = |id: &str| {
-            block_on(SubmissionAttempt::recover(&store, id))
-                .err()
-                .map(|error| error.to_string())
-        };
-        let id = "a".repeat(64);
-        assert_eq!(recover(&id).as_deref(), Some("noctium_client_NoRecord"));
-        let (attempt, _) = prepared_driver_fixture();
-        block_on(store.persist(attempt.record(), None)).unwrap();
-        assert_eq!(recover(&id), None);
-        assert_eq!(
-            recover(&"b".repeat(64)).as_deref(),
-            Some("noctium_client_NoRecord")
-        );
-        fs::write(directory.0.join("state.json"), b"{").unwrap();
-        assert_eq!(recover(&id).as_deref(), Some("noctium_client_Persistence"));
-    }
-
-    #[test]
-    fn same_transaction_namespaces_recover_independent_commits() {
-        let directory = TemporaryJournal(temporary());
-        block_on(async {
-            let store = directory.open();
-            let (_, caller, callee) = accepted_pair(&store).await;
-            // Lose the first response after the store has applied the batch.
-            drop(exchange_saved(&store, &caller).await);
-            drop(store);
-
-            let store = directory.open();
-            check_value(&store, "caller", "r1", "11");
-            assert_eq!(store.revision("callee").unwrap(), "r0");
-            assert!(store.private_value("callee", KEY).unwrap().is_none());
-            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
-            check_receipt(&exchange_saved(&store, &callee).await, &callee, true);
-            drop(store);
-
-            let store = directory.open();
-            check_receipt(&exchange_saved(&store, &callee).await, &callee, true);
-            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
-            check_value(&store, "caller", "r1", "11");
-            check_value(&store, "callee", "r1", "12");
-        });
-    }
-
-    #[test]
-    fn same_transaction_namespaces_recover_mixed_outcomes() {
-        let directory = TemporaryJournal(temporary());
-        block_on(async {
-            let store = directory.open();
-            let (transaction, caller, callee) = accepted_pair(&store).await;
-            drop(exchange_saved(&store, &caller).await);
-            drop(store);
-
-            let store = directory.open();
-            check_value(&store, "caller", "r1", "11");
-            let competing =
-                accepted_write(&store, transaction.clone(), 'c', "callee", "r0", "13").await;
-            check_receipt(&exchange_saved(&store, &competing).await, &competing, true);
-            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
-            check_receipt(&exchange_saved(&store, &callee).await, &callee, false);
-            check_value(&store, "callee", "r1", "13");
-
-            let later = accepted_write(&store, transaction, 'd', "callee", "r1", "14").await;
-            let later_receipt = exchange_saved(&store, &later).await;
-            assert!(later_receipt.identity == later && later_receipt.committed);
-            assert_eq!(later_receipt.revision, "r2");
-            drop(store);
-
-            let store = directory.open();
-            check_receipt(&exchange_saved(&store, &callee).await, &callee, false);
-            check_receipt(&exchange_saved(&store, &caller).await, &caller, true);
-            check_value(&store, "caller", "r1", "11");
-            check_value(&store, "callee", "r2", "14");
-        });
-    }
-
-    fn fifo(path: &Path) {
-        let path = CString::new(path.as_os_str().as_bytes()).unwrap();
-        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
-    }
-    #[test]
-    fn links_fifos_and_nonregular_files_reject_without_blocking_or_external_creation() {
-        let base = temporary();
-        let store = DirectoryJournal::new(&base, Duration::from_millis(50)).unwrap();
-        let external = base.with_extension("outside");
-        for name in ["lock", "state.json"] {
-            let path = base.join(name);
-            symlink(&external, &path).unwrap();
-            let start = Instant::now();
-            assert!(store.revision("test").is_err());
-            assert!(start.elapsed() < Duration::from_secs(1));
-            assert!(!external.exists());
-            fs::remove_file(&path).unwrap();
-            fifo(&path);
-            let start = Instant::now();
-            assert!(store.revision("test").is_err());
-            assert!(start.elapsed() < Duration::from_secs(1));
-            fs::remove_file(&path).unwrap();
-            fs::create_dir(&path).unwrap();
-            assert!(store.revision("test").is_err());
-            fs::remove_dir(&path).unwrap();
-        }
-        let root_link = base.with_extension("link");
-        symlink(&external, &root_link).unwrap();
-        assert!(DirectoryJournal::new(&root_link, Duration::from_millis(50)).is_err());
-        fs::remove_file(&root_link).unwrap();
-        symlink(&base, &root_link).unwrap();
-        assert!(DirectoryJournal::new(&root_link, Duration::from_millis(50)).is_err());
-        fs::remove_file(&root_link).unwrap();
-        let root_fifo = base.with_extension("fifo");
-        fifo(&root_fifo);
-        assert!(DirectoryJournal::new(&root_fifo, Duration::from_millis(50)).is_err());
-        fs::remove_file(root_fifo).unwrap();
-        fs::remove_dir_all(base).unwrap();
-    }
-    #[test]
-    fn fresh_nested_directories_are_private_and_synced_before_use() {
-        let base = temporary();
-        let root = base.join("first").join("journal");
-        let store = DirectoryJournal::new(&root, Duration::from_millis(50)).unwrap();
-        for path in [&base, &base.join("first"), &root] {
-            assert_eq!(
-                fs::metadata(path).unwrap().permissions().mode() & 0o777,
-                0o700
-            );
-            sync_directory(path).unwrap();
-        }
-        assert_eq!(store.revision("test").unwrap(), "r0");
-        // Provisioning never treats an existing link as a newly created directory.
-        let link = base.join("linked-parent");
-        symlink(base.join("first"), &link).unwrap();
-        assert!(DirectoryJournal::new(&link.join("absent"), Duration::from_millis(50)).is_err());
-        fs::remove_dir_all(base).unwrap();
     }
 }

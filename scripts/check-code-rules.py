@@ -29,6 +29,7 @@ from code_rules.lean import all_file_hits
 from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
+from code_rules.refusal_moves import moved_refusals
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
 from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
@@ -281,10 +282,24 @@ def raised(root: Path, base: str) -> list[str]:
                     for file, line in new_docs(diff, promises(root), generated, source)]
     if output(["git", "ls-tree", "--name-only", start, "--", RUST_REFUSALS], root, (0,)):
         recorded = json.loads(output(["git", "show", f"{start}:{RUST_REFUSALS}"], root, (0,)))
-        for path, entry in json.loads((root / RUST_REFUSALS).read_text()).items():
-            limit = recorded.get(path, {}).get("count", 0)
-            if entry["count"] > limit:
-                problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
+        current = json.loads((root / RUST_REFUSALS).read_text())
+
+        def read_rust(path, old):
+            if not path.endswith(".rs") or not (root / path).resolve().is_relative_to(root):
+                return ""
+            if old:
+                if not output(["git", "ls-tree", "--name-only", start, "--", path], root, (0,)):
+                    return ""
+                return output(["git", "show", f"{start}:{path}"], root, (0,))
+            return (root / path).read_text() if (root / path).is_file() else ""
+
+        before_counts = {path: entry["count"] for path, entry in recorded.items()}
+        after_counts = {path: entry["count"] for path, entry in current.items()}
+        moved = moved_refusals(before_counts, after_counts, read_rust)
+        for path, count in after_counts.items():
+            limit = before_counts.get(path, 0)
+            if count > limit + moved[path]:
+                problems.append(f"{path}: {count} bare Rust refusals, {limit} at the merge base.")
     if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
         problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
     if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):

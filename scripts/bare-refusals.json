@@ -15,21 +15,33 @@
   "count": 1,
   "reason": "Requires an actual proof and verifier parameters for altered statements."
  },
- "runtime/src/artifacts.rs": {
+ "runtime/src/artifacts/assembly.rs": {
   "count": 1,
   "reason": "Production branch cleans up a failed artifact write."
- },
- "runtime/src/client.rs": {
-  "count": 8,
-  "reason": "Seven journal calls and one localnet-only submission view expose only HostFailure, without a cause."
  },
  "runtime/src/client/competing_attempts.rs": {
   "count": 2,
   "reason": "The journal adapter exposes only the unit error HostFailure, with no cause."
  },
+ "runtime/src/client/tests/directory_journal.rs": {
+  "count": 6,
+  "reason": "The journal exposes only HostFailure."
+ },
+ "runtime/src/client/tests/journal.rs": {
+  "count": 1,
+  "reason": "The journal exposes only HostFailure."
+ },
+ "runtime/src/client/tests/references.rs": {
+  "count": 1,
+  "reason": "The localnet submission view exposes only HostFailure."
+ },
  "runtime/src/collection_ffi.rs": {
   "count": 1,
   "reason": "Production branch maps an invalid opaque bytes state to INVALID_ARGUMENT."
+ },
+ "runtime/src/localnet/journal.rs": {
+  "count": 7,
+  "reason": "Seven filesystem tests receive only HostFailure."
  },
  "runtime/src/localnet/layout_migration_test.rs": {
   "count": 1,
@@ -44,16 +56,16 @@
   "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
  },
  "runtime/src/localnet_store.rs": {
-  "count": 9,
-  "reason": "Seven filesystem tests receive only HostFailure. Two matches are production lock and write branches."
- },
- "runtime/src/native_client.rs": {
   "count": 2,
+  "reason": "Production lock and write branches handle filesystem failures."
+ },
+ "runtime/src/native_client/driver.rs": {
+  "count": 1,
   "reason": "Production branches handle command failure and cancellation."
  },
- "runtime/src/proof.rs": {
-  "count": 7,
-  "reason": "Staged installation and rotation require the externally pinned confidential-token bundle index and checked keys."
+ "runtime/src/native_client/step.rs": {
+  "count": 1,
+  "reason": "Production branches handle command failure and cancellation."
  },
  "runtime/src/proof/ir_maintenance/tests/sequence.rs": {
   "count": 28,
@@ -62,6 +74,10 @@
  "runtime/src/proof/layout_migration.rs": {
   "count": 2,
   "reason": "Production branches classify stored layouts and check whether new state fits."
+ },
+ "runtime/src/proof/tests.rs": {
+  "count": 7,
+  "reason": "Staged installation and rotation require the externally pinned confidential-token bundle index and checked keys."
  },
  "runtime/src/witness_execution.rs": {
   "count": 1,

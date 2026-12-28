@@ -1,8 +1,11 @@
+use super::{Execution, PreparationCursor};
 use crate::call_inputs::call_input_header;
 use crate::environment::aligned_call_inputs;
+
+use crate::expression::Environment;
 use crate::expression::evaluate::evaluate;
 use crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state;
-use crate::preparation::{Execution, PreparationCursor};
+use crate::plan::Plan;
 use crate::return_views::{reconstruct_return_views, validate_return_views_specs};
 use crate::value::Value;
 use crate::value::encoding::{
@@ -51,35 +54,10 @@ impl PreparationCursor {
         })?;
         validate_declared_opaque_bytes_state(&plan, &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
-        ensure!(plan.returns.len() <= 256, "too many call returns");
-        let mut return_values = Vec::with_capacity(plan.returns.len());
-        let mut return_names = BTreeSet::new();
-        for output in &plan.returns {
-            ensure!(
-                output.visibility == "public"
-                    && !output.name.is_empty()
-                    && return_names.insert(output.name.as_str()),
-                "invalid call return declaration"
-            );
-            let ty = ScalarType::parse(&output.ty)?;
-            let value = evaluate(&output.expression, &env)?;
-            ensure!(value.scalar_type() == ty, "call return type mismatch");
-            value.validate()?;
-            return_values.push((output.name.clone(), value));
-        }
-        let grouped_return_fields = validate_return_views_specs(
-            &plan.return_views,
-            plan.returns.iter().map(|output| {
-                (
-                    output.name.as_str(),
-                    output.ty.as_str(),
-                    output.visibility.as_str(),
-                )
-            }),
-        )?;
-        let logical_return_views = reconstruct_return_views(&plan.return_views, &return_values)?;
+        let (return_values, grouped_return_fields, logical_return_views) =
+            call_returns(&plan, &env)?;
         let output = aligned_call_returns(&return_values)?;
-        let randomness = Fr::from(0u64); // Diagnostic checker context. Final transactions need fresh randomness.
+        let randomness = Fr::from(0u64);
         let call_input = aligned_call_inputs(&plan, &env)?;
         let comm =
             onchain_runtime::communication_commitment(call_input.clone(), output, randomness);
@@ -110,48 +88,9 @@ impl PreparationCursor {
                 .map_err(|error| anyhow!("{error}").context("fallible transcript failed"))?
                 .context;
         }
-        let mut public_transcript_inputs = Vec::new();
-        let mut public_transcript_outputs = Vec::new();
-        for op in guaranteed
-            .iter()
-            .chain(fallible.iter())
-            .flat_map(|t| t.program.iter_deref())
-        {
-            op.field_repr(&mut public_transcript_inputs);
-            if let Op::Popeq { result, .. } = op {
-                result.value_only_field_repr(&mut public_transcript_outputs);
-            }
-        }
-        let mut private_transcript = Vec::new();
-        let call_input_names: BTreeSet<_> = plan.call_inputs.iter().map(String::as_str).collect();
-        for input in
-            plan.circuit.inputs.iter().filter(|i| {
-                i.visibility == "private" && !call_input_names.contains(i.name.as_str())
-            })
-        {
-            match &env[&input.name] {
-                Value::Bytes(bytes) if bytes.len() > scalars::MAX_BYTEWISE_INPUT_LENGTH => {
-                    aligned_bytes(&env[&input.name])?.value_only_field_repr(&mut private_transcript)
-                }
-                Value::Bytes(bytes) => {
-                    private_transcript.extend(bytes.iter().map(|byte| Fr::from(*byte as u64)))
-                }
-                Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
-                    aligned_opaque_bytes(&env[&input.name])?
-                        .value_only_field_repr(&mut private_transcript)
-                }
-                Value::OpaqueString(_) => aligned_opaque_string(&env[&input.name])?
-                    .value_only_field_repr(&mut private_transcript),
-                Value::JubjubScalar(value) => {
-                    private_transcript.push(jubjub::scalar_native(*value)?)
-                }
-                Value::JubjubPoint(value) => {
-                    private_transcript.extend(jubjub::coordinates(*value)?)
-                }
-                Value::Foreign(value) => private_transcript.extend(value.encode()?),
-                value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
-            }
-        }
+        let (public_transcript_inputs, public_transcript_outputs) =
+            public_fields(&guaranteed, &fallible);
+        let private_transcript = private_inputs(&plan, &env)?;
         let preimage = ProofPreimage {
             inputs: ValueReprAlignedValue(call_input.clone()).field_vec(),
             private_transcript,
@@ -162,14 +101,7 @@ impl PreparationCursor {
             key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
             inner_proofs: vec![],
         };
-        let failed_assertion = plan
-            .circuit
-            .diagnostics
-            .iter()
-            .map_while(|(expr, diagnostic)| {
-                Some((evaluate(expr, &env).ok()?.boolean().ok()?, diagnostic))
-            })
-            .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()));
+        let failed_assertion = failed_assertion(&plan, &env);
         Ok(Execution {
             failed_assertion,
             shielded_actions,
@@ -187,4 +119,99 @@ impl PreparationCursor {
             grouped_return_fields,
         })
     }
+}
+
+fn failed_assertion(plan: &Plan, env: &Environment) -> Option<String> {
+    plan.circuit
+        .diagnostics
+        .iter()
+        .map_while(|(expr, diagnostic)| {
+            Some((evaluate(expr, env).ok()?.boolean().ok()?, diagnostic))
+        })
+        .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()))
+}
+
+fn private_inputs(plan: &Plan, env: &Environment) -> Result<Vec<Fr>> {
+    let mut private_transcript = Vec::new();
+    let call_input_names: BTreeSet<_> = plan.call_inputs.iter().map(String::as_str).collect();
+    for input in plan
+        .circuit
+        .inputs
+        .iter()
+        .filter(|i| i.visibility == "private" && !call_input_names.contains(i.name.as_str()))
+    {
+        match &env[&input.name] {
+            Value::Bytes(bytes) if bytes.len() > scalars::MAX_BYTEWISE_INPUT_LENGTH => {
+                aligned_bytes(&env[&input.name])?.value_only_field_repr(&mut private_transcript)
+            }
+            Value::Bytes(bytes) => {
+                private_transcript.extend(bytes.iter().map(|byte| Fr::from(*byte as u64)))
+            }
+            Value::OpaqueBytes(_) | Value::BinaryKey(_) => aligned_opaque_bytes(&env[&input.name])?
+                .value_only_field_repr(&mut private_transcript),
+            Value::OpaqueString(_) => aligned_opaque_string(&env[&input.name])?
+                .value_only_field_repr(&mut private_transcript),
+            Value::JubjubScalar(value) => private_transcript.push(jubjub::scalar_native(*value)?),
+            Value::JubjubPoint(value) => private_transcript.extend(jubjub::coordinates(*value)?),
+            Value::Foreign(value) => private_transcript.extend(value.encode()?),
+            value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
+        }
+    }
+    Ok(private_transcript)
+}
+
+type CallReturns = (
+    Vec<(String, Value)>,
+    BTreeSet<String>,
+    Vec<(String, serde_json::Value)>,
+);
+
+fn call_returns(plan: &Plan, env: &Environment) -> Result<CallReturns> {
+    ensure!(plan.returns.len() <= 256, "too many call returns");
+    let mut return_values = Vec::with_capacity(plan.returns.len());
+    let mut return_names = BTreeSet::new();
+    for output in &plan.returns {
+        ensure!(
+            output.visibility == "public"
+                && !output.name.is_empty()
+                && return_names.insert(output.name.as_str()),
+            "invalid call return declaration"
+        );
+        let ty = ScalarType::parse(&output.ty)?;
+        let value = evaluate(&output.expression, env)?;
+        ensure!(value.scalar_type() == ty, "call return type mismatch");
+        value.validate()?;
+        return_values.push((output.name.clone(), value));
+    }
+    let grouped_return_fields = validate_return_views_specs(
+        &plan.return_views,
+        plan.returns.iter().map(|output| {
+            (
+                output.name.as_str(),
+                output.ty.as_str(),
+                output.visibility.as_str(),
+            )
+        }),
+    )?;
+    let logical_return_views = reconstruct_return_views(&plan.return_views, &return_values)?;
+    Ok((return_values, grouped_return_fields, logical_return_views))
+}
+
+fn public_fields(
+    guaranteed: &Option<onchain_runtime::transcript::Transcript<crate::Db>>,
+    fallible: &Option<onchain_runtime::transcript::Transcript<crate::Db>>,
+) -> (Vec<Fr>, Vec<Fr>) {
+    let mut public_transcript_inputs = Vec::new();
+    let mut public_transcript_outputs = Vec::new();
+    for op in guaranteed
+        .iter()
+        .chain(fallible.iter())
+        .flat_map(|t| t.program.iter_deref())
+    {
+        op.field_repr(&mut public_transcript_inputs);
+        if let Op::Popeq { result, .. } = op {
+            result.value_only_field_repr(&mut public_transcript_outputs);
+        }
+    }
+    (public_transcript_inputs, public_transcript_outputs)
 }

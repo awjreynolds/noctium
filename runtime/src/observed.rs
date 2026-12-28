@@ -1,8 +1,8 @@
-use crate::client::{FinalizedReceipt, Snapshot};
+use crate::chain_view::{FinalizedReceipt, Snapshot};
 
 pub struct ObservedSnapshot {
-    pub(super) observer: std::sync::Arc<()>,
-    pub(super) snapshot: Snapshot,
+    pub(crate) observer: std::sync::Arc<()>,
+    pub(crate) snapshot: Snapshot,
 }
 
 impl std::ops::Deref for ObservedSnapshot {
@@ -15,8 +15,8 @@ impl std::ops::Deref for ObservedSnapshot {
 
 #[derive(Clone)]
 pub struct ObservedInclusion {
-    pub(super) observer: std::sync::Arc<()>,
-    pub(super) receipt: std::sync::Arc<FinalizedReceipt>,
+    pub(crate) observer: std::sync::Arc<()>,
+    pub(crate) receipt: std::sync::Arc<FinalizedReceipt>,
 }
 
 impl std::ops::Deref for ObservedInclusion {
