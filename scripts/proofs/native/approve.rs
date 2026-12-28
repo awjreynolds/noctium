@@ -69,7 +69,7 @@ fn approval_start(
 // Reuse the accepted witness and change just one registration per check.
 fn assert_escrow_key_binding(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     state: &ChargedState<Db>,
     args: &BTreeMap<String, Json>,
     owner: [u8; 32],

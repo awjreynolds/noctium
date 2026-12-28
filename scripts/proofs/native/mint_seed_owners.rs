@@ -139,7 +139,7 @@ fn request_offers(request: [String; 3]) -> anyhow::Result<[String; 2]> {
     Ok(serde_json::from_str(frame)?)
 }
 
-fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSource)> {
+fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let read = |suffix: &str, digest: &str| -> anyhow::Result<Vec<u8>> {
         let file = directory.join(format!(
             "caller/OpenZeppelinPort.TokenMinter.claimMint{suffix}"
@@ -156,7 +156,7 @@ fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSourc
         ".impact.json",
         "bdc24fbd7908976e7235b4042bd009a4f61c66531cfb407f778f87bce78b1f42",
     )?)?;
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         read(
             ".zkir",
             "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",

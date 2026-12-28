@@ -12,12 +12,12 @@ fn mint_vm_preimage(label: &'static str) -> transient_crypto::proofs::ProofPreim
     }
 }
 
-fn mint_vm_load(instructions: Json) -> anyhow::Result<IrSource> {
+fn mint_vm_load(instructions: Json) -> anyhow::Result<CheckedCircuit> {
     let ir = json!({
         "version": {"major": 4, "minor": 0}, "inputs": [], "outputs": [],
         "do_communications_commitment": false, "instructions": instructions
     });
-    Ok(IrSource::load(ir.to_string().as_bytes())?)
+    load_circuit(ir.to_string().as_bytes())
 }
 
 fn mint_vm_input(name: &str) -> Json {
@@ -44,9 +44,9 @@ fn check_mint_bit_widths() -> anyhow::Result<()> {
         ]))?;
         preimage.public_transcript_inputs.clear();
         preimage.public_transcript_outputs = vec![high];
-        assert!(preimage.check(&range)?.is_empty());
+        assert!(preimage.check(range.as_ir())?.is_empty());
         preimage.public_transcript_outputs = vec![limit];
-        refused_in(width, preimage.check(&range), "Bit bound failed:");
+        refused_in(width, preimage.check(range.as_ir()), "Bit bound failed:");
 
         let comparison = mint_vm_load(json!([
             mint_vm_input("%a"), mint_vm_input("%b"),
@@ -64,15 +64,15 @@ fn check_mint_bit_widths() -> anyhow::Result<()> {
         ] {
             preimage.public_transcript_outputs = vec![a, b];
             preimage.public_transcript_inputs = vec![expected];
-            assert_eq!(preimage.check(&comparison)?, [None]);
+            assert_eq!(preimage.check(comparison.as_ir())?, [None]);
             preimage.public_transcript_inputs = vec![one - expected];
-            refused_in(width, preimage.check(&comparison), "Public transcript input mismatch for input");
+            refused_in(width, preimage.check(comparison.as_ir()), "Public transcript input mismatch for input");
         }
         for operands in [[limit, zero], [zero, limit]] {
             preimage.public_transcript_outputs = operands.to_vec();
             for guess in [zero, one] {
                 preimage.public_transcript_inputs = vec![guess];
-                refused_in(width, preimage.check(&comparison), "Bit bound failed:");
+                refused_in(width, preimage.check(comparison.as_ir()), "Bit bound failed:");
             }
         }
     }
@@ -92,12 +92,12 @@ fn check_mint_scalar_controls() -> anyhow::Result<()> {
     let mut preimage = mint_vm_preimage("mint-scalar-controls");
     let impact = json!({"op":"impact","guard":"0x01","inputs":["%result"]});
     let end = json!({"op":"output","vals":[]});
-    let mut check_output = |ir: &IrSource, args: Vec<Fr>, correct: Fr, wrong: Fr| -> anyhow::Result<()> {
+    let mut check_output = |ir: &CheckedCircuit, args: Vec<Fr>, correct: Fr, wrong: Fr| -> anyhow::Result<()> {
         preimage.public_transcript_outputs = args;
         preimage.public_transcript_inputs = vec![correct];
-        assert_eq!(preimage.check(ir)?, [None]);
+        assert_eq!(preimage.check(ir.as_ir())?, [None]);
         preimage.public_transcript_inputs = vec![wrong];
-        refused(preimage.check(ir), "Public transcript input mismatch for input");
+        refused(preimage.check(ir.as_ir()), "Public transcript input mismatch for input");
         Ok(())
     };
     // Independent constants distinguish addition from multiplication. The
@@ -137,26 +137,26 @@ fn check_mint_scalar_controls() -> anyhow::Result<()> {
     for bit in [zero, one, two] {
         preimage.public_transcript_outputs = vec![bit, two, three];
         if bit != two {
-            preimage.check(&selector)?;
+            preimage.check(selector.as_ir())?;
         } else {
-            refused(preimage.check(&selector), "Expected boolean, found: 02");
+            refused(preimage.check(selector.as_ir()), "Expected boolean, found: 02");
         }
         preimage.public_transcript_outputs = vec![bit];
         if bit != two {
-            preimage.check(&boolean)?;
+            preimage.check(boolean.as_ir())?;
         } else {
-            refused(preimage.check(&boolean), "Expected boolean, found: 02");
+            refused(preimage.check(boolean.as_ir()), "Expected boolean, found: 02");
         }
         if bit == one {
-            preimage.check(&assertion)?;
+            preimage.check(assertion.as_ir())?;
         } else {
-            refused(preimage.check(&assertion), if bit == zero { "Failed direct assertion" } else { "Expected boolean, found: 02" });
+            refused(preimage.check(assertion.as_ir()), if bit == zero { "Failed direct assertion" } else { "Expected boolean, found: 02" });
         }
     }
     preimage.public_transcript_outputs = vec![high, high];
-    assert!(preimage.check(&equal)?.is_empty());
+    assert!(preimage.check(equal.as_ir())?.is_empty());
     preimage.public_transcript_outputs = vec![high, zero];
-    refused(preimage.check(&equal), "Equality constraint failed:");
+    refused(preimage.check(equal.as_ir()), "Equality constraint failed:");
     println!("Rust scalar controls: 7 opcodes, field wrap, invalid selectors and wrong Impact fields checked");
     Ok(())
 }
@@ -199,10 +199,10 @@ fn check_mint_conversion_controls() -> anyhow::Result<()> {
     let mut check_value = |input: Fr, expected: Fr| -> anyhow::Result<()> {
         preimage.public_transcript_outputs = vec![input];
         preimage.public_transcript_inputs = vec![expected];
-        assert_eq!(preimage.check(&ir)?, [None]);
+        assert_eq!(preimage.check(ir.as_ir())?, [None]);
         // Try the unreduced input whenever it differs from the required residue.
         preimage.public_transcript_inputs = vec![if input == expected { input + one } else { input }];
-        refused_in(field_decimal(input), preimage.check(&ir), "Public transcript input mismatch for input");
+        refused_in(field_decimal(input), preimage.check(ir.as_ir()), "Public transcript input mismatch for input");
         Ok(())
     };
     check_value(zero, zero)?;
@@ -243,17 +243,17 @@ fn check_mint_digest_controls() -> anyhow::Result<()> {
     };
     let mut preimage = mint_vm_preimage("mint-digest-controls");
     let [zero, one] = [0u64, 1].map(Fr::from);
-    let mut verify = |ir: &IrSource, values: Vec<Fr>, raw: &[u8]| -> anyhow::Result<()> {
+    let mut verify = |ir: &CheckedCircuit, values: Vec<Fr>, raw: &[u8]| -> anyhow::Result<()> {
         let digest = Sha256::digest(raw);
         let lo = Fr::from_le_bytes(&digest[..31]).unwrap();
         let hi = Fr::from(u64::from(digest[31]));
         assert_ne!(lo, hi);
         preimage.public_transcript_outputs = values;
         preimage.public_transcript_inputs = vec![lo, hi];
-        assert_eq!(preimage.check(ir)?, [None]);
+        assert_eq!(preimage.check(ir.as_ir())?, [None]);
         for wrong in [[hi, lo], [lo + one, hi], [lo, hi + one]] {
             preimage.public_transcript_inputs = wrong.to_vec();
-            refused_in(hex::encode(raw), preimage.check(ir), "Public transcript input mismatch for input");
+            refused_in(hex::encode(raw), preimage.check(ir.as_ir()), "Public transcript input mismatch for input");
         }
         Ok(())
     };
@@ -287,10 +287,10 @@ fn check_mint_digest_controls() -> anyhow::Result<()> {
     let raw = load(json!([bytes]), &["%h", "%l"], false)?;
     preimage.public_transcript_inputs.clear();
     preimage.public_transcript_outputs = vec![max_high, max_low];
-    assert!(preimage.check(&raw)?.is_empty());
+    assert!(preimage.check(raw.as_ir())?.is_empty());
     for invalid in [[max_high + one, zero], [zero, max_low + one], [zero - one, zero], [zero, zero - one]] {
         preimage.public_transcript_outputs = invalid.to_vec();
-        refused(preimage.check(&raw), "Inputs did not match alignment");
+        refused(preimage.check(raw.as_ir()), "Inputs did not match alignment");
     }
     println!("Rust digest controls: SHA-256 field and byte layouts, digest chunks and FAB limits checked");
     Ok(())
@@ -359,10 +359,10 @@ fn check_mint_point_controls() -> anyhow::Result<()> {
         preimage.public_transcript_outputs = vec![p[0], p[1], n];
         let expected = [p, generated, multiplied, sum].concat();
         preimage.public_transcript_inputs = expected.clone();
-        assert_eq!(preimage.check(&ir)?, [None]);
+        assert_eq!(preimage.check(ir.as_ir())?, [None]);
         for i in 0..expected.len() {
             preimage.public_transcript_inputs[i] = expected[i] + one;
-            refused_in(i, preimage.check(&ir), "Public transcript input mismatch for input");
+            refused_in(i, preimage.check(ir.as_ir()), "Public transcript input mismatch for input");
             preimage.public_transcript_inputs[i] = expected[i];
         }
     }
@@ -375,11 +375,11 @@ fn check_mint_point_controls() -> anyhow::Result<()> {
     preimage.public_transcript_inputs.clear();
     for valid in [identity, g, inverse, g2] {
         preimage.public_transcript_outputs = valid.to_vec();
-        assert!(preimage.check(&admission)?.is_empty());
+        assert!(preimage.check(admission.as_ir())?.is_empty());
     }
     for invalid in [[zero, zero], [zero, zero - one]] {
         preimage.public_transcript_outputs = invalid.to_vec();
-        refused_in(format!("{invalid:?}"), preimage.check(&admission), "Cannot build a Jubjub point from");
+        refused_in(format!("{invalid:?}"), preimage.check(admission.as_ir()), "Cannot build a Jubjub point from");
     }
     println!("Rust point controls: Jubjub coordinates, products, addition, identity and torsion checked");
     Ok(())

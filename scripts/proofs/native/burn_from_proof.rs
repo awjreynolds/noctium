@@ -1,7 +1,7 @@
 // Optional offline check for the same first-use and existing-counter executions
 // exported by burn_from.rs. Keep keys, statements and proofs in memory.
 fn prove_burn_history(
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     initial: &ChargedState<Db>,
     first: &noctium_runtime::Execution,
     second: &noctium_runtime::Execution,
@@ -28,9 +28,9 @@ fn prove_burn_history(
     // by the prover before comparing with the ledger's attached call below.
     #[derive(Clone, Copy)]
     struct BurnProvider<'a> {
-        circuit: &'a IrSource,
+        circuit: &'a CheckedCircuit,
         params: &'a TrustedParameters,
-        prover: &'a ProverKey<IrSource>,
+        prover: &'a ProverKey<noctium_runtime::zkir::IrSource>,
         location: &'a KeyLocation,
         keys: &'a ProvingKeyMaterial,
         openings: [Fr; 2],
@@ -46,7 +46,7 @@ fn prove_burn_history(
     }
     impl ProvingProvider for BurnProvider<'_> {
         async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(self.circuit)?)
+            Ok(preimage.check(self.circuit.as_ir())?)
         }
         async fn prove(
             self,
@@ -91,7 +91,7 @@ fn prove_burn_history(
     };
     tagged_serialize(&prover, &mut keys.prover_key)?;
     tagged_serialize(&verifier, &mut keys.verifier_key)?;
-    tagged_serialize(circuit, &mut keys.ir_source)?;
+    tagged_serialize(circuit.as_ir(), &mut keys.ir_source)?;
     let entry = EntryPointBuf(b"burnFrom".to_vec());
     let mut contract = ContractState::<Db>::default();
     contract.data = initial.clone();

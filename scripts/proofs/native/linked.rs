@@ -15,7 +15,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     // Generate both key pairs locally. No deployed verifier or funded ledger
     // snapshot is involved in this unbalanced intent.
     struct Slot {
-        circuit: IrSource,
+        circuit: CheckedCircuit,
         params: TrustedParameters,
         verifier_params: ParamsVerifier,
         verifier: VerifierKey,
@@ -24,7 +24,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     }
     impl Slot {
         fn new(
-            circuit: IrSource,
+            circuit: CheckedCircuit,
             path_var: &str,
             k: u8,
             digest: &str,
@@ -48,7 +48,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
                 expected_verifier,
                 "unexpected k={k} verifier key"
             );
-            tagged_serialize(&circuit, &mut keys.ir_source)?;
+            tagged_serialize(circuit.as_ir(), &mut keys.ir_source)?;
             Ok(Self {
                 circuit,
                 params,
@@ -72,7 +72,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     }
     impl ProvingProvider for Local<'_> {
         async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(&self.0[&preimage.key_location].circuit)?)
+            Ok(preimage.check(self.0[&preimage.key_location].circuit.as_ir())?)
         }
         async fn prove(
             self,
@@ -82,7 +82,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             let slot = &self.0[&preimage.key_location];
             let mut bound = preimage.clone();
             bound.binding_input = binding.expect("ledger must supply the intent binding");
-            let (proof, activity) = bound.prove::<IrSource>(OsRng, &slot.params, &self).await?;
+            let (proof, activity) = bound.prove::<noctium_runtime::zkir::IrSource>(OsRng, &slot.params, &self).await?;
             assert_eq!(activity, self.check(preimage).await?);
             anyhow::ensure!(
                 slot.proved_inputs

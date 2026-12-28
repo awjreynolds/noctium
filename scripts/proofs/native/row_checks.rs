@@ -3,7 +3,7 @@
 /// accepted call. An accepted row of the same kind shows that the insertion itself is allowed.
 fn check_inserted_rows(
     execution: &noctium_runtime::Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     wide: &str,
     bit: &str,
 ) -> anyhow::Result<()> {
@@ -28,16 +28,17 @@ fn check_inserted_rows(
         (read("0x00"), None),
         (read(wide), Some("Expected boolean")),
     ];
-    let original = serde_json::to_value(circuit)?;
+    let mut original = serde_json::to_value(circuit)?;
+    original["version"] = noctium_runtime::profile::zkir_version();
     for (row, refusal) in cases {
         let mut altered = original.clone();
         let rows = altered["instructions"].as_array_mut().expect("rows");
         let end = rows.len() - 1;
         rows.insert(end, row.clone());
-        let altered: IrSource = serde_json::from_value(altered)?;
+        let altered = load_circuit(altered.to_string().as_bytes())?;
         let found = execution
             .preimage
-            .check(&altered)
+            .check(altered.as_ir())
             .err()
             .map(|error| format!("{error:#}"));
         let expected = match (&found, refusal) {

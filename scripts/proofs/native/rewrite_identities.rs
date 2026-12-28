@@ -16,10 +16,10 @@ fn rewrite_case(
     )
 }
 
-fn rewrite_relation(directory: &std::path::Path, operation: &str) -> Result<IrSource> {
-    Ok(IrSource::load(
+fn rewrite_relation(directory: &std::path::Path, operation: &str) -> Result<CheckedCircuit> {
+    load_circuit(
         fs::read(directory.join(format!("{operation}.zkir")))?.as_slice(),
-    )?)
+    )
 }
 
 #[test]
@@ -38,7 +38,7 @@ fn inspect_payment_modes_reject_at_the_kept_comparison() -> Result<()> {
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         let mut changed = execution.preimage.clone();
         changed.private_transcript[0] = Fr::from(45u64);
-        let error = format!("{:?}", changed.check(&circuit).unwrap_err());
+        let error = format!("{:?}", changed.check(circuit.as_ir()).unwrap_err());
         println!("{mode} rejected: {error}");
         assert_eq!(error.contains("Failed direct assertion"), checked, "{mode}: {error}");
     }
@@ -58,7 +58,7 @@ fn folded_literal_packing_binds_the_literal() -> Result<()> {
 
     // One changed bit in the folded immediate must reject the same call.
     let changed = rewrite_relation(&root.join("packing-changed"), operation)?;
-    let error = format!("{:?}", execution.preimage.check(&changed).unwrap_err());
+    let error = format!("{:?}", execution.preimage.check(changed.as_ir()).unwrap_err());
     println!("changed literal rejected: {error}");
     Ok(())
 }

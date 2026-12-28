@@ -12,7 +12,7 @@ index 3c06a3c8..1a67fcac 100644
 +const MINT_SRS_SHA: &str = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de";
 +
 +fn prepare_linked_mint()
-+-> anyhow::Result<(noctium_runtime::assembly::NativeIntent, IrSource, IrSource, Json)> {
++-> anyhow::Result<(noctium_runtime::assembly::NativeIntent, CheckedCircuit, CheckedCircuit, Json)> {
      use base_crypto::hash::HashOutput;
      use coin_structure::contract::ContractAddress;
      use ledger::structure::INITIAL_PARAMETERS;
@@ -46,14 +46,14 @@ index 3c06a3c8..1a67fcac 100644
      };
 -    let mint_control: Json = serde_json::from_reader(artifact(&mint, ".witness.control.json")?)?;
 -    let mint_plan: Plan = serde_json::from_reader(artifact(&mint, ".impact.json")?)?;
--    let mint_circuit = IrSource::load(artifact(&mint, ".zkir")?)?;
+-    let mint_circuit = load_circuit(artifact(&mint, ".zkir")?)?;
 -    let caller_plan: Plan = serde_json::from_reader(artifact(&claim, ".impact.json")?)?;
--    let caller_circuit = IrSource::load(artifact(&claim, ".zkir")?)?;
+-    let caller_circuit = load_circuit(artifact(&claim, ".zkir")?)?;
 +    let caller_plan: Plan = serde_json::from_slice(&caller_artifact(
 +        ".impact.json",
 +        "bdc24fbd7908976e7235b4042bd009a4f61c66531cfb407f778f87bce78b1f42",
 +    )?)?;
-+    let caller_circuit = IrSource::load(
++    let caller_circuit = load_circuit(
 +        caller_artifact(
 +            ".zkir",
 +            "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
@@ -228,7 +228,7 @@ index 3c06a3c8..1a67fcac 100644
 @@ -3004,11 +3079,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
      assert_eq!(too_large.inputs[2], Fr::from(10u64));
      too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
-     refused(too_large.check(&mint_circuit), "Bit bound failed");
+     refused(too_large.check(mint_circuit.as_ir()), "Bit bound failed");
 -    state = minted_state;
 -    let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
 +    let (ten_atom, ten_value_atom) =
