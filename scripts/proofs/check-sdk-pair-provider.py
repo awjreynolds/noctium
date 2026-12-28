@@ -26,6 +26,22 @@ SUPPORT = {
         "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487",
     "runtime/src/control/limits.rs":
         "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6",
+    "runtime/src/control/native/binding.rs":
+        "a9c49e3520d7a23f911e2de29a6320693fa7d2a660b6b6f1812075e3a16be661",
+    "runtime/src/control/native/guard.rs":
+        "9f188b4ad1b4aa7f57c9c57a99a17b140b4979cd56b55ed48f4264a0f3ba5b29",
+    "runtime/src/control/native/impact_inputs.rs":
+        "386b768f11d5ac66d81ef858fce70e093f552cbd6a7e47191eea5e24bcd08b5b",
+    "runtime/src/control/native/ledger_boundaries.rs":
+        "ff0ae691ff95af331bf949f697e0423a86f2ad3486f423c2e21fc7c12b6feca6",
+    "runtime/src/control/native/ledger_calls.rs":
+        "b758a0704d3e095d77288a7772dbd2e04682a782eabafc0724a9e80e68bd5476",
+    "runtime/src/control/native/relation.rs":
+        "0ecd600e4ba4613a11b8cb7a8fb8df4627fea32ac334d70bda8a2bd22790c625",
+    "runtime/src/control/native/tests.rs":
+        "fc4102d113db74d3d6f1f913506b73a6885fb92e6e37a476711a8d2ddcfb638a",
+    "runtime/src/control/native.rs":
+        "b8c1ae2843a013882e3e5687ff4ed8711addec8017cb5411297ac795737393f5",
     "runtime/src/control/operations/bytes.rs":
         "1b64e610b96e3371980be05f270c61969eb8e73cfa03b89c7124fbf11ef85591",
     "runtime/src/control/operations/curves.rs":
@@ -36,6 +52,8 @@ SUPPORT = {
         "47b58e343f94d08f4293f92eaa434acbdf05a335d25b407c9c0acacbbf9c09b3",
     "runtime/src/control/response.rs":
         "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
+    "runtime/src/control/syntax.rs":
+        "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8",
     "runtime/src/control/target.rs":
         "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e",
     "runtime/src/control/types.rs":
