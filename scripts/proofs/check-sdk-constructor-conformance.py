@@ -43,6 +43,7 @@ SUPPORT = {
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/constructor.rs": "4fceabcd73ef678a8bdfb7dee3e5a6bc4523f8d13c17b6bcaf4b29cd30b744c4",
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "runtime/src/private_config_tests.rs": "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe",
     "runtime/src/lib.rs": "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1",
     "runtime/src/native_ffi.rs": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758",
     "runtime/Cargo.lock": "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
