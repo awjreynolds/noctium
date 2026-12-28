@@ -468,7 +468,7 @@
 "runtime/src/collection_ffi.rs": {"oversized-file": 62427},
 "runtime/src/compiler_record.rs": {"private-doc": 1},
 "runtime/src/composition_wire.rs": {"comment": 5},
-"runtime/src/constructor.rs": {"comment": 3, "oversized-file": 77603},
+"runtime/src/constructor.rs": {"comment": 3},
 "runtime/src/control/budget.rs": {"comment": 2},
 "runtime/src/control/native/impact_inputs.rs": {"panic": 1},
 "runtime/src/control/native/tests.rs": {"comment": 1},
