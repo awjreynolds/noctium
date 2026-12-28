@@ -4778,6 +4778,21 @@
     "state_layout": {
       "group": "plain"
     },
+    "state_layout_limits": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_STATE_LAYOUT_LIMITS_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/StateLayoutLimits.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      }
+    },
     "state_ordering": {
       "group": "plain"
     },

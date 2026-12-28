@@ -36,7 +36,10 @@ private def agrees (total : Nat) : _root_.Bool :=
   paths [] (batch 3 ((List.range total).map .field)) ==
     (List.range total).map fun slot => (slot, Impact.rootPath total slot)
 
-#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees
+#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 255, 256, 257, 300, 3375].all agrees
+#guard Impact.rootPath 257 255 == [1, 14, 13]
+#guard Impact.rootPath 257 256 == [1, 14, 14]
+#guard Impact.rootPath 3375 3374 == [14, 14, 14]
 #guard Impact.rootPath 16 0 == [0, 0]
 #guard Impact.rootPath 16 1 == [1, 0]
 
@@ -119,6 +122,16 @@ private def nestedGroups (ops : List Impact.Op) : Option (List (List Nat)) := do
 
 #guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==
   some [[0x53] ++ key 1 ++ key 14 ++ key 13 ++ [1, 2, 513]]
+
+private def rootWrite (total slot : Nat) : Option (List (List Nat)) := do
+  let logical : Impact.Plan := {
+    operations := [.push (Impact.slotKey slot), .push (.field (.native 8)) Bool.true, .insert 1]}
+  pure ((← (logical.nestRoot total).toOption).fieldGroups.map literals)
+
+#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,
+  [0x11, 1, 1, Field.modulus - 2, 8], [0x93]]
+#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,
+  [0x11, 1, 1, Field.modulus - 2, 8], [0x93]]
 
 private def nestedWrite : Impact.Plan := {
   operations := [.push (Impact.slotKey 224), .push (.field (.native 8)) Bool.true, .insert 1, .checkpoint]
