@@ -9,7 +9,7 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "docs/language"
 ROW = re.compile(
-    r"\| \[`([^`]+)`\]\(\.\./\.\./((?:examples|tests)/[\w/-]+\.lean)#L([1-9]\d*)\) "
+    r"\| \[`([^`]+)`\]\(\.\./\.\./((?:contracts|examples|tests)/[\w/-]+\.lean)#L([1-9]\d*)\) "
     r"\| ([^|]+) \| (Rule|After|No|Context|Refused) \| <!-- (\w+) (\S+) -->"
 )
 CORRECTIONS = {
@@ -168,7 +168,7 @@ def main():
     print(f"Matched {len(rows) - len(VARIANTS)} parser kinds and {len(VARIANTS)} variants. "
           f"Building {len(sources)} example modules.", flush=True)
     runner = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
-    if runner["check_selected"]([*sources, "tests/LanguageCoverage.lean"]):
+    if runner["check_selected"]([*sources, "scripts/LanguageCoverage.lean"]):
         raise SystemExit("Language example compilation failed")
     print(f"Language reference passed: {len(rows)} rows, {len(sources)} modules.")
 

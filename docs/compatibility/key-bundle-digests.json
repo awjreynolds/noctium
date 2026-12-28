@@ -14,7 +14,7 @@
     "circuit": "c929e1885e000620c498280fbe83149ace2e022157ad5548d88638e693a87043",
     "verifierKey": "a052ddc43d478c8b13d10cac0f839fe4ea0ed6e1a5def93a7425a22099bb7395"
   },
-  "tests/EventAssertionRollback.lean#EventAssertionRollback.pauseThenAssert": {
+  "contracts/EventAssertionRollback.lean#EventAssertionRollback.pauseThenAssert": {
     "plan": "d3344f62cdd3237b5ee506446f5546693c2175d4bc9c8b7f15862f956288ff21",
     "circuit": "020416a21f955065e76f57533f94f9ec3e7f2355361e7a45184f8f2f79489e44",
     "verifierKey": "d56b4f7dabc400297ed99f0714a3aff9b0beb7c36440d8b81c1b4607144415b0"
@@ -94,7 +94,7 @@
     "circuit": "c3b220d8997941dc28d793e1b06eb4d4d9e550b51f1f439eb7bc871076b7d155",
     "verifierKey": "8652a487895cef2cbf247804d19a68aac15463ec4dcf2ba943f445014a2c94a5"
   },
-  "tests/WitnessSource.lean#TypedWitness.ScalarWitness.claim": {
+  "contracts/WitnessSource.lean#TypedWitness.ScalarWitness.claim": {
     "plan": "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",
     "circuit": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
     "verifierKey": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"

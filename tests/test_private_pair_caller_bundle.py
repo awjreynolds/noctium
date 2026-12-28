@@ -51,7 +51,7 @@ class PrivateCallerBundle(unittest.TestCase):
         self.assertEqual(plan["operations"][-1]["address"], {"name": "target", "tag": "reference"})
 
     def test_refuse_changed_sources_and_shared_inputs(self):
-        paths = ("tests/PairPrivateCaller.lean", "tests/WitnessSource.lean",
+        paths = ("tests/PairPrivateCaller.lean", "contracts/WitnessSource.lean",
                  "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
                  "runtime/include/noctium_native.h")
         with tempfile.TemporaryDirectory() as tmp:

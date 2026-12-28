@@ -80,7 +80,7 @@ def setup(work, args):
     pins = verify_archive(work, archive)
 
     compiled = work / "compiled"
-    run("binding generation", ROOT / ".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean",
+    run("binding generation", ROOT / ".lake/build/bin/noctium", "compile", "contracts/WitnessSource.lean",
         "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
         "--emit", "witness", "--bindings", "typescript", "--output", compiled)
     binding = "TypedWitness.ScalarWitness.claim.ts"

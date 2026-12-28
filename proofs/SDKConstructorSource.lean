@@ -1,6 +1,6 @@
 import proofs.SDKInitializerElaboration
 
-/-! Fixed interpretation of the two reviewed commands in tests/ConstructorPreflight.lean.
+/-! Fixed interpretation of the two reviewed commands in contracts/ConstructorPreflight.lean.
 The syntax check supplies the token stream. This models no other grammar. -/
 namespace Noctium.SDKConstructorSource
 

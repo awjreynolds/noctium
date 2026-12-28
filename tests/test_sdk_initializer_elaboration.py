@@ -30,7 +30,7 @@ class InitializerElaboration(unittest.TestCase):
 
     def test_source_inventory(self):
         self.assertEqual(set(CHECK["PINS"]), {
-            "tests/ConstructorPreflight.lean",
+            "contracts/ConstructorPreflight.lean",
             "proofs/SDKInitializerElaboration.lean",
             "proofs/SDKInitializerPolicy.lean",
             "proofs/SDKInitializerVerification.lean",

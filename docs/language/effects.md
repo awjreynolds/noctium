@@ -12,18 +12,18 @@ Use member before reading a key which might be absent. A read binds a name for l
 | [`readSelf as me`](../../tests/AddressTypeForms.lean#L20) | Bind the current contract address. The name must be fresh. | Context | <!-- nleffect nleffectReadSelfAs_ -->
 | [`member members[x] as after`](../../tests/NumberedMembers.lean#L35) | Test membership. A stored zero counts. Key types must match. | Rule | <!-- nleffect nleffectMember_As_ -->
 | [`member members[fields(amount)] as present`](../../tests/modules/ImportedModuleTypes.lean#L302) | Test a record key or set member. Its fields must match. | Rule | <!-- nleffect nleffectMember_[_]As_ -->
-| [`member prices[owner][fields(active, amount)] as known`](../../tests/EffectCallRecords.lean#L66) | Test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectMember_[_][_]As_ -->
+| [`member prices[owner][fields(active, amount)] as known`](../../contracts/EffectCallRecords.lean#L66) | Test a nested record key. Both path components must fit. | Rule | <!-- nleffect nleffectMember_[_][_]As_ -->
 | [`read pairs[fields(true, disclose(a))] as found`](../../tests/AggregateState.lean#L38) | Read by record key. Missing entries fail. | Rule | <!-- nleffect nleffectRead_[_]As_ -->
-| [`read prices[owner][fields(active, amount)] as before`](../../tests/EffectCallRecords.lean#L68) | Read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectRead_[_][_]As_ -->
+| [`read prices[owner][fields(active, amount)] as before`](../../contracts/EffectCallRecords.lean#L68) | Read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectRead_[_][_]As_ -->
 | [`headOrDefault items as (headPresent, headValue)`](../../tests/GuardedConstructorListCounter.lean#L24) | Bind presence and head or default. Requires a list. | After | <!-- nleffect nleffectHeadOrDefault_As(_,_) -->
 | [`when enabled headOrDefault queue as (present, value)`](../../tests/SourceFormCoverage.lean#L134) | If enabled, bind presence and head or default. Requires a list. | After | <!-- nleffect nleffectWhen_HeadOrDefault_As(_,_) -->
 | [`size slots as n`](../../tests/ConstructorLoops.lean#L49) | Read size, isEmpty, length or head. The operation must fit the container. | Rule | <!-- nleffect nleffect__As_ -->
 | [`isFull ordinary as first`](../../tests/ConstructorMerkle.lean#L23) | Test whether a Merkle tree is full. Other containers fail. The tree excludes the call, even under a guard. | No | <!-- nleffect nleffect__As_@isFull -->
 | [`readCaller as (present, isContract, caller, user)`](../../tests/ContractRefAddress.lean#L106) | Read caller presence, kind, contract and user. Use distinct destinations. | No | <!-- nleffect nleffectReadCallerAs(_,_,_,_) -->
 | [`when enabled readCaller as (present, fromContract, contractId, userId)`](../../tests/SourceFormCoverage.lean#L101) | If enabled, read caller presence, kind, contract and user. Use distinct destinations. | No | <!-- nleffect nleffectWhen_ReadCallerAs(_,_,_,_) -->
-| [`assert known, "known must hold"`](../../tests/EffectCallCases.lean#L48) | Require a Boolean. False stops the call. | Rule | <!-- nleffect nleffectAssert_,_ -->
-| [`assert missing(votes[active]), "votes already contains this key"`](../../tests/EffectCallLedger.lean#L49) | Require an absent key. Even a stored zero fails. | Rule | <!-- nleffect nleffectAssertMissing(_[_]),_ -->
-| [`counterLessThan total against limit as isBelow`](../../tests/EffectCallLedger.lean#L29) | Compare a counter with an exclusive limit. Requires a counter path. | Rule | <!-- nleffect nleffectCounterLessThan_Against_As_ -->
+| [`assert known, "known must hold"`](../../contracts/EffectCallCases.lean#L48) | Require a Boolean. False stops the call. | Rule | <!-- nleffect nleffectAssert_,_ -->
+| [`assert missing(votes[active]), "votes already contains this key"`](../../contracts/EffectCallLedger.lean#L49) | Require an absent key. Even a stored zero fails. | Rule | <!-- nleffect nleffectAssertMissing(_[_]),_ -->
+| [`counterLessThan total against limit as isBelow`](../../contracts/EffectCallLedger.lean#L29) | Compare a counter with an exclusive limit. Requires a counter path. | Rule | <!-- nleffect nleffectCounterLessThan_Against_As_ -->
 
 ## Counters and defaults
 
@@ -53,15 +53,15 @@ Use member before reading a key which might be absent. A read binds a name for l
 | [`insert nested[owner][owner] := count`](../../tests/StateLayoutCollections.lean#L82) | Insert a nested value. Both keys must fit. | Rule | <!-- nleffect nleffectInsert_[_][_]:=__2 -->
 | [`write epochs[disclose(owner)][disclose(spender)] := cast(UInt 64, add(current, uint(1)))`](../../tests/Issue69NestedCounter.lean#L27) | Write a nested value. Both keys must fit. | Rule | <!-- nleffect nleffectWrite_[_][_]:=_ -->
 | [`insert three[disclose(owner)][disclose(owner)][disclose(owner)] := coin`](../../tests/Coins.lean#L403) | Insert at three keys. Scalar storage requires an OpaqueString value. | No | <!-- nleffect nleffectInsert_[_][_][_]:=_ -->
-| [`insert receipts[owner] := fields(found_owner, found_kept)`](../../tests/EffectCallReads.lean#L68) | Insert a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectInsert_[_]:=__3 -->
+| [`insert receipts[owner] := fields(found_owner, found_kept)`](../../contracts/EffectCallReads.lean#L68) | Insert a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectInsert_[_]:=__3 -->
 | [`write pending[disclose(accountId)] := fields(0, 1, 0, 1)`](../../examples/openzeppelin/ConfidentialToken.lean#L633) | Write a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectWrite_[_]:=_ -->
-| [`insert archive[owner][7] := fields(owner, active)`](../../tests/EffectCallRecords.lean#L79) | Insert a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectInsert_[_][_]:=__3 -->
+| [`insert archive[owner][7] := fields(owner, active)`](../../contracts/EffectCallRecords.lean#L79) | Insert a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectInsert_[_][_]:=__3 -->
 | [`write deepPositions[disclose(owner)][disclose(owner)] := fields(disclose(cast(Amount, raw)), disclose(count), true)`](../../tests/NominalUInt.lean#L359) | Write a record at the selected path. Missing fields fail. | Rule | <!-- nleffect nleffectWrite_[_][_]:=__1 -->
 | [`pushFront queue := item`](../../tests/SourceFormCoverage.lean#L269) | Prepend one item. The list length must stay below 2^64. | Rule | <!-- nleffect nleffectPushFront_:=_ -->
 | [`popFront queue`](../../tests/CoinClaims.lean#L385) | Drop the head if present. Requires a list. | Rule | <!-- nleffect nleffectPopFront_ -->
 | [`remove bag[next]`](../../tests/CoinClaims.lean#L391) | Delete a key or member. A bare cell fails. | Rule | <!-- nleffect nleffectRemove_ -->
 | [`remove receipts[fields(disclose(first), disclose(second))]`](../../tests/VectorMapRecordValues.lean#L50) | Remove a record key or member. Its fields must match. | Rule | <!-- nleffect nleffectRemove_[_] -->
-| [`remove prices[owner][fields(active, disclose(amount))]`](../../tests/EffectCallRecords.lean#L74) | Remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectRemove_[_][_] -->
+| [`remove prices[owner][fields(active, disclose(amount))]`](../../contracts/EffectCallRecords.lean#L74) | Remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectRemove_[_][_] -->
 | [`when enabled remove rootKeys[fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L206) | If enabled, remove a record key or member. Its fields must match. | Rule | <!-- nleffect nleffectWhen_Remove_[_] -->
 | [`when enabled remove groupKeys[owner][fields(eq(owner, owner), 1)]`](../../tests/SourceFormCoverage.lean#L209) | If enabled, remove a nested record key or member. Both keys must fit. | Rule | <!-- nleffect nleffectWhen_Remove_[_][_] -->
 | [`insert members[8] keepingNumber`](../../tests/NumberedMembers.lean#L17) | Assign the current number without advancing the counter. Fresh keys share this number. Duplicates keep their first assignment. Requires a numbered set. | No | <!-- nleffect nleffectInsert_KeepingNumber -->

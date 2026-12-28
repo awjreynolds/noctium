@@ -13,9 +13,9 @@ lake build Noctium.Frontend Noctium.Claim Noctium.Verification \
   Noctium.Verification.GenericStateExportAudit
 exporter=$(lake env which leanexport)
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
-mkdir -p "$scratch"/{scripts/proofs,examples,proofs}
-lean -DwarningAsError=true -o "$scratch/scripts/proofs/FoundationSourceSyntax.olean" \
-  scripts/proofs/FoundationSourceSyntax.lean
+mkdir -p "$scratch"/{examples,proofs}
+lean -DwarningAsError=true -o "$scratch/proofs/FoundationSourceSyntax.olean" \
+  proofs/FoundationSourceSyntax.lean
 lean -DwarningAsError=true scripts/proofs/CheckFoundationSourceSyntax.lean
 for module in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerification \
               proofs/PrivateClaimElaboration examples/BoundedScalars \
@@ -41,8 +41,8 @@ axioms=(propext Classical.choice Quot.sound)
 check_exports() {
   (cd "$scratch" && shasum -a 256 -c <<'PINS'
 f3bda6257891bdf62f7375d4113371ef3994d8c3b78fa8d660b0b91b9eecbf9b  model.ndjson
-3ff3a44124faf368ec6637007bc4ea72b27640fd6b5c9d9a22151954e6787054  proofs.ndjson
-cec500e2ccce3996f5031309be0b179e22870084d589128a354f5a83cbf3b599  execution.ndjson
+74e0bd23d27b36635382655c872fc1235f7460d0ab02eac9cef617d8e8ba8a0e  proofs.ndjson
+6a1d9e0d766a1731170ac483b2219359d05d26f2035188f3dbe99115eb803414  execution.ndjson
 PINS
   )
 }

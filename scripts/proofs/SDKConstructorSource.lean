@@ -66,7 +66,7 @@ private def checkSource (env : Environment) (file source : String) : IO (Except 
       throw "parsed circuit and contract differ from reviewed tokens"
 
 run_cmd do
-  let file := "tests/ConstructorPreflight.lean"
+  let file := "contracts/ConstructorPreflight.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   IO.ofExcept (← checkSource env file source)

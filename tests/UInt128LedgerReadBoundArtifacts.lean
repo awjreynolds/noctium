@@ -1,4 +1,4 @@
-import Noctium.Backend.LedgerReadOptimization
+import Noctium.Verification.LedgerReadOptimization
 import Noctium.Compiler
 import Noctium.Verification.NativeRelationJson
 import tests.UInt128BoundProbe

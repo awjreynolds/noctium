@@ -9,7 +9,7 @@ trap 'rm -rf "$scratch"' EXIT
 web="$scratch/web"
 bash sdk/web/package.sh "$web"
 npm test --prefix sdk/typescript
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings typescript --output "$scratch/compiled"
 mkdir -p "$scratch/node_modules/@noctium"

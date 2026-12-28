@@ -7,10 +7,10 @@ source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/map-readback.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
+mkdir -p "$scratch/imports/contracts" "$scratch/imports/proofs"
 (
   export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/tests/MapCounter.olean" tests/MapCounter.lean
+  lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/contracts/MapCounter.olean" contracts/MapCounter.lean
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKMapCounter.olean" proofs/SDKMapCounter.lean
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKMapCounter.lean
   "$(lake env which leanexport)" proofs.SDKMapCounter -- \

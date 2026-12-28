@@ -152,7 +152,7 @@ def compilers(value):
     return set().union(*map(compilers, value)) if isinstance(value, list) else set()
 
 
-WITNESS = ("tests/WitnessSource.lean",)
+WITNESS = ("contracts/WitnessSource.lean",)
 PRIVATE_PAIR = (*WITNESS, "tests/PairPrivateCaller.lean")
 SCOPES = {
     "bounded": {"bounded-scalars-funded-receipt": ("examples/BoundedScalars.lean",),

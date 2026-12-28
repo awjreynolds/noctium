@@ -1,6 +1,6 @@
 import proofs.SDKScalarSourceReconstruction
 
-/-! Read the prefix of tests/WitnessSource.lean through ScalarWitness.
+/-! Read the prefix of contracts/WitnessSource.lean through ScalarWitness.
 The parser never executes file commands. SDKScalarElaboration checks the
 typed helper bodies separately. Other contracts in the file are out of scope. -/
 namespace Noctium.SDKScalarSourceReconstruction
@@ -58,7 +58,7 @@ set_option pp.fullNames true
 set_option pp.funBinderTypes true
 
 run_cmd do
-  let file := "tests/WitnessSource.lean"
+  let file := "contracts/WitnessSource.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   let parsed ← IO.ofExcept (← parse env file source)

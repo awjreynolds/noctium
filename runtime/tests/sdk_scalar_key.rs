@@ -16,7 +16,7 @@ use transient_crypto::proofs::{VerifierKey, Zkir};
 mod scalar_states;
 use scalar_states::ScalarStates;
 
-const SOURCE: &[u8] = include_bytes!("../../tests/WitnessSource.lean");
+const SOURCE: &[u8] = include_bytes!("../../contracts/WitnessSource.lean");
 const TARGET: &[u8] =
     include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
 const DEPLOY: &[u8] = include_bytes!("../../tests/fixtures/scalar-witness/deployment.bin");

@@ -17,7 +17,7 @@ const PROVIDERS: [(&str, &str, &str, &str); 6] = [
 
 pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     ensure!(
-        artifacts::digest(bundle.source("tests/GuardedWitness.lean")?)
+        artifacts::digest(bundle.source("contracts/GuardedWitness.lean")?)
             == "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66",
         "changed guarded source"
     );

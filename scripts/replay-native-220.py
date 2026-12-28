@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
 """Replay the recorded checks behind the 220 native rows on the current checkout.
 
-  replay-native-220.py run [--budget SECONDS]     replay every check, resuming earlier work
-  replay-native-220.py run --changed FILE ...     replay only rows affected by these files
-  replay-native-220.py status                     count row states, checks and time spent
-  replay-native-220.py rebind [--budget SECONDS]  replay, then record hashes for passing rows
-  replay-native-220.py rebind --reviews FILE      the same, and accept the open rows of FILE
-  replay-native-220.py committed [--update]       compare committed compiler output that the
-                                                  checks read with fresh output, or replace it
-  replay-native-220.py bundles [--update]         compare the plan, circuit and verifier key
-                                                  of every test bundle with the recorded
-                                                  digests, or record them
+Use run to replay rows, status to inspect them and rebind to record passing rows.
+Use committed or bundles to compare artifacts, with --update to record fresh output.
 
 Row commands run as written. Shims for lake and cargo record every compiler output and
 test outcome by the content of its inputs, so a command shared by several rows runs once
@@ -214,7 +206,7 @@ def replay_cache_digest():
 
 @functools.cache
 def lean_closure(source):
-    """Return a Lean file and the test or example modules it imports, including siblings."""
+    """Return a Lean file and its local imports."""
     pending, found = [ROOT / source], set()
     while pending:
         path = pending.pop()
@@ -229,9 +221,11 @@ def lean_closure(source):
 
 
 def siblings(path):
-    """Find modules in the same directory that a file imports by bare name."""
-    names = re.findall(r"^import (\w+)$", path.read_text(), re.M)
-    return [p for name in names if (p := path.parent / f"{name}.lean").is_file()]
+    for name in re.findall(r"^(?:public )?import ((?:contracts\.)?\w+)$", path.read_text(), re.M):
+        if name.startswith("contracts."):
+            yield ROOT / (name.replace(".", "/") + ".lean")
+        elif (local := path.parent / f"{name}.lean").is_file():
+            yield local
 
 
 def command_reads(command):
@@ -304,7 +298,7 @@ def repository_reads(sources):
 
 @functools.cache
 def literal_reads(source):
-    pattern = r'"([^"\n]*(?:docs|tests|scripts|profiles|sdk|examples)/[^"\n]*)"'
+    pattern = r'"([^"\n]*(?:contracts|docs|tests|scripts|profiles|sdk|examples)/[^"\n]*)"'
     literals = re.findall(pattern, source.read_text(errors="replace"))
     return frozenset().union(*map(literal_files, set(literals)))
 
@@ -486,12 +480,12 @@ def library_digest(source):
 
 @contextlib.contextmanager
 def lean_command(source):
-    """Build the sibling modules of a source and yield a command prefix that can import them."""
     with tempfile.TemporaryDirectory(dir=STATE, prefix="modules-") as modules:
         for module in siblings(ROOT / source):
-            # Emitted source spans keep this path, so it must not depend on the checkout.
+            out = Path(modules) / (module.relative_to(ROOT) if module.parent == ROOT / "contracts" else module.name)
+            out.parent.mkdir(exist_ok=True)
             subprocess.run([real_tool("lake"), "env", "lean", "-o",
-                            f"{modules}/{module.stem}.olean", str(module.relative_to(ROOT))],
+                            out.with_suffix(".olean"), str(module.relative_to(ROOT))],
                            cwd=ROOT, check=True, capture_output=True)
         script = 'LEAN_PATH="$1:$LEAN_PATH" && shift && exec "$@"'
         yield [real_tool("lake"), "env", "sh", "-c", script, "sh", modules]
@@ -934,7 +928,7 @@ class Inventory:
         """Lean checks bound by a row, including programs that must be rejected."""
         row = self.rows[key]["row"]
         return sorted(name for name in set(row["result"]["files"]).union(row["evidence"])
-                      if re.fullmatch(r"(?:tests|examples)/.+\.lean", name))
+                      if re.fullmatch(r"(?:contracts|tests|examples)/.+\.lean", name))
 
     def contract_sources(self, key):
         """Lean sources that a row binds or that its receipts name."""
@@ -943,7 +937,7 @@ class Inventory:
             if receipts.is_receipt(name):
                 found |= set(self.recipes["receiptSources"].get(name, []))
                 text = (ROOT / name).read_text()
-                found |= {f for f in re.findall(r"(?:tests|examples|proofs)/[\w/.-]+\.lean", text)
+                found |= {f for f in re.findall(r"(?:contracts|tests|examples|proofs)/[\w/.-]+\.lean", text)
                           if (ROOT / f).is_file()}
         return sorted(found)
 
@@ -993,6 +987,12 @@ def bundle_parts(value):
     return [value] if "assemble" in value else bundle_parts(list(value.values()))
 
 
+def check_bundle_keys(inputs, recorded):
+    changed = {bundle_name(part) for part in bundle_parts(inputs)} ^ set(recorded)
+    if changed:
+        raise ReplayError(f"recipe and recorded bundle keys differ: {sorted(changed)}")
+
+
 def require_parameters(selected, external, found):
     """Check named parameters before compiling. Key recipes without a degree start at K9."""
     required = set()
@@ -1014,7 +1014,10 @@ def require_parameters(selected, external, found):
 class Runner:
     """Replays rows inside one scratch directory and reports what each needs."""
 
-    def __init__(self, inventory, scratch, selected=()):
+    def __init__(self, inventory, scratch, selected=(), update_bundles=False):
+        if not update_bundles:
+            check_bundle_keys([inventory.recipes, json.loads(SUITES.read_bytes())],
+                              json.loads(BUNDLE_DIGESTS.read_bytes()))
         self.inventory = inventory
         self.scratch = scratch
         self.prebuilt = set()
@@ -1757,7 +1760,7 @@ def bundles(arguments):
                 for recipe in data.get(group, {}).values() if bundle_parts(recipe)]
     recorded = json.loads(BUNDLE_DIGESTS.read_text())
     with tempfile.TemporaryDirectory(dir=STATE, prefix="scratch-") as scratch:
-        runner = Runner(Inventory(), Path(scratch), selected)
+        runner = Runner(Inventory(), Path(scratch), selected, arguments.update)
         current = {bundle_name(part): bundle_digests(runner.assembled(part)) for part in parts}
     if not current:
         raise ReplayError("no recipe names a key bundle")

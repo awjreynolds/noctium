@@ -94,7 +94,7 @@ class Preparation(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, re.escape(
                     "changed compiled TypedWitness.ScalarWitness.claim circuit: pinned "
                     f"{HELPER['SCALAR'].circuit_sha}, found {sha256(b'different circuit').hexdigest()}. "
-                    "tests/WitnessSource.lean, the compiler")),
+                    "contracts/WitnessSource.lean, the compiler")),
             ):
                 HELPER["stage_scalar"](ROOT, work, tools)
             command.assert_called_once()

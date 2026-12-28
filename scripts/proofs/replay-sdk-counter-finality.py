@@ -107,7 +107,7 @@ def validate_map_inputs(build, compiled):
     require(type(build["k"]) is int and build["k"] == MAP_FIXTURE["k"]
             and build["parametersSha256"] == MAP_SRS
             and build["verifierSha256"] == MAP_FIXTURE["verifierSha256"]
-            and digest(ROOT / "tests/MapCounter.lean") == MAP_FIXTURE["sourceSha256"]
+            and digest(ROOT / "contracts/MapCounter.lean") == MAP_FIXTURE["sourceSha256"]
             and digest(plan) == MAP_FIXTURE["planSha256"], "map proof inputs")
 
 
@@ -125,7 +125,7 @@ def stage(work, build, *, mapped=False):
     manifest = bundle / "manifest.json"
     require(pin == digest(manifest), "manifest")
     compiled = work / "counter-compiled"
-    source = "tests/MapCounter.lean" if mapped else "examples/PrivateStateCounter.lean"
+    source = "contracts/MapCounter.lean" if mapped else "examples/PrivateStateCounter.lean"
     run([".lake/build/bin/noctium", "compile", source,
          "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
          "--emit", "witness", "--emit", "control", "--bindings", "typescript", "--output", compiled])

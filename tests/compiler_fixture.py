@@ -14,4 +14,4 @@ def inventory(identity):
 
 def digest(identity, root):
     with inventory(identity):
-        return identity["compiler_digest"](root, "HEAD", "tests/WitnessSource.lean")
+        return identity["compiler_digest"](root, "HEAD", "contracts/WitnessSource.lean")

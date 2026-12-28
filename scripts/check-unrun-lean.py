@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile every Lean file in tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
+"""Compile every Lean file in contracts/, tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
 
 Name files to compile only those. Their imports are compiled again first, so an old module file
 in .lake cannot crash them or change their result.
@@ -38,9 +38,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
-read_imports = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))["read"]
+headers = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
+read_imports = headers["read"]
+local_source = headers["local_source"]
 EXPECTED = Path("tests/lean-expected-failures.json")
-CHECKED = ("tests/", "proofs/", "examples/", "scripts/", "sdk/")
+CHECKED = ("contracts/", "tests/", "proofs/", "examples/", "scripts/", "sdk/")
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
 UNIT_TESTS = "tests/test_"
 PREPARED = {
@@ -124,7 +126,7 @@ CELL_WARNINGS = {
     "tests/scalars/GuardedScalarCandidateFrame.lean": [("MixedGuardedScalarCandidateFrame", "nonce")],
 }
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
-MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
+MODULE = re.compile(r"(?<![\w./])(?:contracts|tests|proofs|examples|scripts)(?:\.\w+)+")
 LIBRARIES = {"Noctium", "Lean", "LeanExport", "Std", "Init", "Lake"}
 COMMENT = re.compile(r"^\s*(?:#|//).*$", re.MULTILINE)
 ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
@@ -151,11 +153,9 @@ def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
     for source, modules in read_imports(root, sorted(lean)).items():
         local = {}
         for module in modules:
-            path = module.replace(".", "/") + ".lean"
-            for candidate in (path, "tests/" + path, str(Path(source).parent / path)):
-                if candidate in lean and not candidate.startswith("Noctium"):
-                    local[module] = candidate
-                    break
+            candidate = local_source(source, module, lean)
+            if candidate and not candidate.startswith("Noctium"):
+                local[module] = candidate
         found[source] = local
     return found
 

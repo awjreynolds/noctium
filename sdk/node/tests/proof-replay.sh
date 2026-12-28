@@ -8,7 +8,7 @@ scratch="$(mktemp -d "$PWD/build/experiments/node-proof.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 npm test --prefix sdk/typescript
 npm test --prefix sdk/node
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings typescript --output "$scratch/compiled"
 mkdir -p "$scratch/node_modules/@noctium"

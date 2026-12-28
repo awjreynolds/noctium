@@ -33,7 +33,7 @@ INSPECT_ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-inspect-abi.py"))
 INITIALIZER_ELAB_TRACE = runpy.run_path(str(HERE / "check-sdk-initializer-elaboration.py"))
 CONFORMANCE = runpy.run_path(str(HERE / "check-sdk-constructor-conformance.py"))
 CTOR_SOURCE = runpy.run_path(str(HERE / "check-sdk-constructor-source.py"))
-CTOR_SOURCE["FRAME"] = "tests/ConstructorPreflight.lean"
+CTOR_SOURCE["FRAME"] = "contracts/ConstructorPreflight.lean"
 CTOR_SOURCE["SUPPORT"] = dict(CTOR_SOURCE["SUPPORT"])
 CTOR_SOURCE["FRAME_SHA256"] = CTOR_SOURCE["SUPPORT"].pop(CTOR_SOURCE["FRAME"])
 CALLER_ABI = runpy.run_path(str(HERE / "check-sdk-caller-readback.py"))
@@ -92,8 +92,8 @@ CONSTRUCTOR_REPAIRS = {
 
 def check_subject(operation, row):
     require(row["operation"] == operation, "crossed SDK operation")
-    source = ("tests/ConstructorPreflight.lean" if operation in {INSPECT_OP, INIT_OP}
-              else "tests/WitnessSource.lean")
+    source = (CTOR_SOURCE["FRAME"] if operation in {INSPECT_OP, INIT_OP}
+              else AGREEMENT_TRACE["FRAME"])
     if operation == INIT_OP:
         require(row["kind"] == "constructor" and row["declaration"] == "ConstructorPreflight"
                 and row.get("schemaSha256") == INIT_SCHEMA and "index" not in row
@@ -701,6 +701,10 @@ def gate_subjects(index, reports):
     return subjects
 
 
+def source_fields(source):
+    return {"source": f"contracts/{source['source']}.lean", "sourceSha256": source["sourceSha256"]}
+
+
 def review(directory, inventory=None, *, live=False, source_only=False, records_only=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if records_only:
@@ -713,8 +717,6 @@ def review(directory, inventory=None, *, live=False, source_only=False, records_
     else:
         check_readbacks(directory, live=live)
     if inventory is not None:
-        # Re-read both manifests and their files. Never accept a second copy of
-        # sdk-registry.json as evidence for the bytes still on disk.
         actual = SDK["report"](inventory / "lean-registry.json", inventory / "first", inventory / "ctor")
         require(actual == raw, "compiler output differs from the reviewed SDK registry")
     registry = json.loads(raw)
@@ -732,10 +734,10 @@ def review(directory, inventory=None, *, live=False, source_only=False, records_
             "SDK target mismatch")
     rows = []
     for source in registry["sources"]:
-        path = f"tests/{source['source']}.lean"
-        VERIFY["checked"](SDK["ROOT"] / path, source["sourceSha256"])
+        fields = source_fields(source)
+        VERIFY["checked"](SDK["ROOT"] / fields["source"], fields["sourceSha256"])
         for op in source["operations"]:
-            row = {**op, "source": path, "sourceSha256": source["sourceSha256"],
+            row = {**op, **fields,
                    "artifactSha256": SDK["artifacts"](source, op), "roles": []}
             report = reports.get(op["operation"])
             proofs = join_proofs(report, row) if report is not None else {}

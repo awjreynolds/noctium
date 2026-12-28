@@ -35,3 +35,11 @@ def read(root: Path, files: Iterable[str]) -> dict[str, tuple[str, ...]]:
                    for row in answer["result"]["imports"])
         found[name] = tuple(dict.fromkeys(module for module in modules if module != "Init"))
     return found
+
+
+def local_source(source: str, module: str, files: set[str]) -> str | None:
+    path = module.replace(".", "/") + ".lean"
+    for candidate in (path, "tests/" + path, str(Path(source).parent / path)):
+        if candidate in files:
+            return candidate
+    return None

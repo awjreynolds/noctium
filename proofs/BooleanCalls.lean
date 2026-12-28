@@ -1,7 +1,7 @@
 import proofs.EffectCalls
 import proofs.HelperCalls
-import tests.HelperLowering
-import tests.NativeHelperBranches
+import contracts.HelperLowering
+import contracts.NativeHelperBranches
 
 /-! Emitted entrypoints with conditions, and two compiled helpers. `raiseLimit` states a conjunction
 directly. `moveLimit` writes a key and a value that can fail while its condition is false. `update`

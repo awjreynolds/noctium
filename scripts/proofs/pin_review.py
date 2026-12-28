@@ -153,7 +153,7 @@ def guarded(directory):
         pin, = re.findall(rf'Role::{role},\s+"([0-9a-f]{{64}})"', text)
         path = directory / ("GuardedWitness.claim." + suffix)
         raw = path.read_bytes()
-        review(path.name, pin, digest(raw), after=raw, sources=("tests/GuardedWitness.lean", holder, "Noctium"))
+        review(path.name, pin, digest(raw), after=raw, sources=("contracts/GuardedWitness.lean", holder, "Noctium"))
 
 
 if __name__ == "__main__":

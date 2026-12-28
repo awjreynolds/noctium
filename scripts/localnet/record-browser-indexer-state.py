@@ -19,7 +19,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 live = runpy.run_path(str(ROOT / "scripts/replay-live-receipts.py"))
 CHECK = ROOT / "scripts/localnet/check-indexer-sdk-state.mjs"
-SOURCE = "tests/WitnessSource.lean"
+SOURCE = "contracts/WitnessSource.lean"
 ENTRYPOINT = "TypedWitness.ScalarWitness.claim"
 FIXTURE, RECEIPT = "indexer-sdk-state-fixture.json", "indexer-sdk-state-receipt.json"
 EVENTS = {"event": ("Deploy", "Call")}

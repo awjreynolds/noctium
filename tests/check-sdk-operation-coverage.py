@@ -18,6 +18,8 @@ sdk_digest = COVERAGE["SDK"]["digest"]
 if not __debug__:
     raise RuntimeError("Run coverage checks with Python assertions enabled")
 DIRECTORY = Path(sys.argv[1])
+CTOR_FILE = "contracts/ConstructorPreflight.lean"
+WITNESS_FILE = "contracts/WitnessSource.lean"
 SCALAR = COVERAGE["OP"]
 PAIR = "TypedWitness.PairWitness.claim"
 ARGUMENTS = "TypedWitness.PairCallArguments.claim"
@@ -36,6 +38,20 @@ try:
     REPLAY = runpy.run_path(str(SDK_TEST / "check-scalar-profile.py"))
 finally:
     sys.path.pop(0)
+
+
+def check_source(row, fixture):
+    assert row["source"] == {"ConstructorPreflight": CTOR_FILE, "WitnessSource": WITNESS_FILE}[fixture]
+
+
+for scope, fixture in (("constructor-agreement", "ConstructorPreflight"), ("pair-source", "WitnessSource")):
+    profile = COVERAGE["SOURCE_PROFILES"][scope]
+    check_source(COVERAGE["source_fields"]({"source": fixture, "sourceSha256": profile["FRAME_SHA256"]}), fixture)
+
+
+if sys.argv[1:] == ["--check-sources"]:
+    print("Constructor and witness coverage paths passed")
+    sys.exit(0)
 
 
 def run(directory, code, policy="sdk-development-v1", output="json", inventory=None):
@@ -212,7 +228,7 @@ def check_reports():
     assert init_abi_trace["operations"] == [CONSTRUCTOR]
     assert init_abi_trace["scope"] == "initializer-abi"
     assert init_abi_trace["source"] == "proofs/SDKInitializerABI.lean"
-    assert init_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert init_abi_trace["frameSource"] == CTOR_FILE
     assert [item["declaration"] for item in init_abi_trace["evidence"]] == [
         "Noctium.SDKInitializerABI.decode_iff",
         "Noctium.SDKInitializerABI.encode_roundtrip",
@@ -229,7 +245,7 @@ def check_reports():
     assert init_elab_trace["operations"] == [CONSTRUCTOR]
     assert init_elab_trace["scope"] == "initializer-elaboration"
     assert init_elab_trace["source"] == "proofs/SDKInitializerElaboration.lean"
-    assert init_elab_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert init_elab_trace["frameSource"] == CTOR_FILE
     heading = "\n## Constructor argument elaboration\n"
     assert human.stdout.count(heading) == 1
     init_elab_section = human.stdout.split(heading)[1].split("\n## ")[0]
@@ -272,7 +288,7 @@ def check_reports():
     assert inspect_abi_trace["operations"] == [INSPECT]
     assert inspect_abi_trace["scope"] == "inspect-abi"
     assert inspect_abi_trace["source"] == "proofs/SDKInspectABI.lean"
-    assert inspect_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert inspect_abi_trace["frameSource"] == CTOR_FILE
     assert [item["declaration"] for item in inspect_abi_trace["evidence"]] == [
         "Noctium.SDKConstructorInspectVerification.source_layout",
         *("Noctium.SDKInspectABI." + name for name in (
@@ -366,7 +382,7 @@ def check_reports():
     assert pending_lookup_trace["operations"] == [SCALAR]
     assert pending_lookup_trace["scope"] == "scalar-pending-lookup"
     assert pending_lookup_trace["source"] == "proofs/SDKScalarPendingLookup.lean"
-    assert pending_lookup_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert pending_lookup_trace["frameSource"] == WITNESS_FILE
     assert [item["declaration"] for item in pending_lookup_trace["evidence"]] == [
         "Noctium.SDKScalarPendingLookup.first_lookup_after_two_cache_reads",
         "Noctium.SDKScalarPendingLookup.acknowledged_prefix",
@@ -386,7 +402,7 @@ def check_reports():
     assert agreement_trace["operations"] == [SCALAR]
     assert agreement_trace["scope"] == "scalar-compiler-agreement"
     assert agreement_trace["source"] == "proofs/SDKScalarCompilerAgreement.lean"
-    assert agreement_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert agreement_trace["frameSource"] == WITNESS_FILE
     assert [item["declaration"] for item in agreement_trace["evidence"]] == [
         "Noctium.SDKScalarCompilerAgreement.circuit_eq",
         "Noctium.SDKScalarCompilerAgreement.agrees_iff",
@@ -417,7 +433,7 @@ def check_reports():
     ):
         scope = title.lower().replace(" ", "-")
         assert trace.keys() == staged_trace.keys() and trace["operations"] == [SCALAR]
-        assert trace["scope"] == scope and trace["frameSource"] == "tests/WitnessSource.lean"
+        assert trace["scope"] == scope and trace["frameSource"] == WITNESS_FILE
         assert trace["source"] == f"proofs/{module}.lean"
         assert [row["declaration"] for row in trace["evidence"]] == [
             f"Noctium.{module}.{name}" for name in names.split()]
@@ -451,7 +467,7 @@ def check_reports():
         assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
         for scope in ("scalar-source-reconstruction", "scalar-body", "scalar-host-inputs"):
             assert (f"(#{scope})" in section) == (name == SCALAR)
-        assert row["source"] == f"tests/{source['source']}.lean"
+        check_source(row, source["source"])
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
         if op["kind"] == "constructor":
@@ -711,7 +727,6 @@ def check_deployment_identity(data, directory):
 
 
 def check_join(data):
-    # Exercise the actual join separately from the outer file pins.
     rows = {row["operation"]: row for row in data["operations"]}
     assert rows[PAIR]["circuit"] == rows[ARGUMENTS]["circuit"]
     def change_observer(record, _operation):
@@ -756,8 +771,6 @@ def check_join(data):
     reports = {name: data["reports"][name]["evidence"] for name in REPORTS}
     for operation, report in reports.items():
         row = rows[operation]
-        # Keep the report and its provenance unchanged. The displayed circuit
-        # and artifact paths must still identify this exact operation.
         for field in ("index", "circuit", "binding", "plan", "zkir"):
             if operation == CONSTRUCTOR:
                 reject(report, {**row, field: rows[INSPECT][field]})
@@ -780,7 +793,6 @@ def check_join(data):
         for order in permutations(report["roles"]):
             if list(order) != report["roles"]:
                 reject({**report, "roles": list(order)}, row)
-        # Cross every operation and both export families, keeping role identities intact.
         for index, role in enumerate(report["roles"]):
             donors = [reports[name]["roles"][index] for name in others]
             donors.append(report["roles"][(index + 2) % 4])
@@ -802,7 +814,7 @@ def check_join(data):
     # source declaration. A proof for one operation never discharges the other.
     inspect, constructor = rows[INSPECT], rows[CONSTRUCTOR]
     assert inspect["declaration"] == constructor["declaration"] == "ConstructorPreflight"
-    assert inspect["source"] == constructor["source"] == "tests/ConstructorPreflight.lean"
+    assert inspect["source"] == constructor["source"] == CTOR_FILE
     assert constructor["artifactSha256"].items() < inspect["artifactSha256"].items()
     reject(reports[CONSTRUCTOR], {**constructor, "schemaSha256": "0" * 64})
     reject(reports[CONSTRUCTOR], {**constructor, "zkir": inspect["zkir"]})
@@ -1108,7 +1120,6 @@ def check_trace_rejections(data):
          pair_checker,
          ("SOURCE", "FRAME", "RETAINED", "REPLAY_RECEIPT")),
     )
-    # The registration checker independently varies the last trace and its receipt.
     assert data["supportingTraces"][-1]["scope"] == "scalar-registration"
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"][:-1], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
@@ -1141,7 +1152,6 @@ def check_inventory(inventory):
         for name in ("first", "ctor"):
             shutil.copytree(inventory / name, candidate / name)
         shutil.copyfile(inventory / "lean-registry.json", candidate / "lean-registry.json")
-        # A valid sidecar must not conceal later changes to the compiled files.
         shutil.copyfile(DIRECTORY / "sdk-registry.json", candidate / "sdk-registry.json")
         assert run(DIRECTORY, 0, inventory=candidate).stdout == ordinary.stdout
         for filename in (
@@ -1163,7 +1173,6 @@ def check_inventory(inventory):
 
 if len(sys.argv) == 3:
     check_inventory(Path(sys.argv[2]))
-# A missing development review must stop the actual coverage entrypoint.
 with patch.dict(COVERAGE["review"].__globals__, POLICY_PIN="0" * 64):
     try:
         COVERAGE["review"](DIRECTORY)

@@ -98,13 +98,13 @@
   "tests/event-assertion-rollback-evidence.json": {
     "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
     "files": [
-      "tests/EventAssertionRollback.lean",
+      "contracts/EventAssertionRollback.lean",
       "tests/compact/EventAssertionRollback.compact",
       "tests/compact/event-assertion-rollback.mjs",
       "tests/event-assertion-rollback.sh",
       "runtime/tests/standard_events.rs"
     ],
-    "emit": "tests/EventAssertionRollback.lean",
+    "emit": "contracts/EventAssertionRollback.lean",
     "roles": [
       "ledger"
     ],

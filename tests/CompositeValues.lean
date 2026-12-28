@@ -1,6 +1,6 @@
 import Noctium.Types.ValueSchema
 import Noctium.Types.ValueViews
-import Noctium.Types.ValueExpressions
+import Noctium.Semantics.ValueExpressions
 
 open Noctium Noctium.Types
 

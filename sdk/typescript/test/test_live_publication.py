@@ -23,7 +23,7 @@ SUPPLEMENT = b"supplement"
 def proof_report():
     provenance = {
         "relatedEvidenceSha256": {"sdk-registry.json": OPERATION["registrySha256"]},
-        "sourceSha256": {"tests/WitnessSource.lean": OPERATION["sourceSha256"]},
+        "sourceSha256": {"contracts/WitnessSource.lean": OPERATION["sourceSha256"]},
         "artifactSha256": {
             "noctium.json": OPERATION["metadataSha256"],
             "bindings/typescript/" + SCALAR["OP"] + ".ts": OPERATION["bindingSha256"],

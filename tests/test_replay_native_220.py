@@ -314,8 +314,6 @@ class States(unittest.TestCase):
             self.assertFalse(check({**rejected, "code": 0}, {"errors": ["wrong width"]}))
 
 
-# Opens each file named in $OPENS, prints $PRINTS and ends with $CODE. The recorder needs a compiled
-# program: macOS does not load it into /bin/sh.
 STAND_IN = r"""
 #include <dirent.h>
 #include <fcntl.h>
@@ -913,7 +911,7 @@ class ExternalInputs(unittest.TestCase):
         runner = replay["Runner"]
         external = {f"K{k}_SRS": {"path": f"verified-params/bls_midnight_2p{k}", "sha256": "x"}
                     for k in (9, 13, 17)}
-        inventory = SimpleNamespace(recipes={"external": external})
+        inventory = SimpleNamespace(recipes={**json.loads(replay["RECIPES"].read_bytes()), "external": external})
         for recipe, degree in (({"assemble": "A.go"}, 9), ({"keys": {}}, 9),
                                ({"external": "K13_SRS"}, 13), ("${K17_SRS:?}", 17)):
             with self.subTest(recipe=recipe), patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.directory)), \
@@ -1315,11 +1313,11 @@ class Commands(unittest.TestCase):
         del outcomes["C-ADT-CELL-READ"]  # Nobody knows yet what the tests of this row read.
         self.assertEqual(selected("README.md"), ["C-ADT-CELL-READ"])
 
-    def test_stored_outcome_depends_on_command_and_recipe_inputs(self):
+    def test_outcome_depends_on_command_and_recipe_inputs(self):
         inventory = replay["Inventory"]()
         key = "C-EVENT-EMIT"
         reads = replay["row_reads"](inventory, key)
-        self.assertLessEqual({"tests/EventAssertionRollback.lean", "tests/test_event_receipts.py",
+        self.assertLessEqual({"contracts/EventAssertionRollback.lean", "tests/test_event_receipts.py",
                               "scripts/check-standard-helper-event-delivery.py"}, reads)
         before = replay["row_inputs"](inventory, key, "shared")
         self.assertEqual(replay["row_inputs"](inventory, key, "shared"), before)
@@ -1449,7 +1447,7 @@ class Commands(unittest.TestCase):
 
 
 class Emission(unittest.TestCase):
-    """Compiler output is reused only from the compiler and library that are built now."""
+    """Check compiler cache keys."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -1458,7 +1456,7 @@ class Emission(unittest.TestCase):
         for name, text in {"Noctium/Used.lean": "", "Noctium/Other.lean": "",
                            "Noctium.lean": "import Noctium.Used\n", "profiles/p.json": "{}",
                            "lean-toolchain": "", "lake-manifest.json": "",
-                           "tests/C.lean": "import Noctium\n",
+                           "tests/C.lean": "import contracts.C\n", "contracts/C.lean": "import Noctium\n",
                            "library/Noctium.olean.hash": "1", "library/Noctium/Used.olean.hash": "1",
                            "library/Noctium/Other.olean.hash": "1"}.items():
             self.write(name, text)

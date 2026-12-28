@@ -593,7 +593,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
     assert_eq!(
-        digest(include_bytes!("../../tests/ConstructorPreflight.lean")),
+        digest(include_bytes!("../../contracts/ConstructorPreflight.lean")),
         "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
     );
     assert_eq!(

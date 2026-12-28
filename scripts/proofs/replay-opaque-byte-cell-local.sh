@@ -20,8 +20,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 export CARGO_NET_OFFLINE=true
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend noctium
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
-compiler=$(python3 -B scripts/compiler_identity.py built tests/OpaqueByteWitnessCell.lean "$profile")
-compile=(lake env lean --run NoctiumMain.lean compile tests/OpaqueByteWitnessCell.lean
+compiler=$(python3 -B scripts/compiler_identity.py built contracts/OpaqueByteWitnessCell.lean "$profile")
+compile=(lake env lean --run NoctiumMain.lean compile contracts/OpaqueByteWitnessCell.lean
   --target "$profile")
 "${compile[@]}" --output "$scratch/full"
 "${compile[@]}" --emit ledger --emit witness --emit observations --output "$scratch/selected"

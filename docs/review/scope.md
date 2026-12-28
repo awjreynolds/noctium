@@ -37,8 +37,8 @@ The older Ledger 9 profile and the 3.3.0 continuation target are excluded.
 | Confidential token | `registerWithKey`, `mint`, `sweep`, `transfer`, `_move`, `burn`, `clearMemos`, `totalSupply`, `isRegistered`, `balanceOf`, `pendingOf`, `computeAccountId`, `approve`, `allowance`, `transferFrom`, `burnFrom` | [ConfidentialToken.lean](../../examples/openzeppelin/ConfidentialToken.lean) |
 | Composed mint | `TokenMinter.claimMint` with `mint` | [ConfidentialTokenComposition.lean](../../examples/openzeppelin/ConfidentialTokenComposition.lean) |
 | Eligibility escrow | `EligibilityRegistry.authorize` with `EscrowVault.release` | [EligibilityEscrowComposition.lean](../../examples/EligibilityEscrowComposition.lean) |
-| SDK fixtures | `TypedWitness.ScalarWitness.claim`, `TypedWitness.PairWitness.claim`, `TypedWitness.PairCallArguments.claim`, `TypedWitness.PairCaller.forward` | [WitnessSource.lean](../../tests/WitnessSource.lean) `b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad` |
-| SDK initializer | `ConstructorPreflight.inspect`, `ConstructorPreflight.constructor` | [ConstructorPreflight.lean](../../tests/ConstructorPreflight.lean) `423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211` |
+| SDK fixtures | `TypedWitness.ScalarWitness.claim`, `TypedWitness.PairWitness.claim`, `TypedWitness.PairCallArguments.claim`, `TypedWitness.PairCaller.forward` | [WitnessSource.lean](../../contracts/WitnessSource.lean) (historical digest, refresh pending) `b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad` |
+| SDK initializer | `ConstructorPreflight.inspect`, `ConstructorPreflight.constructor` | [ConstructorPreflight.lean](../../contracts/ConstructorPreflight.lean) `423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211` |
 | Maintenance | Staged verifier replacement and lock | [Staged upgrade guide](../development/staged-verifier-upgrade.md) |
 
 The table names the current source files. Each run records its own inputs. Evidence differs by operation. Some have only a historical run. Check the [evidence index](evidence-index.md) before relying on a row.

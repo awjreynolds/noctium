@@ -18,7 +18,7 @@ SCHEDULER = {"evidence-steps.sh", "refresh-evidence.py", "evidence_overlap.py", 
              "evidence_touch.py"}
 CALLED = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts|rs|lean)\b")
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
-MODULE = re.compile(r"\b(?:proofs|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
+MODULE = re.compile(r"\b(?:proofs|contracts|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
 TOOL = re.compile(r"\b(proof|replay) ([\w-]+)")
 UNCHANGED = ("Noctium", "examples", "proofs", "profiles", "runtime/src", "runtime/examples")
 RECORD_PINS = "scripts/record-pins"

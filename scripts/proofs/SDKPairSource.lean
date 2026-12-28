@@ -1,6 +1,6 @@
 import proofs.SDKPairSource
 
-/-! Parse the prefix of tests/WitnessSource.lean through both pair wrappers.
+/-! Parse the prefix of contracts/WitnessSource.lean through both pair wrappers.
 The typed circuit has its own reconstruction proof. This driver reads surface
 commands and never elaborates or executes them. -/
 namespace Noctium.SDKPairSourceChecks
@@ -121,7 +121,7 @@ set_option pp.fullNames true
 set_option pp.funBinderTypes true
 
 run_cmd do
-  let file := "tests/WitnessSource.lean"
+  let file := "contracts/WitnessSource.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   let parseFragment := parse env file (← reviewedHelpers)

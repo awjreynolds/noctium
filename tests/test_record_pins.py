@@ -55,7 +55,7 @@ class RecordPins(unittest.TestCase):
             self.run_main("check", "pairs")
 
     def test_mixed_steps_require_each_checkout_scope(self):
-        witness = ("tests/WitnessSource.lean",)
+        witness = ("contracts/WitnessSource.lean",)
         scopes = {(): "proof", ("examples/BoundedScalars.lean",): "bounded",
                   witness: "single", (*witness, "tests/PairPrivateCaller.lean"): "private"}
         with patch.dict(SCOPE, compiler_digest=lambda root, commit, *paths: scopes[paths]):
