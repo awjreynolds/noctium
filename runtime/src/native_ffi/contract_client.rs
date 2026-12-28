@@ -80,7 +80,7 @@ impl ContractClientRegistration {
                 }
             }
             *r.clients.get_mut(&self.token).ok_or(INTERNAL)? = Some(driver);
-            r.contract_client_targets.insert(self.token, target);
+            r.insert_contract_client_target(self.token, target);
             if deployment_start {
                 r.contract_target_mut(target_token)
                     .ok_or(INTERNAL)?

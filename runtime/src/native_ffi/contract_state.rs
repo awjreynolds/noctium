@@ -147,7 +147,7 @@ pub unsafe extern "C" fn noctium_native_contract_state_take(
             if !r.clients.contains_key(&client) {
                 return Err(INVALID_HANDLE);
             }
-            if !r.contract_client_targets.contains_key(&client) {
+            if !r.has_contract_client_target(client) {
                 return Err(INVALID_STATE);
             }
             Ok(())

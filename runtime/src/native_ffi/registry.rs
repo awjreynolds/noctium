@@ -20,7 +20,7 @@ pub(super) struct Registry {
     contract_targets: BTreeMap<u64, ContractTargetSlot>,
     contract_states: BTreeMap<u64, ContractStateSlot>,
     contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
-    pub(super) contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
+    contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
     pub(super) results: BTreeMap<u64, Vec<u8>>,
     pub(super) private: BTreeMap<u64, Private>,
     pub(super) active_work: usize,
@@ -221,6 +221,27 @@ impl Registry {
 
     pub(super) fn remove_contract_witness(&mut self, token: u64) -> Option<ContractWitnessSlot> {
         self.contract_witnesses.remove(&token)
+    }
+}
+
+impl Registry {
+    pub(super) fn has_contract_client_target(&self, token: u64) -> bool {
+        self.contract_client_targets.contains_key(&token)
+    }
+
+    pub(super) fn insert_contract_client_target(
+        &mut self,
+        token: u64,
+        value: Arc<crate::proof::WitnessContractTarget>,
+    ) {
+        self.contract_client_targets.insert(token, value);
+    }
+
+    pub(super) fn remove_contract_client_target(
+        &mut self,
+        token: u64,
+    ) -> Option<Arc<crate::proof::WitnessContractTarget>> {
+        self.contract_client_targets.remove(&token)
     }
 }
 

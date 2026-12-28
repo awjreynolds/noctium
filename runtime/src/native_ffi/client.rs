@@ -633,7 +633,7 @@ pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
                 return Err(INVALID_STATE);
             }
             r.clients.remove(&client);
-            r.contract_client_targets.remove(&client);
+            r.remove_contract_client_target(client);
             client_revoke(r, client);
             Ok(())
         })
