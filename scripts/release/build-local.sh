@@ -25,16 +25,10 @@ node -e 'if (process.versions.node.split(".")[0] !== "24") throw Error("expected
 cp -c "$(command -v node)" "$stage/libexec/node"
 cp -c "$CARGO_TARGET_DIR"/debug/{noctium-replay,noctium-bundle,examples/native_client} "$stage/libexec/"
 cp runtime/include/noctium_native.h midnight-releases.json "$stage/profiles/"
-cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,localnet}.ts,project-{receipts,node}.mjs} "$stage/scripts/"
-python3 -B scripts/project_pins.py > "$stage/profiles/pins.json"
+cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,localnet,parameters}.ts,project-{receipts,node}.mjs} "$stage/scripts/"
+python3 -B scripts/project_pins.py --release > "$stage/profiles/pins.json"
 cache=${NOCTIUM_CHECKOUT:-$PWD}/build
 jq 'del(.binary)' "$cache/zkir/build-manifest.json" > "$stage/profiles/native-zkir.json"
-mkdir -p "$stage/params/dust/11"
-for file in bls_midnight_2p{9,12,13} dust/11/spend.{bzkir,prover,verifier}; do
-  pin=$(jq -r --arg file "$file" '.parameters[$file].sha256' "$stage/profiles/pins.json")
-  printf '%s  %s\n' "$pin" "$cache/verified-params/$file" | /usr/bin/shasum -a 256 -c --quiet -
-  cp -c "$cache/verified-params/$file" "$stage/params/$file"
-done
 cp examples/SharedPrice/{Contract,Tests}.lean "$stage/template/"
 cp scripts/Brief.json "$stage/template/"
 cp profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json "$stage/profiles/"
@@ -60,7 +54,17 @@ import Noctium.Cli
 
 def main (args : List String) : IO UInt32 := do
   try
-    Noctium.Cli.run args (some (← Noctium.Installation.load "$digest"))
+    let i ← Noctium.Installation.load "$digest"
+    if args.head? == some "parameters" || args.head? == some "prove-one" then
+      let child ← IO.Process.spawn {
+        cmd := (i.root / "libexec/node").toString
+        args := #[(i.root / "scripts/project-parameters.ts").toString] ++ args.toArray
+      }
+      child.wait
+    else
+      if args == ["--help"] then
+        IO.println "noctium parameters fetch | check | import DIR\nnoctium prove-one DIR (set NOCTIUM_OFFLINE=1 to forbid downloads)"
+      Noctium.Cli.run args (some i)
   catch e =>
     IO.eprintln s!"noctium: {e}"
     return 1

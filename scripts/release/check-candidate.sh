@@ -13,6 +13,7 @@ for key in TEST-key TEST-wrong; do
 done
 scripts/release/sign.sh --rehearsal "$tmp/downloads" "$tmp/TEST-key"
 policy="(version 1)(allow default)(deny network*)(deny file-read* file-write* (subpath \"$clone\") (subpath \"${common%/.git}\"))"
+cp -cR "${NOCTIUM_PARAMETER_SOURCE:-${common%/.git}/build/verified-params}" "$tmp/import"
 cd "$tmp/downloads"
 isolated() {
   /usr/bin/env -i HOME="$tmp/home" TMPDIR="$tmp/tmp/" PATH="$tmp/home/noctium-macos-arm64/bin:/usr/bin:/bin" \
@@ -65,7 +66,9 @@ mv "$tmp/contract" Faucet/Contract.lean
 check_starter
 cd Faucet
 isolated noctium compile Contract.lean
-prove=(env MIDNIGHT_PP="$dest/params" "$dest/libexec/noctium-replay" prove-one build/noctium)
+reject 'offline, missing' env NOCTIUM_OFFLINE=1 noctium prove-one build/noctium
+isolated noctium parameters import "$tmp/import"
+prove=(env NOCTIUM_OFFLINE=1 noctium prove-one build/noctium)
 call='{"operation":"reprice","constructor":{},"inputs":{"seen":"5","next":"8"},"before":{"price":"5"},"after":{"price":"8"},"outputs":{},"refused":false}'
 reject 'expected one call' "${prove[@]}" <<<"[$call,$call]"
 reject 'state after call' "${prove[@]}" <<<"[${call/\"price\":\"8\"/\"price\":\"9\"}]"
