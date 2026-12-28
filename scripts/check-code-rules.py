@@ -207,8 +207,10 @@ def report(hits: list[Hit], update: bool) -> list[str]:
 def listed(text: str) -> Counter[str]:
     """Return the total of each rule in a list of known hits."""
     total: Counter[str] = Counter()
-    for rules in json.loads(text).values():
+    for path, rules in json.loads(text).items():
         total.update(rules)
+        if path == "docs/review/core/Challenge.lean.in":
+            total["unproved"] -= rules.get("unproved", 0)
     return total
 
 
@@ -256,6 +258,10 @@ def raised(root: Path, base: str) -> list[str]:
         }
         current = json.loads((root / INTERNAL).read_text()) if (root / INTERNAL).is_file() else {}
         problems += widened(listed_users, current, divided)
+    template = "docs/review/core/Challenge.lean.in"
+    limit = json.loads(base_list).get(template, {}).get("unproved", 24)
+    if json.loads(now_list).get(template, {}).get("unproved", 0) > min(24, limit):
+        problems.append(f"{template}: added an unproved comparator question")
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)

@@ -162,6 +162,20 @@ class MergeBase(unittest.TestCase):
             self.divided.write_text(json.dumps(divided))
         return "\n".join(CHECK["raised"](self.root, "main"))
 
+    def test_only_the_comparator_questions_have_a_separate_limit(self):
+        template = "docs/review/core/Challenge.lean.in"
+        for file, count, extra, accepted in (
+            (template, 24, 0, True),
+            (template, 25, 0, False),
+            (template, 24, 1, False),
+            (template, 23, 1, False),
+            ("docs/review/core/Solution.lean.in", 24, 0, False),
+        ):
+            with self.subTest(file=file, count=count, extra=extra):
+                rows = {file: {"unproved": count}, "other.lean": {"unproved": extra}}
+                (self.root / CHECK["KNOWN"]).write_text(json.dumps(rows))
+                self.assertEqual(not CHECK["raised"](self.root, "main"), accepted)
+
     def test_an_unchanged_or_smaller_list_passes(self):
         for known in ({"a.rs": 90_000, "b.rs": 80_000}, {"a.rs": 60_000}, {}):
             with self.subTest(known):
