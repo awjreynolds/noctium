@@ -18,7 +18,7 @@ below. That does not count as a result.
 - [Elan](https://github.com/leanprover/elan#installation). It installs the Lean
   version in `lean-toolchain`, which includes `leanexport`.
 - Some practice with Lean proofs. The guide does not teach Lean.
-- The [contract guide](../../guide/README.md), the [language page](../../guide/cheat-sheet.md) and
+- The [contract guide](../../guide/README.md), the [language page](../../language.md) and
   the [proof page](../proof-registration.md), read beforehand.
 
 Exercises need no wallet, Docker, Rust, network node or private data. After the
