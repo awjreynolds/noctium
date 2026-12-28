@@ -708,10 +708,184 @@ class RuntimeDependencies(unittest.TestCase):
 
     def test_a_method_outside_the_module_of_its_type_counts(self):
         sources = {
-            "low/deep.rs": "pub struct Deep;\nuse crate::Item;\nimpl Item { fn far(&self) {} }",
+            "low/deep.rs": "pub struct Deep;\nuse crate::Item;\nimpl Item { pub fn far(&self) {} }",
             "high.rs": "fn a(b: B) { b.far(); }",
         }
         self.assertEqual(self.graph(**sources)["high"], {"low::deep"})
+
+    def modules(self, **sources: str) -> dict:
+        """Read a crate that has only the named modules; `__` stands for `::`."""
+        files = {name.replace("__", "/") + ".rs": text for name, text in sources.items()}
+        for name in sources:
+            parent, _, child = name.rpartition("__")
+            owner = (parent.replace("__", "/") or "lib") + ".rs"
+            files[owner] = f"pub mod {child};\n" + files.get(owner, "")
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                file = Path(folder) / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text)
+            return DEPENDENCIES.dependencies(DEPENDENCIES.production(Path(folder)))
+
+    def test_function_local_imports_do_not_hide_each_other(self):
+        first = "pub fn a() { use crate::low::Item; let _ = Item; }\n"
+        second = "fn b() { use crate::other::Item; let _ = Item; }\n"
+        for order in (first + second, second + first):
+            graph = self.modules(
+                low="pub struct Item;\nfn c() { crate::high::a(); }",
+                other="pub struct Item;",
+                high=order,
+            )
+            with self.subTest(order):
+                self.assertEqual(graph["high"], {"low", "other"})
+                self.assertEqual(
+                    DEPENDENCIES.cyclic_edges(graph), {("low", "high"), ("high", "low")}
+                )
+
+    def test_a_function_local_import_is_read_only_in_its_block(self):
+        graph = self.modules(
+            low="pub struct Item;",
+            low__deep="pub fn a() {}",
+            other="pub struct Item;",
+            high="fn a() { use crate::low; low::deep::a(); }\n"
+                 "fn b() { use crate::other::*; Item; }",
+        )
+        self.assertEqual(graph["high"], {"low", "low::deep", "other"})
+        with self.assertRaisesRegex(TOOLS.ToolError, "cannot find crate::high::Item"):
+            self.modules(
+                low="pub struct Item;",
+                high="fn a() { use crate::low::Item; Item; }",
+                user="use crate::high::Item;",
+            )
+
+    def test_the_innermost_import_of_a_block_gives_the_meaning(self):
+        parts = {"low": "pub struct A;", "low__deep": "pub fn a() {}", "front": "pub use inner::B;",
+                 "front__inner": "pub fn b() {}\npub struct B;"}
+        both = {"low", "low::deep", "front", "front::inner"}
+        for text, expected in {
+            "fn a() { use crate::low as m; m::deep::a(); }\n"
+            "fn b() { use crate::front as m; m::inner::b(); }": both,
+            "fn a() { use crate::front as m; m::inner::b(); }\n"
+            "fn b() { use crate::low as m; m::deep::a(); }": both,
+            "fn a() { use crate::low as m; { use crate::front as m; m::inner::b(); } }":
+                {"low", "front", "front::inner"},
+            "fn a() { use crate::front::*; B; }": {"front", "front::inner"},
+        }.items():
+            with self.subTest(text):
+                self.assertEqual(self.modules(**parts, high=text)["high"], expected)
+
+    def test_two_module_imports_of_one_name_are_an_error(self):
+        with self.assertRaisesRegex(TOOLS.ToolError, "two imports outside a block are called Item"):
+            self.modules(low="pub struct Item;", other="pub struct Item;",
+                         high="use crate::low::Item;\nuse crate::other::Item;")
+
+    def test_a_typed_receiver_decides_between_two_methods_of_one_name(self):
+        restore = (
+            "use crate::{client::Attempt, proof::Target};\nimpl Target {\n"
+            "pub(crate) fn recovery_binding(&self, attempt: &Attempt) {}\n}\n"
+        )
+        layout = (
+            "use crate::client::Attempt;\npub struct Layout;\nimpl Layout {\n"
+            "fn recovery_binding(&self, attempt: &Attempt) {}\n}\n"
+        )
+        state = (
+            "pub fn committed(&self, target: &crate::proof::Target) "
+            "{ target.recovery_binding(self) }"
+        )
+        attempt = "pub struct Attempt;\n"
+        before = self.modules(
+            proof="pub struct Target;",
+            proof__restore=restore,
+            proof__layout=layout,
+            client=attempt + f"impl Attempt {{ {state} }}",
+        )
+        self.assertEqual(
+            DEPENDENCIES.cyclic_edges(before),
+            {("client", "proof::restore"), ("proof::restore", "client")},
+        )
+        after = self.modules(
+            proof="pub struct Target;",
+            client=attempt,
+            proof__layout=layout,
+            proof__restore=restore + f"impl Attempt {{ {state} }}",
+        )
+        self.assertEqual(DEPENDENCIES.cyclic_edges(after), set())
+
+    def test_a_stored_cell_moves_together_with_its_renderer(self):
+        cell = "pub(crate) fn root_cell_value() { record_values_json(); }\n"
+        renderer = "pub(crate) fn record_values_json() {}\n"
+        user = "fn read() { root_cell_value(); record_values_json(); }\n"
+        records = "ledger_schema::record_values"
+        apart = self.modules(
+            ledger_schema="",
+            collection_ffi=f"use crate::{records}::root_cell_value;\n{renderer}{user}",
+            ledger_schema__record_values=f"use crate::collection_ffi::record_values_json;\n{cell}")
+        self.assertEqual(DEPENDENCIES.cyclic_edges(apart),
+                         {("collection_ffi", records), (records, "collection_ffi")})
+        together = self.modules(
+            ledger_schema="", ledger_schema__record_values=cell + renderer,
+            collection_ffi=f"use crate::{records}::{{record_values_json, root_cell_value}};\n"
+                           + user)
+        self.assertEqual(together[records], set())
+        self.assertEqual(DEPENDENCIES.cyclic_edges(together), set())
+
+    def test_an_undecided_receiver_is_a_possible_use_of_each_method(self):
+        home = "pub struct A;\npub struct B;\n"
+        one = ("use crate::home::A;\nimpl A {\n"
+               "pub fn go(&self, x: u8) {} pub fn make(x: u8, y: u8) {} }\n"
+               "impl Named for A { fn by_trait(&self, x: u8) {} }")
+        two = "use crate::home::B;\nimpl B { pub fn go(&self, x: u8) {} }"
+        for text, expected in {
+            "fn a() { b().go(1); }": {"one", "two"},
+            "fn a(b: T) { b.go(1); }": {"one", "two"},
+            "fn a(b: &crate::home::A) { let b = c(b); b.go(1); }": {"home", "one", "two"},
+            "fn a(b: &crate::home::A) { c(|b| b.go(1)); }": {"home", "one", "two"},
+            "fn a(b: &'a mut crate::home::A) { b.go(1); }": {"home", "one"},
+            "fn a(b: &crate::home::B) { b.go(1,); }": {"home", "two"},
+            "fn a() { crate::home::A::go(b, 1); }": {"home", "one"},
+            "fn a() { b().go(); }": set(),
+            "fn a() { b().go(|x, y| x); }": {"one", "two"},
+            "fn a() { b().go(c::<T, U>(1)); }": {"one", "two"},
+            "fn a() { b().make(1); }": set(),
+            "fn a() { b().by_trait(1); }": set(),
+            "impl crate::home::A { fn a(&self) { self.go(1); } }": {"home", "one"},
+            "fn a(b: &mut std::fmt::Formatter<'_>) { b.c(2)\n.d.go(1); }": set(),
+            "use other::B;\nfn a(b: &B) { b.go(1); }": set(),
+            "use other::B;\nfn a(b: &B<T>) { b.go(1); }": {"one", "two"},
+            "fn a(b: &crate::home::A) { b.c()?.go(1); }": {"home", "one", "two"},
+            "fn a() { b().go(c(1, 2), [3, 4]); }": set(),
+        }.items():
+            with self.subTest(text):
+                graph = self.modules(home=home, one=one, two=two, high=text)
+                self.assertEqual(graph["high"], expected)
+
+    def test_a_method_of_a_trait_is_not_followed(self):
+        graph = self.modules(
+            home="pub struct A;", one__child="fn a() { b().by_trait(); }",
+            one="use crate::home::A;\nimpl Named for A { fn by_trait(&self) {} }")
+        self.assertEqual(graph["one::child"], set())
+
+    def test_a_possible_use_has_a_question_mark(self):
+        sources = {"lib": "", "home": "pub struct A;",
+                   "one": "use crate::home::A;\nimpl A { pub fn go(&self) {} }"}
+        for text, name in {"fn a() { b().go(); }": "A.go?",
+                           "fn a(b: &crate::home::A) { b.go(); }": "A.go"}.items():
+            with self.subTest(text):
+                self.assertEqual(DEPENDENCIES.uses(sources | {"high": text})["high", "one"], {name})
+
+    def test_a_private_method_is_no_possible_use_from_outside(self):
+        for seen, expected in {
+            "": set(),
+            "pub(super) ": set(),
+            "pub(crate) ": {"front::one"},
+        }.items():
+            with self.subTest(seen):
+                graph = self.modules(
+                    front="pub struct A;",
+                    high="fn a() { b().go(); }",
+                    front__one=f"use super::A;\nimpl A {{ {seen}fn go(&self) {{}} }}",
+                )
+                self.assertEqual(graph["high"], expected)
 
     def test_a_name_that_is_not_found_is_an_error(self):
         for text in ("use crate::low::Missing;", "fn a() { crate::nothing::b(); }"):

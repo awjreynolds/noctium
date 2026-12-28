@@ -10,8 +10,15 @@ ITEM = re.compile(
     r"(?<!')\b(?:struct|enum|union|trait|fn|type|const|static(?:\s+mut)?|macro_rules!)"
     r"\s+(?!fn\b)(\w+)"
 )
-INHERENT = re.compile(r"\bimpl(?:<[^{;]*?>)?\s+(?:\w+::)*(\w+)(?:<[^{;]*>)?\s*(?:where[^{;]*)?\{")
 PATH = re.compile(r"(?<![\w:])(\w+(?:::\w+)+)")
+TYPE = re.compile(r"\s*(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?((?:\w+::)*\w+)\s*(<)?")
+METHOD = re.compile(
+    r"(\bpub(?:\((?:in\s+)?([^)]*)\))?\s+)?(?:(?:async|const|unsafe)\s+)*\bfn\s+(\w+)"
+)
+CALL = re.compile(
+    r"(?:(?P<path>\b\w+(?:::\w+)*)::|(?P<name>(?<![\w.)\]?])\w+)?\s*\.\s*)"
+    r"(?P<method>\w+)\s*(?:::<[^()]*>\s*)?\("
+)
 
 TEST_ONLY = re.compile(r"#\[(?:cfg\((?:all\()?test\b[^\]]*\)|test)\]")
 ITEM_START = re.compile(
@@ -99,27 +106,58 @@ def top_level(code):
     return "".join(kept)
 
 
+def enclosing_block(code, position):
+    """Return the innermost pair of braces around a position, or None."""
+    depth = 0
+    for at in range(position - 1, -1, -1):
+        depth += (code[at] == "}") - (code[at] == "{")
+        if depth < 0:
+            return at, closing(code, at)
+    return None
+
+
 class Names:
     """The names that each module defines, imports and passes on."""
 
     def __init__(self, sources):
         self.sources = sources
-        self.bodies = {name: USE.sub("", code) for name, code in sources.items()}
+        self.bodies = {
+            name: USE.sub(lambda use: " " * len(use[0]), code) for name, code in sources.items()
+        }
         self.items = {
             name: set(ITEM.findall(top_level(body))) for name, body in self.bodies.items()
         }
         self.imported = {name: {} for name in sources}
         self.globs = {name: [] for name in sources}
         self.passed_on = {name: set() for name in sources}
+        self.local = {name: [] for name in sources}
         for name, code in sources.items():
-            for public, tree in USE.findall(code):
-                for path, local in imports(tree):
-                    if local == "*":
+            for match in USE.finditer(code):
+                block = enclosing_block(code, match.start())
+                for path, local in imports(match[2]):
+                    if block:
+                        self.local[name].append((block, path, local))
+                    elif local == "*":
                         self.globs[name].append(path.removesuffix("::*"))
-                        continue
-                    self.imported[name][local] = path
-                    if public:
-                        self.passed_on[name].add(local)
+                    else:
+                        self.add_import(name, local, path, match[1])
+
+    def add_import(self, name, local, path, public):
+        if local != "_" and self.imported[name].get(local, path) != path:
+            raise ToolError(f"{name}: two imports outside a block are called {local}")
+        self.imported[name][local] = path
+        if public:
+            self.passed_on[name].add(local)
+
+    def at(self, name, position, path):
+        """Return the full path that a path names inside the blocks around a position."""
+        first, colons, rest = path.partition("::")
+        inner = [
+            (block[1] - block[0], full)
+            for block, full, local in self.local[name]
+            if local == first and block[0] <= position < block[1]
+        ]
+        return min(inner)[1] + colons + rest if inner else path
 
     def owner(self, name, path):
         """Return the module and the item that a path names, or None for another crate."""
@@ -185,8 +223,15 @@ def uses(sources):
             child = target and (name == "lib" or target[0].startswith(name + "::"))
             if local in words or local not in names.passed_on[name] or not child:
                 add(name, target)
-        for path in PATH.findall(body):
-            add(name, names.owner(name, path))
+        for block, path, local in names.local[name]:
+            target = names.owner(name, path.removesuffix("::*"))
+            add(name, target)
+            if local == "*" and target and target[1] == "self":
+                for word in re.findall(r"\w+", body[slice(*block)]):
+                    if inside(target[0], word) not in sources:
+                        add(name, names.member(target[0], [word], ())[0])
+        for path in PATH.finditer(body):
+            add(name, names.owner(name, names.at(name, path.start(), path[1])))
         for glob in names.globs[name]:
             target = names.owner(name, glob)
             if target and target[1] != "self":
@@ -199,33 +244,194 @@ def uses(sources):
     return found
 
 
+def after_generics(code, at):
+    """Return the offset after the angle brackets that may stand at a position."""
+    at += len(code[at:]) - len(code[at:].lstrip())
+    if code[at : at + 1] != "<":
+        return at
+    depth = 0
+    for offset in range(at, len(code)):
+        depth += (code[offset] == "<") - (code[offset] == ">" and code[offset - 1] != "-")
+        if not depth:
+            return offset + 1
+    raise ToolError("unbalanced angle brackets")
+
+
+def arguments(text):
+    """Count the arguments of a call, or return None when commas can mean something else."""
+    if "|" in text or "::<" in text:
+        return None
+    return len(split_top(text, "([{", ")]}"))
+
+
+def split_top(text, opening, ending):
+    parts, depth = [""], 0
+    for at, character in enumerate(text):
+        depth += character in opening
+        depth -= character in ending and text[max(at - 1, 0) : at + 1] != "->"
+        if character == "," and not depth:
+            parts.append("")
+        else:
+            parts[-1] += character
+    return [part for part in parts if part.strip()]
+
+
+class Impl:
+    """One impl block with the type that it is for."""
+
+    def __init__(self, names, module, code, match):
+        self.start = code.index("{", match.end() - 1)
+        self.end = closing(code, self.start)
+        header = code[after_generics(code, match.end()) : self.start]
+        trait, _, subject = re.sub(r"\bfor\s*<", "for<", header).rpartition(" for ")
+        self.inherent = not trait
+        path = TYPE.match(subject)
+        self.owner = path and names.owner(module, names.at(module, match.start(), path[1]))
+
+
+class Function:
+    """One function with its visibility and parameters."""
+
+    def __init__(self, module, code, match):
+        self.module, self.start, self.name = module, match.start(), match[3]
+        opening = code.index("(", after_generics(code, match.end()))
+        body = closing(code, opening)
+        self.parameters = split_top(code[opening + 1 : body - 1], "([{<", ")]}>")
+        while code[body] not in "{;":
+            body = closing(code, body) if code[body] in "([" else body + 1
+        self.end = closing(code, body) if code[body] == "{" else body
+        self.body = code[body : self.end]
+        self.scope = module
+        if match[1]:
+            self.scope = {None: "lib", "crate": "lib", "super": outside(module)}.get(match[2])
+        if self.scope is None:
+            self.scope = match[2].removeprefix("crate::")
+        self.receiver = bool(self.parameters) and bool(
+            re.fullmatch(r"\s*&?\s*(?:'\w+\s+)?(?:mut\s+)?self\b.*", self.parameters[0], re.S)
+        )
+
+    def visible(self, module):
+        return self.scope == "lib" or f"{module}::".startswith(self.scope + "::")
+
+    def type_of(self, name):
+        """Return the type text of a parameter that nothing in the body can shadow."""
+        binding = (
+            rf"\blet\b[^=;]*\b{name}\b|\|[^|;]*\b{name}\b[^|;]*\||\b{name}\b[^;=]*=>"
+            rf"|\bfor\b[^{{]*\b{name}\b[^{{]*\bin\b"
+        )
+        for parameter in self.parameters:
+            pattern, _, kind = parameter.partition(":")
+            if re.fullmatch(rf"\s*(?:mut\s+)?{name}\s*", pattern):
+                return None if re.search(binding, self.body) else kind
+        return None
+
+
+def innermost(blocks, position):
+    around = [block for block in blocks if block.start <= position < block.end]
+    return max(around, key=lambda block: block.start, default=None)
+
+
 def methods(names):
     """Yield the uses of methods that stand outside the module of their type.
 
-    A call names no module, so a method counts only when no other type has one with its name.
+    A receiver counts as decided when it is `self`, a path or a parameter with a type of this
+    crate. Any other call is a possible use of each method that it can see and that takes as many
+    arguments. Its name then ends with a question mark.
     """
-    sources = names.sources
-    blocks = {}
-    for key, code in sources.items():
-        for block in INHERENT.finditer(code):
-            body = top_level(code[block.end() : closing(code, block.end() - 1) - 1])
-            for method in re.findall(r"\bfn\s+(\w+)", body):
-                blocks.setdefault(method, set()).add((key, block[1]))
-    for method, places in blocks.items():
-        for place, owner in places:
-            home = names.owner(place, owner)
-            if owner == "Schema":
-                callers = {key for key in sources if key.startswith("aggregates::")}
-            elif (owner, method) == ("PreparationCursor", "finish"):
-                callers = {"preparation"}
-            elif len(places) > 1 or not home or home[0] == place:
+    blocks, functions, defined = {}, {}, {}
+    for module, code in names.bodies.items():
+        blocks[module] = [
+            Impl(names, module, code, match)
+            for match in re.finditer(r"(?<![\w>(,&:=+] )(?<![(<&:])\bimpl\b", code)
+        ]
+        functions[module] = [Function(module, code, match) for match in METHOD.finditer(code)]
+        for function in functions[module]:
+            block = innermost(blocks[module], function.start)
+            if block and block.inherent and block.owner:
+                defined.setdefault(function.name, []).append((block.owner, function))
+    distant = {
+        method: places
+        for method, places in defined.items()
+        if any(owner[0] != function.module for owner, function in places)
+    }
+    for module, code in names.bodies.items():
+        for call in CALL.finditer(code):
+            for owner, function, sure in callees(
+                names, module, call, distant, blocks[module], functions[module]
+            ):
+                if function.module not in (module, owner[0]):
+                    yield (
+                        (module, function.module),
+                        f"{owner[1]}.{function.name}{'' if sure else '?'}",
+                    )
+
+
+def chain_root(code, at):
+    """Return the name that starts a chain of calls and fields ending at a position, or None."""
+    while True:
+        text = code[:at].rstrip()
+        while text.endswith((")", "]", "?")):
+            if text[-1] == "?":
+                text = text[:-1].rstrip()
                 continue
-            else:
-                callers = set(sources)
-            call = re.compile(rf"(?:\.\s*|\b(?:{owner}|Self)::){method}\s*\(")
-            for key in callers - {place}:
-                if call.search(sources[key]):
-                    yield (key, place), f"{owner}.{method}"
+            depth = 0
+            for start in range(len(text) - 1, -1, -1):
+                depth += (text[start] in ")]") - (text[start] in "([")
+                if not depth:
+                    break
+            text = text[:start].rstrip()
+        name = re.search(r"\w+$", text)
+        if not name:
+            return None
+        before = text[: name.start()].rstrip()
+        if not before.endswith("."):
+            return None if before.endswith(("::", "!")) else name[0]
+        at = len(before) - 1
+
+
+def parameter_type(names, module, functions, name, position):
+    """Return the owner of the type of a parameter, and whether another crate has that type."""
+    function = innermost(functions, position)
+    kind = TYPE.match(function.type_of(name) or "") if function and name else None
+    if not kind or (kind[2] and not re.match(r"<\s*'\w+\s*>", kind.string[kind.start(2) :])):
+        return None, False
+    path = names.at(module, position, kind[1]).split("::")
+    owner, known = names.follow(module, path, ())
+    return owner, owner is None and (known or path[0] in ("std", "core", "alloc"))
+
+
+def callees(names, module, call, distant, blocks, functions):
+    """Return the methods that a call names, or all that it can name."""
+    places = [
+        (owner, function)
+        for owner, function in distant.get(call["method"], [])
+        if function.visible(module)
+    ]
+    if not places:
+        return []
+    code = names.bodies[module]
+    receiver = call["path"] or call["name"]
+    if receiver in ("self", "Self"):
+        block = innermost(blocks, call.start())
+        kind = block and block.owner
+    elif call["path"]:
+        path = names.at(module, call.start(), receiver).split("::")
+        kind = names.follow(module, path, ())[0]
+        return [(owner, function, True) for owner, function in places if owner == kind]
+    else:
+        root = receiver or chain_root(code, call.start())
+        kind, foreign = parameter_type(names, module, functions, root, call.start())
+        if foreign:
+            return []
+        kind = kind if receiver else None
+    if any(owner == kind for owner, _ in distant[call["method"]]):
+        return [(owner, function, True) for owner, function in places if owner == kind]
+    given = arguments(code[call.end() : closing(code, call.end() - 1) - 1])
+    return [
+        (owner, function, False)
+        for owner, function in places
+        if function.receiver and given in (None, len(function.parameters) - 1)
+    ]
 
 
 def dependencies(sources):
