@@ -957,7 +957,7 @@ jobs:
               --test guarded_constructor_set --test guarded_constructor_list_counter \
               --test ordered_constructor_counter_read --test constructor_record_list \
               --test generic_record_cell --test generic_record_map \
-              --test generic_scalar_cell_constructor -- --ignored
+              --test generic_scalar_cell_constructor --test constructor_state -- --ignored
           NOCTIUM_RECORD_CONSTRUCTOR_DIR="$artifacts/record-constructor" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --test flat_record_cell --test record_constructor \

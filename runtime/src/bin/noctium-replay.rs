@@ -122,7 +122,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && name == "pushFront" {
+        if kind == "step" && matches!(name, "pushFront" | "insert") {
             continue;
         }
         if !matches!(
@@ -144,9 +144,10 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
 }
 
 #[test]
-fn replay_accepts_ordered_scalar_pushes_and_reports_unknown_steps() {
+fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() {
     let plan = serde_json::json!({"constructor":{"actions":[
         {"kind":"step","effect":{"op":"pushFront"}},
+        {"kind":"step","effect":{"op":"insert"}},
         {"kind":"step","effect":{"op":"unknown"}}
     ]}});
     assert_eq!(
