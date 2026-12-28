@@ -128,14 +128,14 @@ private def lowerEnumCast (context : LowerContext) (site : Source) (name : Ident
   let _ ← checkedFieldlessEnumMembers name codec.payload
   let value ← context.lower source none Bool.false
   if value.type == .composite codec.payload then return value
-  let message := "enum casts require a Native or UInt value"
   let tag ← match value.type with
     | .scalar .native => pure value.term
     | .scalar (.uint _) => pure (.cast .native value.term)
     | .composite type@(.enumeration _) => do
-      unless ← compactFieldlessEnumCompatible site codec.payload type do throwErrorAt site message
+      unless ← compactFieldlessEnumCompatible site codec.payload type do
+        throwErrorAt site "enum casts require a Native or UInt value"
       pure (.project value.term .enumTag)
-    | _ => throwErrorAt site message
+    | _ => throwErrorAt site "enum casts require a Native or UInt value"
   let result := mergeLowered (.composite codec.payload) (.composite codec.payload [tag]) [value]
   pure {result with
     generatedValidity := s!"checked enum cast {sourceText site}" :: result.generatedValidity}
