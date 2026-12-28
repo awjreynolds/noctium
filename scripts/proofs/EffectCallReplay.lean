@@ -49,7 +49,7 @@ theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
     (encoded : encodeState decls state = some slots) :
     Accepted circuit ctx hash slots state.events out ↔
       ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
-        (∀ step ∈ steps, OpenZeppelinPort.ConfidentialTokenNative.Holds ctx hash w step) ∧
+        (∀ step ∈ steps, Zkir.Constraint.Holds ctx hash w step) ∧
         out.streams.publicValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
           (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«public» steps) ∧
         out.streams.privateValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
