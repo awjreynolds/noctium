@@ -156,6 +156,10 @@ class InstalledScratch(unittest.TestCase):
             self.assertEqual(result.strip(), f"true {folder}")
 
 
+PARAMETER_COMMANDS = ("noctium parameters fetch", "noctium parameters check",
+                      "noctium parameters import /path/to/parameters")
+
+
 class TokenGuide(unittest.TestCase):
     pages = {
         "README": ["sh"],

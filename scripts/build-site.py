@@ -92,6 +92,7 @@ def guide():
     pages = {}
     commands = {line for _, _, kind, body in TEST["blocks"]() if kind == "console"
                 for line, _ in TEST["transcript"](body)}
+    commands.update(TEST["PARAMETER_COMMANDS"])
     for name, kinds in TEST["TokenGuide"].pages.items():
         page = (GUIDE / f"{name}.md").read_text()
         fences = FENCE.findall(page)
