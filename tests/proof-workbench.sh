@@ -49,7 +49,7 @@ proof check proofs.PrivateClaimVerification _root_.PrivateClaim.claim "_root_.$c
 # The generated text must elaborate as ordinary Lean once only the proof
 # body is filled. Reuse an existing proof without changing the statement.
 proof scaffold "${claimArgs[@]}" functional >"$work/claim"
-grep -F 'examples/PrivateClaim.lean:32:3' "$work/claim"
+grep -F 'examples/PrivateClaim.lean:36:3' "$work/claim"
 grep -F "theorem $claim.policy.functionalScaffold : Noctium.Verification.FunctionalObligation $claim.policy := by" "$work/claim"
 grep -F 'hInvariant hPrecondition hRun' "$work/claim"
 awk -v proof="$claim.functional" '
@@ -92,7 +92,7 @@ grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"
 grep -F 'operation source location: examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 
 reject wrong_obligation check "${claimArgs[@]}" privacy "$claim.functional"
-grep -F 'examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'examples/PrivateClaim.lean:36:3' "$work/error"
 grep -F "Noctium.Verification.PrivacyObligation $claim.policy" "$work/error"
 
 # The CLI can evaluate an opaque selector even when kernel reduction cannot
@@ -112,7 +112,7 @@ reject "wrong_obligation: submitted proof '$claim.functional'" check OpaqueClaim
 grep -F 'expected privacy proposition:' "$work/error"
 grep -F 'Noctium.Verification.PrivacyObligation claimPolicy' "$work/error"
 grep -F 'contract/operation: PrivateClaim.claim' "$work/error"
-grep -F 'operation source location: examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'operation source location: examples/PrivateClaim.lean:36:3' "$work/error"
 
 reject unknown_proof check "${tokenArgs[@]}" functional "$token.missing"
 grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
@@ -124,7 +124,7 @@ grep -F 'policy target: OpenZeppelinPort.ConfidentialToken.totalSupply (entrypoi
 grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 reject 'proof_scaffold_operation_missing: PrivateClaim.missing' check proofs.PrivateClaimVerification \
   PrivateClaim.missing "$claim.policy" functional "$claim.functional"
-grep -F 'policy target: PrivateClaim.claim (entrypoint index 0) at examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'policy target: PrivateClaim.claim (entrypoint index 0) at examples/PrivateClaim.lean:36:3' "$work/error"
 reject wrong_obligation check tests.Verification VerificationFixture.contract.run \
   VerificationFixture.wrongSpecPolicy functional VerificationFixture.functional
 reject forbidden_axiom check tests.Verification VerificationFixture.contract.run \

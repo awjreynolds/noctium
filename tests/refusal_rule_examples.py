@@ -15,7 +15,9 @@ REFUSALS = {
     ),
     "tests/test_crash.py": (
         "def test_a(self, run, why, log, require):\n"
-        "    self.assertNotEqual(run.returncode, 0)\n    self.assertTrue(run.returncode, log)\n"
+        "    self.assertNotEqual(run.returncode, 0)\n    self.assertNotEqual(run.returncode, 0, log)\n"
+        "    self.assertTrue(run.returncode)\n    print(run.returncode != 0)\n"
+        "    if run.returncode == 0 and why in log:\n        return\n    self.assertTrue(run.returncode, log)\n"
         "    assert run.returncode, log\n    assert run.returncode and why in log, log\n"
         "    assert run.returncode != 0 and why in log\n    require(run.returncode != 0, log)\n"
         "    if run.returncode == 0 or why not in log:\n        raise SystemExit(log)\n"
@@ -23,7 +25,7 @@ REFUSALS = {
         "    assert run.returncode == 1 and why in log\n    require(run.returncode == 1, log)\n"
         "    if run.returncode != 1 or why not in log:\n        raise SystemExit(log)\n"
         "    if run.returncode:\n        raise SystemExit(log)\n    assert run.returncode == 0, log\n",
-        {"crash-as-refusal": 8},
+        {"crash-as-refusal": 10},
     ),
     "tests/crash.mjs": (
         "assert.notEqual(run.status, 0)\nassert.notEqual(run.status, 0, log)\n"
@@ -33,14 +35,16 @@ REFUSALS = {
     ),
     "tests/crash.ts": (
         "assert.notEqual(run.status, 0)\nassert.ok(run.status > 0, log)\n"
+        "assert.notEqual(run.status, 0, log)\nassert.ok(run.status > 0)\n"
         "assert.equal(run.status, 1, log)\n",
-        {"crash-as-refusal": 2},
+        {"crash-as-refusal": 4},
     ),
     "tests/crash.sh": (
         "#!/usr/bin/env bash\nif lean a > b 2>&1; then exit 1; fi\n"
         "if lean a > b 2>&1; then\n  echo c >&2\n  exit 1\nfi\n"
         "refused b b lean a\nif ! lean a > b 2>&1; then exit 1; fi\n"
-        "if grep -Fq a b; then exit 1; fi\n",
+        "if grep -Fq a b; then exit 1; fi\nif lean a > b; then echo c; fi\n"
+        "if lean a > b; then exit 1; else echo c; fi\n",
         {"crash-as-refusal": 2},
     ),
 }

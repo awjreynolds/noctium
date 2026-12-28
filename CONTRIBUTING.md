@@ -19,11 +19,11 @@ lake build
 Run one Lean test and one quick check of the repository:
 
 ```sh
-lake env lean tests/StructuredCells.lean
+python3 scripts/check-unrun-lean.py tests/StructuredCells.lean
 python3 scripts/check-branding.py
 ```
 
-A Lean test passes when Lean reports no error. [tests/README.md](tests/README.md) says which test belongs to which stage. To test a contract project, use [`noctium test`](docs/guide/testing.md).
+A Lean test passes when Lean reports no error. The command first compiles what the test imports. Plain `lean` loads old module files from a copied `.lake` without a warning, and then it can crash or give a wrong result. [tests/README.md](tests/README.md) says which test belongs to which stage. To test a contract project, use [`noctium test`](docs/guide/testing.md).
 
 ## Development checks
 
