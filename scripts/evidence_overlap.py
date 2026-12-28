@@ -14,6 +14,8 @@ TOOL_PROGRAM = Path(__file__).with_name("evidence_tool.py")
 SHARED = {"cargo": str(use_checkout_target(".", {})), "native-220": "build/native-220"}
 CODE = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 WORDS = re.compile(r"[\w.-]+")
+SCHEDULER = {"evidence-steps.sh", "refresh-evidence.py", "evidence_overlap.py", "evidence_pins.py", "evidence_start.py",
+             "evidence_touch.py"}
 CALLED = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts|rs|lean)\b")
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 MODULE = re.compile(r"\b(?:proofs|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
@@ -51,10 +53,8 @@ def commands(driver):
 class Reads:
     def __init__(self, root, graph, driver, files):
         self.root, self.graph, self.commands = root, graph, commands(driver)
-        own = {"evidence-steps.sh", "refresh-evidence.py", Path(__file__).name,
-               "evidence_pins.py", "evidence_start.py", "evidence_touch.py"}
         self.files = {f: (root / f).read_text(errors="replace") for f in files
-                      if f.endswith(CODE) and Path(f).name not in own and (root / f).is_file()}
+                      if f.endswith(CODE) and Path(f).name not in SCHEDULER and (root / f).is_file()}
         self.named = {}
         for file in self.files:
             self.named.setdefault(Path(file).name, set()).add(file)

@@ -23,7 +23,7 @@ from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Qui
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
 from evidence_resources import inspect_graph, inventory
-from evidence_start import report, start
+from evidence_start import report, start, writer_of
 from evidence_touch import touched
 from paused_hosts import paused
 from record_pins import OWNERS as RECORDS, validate_producers, verify_products
@@ -534,7 +534,8 @@ def dry_start():
     names = set(re.findall(r"^  (R[\w-]+)\)", driver, re.M))
     tools = inventory(ROOT, driver, git("ls-files").splitlines())
     structure = (validate, graph, names), (inspect_graph, ROOT, graph, driver)
-    faults, stops = start(ROOT, graph, driver, structure, tools, helper_folder(), RECORDS)
+    faults, stops = start(ROOT, graph, driver, structure, tools, helper_folder(), RECORDS,
+                          writer_of(ROOT, graph, driver, git("ls-files").splitlines()))
     return report(graph, faults, stops)
 
 

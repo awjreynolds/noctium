@@ -158,7 +158,7 @@
     "docs/development/sdk-clean-build.md": "fbf42928a4ed77fbf587ee27ef168cc62df5b985adbdcfbd57d17d9c94222719",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
     "docs/development/sdk-linux-key.md": "f35ca878c8ff65193846f6997d80a67cdc78c63cb4e642558e584cb60d383c13",
-    "docs/development/sdk-operation-coverage.md": "000e92496843a07f61cb3f868027d1f473e2006b75b789025e0f8a11e77733e5",
+    "docs/development/sdk-operation-coverage.md": "f3f22e3cd55ba0947113b912eb359f4452c6f524208ccd5397444d886f9d186c",
     "docs/development/sdk-pair-deployment-replay.md": "ea9c5d6fdbd376271e7149e164b5dfde9444afc4a599f57201d5335741fdd7b9",
     "docs/development/sdk-scalar-builders.md": "60cddfee0009ac5a6c5d6233a26029faeaa91445603d7dd2260a0671651f789d",
     "docs/development/second-authority-rotation.md": "e25d4939a49fd085d0eb54e2dd237f602f4f2a81add67ca1b5e0f59f0d8bc516",
@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
-      "digest": "79cb533860da62833059de8a34f9ab3235a3ef10862e69aeadc6c2be295382a8"
+      "digest": "018a4429207f5c9600626bfef24ce34d25878244077cb15a9d63172b84845b76"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

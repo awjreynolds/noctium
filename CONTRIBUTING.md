@@ -35,8 +35,8 @@ the compiler or run a Lean test. A PR that changes
 only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
 
-Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
-After you change a pinned file, renew its digest with the named step, or list it as open with `python3 -B scripts/pending_evidence.py --hold 'REASON'`. Every pull request checks this.
+Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
+After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. A new digest without a run stays open. Every pull request checks this.
 Run `python3 -B scripts/refresh-evidence.py --dry` after you change a step or its programs. It starts every step without the work and names each fault.
 
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux

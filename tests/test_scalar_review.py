@@ -588,7 +588,7 @@ class CollectingPass(unittest.TestCase):
             self.assertIn(" ".join(line), result.stderr)
 
     def test_a_step_that_later_steps_use_stops_both_passes(self):
-        for step in ("check-sdk-source-pins.py", "check-sdk-inventory.sh", "lake build", "proofs/SDKScalarPolicy.lean",
+        for step in ("evidence_pins.py", "check-sdk-inventory.sh", "lake build", "proofs/SDKScalarPolicy.lean",
                      "sdk-operation-coverage.py"):
             for options in ((), ("--first-pass",)):
                 with self.subTest(step=step, options=options):

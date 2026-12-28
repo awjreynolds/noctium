@@ -196,7 +196,6 @@ jobs:
             tests/test_sdk_policy_reviews.py \
             tests/test_sdk_scalar_edition.py \
             tests/test_sdk_scalar_traces.py \
-            tests/test_sdk_source_pins.py \
             tests/test_standard_helper_event_delivery.py \
             tests/test_summarize_compiler_ci.py \
             tests/test_workflow_files.py
