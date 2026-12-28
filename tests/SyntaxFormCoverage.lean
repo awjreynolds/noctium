@@ -185,49 +185,23 @@ private def walks : List Walk := [
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `expression
     default := "refused with a message"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
-      "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
-      "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
-      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
-      "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax", "readableEitherLeft",
-      "readablePackBytes", "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
     default := "an undetermined leaf"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssertThenAssertUnit_(_)", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
-      "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
-      "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
-      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
-      "nlexprWitness_(_)", "readableEitherLeft", "readablePackBytes", "readableSequenceSlice",
-      "readableVector", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
     default := "a total expression"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDefault(_)",
-      "nlexprDeserialize(Payload_,_)", "nlexprDo_Return_End", "nlexprEither(_,_,_)",
-      "nlexprElementAt(_,_)", "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)",
-      "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)",
-      "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "nlexpr_", "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
-      "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Authoring, function := `lowerExpr
     default := "refused with a message"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])",
-      "nlexprCallCommitment(_,_,_,[_],[_])", "nlexprCallCommitment(_,_,_,_,[_],[_])",
-      "nlexprCopyValue(_)", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "ordinaryTupleProjectionSyntax", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitSourceExpression
     default := "handed to `expression`, or refused if it uses a nominal UInt"
     handled := .only [
@@ -313,6 +287,20 @@ run_meta do
   walks.forM (·.check [])
   delegates `elaborateEntryEffect `elaborateCoinState
   delegates `elaborateCoinState `elaborateEffect
+
+private def absent (source : TSyntax `nlexpr) :
+    Option (Noctium.Surface.Aggregate (TSyntax `nlexpr)) :=
+  Noctium.Surface.readAggregates source
+
+run_meta do
+  let .ok written := Parser.runParserCategory (← getEnv) `nlexpr "none(Name)"
+    | throwError "none(Name) is no expression"
+  let [name, type] := written.getArgs.toList.mergeSort (fun left _ => left[1].isIdent)
+    | throwError "none(Name) has other readings than a name and a type"
+  unless name[1].isIdent && !type[1].isIdent do throwError "none(Name) lost a reading"
+  let some (.absentNamed _) := absent ⟨written⟩ | throwError "a written none(Name) is a name"
+  let some (.absentScalar _) := absent ⟨type⟩ | throwError "none(type) alone is a type"
+  if (absent ⟨name⟩).isSome then throwError "none(name) alone cannot be written"
 
 syntax "unhandledExpression(" nlexpr ")" : nlexpr
 syntax "unhandledEffect(" nlexpr ")" : nleffect

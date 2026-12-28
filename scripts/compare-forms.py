@@ -72,7 +72,8 @@ VALUES = {
 BESIDE = ("number", "small", "1")
 SPREADS = ["..flags, flag", "flag, ..flags", "..tuple(small, flag), digest", "..two, small", "..digest",
            "..pair", "..small", "small, ..short, small", "..tuple(score, flag), score", "..default(Unit)",
-           "small, ..vector(small, wide)", "..some(small)"]
+           "small, ..vector(small, wide)", "..some(small)", "1, number", "number, 1", "small, 1, number",
+           "some(1), some(number)", "some(number), some(1)"]
 NEAR = [("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "digest"),
         ('assert(flag, "held", flag)', "flag"), ("small", "wide"), ("score", "level"), ("score", "small"), ("amount", "number"),
         ("digest", "short"), ("kp", "rp"), ("ks", "es"), ("jp", "js"), ("phase", "score"),
@@ -92,7 +93,7 @@ OPTIONS = {
     "nltype": [*dict.fromkeys(TYPES.values()), "UInt 128", "UIntRange 200", "Bytes 36", "Missing",
                "ContractRef PeerCall", "[Native, Bool]", "Vector(2, Native)", "Maybe(Native)",
                "Either(Native, Bool)"],
-    "nlcallvalue*": ["", "small", "flag", "small, small"],
+    "nlcallvalue*": ["", "small", "flag", "small, small", "small, flag", "stored := fields(small)"],
     "noctium_callback_step*": ["", "let held := small", 'assert flag, "held"',
                                'let held := small assert flag, "held"'],
     "noctium_record_field*": ["", "count := small, ready := flag", "..pair", "..pair, count := small",
@@ -120,14 +121,16 @@ RIGHT = {
                ["some(score)", "value"], ["tuple(small, flag)", "count"], ["pair", "count"], ["pair", "absent"], ["small", "count"]],
     'elementAt(': [["flags", "1"], ["flags", "2"], ["flags", "cast(UInt 8, witness FormCases.lookup(number))"],
                    ["tuple(score, flag)", "0"], ["vector(small, small)", "small"], ["pair", "0"], ["tuple(small, flag)", "1"]],
-    'encode(': [["pairWire", "pair"], ["statusWire", "status"]],
+    'encode(': [["pairWire", "pair"], ["statusWire", "status"],
+                ["statusWire", "cast(Payload statusWire, witness FormCases.lookup(number))"]],
     'decode(': [["pairWire", "two"], ["statusWire", "two"]],
     'slice(': [["flags", "0", "1"], ["flags", "1", "1"], ["flags", "1", "3"], ["digest", "0", "20"],
                ["tuple(small, flag)", "1", "2"], ["tuple(score, flag)", "0", "1"], ["pair", "0", "1"],
                ["default(Unit)", "0", "0"]],
     'left(': [["eitherWire", "default(Payload pairWire)"], ["eitherWire", "pair"], ["pairWire", "pair"]],
     'right(': [["eitherWire", "flags"], ["pairWire", "pair"]],
-    'witness': [["FormCases.lookup", "number"], ["missing", "number"]],
+    'witness': [["FormCases.lookup", "number"], ["missing", "number"], ["FormCases.level", "score"],
+                ["FormCases.ready", "flags, pair"], ["FormCases.accept", "tuple()"]],
     'map(': [["flags", "item", "item"], ["flags", "item", "boolNot(item)"],
              ["tuple(small, small)", "item", "add(item, 1)"], ["flags, flags", "item other", "item"]],
     'fold(': [["small", "flags", "total item", "total"], ["flag", "flags", "total item", "item"]],
@@ -138,6 +141,8 @@ RIGHT = {
     'persistentCommitFab(': [[*FAB[:2], "digest", FAB[2]]],
     'transientCommitFab(': [[*FAB[:2], "number", FAB[2]]],
     'callCommitment(': [["Peer", '"update"', "number", "small", "small"],
+                        ["Peer", '"join"', "number", "small, flag", "small, flag"],
+                        ["Peer", '"join"', "number", "small, sub(small, small)", "small, flag"],
                         ['"update"', "number", "small", "small"],
                         ["Peer", "PeerCall", '"update"', "number", "small", "small"]],
     'default(': [["statusWire"], ["pairWire"], ["eitherWire"]],
@@ -154,7 +159,97 @@ NOMINAL_BYTES = [
     "concatBytes(sliceBytes(sha512(tuple(score)), 0, 4), sliceBytes(sha512(tuple(score)), 4, 32))",
     "deserialize(Bytes32, serialize(keccak256(tuple(score)), 34))",
 ]
+NONE = "map([tuple()], fun item => item)"
+SHADOWED = {
+    "let": [
+        ["small", "flag", "let small := digest in small"], ["small", "digest", "do let small := flag return small end"],
+        ["small", "flags", "map([small], fun small => boolNot(small))"],
+        ["small", "flags", "fold(flag, [small], fun flag small => boolAnd(flag, small))"],
+        ["held", "vector(1, small)", "let small := held in elementAt(small, 0)"],
+        ["held", "some(score)", "let other := tuple(held) in eq(field(elementAt(other, 0), value), score)"],
+        ["held", "some(score)", "let other := tuple(held) in eq(field(elementAt(other, 0), value), small)"],
+        ["held", "some(score)", "tuple(held)"],
+        ["held", NONE, "eq(held, tuple())"], ["held", NONE, "eq(tuple(), held)"], ["held", NONE, "held"],
+        ["held", NONE, "flag"], ["held", NONE, "let held := flag in eq(held, flag)"],
+        ["held", NONE, "let other := held in eq(other, tuple())"],
+        ["held", NONE, "let other := held in let held := flag in eq(other, tuple())"],
+        ["held", NONE, "map([flags], fun held => eq(held, flag))"],
+        ["held", NONE, "map([flags], fun item => eq(held, tuple()))"],
+        ["held", NONE, "fold(flag, [flags], fun held item => eq(held, item))"],
+        ["held", NONE, "fold(eq(held, tuple()), [flags], fun total item => item)"],
+        ["held", NONE, "do let held := flag return eq(held, flag) end"],
+        ["held", NONE, "do let other := held assert eq(other, tuple()), \"m\" return flag end"],
+        ["held", NONE, "witness FormCases.accept(held)"],
+        ["held", NONE, "let other := held in witness FormCases.accept(other)"],
+        ["held", NONE, "let held := flags in witness FormCases.accept(held)"],
+        ["held", NONE, "let held := default(Payload noneWire) in witness FormCases.accept(held)"],
+        ["held", NONE, "do let other := held return witness FormCases.accept(other) end"],
+        ["held", NONE, "map([flags], fun item => witness FormCases.accept(held))"],
+        ["held", NONE, "map([flags], fun held => witness FormCases.accept(held))"],
+        ["held", NONE, "fold(number, [flags], fun total item => witness FormCases.accept(held))"],
+        ["held", NONE, "tuple(witness FormCases.accept(held), eq(held, tuple()))"],
+        ["held", f"ite(flag, {NONE}, {NONE})", "witness FormCases.accept(held)"],
+        ["held", f"let other := {NONE} in other", "witness FormCases.accept(held)"],
+        ["held", f"do let other := {NONE} return other end", "eq(held, tuple())"],
+    ],
+    "do": [
+        ["let small := flag let small := digest", "small"],
+        ['let small := flag assert small, "m" let small := digest', "small"],
+        ['let small := flag let held := small let small := digest assert held, "m"', "tuple(small, held)"],
+        ['assert small, "m"', "small"], ['assert assert(flag, "n", flag), "m"', "small"],
+        ["let small := map([flags], fun small => small)", "small"],
+        [f"let held := {NONE}", "witness FormCases.accept(held)"], [f"let held := {NONE}", "held"],
+    ],
+    "map(": [
+        ["flags", "small", "small"], ["flags", "item", "let item := digest in item"],
+        ["flags", "item", "map([flags], fun item => item)"], ["flags, digest", "item other", "other"],
+        ["flags", "item", "do let small := item let item := small return item end"],
+        ["flags", "item", "fold(item, [flags], fun item other => boolAnd(item, other))"],
+        ["tuple()", "item", "item"], ["tuple()", "item", "flag"], ["tuple()", "item", "add(item, 1)"],
+        ["tuple()", "item", "ite(flag, item, digest)"], ["tuple()", "item", "ite(flag, digest, item)"],
+        ["tuple()", "item", "ite(flag, item, item)"], ["tuple()", "item", "let other := item in ite(flag, other, digest)"],
+        ["tuple()", "item", "do let other := item return ite(flag, other, digest) end"],
+        ["tuple()", "item", "do let other := item return ite(flag, digest, other) end"],
+        ["tuple()", "item", "do let other := item return if flag then other else small end"],
+        ["tuple()", "item", "do let other := item let digest := small return ite(flag, other, digest) end"],
+        ["tuple()", "item", "do let item := small return ite(flag, item, digest) end"],
+        ["tuple()", "item", "tuple(ite(flag, item, digest), ite(flag, item, small))"],
+        ["tuple()", "item", 'do assert item, "m" return digest end'],
+        ["tuple()", "item", "witness FormCases.lookup(item)"], ["tuple()", "item", "witness FormCases.level(item)"],
+        ["tuple()", "item", "witness FormCases.accept(map([tuple()], fun other => item))"],
+        ["tuple()", "item", "witness FormCases.accept(map([flags], fun other => item))"],
+        ["tuple(), tuple()", "item other", "ite(flag, item, other)"], ["tuple(), flags", "item other", "item"],
+    ],
+    "fold(": [
+        ["small", "flags", "small flag", "small"], ["small", "flags", "flag small", "flag"],
+        ["small", "flags", "total total", "total"], ["small", "flags", "item", "item"],
+        ["small", "tuple()", "total item", "total"], ["small", "tuple()", "total item", "item"],
+        ["small", "tuple()", "total item", "let total := item in total"],
+        ["small", "tuple(small, wide)", "total item", "total"],
+        ["small", "flags, two", "total left right", "total"],
+        ["small", "flags, two", "total left right", "left"],
+        ["flag", "flags, two", "total left right", "left"],
+        ["number", "tuple(small, flag), tuple(flag, small)", "total left right", "total"],
+        ["small", "flags", "total item", "do let total := total return total end"],
+        ["score", "flags", "total item", "total"], ["amount", "flags", "total item", "total"],
+    ],
+    "witness": [
+        ["FormCases.level", "small"], ["FormCases.level", "level"], ["FormCases.level", "sub(score, score)"],
+        ["FormCases.level", ""], ["FormCases.level", "score, score"], ["FormCases.lookup", "amount"],
+        ["FormCases.lookup", "score"], ["FormCases.lookup", "flag"], ["FormCases.lookup", "pair"],
+        ["FormCases.ready", "flags, flags"], ["FormCases.ready", "tuple(flag, flag), pair"],
+        ["FormCases.ready", "tuple(small, flag), pair"], ["FormCases.ready", "map([flags], fun item => item), pair"],
+        ["FormCases.accept", NONE], ["FormCases.accept", "flags"],
+        ["FormCases.accept", "map([flags], fun item => item)"],
+        ["FormCases.accept", "map([flags, tuple()], fun left right => left)"],
+        ["FormCases.ready", "map([tuple(flag, small, flag)], fun item => item), pair"],
+        ["FormCases.ready", "map([digest], fun item => item), pair"],
+    ],
+    "call": [["helper", "score"], ["helper", "number"], ["helper", "pair"], ["helper", "small, small"],
+             ["helper", "witness FormCases.lookup(number)"], ["FormCases.helper", "small"]],
+}
 ONCE = {
+    **SHADOWED,
     "ite(": [["flag", value, 'bytes32("")'] for value in NOMINAL_BYTES],
     "if": [["flag", 'bytes32("")', value] for value in NOMINAL_BYTES],
     "eq(": [[value, 'bytes32("")'] for value in NOMINAL_BYTES],
@@ -193,7 +288,7 @@ def grammar(sources):
                     parts.append((token["hole"] + ("*" if token["many"] else ""), None))
                 else:
                     parts.append((None, token["text"]))
-            name = " ".join(text or f"<{hole}>" for hole, text in parts)
+            name = form_name(parts)
             if name in forms:
                 raise SystemExit(f"FAIL two forms read as {name}")
             forms[name] = parts
@@ -268,6 +363,23 @@ def refused(frontend, name):
     return name.startswith(tuple(REFUSED[frontend]))
 
 
+BARE = re.compile(r"none\( (Unit|Missing|pairWire|FormCases\.\w+) \)")
+
+
+def readings(name, value):
+    """Return the endings that choose a reading. Lean reads the bare name in none(Name) as a name
+    and as a type, so one row keeps both and one row chooses each."""
+    if name == "none( <ident> )":
+        return ["", " read_as ident"]
+    if name == "none( <nltype> )" and BARE.fullmatch(value):
+        return [" read_as nltype"]
+    return [""]
+
+
+def form_name(parts):
+    return " ".join(text or f"<{hole}>" for hole, text in parts)
+
+
 def case_lines(parts, frontend):
     """Return one command for each case of a form."""
     types = TYPES | TWINS | ONLY[frontend]
@@ -276,7 +388,8 @@ def case_lines(parts, frontend):
         value = spelled(parts, texts)
         words = re.findall(r"\w+", re.sub(r'"[^"]*"', "", " ".join(texts)))
         inputs = ", ".join(f"{name} : {kind}" for name, kind in types.items() if name in words)
-        lines.append(f"{frontend}_form case{len(lines)} ({inputs}) := {value}")
+        for ending in readings(form_name(parts), value):
+            lines.append(f"{frontend}_form case{len(lines)} ({inputs}) := {value}{ending}")
         if frontend == "authored" and ("assert" in value or inputs == "flag : Bool"):
             lines.append(f"asserted_form case{len(lines)} ({inputs}) := {value}")
     return lines

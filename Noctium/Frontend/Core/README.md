@@ -9,6 +9,8 @@ Core.lean elaborates the direct form of a contract. The expression families stan
 | `Expression/Bytes.lean` | Byte strings: length, joins, conversions, encoding |
 | `Expression/Curves.lean` | Curve points, scalars and signatures |
 | `Expression/Hashes.lean` | Hashes and commitments |
+| `Expression/Aggregates.lean` | The scalar default. The other aggregate forms exist only in the readable syntax and are refused |
+| `Expression/Control.lean` | Names, bindings, assertions and call commitments |
 | `Expression/Shared.lean` | Helpers that several families use |
 
 Shared names stand in `Noctium.Frontend.Core.Internal`, which only this folder may use.

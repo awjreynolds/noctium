@@ -1,11 +1,13 @@
 """Run with python3 tests/compiler-core/test_forms.py."""
 
+from collections import Counter
 import contextlib
 import io
 import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -61,6 +63,45 @@ class Forms(unittest.TestCase):
         self.assertEqual(counts[0], counts[1])
         self.assertTrue(any("then sub(small, small) else" in line
                             for line in script["case_lines"](FORMS[words], "core")))
+
+    def rows(self):
+        for name, parts in FORMS.items():
+            for frontend in script["FRONTENDS"]:
+                for line in script["case_lines"](parts, frontend):
+                    yield name, re.sub(r" case\d+ ", " ", line)
+
+    def test_no_two_rows_are_the_same_case(self):
+        rows = [" ".join(line.split()) for _, line in self.rows()]
+        repeated = [row for row, count in Counter(rows).items() if count > 1]
+        self.assertEqual(repeated, [])
+
+    def test_lean_reads_each_row_as_the_form_in_its_label(self):
+        values = sorted({(name, line.split(" := ", 1)[1]) for name, line in self.rows()
+                         if " read_as " not in line})
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            rows, kinds = Path(directory) / "rows", Path(directory) / "kinds"
+            rows.write_text("\n".join(value for _, value in values))
+            source = (ROOT / "tests/compiler-core/FormKinds.lean").read_text()
+            path = Path(directory) / "FormKinds.lean"
+            path.write_text(source.replace("ROWS", str(rows)).replace("KINDS", str(kinds)))
+            result = subprocess.run(["lake", "env", "lean", path], cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            found = kinds.read_text().splitlines()
+        self.assertEqual(len(found), len(values))
+        read = {}
+        for (name, _), kind in zip(values, found):
+            read.setdefault(name, set()).add(kind)
+        self.assertEqual({name: kinds for name, kinds in read.items() if len(kinds) != 1}, {})
+        self.assertEqual(len({kind for kinds in read.values() for kind in kinds}), len(FORMS))
+
+    def test_the_chosen_reading_reaches_lean(self):
+        cases = ("authored_form name () := none(FormCases.Score) read_as ident\n"
+                 "authored_form type () := none(FormCases.Score) read_as nltype\n")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            work = Path(directory).relative_to(ROOT)
+            name, kind = script["planted_records"](work, cases)
+        self.assertIn("unsupported readable witness expression", json.dumps(name["records"]))
+        self.assertTrue(kind["files"])
 
     def test_lists_reach_each_limit_and_one_more(self):
         name = next(name for name in FORMS if name.startswith("transientHashNativeVector"))
