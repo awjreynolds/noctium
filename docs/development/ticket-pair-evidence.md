@@ -2,6 +2,8 @@
 
 > Current qualification needs evidence from R9d-Ticket-pair. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
+The exercise now checks `count <= available` in `LooseQuota.take`. The circuit changed. Renew the ticket pair record with R9d-Ticket-pair before citing the receipt for this version.
+
 The [exercise for issue 105](../development/exercises/composition.md) certifies a booth
 and a quota separately and proves a joint invariant for them. This page records
 what happened when that exact pair ran on a development ledger. It keeps three

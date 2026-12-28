@@ -11,8 +11,7 @@ noctium_contract LooseQuota where
   constructor(left : UInt 32) where initialize left := left end
   entry take uses looseInputs arguments [count] where
     read left as available
-    assert eq(disclose(sub(available, count)),
-      disclose(sub(available, count))), "insufficient quota"
+    assert disclose(count <= available), "insufficient quota"
   end
 end
 
