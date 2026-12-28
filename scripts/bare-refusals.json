@@ -19,13 +19,21 @@
   "count": 1,
   "reason": "Production branch cleans up a failed artifact write."
  },
- "runtime/src/client.rs": {
-  "count": 8,
-  "reason": "Seven journal calls and one localnet-only submission view expose only HostFailure, without a cause."
- },
  "runtime/src/client/competing_attempts.rs": {
   "count": 2,
   "reason": "The journal adapter exposes only the unit error HostFailure, with no cause."
+ },
+ "runtime/src/client/tests/directory_journal.rs": {
+  "count": 6,
+  "reason": "The journal exposes only HostFailure."
+ },
+ "runtime/src/client/tests/journal.rs": {
+  "count": 1,
+  "reason": "The journal exposes only HostFailure."
+ },
+ "runtime/src/client/tests/references.rs": {
+  "count": 1,
+  "reason": "The localnet submission view exposes only HostFailure."
  },
  "runtime/src/collection_ffi.rs": {
   "count": 1,
