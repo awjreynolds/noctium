@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
-import { changeReasons, coverage, difference, replayCounts, stagePack, suiteCommand } from "../scripts/project-report.ts"
+import { changeReasons, coverage, difference, packListing, replayCounts, savedReport, stagePack, suiteCommand } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -322,6 +322,39 @@ Changed values, as a dishonest prover could send them:
   console.log("PASS every changed-value reason kept, unknown and conflicting summaries refused")
 }
 
+function packContents() {
+  mkdirSync(file("keys"), { recursive: true })
+  writeFileSync(file("Contract.lean"), "contract")
+  writeFileSync(file("lake-manifest.json"), "{}")
+  writeFileSync(file("keys/Book.pay.verifier"), "key")
+  const report = file("report.json")
+  const packFiles = packListing(project, report)
+  assert.deepEqual(Object.keys(packFiles).sort(), ["Contract.lean", "keys/Book.pay.verifier", "lake-manifest.json"])
+  save("Price/report.json", { packFiles })
+  assert.deepEqual(savedReport(project, report).packFiles, packFiles)
+  for (const name of ["AUDIT.md", "keys/Book.stop.verifier", "proofs/More.lean", ".lake/config"]) {
+    mkdirSync(join(file(name), ".."), { recursive: true })
+    writeFileSync(file(name), "added")
+    assert.throws(() => savedReport(project, report), { message: "mismatch: report.packFiles." + name })
+    rmSync(file(name))
+  }
+  writeFileSync(file("lake-manifest.json"), '{"packagesDir":"other"}')
+  assert.throws(() => savedReport(project, report), /mismatch: report.packFiles.lake-manifest.json/)
+  rmSync(file("lake-manifest.json"))
+  assert.throws(() => savedReport(project, report), /mismatch: report.packFiles.lake-manifest.json/)
+  writeFileSync(file("lake-manifest.json"), "{}")
+  symlinkSync(file("Contract.lean"), file("Linked.lean"))
+  assert.throws(() => savedReport(project, report), /expected regular public file Linked.lean/)
+  rmSync(file("Linked.lean"))
+  save("independent.json", { packFiles, summary: "other" })
+  assert.throws(() => savedReport(project, path("independent.json")), /report.json differs from the checked report/)
+  writeFileSync(path("independent.json"), readFileSync(report))
+  assert.deepEqual(savedReport(project, path("independent.json")).packFiles, packFiles)
+  save("plain.json", { packFiles: "not a pack" })
+  assert.match(savedReport(project, path("plain.json")).packFiles, /unchecked/)
+  console.log("PASS pack refuses added, changed, removed and linked files and a different report copy")
+}
+
 function reviewInputs() {
   mkdirSync(project)
   const secret = "planted-private-value"
@@ -348,6 +381,8 @@ function reviewInputs() {
 
 try {
   reasons()
+  packContents()
+  rmSync(project, { recursive: true })
   reviewInputs()
   rmSync(project, { recursive: true })
   if (!process.argv.includes("--pack-only")) {

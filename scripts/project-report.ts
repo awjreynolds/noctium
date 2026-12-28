@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { finalizedRows } from "./project-receipts.mjs"
 import { authority, cli, declaration, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
+const notPacked = "not a pack, other files in the directory are unchecked"
 const summary = "Verification report. Recomputed local source, front executable and artifact hashes, theorem dependencies and available tests. This is not an audit or approval. Source proofs cover neither emitted circuits nor ledger execution."
 const warning = "The project's own Lean files and imported packages run during compilation with your user rights. " +
   "They choose the contract, the calls and the source test results. Replay counts come from a separate check of those calls. " +
@@ -279,7 +280,7 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
     for (const kind of ["Plan", "Circuit"]) {
       const bytes = artifacts.get(entry["native" + kind + "File"])
       if (!bytes) fail(name + " invalid filename")
-      const actual = createHash("sha256").update(bytes).digest("hex")
+      const actual = sha256(bytes)
       if (actual !== entry["native" + kind + "Sha256"]) fail(name + " " + kind + " digest")
       row[kind.toLowerCase() + "Sha256"] = actual
     }
@@ -377,6 +378,31 @@ function publicFile(project: string, name: string) {
   return readFileSync(path)
 }
 
+const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex")
+
+export function packListing(project: string, report: string) {
+  const listing: Record<string, string> = Object.create(null)
+  for (const entry of readdirSync(project, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    const name = relative(project, path)
+    if (entry.isDirectory()) continue
+    if (release && entry.isSymbolicLink() && name === ".lake/packages/noctium-" + releaseDigest) continue
+    if (!entry.isFile()) fail("expected regular public file " + name)
+    if (name !== "report.json") listing[name] = digest(path)
+    else if (!readFileSync(path).equals(readFileSync(report))) fail("report.json differs from the checked report")
+  }
+  return listing
+}
+
+export function savedReport(project: string, file: string) {
+  const saved = read(file)
+  if (typeof saved.packFiles !== "object") return { saved, packFiles: notPacked }
+  const packFiles = packListing(project, file)
+  const changed = difference(packFiles, saved.packFiles, "report.packFiles")
+  if (changed) fail("mismatch: " + changed)
+  return { saved, packFiles }
+}
+
 export function stagePack(project: string, work: string, sources: string[]) {
   const stage = join(work, "Review")
   const files: Files = new Map()
@@ -436,6 +462,7 @@ function main([project, action, file, ...rest]: string[]) {
     const original = project
     const pack = packing ? stagePack(original, work, rest) : undefined
     if (pack) project = pack.stage
+    const checked = action === "--check" ? savedReport(project, file) : undefined
     const contractBrief = brief(project)
     const evidence = inspect(project, work)
     for (const theorem of Object.keys(contractBrief.ruleDescriptions ?? {}))
@@ -449,12 +476,14 @@ function main([project, action, file, ...rest]: string[]) {
         if (existsSync(join(original, key))) {
           const bytes = publicFile(original, key)
           pack.files.set(key, bytes)
-          row.verifierKeySha256 = createHash("sha256").update(bytes).digest("hex")
+          row.verifierKeySha256 = sha256(bytes)
         }
       }
     }
     const maintenanceAuthority = declaration(project)
-    const report = { summary, warning, schema: 3,
+    const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
+      checked?.packFiles ?? notPacked
+    const report = { summary, warning, schema: 4, packFiles,
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
@@ -499,12 +528,13 @@ function main([project, action, file, ...rest]: string[]) {
       console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
         " call(s), finality and deployment identity unchecked")
     if (incomplete) fail("incomplete theorem depends on sorryAx")
-    if (action === "--output" || pack) {
+    console.log("pack files: " + (typeof packFiles === "string" ? packFiles : Object.keys(packFiles).length + " listed besides report.json"))
+    if (!checked) {
       const text = JSON.stringify(report, null, 2).replace(/^\{\n  /, "{ ")
       if (pack) pack.files.set("report.json", text + "\n")
       else writeFileSync(file, text + "\n", { flag: "wx" })
     } else {
-      const changed = difference(report, read(file))
+      const changed = difference(report, checked.saved)
       if (changed) fail("mismatch: " + changed)
       console.log("Verification report matches local evidence.")
     }

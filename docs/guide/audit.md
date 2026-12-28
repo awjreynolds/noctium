@@ -31,7 +31,7 @@ cd Review
 noctium report . --check report.json
 ```
 
-Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. A match gives no audit or approval. Read four results separately.
+Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. The line `pack files:` counts the files listed in the report. The check refuses any added, changed, missing or linked file before running code. A match gives no audit or approval. Read four results separately.
 
 - **Source rule.** Look for `Token.claim source rule proved: payout for Token.claim.policy`. For each successful source call, the requested key was absent and now holds the positive published amount. The amount fits the old reserve. The new reserve plus the payout equals the old reserve. The [page 6 proof](proof.md) supports only the contract shape on page 4. Lean checks one successful example. The proof covers neither the emitted circuit nor the ledger.
 - **Compiled replay.** Expect `Token.claim compiled replay: 4 accepted, 4 refused`. The eight calls include the extra test on page 5.
@@ -40,7 +40,7 @@ Expect `Verification report matches local evidence.` The check repeats compilati
 
 ## Repeat offline
 
-Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking. The installed command regenerates the link. The directory contains:
+Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking. The installed command regenerates the link. The check allows this link and refuses anything else the report does not list, including editor and Finder files. The directory contains:
 
 - `Contract.lean`, `Tests.lean`, any other named Lean sources and `Brief.json` with the template fields and optional `ruleDescriptions`. These author descriptions refer to theorem names. Compare each sentence with the Lean statement. Policy descriptions come from the registered policies. Lean checks the proofs, not the prose.
 - `lean-toolchain`, `lakefile.toml` and `lake-manifest.json` generated for the same release. `report.json` records the release manifest digest, Lean version, [target](README.md#the-target-profile), compiler and runner hashes, theorem assumptions, public disclosures and replay counts. Zero calls print `NOT TESTED` even when the suite passes.

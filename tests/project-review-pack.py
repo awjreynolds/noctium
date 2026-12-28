@@ -82,15 +82,19 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     assert "Verification report matches local evidence." in run(*check)
     print("PASS offline comparison after removing original project", flush=True)
     for name, changed, reason in [
-        ("Contract.lean", source + "\n", "source.Contract.lean"),
-        ("localnet.txt", rows.replace("height=2", "height=3"), "localnetReceipt.sha256"),
-        ("keys/" + key.name, "different", "operations.Token.claim.verifierKeySha256"),
+        ("Contract.lean", source + "\n", "packFiles.Contract.lean"),
+        ("localnet.txt", rows.replace("height=2", "height=3"), "packFiles.localnet.txt"),
+        ("keys/" + key.name, "different", "packFiles.keys/Token.claim.verifier"),
     ]:
         path = pack / name
         prior = path.read_bytes()
         path.write_text(changed)
         run(*check, refusal="mismatch: report." + reason)
         path.write_bytes(prior)
+    for name in ["AUDIT.md", "keys/Token.refund.verifier", "More.lean"]:
+        (pack / name).write_text("added")
+        run(*check, refusal="mismatch: report.packFiles." + name)
+        (pack / name).unlink()
     for field, name, changed in [("policyDescriptions", rule, "Different rule."), ("compiled", "accepted", 5)]:
         prior = op[field][name]
         op[field][name] = changed
