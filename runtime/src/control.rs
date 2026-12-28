@@ -555,6 +555,22 @@ enum WireOperation {
     Deserialize,
 }
 
+mod value_wire;
+pub use value_wire::contract_value_wire;
+
+fn wire_width(ty: &ScalarType) -> Result<usize> {
+    use ScalarType::*;
+    Ok(match ty {
+        Native | JubjubScalar => 32,
+        Bool => 1,
+        UInt(maximum) => maximum.bits().div_ceil(8) as usize,
+        Bytes32 => 32,
+        Bytes(length) => *length,
+        Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
+        _ => bail!("wire codec requires a scalar or fixed bytes"),
+    })
+}
+
 fn scalar_wire_operation(
     operation: WireOperation,
     encoded: &str,
@@ -568,15 +584,7 @@ fn scalar_wire_operation(
     ensure!(count == 1, "wire codec requires one argument");
     let ty = ScalarType::parse(token)?;
     let length = canonical_byte_length(length)?;
-    let width = match &ty {
-        Native | JubjubScalar => 32,
-        Bool => 1,
-        UInt(maximum) => maximum.bits().div_ceil(8) as usize,
-        Bytes32 => 32,
-        Bytes(length) => *length,
-        Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
-        _ => bail!("wire codec requires a scalar or fixed bytes"),
-    };
+    let width = wire_width(&ty)?;
     let version = SERIALIZED_VERSION.len();
     let offset = match operation {
         WireOperation::Encode | WireOperation::Decode => 0,
