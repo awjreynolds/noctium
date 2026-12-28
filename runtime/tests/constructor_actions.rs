@@ -47,11 +47,11 @@ fn map_and_presence(state: &ChargedState<Db>) -> (usize, bool) {
     let StateValue::Array(root) = state.get_ref() else {
         panic!("expected root state array")
     };
-    let StateValue::Map(entries) = &*root.get(0).expect("seeded Map") else {
+    let StateValue::Map(entries) = root.get(0).expect("seeded Map") else {
         panic!("expected seeded Map")
     };
     let present = root.get(1).expect("presence cell");
-    let StateValue::Cell(present) = &*present else {
+    let StateValue::Cell(present) = present else {
         panic!("expected Bool cell")
     };
     (entries.size(), **present == AlignedValue::from(true))
@@ -69,7 +69,7 @@ fn ordered_map_insert_initializes_sealed_membership_cell() {
     let StateValue::Array(root) = seeded.get_ref() else {
         panic!("expected root state array")
     };
-    let StateValue::Map(entries) = &*root.get(0).expect("seeded Map") else {
+    let StateValue::Map(entries) = root.get(0).expect("seeded Map") else {
         panic!("expected seeded Map")
     };
     let inserted = entries
@@ -111,8 +111,7 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
             value: Expr::Constant { value: "42".into() },
         });
     let error = construct_state(&mixed_legacy, &BTreeMap::new())
-        .err()
-        .expect("legacy and ordered Map inserts must reject");
+        .expect_err("legacy and ordered Map inserts must reject");
     assert!(error.to_string().contains("cannot be mixed"), "{error:#}");
 
     let mut duplicate_initializer = valid.clone();
@@ -129,8 +128,7 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
             },
         });
     let error = construct_state(&duplicate_initializer, &BTreeMap::new())
-        .err()
-        .expect("duplicate initializers must reject");
+        .expect_err("duplicate initializers must reject");
     assert!(
         error
             .to_string()
@@ -146,8 +144,7 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
         guard: Some(Expr::Bool { value: false }),
     };
     let error = construct_state(&invalid_reference, &BTreeMap::new())
-        .err()
-        .expect("unknown action targets must reject");
+        .expect_err("unknown action targets must reject");
     assert!(error.to_string().contains("unknown constructor Map state"));
 
     let invalid_key_type = plan(
@@ -156,8 +153,7 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
         json!({"tag": "constant", "value": "41"}),
     );
     let error = construct_state(&invalid_key_type, &BTreeMap::new())
-        .err()
-        .expect("Map insert key type mismatch must reject");
+        .expect_err("Map insert key type mismatch must reject");
     assert!(
         error
             .to_string()
@@ -168,8 +164,7 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
     let insert = too_many.constructor.as_ref().unwrap().actions[0].clone();
     too_many.constructor.as_mut().unwrap().actions = vec![insert; 65];
     let error = construct_state(&too_many, &BTreeMap::new())
-        .err()
-        .expect("constructor action limit must reject");
+        .expect_err("constructor action limit must reject");
     assert!(
         error
             .to_string()

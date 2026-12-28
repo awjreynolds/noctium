@@ -1903,7 +1903,7 @@ impl Schema {
 
     pub fn from_leaf_json(&self, leaves: &[serde_json::Value]) -> Result<Vec<u8>> {
         if self.has_opaque_leaves() {
-            return self.from_typed_return_leaves_json(leaves);
+            return self.render_typed_return_json(leaves);
         }
         self.require_numeric_wire()?;
         let types = self.leaf_types()?;
@@ -2010,7 +2010,7 @@ impl Schema {
 
     /// Reconstruct a logical aggregate result from typed return leaves. Opaque leaves remain
     /// typed JSON values and never enter the aggregate's numeric wire format.
-    pub(crate) fn from_typed_return_leaves_json(
+    pub(crate) fn render_typed_return_json(
         &self,
         return_leaves: &[serde_json::Value],
     ) -> Result<Vec<u8>> {
@@ -2249,7 +2249,7 @@ impl Schema {
 
     fn projection_descriptor(&self, projection: &Projection) -> Result<(usize, usize, String)> {
         let (node, start, key) = self.projection_node(projection)?;
-        Ok((node.map_or(usize::MAX, |index| index), start, key))
+        Ok((node.unwrap_or(usize::MAX), start, key))
     }
 
     pub fn projection_type(
@@ -2516,7 +2516,7 @@ impl Schema {
         );
         let modulus = decimal(crate::MODULUS)?;
         let mut leaves = Vec::with_capacity(count);
-        for chunk in wire[at..].chunks_exact(32) {
+        for chunk in wire[at..].as_chunks::<32>().0 {
             let number = BigUint::from_bytes_le(chunk);
             ensure!(number < modulus, "noncanonical aggregate field bytes");
             leaves.push(number);
@@ -2615,12 +2615,7 @@ impl Schema {
                             format!("{{\"kind\":\"struct\",\"id\":{},\"fields\":[", quoted(id)?)
                                 .as_bytes(),
                         );
-                        push_fields(
-                            &mut pending,
-                            fields,
-                            |text| Task::Text(text),
-                            |layout| Task::Visit(layout),
-                        )?;
+                        push_fields(&mut pending, fields, Task::Text, Task::Visit)?;
                     }
                     LayoutNode::Vector { length, element } => {
                         output.extend_from_slice(b"{\"kind\":\"vector\",\"items\":[");
@@ -2677,12 +2672,7 @@ impl Schema {
                             .as_bytes(),
                         );
                         pending.push(Task::Pad(payload - variant.leaves));
-                        push_fields(
-                            &mut pending,
-                            &variant.fields,
-                            |text| Task::Text(text),
-                            |layout| Task::Visit(layout),
-                        )?;
+                        push_fields(&mut pending, &variant.fields, Task::Text, Task::Visit)?;
                     }
                 },
             }

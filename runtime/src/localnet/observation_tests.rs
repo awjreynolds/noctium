@@ -298,8 +298,8 @@ fn a_scan_reads_forty_blocks_with_their_events_in_two_requests() {
         chain.lock().unwrap().requests = 0;
         let report = node.finalized_report(&transaction).unwrap();
         assert!(matches!(report, ObservationReport::Pending));
-        let requests = chain.lock().unwrap().requests;
-        requests
+
+        chain.lock().unwrap().requests
     };
     let forty = requests(40);
     assert_eq!(requests(1), forty);

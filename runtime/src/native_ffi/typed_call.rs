@@ -97,6 +97,7 @@ pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
 }
 
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+#[doc = "# Safety\nEach input must be readable for its stated length. `out_session` must be aligned and writable for one `u64`."]
 pub unsafe extern "C" fn noctium_native_prepare_call(
     descriptor: *const u8,
     descriptor_len: usize,

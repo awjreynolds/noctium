@@ -5,6 +5,8 @@
 mod call;
 #[path = "sdk_initializer_finality/channel.rs"]
 mod channel;
+#[path = "common/refusal.rs"]
+mod common_refusal;
 #[path = "sdk_initializer_finality/driver.rs"]
 mod driver;
 #[path = "sdk_initializer_finality/key_test.rs"]

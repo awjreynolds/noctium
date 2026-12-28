@@ -740,7 +740,7 @@ mod dual_pair_restart {
                 "wrong dual exchange count or order"
             );
             refused(
-                check_receipt_replay(&before, &after, &[caller.clone()], 2),
+                check_receipt_replay(&before, &after, std::slice::from_ref(&caller), 2),
                 "wrong dual exchange count or order",
             );
 

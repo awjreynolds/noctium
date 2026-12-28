@@ -235,6 +235,10 @@ impl Deployed {
         (after, serde_json::from_slice(&result).unwrap())
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn execute(&mut self, proved: &ProvedIntent) -> std::result::Result<(), Refused> {
         let now = Timestamp::from_secs(0);
         let verified = unsealed(proved)
@@ -244,6 +248,10 @@ impl Deployed {
         Ok(())
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn include(
         &mut self,
         verified: &VerifiedTransaction<Db>,
@@ -258,7 +266,6 @@ impl Deployed {
                 self.ledger = after;
                 Ok(Landed::Whole)
             }
-            // The guaranteed part stays on the ledger, including the replay protection.
             (after, TransactionResult::PartialSuccess(..)) => {
                 self.ledger = after;
                 Ok(Landed::InPart)
@@ -379,7 +386,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let (stored, result) = deployed.call(&old_total, &mut Some(stored), &[]);
     assert_eq!(result, serde_json::json!({"value": "300"}));
 
-    // Before the upgrade the host refuses the migration, and the ledger has no such verifier.
     let mut token = Some(copied(&stored));
     for early in [&migrate, &new_total] {
         let refused = deployed.prepare(early, &mut token, &[]);
@@ -400,7 +406,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let late_store = deployed.prepare(&store, &mut Some(copied(&stored)), &values);
     let late_store = deployed.prove(&late_store.unwrap());
 
-    // One signed update removes both old verifiers and installs the three new ones.
     let proposal = deployed.propose(&stored).unwrap();
     let summary = proposal.summary().unwrap();
     let changes = summary["verifierChanges"].as_array().unwrap();
@@ -435,7 +440,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let early = deployed.migration.propose_retirement(&upgraded, TTL);
     assert_eq!(early.err(), Some(Error::BindingMismatch));
 
-    // Version 1 is gone on the ledger, and version 2 must not read version 1 cells.
     assert!(matches!(
         deployed.execute(&late_total),
         Err(Refused::Malformed(MalformedTransaction::InvalidProof(_)))

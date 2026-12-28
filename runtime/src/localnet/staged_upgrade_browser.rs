@@ -159,7 +159,7 @@ fn browser_observation(
             && observed["event"] == "Maintain"
             && observed["transactionId"] == receipt.transaction_id
             && observed["contractAddress"] == receipt.contract_address
-            && observed["height"] == receipt.height.to_string()
+            && observed["height"].as_str() == Some(receipt.height.to_string().as_str())
             && observed["blockHash"] == receipt.block_hash
             && observed["extrinsicIndex"] == receipt.extrinsic_index
             && observed["extrinsicHash"] == receipt.extrinsic_hash

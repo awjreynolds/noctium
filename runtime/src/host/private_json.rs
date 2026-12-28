@@ -163,12 +163,9 @@ mod tests {
 
     #[test]
     fn a_private_value_is_wiped_unless_it_is_taken() {
+        #[derive(Default)]
         struct Seen(std::rc::Rc<std::cell::Cell<usize>>);
-        impl Default for Seen {
-            fn default() -> Self {
-                Self(std::rc::Rc::default())
-            }
-        }
+
         impl Wipe for Seen {
             fn wipe(&mut self) {
                 self.0.set(self.0.get() + 1);

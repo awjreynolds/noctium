@@ -484,7 +484,7 @@ mod tests {
 
     #[test]
     fn browser_staged_restore_requires_a_canonical_tagged_bootstrap_key() {
-        let key = base_crypto::schnorr::SigningKey::sample(&mut StdRng::seed_from_u64(1));
+        let key = base_crypto::schnorr::SigningKey::sample(StdRng::seed_from_u64(1));
         let key = key.verifying_key();
         let mut tagged = Vec::new();
         serialize::tagged_serialize(&key, &mut tagged).unwrap();

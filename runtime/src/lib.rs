@@ -6544,7 +6544,7 @@ fn reconstruct_return_views(
                 leaves.len() == leaf_types.len(),
                 "composite return expansion count mismatch"
             );
-            let encoded = schema.from_typed_return_leaves_json(&leaves)?;
+            let encoded = schema.render_typed_return_json(&leaves)?;
             Ok((view.name.clone(), serde_json::from_slice(&encoded)?))
         })
         .collect()
