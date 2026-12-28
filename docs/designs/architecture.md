@@ -1,6 +1,6 @@
 # Architecture and assurance
 
-> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R9d-Private-claim. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Noctium combines contract authoring, specifications and correctness proofs in Lean 4, then compiles to Midnight's native formats. The compiler, typed IR, reference semantics and primary lowering also use Lean. A finite DSL defines executable contracts. Ordinary Lean theorems and tactics prove their specified properties.
 

@@ -1,6 +1,6 @@
 # Full native ZKIR v3 coverage and disclosure safety
 
-> Current qualification needs evidence from R11, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R9d-Private-claim, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 > Update checked 2026-11-17: This audit records the 2026-11-16 source and disclosure snapshot. The later source snapshot records 18 restricted Native-field producer opcodes and an internal typed Bytes32 hash/encode path, without complete overload, proof, or ledger qualification. Current guarded-effect evidence and remaining limits are summarized in the [source snapshot](../compatibility/zkir-feature-matrix.json) and [OpenZeppelin POC](../development/openzeppelin-port.md).
 

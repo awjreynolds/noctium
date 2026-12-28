@@ -2,7 +2,7 @@
   "sources": "eb7a6f2fd5df8c99f93b080f0c17dded03d984d4773baa003b976083844a8921",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
+    "docs/README.md": "155c438d2aa3b7c9070fc39a6bc3c8a3c45150d4c2693775b7ed5f46e43f27cd",
     "docs/ROADMAP.md": "fd436a6908306bca8b601d0ceee9e838b52dce4256236a22fed214328545fef7",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
@@ -13,25 +13,25 @@
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
-    "docs/compatibility/GOAL.md": "8cd02c7e0c771a5f781386bcc381a38ddd599d37595aa2cda69af3c7c3226d6c",
-    "docs/compatibility/compact-parity.md": "634e035b48012a67377d005d4107a127e106e99ade91db2bbaaa5d4ced9e8b8c",
+    "docs/compatibility/GOAL.md": "bed9dc4948ce6de6fc889722063a5c3b7889bc5a663b15e58f0b960a6f207513",
+    "docs/compatibility/compact-parity.md": "861394a00335dd8a4b99cfc65cefd8e560552784006441bc4053f8465f6725cd",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "36e1b0a14a917a0dab7454ca5b93c3a5be0417830d0e7c1493204de6dae9eb8c",
     "docs/compatibility/compact-runs.json": "a1d4a0f5e04ccaad7d1a7a9cbf286acb9412dea0f5f5fc6f92ce36e444f379dc",
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "b3ba1102343b273350219a0b09afd1007176a9dbf1032e29b4a6fb7e91ffa2c5",
-    "docs/compatibility/comparison.md": "e8da6cd71007ceff8e9b07bf845019d0543c6866c34cbf25fe089dfff2a0126f",
+    "docs/compatibility/comparison.md": "e522b6defe72f7052c51f28c2aa129e0b6ab5c7a80a97d54a5f7f6e5851deeed",
     "docs/compatibility/compositions.md": "081ab625b20a3f2b03631c6225ffd176289602b90f9a41efdfca7ddab9727737",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
     "docs/compatibility/key-bundle-digests.json": "3a3ec531b7cc21a9bbf066435e850c792268e1c97db66d8d1ca40e4dd93a9e25",
-    "docs/compatibility/midnight-roadmap.md": "ffc18e17b1f6e89c367c5dddbd09fa65be54f98936f11233fbd6f894bc1ffe1c",
+    "docs/compatibility/midnight-roadmap.md": "b6dd42b3043bb5ca0fcb96fe76e043596f68cae8d3bf37008abfe18771c46c8a",
     "docs/compatibility/native-220-criteria.md": "c203e0ab095bc54f5dffe33793af76d2a6fae111790314022c42ef4a7b54539b",
     "docs/compatibility/native-220-recipes.json": "fe3a9f2f244b77652d3b0883e84ff9fa229bfd2c4979889e2163f947de696ec5",
     "docs/compatibility/native-live-recipes.json": "92e0dfb51cc68d0f74a648afb7cfad9282dc3f23e34da7f4e0c00216bcd58cb4",
     "docs/compatibility/native-local-recipes.json": "8615daf318b405a88649a338950ffef8a99a29af76dd771c2d64f2327fec9da8",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
-    "docs/compatibility/zkir-overloads.md": "933d132d086f94a854f24cc3974aec3129c3c84bb09f5e84b4ba93af307e5771",
-    "docs/designs/architecture.md": "c2046504f01448ce9c34a3834de9c5d809cc4f7338fbe7e58f62d9272310f88e",
+    "docs/compatibility/zkir-overloads.md": "d95d1b2ca40b5da8d3fac7a60e9475f578b8432b71de7909c25cbf568f4f3eeb",
+    "docs/designs/architecture.md": "585e3c64c9adf9771c580a8a809fce294fe4fcab3fafaed24bb910c1c0c1c445",
     "docs/designs/code-map.md": "6fced2e17e978319483f1660e5e28114d5bab03846e1d53915019d6bff69257c",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
     "docs/designs/foreign-types.md": "e36058936a03417a1336048713d4eae70361e6fbde6ef0b9d678ce171c0d88e1",
@@ -75,7 +75,7 @@
     "docs/development/device-qualification.md": "df1d22ca518866700c23a4b2766167340a497cce386e38d72dead196d1918cd1",
     "docs/development/direct-impact.md": "b1daebd6d4e57841eb59d0a75b29822a64c389db8d6346cdb825eb94c27a23cf",
     "docs/development/directed-disclosure.md": "bcc37e26d3abceddff775e4f5fcdbb6f6d960228545ba5a58a8d8430177203e3",
-    "docs/development/disclosure.md": "a9932dd77c0fe3ad4cd7294bfa3f267fb13468d7a45a5a07b0795a2dd208c6db",
+    "docs/development/disclosure.md": "f993ad8b467993c3755e6ddc4b68de34f69b16d3fa1d5295f18e23680875d8d3",
     "docs/development/eligibility-escrow-authoring.md": "3d26d916b9c37288860405ef46ecbb975250b0a66abc40ae479ff86c9a783c59",
     "docs/development/eligibility-escrow-funded-audit.md": "fff7eae9e4a183ac518d299bb7c91892a3e9c36335626220413f8e5cdd52dd8d",
     "docs/development/eligibility-escrow.md": "9b2986f6ab44f4b8fc3446935a9c91303621a6448bd2423c04dba842d589b8e6",
@@ -159,7 +159,7 @@
     "docs/development/private-claim-proofs.md": "9727ff2fb3f1519701929881c38575a15705b5d39aeaf44fe09c4f51c18afefe",
     "docs/development/private-claim-reachability.md": "a369728c8f22f448a154431041922d0cb625f9e1da2de7d748102f045fee5415",
     "docs/development/private-claim-receipt-replay.md": "ad26e92bd125d2000543c61f22d067b3bee7ec19164f278760626886067d91eb",
-    "docs/development/proof-profiles.md": "6a5fb18e89527263dc382924a1f2de45d5aaa412355a0d21ed4caf28e3d8e12a",
+    "docs/development/proof-profiles.md": "3b398d9a9370eec3a76dd8e37d6686b76dd3177c291c540dfc25a6ae4de0ebb6",
     "docs/development/proof-registration.md": "f4d10cd3fba31fe1b8c2b6fdebd46557aa4348543bc6bc506eb9a15f9a86a420",
     "docs/development/public-bytes32.md": "95f303ee8795828a645b771a1e6c6011b3ac6a37e95abd65112918375221846b",
     "docs/development/release-manifest.md": "84d2298eca4856d51907021c7685f4e43751d1cdc169e048cb7cbf5c39c19def",
@@ -189,7 +189,7 @@
     "docs/development/transient-hash.md": "e2a1a1539a42a4fae7cf0bea2b5884662ac9db6cc4f838633c032d9f75d4d039",
     "docs/development/typed-witness-qualification.md": "d59bd7ceb86c0389dcef7a466fa9d7b3b4e4e26584ccacea8926c39eb28b2278",
     "docs/development/typed-witnesses.md": "6bb7fb58d2be8d0961ce4a79a07461034f89dcdba6e7aa819789f1378fadeae8",
-    "docs/development/typescript-sdk-replay.md": "2ffc23f5ce514fbf6763178987c23d076e5bf7bf4fb0e218c62116f4a83a0d61",
+    "docs/development/typescript-sdk-replay.md": "ee9251652da48187dd6b064bd30f600080701cfa15f74d33edfb260d19f748a3",
     "docs/development/unsigned-localnet.md": "7e264baa8ff617390b8734a5ecb873d3bfbe782ae40bd3ec0e0c4f14b94157f5",
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "2d6345c5e7c4790b732b8df9a062f9cbe316aeecaeb61c241a3c0bfad521ea45",
@@ -209,13 +209,13 @@
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
     "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
-    "docs/guide/testing.md": "aed8452031c6770c3762da1a0c9c9b2515fcfeaf8002ca89293c4b0879e2d936",
+    "docs/guide/testing.md": "c7fc0a4e66d85f78bcc73d8bab1a78bdf1b662046d50d515331a3f07751f7a86",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "770896c7a9b72efed7445b0d0de70c6e239b38c275e532a5ce82ec5313dd14d1",
     "docs/research/compiler-optimisation-strategy.md": "66530df8a43460357f71a5c18879201af59b1daefff0ad3b00de0ad07f51beb5",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/engineering-readiness.md": "545d3b93aa7801099657a60d355dd4a210df06191e3d8dce267087072f2ca217",
+    "docs/research/engineering-readiness.md": "9938557226b80cced153420bf26c5245c9f3bc2ddc468c6e256437c52c6f85ee",
     "docs/research/generic-scalar-preservation.md": "f3c821b3fdaafd9ac5943612564d52ff458bec269259cea4ef6fcff66795df42",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
     "docs/research/human-readable-privacy-authoring.md": "7b93cd6a2e1178e4578f91a27b236908168bc9bfd1f78b57519018cf77acba0e",
@@ -232,8 +232,8 @@
     "docs/research/noctium-portable-runtime-boundary.md": "1c14730977a87a1bd710475b7de2b7e33b5dcf99f52f4fb5bb00273747c5b41b",
     "docs/research/portable-witness-comparison.md": "fbfb641ca287187c478dcc16c72260fa9f042b6910a1a6cdb2218f5a6ab9882b",
     "docs/research/source-functions-control-flow.md": "1670f6c7937de77903e67bf4c4ff5b93068deb17cb10f5dcbee96e90d762097e",
-    "docs/research/verity-lessons.md": "61fca429450500875c50dc0bd4d10432cd3dede586805ebc51fc6bd9eb7e37da",
-    "docs/research/zkir-v3-full-coverage.md": "345b2563b6efa6bffabefff932622d4fa9139bc0f0d534eac1899ab7aa62f519",
+    "docs/research/verity-lessons.md": "1f8275453153957e4aad910a7b5eed38bea492b4a074712687ddf3dae1b8c52d",
+    "docs/research/zkir-v3-full-coverage.md": "1a98c111400cf7cf39fb1052e30ee4bbf1036fde595b77208d73524a11250e8a",
     "docs/review/README.md": "c7433630f6cea456559fff0ccc593e2b6da6858257509125b6b168ba06e78913",
     "docs/review/core-promises.txt": "a695183a3d041bba7a769d5b39a0814f4f1de711c0d78161454f58338825cd5c",
     "docs/review/evidence-index.md": "8399cdc6634b6d35cec9b4a740cb778eb3c53cefac4873c017a8a22fcb24e6e6",
@@ -1002,7 +1002,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "b1705b9ff31dbaa61c586db5ab030e70bdcfb2194d1634d1977aa4a809bb0587"
+      "digest": "07c6c3d334a7e3291144bae15766de666813480494c7610b2f429df3dd1935ff"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -1018,7 +1018,7 @@
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
-      "step": "R11",
+      "step": "R9d-Private-claim",
       "reason": "held source awaits reading",
       "digest": "65697b4e042524c6014d41f9f71a7a028cb5bfc74276e398fe75994d68a286a9"
     },
@@ -1774,7 +1774,7 @@
     },
     {
       "record": "docs/development/sdk-scalar-bundle-manifest.json",
-      "step": "R8",
+      "step": "R8-rebuild",
       "reason": "held source awaits reading",
       "digest": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739"
     },
@@ -1792,7 +1792,7 @@
     },
     {
       "record": "docs/development/sdk-scalar-edition-bigbang-19.json",
-      "step": "R8",
+      "step": "R8-write",
       "reason": "held source awaits reading",
       "digest": "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
     },
@@ -2424,7 +2424,7 @@
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "39cfd284ae364aa8ecede6475ffa130643f961f60582290d1cc2b3b0ac97dbe7"
+      "digest": "15021640a240432c172ba4d149a226c2a74355ac48dd0267e1ef7b95d54d1508"
     },
     {
       "record": "scripts/proofs/check-foundation-source-profile.py",
@@ -2484,7 +2484,7 @@
       "record": "scripts/proofs/check-native-workload-evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "36dac96906264e6938423ee4c39047021f4e515b462a087c0a67bee54e24adf5"
+      "digest": "4c91a1585e4e13f60ad032da0fc4c73968bee23e403ba777a701ade80e03bc7f"
     },
     {
       "record": "scripts/proofs/check-observer-export.py",
@@ -2682,13 +2682,13 @@
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "b675f146b148ec3545dd8ee3a4136a991de52eda7e7cef5d782c9f16d8ca7995"
+      "digest": "9530b5c591a0c512055879a0b60aa7ec97c14882a0acc5f0e017dcefad3af326"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "4337c49d19836fc677369e6769a37abdb973452f4d435d7554a06d85849e3104"
+      "digest": "2a61470ab6065f6af3afa5a7522e7d8b230255f16700c28f57fc2a6472a108d9"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",
@@ -2964,7 +2964,7 @@
       "record": "scripts/proofs/sdk-operation-coverage.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5ba090924c56be555dd4c97a1a46aa6898a2c462e009a5c3ec0763ad1891c1d4"
+      "digest": "ce4157ffbb30b08aa5f0a6600772cf77cac9fa1199091cb42478190f46999a5a"
     },
     {
       "record": "scripts/proofs/sdk_host_conformance.py",
@@ -2994,7 +2994,7 @@
       "record": "scripts/proofs/verify-proof-profile.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "94b2b23ebb5c6dc667eec33a2e99d9dfc8f76070d6ae18e2f70d9e0d024dc244"
+      "digest": "a36ad463491c2d9c084ef48e79dc9dbe391a789863a795356ac18da2b859c472"
     },
     {
       "record": "scripts/record-pins/bounded.json",
@@ -3541,6 +3541,42 @@
       "step": "R16-review",
       "reason": "held source awaits reading",
       "digest": "1937a18227fd80dfe699093bbd6272b4a27b15c4edcc87f28552b2b40353452c"
+    },
+    {
+      "record": "docs/development/private-claim-rust-offline.json",
+      "step": "R9d-Private-claim",
+      "reason": "held source awaits reading",
+      "digest": "c19ba952b386b65fea31fa248082c468254625822cfe75fdf49269e548b31014"
+    },
+    {
+      "record": "docs/development/sdk-module-rebuild-current.json",
+      "step": "R8-rebuild",
+      "reason": "held source awaits reading",
+      "digest": "20b64a4e7d05d89d8d520dbe281b35f2b534387597aadc0c446976885ffdb348"
+    },
+    {
+      "record": "scripts/record-pins/claim-workload.json",
+      "step": "R9d-Private-claim",
+      "reason": "held source awaits reading",
+      "digest": "ff191896ab4862fbe69507263f138ff609917c7645bd1174cacd995bea7c99df"
+    },
+    {
+      "record": "scripts/record-pins/foundation-profiles.json",
+      "step": "R6-a",
+      "reason": "held source awaits reading",
+      "digest": "34aa8e53045539e683532746ad08a831dd56247e11330efe4816fe1880b8a424"
+    },
+    {
+      "record": "scripts/record-pins/sdk-edition.json",
+      "step": "R8-write",
+      "reason": "held source awaits reading",
+      "digest": "4c1f24b70de9eb7f60055551a3352b6221f084d675f2511b7ca7d4fc27c69a21"
+    },
+    {
+      "record": "scripts/record-pins/sdk-rebuild.json",
+      "step": "R8-rebuild",
+      "reason": "held source awaits reading",
+      "digest": "b1dbc313fc48764cf7a94af383a7092a3ee913c7ef781fd6f5d6f6413950f41d"
     }
   ]
 }

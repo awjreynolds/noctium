@@ -1,6 +1,6 @@
 # Verity lessons for Noctium
 
-> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R9d-Private-claim. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Research snapshot: 16 November 2026. Upstream source: `lfglabs-dev/verity` at `2b63b08f1adc25631b9e45b40b6206eeda3fd934`. Every upstream source link below uses this immutable revision. Noctium is the project name. The workspace and Lean modules still use `noctium` and `Noctium` during the rename.
 
