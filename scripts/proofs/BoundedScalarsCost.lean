@@ -1,3 +1,4 @@
+import Noctium.Verification.ScalarCellZkirByteBinding
 import proofs.BoundedScalarsOperation
 
 namespace Noctium.BoundedScalarsCost
@@ -19,9 +20,6 @@ run_cmd do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unapproved axiom {ax} in {root}"
 
-
-/-- Keep the native JSON schema valid in both mutations. Remove the assertion
-of sum equality, or replace the final storage operand by the old total. -/
 private def mutants (input : FileBytes) : Except String (List FileBytes) := do
   let json ← ArtifactBytes.parse input
   let fields ← json.getObj?
