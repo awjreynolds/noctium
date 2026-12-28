@@ -1,6 +1,6 @@
 # Guarded typed witnesses
 
-> Current qualification needs evidence from R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R4, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Typed witnesses inside structured branches use native binding schema 2. Each static call row carries a closed Boolean `guard`, its source call path and site, and its exact result slots. The control-plan format stays at version 2. Straight-line witness bindings retain schema 1.
 

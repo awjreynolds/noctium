@@ -1,6 +1,6 @@
 # Compiler optimisation strategy
 
-> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 When needed, start with one phase profile of the affected compile. Then select the requested artifacts before lowering and remove measured repeated work within one compilation. Repeated range checks on the same immutable operand are a separate circuit candidate. Each change needs a measurable outcome and a small rejection case below.
 

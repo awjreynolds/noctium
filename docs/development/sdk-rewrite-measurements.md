@@ -1,6 +1,6 @@
 # SDK default artifact checks
 
-> Current qualification needs evidence from R6-i. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R6-i. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 The compiler no longer emits a second relation. The paired timing,
 row savings and byte equality results therefore do not qualify the

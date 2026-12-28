@@ -1,5 +1,7 @@
 # Compiler assurance status, 16 November 2026
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 This is a historical report. Its list of unproved boundaries describes 16
 November 2026 and later work has narrowed several entries. For current status,
 read the [assurance boundaries](../designs/architecture.md#assurance-boundaries),
