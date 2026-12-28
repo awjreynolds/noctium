@@ -1,4 +1,10 @@
 use super::buffers::{input, noctium_native_result_free};
+use super::client::{
+    ReplySlot, client_revoke, noctium_client_advance, noctium_client_command,
+    noctium_client_detach, noctium_client_request, noctium_client_request_or_reply,
+    noctium_client_resume, noctium_client_service_failure, noctium_client_service_free,
+    noctium_client_start, noctium_client_start_from_witness, service_reply,
+};
 #[cfg(feature = "localnet")]
 use super::decode_bootstrap_verifier;
 use super::registry::{REGISTRY, Registry, Work, registry};
@@ -11,12 +17,8 @@ use super::status::{
 };
 use super::witness_target::noctium_native_witness_target_begin;
 use super::{
-    ReplySlot, client_revoke, noctium_client_advance, noctium_client_command,
-    noctium_client_contract_maintenance_start, noctium_client_detach, noctium_client_request,
-    noctium_client_request_or_reply, noctium_client_resume, noctium_client_service_failure,
-    noctium_client_service_free, noctium_client_start, noctium_client_start_from_witness,
-    noctium_native_contract_maintenance_propose,
-    noctium_native_contract_maintenance_submit_prepared_checked, service_reply,
+    noctium_client_contract_maintenance_start, noctium_native_contract_maintenance_propose,
+    noctium_native_contract_maintenance_submit_prepared_checked,
 };
 use crate::{abi_guard::guard, artifacts};
 use serde_json::{Value as Json, json};
