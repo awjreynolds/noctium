@@ -2,10 +2,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -27,10 +26,10 @@ fn bytes32(value: HashOutput) -> Json {
     json!({"kind":"bytes","values":value.0})
 }
 
-fn fixture(stem: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(stem: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let root = artifacts();
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -68,7 +67,7 @@ fn callee_inputs(amount: &str, accepted: bool) -> BTreeMap<String, Json> {
 
 fn checked_call<'a>(
     execution: &'a noctium_runtime::Execution,
-    relation: &'a IrSource,
+    relation: &'a CheckedCircuit,
     state: ChargedState<Db>,
     address: ContractAddress,
     entry: &str,

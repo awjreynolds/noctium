@@ -5,7 +5,7 @@ use crate::{
     client::{ChainAdapter, FundingAdapter, HostFailure, Snapshot, Submission},
     funding::{DustFunding, FeePolicy, UnsealedTransaction},
     proof::{CompositionMaterial, PreparedComposition, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, Result, ensure};
 use coin_structure::{
@@ -110,8 +110,8 @@ fn funded_tagged_recipient_collision_preserves_spends() -> Result<()> {
         let distribute_plan: crate::Plan =
             serde_json::from_slice(distribute_bundle.file(Role::Plan)?)?;
         let accept_plan: crate::Plan = serde_json::from_slice(accept_bundle.file(Role::Plan)?)?;
-        let distribute_circuit = IrSource::load(distribute_bundle.file(Role::Circuit)?)?;
-        let accept_circuit = IrSource::load(accept_bundle.file(Role::Circuit)?)?;
+        let distribute_circuit = load_circuit(distribute_bundle.file(Role::Circuit)?)?;
+        let accept_circuit = load_circuit(accept_bundle.file(Role::Circuit)?)?;
         let cache = ProofCache::new(
             setting("NOCTIUM_RECIPIENT_COLLISION_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,

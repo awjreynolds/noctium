@@ -3,7 +3,7 @@ mod input;
 use base_crypto::fab::AlignedValue;
 use input::input_path;
 use noctium_runtime::{
-    Db, MODULUS, Plan, canonical_field, check, create_state, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, MODULUS, Plan, canonical_field, check, create_state, field_value, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -21,8 +21,8 @@ fn load_plan(directory: &Path, name: &str) -> Plan {
     serde_json::from_slice(&std::fs::read(directory.join(name)).unwrap()).unwrap()
 }
 
-fn load_circuit(directory: &Path, name: &str) -> IrSource {
-    IrSource::load(std::fs::read(directory.join(name)).unwrap().as_slice()).unwrap()
+fn load_circuit(directory: &Path, name: &str) -> CheckedCircuit {
+    noctium_runtime::load_circuit(std::fs::read(directory.join(name)).unwrap().as_slice()).unwrap()
 }
 
 fn update_inputs() -> BTreeMap<String, Json> {

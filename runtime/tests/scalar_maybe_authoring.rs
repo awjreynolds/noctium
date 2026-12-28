@@ -1,7 +1,7 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -13,7 +13,7 @@ fn readable_scalar_maybe_returns_match_the_native_relation() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("ScalarMaybeAuthoringNative.consume.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ScalarMaybeAuthoringNative.consume.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;

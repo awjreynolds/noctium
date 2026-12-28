@@ -5,7 +5,7 @@ use crate::{
     client::ContractEvent,
     funding::{CONTRACT_SEGMENT, one_intent},
     proof::{LocalProver, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::{executor::block_on, future::pending};
@@ -34,7 +34,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             "wrong profile"
         );
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let seeded = crate::create_state(
             &plan,
             &BTreeMap::from([
@@ -159,7 +159,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
                 altered.public_transcript_inputs[*position] = Fr::from(0u64);
                 ensure_refused(
                     "a changed marker",
-                    altered.check(&circuit),
+                    altered.check(circuit.as_ir()),
                     "Public transcript input mismatch",
                 )?;
             }
@@ -172,7 +172,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             *returned = *returned + Fr::from(1u64);
             ensure_refused(
                 "a changed return",
-                altered_return.check(&circuit),
+                altered_return.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             )?;
 

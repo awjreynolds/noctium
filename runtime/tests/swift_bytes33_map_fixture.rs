@@ -3,13 +3,12 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value, json};
@@ -79,7 +78,7 @@ fn check_fixture(directory: &str) -> Result<()> {
     let generated = Path::new(&generated);
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
     let plan = std::fs::read(generated.join("FixedByteGenericCollectionKeys.putWide.impact.json"))?;
-    let circuit = IrSource::load(std::fs::File::open(
+    let circuit = load_circuit(std::fs::File::open(
         generated.join("FixedByteGenericCollectionKeys.putWide.zkir"),
     )?)?;
     let parsed: Plan = serde_json::from_slice(&plan)?;

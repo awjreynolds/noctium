@@ -5,7 +5,8 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use input::input_path;
 use noctium_runtime::{
-    Expr, Plan, ScalarType, Value, check, create_state, prepare, witness::Registry, zkir::IrSource,
+    CheckedCircuit, Expr, Plan, ScalarType, Value, check, create_state, load_circuit, prepare,
+    witness::Registry,
 };
 use onchain_runtime::state::StateValue;
 use refusal::refused;
@@ -20,13 +21,13 @@ fn bytes(value: &[u8]) -> Json {
 fn wide_fixture(
     directory: &std::path::Path,
     entry: &str,
-) -> anyhow::Result<(Plan, IrSource, Json)> {
+) -> anyhow::Result<(Plan, CheckedCircuit, Json)> {
     let stem = format!("WidePublicBytes.{entry}");
     let plan: Plan = serde_json::from_slice(&std::fs::read(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
     let relation = std::fs::read(directory.join(format!("{stem}.zkir")))?;
-    let circuit = IrSource::load(relation.as_slice())?;
+    let circuit = load_circuit(relation.as_slice())?;
     let relation = serde_json::from_slice(&relation)?;
     Ok((plan, circuit, relation))
 }
@@ -125,7 +126,7 @@ fn assert_wide_public_round_trip(
         .expect("prepared communication commitment");
     execution.preimage.communications_commitment = Some((commitment + Fr::from(1), randomness));
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -163,7 +164,7 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
         prepared.preimage.private_transcript[0] =
             prepared.preimage.private_transcript[0] + Fr::from(1u64);
         refused(
-            prepared.preimage.check(&circuit),
+            prepared.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
         inputs.insert("payload".into(), bytes(&payload[1..]));
@@ -207,30 +208,29 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
 
 #[test]
 fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
-    let (plan, circuit): (Plan, IrSource) = if let Some(output) =
-        std::env::var_os("NOCTIUM_NATIVE_BYTES_ARTIFACTS")
-    {
-        let output = std::path::PathBuf::from(output);
-        (
-            serde_json::from_slice(
-                &std::fs::read(output.join("NativeBytes.inspect.impact.json")).unwrap(),
-            )
-            .unwrap(),
-            IrSource::load(std::fs::File::open(output.join("NativeBytes.inspect.zkir")).unwrap())
+    let (plan, circuit): (Plan, CheckedCircuit) =
+        if let Some(output) = std::env::var_os("NOCTIUM_NATIVE_BYTES_ARTIFACTS") {
+            let output = std::path::PathBuf::from(output);
+            (
+                serde_json::from_slice(
+                    &std::fs::read(output.join("NativeBytes.inspect.impact.json")).unwrap(),
+                )
                 .unwrap(),
-        )
-    } else {
-        (
-            serde_json::from_str(include_str!(
-                "fixtures/native-bytes/321/NativeBytes.inspect.impact.json"
-            ))
-            .unwrap(),
-            IrSource::load(
-                include_bytes!("fixtures/native-bytes/321/NativeBytes.inspect.zkir").as_slice(),
+                load_circuit(std::fs::File::open(output.join("NativeBytes.inspect.zkir")).unwrap())
+                    .unwrap(),
             )
-            .unwrap(),
-        )
-    };
+        } else {
+            (
+                serde_json::from_str(include_str!(
+                    "fixtures/native-bytes/321/NativeBytes.inspect.impact.json"
+                ))
+                .unwrap(),
+                load_circuit(
+                    include_bytes!("fixtures/native-bytes/321/NativeBytes.inspect.zkir").as_slice(),
+                )
+                .unwrap(),
+            )
+        };
     let names = [
         "payload31",
         "payload32",
@@ -322,7 +322,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
     };
     let forged = prepare(&forged, &last_inputs, &initial, params, address).unwrap();
     refused(
-        forged.preimage.check(&circuit),
+        forged.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     last_inputs.insert("payload".into(), bytes(&payload[..63]));
@@ -369,7 +369,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
         "fixtures/native-bytes/321/NativeEmptyBytes.inspect.impact.json"
     ))
     .unwrap();
-    let empty_circuit = IrSource::load(
+    let empty_circuit = load_circuit(
         include_bytes!("fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir").as_slice(),
     )
     .unwrap();
@@ -389,7 +389,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
     assert_eq!(empty_execution.preimage.private_transcript.len(), 1);
     empty_execution.preimage.private_transcript[0] = Fr::from(0u64);
     refused(
-        empty_execution.preimage.check(&empty_circuit),
+        empty_execution.preimage.check(empty_circuit.as_ir()),
         "Failed direct assertion",
     );
 }
@@ -427,7 +427,7 @@ fn zero_width_concat_binds_nonempty_return() -> anyhow::Result<()> {
 
 fn check_zero_width_concat(impact: &[u8], zkir: &[u8]) -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_slice(impact)?;
-    let relation = IrSource::load(zkir)?;
+    let relation = load_circuit(zkir)?;
     assert_eq!(plan.circuit.inputs.len(), 2);
     assert_eq!(plan.circuit.inputs[0].name, "empty0");
     assert_eq!(plan.circuit.inputs[0].ty, "Bytes<0>");
@@ -475,7 +475,7 @@ fn check_zero_width_concat(impact: &[u8], zkir: &[u8]) -> anyhow::Result<()> {
         values: vec![1, 128, 255],
     };
     refused(
-        execute(&changed, &inputs)?.preimage.check(&relation),
+        execute(&changed, &inputs)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

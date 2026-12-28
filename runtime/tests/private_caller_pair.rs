@@ -3,12 +3,11 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned};
 use noctium_runtime::{
-    Plan,
+    CheckedCircuit, Plan,
     artifacts::digest,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, host, prepare,
-    zkir::IrSource,
+    create_state, host, load_circuit, prepare,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -24,7 +23,7 @@ const OPENING: u64 = 101;
 
 struct Artifacts {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     relation: Json,
     control: Json,
     binding_digest: String,
@@ -42,7 +41,7 @@ impl Artifacts {
         assert_eq!(binding_json["nativeRelation"], relation);
         Ok(Self {
             plan: serde_json::from_slice(&read("impact.json")?)?,
-            circuit: IrSource::load(circuit.as_slice())?,
+            circuit: load_circuit(circuit.as_slice())?,
             relation,
             control,
             binding_digest: digest(&binding),

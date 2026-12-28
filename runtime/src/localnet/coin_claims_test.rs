@@ -15,7 +15,7 @@ use crate::{
         CurrentStateContext, PreparedComposition, ProvedIntent, TrustedParameters,
         WitnessContractTarget,
     },
-    zkir::IrSource,
+    CheckedCircuit, load_circuit,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::fab::AlignedValue;
@@ -234,7 +234,7 @@ impl Call {
 
 struct Operation {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     bundle: artifacts::VerifiedBundle,
     parameters: TrustedParameters,
 }
@@ -492,7 +492,7 @@ impl Live<'_> {
                 .with_context(|| format!("{entry}: no manifest"))?;
             let verified = || artifacts::verify(&bundles.join(entry), Some(manifest));
             let bundle = verified()?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let parameters = self.cache.parameters(circuit.k()).await?;
             let plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
             operations.insert(

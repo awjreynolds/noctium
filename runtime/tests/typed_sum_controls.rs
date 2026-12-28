@@ -3,12 +3,11 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, Plan, Value, check,
+    CheckedCircuit, Expr, Plan, Value, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -48,12 +47,12 @@ fn start(control: &Json, entrypoint: &str, inputs: BTreeMap<String, Json>) -> Re
 
 type Inputs = BTreeMap<String, Json>;
 
-fn load(variable: &str, stem: &str) -> Result<(Plan, IrSource, Json)> {
+fn load(variable: &str, stem: &str) -> Result<(Plan, CheckedCircuit, Json)> {
     let dir = PathBuf::from(std::env::var(variable)?);
     let open = |suffix: &str| fs::File::open(dir.join(format!("{stem}.{suffix}")));
     Ok((
         serde_json::from_reader(open("impact.json")?)?,
-        IrSource::load(open("zkir")?)?,
+        load_circuit(open("zkir")?)?,
         serde_json::from_reader(open("witness.control.json")?)?,
     ))
 }
@@ -198,7 +197,7 @@ fn supplied_maybe_keeps_inactive_values_and_constructors_clear_them() -> Result<
             assert_ne!(built.returns_json(), altered.returns_json());
             refused_in(
                 format_args!("accepted changed tag at index {index}"),
-                altered.preimage.check(&make_relation),
+                altered.preimage.check(make_relation.as_ir()),
                 "Communications commitment mismatch",
             );
         }
@@ -287,7 +286,7 @@ fn opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm() -> Re
             altered.returns_json()["echoed"]
         );
         refused(
-            altered.preimage.check(&circuit),
+            altered.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

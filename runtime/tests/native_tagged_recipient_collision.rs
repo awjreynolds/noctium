@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{PublicAddress, TokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused_in;
 use serde_json::json;
@@ -22,7 +22,7 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("TaggedRecipientCollision.distribute.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("TaggedRecipientCollision.distribute.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -120,7 +120,7 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
             let receive: Plan = serde_json::from_reader(File::open(
                 directory.join("TaggedRecipientCollision.accept.impact.json"),
             )?)?;
-            let relation = IrSource::load(File::open(
+            let relation = load_circuit(File::open(
                 directory.join("TaggedRecipientCollision.accept.zkir"),
             )?)?;
             let inputs = *effects.unshielded_inputs.get(&token).unwrap();
@@ -156,7 +156,7 @@ fn tagged_recipient_collision_preserves_separate_spend_keys() -> anyhow::Result<
             execution.preimage.public_transcript_outputs[9] = Fr::from(1u64);
             refused_in(
                 "a substituted contract tag reused the user-tagged statement",
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

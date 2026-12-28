@@ -6,7 +6,7 @@ use crate::{
     proof::{self, LocalProver, WitnessContractTarget},
     recorded_receipt::recorded,
     witness_execution,
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::executor::block_on;
@@ -94,7 +94,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
         verify_key(&before, &entry, &prior)?;
         verify_key(&before, &neighbor, &sibling)?;
 
-        let old_k = IrSource::load(prior.file(Role::Circuit)?)?.k();
+        let old_k = load_circuit(prior.file(Role::Circuit)?)?.k();
         let old_parameters = cache.parameters(old_k).await?;
         let old_call = target
             .prepare_unlocked_verifier_fixture_call(
@@ -323,7 +323,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
 
         // Preserve the public SDK's bootstrap lock gate. This fixture exercises the ledger
         // verifier against the unlocked contract using the same native assembly and funding.
-        let next_k = IrSource::load(next.file(Role::Circuit)?)?.k();
+        let next_k = load_circuit(next.file(Role::Circuit)?)?.k();
         let next_parameters = cache.parameters(next_k).await?;
         let ordinary = target.operation(UPDATE, &next_parameters, ttl)?;
         let refusal = ordinary.prepare_call(
@@ -651,7 +651,7 @@ fn finalizes_two_authority_rotations_after_a_key_replacement() -> anyhow::Result
         let finalized = state(&second_rotation)?;
         for (name, installed) in [("prior", &state(&deployment)?), ("replacement", &finalized)] {
             let bundle = load(name)?;
-            let degree = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+            let degree = load_circuit(bundle.file(Role::Circuit)?)?.k();
             let parameters = cache.parameters(degree).await?;
             let copy = without_prover_key(Path::new(&root), name, &bundle, &parameters)?;
             let regenerate =

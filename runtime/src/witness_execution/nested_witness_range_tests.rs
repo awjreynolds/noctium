@@ -1,7 +1,7 @@
 use super::ledger_tests::{advance_native, complete_native_inputs, source_execution};
 use super::*;
 use crate::refusal::refused;
-use crate::{Plan, control::TypedResponse, create_state, zkir::IrSource};
+use crate::{Plan, control::TypedResponse, create_state, load_circuit};
 use coin_structure::contract::ContractAddress;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -70,7 +70,7 @@ fn nested_witness_range_orders_selected_pairs_and_checks_result() {
         if entry == "emptyInner" {
             assert!(!root.join(format!("{stem}.witness.control.json")).exists());
             assert!(plan.circuit.inputs.is_empty());
-            let relation = IrSource::load(&circuit[..]).unwrap();
+            let relation = load_circuit(&circuit[..]).unwrap();
             let native = crate::prepare(
                 &plan,
                 &BTreeMap::new(),
@@ -186,7 +186,10 @@ fn nested_witness_range_orders_selected_pairs_and_checks_result() {
                 Fr::from(1u64)
             );
             native.preimage.private_transcript[visit_slot] = Fr::from(99u64);
-            refused(native.preimage.check(&relation), "Failed direct assertion");
+            refused(
+                native.preimage.check(relation.as_ir()),
+                "Failed direct assertion",
+            );
 
             let bad_attempt = "d".repeat(64);
             let (mut bad, _, _) = source_execution(

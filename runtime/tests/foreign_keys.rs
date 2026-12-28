@@ -1,9 +1,9 @@
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, Value, check,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
+    load_circuit,
     merkle::merkle_tree_at,
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value as Json, json};
@@ -91,7 +91,7 @@ fn foreign_keys_work_in_maps_sets_nested_paths_and_merkle_reads() {
         &std::fs::read(directory.join("ForeignKeys.update.impact.json")).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join("ForeignKeys.update.zkir"))
             .unwrap()
             .as_slice(),

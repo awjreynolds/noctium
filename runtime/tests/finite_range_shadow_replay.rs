@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -168,7 +167,7 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     assert_eq!(plan.circuit.inputs.len(), 3);
     assert_eq!(plan.returns.len(), 1);
     assert_eq!(plan.returns[0].name, "restoredOuter");
-    let relation = IrSource::load(fs::File::open(path("zkir"))?)?;
+    let relation = load_circuit(fs::File::open(path("zkir"))?)?;
     let ir = serde_json::to_value(&relation)?;
     assert_eq!(
         ir["instructions"]
@@ -209,7 +208,7 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     execution.preimage.private_transcript[1] = Fr::from(14u64);
     assert_eq!(execution.returns_json()["restoredOuter"], "7");
     refused(
-        execution.preimage.check(&relation),
+        execution.preimage.check(relation.as_ir()),
         "Failed direct assertion",
     );
 

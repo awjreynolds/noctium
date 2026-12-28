@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -14,11 +14,11 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_BOOLEAN_PARITY_DIR").expect("NOCTIUM_BOOLEAN_PARITY_DIR"),
     );
-    let artifact = |entry: &str| -> Result<(Plan, IrSource)> {
+    let artifact = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let base = format!("BooleanParity.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{base}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{base}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{base}.zkir")))?)?,
         ))
     };
 
@@ -52,7 +52,7 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
             forged.preimage.public_transcript_outputs[0] = Fr::from(2u64);
             refused_in(
                 "Boolean field must be zero or one",
-                forged.preimage.check(&table),
+                forged.preimage.check(table.as_ir()),
                 "Expected boolean",
             );
         }
@@ -117,7 +117,10 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
     assert!(narrow_flag(json!(true)).is_err());
     let mut forged = zero;
     forged.preimage.public_transcript_outputs[0] = Fr::from(1u64);
-    refused(forged.preimage.check(&narrow), "Equality constraint failed");
+    refused(
+        forged.preimage.check(narrow.as_ir()),
+        "Equality constraint failed",
+    );
     Ok(())
 }
 
@@ -153,7 +156,7 @@ fn boolean_relations_generate_and_bind_native_proofs() -> Result<()> {
             "nestedOuter": true, "nestedInner": true, "amount": "2"}),
         ),
     ] {
-        let relation = IrSource::load(File::open(artifacts.join(format!("{entry}.zkir")))?)?;
+        let relation = load_circuit(File::open(artifacts.join(format!("{entry}.zkir")))?)?;
         assert_eq!(relation.k(), 9, "{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(artifacts.join(format!("{entry}.impact.json")))?)?;

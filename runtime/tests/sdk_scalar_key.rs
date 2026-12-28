@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, ensure};
 use futures::executor::block_on;
 use noctium_runtime::{
-    Db, Plan, artifacts::digest, create_state, profile, proof::TrustedParameters, zkir::IrSource,
+    Db, Plan, artifacts::digest, create_state, load_circuit, profile, proof::TrustedParameters,
 };
 use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
 use serde_json::json;
@@ -30,7 +30,7 @@ static STATES: LazyLock<ScalarStates> = LazyLock::new(|| {
 });
 
 fn verifier(zkir: &[u8], parameters: &TrustedParameters) -> Result<VerifierKey> {
-    let circuit = IrSource::load(zkir)?;
+    let circuit = load_circuit(zkir)?;
     ensure!(circuit.k() == 9, "expected the K9 circuit");
     let (_, vk) = block_on(circuit.keygen(parameters))?;
     Ok(vk)

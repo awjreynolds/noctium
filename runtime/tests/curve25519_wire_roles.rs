@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -39,7 +39,7 @@ fn curve25519_wire_roles_refuse_at_each_modulus_and_bind_outputs() -> Result<()>
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("Curve25519WireRoles.roundTrip.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("Curve25519WireRoles.roundTrip.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -119,7 +119,7 @@ fn curve25519_wire_roles_refuse_at_each_modulus_and_bind_outputs() -> Result<()>
         for (slot, byte) in preimage.private_transcript.iter_mut().zip(invalid) {
             *slot = transient_crypto::curve::Fr::from(u64::from(byte));
         }
-        refused(preimage.check(&circuit), "Failed direct assertion");
+        refused(preimage.check(circuit.as_ir()), "Failed direct assertion");
         if name == "scalarModulusPlusOne" {
             let mut changed = plan.clone();
             let output = &mut changed.returns[0];
@@ -144,7 +144,7 @@ fn curve25519_wire_roles_refuse_at_each_modulus_and_bind_outputs() -> Result<()>
                 execution.preimage.communications_commitment
             );
             refused(
-                altered.preimage.check(&circuit),
+                altered.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

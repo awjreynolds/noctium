@@ -9,9 +9,8 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     witness::{Parameter, WitnessSignature},
-    zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
 use serde_json::{Value as Json, json};
@@ -258,7 +257,7 @@ fn check_selected_providers(
     mut on_checked: impl FnMut(Fr, bool, &noctium_runtime::Execution),
 ) {
     let native_plan: Plan = serde_json::from_str(plan).unwrap();
-    let circuit = IrSource::load(relation).unwrap();
+    let circuit = load_circuit(relation).unwrap();
     let plan_json: Json = serde_json::from_str(source).unwrap();
     let control = binding(&plan_json);
     // The request exposes the provider name. The binding distinguishes the
@@ -369,7 +368,7 @@ fn check_selected_providers(
                 .unwrap();
             execution.preimage.private_transcript[position] = Fr::from(9u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
         }
@@ -564,7 +563,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
         binding(&control)["nativeRelation"],
         serde_json::from_str::<Json>(&relation)?
     );
-    let circuit = IrSource::load(relation.as_bytes())?;
+    let circuit = load_circuit(relation.as_bytes())?;
     assert_eq!(circuit.k(), 9);
     let bytes = fs::read(env::var("NOCTIUM_GUARDED_SRS")?)?;
     let params = TrustedParameters::from_bytes(&bytes, 9, PIN)?;

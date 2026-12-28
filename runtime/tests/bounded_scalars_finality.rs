@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use base_crypto::fab::AlignedValue;
 use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
     check,
     client::{
@@ -16,10 +16,10 @@ use noctium_runtime::{
     },
     create_state, field_value,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
+    load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     prepare,
     proof::{LocalProver, PreparedProof, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::state::{
     ChargedState, ContractOperation, ContractState, EntryPointBuf, StateValue,
@@ -149,7 +149,7 @@ fn total_is_read_only_at_the_width_that_the_plan_declares() -> Result<()> {
 struct Material {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
 }
 fn material(root: &Path) -> Result<Material> {
@@ -165,7 +165,7 @@ fn material(root: &Path) -> Result<Material> {
     );
     let plan: Plan = serde_json::from_slice(plan_bytes)?;
     ensure!(plan.entrypoint == "apply", "wrong operation");
-    let circuit = IrSource::load(circuit_bytes)?;
+    let circuit = load_circuit(circuit_bytes)?;
     ensure!(circuit.k() == 9, "wrong row power");
     let srs = fs::read(root.join("params/bls_midnight_2p9"))?;
     let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
@@ -293,7 +293,7 @@ fn bounded_scalars_funded_finality() -> Result<()> {
         )?;
         refused_in(
             "an expected sum of 509",
-            bad.preimage.check(&material.circuit),
+            bad.preimage.check(material.circuit.as_ir()),
             "Failed direct assertion",
         );
         let good = prepare(

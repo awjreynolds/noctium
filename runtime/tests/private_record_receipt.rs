@@ -4,9 +4,8 @@ use anyhow::Result;
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, Role, VerifiedBundle, digest},
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
 use serde_json::{Value as Json, json};
@@ -91,7 +90,7 @@ fn accepted_record_call_matches_current_circuit_and_synthetic_state() -> Result<
     }
     let relation = bundle.file(Role::Circuit)?;
     assert_eq!(digest(relation), receipt["circuitSha256"]);
-    let circuit = IrSource::load(relation)?;
+    let circuit = load_circuit(relation)?;
     let parameters = TrustedParameters::from_bytes(
         &fs::read(env::var("NOCTIUM_PRIVATE_RECORD_PARAMETERS")?)?,
         circuit.k(),

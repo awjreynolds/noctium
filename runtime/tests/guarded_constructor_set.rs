@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, construct_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -13,7 +13,7 @@ fn guarded_constructor_set_matches_native_membership_read() -> anyhow::Result<()
     let stem = "GuardedConstructorSet.inspect";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let constructor = plan.constructor.as_ref().expect("constructor metadata");
     assert_eq!(constructor.set_inserts.len(), 1);
     assert!(constructor.set_inserts[0].guard.is_some());

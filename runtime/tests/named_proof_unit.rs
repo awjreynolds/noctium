@@ -7,8 +7,7 @@ use constraints::Relation;
 use noctium_runtime::{
     Plan, check,
     control::{InvocationTarget, Session},
-    create_state, host, prepare,
-    zkir::IrSource,
+    create_state, host, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -83,7 +82,7 @@ fn named_proof_unit_enforces_the_predicate_without_effects_or_returns() -> anyho
     let stem = "NamedProofUnit.checkGate";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let prepare_for = |allowed| {
         prepare(
@@ -101,7 +100,10 @@ fn named_proof_unit_enforces_the_predicate_without_effects_or_returns() -> anyho
     assert_eq!(accepted.after.state, state);
 
     let rejected = prepare_for(false)?;
-    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        rejected.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     Ok(())
 }
 
@@ -114,7 +116,7 @@ fn nested_unit_assertion_blocks_the_continuation_on_false() -> anyhow::Result<()
     let stem = "NamedProofUnit.checkNestedGate";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let run_host = |enabled, allowed, second_allowed| {
         let inputs = BTreeMap::from([
             ("enabled".into(), json!(enabled)),
@@ -172,7 +174,7 @@ fn nested_unit_assertion_blocks_the_continuation_on_false() -> anyhow::Result<()
     let relation = Relation::new(&fs::read(directory.join(format!("{stem}.zkir")))?);
     for name in ["%input_allowed", "%input_secondAllowed"] {
         let altered = relation.with_public(&accepted, name, Fr::from(0u64));
-        refused(altered.check(&circuit), "Failed direct assertion");
+        refused(altered.check(circuit.as_ir()), "Failed direct assertion");
     }
     Ok(())
 }
@@ -186,7 +188,7 @@ fn conditional_unit_assertions_check_only_the_selected_branch() -> anyhow::Resul
     let stem = "NamedProofUnit.checkConditionalUnit";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = |choice, first, second| {
         BTreeMap::from([
@@ -230,7 +232,7 @@ fn conditional_unit_assertions_check_only_the_selected_branch() -> anyhow::Resul
     for (choice, name) in [(true, "%input_first"), (false, "%input_second")] {
         let accepted = prepare_for(choice, choice, !choice)?;
         let altered = relation.with_public(&accepted, name, Fr::from(0u64));
-        refused(altered.check(&circuit), "Failed direct assertion");
+        refused(altered.check(circuit.as_ir()), "Failed direct assertion");
     }
     Ok(())
 }
@@ -244,7 +246,7 @@ fn unit_helper_argument_assertion_rejects_false_and_binds_the_input() -> anyhow:
     let stem = "NamedProofUnit.checkUnitHelperArgument";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let prepare_for = |allowed| {
         prepare(
@@ -275,7 +277,7 @@ fn unit_helper_argument_assertion_rejects_false_and_binds_the_input() -> anyhow:
 
     let relation = Relation::new(&fs::read(directory.join(format!("{stem}.zkir")))?);
     let altered = relation.with_public(&accepted, "%input_allowed", Fr::from(0u64));
-    refused(altered.check(&circuit), "Failed direct assertion");
+    refused(altered.check(circuit.as_ir()), "Failed direct assertion");
     Ok(())
 }
 
@@ -289,7 +291,7 @@ fn nested_unit_tuple_assertions_preserve_left_to_right_order() -> anyhow::Result
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit_path = directory.join(format!("{stem}.zkir"));
-    let circuit = IrSource::load(fs::File::open(&circuit_path)?)?;
+    let circuit = load_circuit(fs::File::open(&circuit_path)?)?;
     let inputs = |first, second| {
         BTreeMap::from([
             ("first".into(), json!(first)),
@@ -331,7 +333,7 @@ fn nested_unit_tuple_assertions_preserve_left_to_right_order() -> anyhow::Result
     let relation = Relation::new(&fs::read(&circuit_path)?);
     for name in ["%input_first", "%input_second"] {
         let altered = relation.with_public(&accepted, name, Fr::from(0u64));
-        refused(altered.check(&circuit), "Failed direct assertion");
+        refused(altered.check(circuit.as_ir()), "Failed direct assertion");
     }
     Ok(())
 }

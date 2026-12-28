@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, field_decimal, load_circuit, prepare};
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -36,7 +36,7 @@ fn balance(state: &ChargedState<Db>) -> String {
 #[test]
 fn helper_branch_restores_outer_binding_and_guards_partial_evaluation() {
     let plan: Plan = serde_json::from_str(PLAN).expect("source-generated helper plan parses");
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
     let initial = create_state(&plan, &BTreeMap::from([("balance".into(), json!("3"))]))
         .expect("initial balance state parses");
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -74,5 +74,8 @@ fn helper_branch_restores_outer_binding_and_guards_partial_evaluation() {
     );
 
     inactive.preimage.private_transcript[0] = Fr::from(1u64);
-    refused(inactive.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        inactive.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
 }

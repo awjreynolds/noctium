@@ -6,7 +6,7 @@ mod constraints;
 
 use constraints::{BYTES, Classes, Relation, alias_byte};
 use noctium_runtime::{
-    Expr, MODULUS, Plan, ScalarType, check, create_state, prepare, zkir::IrSource,
+    Expr, MODULUS, Plan, ScalarType, check, create_state, load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
@@ -41,7 +41,7 @@ fn private_index(plan: &Plan, name: &str) -> usize {
 #[test]
 fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let wide = vec![255u8; 64];
     let maximum: Vec<_> = (0..1024).map(|index| (index % 256) as u8).collect();
@@ -99,16 +99,19 @@ fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
         );
         let mut altered = prepare(&plan, &supplied, &initial, params, address).unwrap();
         altered.preimage.private_transcript[private_index(&plan, guard)] = Fr::from(0u64);
-        refused(altered.preimage.check(&circuit), "Failed direct assertion");
+        refused(
+            altered.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
     }
     let mut changed = prepare(&plan, &supplied, &initial, params, address).unwrap();
     changed.preimage.private_transcript[0] = Fr::from(256u64);
-    refused(changed.preimage.check(&circuit), "Bit bound failed");
+    refused(changed.preimage.check(circuit.as_ir()), "Bit bound failed");
     let mut forged = plan.clone();
     forged.returns[0].expression = Expr::Constant { value: "0".into() };
     let forged = prepare(&forged, &supplied, &initial, params, address).unwrap();
     refused(
-        forged.preimage.check(&circuit),
+        forged.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     for (name, length) in [("wide64", 63), ("maximum1024", 1025), ("empty0", 1)] {

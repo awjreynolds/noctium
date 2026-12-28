@@ -3,12 +3,11 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -131,7 +130,7 @@ struct Fixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -157,7 +156,7 @@ impl Fixture {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
         assert_eq!(plan.target.as_deref(), Some(PROFILE));
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             entrypoint: entrypoint.into(),
             binding,
@@ -286,7 +285,7 @@ fn run_case(
         execution.preimage.private_transcript[amount_index] =
             Fr::from(wrong_expected.parse::<u64>()?);
         refused(
-            execution.preimage.check(&fixture.circuit),
+            execution.preimage.check(fixture.circuit.as_ir()),
             "Failed direct assertion",
         );
         return Ok(());
@@ -303,7 +302,7 @@ fn run_case(
         ContractAddress::default(),
     )?;
     refused(
-        rejected.preimage.check(&fixture.circuit),
+        rejected.preimage.check(fixture.circuit.as_ir()),
         "Failed direct assertion",
     );
     Ok(())

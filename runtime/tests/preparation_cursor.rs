@@ -2,7 +2,7 @@
 mod refusal;
 use noctium_runtime::{
     Db, Instruction, Plan, PreparationCursor, PreparationStep, Value, check, create_state,
-    field_decimal, zkir::IrSource,
+    field_decimal, load_circuit,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -52,7 +52,7 @@ fn assert_before_balance(read: &noctium_runtime::PreparationRead) -> u64 {
 #[test]
 fn preparation_cursor_requests_private_input_after_the_state_read() {
     let plan: Plan = serde_json::from_str(PLAN).expect("source plan parses");
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
     let initial = initial_state(&plan);
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();

@@ -5,13 +5,12 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use input::input_path;
 use noctium_runtime::{
-    Execution, Expr, Plan, check,
+    CheckedCircuit, Execution, Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
@@ -20,7 +19,7 @@ use std::{collections::BTreeMap, fs};
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
 struct CheckedCall {
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     execution: Execution,
     changed: Execution,
 }
@@ -40,7 +39,7 @@ fn checked_call() -> Result<CheckedCall> {
     let mut plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueMaybe.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join("OpaqueMaybe.inspect.zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join("OpaqueMaybe.inspect.zkir"))?)?;
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueMaybe.inspect.witness.control.json"),
     )?)?;

@@ -6,8 +6,7 @@ use ledger::structure::{ContractAction, INITIAL_PARAMETERS};
 use noctium_runtime::{
     Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    create_state, prepare_with_context,
-    zkir::IrSource,
+    create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -23,7 +22,7 @@ fn a_call_prepared_after_its_cutoff_is_refused_without_a_transaction() {
     let artifact =
         |kind| fs::read(directory.join(format!("NativeCheckpointPartial.apply.{kind}"))).unwrap();
     let plan: Plan = serde_json::from_slice(&artifact("impact.json")).unwrap();
-    let circuit = IrSource::load(&artifact("zkir")[..]).unwrap();
+    let circuit = load_circuit(&artifact("zkir")[..]).unwrap();
     let cutoff = 1_900_000_000;
     let parameters = &INITIAL_PARAMETERS;
     let cost = &parameters.cost_model.runtime_cost_model;
@@ -68,7 +67,7 @@ fn a_call_prepared_after_its_cutoff_is_refused_without_a_transaction() {
     for late in [cutoff, cutoff + 1] {
         refused_in(
             late,
-            prepared(late).preimage.check(&circuit),
+            prepared(late).preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         refused_in(

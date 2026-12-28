@@ -1,6 +1,8 @@
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, constructor::deployment_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, constructor::deployment_state, load_circuit, prepare,
+};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
@@ -76,7 +78,7 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     let plan_bytes = fs::read(artifacts.join(format!("{stem}.impact.json"))).unwrap();
     let circuit_bytes = fs::read(artifacts.join(format!("{stem}.zkir"))).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
 
     assert_eq!(plan.entrypoint, "inspect");
     assert!(plan.state.iter().any(|slot| slot.name == "initialAmount"));
@@ -367,7 +369,7 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
 
     fn check_amount(
         plan: &Plan,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         amount: u16,
         raw_config: String,
         frames: Vec<[Record; 4]>,
@@ -431,7 +433,7 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&impact)?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     let mut constructors =
         BufReader::new(fs::File::open(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?);
     let mut inspections =
@@ -512,7 +514,7 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
 
 fn inspect_once(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     initial: &onchain_runtime::state::ChargedState<Db>,
 ) -> anyhow::Result<noctium_runtime::Execution> {
     let inspect = |state, allow: bool| {
@@ -574,7 +576,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
         "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     assert_eq!(circuit.k(), 9);
     let srs = fs::read(env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?;
     let params = TrustedParameters::from_bytes(
@@ -672,7 +674,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             changed.public_transcript_outputs = [allow, amount, spent].map(f).to_vec();
             changed.public_transcript_inputs = fields[2..].to_vec();
             changed.communications_commitment = Some((fields[1], f(0)));
-            assert_eq!(changed.check(&circuit).is_ok(), valid);
+            assert_eq!(changed.check(circuit.as_ir()).is_ok(), valid);
         }
 
         let (proof, proved, activity) =
@@ -718,7 +720,7 @@ fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
     let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         dir.join("ConstructorPreflight.inspect.zkir"),
     )?)?;
     let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
@@ -767,7 +769,7 @@ fn inspection_matches_lean_histories() -> anyhow::Result<()> {
         dir.join("ConstructorPreflight.inspect.impact.json"),
     )?)?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     type History = (u64, Vec<bool>, Vec<Option<u64>>, u16, bool);
     let rows: Vec<History> =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_INSPECTION_HISTORY")?)?)?;

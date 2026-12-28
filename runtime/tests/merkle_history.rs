@@ -3,7 +3,7 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -16,18 +16,18 @@ use std::{
 };
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
-fn fixture(entry: &str) -> (Plan, IrSource) {
+fn fixture(entry: &str) -> (Plan, CheckedCircuit) {
     let dir = PathBuf::from(std::env::var_os("NOCTIUM_NATIVE_TEST_ARTIFACTS").unwrap());
     let stem = format!("NativeHistoricMerkle.{entry}");
     (
         serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap(),
-        IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir"))).unwrap()).unwrap(),
+        load_circuit(fs::File::open(dir.join(format!("{stem}.zkir"))).unwrap()).unwrap(),
     )
 }
 
 fn run(
-    (plan, circuit): &(Plan, IrSource),
+    (plan, circuit): &(Plan, CheckedCircuit),
     inputs: BTreeMap<String, Value>,
     state: &ChargedState<Db>,
 ) -> Execution {
@@ -186,7 +186,7 @@ fn historic_merkle_readds_an_evicted_root_after_indexed_overwrite() {
     membership(&cleared, "0", false);
     evicted.preimage.public_transcript_outputs[0] = Fr::from(1u64);
     refused(
-        evicted.preimage.check(&checker.1),
+        evicted.preimage.check(checker.1.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -234,7 +234,7 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
     assert_eq!(first.preimage.public_transcript_outputs[0], Fr::from(1u64));
     first.preimage.public_transcript_outputs[0] = Fr::from(0u64);
     refused(
-        first.preimage.check(&checker.1),
+        first.preimage.check(checker.1.as_ir()),
         "Public transcript input mismatch",
     );
     assert_eq!(
@@ -341,7 +341,7 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
         );
         call.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
         refused(
-            call.preimage.check(&standalone.1),
+            call.preimage.check(standalone.1.as_ir()),
             "Public transcript input mismatch",
         );
     }

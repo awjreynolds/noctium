@@ -5,9 +5,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, prepare,
+    check, create_state, field_decimal, load_circuit, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::{
@@ -32,7 +32,7 @@ fn bytes(value: &[u8; 32]) -> serde_json::Value {
 #[ignore = "requires fresh pair artifacts and official K9 SRS files"]
 fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_PAIR_DIR")?);
-    let load = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |name: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan_bytes = fs::read(directory.join(format!("{name}.impact.json")))?;
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
@@ -49,7 +49,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         anyhow::ensure!(hex::encode(Sha256::digest(&plan_bytes)) == plan_sha);
         anyhow::ensure!(hex::encode(Sha256::digest(&circuit_bytes)) == circuit_sha);
         let plan = serde_json::from_slice(&plan_bytes)?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         Ok((plan, circuit))
     };
     let (registry_plan, registry_circuit) = load("EligibilityRegistry.authorize")?;
@@ -174,14 +174,19 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     };
 
     struct Slot {
-        circuit: IrSource,
+        circuit: CheckedCircuit,
         params: TrustedParameters,
         verifier_params: ParamsVerifier,
         verifier: VerifierKey,
         keys: ProvingKeyMaterial,
     }
     impl Slot {
-        fn new(circuit: IrSource, k: u8, pin: &str, directory: &PathBuf) -> anyhow::Result<Self> {
+        fn new(
+            circuit: CheckedCircuit,
+            k: u8,
+            pin: &str,
+            directory: &PathBuf,
+        ) -> anyhow::Result<Self> {
             assert_eq!(circuit.k(), k);
             let bytes = fs::read(directory.join(format!("bls_midnight_2p{k}")))?;
             let params = TrustedParameters::from_bytes(&bytes, k, pin)?;
@@ -194,7 +199,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             };
             tagged_serialize(&prover, &mut keys.prover_key)?;
             tagged_serialize(&verifier, &mut keys.verifier_key)?;
-            tagged_serialize(&circuit, &mut keys.ir_source)?;
+            tagged_serialize(circuit.as_ir(), &mut keys.ir_source)?;
             Ok(Self {
                 circuit,
                 params,
@@ -216,7 +221,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     }
     impl ProvingProvider for Local<'_> {
         async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(&self.0[&preimage.key_location].circuit)?)
+            Ok(preimage.check(self.0[&preimage.key_location].circuit.as_ir())?)
         }
         async fn prove(
             self,

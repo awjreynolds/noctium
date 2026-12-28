@@ -5,7 +5,7 @@ use refusal::refused;
 mod curve_returns;
 
 use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,12 +23,12 @@ struct Reference {
     outputs: BTreeMap<String, Value>,
 }
 
-fn artifacts(directory: &Path) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(directory: &Path) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let directory = directory.join("lean");
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("SecpProjections.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("SecpProjections.inspect.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("SecpProjections.inspect.zkir"))?)?;
     Ok((plan, circuit))
 }
 
@@ -184,7 +184,7 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
         hex::encode(Sha256::digest(&relation_bytes)),
         SECP_PROJECTIONS_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), SECP_PROJECTIONS_K);
     let parameters = TrustedParameters::from_bytes(
         &parameter_bytes,

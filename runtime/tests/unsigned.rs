@@ -206,10 +206,9 @@ fn unsigned_equality_and_eager_selection_reject_type_confusion() {
 #[test]
 fn source_generated_unsigned_plan_passes_official_checker() {
     let p: Plan = serde_json::from_value(common::unsigned_json()).unwrap();
-    let ir = noctium_runtime::zkir::IrSource::load(
-        include_bytes!("fixtures/unsigned/circuit.zkir").as_slice(),
-    )
-    .unwrap();
+    let ir =
+        noctium_runtime::load_circuit(include_bytes!("fixtures/unsigned/circuit.zkir").as_slice())
+            .unwrap();
     let inputs = BTreeMap::from([
         ("left".into(), json!("255")),
         ("right".into(), json!("255")),
@@ -224,7 +223,7 @@ fn source_generated_unsigned_plan_passes_official_checker() {
     wrong.insert("expected".into(), json!("509"));
     let wrong_execution = noctium_runtime::prepare(&p, &wrong, &state, params, address).unwrap();
     refused(
-        wrong_execution.preimage.check(&ir),
+        wrong_execution.preimage.check(ir.as_ir()),
         "Failed direct assertion",
     );
     let mut out_of_range = inputs.clone();
@@ -247,7 +246,7 @@ fn bounded_uint_addition_crosses_the_checked_helper_boundary() -> anyhow::Result
     let plan: Plan = serde_json::from_reader(std::fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = noctium_runtime::zkir::IrSource::load(std::fs::File::open(
+    let circuit = noctium_runtime::load_circuit(std::fs::File::open(
         directory.join(format!("{stem}.zkir")),
     )?)?;
     assert_eq!(

@@ -1,6 +1,6 @@
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, check, construct_state, constructor::ConstructorAction, prepare, zkir::IrSource,
+    Db, Expr, Plan, check, construct_state, constructor::ConstructorAction, load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::json;
@@ -48,7 +48,7 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
     let stem = "GuardedConstructorListCounter.readBack";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let constructor = plan.constructor.as_ref().expect("constructor metadata");
     assert_eq!(constructor.counter_increments.len(), 1);
     assert!(constructor.counter_increments[0].guard.is_some());

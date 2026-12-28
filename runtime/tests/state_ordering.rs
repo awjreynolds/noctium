@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Execution, Expr, Plan, Value, canonical_field, check, create_state, evaluate,
-    field_decimal, prepare, zkir::IrSource,
+    field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -99,7 +99,7 @@ fn emitted_source_ordering_matches_native_state_and_transcript() {
     let plan = selected_plan(SEQUENTIAL_PLAN);
     let initial = state(&plan);
     let execution = prepare_plan(&plan, &initial);
-    let circuit = IrSource::load(SEQUENTIAL_CIRCUIT).unwrap();
+    let circuit = load_circuit(SEQUENTIAL_CIRCUIT).unwrap();
 
     assert_eq!(
         check(&execution, &circuit).unwrap().len(),
@@ -158,7 +158,7 @@ fn private_claim_keeps_prewrite_read_and_preimage_behavior() {
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(PRIVATE_CLAIM_CIRCUIT).unwrap();
+    let circuit = load_circuit(PRIVATE_CLAIM_CIRCUIT).unwrap();
 
     assert_eq!(
         check(&execution, &circuit).unwrap().len(),
@@ -202,10 +202,10 @@ fn inconsistent_read_values_fail_native_check_without_mutating_input_state() {
     let initial = state(&plan);
     let mut execution = prepare_plan(&plan, &initial);
     execution.preimage.public_transcript_outputs[1] = canonical_field("7").unwrap();
-    let circuit = IrSource::load(SEQUENTIAL_CIRCUIT).unwrap();
+    let circuit = load_circuit(SEQUENTIAL_CIRCUIT).unwrap();
 
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 }
@@ -215,10 +215,10 @@ fn failed_source_guard_fails_native_check_without_mutating_input_state() {
     let plan = selected_plan(FAILING_GUARD_PLAN);
     let initial = state(&plan);
     let execution = prepare_plan(&plan, &initial);
-    let circuit = IrSource::load(FAILING_GUARD_CIRCUIT).unwrap();
+    let circuit = load_circuit(FAILING_GUARD_CIRCUIT).unwrap();
 
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 }

@@ -4,6 +4,7 @@ use midnight_zk_stdlib::Relation;
 use noctium_runtime::{
     artifacts::Role,
     circuit_keys::{UnpackedSize, WrongProverKeySize},
+    load_circuit,
     proof::{Error, PreparedProof},
     zkir::IrSource,
 };
@@ -44,7 +45,7 @@ fn gzip(raw: &[u8]) -> Vec<u8> {
 
 #[test]
 fn malformed_keys_of_a_bundle_are_refused_without_a_panic() {
-    let circuit = IrSource::load(circuit_with_conditions(2).as_bytes()).unwrap();
+    let circuit = load_circuit(circuit_with_conditions(2).as_bytes()).unwrap();
     let (prover, verifier) = block_on(circuit.keygen(&TestParameters)).unwrap();
     let (prover, honest) = (tagged(&prover), tagged(&verifier));
     let raw = verifier.original_bytes();

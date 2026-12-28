@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use refusal::{refused, refused_in};
 use serde_json::{Value, json};
@@ -31,13 +31,13 @@ fn guarded_nested_record_membership_binds_public_result() -> anyhow::Result<()> 
     let seed: Plan = serde_json::from_reader(File::open(
         directory.join("GuardedNestedRecordSetMember.seed.impact.json"),
     )?)?;
-    let seed_circuit = IrSource::load(File::open(
+    let seed_circuit = load_circuit(File::open(
         directory.join("GuardedNestedRecordSetMember.seed.zkir"),
     )?)?;
     let inspect: Plan = serde_json::from_reader(File::open(
         directory.join("GuardedNestedRecordSetMember.inspect.impact.json"),
     )?)?;
-    let inspect_circuit = IrSource::load(File::open(
+    let inspect_circuit = load_circuit(File::open(
         directory.join("GuardedNestedRecordSetMember.inspect.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -99,7 +99,7 @@ fn guarded_nested_record_membership_binds_public_result() -> anyhow::Result<()> 
             *result = Fr::from(0u64);
             refused_in(
                 "flipped public membership result reused the checked relation",
-                execution.preimage.check(&inspect_circuit),
+                execution.preimage.check(inspect_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

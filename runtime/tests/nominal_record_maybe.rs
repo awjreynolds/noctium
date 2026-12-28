@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -8,11 +8,11 @@ use std::{collections::BTreeMap, fs::File, path::PathBuf};
 #[ignore = "requires fresh NominalRecordMaybe artifacts"]
 fn nominal_record_head_checks_present_and_absent_payloads() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_NOMINAL_RECORD_MAYBE_DIR")?);
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let name = format!("NominalRecordMaybeFixture.NominalRecordMaybe.{entry}");
         let plan =
             serde_json::from_reader(File::open(directory.join(format!("{name}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{name}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{name}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (mut plan, circuit) = load("inspect")?;

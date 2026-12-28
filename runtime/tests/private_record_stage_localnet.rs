@@ -8,7 +8,7 @@ use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
 use ledger::structure::LedgerParameters;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
     check,
     client::{
@@ -19,6 +19,7 @@ use noctium_runtime::{
     create_state, field_decimal,
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
     host::{self, Capability, Context, Limits, Operation, Provider},
+    load_circuit,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
@@ -29,7 +30,6 @@ use noctium_runtime::{
         GeneratedBinding, WitnessClient, WitnessClientCommand as Command,
         WitnessClientReply as Reply, WitnessExecution,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use rand::{
@@ -517,7 +517,7 @@ fn reject_changed_native_transcript(
     parameters: &LedgerParameters,
     control: &Json,
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     relation: &Json,
     contract_address: &str,
     namespace: &str,
@@ -591,7 +591,7 @@ fn reject_changed_native_transcript(
     let mut refusals = refusal::Refusals::default();
     refusals.add(
         "a changed stored value in the private transcript",
-        native.preimage.check(circuit),
+        native.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     Ok(refusals)
@@ -628,7 +628,7 @@ async fn run() -> Result<Json> {
     let types = witness_types(&control)?;
     let circuit_sha256 = artifacts::digest(bundle.file(Role::Circuit)?);
     let relation: Json = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
-    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
     let cache = ProofCache::new(
         required("NOCTIUM_PRIVATE_RECORD_STAGE_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,

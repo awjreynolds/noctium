@@ -3,10 +3,9 @@ use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, prepare,
-    zkir::IrSource,
+    check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -60,7 +59,7 @@ fn claim_must_fail(result: anyhow::Result<noctium_runtime::assembly::NativeInten
 #[ignore = "requires fresh EligibilityRegistry and EscrowVault entrypoint artifacts"]
 fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_PAIR_DIR")?);
-    let load = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |name: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan_bytes = fs::read(directory.join(format!("{name}.impact.json")))?;
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
@@ -77,7 +76,7 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         anyhow::ensure!(hex::encode(Sha256::digest(&plan_bytes)) == plan_sha);
         anyhow::ensure!(hex::encode(Sha256::digest(&circuit_bytes)) == circuit_sha);
         let plan = serde_json::from_slice(&plan_bytes)?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         Ok((plan, circuit))
     };
     let (registry_plan, registry_circuit) = load("EligibilityRegistry.authorize")?;
@@ -242,7 +241,7 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         "c328178c155fcf6cb9fd01dfde874af7bb0ebdc0f582521ee8c5f40b93667983"
     );
     let mutant_plan: Plan = serde_json::from_slice(&mutant_plan_bytes)?;
-    let mutant_circuit = IrSource::load(mutant_circuit_bytes.as_slice())?;
+    let mutant_circuit = load_circuit(mutant_circuit_bytes.as_slice())?;
     assert_eq!(mutant_plan.entrypoint, "release");
     let mutant_execution = prepare(
         &mutant_plan,

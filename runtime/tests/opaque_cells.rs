@@ -2,15 +2,14 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Plan, artifacts as artifact_tools, check,
+    CheckedCircuit, Db, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_cell_get,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -31,14 +30,14 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("OpaqueCells.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -263,7 +262,7 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         let original_input = stored.preimage.public_transcript_inputs[input_index];
         stored.preimage.public_transcript_inputs[input_index] = original_input + Fr::from(1u64);
         refused(
-            stored.preimage.check(&write_circuit),
+            stored.preimage.check(write_circuit.as_ir()),
             "Public transcript input mismatch",
         );
         stored.preimage.public_transcript_inputs[input_index] = original_input;
@@ -363,7 +362,7 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         .expect("string Compress proof output");
     *last_text = *last_text + Fr::from(1u64);
     refused(
-        altered_text.preimage.check(&text_circuit),
+        altered_text.preimage.check(text_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -393,7 +392,7 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         .expect("bytes Compress proof output");
     *last_bytes = *last_bytes + Fr::from(1u64);
     refused(
-        altered_bytes.preimage.check(&bytes_circuit),
+        altered_bytes.preimage.check(bytes_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

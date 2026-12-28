@@ -4,7 +4,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -30,8 +30,8 @@
             };
             let seed_bundle = bundle("seed")?;
             let clear_bundle = bundle("clearMap")?;
-            let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let clear_degree = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
+            let seed_degree = load_circuit(seed_bundle.file(Role::Circuit)?)?.k();
+            let clear_degree = load_circuit(clear_bundle.file(Role::Circuit)?)?.k();
             let cache = ProofCache::new(
                 setting("NOCTIUM_MAP_RESET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -123,7 +123,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -151,7 +151,7 @@
                 plan.entrypoint == "update",
                 "expected RecordMapCollections.update"
             );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let degree = circuit.k();
             let cache = ProofCache::new(
                 setting("NOCTIUM_RECORD_MAP_COLLECTIONS_PARAMETER_CACHE")?.into(),
@@ -327,7 +327,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -358,7 +358,7 @@
                     plan.entrypoint == entry,
                     "unexpected NestedRecordMap entrypoint"
                 );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+                let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
                 degrees.insert(entry.to_owned(), circuit.k());
                 plans.insert(entry.to_owned(), plan);
                 circuits.insert(entry.to_owned(), circuit);

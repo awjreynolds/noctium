@@ -3,12 +3,11 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -112,7 +111,7 @@ fn checked_result(
     session: &mut Session,
     binding: &Json,
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
 ) -> Result<bool> {
     let completion = session.private_completion(&binding["nativeRelation"])?;
     let inputs: BTreeMap<String, Json> = serde_json::from_value(completion["inputs"].clone())?;
@@ -226,7 +225,7 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
     );
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let relation = serde_json::to_value(&circuit)?;
     let instructions = relation["instructions"].as_array().unwrap();
     for (op, count) in [("public_input", 1), ("private_input", 2), ("output", 1)] {
@@ -350,7 +349,7 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
     execution.preimage.private_transcript[1] = Fr::from(0u64);
     assert_eq!(execution.returns_json()["acceptedResult"], true);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

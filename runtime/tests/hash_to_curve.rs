@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use noctium_runtime::{Expr, Plan, Value, check, create_state, prepare};
 use refusal::refused;
 use serde_json::json;
@@ -16,7 +16,7 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
         "fixtures/hash-to-curve/321/HashToCurve.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/hash-to-curve/321/HashToCurve.inspect.zkir").as_slice(),
     )
     .unwrap();
@@ -67,13 +67,13 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
         );
         execution.preimage.private_transcript[1] = Fr::from(right + 1);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
         execution.preimage.private_transcript[1] = Fr::from(right);
         execution.preimage.private_transcript[2] = Fr::from(0u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         for fields in [[17, right, left], [18, left, right]] {
@@ -95,7 +95,7 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
             )
             .unwrap();
             refused(
-                forged.preimage.check(&circuit),
+                forged.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

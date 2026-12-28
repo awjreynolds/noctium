@@ -5,7 +5,8 @@ use refusal::{refused, refused_in};
 mod curve_returns;
 
 use noctium_runtime::{
-    Plan, check, create_state, field_decimal, prepare, proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Plan, check, create_state, field_decimal, load_circuit, prepare,
+    proof::TrustedParameters,
 };
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -30,10 +31,10 @@ fn artifact_directory() -> PathBuf {
     )
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(directory: &PathBuf, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("JubjubGroupParity.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, relation))
 }
 
@@ -145,7 +146,7 @@ fn native_jubjub_group_operations_match_compact_group_parity() -> anyhow::Result
         directory.join("JubjubGroupParity.groupParity.impact.json"),
     )?)?;
     let circuit =
-        IrSource::load(fs::read(directory.join("JubjubGroupParity.groupParity.zkir"))?.as_slice())?;
+        load_circuit(fs::read(directory.join("JubjubGroupParity.groupParity.zkir"))?.as_slice())?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -355,7 +356,7 @@ fn prove_jubjub_return(
         hex::encode(Sha256::digest(&relation_bytes)),
         relation_sha256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), JUBJUB_PROOF_K);
     let parameter_bytes = fs::read(env::var(parameters_env)?)?;
     let parameters =

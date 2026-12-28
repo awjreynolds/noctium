@@ -1,4 +1,4 @@
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use serde_json::{Value as Json, json};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use transient_crypto::proofs::Zkir;
@@ -18,7 +18,7 @@ fn layout(curve: &str, instructions: &[Json]) -> Result<u8, String> {
         "version": {"major": 4, "minor": 0}, "inputs": [scalar], "outputs": [],
         "do_communications_commitment": false, "instructions": all,
     });
-    let relation = IrSource::load(relation.to_string().as_bytes()).expect("the relation loads");
+    let relation = load_circuit(relation.to_string().as_bytes()).expect("the relation loads");
     catch_unwind(AssertUnwindSafe(|| relation.k())).map_err(|payload| {
         let message = payload.downcast_ref::<String>();
         message.expect("a panic message").clone()

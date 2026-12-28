@@ -4,8 +4,7 @@ use anyhow::Result;
 use noctium_runtime::{
     Plan, Value, check, create_state, field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused;
@@ -57,7 +56,7 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -136,7 +135,7 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
     check(&other, &relation)?;
     other.preimage.communications_commitment = execution.preimage.communications_commitment;
     refused(
-        other.preimage.check(&relation),
+        other.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
 

@@ -15,7 +15,7 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
         "../../../tests/fixtures/contract-caller/321/ProtectedCallee.move.impact.json"
     ))
     .unwrap();
-    let child_circuit = IrSource::load(
+    let child_circuit = crate::load_circuit(
         include_bytes!("../../../tests/fixtures/contract-caller/321/ProtectedCallee.move.zkir")
             .as_slice(),
     )
@@ -24,7 +24,7 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
         "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
     ))
     .unwrap();
-    let parent_circuit = IrSource::load(
+    let parent_circuit = crate::load_circuit(
         include_bytes!("../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.zkir")
             .as_slice(),
     )

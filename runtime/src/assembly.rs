@@ -1,16 +1,16 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
 #[cfg(test)]
 mod composition_gas_tests;
+pub mod continuation;
 #[cfg(test)]
 mod mint_parent_replay;
-pub mod continuation;
 pub(crate) mod prepared_callee;
 
+use crate::CheckedCircuit;
 use crate::artifacts::{Role, VerifiedBundle};
 use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
 #[cfg(test)]
 use crate::create_state;
-use crate::zkir::IrSource;
 use crate::{
     Config, Db, Execution, LEDGER_REVISION, Plan, PreparationCursor, ZKIR_REVISION, field_value,
     finish_preparation,
@@ -86,7 +86,7 @@ impl Caller<'_> {
 /// One prepared source call and the initial ledger context used to replay it.
 pub struct CheckedNativeCall<'a> {
     pub execution: &'a Execution,
-    pub circuit: &'a IrSource,
+    pub circuit: &'a CheckedCircuit,
     pub initial_context: QueryContext<Db>,
     pub entry_point: EntryPointBuf,
     pub communication_commitment_rand: Fr,
@@ -156,7 +156,7 @@ impl CheckedNativeCall<'_> {
         };
         let active = self
             .composition_preimage(&offer)
-            .check(self.circuit)
+            .check(self.circuit.as_ir())
             .map_err(|_| anyhow!("native call preimage failed the official circuit checker"))?;
         ensure!(
             active == offer.activity
@@ -782,7 +782,7 @@ fn build(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
 ) -> Result<Built> {
     build_with_rng(
@@ -794,7 +794,7 @@ fn build_with_rng(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     block: Option<&BlockContext>,
     mut rng: &mut (impl Rng + CryptoRng),
@@ -825,7 +825,7 @@ fn build_for_deployment(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     initial: ContractState<Db>,
     entry: EntryPointBuf,
@@ -954,7 +954,7 @@ fn build_for_deployment(
     };
     let call = NativeIntent::empty(rng, ttl).add_call::<ProofPreimage>(prototype);
     let checked = real_preimage(&call)?
-        .check(circuit)
+        .check(circuit.as_ir())
         .map_err(|_| anyhow!("constructor preimage rejected by official checker"))?;
     ensure!(
         checked.iter().filter(|activity| activity.is_none()).count() == evaluated.program.len(),
@@ -989,7 +989,7 @@ pub(crate) fn prepare_call_for_target(
     config: &Config,
     parameters: &LedgerParameters,
     verifier: VerifierKey,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedDeployment,
     rng: &mut (impl Rng + CryptoRng),
@@ -1036,7 +1036,7 @@ pub(crate) fn prepare_call_for_current_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     current: &ContractState<Db>,
@@ -1071,7 +1071,7 @@ pub(crate) fn prepare_call_for_ready_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1108,7 +1108,7 @@ pub(crate) fn prepare_checked_call_for_ready_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1150,7 +1150,7 @@ fn build_ready_state_call(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1222,7 +1222,7 @@ pub(crate) fn prepare_call(
     config: &Config,
     parameters: &LedgerParameters,
     verifier: &CircuitVerifier,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     block: Option<&BlockContext>,
     rng: &mut (impl Rng + CryptoRng),
@@ -1309,7 +1309,7 @@ pub fn assemble(
 fn assemble_with_keys(
     inputs: Inputs<'_>,
     output: &Path,
-    make_keys: impl FnOnce(&str, &IrSource) -> Result<CircuitKeys>,
+    make_keys: impl FnOnce(&str, &CheckedCircuit) -> Result<CircuitKeys>,
 ) -> Result<Json> {
     ensure!(
         inputs.metadata.len() <= 4_194_304
@@ -1349,7 +1349,7 @@ fn assemble_with_keys(
     let (_, predicted_bytes) = roundtrip(&built.predicted)?;
     ensure!(
         real_preimage(&call)?
-            .check(&circuit)
+            .check(circuit.as_ir())
             .map_err(|_| anyhow!("serialized constructor preimage rejected"))?
             .len()
             == built.operations,
@@ -1408,7 +1408,7 @@ fn assemble_with_keys(
 /// and both intents reach the ledger or the prover. The plan and circuit text do not.
 pub fn check_submitted_files(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     arguments: &BTreeMap<String, Json>,
     address: &str,
     parameters: &impl ParamsProverProvider,
@@ -1447,7 +1447,7 @@ pub fn check_submitted_files(
     let call: NativeIntent = decode(&read("call-intent.bin")?).context("invalid call intent")?;
     let preimage = real_preimage(&call)?;
     preimage
-        .check(circuit)
+        .check(circuit.as_ir())
         .map_err(|_| anyhow!("call intent does not satisfy the checked circuit"))?;
     let Some(ContractAction::Call(call)) = call.actions.iter_deref().next() else {
         return Err(anyhow!("call intent must hold exactly one call"));
@@ -1554,17 +1554,17 @@ mod tests {
         circuit["version"] = crate::profile::zkir_version();
         circuit.to_string().into_bytes()
     }
-    fn sample() -> (Plan, Config, IrSource) {
+    fn sample() -> (Plan, Config, CheckedCircuit) {
         (
             selected_fixture_plan(),
             serde_json::from_value(
                 json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{}}),
             )
             .unwrap(),
-            IrSource::load(fixture_circuit().as_slice()).unwrap(),
+            crate::load_circuit(fixture_circuit().as_slice()).unwrap(),
         )
     }
-    fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
+    fn prepared_composition_offer_case() -> (Execution, CheckedCircuit, QueryContext<Db>) {
         let (plan, config, circuit) = sample();
         let initial_context = QueryContext::new(
             crate::constructor::deployment_state(&plan, &config.state).unwrap(),
@@ -1641,7 +1641,7 @@ mod tests {
         assert_eq!(
             real_preimage(&decoded)
                 .unwrap()
-                .check(&circuit)
+                .check(circuit.as_ir())
                 .unwrap()
                 .len(),
             8
@@ -1656,7 +1656,7 @@ mod tests {
             "../tests/fixtures/curve-witness/321/CurveWitness.claim.impact.json"
         ))
         .unwrap();
-        let circuit = IrSource::load(
+        let circuit = crate::load_circuit(
             include_bytes!("../tests/fixtures/curve-witness/321/CurveWitness.claim.zkir")
                 .as_slice(),
         )
@@ -1696,7 +1696,7 @@ mod tests {
         assert!(
             real_preimage(&built.call)
                 .unwrap()
-                .check(&circuit)
+                .check(circuit.as_ir())
                 .unwrap()
                 .is_empty()
         );
@@ -1921,7 +1921,7 @@ mod tests {
             "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;
-        let circuit = IrSource::load(circuit.as_slice())?;
+        let circuit = crate::load_circuit(circuit.as_slice())?;
         let params = TrustedParameters::from_bytes(
             &fs::read(input("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?,
             circuit.k(),

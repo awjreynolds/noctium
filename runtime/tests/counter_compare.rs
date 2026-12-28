@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -18,13 +18,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_COUNTER_COMPARE_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("CounterCompare.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),

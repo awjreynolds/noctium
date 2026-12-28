@@ -5,8 +5,8 @@ use anyhow::{Context, Result, ensure};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, artifacts::digest, check, constructor::deployment_state, native_ffi::INVALID_ARGUMENT,
-    parse_private_config, prepare, zkir::IrSource,
+    Plan, artifacts::digest, check, constructor::deployment_state, load_circuit,
+    native_ffi::INVALID_ARGUMENT, parse_private_config, prepare,
 };
 use serde_json::{Value, json};
 use std::{
@@ -79,7 +79,7 @@ fn generated_inspect_abi_readback() -> Result<()> {
         "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
 
     let mut constructors =
         BufReader::new(fs::File::open(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?);

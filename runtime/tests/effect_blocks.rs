@@ -1,7 +1,8 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, Instruction, Plan, check, create_state, field_decimal, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -26,7 +27,7 @@ const ARTIFACT_STEM: &str = "Issue43EffectBlocks.update";
 
 struct Fixture {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     range_checks: usize,
 }
 
@@ -52,7 +53,7 @@ fn fixture(directory: Option<&Path>) -> Fixture {
     };
     Fixture {
         plan: serde_json::from_slice(&plan_bytes).expect("effect-block plan parses"),
-        circuit: IrSource::load(circuit_bytes.as_slice()).expect("source ZKIR parses"),
+        circuit: load_circuit(circuit_bytes.as_slice()).expect("source ZKIR parses"),
         range_checks: range_check_count(&circuit_bytes),
     }
 }
@@ -185,7 +186,7 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             .expect("active branch reads bind transcript fields");
         *last = Fr::from(9999u64);
         refused(
-            altered_transcript.preimage.check(&circuit),
+            altered_transcript.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

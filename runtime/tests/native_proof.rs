@@ -282,7 +282,7 @@ fn authenticated_malformed_keys_reject_before_private_input() {
                 .iter()
                 .find(|entry| entry.role == Role::Circuit)
                 .unwrap();
-            let circuit = noctium_runtime::zkir::IrSource::load(
+            let circuit = noctium_runtime::load_circuit(
                 fs::read(source.join(&circuit.path)).unwrap().as_slice(),
             )
             .unwrap();
@@ -375,7 +375,7 @@ fn actual_source_claim_proves_verifies_and_attaches_without_subprocesses() {
     );
     use transient_crypto::proofs::Zkir as _;
     let circuit = bundle.file(artifacts::Role::Circuit).unwrap();
-    let k = noctium_runtime::zkir::IrSource::load(circuit).unwrap().k();
+    let k = noctium_runtime::load_circuit(circuit).unwrap().k();
     let params = TrustedParameters::from_bytes(&parameter_bytes, k, &parameter_digest).unwrap();
     assert_eq!(
         PreparedProof::from_config(

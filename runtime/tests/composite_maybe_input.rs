@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -91,7 +90,7 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let echoed_id = view_id(&plan, "echoed");
     assert_eq!(echoed_id, "CompositeMaybeInput.MaybeLimits");
     assert_eq!(control["inputs"].as_array().unwrap().len(), 1);

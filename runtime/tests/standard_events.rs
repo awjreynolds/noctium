@@ -6,7 +6,7 @@ use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::{ops::LogEventType, state::StateValue};
 use refusal::{refused, refused_in};
 use serde_json::json;
@@ -20,7 +20,7 @@ fn assertion_after_event_preserves_seed_for_retry() -> Result<()> {
     let stem = "EventAssertionRollback.pauseThenAssert";
     let plan: Plan =
         serde_json::from_slice(&fs::read(output.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(output.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(output.join(format!("{stem}.zkir")))?)?;
     let config = |count: &str| BTreeMap::from([("count".into(), json!(count))]);
     let seed = create_state(&plan, &config("0"))?;
     let one = create_state(&plan, &config("1"))?;
@@ -63,7 +63,10 @@ fn assertion_after_event_preserves_seed_for_retry() -> Result<()> {
     let rejected = execute(false)?;
     assert_eq!(rejected.after.state, one);
     assert_eq!(rejected.logs, accepted.logs);
-    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        rejected.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     assert_eq!(seed, before);
     let retried = execute(true)?;
     check(&retried, &circuit)?;
@@ -79,7 +82,7 @@ fn standard_events_bind_payload_order_and_activity() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("StandardEvents.Token.logSpend.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("StandardEvents.Token.logSpend.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -128,7 +131,7 @@ fn standard_events_bind_payload_order_and_activity() -> Result<()> {
         .public_transcript_inputs
         .clone();
     refused(
-        active.preimage.check(&circuit),
+        active.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())
@@ -143,7 +146,7 @@ fn standard_event_from_checked_helper_preserves_activity_and_order() -> Result<(
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("StandardEvents.Token.logHelperSpend.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("StandardEvents.Token.logHelperSpend.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -203,7 +206,7 @@ fn standard_event_from_checked_helper_preserves_activity_and_order() -> Result<(
         .public_transcript_inputs
         .clone();
     refused(
-        active.preimage.check(&circuit),
+        active.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())
@@ -216,7 +219,7 @@ fn guarded_pause_events_bind_empty_ordered_logs() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("GuardedPauseEvents.logGuardedPause.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("GuardedPauseEvents.logGuardedPause.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -257,7 +260,7 @@ fn guarded_pause_events_bind_empty_ordered_logs() -> Result<()> {
     assert!(inactive.logs.is_empty());
     active.preimage.public_transcript_inputs = inactive.preimage.public_transcript_inputs.clone();
     refused(
-        active.preimage.check(&circuit),
+        active.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())
@@ -272,7 +275,7 @@ fn standard_event_catalog_matches_pinned_reference_payloads() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("StandardEvents.Token.logCatalog.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("StandardEvents.Token.logCatalog.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -378,7 +381,7 @@ fn standard_event_catalog_matches_pinned_reference_payloads() -> Result<()> {
             .clone_from(&alternate.preimage.public_transcript_inputs);
         refused_in(
             format_args!("changed {event:?} payload must fail"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

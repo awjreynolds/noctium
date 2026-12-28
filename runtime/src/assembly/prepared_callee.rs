@@ -19,7 +19,7 @@ pub(crate) struct PreparedCallee<'a> {
 pub(crate) struct Callee<'a> {
     snapshot: &'a Snapshot,
     context: QueryContext<Db>,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     execution: Execution,
     opening: Fr,
     entry: EntryPointBuf,

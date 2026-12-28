@@ -8,7 +8,7 @@ fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
     use base_crypto::time::Timestamp;
     use coin_structure::contract::ContractAddress;
     use noctium_runtime::{
-        Plan, PreparationCursor, check, create_state, prepare, prepare_with_context, zkir::IrSource,
+        Plan, PreparationCursor, check, create_state, load_circuit, prepare, prepare_with_context,
     };
     use onchain_runtime::context::QueryContext;
     use serde_json::{Value as Json, json};
@@ -22,7 +22,7 @@ fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
     )
     .unwrap();
     let circuit_bytes = fs::read(artifacts.join("NativeBlockTime.checkTime.zkir")).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let state = create_state(&plan, &BTreeMap::new()).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = ContractAddress::default();
@@ -134,7 +134,7 @@ fn strict_and_inclusive_block_time_reads_bind_the_native_result() {
         .expect("block-time kernel output");
     *block_time_output = *block_time_output + Fr::from(1u64);
     refused(
-        corrupted.preimage.check(&circuit),
+        corrupted.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

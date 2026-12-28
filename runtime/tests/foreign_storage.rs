@@ -10,8 +10,7 @@ use noctium_runtime::{
     constructor::construct_state,
     field_value,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -91,7 +90,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         "fixtures/foreign-storage/321/ForeignStorage.update.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/foreign-storage/321/ForeignStorage.update.zkir").as_slice(),
     )
     .unwrap();
@@ -156,7 +155,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         let new = execution.preimage.private_transcript[..2].to_vec();
         execution.preimage.public_transcript_outputs[..2].copy_from_slice(&new);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
         state = execution.after.state.clone();

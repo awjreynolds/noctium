@@ -1,19 +1,21 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Execution, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, construct_state, load_circuit, prepare,
+};
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ConstructorRecordList.{entry}");
     let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {

@@ -4,10 +4,9 @@ use base_crypto::{hash::HashOutput, time::Timestamp};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Plan,
+    CheckedCircuit, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare_with_context,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -16,11 +15,11 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn load(directory: &PathBuf, stem: &str) -> (Plan, IrSource) {
+fn load(directory: &PathBuf, stem: &str) -> (Plan, CheckedCircuit) {
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),

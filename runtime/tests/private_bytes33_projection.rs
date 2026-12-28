@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -35,7 +35,7 @@ fn private_bytes33_projection_matches_compact() -> Result<()> {
     let stem = "PrivateBytes33Projection.project";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert!(noctium_runtime::profile::validate_plan(
         plan.target.as_deref(),
         plan.target_profile.as_ref()

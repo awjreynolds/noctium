@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
-    CompilerRecord, Plan, check, construct_state, environment, prepare, replay_state,
-    zkir::IrSource,
+    CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
+    replay_state,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -16,7 +16,7 @@ use transient_crypto::proofs::Zkir;
 mod dishonest;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
-type Operations = BTreeMap<String, (Plan, IrSource, Option<hosted::Hosted>)>;
+type Operations = BTreeMap<String, (Plan, CheckedCircuit, Option<hosted::Hosted>)>;
 type Fields = BTreeMap<String, Json>;
 
 impl hosted::Hosted {
@@ -264,7 +264,7 @@ fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
     &ledger::structure::INITIAL_PARAMETERS
 }
 
-fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
+fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<()> {
     let before = replay_state(plan, &call.before).context("starting state")?;
     if let Some(args) = &call.constructor {
         let deployed = construct_state(plan, args).context("constructor arguments")?;
@@ -287,7 +287,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
             error.context("preparation")
         }
     })?;
-    if let Err(error) = execution.preimage.check(circuit) {
+    if let Err(error) = execution.preimage.check(circuit.as_ir()) {
         ensure!(
             error
                 .chain()

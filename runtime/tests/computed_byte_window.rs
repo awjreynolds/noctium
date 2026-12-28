@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::json;
@@ -40,7 +40,7 @@ fn computed_byte_windows_match_compact_and_bind_results() -> Result<()> {
         let stem = format!("ComputedByteWindow.{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.circuit.inputs.len(), 1);
         assert_eq!(plan.circuit.inputs[0].name, "payload");
         assert_eq!(plan.circuit.inputs[0].ty, "Bytes<5>");
@@ -74,7 +74,7 @@ fn computed_byte_windows_match_compact_and_bind_results() -> Result<()> {
             values: altered,
         };
         refused(
-            execute(&changed)?.preimage.check(&relation),
+            execute(&changed)?.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

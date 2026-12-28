@@ -8,6 +8,7 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
+    CheckedCircuit, load_circuit,
     MODULUS, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     check,
@@ -116,7 +117,7 @@ fn readable_payload_inputs_bind_layout_and_visibility() -> Result<()> {
     assert_eq!(session.advance()?["status"], "completed");
     let completion = session.private_completion(&binding["nativeRelation"])?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let execution = prepare(
         &plan,
         &serde_json::from_value(completion["inputs"].clone())?,
@@ -153,7 +154,7 @@ fn aggregate_wire_matches_compact_reference() -> Result<()> {
         root.join(format!("{name}.witness.control.json")),
     )?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let run = |frame: &[u8]| {
         prepare(
@@ -184,7 +185,7 @@ fn aggregate_wire_matches_compact_reference() -> Result<()> {
             .map(|byte| Fr::from(u64::from(*byte)))
             .collect();
         refused(
-            result.preimage.check(&circuit),
+            result.preimage.check(circuit.as_ir()),
             "Equality constraint failed",
         );
         result.preimage.private_transcript = original;
@@ -211,7 +212,7 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
     )?)?;
     let mut plan: Plan =
         serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let frame = wire_frames("payment")?.0;
     let inputs = frame_inputs(&frame);
@@ -251,7 +252,7 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
 
     execution.preimage.private_transcript[7] = Fr::from(43u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     plan.return_views[0].fields.swap(5, 6);
@@ -271,7 +272,7 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
         root.join(format!("{name}.witness.control.json")),
     )?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = frame_inputs(&wire_frames("payment")?.0);
     let mut execution = prepare(
@@ -307,7 +308,7 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
     );
     execution.preimage.private_transcript[7] = Fr::from(43u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -375,7 +376,7 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
 
     let relation_bytes = fs::read(root.join(format!("{expected_name}.zkir")))?;
     assert_eq!(hex::encode(Sha256::digest(&relation_bytes)), relation_pin);
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(circuit.k(), expected_k, "{mode} relation degree");
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
 
@@ -442,7 +443,7 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
         format_args!(
             "{mode} relation must reject a changed private frame under the original commitment"
         ),
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -452,9 +453,9 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
 #[ignore = "requires fresh AggregateSerialization Lean artifacts"]
 fn aggregate_results_bind_the_caller_to_the_callee() -> Result<()> {
     let root = artifact_root()?;
-    let load = |name: &str| -> Result<(Plan, IrSource)> {
+    let load = |name: &str| -> Result<(Plan, CheckedCircuit)> {
         let plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (caller_plan, caller_circuit) = load("AggregateSerialization.PaymentCaller.claim")?;
@@ -535,7 +536,7 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
         root.join(format!("{name}.witness.control.json")),
     )?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let run = |frame: &[u8]| {
         prepare(
@@ -566,12 +567,12 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
         );
         let before = result.preimage.private_transcript[offset];
         result.preimage.private_transcript[offset] = Fr::from(u64::from(value));
-        refused(result.preimage.check(&circuit), "Failed direct assertion");
+        refused(result.preimage.check(circuit.as_ir()), "Failed direct assertion");
         result.preimage.private_transcript[offset] = before;
     }
     result.preimage.private_transcript[7] = Fr::from(43u64);
     refused(
-        result.preimage.check(&circuit),
+        result.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -586,7 +587,7 @@ fn private_vector_index_is_bounded_and_binds_the_selected_result() -> Result<()>
         root.join(format!("{name}.witness.control.json")),
     )?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let frame = [1, 12, 1, 42, 1, 88];
     let inputs = |position: u64| {
@@ -626,7 +627,7 @@ fn private_vector_index_is_bounded_and_binds_the_selected_result() -> Result<()>
     }
     last.preimage.private_transcript[0] = Fr::from(1u64);
     refused(
-        last.preimage.check(&circuit),
+        last.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -651,7 +652,7 @@ fn hosted_and_native_wire_checks_agree() -> Result<()> {
     let completed = session.private_completion(&binding["nativeRelation"])?;
     let inputs: BTreeMap<String, Json> = serde_json::from_value(completed["inputs"].clone())?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,

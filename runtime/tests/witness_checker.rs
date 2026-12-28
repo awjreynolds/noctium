@@ -4,7 +4,7 @@ mod constraints;
 #[path = "common/refusal.rs"]
 mod refusal;
 use constraints::Relation;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -35,7 +35,7 @@ fn check_mutations(
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     check(&execution, &circuit).unwrap();
     let relation = Relation::new(circuit_bytes);
     let satisfied = |execution: &noctium_runtime::Execution| {
@@ -62,7 +62,7 @@ fn check_mutations(
         execution.preimage.private_transcript[position] = Fr::from(*dishonest_value);
         // The host evaluator and provider validators have already run. Only the
         // upstream native relation checker sees this altered private preimage.
-        refusal::refused_in(name, execution.preimage.check(&circuit), reason);
+        refusal::refused_in(name, execution.preimage.check(circuit.as_ir()), reason);
         refusal::refused_in(
             name,
             check(&execution, &circuit),
@@ -177,7 +177,7 @@ fn emitted_pair_control_drives_the_optimized_claim() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource)> {
+fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, CheckedCircuit)> {
     use noctium_runtime::{
         artifacts::digest,
         control::{InvocationTarget, Session},
@@ -301,7 +301,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
     )?;
-    let circuit = IrSource::load(circuit.as_slice())?;
+    let circuit = load_circuit(circuit.as_slice())?;
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
     assert_eq!(execution.after.state, total("14")?);
     Ok((execution, circuit))
@@ -376,7 +376,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
         "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(bytes.as_slice())?;
+    let circuit = load_circuit(bytes.as_slice())?;
     assert_eq!(circuit.k(), 9);
     let total = |n: u64| {
         create_state(
@@ -538,7 +538,7 @@ struct ProvedKey {
 
 fn verify_claim(
     execution: &noctium_runtime::Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     prover_hash: &str,
     verifier_hash: &str,
     changed_positions: impl IntoIterator<Item = usize>,

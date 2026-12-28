@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -82,7 +81,7 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
     let metadata: Json = serde_json::from_slice(&fs::read(directory.join("noctium.json"))?)?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let fields = [
         "pair.0.enabled",
         "pair.0.values.0",
@@ -176,7 +175,7 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
         ContractAddress::default(),
     )?;
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

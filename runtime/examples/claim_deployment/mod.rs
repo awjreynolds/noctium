@@ -5,10 +5,9 @@ use noctium_runtime::{
     client::{BoundTransaction, Error as ClientError, ObservedReceipt, SubmissionAttempt},
     deployment_audit::{self as audit, DeploymentRecord, ObservedTransaction, Specification},
     funding::FeePolicy,
-    host,
+    host, load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
     proof::{LocalProver, PreparedProof, TrustedParameters},
-    zkir::IrSource,
 };
 use rand::{
     RngCore, SeedableRng,
@@ -267,7 +266,7 @@ pub async fn run(request: Request) -> Result<Json> {
             },
         ];
         let circuit = read(&dir.join("PrivateClaim.claim.zkir"), 65_536)?;
-        let circuit = IrSource::load(circuit.as_slice())?;
+        let circuit = load_circuit(circuit.as_slice())?;
         let parameters = TrustedParameters::from_bytes(&srs, circuit.k(), &spec.srs_sha256)?;
         let manifest = artifacts::assemble(
             Recipe {

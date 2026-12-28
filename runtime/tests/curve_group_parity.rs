@@ -4,9 +4,7 @@ mod curve_returns;
 mod refusal;
 
 use futures::executor::block_on;
-use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
-};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters};
 use num_bigint::BigUint;
 use rand::rngs::OsRng;
 use refusal::refused_in;
@@ -96,8 +94,7 @@ fn native_curve_group_overloads_match_pinned_compact() -> anyhow::Result<()> {
         let stem = format!("CurveGroupParity.{entry}");
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation =
-            IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+        let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let execution = prepare(
             &plan,
@@ -257,7 +254,7 @@ fn curve_group_results_bind_independent_boundary_vectors() -> anyhow::Result<()>
         let stem = format!("CurveGroupParity.{entry}");
         let plan: Plan =
             serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json")))?)?;
-        let relation = IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
+        let relation = load_circuit(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let run = |values: &BTreeMap<String, Json>| {
             prepare(
@@ -410,7 +407,7 @@ fn group_proof_binds_its_results(entry: &str) -> anyhow::Result<()> {
     let stem = format!("CurveGroupParity.{entry}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let k = relation.k();
     let (_, srs_hash) = OFFICIAL_GROUP_SRS
         .into_iter()

@@ -6,15 +6,14 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -131,7 +130,7 @@ fn assert_cell(state: &ChargedState<Db>, bytes: &[u8]) -> Fr {
 // sees the Compress field. The concrete Cell and typed return check raw bytes.
 fn prove(
     execution: &Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     parameters: &TrustedParameters,
     verifier_params: &ParamsVerifier,
     projection_index: usize,
@@ -183,13 +182,13 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
         "publish.zkir",
         "d1303175d5f72054d8cf3c067d66a4749b161a49fcb821915954590a189b4e12",
     )?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     let relation = serde_json::from_slice(&zkir)?;
     let read: Plan = serde_json::from_slice(&artifact(
         "readBytes.impact.json",
         "bc661f1fbcb63175c7a16db3b0b0e611163fde268e4988977535cf2d4931d85e",
     )?)?;
-    let read_circuit = IrSource::load(
+    let read_circuit = load_circuit(
         artifact(
             "readBytes.zkir",
             "df213d94a6e43fcc43dd861b1bdd4282742dfd7ec447bd2b23780f2945c5d94b",
@@ -311,7 +310,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
         prove(&observed, &read_circuit, &parameters, &verifier_params, 8)?;
         write.preimage.public_transcript_inputs[18] = projection + Fr::from(1u64);
         refused(
-            write.preimage.check(&circuit),
+            write.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

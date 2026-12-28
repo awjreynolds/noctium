@@ -5,8 +5,7 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Plan, Value, artifacts, check, create_state, field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused_in;
@@ -59,7 +58,7 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
     assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
     assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
-    let relation = IrSource::load(RELATION)?;
+    let relation = load_circuit(RELATION)?;
     let type_names: Vec<_> = plan
         .circuit
         .inputs
@@ -133,7 +132,7 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
     );
     refused_in(
         "changed bound scalar output accepted",
-        altered.preimage.check(&relation),
+        altered.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

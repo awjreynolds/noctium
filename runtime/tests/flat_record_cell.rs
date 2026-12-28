@@ -1,6 +1,7 @@
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, Value, check, constructor::construct_state, create_state, prepare, zkir::IrSource,
+    CheckedCircuit, Plan, Value, check, constructor::construct_state, create_state, load_circuit,
+    prepare,
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -14,7 +15,7 @@ fn reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state() -> an
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("FlatRecordCellReset.guardedClear.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("FlatRecordCellReset.guardedClear.zkir"),
     )?)?;
     let state = |issued: &str, spent: &str| {
@@ -78,11 +79,11 @@ fn reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state() -> an
 #[ignore = "requires fresh artifacts in NOCTIUM_TYPED_RECORD_CELL_DIR"]
 fn typed_record_cell_defaults_round_trip_and_reset() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_RECORD_CELL_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("TypedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (read, read_relation) = load("inspectMemo")?;
@@ -144,11 +145,11 @@ fn typed_record_cell_defaults_round_trip_and_reset() -> anyhow::Result<()> {
 #[ignore = "requires fresh artifacts in NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR"]
 fn fixed_bytes_record_cell_preserves_payload_width() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("FixedBytesRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (read, read_relation) = load("inspectMemo")?;
@@ -208,7 +209,7 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
     let plan_path = directory.join("RecordConstructor.inspect.impact.json");
     let plan_json: Json = serde_json::from_reader(File::open(&plan_path)?)?;
     let plan: Plan = serde_json::from_value(plan_json.clone())?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("RecordConstructor.inspect.zkir"),
     )?)?;
     let owner = json!({"kind":"bytes", "values":vec![1u8; 32]});

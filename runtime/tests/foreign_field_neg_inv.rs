@@ -9,8 +9,7 @@ use noctium_runtime::{
     Plan, Value, check,
     constructor::construct_state,
     foreign::{ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
@@ -60,7 +59,7 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("ForeignFieldNegInv.checkFields.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ForeignFieldNegInv.checkFields.zkir"),
     )?)?;
     let state = construct_state(&plan, &BTreeMap::new())?;
@@ -264,7 +263,7 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     let readable_plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("ForeignFieldNegInv.checkReadableFields.impact.json"),
     )?)?;
-    let readable_circuit = IrSource::load(fs::File::open(
+    let readable_circuit = load_circuit(fs::File::open(
         directory.join("ForeignFieldNegInv.checkReadableFields.zkir"),
     )?)?;
     let readable_state = construct_state(&readable_plan, &BTreeMap::new())?;

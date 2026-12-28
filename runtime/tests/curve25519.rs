@@ -6,11 +6,10 @@ mod constraints;
 
 use constraints::{Classes, GUARD, INVERSE, Relation, SELECTION, accepts, alias_byte};
 use noctium_runtime::{
-    Execution, Expr, Plan, Value, check,
+    CheckedCircuit, Execution, Expr, Plan, Value, check,
     constructor::construct_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
@@ -40,7 +39,7 @@ const CIRCUIT: &[u8] = include_bytes!("fixtures/curve25519/321/Curve25519.inspec
 #[test]
 fn curve25519_source_operations_storage_and_guard_match_native() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    check_operations(plan, IrSource::load(CIRCUIT).unwrap());
+    check_operations(plan, load_circuit(CIRCUIT).unwrap());
 }
 
 #[test]
@@ -50,12 +49,12 @@ fn fresh_curve25519_operations_storage_and_guard_match_native() -> anyhow::Resul
     let plan = serde_json::from_reader(std::fs::File::open(
         dir.join("Curve25519.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(std::fs::File::open(dir.join("Curve25519.inspect.zkir"))?)?;
+    let circuit = load_circuit(std::fs::File::open(dir.join("Curve25519.inspect.zkir"))?)?;
     check_operations(plan, circuit);
     Ok(())
 }
 
-fn check_operations(plan: Plan, circuit: IrSource) {
+fn check_operations(plan: Plan, circuit: CheckedCircuit) {
     let initial = construct_state(&plan, &BTreeMap::new()).unwrap();
     let mut generator_bytes = [0x66; 32];
     generator_bytes[0] = 0x58;
@@ -160,13 +159,13 @@ fn check_operations(plan: Plan, circuit: IrSource) {
     let original = execution.preimage.public_transcript_outputs[0];
     execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     execution.preimage.public_transcript_outputs[0] = original;
     execution.preimage.private_transcript[72] = Fr::from(1u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     execution.preimage.private_transcript[72] = Fr::from(0u64);
@@ -177,7 +176,7 @@ fn check_operations(plan: Plan, circuit: IrSource) {
     .unwrap();
     execution.preimage.private_transcript[..2].copy_from_slice(&zero.encode().unwrap());
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     let mut active = supplied.clone();
@@ -228,7 +227,7 @@ fn encoded(role: ForeignRole, number: &BigUint) -> Vec<Fr> {
 
 #[test]
 fn curve25519_witnesses_refuse_invalid_points_and_scalars() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let relation = Relation::new(CIRCUIT);
     let mut claim = execution(&serde_json::from_str(PLAN).unwrap(), &valid_inputs());
     check(&claim, &circuit).unwrap();

@@ -3,7 +3,7 @@ use crate::{
     artifacts::{self, ContractBundleSet, Role},
     assembly::{CheckedNativeCall, assemble_checked_calls},
     proof::{CompositionMaterial, PreparedComposition, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use coin_structure::{coin::TokenType, contract::ContractAddress};
@@ -38,8 +38,8 @@ fn funded_mint_to_second_contract_settles_both_balances() -> anyhow::Result<()> 
         let receive_bundle = load_bundle("acceptMint", &receive_pin)?;
         let mint_plan: crate::Plan = serde_json::from_slice(mint_bundle.file(Role::Plan)?)?;
         let receive_plan: crate::Plan = serde_json::from_slice(receive_bundle.file(Role::Plan)?)?;
-        let mint_circuit = IrSource::load(mint_bundle.file(Role::Circuit)?)?;
-        let receive_circuit = IrSource::load(receive_bundle.file(Role::Circuit)?)?;
+        let mint_circuit = load_circuit(mint_bundle.file(Role::Circuit)?)?;
+        let receive_circuit = load_circuit(receive_bundle.file(Role::Circuit)?)?;
         let cache = ProofCache::new(
             setting("NOCTIUM_OTHER_CONTRACT_MINT_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,

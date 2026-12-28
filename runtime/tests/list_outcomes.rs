@@ -2,15 +2,14 @@ use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_value,
+    create_state, field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -22,7 +21,7 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use storage::storage::HashMap;
 use transient_crypto::curve::Fr;
 
-struct Entry(Plan, IrSource);
+struct Entry(Plan, CheckedCircuit);
 
 impl Entry {
     fn load(name: &str) -> Result<Self> {
@@ -30,7 +29,7 @@ impl Entry {
         let stem = format!("ListOutcomes.{name}");
         Ok(Self(
             serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?,
+            load_circuit(fs::File::open(dir.join(format!("{stem}.zkir")))?)?,
         ))
     }
 

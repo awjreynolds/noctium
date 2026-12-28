@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -76,7 +75,7 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
     let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json")))?;
     let mut plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let control_bytes = fs::read(directory.join(format!("{stem}.witness.control.json")))?;
     let control: Json = serde_json::from_slice(&control_bytes)?;
     let binding = control["binding"].as_str().expect("witness binding");
@@ -145,7 +144,7 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
     let altered_tag = prepare(&plan, &inputs, &state, params, address)?;
     refused_in(
         "altered tag passed native relation",
-        altered_tag.preimage.check(&circuit),
+        altered_tag.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -163,7 +162,7 @@ fn some_identity_and_none_keep_distinct_bound_tags() -> anyhow::Result<()> {
     check(&other_result, &circuit)?;
     other_result.preimage.communications_commitment = execution.preimage.communications_commitment;
     refused(
-        other_result.preimage.check(&circuit),
+        other_result.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     println!(

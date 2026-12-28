@@ -8,19 +8,19 @@ use coin_structure::{
 };
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
+    CheckedCircuit, Db, Instruction, Plan, check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
-fn fixture(var: &str, stem: &str) -> Result<(Plan, IrSource)> {
+fn fixture(var: &str, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let dir = PathBuf::from(env::var(var)?);
     let open = |ext: &str| File::open(dir.join(format!("{stem}.{ext}")));
     Ok((
         serde_json::from_reader(open("impact.json")?)?,
-        IrSource::load(open("zkir")?)?,
+        load_circuit(open("zkir")?)?,
     ))
 }
 
@@ -199,7 +199,7 @@ fn standalone_mint_totals_reject_a_substituted_namespace() -> Result<()> {
     };
     let altered = run(&altered)?;
     refused(
-        altered.preimage.check(&ir),
+        altered.preimage.check(ir.as_ir()),
         "Public transcript input mismatch",
     );
 

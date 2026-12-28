@@ -239,7 +239,7 @@ fn begin(
     enabled: bool,
     attempt_id: &str,
     initial: &ChargedState<crate::Db>,
-) -> (WitnessExecution, Plan, crate::zkir::IrSource) {
+) -> (WitnessExecution, Plan, crate::CheckedCircuit) {
     source_execution(
         IMPACT,
         CIRCUIT,

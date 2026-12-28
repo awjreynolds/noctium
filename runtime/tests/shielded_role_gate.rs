@@ -1,13 +1,13 @@
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use noctium_runtime::{
-    Db, Expr, Plan, Value as RuntimeValue, check,
+    CheckedCircuit, Db, Expr, Plan, Value as RuntimeValue, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state, evaluate, field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
+    load_circuit,
     merkle::merkle_tree_at,
     prepare,
     witness::{Parameter, WitnessSignature},
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -51,7 +51,7 @@ impl Failure {
 struct Fixture {
     control: Json,
     plan: Plan,
-    relation: IrSource,
+    relation: CheckedCircuit,
 }
 
 fn fixture() -> Fixture {
@@ -67,7 +67,7 @@ fn fixture() -> Fixture {
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let relation = IrSource::load(
+    let relation = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),

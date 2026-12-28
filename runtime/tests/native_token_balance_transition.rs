@@ -6,7 +6,7 @@ use coin_structure::{
     contract::ContractAddress,
 };
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, prepare_with_context, zkir::IrSource,
+    Db, Execution, Plan, check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::ChargedState};
 use refusal::refused;
@@ -68,7 +68,7 @@ fn prepared_balance_reads_bind_exact_amount_or_predicate_truth() -> anyhow::Resu
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeTokenBalanceTransition.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeTokenBalanceTransition.inspect.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::from([("recorded".into(), json!("99"))]))?;

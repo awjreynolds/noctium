@@ -1,4 +1,4 @@
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{
@@ -13,13 +13,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_OPTIONAL_LIST_HEAD_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("OptionalListHead.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),

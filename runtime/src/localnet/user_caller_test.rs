@@ -9,7 +9,7 @@ use crate::{
     },
     refusal::Refusals,
     unshielded_caller::validate_guaranteed_caller_offer,
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, anyhow, bail, ensure};
 use base_crypto::hash::HashOutput;
@@ -45,7 +45,7 @@ impl CallerContract {
         let manifest = setting("MANIFEST")?;
         let bundle = artifacts::verify(Path::new(&setting("BUNDLE")?), Some(&manifest))?;
         let plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+        let k = load_circuit(bundle.file(Role::Circuit)?)?.k();
         let parameters = cache.parameters(k).await?;
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(vec![bundle])?,

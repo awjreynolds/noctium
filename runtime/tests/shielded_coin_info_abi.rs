@@ -3,12 +3,11 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -60,7 +59,7 @@ struct Fixture {
     control: Json,
     binding: Json,
     plan: Plan,
-    relation: IrSource,
+    relation: CheckedCircuit,
 }
 
 fn fixture(directory: &PathBuf, stem: &str) -> Result<Fixture> {
@@ -68,7 +67,7 @@ fn fixture(directory: &PathBuf, stem: &str) -> Result<Fixture> {
     let control: Json = serde_json::from_reader(fs::File::open(read("witness.control.json"))?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
     let plan: Plan = serde_json::from_reader(fs::File::open(read("impact.json"))?)?;
-    let relation = IrSource::load(fs::File::open(read("zkir"))?)?;
+    let relation = load_circuit(fs::File::open(read("zkir"))?)?;
     assert_eq!(binding["target"]["entrypoint"], "echo");
     assert_eq!(control["inputs"][0]["name"], "coin");
     assert_eq!(control["inputs"][0]["visibility"], "public");

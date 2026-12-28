@@ -4,7 +4,8 @@ mod constraints;
 mod refusal;
 use constraints::Relation;
 use noctium_runtime::{
-    Db, MODULUS, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, MODULUS, Plan, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -42,11 +43,11 @@ fn artifacts(operation: &str) -> (&'static str, &'static [u8]) {
         _ => unreachable!(),
     }
 }
-fn fixture(operation: &str) -> (Plan, IrSource) {
+fn fixture(operation: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit) = artifacts(operation);
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 fn encoded(point: EmbeddedGroupAffine) -> [u8; 32] {
@@ -159,7 +160,7 @@ fn typed_byte_conversions_refuse_every_encoding_but_the_canonical_one() {
             );
             if operation == "discard" {
                 refused(
-                    prepared.unwrap().preimage.check(&circuit),
+                    prepared.unwrap().preimage.check(circuit.as_ir()),
                     "Invalid JubjubPoint encoding",
                 );
             } else {
@@ -172,7 +173,7 @@ fn typed_byte_conversions_refuse_every_encoding_but_the_canonical_one() {
             }
             refused_in(
                 operation,
-                replaced.check(&circuit),
+                replaced.check(circuit.as_ir()),
                 "Invalid JubjubPoint encoding",
             );
         }
@@ -263,7 +264,10 @@ fn the_circuit_refuses_every_second_encoding_of_a_jubjub_scalar() {
     while encoding.bits() <= 256 {
         let second = reduced(&encoding);
         assert_eq!(second.after.state, claim.after.state);
-        refused(second.preimage.check(&circuit), "Failed direct assertion");
+        refused(
+            second.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
         let name = format!("7 as {encoding}");
         let refusing = relation.constraints_refuse(&claim, &second.preimage, &name);
         assert_eq!(refusing, 2, "{name}");

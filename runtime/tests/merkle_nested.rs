@@ -4,7 +4,8 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -16,7 +17,7 @@ use std::{
 };
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 type Path = (u8, u64);
 
 fn fixture(entry: &str) -> Fixture {
@@ -25,7 +26,7 @@ fn fixture(entry: &str) -> Fixture {
     (
         serde_json::from_slice(&fs::read(dir.join(format!("{name}.impact.json"))).unwrap())
             .unwrap(),
-        IrSource::load(fs::File::open(dir.join(format!("{name}.zkir"))).unwrap()).unwrap(),
+        load_circuit(fs::File::open(dir.join(format!("{name}.zkir"))).unwrap()).unwrap(),
     )
 }
 
@@ -238,7 +239,7 @@ fn nested_merkle_operations_match_compact_and_preserve_siblings() {
     );
     read_tampered.preimage.public_transcript_outputs[0] = Fr::from(0u64);
     refused(
-        read_tampered.preimage.check(&read.1),
+        read_tampered.preimage.check(read.1.as_ir()),
         "Public transcript input mismatch",
     );
     assert!(evaluate(&indexed.0, indexed_args(selected, 4, 1, 4), &state).is_err());

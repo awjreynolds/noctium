@@ -175,7 +175,7 @@ struct CompositionOwner {
     bundle: artifacts::VerifiedBundle,
     parameters: TrustedParameters,
     entry_point: EntryPointBuf,
-    circuit: crate::zkir::IrSource,
+    circuit: crate::CheckedCircuit,
     execution: crate::Execution,
     snapshot: LedgerState<crate::Db>,
     address: ContractAddress,

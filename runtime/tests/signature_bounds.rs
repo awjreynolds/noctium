@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused_in;
@@ -75,7 +74,7 @@ fn run_case(
     let stem = format!("SignatureBounds.{entry}");
     let file = |suffix: &str| directory.join(format!("{stem}.{suffix}"));
     let plan: Plan = serde_json::from_slice(&fs::read(file("impact.json"))?)?;
-    let circuit = IrSource::load(fs::File::open(file("zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(file("zkir"))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let invoke = |plan: &Plan, inputs: &Inputs| {
         prepare(
@@ -109,7 +108,7 @@ fn run_case(
             assert_eq!(forged.returns_json()["signatureValid"], false);
             refused_in(
                 format_args!("{entry} admitted a substituted result"),
-                forged.preimage.check(&circuit),
+                forged.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

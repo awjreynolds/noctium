@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -130,7 +129,7 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
     assert_eq!(control["witnesses"][0]["resultType"], "Aggregate:t0");
     assert_eq!(binding["target"]["entrypoint"], "fetch");
     let plan: Plan = serde_json::from_reader(fs::File::open(artifact("impact.json"))?)?;
-    let relation = IrSource::load(fs::File::open(artifact("zkir"))?)?;
+    let relation = load_circuit(fs::File::open(artifact("zkir"))?)?;
     assert_eq!(plan.return_views.len(), 1);
     assert_eq!(plan.return_views[0].name, "returned");
     assert_eq!(
@@ -190,7 +189,7 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
         );
         execution.preimage.private_transcript[0] = Fr::from(u64::from(!is_left));
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

@@ -9,13 +9,12 @@ use noctium_runtime::{
     artifacts::{self, ContractBundleSet, Role},
     client::{ChainAdapter, FundingAdapter, JournalStore, NetworkPolicy, SigningAdapter, Snapshot},
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
-    host,
+    host, load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
     proof::{CurrentStateContext, LocalProver, TrustedParameters, WitnessContractTarget},
     witness_execution::{
         WitnessClient, WitnessClientCommand as Command, WitnessClientReply as Reply,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ContractState, StateValue};
 use rand::{
@@ -506,8 +505,8 @@ async fn run(configuration: Configuration) -> Result<()> {
     );
     let shape = opaque_map_shape(&store_plan, &read_plan)?;
     let (payload_json, payload_bytes) = shape.kind.input_json();
-    let store_circuit = IrSource::load(store_bundle.file(Role::Circuit)?)?;
-    let read_circuit = IrSource::load(read_bundle.file(Role::Circuit)?)?;
+    let store_circuit = load_circuit(store_bundle.file(Role::Circuit)?)?;
+    let read_circuit = load_circuit(read_bundle.file(Role::Circuit)?)?;
 
     let node = Node::connect(
         &configuration.endpoint,

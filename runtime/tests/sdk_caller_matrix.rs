@@ -7,8 +7,8 @@ use futures::executor::block_on;
 use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts::digest, check, create_state, field_value, prepare,
-    proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, artifacts::digest, check, create_state, field_value,
+    load_circuit, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use onchain_runtime::{
     communication_commitment,
@@ -30,7 +30,7 @@ type Record = BTreeMap<String, Value>;
 
 struct Caller {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Caller {
@@ -61,7 +61,7 @@ impl Caller {
             ]
         );
         let zkir = fs::read(dir.join(format!("{STEM}.zkir")))?;
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         ensure!(circuit.k() == 9, "expected the PairCaller K9 circuit");
         Ok(Self { plan, circuit })
     }
@@ -203,7 +203,7 @@ struct CallerProver {
 }
 
 impl CallerProver {
-    fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
+    fn new(circuit: &CheckedCircuit, path: &Path) -> Result<Self> {
         let srs =
             fs::read(path).with_context(|| format!("read K9 parameters at {}", path.display()))?;
         let parameters = TrustedParameters::from_bytes(&srs, circuit.k(), SRS_SHA256)?;
@@ -233,7 +233,7 @@ impl CallerProver {
 
     fn verify(
         &mut self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         execution: &Execution,
         statement: [Fr; 36],
     ) -> Result<()> {

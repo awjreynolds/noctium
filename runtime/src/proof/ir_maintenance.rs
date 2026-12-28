@@ -246,7 +246,7 @@ pub(super) mod tests {
     #[test]
     fn insert_and_remove_one_authenticated_ir() {
         let ir = include_bytes!("../../../tests/zkir321/boolean-deserialization-contract.zkir");
-        assert!(IrSource::load(&ir[..]).is_ok());
+        assert!(crate::load_circuit(&ir[..]).is_ok());
         let mut rng = StdRng::seed_from_u64(1659);
         let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
         let foreign = base_crypto::schnorr::SigningKey::sample(&mut rng);

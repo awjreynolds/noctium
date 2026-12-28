@@ -1,15 +1,17 @@
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn artifacts(dir: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(dir: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     Ok((
         serde_json::from_reader(File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -23,7 +25,7 @@ fn empty_state(plan: &Plan) -> anyhow::Result<ChargedState<Db>> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     inputs: &BTreeMap<String, Json>,
 ) -> anyhow::Result<Execution> {

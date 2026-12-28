@@ -4,13 +4,12 @@ use noctium_runtime::{
     artifacts::digest,
     canonical_field, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_map_lookup},
-    create_state, field_value,
+    create_state, field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
@@ -141,7 +140,7 @@ fn claim_states(plan: &Plan, zkir: &[u8]) -> (Vec<u8>, Vec<u8>) {
         Default::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(zkir).unwrap();
+    let circuit = load_circuit(zkir).unwrap();
     check(&execution, &circuit).unwrap();
     (snapshot(initial), snapshot(execution.after.state))
 }

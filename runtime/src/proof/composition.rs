@@ -239,7 +239,7 @@ impl<'a> PreparedComposition<'a> {
                 return Err(Error::BindingMismatch);
             }
             let activity = preimage
-                .check(&material.circuit)
+                .check(material.circuit.as_ir())
                 .map_err(|_| Error::InvalidIntent)?;
             let preview = preview_call_activity(
                 call,
@@ -250,7 +250,7 @@ impl<'a> PreparedComposition<'a> {
             let mut bound = (**preimage).clone();
             bound.binding_input = preview.statement[0];
             if bound
-                .check(&material.circuit)
+                .check(material.circuit.as_ir())
                 .map_err(|_| Error::BindingMismatch)?
                 != activity
             {
@@ -589,7 +589,7 @@ impl CompositionDraft {
         let mut preimage = own_call.composition_preimage(&own);
         preimage.binding_input = statement[0];
         if preimage
-            .check(&material.circuit)
+            .check(material.circuit.as_ir())
             .map_err(|_| Error::InvalidIntent)?
             != own.activity
         {

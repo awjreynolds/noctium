@@ -1,6 +1,6 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Execution, Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -46,7 +46,7 @@ fn assertion_precedes_uint8_underflow_in_one_native_relation() -> anyhow::Result
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{STEM}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{STEM}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{STEM}.zkir")))?)?;
     assert_eq!(plan.target.as_deref(), Some(PROFILE));
     assert_eq!(
         plan.circuit

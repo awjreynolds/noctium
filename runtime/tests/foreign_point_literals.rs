@@ -3,8 +3,7 @@ use noctium_runtime::{
     constructor::construct_state,
     field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, path::PathBuf};
@@ -99,7 +98,7 @@ fn affine_point_literals_match_control_zkir_and_native_results() {
         .unwrap();
         let circuit_bytes = std::fs::read(directory.join(format!("{stem}.zkir"))).unwrap();
         let ir: Json = serde_json::from_slice(&circuit_bytes).unwrap();
-        let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+        let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
         let ty = ForeignType::new(family, ForeignRole::Point);
         let point = ForeignValue::from_bytes(ty, &point_bytes(family)).unwrap();
 

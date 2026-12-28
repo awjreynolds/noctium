@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
-use noctium_runtime::{Expr, Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, artifacts, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -43,7 +43,7 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
     assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
     assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
-    let circuit = IrSource::load(CIRCUIT)?;
+    let circuit = load_circuit(CIRCUIT)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let modulus = BigUint::parse_bytes(
         oracle["scalarModulusDecimal"].as_str().unwrap().as_bytes(),
@@ -106,7 +106,7 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
         );
         refused_in(
             format_args!("{name} altered bound result accepted"),
-            altered.preimage.check(&circuit),
+            altered.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

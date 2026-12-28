@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use futures::executor::block_on;
-use noctium_runtime::{proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, load_circuit, proof::TrustedParameters};
 use rand::rngs::OsRng;
 use refusal::{refused, refused_in};
 use std::{borrow::Cow, env, fs, path::PathBuf};
@@ -26,19 +26,19 @@ fn release(secret: u64, expected: u64, released: u64) -> ProofPreimage {
     }
 }
 
-fn authorized_release() -> IrSource {
+fn authorized_release() -> CheckedCircuit {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_DISCLOSURE_DIR")
             .expect("set NOCTIUM_DISCLOSURE_DIR to the output of examples/Disclosure.lean"),
     );
-    IrSource::load(fs::File::open(directory.join("authorizedRelease.zkir")).unwrap()).unwrap()
+    load_circuit(fs::File::open(directory.join("authorizedRelease.zkir")).unwrap()).unwrap()
 }
 
 #[test]
 #[ignore = "requires fresh examples/Disclosure.lean output in NOCTIUM_DISCLOSURE_DIR"]
 fn authorized_release_refuses_a_value_other_than_the_secret() {
     let circuit = authorized_release();
-    release(42, 42, 42).check(&circuit).unwrap();
+    release(42, 42, 42).check(circuit.as_ir()).unwrap();
     for (secret, expected, released, reason) in [
         (43, 42, 42, "Failed direct assertion"),
         (42, 42, 43, "Public transcript input mismatch"),
@@ -46,7 +46,7 @@ fn authorized_release_refuses_a_value_other_than_the_secret() {
     ] {
         refused_in(
             format!("secret {secret}, expected {expected}, released {released}"),
-            release(secret, expected, released).check(&circuit),
+            release(secret, expected, released).check(circuit.as_ir()),
             reason,
         );
     }

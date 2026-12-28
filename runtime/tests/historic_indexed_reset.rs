@@ -3,16 +3,15 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, Value, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -25,7 +24,7 @@ use std::{
 };
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 const SIBLING_ROOT: &str =
     "28130625729914575041647056173685745844593451559868206617144826111893468892246";
@@ -46,7 +45,7 @@ fn fixture(name: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -374,7 +373,7 @@ fn selected_historic_indexed_transitions_match_compact_and_preserve_sibling() {
             let mut altered = inspection.preimage;
             altered.public_transcript_outputs[0] = Fr::from(0u64);
             refused(
-                altered.check(&inspect.1),
+                altered.check(inspect.1.as_ir()),
                 "Public transcript input mismatch",
             );
         }

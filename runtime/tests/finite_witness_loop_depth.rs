@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -235,7 +234,7 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
         let plan: Plan =
             serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)
                 .with_context(|| format!("parse {stem} Impact plan"))?;
-        let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)
+        let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)
             .with_context(|| format!("parse {stem} ZKIR"))?;
         check_metadata(&control, &plan, count, index_type, provider);
 
@@ -274,7 +273,7 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
             execution.preimage.private_transcript.swap(0, count - 1);
             refused_in(
                 format_args!("swapped replies at {count}"),
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
             execution.preimage.private_transcript.swap(0, count - 1);
@@ -282,7 +281,7 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
         if count == 32 {
             execution.preimage.private_transcript[19] = Fr::from(1u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
 
@@ -309,7 +308,7 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
         } else if count == 1025 {
             execution.preimage.private_transcript[1024] = Fr::from(1025u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
 

@@ -1,11 +1,13 @@
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 
-fn fixture(name: &str) -> (Plan, IrSource) {
+fn fixture(name: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&str, &[u8]) = match name {
         "push" => (
             include_str!("fixtures/native-map-list/321/NativeMapList.push.impact.json"),
@@ -23,7 +25,7 @@ fn fixture(name: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 
@@ -44,7 +46,7 @@ fn inputs(plan: &Plan, owner: u64, value: u64) -> BTreeMap<String, Json> {
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     owner: u64,
     value: u64,
     state: &ChargedState<Db>,

@@ -3,18 +3,17 @@ mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     aggregates::Schema,
     artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use saved_files::{export_or_compare, swift_fixture};
@@ -27,7 +26,7 @@ use std::{
     path::PathBuf,
 };
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 #[test]
 #[ignore = "requires fresh EnumHistoricMerkleLeaf outputs in NOCTIUM_ENUM_HISTORIC_MERKLE_DIR"]
@@ -134,7 +133,7 @@ fn fixture_from_env(variable: &str, prefix: &str, entry: &str) -> Fixture {
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 

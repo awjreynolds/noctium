@@ -3,16 +3,15 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -21,7 +20,7 @@ use serialize::tagged_serialize;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 const CAPACITY: u64 = 1u64 << 32;
 const COMPACT_ROOT: &str =
     "19077718745605806572905452015122295515188945295115612528740143227908455995381";
@@ -36,7 +35,7 @@ fn fixture(entry: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let relation =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, relation)
 }
 
@@ -156,7 +155,7 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     assert_eq!(current.after.state, state);
     current.preimage.public_transcript_outputs[0] = 0u64.into();
     refused(
-        current.preimage.check(&root.1),
+        current.preimage.check(root.1.as_ir()),
         "Public transcript input mismatch",
     );
     let stale = check_root("0");

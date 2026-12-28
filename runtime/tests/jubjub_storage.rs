@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Environment, Expr, Plan, Value, canonical_field, check, constructor::construct_state,
-    evaluate, field_value, prepare, zkir::IrSource,
+    evaluate, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -287,7 +287,7 @@ fn assert_rejects_tree_key(plan: &Plan, name: &str, outer: bool, key_type: &str)
 #[test]
 fn jubjub_cells_maps_and_trees_roundtrip_through_native_state() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = construct_state(&plan, &BTreeMap::new()).unwrap();
     let before_first = initial.clone();
     let scalar_cell = slot(&plan, "scalarCell");
@@ -326,7 +326,7 @@ fn jubjub_cells_maps_and_trees_roundtrip_through_native_state() {
     let original = first.preimage.public_transcript_outputs[0];
     first.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
     refused(
-        first.preimage.check(&circuit),
+        first.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     let state_a = first.after.state.clone();

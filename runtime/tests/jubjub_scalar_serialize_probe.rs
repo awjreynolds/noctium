@@ -2,7 +2,7 @@
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -19,7 +19,7 @@ fn native_jubjub_scalar_typed_encode_decode_keeps_exact_wire() {
         &fs::read(directory.join("JubjubScalarSerializeProbe.roundTrip.impact.json")).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::File::open(directory.join("JubjubScalarSerializeProbe.roundTrip.zkir")).unwrap(),
     )
     .unwrap();
@@ -55,7 +55,7 @@ fn native_jubjub_scalar_typed_encode_decode_keeps_exact_wire() {
         .expect("typed round-trip public output");
     *output = *output + Fr::from(1u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

@@ -3,8 +3,8 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, load_circuit,
+    merkle::merkle_tree_at, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -17,7 +17,7 @@ use std::{
 };
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 const TYPED_ROOT: &str =
     "32121849224502573120456996613973845860299411674212731692234388880461037453934";
@@ -38,7 +38,7 @@ fn fixture(name: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -132,7 +132,7 @@ fn typed_bytes4_and_prehashed_history_match_compact_through_capacity() {
         assert_eq!(status.after.state, state);
         status.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!full));
         refused(
-            status.preimage.check(&fullness.1),
+            status.preimage.check(fullness.1.as_ir()),
             "Public transcript input mismatch",
         );
 

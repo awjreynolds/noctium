@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -82,7 +81,7 @@ fn zswap_coin_public_key_echo_preserves_nominal_bytes() -> Result<()> {
     let control: Json = serde_json::from_reader(fs::File::open(path("witness.control.json"))?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
     let plan: Plan = serde_json::from_reader(fs::File::open(path("impact.json"))?)?;
-    let relation = IrSource::load(fs::File::open(path("zkir"))?)?;
+    let relation = load_circuit(fs::File::open(path("zkir"))?)?;
     assert_eq!(binding["target"]["entrypoint"], "echoKey");
     assert_eq!(
         control["inputs"],

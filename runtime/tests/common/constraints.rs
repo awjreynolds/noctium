@@ -14,9 +14,9 @@
 use midnight_proofs::{circuit::Value, dev::MockProver};
 use midnight_zk_stdlib::MidnightCircuit;
 use noctium_runtime::{
-    Execution, MODULUS, check,
+    CheckedCircuit, Execution, MODULUS, check, load_circuit,
     zkir::{
-        Identifier, IrSource, Preprocessed,
+        Identifier, Preprocessed,
         ir_instructions::encode::decode_offcircuit,
         ir_types::{IrType, IrValue},
     },
@@ -75,17 +75,19 @@ pub struct Classes<'a> {
 }
 
 pub struct Relation {
+    source: Json,
     instructions: Vec<Json>,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     classes: RefCell<BTreeMap<usize, Class>>,
 }
 
 impl Relation {
     pub fn new(circuit: &[u8]) -> Self {
-        let relation: Json = serde_json::from_slice(circuit).unwrap();
+        let mut source: Json = serde_json::from_slice(circuit).unwrap();
         Self {
-            instructions: relation["instructions"].as_array().unwrap().clone(),
-            circuit: IrSource::load(circuit).unwrap(),
+            instructions: serde_json::from_value(source["instructions"].take()).unwrap(),
+            source,
+            circuit: load_circuit(circuit).unwrap(),
             classes: RefCell::default(),
         }
     }
@@ -269,19 +271,26 @@ impl Relation {
         altered
     }
 
-    pub fn without(&self, removed: &[usize]) -> IrSource {
-        let mut circuit = self.circuit.clone();
-        let kept = circuit.instructions.iter().enumerate();
-        let kept = kept.filter(|(index, _)| !removed.contains(index));
-        circuit.instructions = Arc::new(kept.map(|(_, step)| step.clone()).collect());
-        circuit
+    pub fn without(&self, removed: &[usize]) -> CheckedCircuit {
+        if removed.is_empty() {
+            return self.circuit.clone();
+        }
+        let mut source = self.source.clone();
+        source["instructions"] = self
+            .instructions
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !removed.contains(index))
+            .map(|(_, step)| step.clone())
+            .collect();
+        load_circuit(source.to_string().as_bytes()).unwrap()
     }
 
     /// The instruction at which the executor refuses this preimage, and the error. None means that
     /// every instruction holds, although the results can still differ from the claim.
     fn refused_at(&self, removed: &[usize], preimage: &ProofPreimage) -> Option<(usize, String)> {
         const END: &str = "%after_the_last_instruction";
-        let mut circuit = self.circuit.clone();
+        let mut circuit = self.circuit.as_ir().clone();
         let end = serde_json::json!({"op": "assert", "cond": END});
         let end = serde_json::from_value(end).unwrap();
         let kept = (0..self.instructions.len()).filter(|index| !removed.contains(index));
@@ -405,7 +414,7 @@ impl Relation {
         let statement = self.statement(claim, preimage);
         let witness = self.witness(preimage, statement.clone(), skipped);
         let instance = Value::known(statement.clone());
-        let circuit = MidnightCircuit::new(&circuit, instance, Value::known(witness), None);
+        let circuit = MidnightCircuit::new(circuit.as_ir(), instance, Value::known(witness), None);
         match MockProver::run(&circuit, vec![vec![], statement]) {
             Ok(prover) => prover.verify().is_ok(),
             // Two values share one cell, so no prover can give them different contents.
@@ -483,7 +492,7 @@ fn plain(value: &Json) -> String {
 }
 
 /// Checks another preimage of the claim, and then restores the claim.
-pub fn accepts(circuit: &IrSource, claim: &mut Execution, preimage: &ProofPreimage) -> bool {
+pub fn accepts(circuit: &CheckedCircuit, claim: &mut Execution, preimage: &ProofPreimage) -> bool {
     let honest = std::mem::replace(&mut claim.preimage, preimage.clone());
     let accepted = check(claim, circuit).is_ok();
     claim.preimage = honest;

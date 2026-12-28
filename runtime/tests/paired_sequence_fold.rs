@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -119,7 +118,7 @@ fn paired_fold_observes_provider_order_and_binds_return() -> anyhow::Result<()> 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{SOURCE}.impact.json")))?)?;
     assert_eq!(plan.target.as_deref(), Some(PROFILE));
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{SOURCE}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{SOURCE}.zkir")))?)?;
     let binding_text = control["binding"].as_str().expect("binding");
     let pin = hex::encode(Sha256::digest(binding_text.as_bytes()));
     let attempt_id = format!("{:064x}", 1840);
@@ -175,7 +174,7 @@ fn paired_fold_observes_provider_order_and_binds_return() -> anyhow::Result<()> 
     )?;
     assert_eq!(changed.returns_json()["folded"], "759");
     refused(
-        changed.preimage.check(&relation),
+        changed.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

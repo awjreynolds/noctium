@@ -4,7 +4,7 @@ mod parameters;
 mod refusal;
 
 use futures::executor::block_on;
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::{CheckedCircuit, load_circuit};
 use parameters::TestParameters;
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -14,7 +14,7 @@ use transient_crypto::{
     proofs::{KeyLocation, ProofPreimage, Zkir},
 };
 
-fn circuit(instructions: Vec<Json>) -> IrSource {
+fn circuit(instructions: Vec<Json>) -> CheckedCircuit {
     let relation = json!({
         "version": noctium_runtime::profile::zkir_version(),
         "inputs": [],
@@ -22,10 +22,15 @@ fn circuit(instructions: Vec<Json>) -> IrSource {
         "do_communications_commitment": false,
         "instructions": instructions,
     });
-    IrSource::load(relation.to_string().as_bytes()).unwrap()
+    load_circuit(relation.to_string().as_bytes()).unwrap()
 }
 
-fn check(circuit: &IrSource, private: &[u64], inputs: &[u64], reads: &[u64]) -> Result<(), String> {
+fn check(
+    circuit: &CheckedCircuit,
+    private: &[u64],
+    inputs: &[u64],
+    reads: &[u64],
+) -> Result<(), String> {
     let fields = |values: &[u64]| values.iter().copied().map(Fr::from).collect::<Vec<_>>();
     ProofPreimage {
         inputs: vec![],
@@ -37,7 +42,7 @@ fn check(circuit: &IrSource, private: &[u64], inputs: &[u64], reads: &[u64]) -> 
         key_location: KeyLocation(Cow::Borrowed("raw-circuit-checker")),
         inner_proofs: vec![],
     }
-    .check(circuit)
+    .check(circuit.as_ir())
     .map(|_| ())
     .map_err(|error| format!("{error:#}"))
 }
@@ -105,7 +110,7 @@ fn a_range_check_and_a_comparison_each_reject_a_private_value_above_their_width(
 fn a_public_boolean_accepts_zero_and_one_only() {
     let directory = std::env::var("NOCTIUM_PUBLIC_BOOLEAN_DIR").unwrap();
     let relation = fs::read(Path::new(&directory).join("publicBoolRoundTrip.zkir")).unwrap();
-    let relation = IrSource::load(relation.as_slice()).unwrap();
+    let relation = load_circuit(relation.as_slice()).unwrap();
     for value in [0, 1] {
         check(&relation, &[], &[value, value], &[value]).unwrap();
     }

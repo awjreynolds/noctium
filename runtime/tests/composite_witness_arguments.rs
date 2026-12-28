@@ -7,9 +7,8 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     witness_execution::GeneratedBinding,
-    zkir::IrSource,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -258,7 +257,7 @@ fn composite_callback_arguments_preserve_order_and_bind_native_completion() -> R
         serde_json::from_value(completion["inputs"].clone())?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.circuit
             .inputs

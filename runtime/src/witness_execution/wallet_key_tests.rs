@@ -2,7 +2,7 @@ use super::ledger_tests::{advance_native, complete_native_inputs};
 use super::*;
 use crate::Plan;
 use crate::refusal::refused;
-use crate::zkir::IrSource;
+use crate::{CheckedCircuit, load_circuit};
 use host::{Capability, Context, Limits, Operation, Provider};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -95,7 +95,7 @@ fn wallet_execution(
     control_bytes: &[u8],
     binding_bytes: &[u8],
     context: Context,
-) -> (WitnessExecution, Plan, IrSource) {
+) -> (WitnessExecution, Plan, CheckedCircuit) {
     let impact_json: Json = serde_json::from_str(impact).unwrap();
     let control_plan: Json = serde_json::from_slice(control_bytes).unwrap();
     let relation: Json = serde_json::from_slice(circuit_bytes).unwrap();
@@ -112,7 +112,7 @@ fn wallet_execution(
     )
     .unwrap();
     let plan: Plan = serde_json::from_str(impact).unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     let target = crate::control::AuthenticatedNativeTarget {
         context_id: 1,
         contract_address: "0".repeat(64),
@@ -226,7 +226,7 @@ fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
             assert_ne!(native.preimage.private_transcript, first_private);
             native.preimage.private_transcript = first_private.clone();
             refused(
-                native.preimage.check(&circuit),
+                native.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

@@ -1,6 +1,6 @@
 #[path = "refusal.rs"]
 mod refusal;
-use noctium_runtime::{Db, Execution, Plan, check, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Execution, Plan, check, prepare};
 use refusal::refused_in;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ pub fn reject_substitution(
     inputs: &BTreeMap<String, Value>,
     initial: &onchain_runtime::state::ChargedState<Db>,
     original: &Execution,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     target: &str,
     replacement: &str,
 ) -> anyhow::Result<()> {
@@ -39,7 +39,7 @@ pub fn reject_substitution(
     assert_eq!(altered.returns_json(), expected);
     refused_in(
         format_args!("{target} substituted in relation"),
-        altered.preimage.check(relation),
+        altered.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     altered.preimage.communications_commitment = original.preimage.communications_commitment;

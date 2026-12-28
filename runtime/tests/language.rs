@@ -6,13 +6,13 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, check, constructor::deployment_state, load_files, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Plan, check, constructor::deployment_state, load_files, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{env, fs, path::PathBuf};
 
-fn artifacts(name: &str) -> Result<(Plan, IrSource)> {
+fn artifacts(name: &str) -> Result<(Plan, CheckedCircuit)> {
     let directory =
         PathBuf::from(env::var("NOCTIUM_LANGUAGE_DIR")?).join(name.split('.').next().unwrap());
     let read = |suffix: &str| fs::read(directory.join(suffix));
@@ -24,7 +24,7 @@ fn artifacts(name: &str) -> Result<(Plan, IrSource)> {
 }
 
 fn run(
-    pair: &(Plan, IrSource),
+    pair: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     inputs: Json,
 ) -> Result<ChargedState<Db>> {

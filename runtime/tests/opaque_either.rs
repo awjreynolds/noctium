@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -25,7 +24,7 @@ fn opaque_either_binds_the_typed_selected_arm() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueEither.inspect.impact.json"),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join("OpaqueEither.inspect.zkir"))?)?;
+    let relation = load_circuit(fs::File::open(directory.join("OpaqueEither.inspect.zkir"))?)?;
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueEither.inspect.witness.control.json"),
     )?)?;
@@ -137,7 +136,7 @@ fn opaque_either_binds_the_typed_selected_arm() -> Result<()> {
             changed.preimage.communications_commitment,
         );
         refused(
-            changed.preimage.check(&relation),
+            changed.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

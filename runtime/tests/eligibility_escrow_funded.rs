@@ -8,7 +8,7 @@ use ledger::structure::{
     ContractAction, ContractDeploy, PedersenDowngradeable, ProofVersioned, Transaction,
 };
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
@@ -18,13 +18,13 @@ use noctium_runtime::{
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
+    load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     prepare,
     proof::{
         CompositionDraft, CompositionMaterial, Error as CompositionError, IndependentComposition,
         TrustedParameters,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -65,7 +65,7 @@ const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be
 struct Material {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
     verifier_parameters: ParamsVerifier,
 }
@@ -77,7 +77,7 @@ fn material(root: &Path, role: &str) -> Result<Material> {
         Some(&env::var(format!("NOCTIUM_ELIGIBILITY_{upper}_SHA256"))?),
     )?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
     let k = circuit.k();
     ensure!(
         (role == "registry" && k == 9 && plan.entrypoint == "authorize")

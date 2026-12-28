@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, artifacts, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -62,7 +62,7 @@ fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     assert_eq!(relation_json["instructions"][0]["op"], "public_input");
     assert_eq!(relation_json["instructions"][1]["op"], "constrain_eq");
     assert_eq!(relation_json["instructions"][1]["b"], "0x00");
-    let relation = IrSource::load(RELATION)?;
+    let relation = load_circuit(RELATION)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = |value: u8| BTreeMap::from([("value".into(), json!(value.to_string()))]);
     let accepted = prepare(
@@ -115,7 +115,7 @@ fn field_zero_range_cast_binds_exclusive_bound_one() -> Result<()> {
     changed.public_transcript_inputs[4] = Fr::from(1u64);
     changed.public_transcript_inputs[8] = Fr::from(1u64);
     let rejection = changed
-        .check(&relation)
+        .check(relation.as_ir())
         .expect_err("changed bound public input accepted");
     assert!(format!("{rejection:#}").contains("Public transcript input mismatch"));
     Ok(())

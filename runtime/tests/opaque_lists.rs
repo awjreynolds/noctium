@@ -2,15 +2,14 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
+    CheckedCircuit, Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_list_head,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -26,14 +25,14 @@ use std::{
 };
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
-fn fixture(directory: &Path, contract: &str, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, contract: &str, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("{contract}.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -284,7 +283,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
             .expect("opaque List value is bound through Compress");
         second.preimage.public_transcript_inputs[index] = value + Fr::from(1u64);
         refused(
-            second.preimage.check(&push_circuit),
+            second.preimage.check(push_circuit.as_ir()),
             "Public transcript input mismatch",
         );
         second.preimage.public_transcript_inputs[index] = value;
@@ -307,7 +306,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let changed = prepare(&altered, &BTreeMap::new(), populated, parameters, address)
         .expect("altered host output prepares");
     refused(
-        changed.preimage.check(&inspect_circuit),
+        changed.preimage.check(inspect_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 

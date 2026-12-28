@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -174,7 +173,7 @@ fn check_range(root: &std::path::Path, entry: &str, count: u32) -> Result<()> {
     assert_eq!(Limits::default().requests, 64);
 
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let attempt = "c".repeat(64);
     let budget = count as usize + 1;
     assert!(session_with_budget(&control, &attempt, MAX_TYPED_REQUESTS + 1).is_err());

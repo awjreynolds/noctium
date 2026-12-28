@@ -130,9 +130,8 @@ fn discarded_nonunit_witnesses_keep_order_and_bind_result() -> anyhow::Result<()
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = noctium_runtime::zkir::IrSource::load(fs::File::open(
-        directory.join(format!("{stem}.zkir")),
-    )?)?;
+    let circuit =
+        noctium_runtime::load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = noctium_runtime::create_state(&plan, &BTreeMap::new())?;
     let prepare = |plan: &Plan| {
         noctium_runtime::prepare(
@@ -168,6 +167,9 @@ fn discarded_nonunit_witnesses_keep_order_and_bind_result() -> anyhow::Result<()
         panic!("expected one bound public result of 7");
     };
     changed.public_transcript_outputs[*position] = Fr::from(6u64);
-    refused(changed.check(&circuit), "Public transcript input mismatch");
+    refused(
+        changed.check(circuit.as_ir()),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

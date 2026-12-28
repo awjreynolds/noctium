@@ -14,14 +14,13 @@ use coin_structure::{
 };
 use ledger::structure::{INITIAL_PARAMETERS, LedgerParameters};
 use noctium_runtime::{
-    Db, Execution, Plan, ShieldedAction, Value, WalletCoins,
+    CheckedCircuit, Db, Execution, Plan, ShieldedAction, Value, WalletCoins,
     assembly::CheckedNativeCall,
     check,
     constructor::deployment_state,
     create_state, field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare_with_context, shielded_offers,
-    zkir::IrSource,
+    load_circuit, prepare_with_context, shielded_offers,
 };
 use onchain_runtime::{
     context::{Effects, QueryContext},
@@ -71,8 +70,8 @@ fn plan(entry: &str) -> Result<Json> {
     Ok(serde_json::from_reader(open(entry, "impact.json")?)?)
 }
 
-fn circuit(entry: &str) -> Result<IrSource> {
-    Ok(IrSource::load(open(entry, "zkir")?)?)
+fn circuit(entry: &str) -> Result<CheckedCircuit> {
+    load_circuit(open(entry, "zkir")?)
 }
 
 fn bytes(value: [u8; 32]) -> Json {
@@ -853,11 +852,14 @@ fn an_overspend_of_a_stored_coin_is_refused() -> Result<()> {
 
 fn refuses_the_statement_of(entry: &str, call: &Execution, other: &Execution) -> Result<()> {
     let circuit = circuit(entry)?;
-    call.preimage.check(&circuit)?;
+    call.preimage.check(circuit.as_ir())?;
     let mut altered = call.preimage.clone();
     altered.public_transcript_inputs = other.preimage.public_transcript_inputs.clone();
     ensure!(altered.public_transcript_inputs != call.preimage.public_transcript_inputs);
-    refused(altered.check(&circuit), "Public transcript input mismatch");
+    refused(
+        altered.check(circuit.as_ir()),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }
 

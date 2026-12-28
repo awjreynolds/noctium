@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -101,7 +100,7 @@ fn readable_composite_maybe_input_binds_present_and_absent_payloads() -> Result<
 
     let mut plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     assert_eq!(
         plan.circuit
             .inputs
@@ -167,7 +166,7 @@ fn readable_composite_maybe_input_binds_present_and_absent_payloads() -> Result<
     let (changed_commitment, _) = changed.preimage.communications_commitment.unwrap();
     assert_ne!(changed_commitment, original_commitment);
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -192,7 +191,7 @@ fn nested_maybe_uint_preserves_tags_defaults_and_result_binding() -> Result<()> 
     let name = "NestedMaybeUInt.inspect";
     let mut plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let [view] = plan.return_views.as_slice() else {
         panic!("expected one grouped nested Maybe output");
     };
@@ -312,7 +311,7 @@ fn nested_maybe_uint_preserves_tags_defaults_and_result_binding() -> Result<()> 
     );
     refused_in(
         "emitted relation rejects a substituted UInt8 result",
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -331,7 +330,7 @@ fn nested_maybe_bytes4_matches_compact_and_binds_the_result() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("NestedMaybeBytes4.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NestedMaybeBytes4.inspect.zkir"),
     )?)?;
     let [view] = plan.return_views.as_slice() else {
@@ -423,7 +422,7 @@ fn nested_maybe_bytes4_matches_compact_and_binds_the_result() -> Result<()> {
         );
         refused_in(
             format_args!("accepted changed return leaf {field}"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

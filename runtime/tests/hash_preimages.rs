@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Plan, Value, check, create_state, evaluate, prepare, zkir::IrSource,
+    Db, Expr, Plan, Value, check, create_state, evaluate, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -64,7 +64,7 @@ fn assert_keys(state: &ChargedState<Db>, keys: &[[u8; 32]]) {
 #[test]
 fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("registered".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -110,14 +110,14 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
     )
     .unwrap();
     refused(
-        wrong_order.preimage.check(&circuit),
+        wrong_order.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     // Change the private Native count, retaining the published keys and VM transcript.
     assert_eq!(second.preimage.private_transcript.len(), 33);
     second.preimage.private_transcript[32] = Fr::from(8u64);
     refused(
-        second.preimage.check(&circuit),
+        second.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

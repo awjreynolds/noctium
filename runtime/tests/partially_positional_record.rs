@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -145,7 +144,7 @@ fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -174,7 +173,7 @@ fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
         ContractAddress::default(),
     )?;
     refused(
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

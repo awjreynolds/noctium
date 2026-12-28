@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Instruction, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    Db, Instruction, Plan, check, create_state, field_decimal, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -80,7 +80,7 @@ fn nested_record_paths_read_write_replace_and_preserve_other_keys() {
     ))
     .unwrap();
     let circuit: &[u8] = include_bytes!("fixtures/nested-escrow/321/NestedEscrow.update.zkir");
-    let circuit = IrSource::load(circuit).unwrap();
+    let circuit = load_circuit(circuit).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("escrow".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();

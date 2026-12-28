@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -20,7 +20,7 @@ fn inputs(early: bool, amount: u64) -> BTreeMap<String, serde_json::Value> {
 #[test]
 fn typed_helper_early_return_skips_failing_continuation() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -36,7 +36,7 @@ fn typed_helper_early_return_skips_failing_continuation() {
         altered.returns[0].expression = Expr::Constant { value: "18".into() };
         let forged = prepare(&altered, &supplied, &initial, params, address).unwrap();
         refused(
-            forged.preimage.check(&circuit),
+            forged.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

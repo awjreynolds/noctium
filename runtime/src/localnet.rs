@@ -2282,8 +2282,8 @@ mod tests {
     fn native_block_time_strict_edges_finalize_without_state_changes() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, Role},
+            load_circuit,
             proof::{LocalProver, PreparedProof},
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::hash::HashOutput;
@@ -2309,7 +2309,7 @@ mod tests {
             )?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
             ensure!(plan.entrypoint == "checkTime", "expected checkTime plan");
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_BLOCK_TIME_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -2520,8 +2520,8 @@ mod tests {
     fn root_fixed_byte_record_set_finalizes_on_funded_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::{
@@ -2541,7 +2541,7 @@ mod tests {
             let manifest = setting("NOCTIUM_ROOT_RECORD_SET_MANIFEST")?;
             let bundle = artifacts::verify(Path::new(&path), Some(&manifest))?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_ROOT_RECORD_SET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -2684,8 +2684,8 @@ mod tests {
     fn nominal_field_record_set_finalizes_mutations_on_funded_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::hash::HashOutput;
@@ -2706,7 +2706,7 @@ mod tests {
                 plan.entrypoint == "update",
                 "unexpected nominal RecordSet entrypoint"
             );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_NOMINAL_RECORD_SET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -2865,8 +2865,8 @@ mod tests {
     fn root_fixed_byte_record_valued_map_finalizes_on_funded_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::{
@@ -2886,7 +2886,7 @@ mod tests {
             let manifest = setting("NOCTIUM_ROOT_RECORD_MAP_MANIFEST")?;
             let bundle = artifacts::verify(Path::new(&path), Some(&manifest))?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_ROOT_RECORD_MAP_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -3092,8 +3092,8 @@ mod tests {
     fn native_sets_finalize_on_funded_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::{fab::AlignedValue, hash::HashOutput};
@@ -3118,7 +3118,7 @@ mod tests {
                 let pin = pins.get(entry).context("missing operation manifest pin")?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+                let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
                 degrees.insert(entry, circuit.k());
                 plans.insert(entry, plan);
                 circuits.insert(entry, circuit);
@@ -3572,8 +3572,8 @@ mod tests {
     fn cell_resets_finalize_canonical_defaults_on_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -3597,8 +3597,8 @@ mod tests {
             };
             let seed_bundle = bundle("seed")?;
             let clear_bundle = bundle("clear")?;
-            let seed_k = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let clear_k = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
+            let seed_k = load_circuit(seed_bundle.file(Role::Circuit)?)?.k();
+            let clear_k = load_circuit(clear_bundle.file(Role::Circuit)?)?.k();
             let clear_plan: crate::Plan = serde_json::from_slice(clear_bundle.file(Role::Plan)?)?;
             let values = |amount: &str, nonce: &str, active: bool, memo: [u8; 4]| {
                 BTreeMap::from([
@@ -3702,8 +3702,8 @@ mod tests {
     fn sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::AlignedValue;
@@ -3730,8 +3730,8 @@ mod tests {
             };
             let get_bundle = bundle("get")?;
             let touch_bundle = bundle("touch")?;
-            let get_k = IrSource::load(get_bundle.file(Role::Circuit)?)?.k();
-            let touch_k = IrSource::load(touch_bundle.file(Role::Circuit)?)?.k();
+            let get_k = load_circuit(get_bundle.file(Role::Circuit)?)?.k();
+            let touch_k = load_circuit(touch_bundle.file(Role::Circuit)?)?.k();
             let get_plan: crate::Plan = serde_json::from_slice(get_bundle.file(Role::Plan)?)?;
             let constructor_arguments =
                 BTreeMap::from([("key".into(), json!("5")), ("value".into(), json!("42"))]);
@@ -3843,8 +3843,8 @@ mod tests {
     fn funded_record_constructor_deploys_and_reads_initialized_state() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use onchain_runtime::state::ContractState;
@@ -3865,7 +3865,7 @@ mod tests {
                 plan.entrypoint == "inspect",
                 "unexpected record constructor entrypoint"
             );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let degree = circuit.k();
             let cache = ProofCache::new(
                 setting("NOCTIUM_RECORD_CONSTRUCTOR_FUNDED_PARAMETER_CACHE")?.into(),
@@ -4745,8 +4745,8 @@ mod tests {
     fn standalone_merkle_root_check_finalizes_without_state_change() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -4792,7 +4792,7 @@ mod tests {
             let plan_bytes = bundle.file(Role::Plan)?;
             let circuit_sha256 = hex::encode(sha2::Sha256::digest(circuit_bytes));
             let plan_sha256 = hex::encode(sha2::Sha256::digest(plan_bytes));
-            let circuit = IrSource::load(circuit_bytes)?;
+            let circuit = load_circuit(circuit_bytes)?;
 
             let cache = ProofCache::new(
                 setting("NOCTIUM_STANDALONE_MERKLE_ROOT_PARAMETER_CACHE")?.into(),
@@ -4955,8 +4955,8 @@ mod tests {
     fn standard_event_helper_finalizes_logs() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::{Alignment, AlignmentAtom};
@@ -4985,7 +4985,7 @@ mod tests {
                     "bundle directory does not match operation"
                 );
                 if entry == "logHelperSpend" {
-                    helper_k = Some(IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                    helper_k = Some(load_circuit(bundle.file(Role::Circuit)?)?.k());
                 }
                 bundles.push(bundle);
             }
@@ -5133,8 +5133,8 @@ mod tests {
     fn standard_event_catalog_finalizes_all_logs() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::{Alignment, AlignmentAtom};
@@ -5166,7 +5166,7 @@ mod tests {
                     "bundle directory does not match operation"
                 );
                 if entry == "logCatalog" {
-                    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+                    let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
                     catalog_k = Some(circuit.k());
                     catalog_compiler = Some(bundle.manifest().compiler.clone());
                     catalog_artifacts = Some(bundle.manifest().entries.clone());
@@ -5356,8 +5356,8 @@ mod tests {
     fn standard_event_flag_branches_finalize_on_localnet() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::{Alignment, AlignmentAtom};
@@ -5377,7 +5377,7 @@ mod tests {
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
             let entrypoint = "emitFlagBranches";
             ensure!(plan.entrypoint == entrypoint, "wrong standard event plan");
-            let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+            let k = load_circuit(bundle.file(Role::Circuit)?)?.k();
             let compiler = bundle.manifest().compiler.clone();
             let artifacts = bundle.manifest().entries.clone();
             let reference_bytes =
@@ -5522,8 +5522,8 @@ mod tests {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             client::ContractEvent,
+            load_circuit,
             proof::{LocalProver, WitnessContractTarget},
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use coin_structure::{
@@ -5554,7 +5554,7 @@ mod tests {
                 )?)
             };
             let bundle = verified("mint")?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_FUNDED_RECIPIENT_MINT_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -5805,8 +5805,8 @@ mod tests {
     fn kernel_self_uses_target_address_and_skips_state_when_inactive() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -5821,7 +5821,7 @@ mod tests {
             let manifest = setting("NOCTIUM_KERNEL_SELF_MANIFEST_SHA256")?;
             let bundle = artifacts::verify(Path::new(&directory), Some(&manifest))?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_KERNEL_SELF_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -5894,8 +5894,8 @@ mod tests {
     fn native_map_default_inserts_and_preserves_siblings() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -5931,7 +5931,7 @@ mod tests {
                 if matches!(entry, "seed" | "defaultValue") {
                     degrees.insert(
                         entry.to_owned(),
-                        IrSource::load(bundle.file(Role::Circuit)?)?.k(),
+                        load_circuit(bundle.file(Role::Circuit)?)?.k(),
                     );
                     plans.insert(
                         entry.to_owned(),
@@ -6064,7 +6064,7 @@ mod tests {
     #[test]
     #[ignore = "requires authenticated CounterCompare bundles and the funded development node"]
     fn counter_comparison_finalizes_on_ledger() -> anyhow::Result<()> {
-        use crate::zkir::IrSource;
+        use crate::load_circuit;
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
@@ -6091,7 +6091,7 @@ mod tests {
                     .get(entry)
                     .context("missing operation manifest pin")?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(digest))?;
-                degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                degrees.insert(entry, load_circuit(bundle.file(Role::Circuit)?)?.k());
                 plans.insert(entry, serde_json::from_slice(bundle.file(Role::Plan)?)?);
                 bundles.push(bundle);
             }
@@ -6213,8 +6213,8 @@ mod tests {
     fn counter_amounts_finalize_dynamic_updates_on_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::AlignedValue;
@@ -6238,7 +6238,7 @@ mod tests {
                     .get(entry)
                     .with_context(|| format!("missing {entry} manifest pin"))?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
-                degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                degrees.insert(entry, load_circuit(bundle.file(Role::Circuit)?)?.k());
                 plans.insert(entry, serde_json::from_slice(bundle.file(Role::Plan)?)?);
                 bundles.push(bundle);
             }
@@ -6371,8 +6371,8 @@ mod tests {
     fn nested_map_remove_finalizes_and_preserves_siblings() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::AlignedValue;
@@ -6401,9 +6401,9 @@ mod tests {
             let remove_bundle = bundle("remove")?;
             let remove_plan: crate::Plan = serde_json::from_slice(remove_bundle.file(Role::Plan)?)?;
             let subtree_bundle = bundle("removeOwner")?;
-            let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let remove_degree = IrSource::load(remove_bundle.file(Role::Circuit)?)?.k();
-            let subtree_degree = IrSource::load(subtree_bundle.file(Role::Circuit)?)?.k();
+            let seed_degree = load_circuit(seed_bundle.file(Role::Circuit)?)?.k();
+            let remove_degree = load_circuit(remove_bundle.file(Role::Circuit)?)?.k();
+            let subtree_degree = load_circuit(subtree_bundle.file(Role::Circuit)?)?.k();
             let cache = ProofCache::new(
                 setting("NOCTIUM_MAP_REMOVE_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -6573,8 +6573,8 @@ mod tests {
     fn counter_reads_and_resets_finalize_on_ledger() -> anyhow::Result<()> {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
+            load_circuit,
             proof::WitnessContractTarget,
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::AlignedValue;
@@ -6603,7 +6603,7 @@ mod tests {
                 let pin = pins.get(entry).context("missing operation manifest pin")?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                artifacts.insert(entry, (plan, IrSource::load(bundle.file(Role::Circuit)?)?));
+                artifacts.insert(entry, (plan, load_circuit(bundle.file(Role::Circuit)?)?));
                 bundles.push(bundle);
             }
             let cache = ProofCache::new(
@@ -6809,8 +6809,8 @@ mod tests {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             assembly::NativeIntent,
+            load_circuit,
             proof::{LocalProver, WitnessContractTarget},
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
@@ -6838,7 +6838,7 @@ mod tests {
                     plan.entrypoint == entry,
                     "unexpected opaque Cell bundle plan"
                 );
-                degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                degrees.insert(entry, load_circuit(bundle.file(Role::Circuit)?)?.k());
                 plans.insert(entry, plan);
                 bundles.push(bundle);
             }
@@ -7007,8 +7007,8 @@ mod tests {
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             assembly::NativeIntent,
+            load_circuit,
             proof::{LocalProver, WitnessContractTarget},
-            zkir::IrSource,
         };
         use anyhow::{Context, ensure};
         use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
@@ -7036,7 +7036,7 @@ mod tests {
                     plan.entrypoint == entry,
                     "unexpected opaque reset bundle plan"
                 );
-                degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                degrees.insert(entry, load_circuit(bundle.file(Role::Circuit)?)?.k());
                 bundles.push(bundle);
             }
             let seed_plan: crate::Plan = serde_json::from_slice(bundles[0].file(Role::Plan)?)?;

@@ -2,12 +2,11 @@
 mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    Expr, Plan, check,
+    CheckedCircuit, Expr, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -126,12 +125,12 @@ fn start_readable(
     Ok((session, pending, binding))
 }
 
-fn load(root: &Path, stem: &str) -> Result<(Json, Plan, IrSource)> {
+fn load(root: &Path, stem: &str) -> Result<(Json, Plan, CheckedCircuit)> {
     let control = serde_json::from_reader(fs::File::open(
         root.join(format!("{stem}.witness.control.json")),
     )?)?;
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((control, plan, circuit))
 }
 
@@ -305,7 +304,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                         coin_structure::contract::ContractAddress::default(),
                     )?
                     .preimage
-                    .check(&circuit),
+                    .check(circuit.as_ir()),
                     "Communications commitment mismatch",
                 );
             }

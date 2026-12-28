@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde::Deserialize;
@@ -105,7 +104,7 @@ fn typed_octet_projection_and_packing_match_compact() -> Result<()> {
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execute = |plan: &Plan| {
         prepare(
@@ -128,7 +127,7 @@ fn typed_octet_projection_and_packing_match_compact() -> Result<()> {
         value: "127".into(),
     };
     refused(
-        execute(&altered)?.preimage.check(&relation),
+        execute(&altered)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

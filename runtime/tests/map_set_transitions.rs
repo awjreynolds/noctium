@@ -6,13 +6,12 @@ use noctium_runtime::{
     collection_ffi::{
         noctium_ledger_collection_page, noctium_ledger_map_lookup, noctium_ledger_set_member,
     },
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, LIMIT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::{refused, refused_in};
@@ -53,7 +52,7 @@ fn execute(plan: &Plan, inputs: &Inputs, state: &State) -> Result<Execution> {
 }
 
 fn checked(stem: &str, inputs: &Inputs, state: &State) -> Result<Execution> {
-    let circuit = IrSource::load(fs::File::open(artifact(stem, "zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(artifact(stem, "zkir"))?)?;
     let call = execute(&plan(stem)?, inputs, state).with_context(|| stem.to_owned())?;
     assert_eq!(check(&call, &circuit)?, call.activity_schedule, "{stem}");
     Ok(call)
@@ -165,10 +164,10 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
         };
         let wrong = execute(&forged, &active, &state)?;
         assert_eq!(wrong.returns_json()["selectedCount"], "2");
-        let circuit = IrSource::load(fs::File::open(artifact(&stem, "zkir"))?)?;
+        let circuit = load_circuit(fs::File::open(artifact(&stem, "zkir"))?)?;
         refused_in(
             format_args!("{entry}"),
-            wrong.preimage.check(&circuit),
+            wrong.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -480,7 +479,7 @@ fn nested_map_reset_replays_retained_owner_inputs() -> Result<()> {
 fn emitted_map_removal_and_retained_relation_check_the_same_transitions() -> Result<()> {
     let seed = "remove/NativeMapRemove.seed";
     let remove = "remove/NativeMapRemove.remove";
-    let retained = IrSource::load(
+    let retained = load_circuit(
         include_bytes!("fixtures/native-map-remove/321/NativeMapRemove.remove.zkir").as_slice(),
     )?;
     assert_eq!(

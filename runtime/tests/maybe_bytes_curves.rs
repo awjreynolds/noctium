@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -36,7 +35,7 @@ fn checked_maybe_returns_preserve_bytes_points_and_default_identities() -> anyho
     let mut plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -126,7 +125,7 @@ fn checked_maybe_returns_preserve_bytes_points_and_default_identities() -> anyho
         .expression = Expr::Constant { value: "0".into() };
     let changed = prepare(&plan, &inputs, &state, params, address)?;
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

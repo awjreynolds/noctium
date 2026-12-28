@@ -2,8 +2,7 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -14,7 +13,7 @@ fn specialized_identity_stores_the_foreign_scalar_checked_by_zkir() -> anyhow::R
     let stem = "ForeignCurveGenericIdentity.secp256k1ScalarIdentity";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
 
     assert_eq!(plan.entrypoint, "secp256k1ScalarIdentity");
     assert_eq!(plan.circuit.inputs.len(), 1);

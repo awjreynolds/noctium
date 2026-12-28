@@ -4,8 +4,7 @@ use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -23,7 +22,7 @@ fn typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output() {
         "fixtures/typed-point-keccak/321/TypedPointKeccak.hash.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/typed-point-keccak/321/TypedPointKeccak.hash.zkir").as_slice(),
     )
     .unwrap();
@@ -75,7 +74,7 @@ fn typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output() {
     ));
     assert!(execution.preimage.communications_commitment.unwrap().0 != commitment);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     refused(
@@ -114,7 +113,7 @@ fn typed_secp256k1_identity_and_generator_match_fresh_relation() {
     )
     .unwrap();
     let bytes = std::fs::read(dir.join("TypedPointKeccak.hash.zkir")).unwrap();
-    let circuit = IrSource::load(bytes.as_slice()).unwrap();
+    let circuit = load_circuit(bytes.as_slice()).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let point_type = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Point);
     let generator_preimage = format!(
@@ -192,7 +191,7 @@ fn typed_secp256k1_identity_and_generator_match_fresh_relation() {
             randomness,
         ));
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
         refused(

@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine};
@@ -23,7 +23,7 @@ fn generic_module_specializations_roundtrip_jubjub_scalar_and_point() -> anyhow:
         let stem = format!("JubjubGenericIdentity.{entrypoint}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.entrypoint, entrypoint);
         assert_eq!(plan.circuit.inputs.len(), 1);
         assert_eq!(plan.circuit.inputs[0].name, "value");

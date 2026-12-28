@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -34,7 +34,7 @@ fn utf8_literals_match_compact_and_bind_padded_byte() -> Result<()> {
     let stem = "Utf8ByteLiterals.inspect";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert!(plan.circuit.inputs.is_empty());
     assert_eq!(plan.returns[0].ty, "Bytes<2>");
     assert_eq!(plan.returns[1].ty, "Bytes<4>");
@@ -66,7 +66,7 @@ fn utf8_literals_match_compact_and_bind_padded_byte() -> Result<()> {
         values: vec![0xc3, 0xa9, 1, 0],
     };
     refused(
-        execute(&changed)?.preimage.check(&relation),
+        execute(&changed)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

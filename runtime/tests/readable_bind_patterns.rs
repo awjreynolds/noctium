@@ -2,12 +2,11 @@
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -153,7 +152,7 @@ struct Fixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -185,7 +184,7 @@ impl Fixture {
                 .and_then(|profile| profile["name"].as_str()),
             Some(PROFILE)
         );
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,

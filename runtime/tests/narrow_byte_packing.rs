@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value, json};
@@ -108,7 +107,7 @@ fn narrow_tuple_packing_matches_compact_and_binds_output() -> Result<()> {
 
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.circuit
             .inputs
@@ -141,7 +140,7 @@ fn narrow_tuple_packing_matches_compact_and_binds_output() -> Result<()> {
         values: vec![7, 15, 2],
     };
     refused(
-        execute(&changed)?.preimage.check(&relation),
+        execute(&changed)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

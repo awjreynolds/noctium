@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -43,13 +43,13 @@ fn constructor_arguments(enabled: bool, id: &[u8]) -> BTreeMap<String, Json> {
 #[test]
 fn guarded_root_record_key_map_constructor_matches_native_state_and_rejects_bad_width() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let relation = IrSource::load(CIRCUIT).unwrap();
+    let relation = load_circuit(CIRCUIT).unwrap();
     let value_plan: Plan = serde_json::from_str(VALUE_PLAN).unwrap();
-    let value_relation = IrSource::load(VALUE_CIRCUIT).unwrap();
+    let value_relation = load_circuit(VALUE_CIRCUIT).unwrap();
     let record_plan: Plan = serde_json::from_str(RECORD_PLAN).unwrap();
-    let record_relation = IrSource::load(RECORD_CIRCUIT).unwrap();
+    let record_relation = load_circuit(RECORD_CIRCUIT).unwrap();
     let record_member_plan: Plan = serde_json::from_str(RECORD_MEMBER_PLAN).unwrap();
-    let record_member_relation = IrSource::load(RECORD_MEMBER_CIRCUIT).unwrap();
+    let record_member_relation = load_circuit(RECORD_MEMBER_CIRCUIT).unwrap();
     let id: Vec<u8> = (0..33).map(|index| index * 5 + 2).collect();
     let inspection_inputs = BTreeMap::from([
         ("tag".into(), json!({"kind":"bytes","values":[7]})),

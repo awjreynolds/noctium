@@ -2,7 +2,7 @@
 
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, field_decimal, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -51,7 +51,7 @@ fn source_supply_blocks_preserve_128_bit_accounting() {
         address,
     )
     .unwrap();
-    check(&minted, &IrSource::load(ADD_CIRCUIT).unwrap()).unwrap();
+    check(&minted, &load_circuit(ADD_CIRCUIT).unwrap()).unwrap();
     assert_eq!(total(&minted.after.state), "5");
     let burned = prepare(
         &sub,
@@ -61,7 +61,7 @@ fn source_supply_blocks_preserve_128_bit_accounting() {
         address,
     )
     .unwrap();
-    check(&burned, &IrSource::load(SUB_CIRCUIT).unwrap()).unwrap();
+    check(&burned, &load_circuit(SUB_CIRCUIT).unwrap()).unwrap();
     assert_eq!(total(&burned.after.state), "3");
     assert_eq!(total(&initial), "0");
 

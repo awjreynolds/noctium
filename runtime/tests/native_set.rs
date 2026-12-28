@@ -1,7 +1,7 @@
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Instruction, PathPart, Plan, check, create_state, field_value, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Expr, Instruction, PathPart, Plan, check, create_state, field_value,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -18,8 +18,8 @@ fn load_plan(directory: &Path, name: &str) -> Plan {
     serde_json::from_slice(&std::fs::read(directory.join(name)).unwrap()).unwrap()
 }
 
-fn load_circuit(directory: &Path, name: &str) -> IrSource {
-    IrSource::load(std::fs::read(directory.join(name)).unwrap().as_slice()).unwrap()
+fn load_circuit(directory: &Path, name: &str) -> CheckedCircuit {
+    noctium_runtime::load_circuit(std::fs::read(directory.join(name)).unwrap().as_slice()).unwrap()
 }
 
 #[test]

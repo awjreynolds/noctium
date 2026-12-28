@@ -8,8 +8,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -78,7 +77,7 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
     )?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let either_id = plan.return_views[0].schema["layout"]["id"]
         .as_str()
@@ -147,7 +146,7 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
             );
             refused_in(
                 format_args!("accepted changed {field} when isLeft={is_left}, isSome={is_some}"),
-                altered.preimage.check(&circuit),
+                altered.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

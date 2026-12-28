@@ -7,7 +7,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, Program, check, constructor::construct_state, create_state,
-    field_value, prepare, zkir::IrSource,
+    field_value, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -72,7 +72,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
     let stem = "ByteAlignedUInt128Cell.update";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(plan.state[0].name, "totalSupply");
     assert_eq!(plan.state[1].name, "ordinary");
     assert_eq!(plan.state[0].kind, plan.state[1].kind);

@@ -3,13 +3,12 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Db, Execution, MODULUS, Plan, canonical_field, check,
+    CheckedCircuit, Db, Execution, MODULUS, Plan, canonical_field, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal, field_value,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use onchain_runtime::state::ChargedState;
 use rand::rngs::OsRng;
@@ -212,11 +211,11 @@ fn check_path_execution(
     stem: &str,
     control: &Json,
     payload: Json,
-) -> anyhow::Result<(Execution, IrSource)> {
+) -> anyhow::Result<(Execution, CheckedCircuit)> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let inputs = completed_inputs(control, payload)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
@@ -256,7 +255,7 @@ fn nested_merkle_path_preserves_entry_order_and_checks_provider_shape() -> anyho
     );
     assert_ne!(changed.returns_json()["root"], digest(EXPECTED_ROOT));
     refused(
-        reversed.check(&relation),
+        reversed.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -317,12 +316,12 @@ fn no_leaf_hash_root_matches_compact_at_depth_zero_and_three() -> anyhow::Result
 #[ignore = "requires fresh MerklePathRootNoLeafHash outputs in NOCTIUM_MERKLE_PATH_TYPES_DIR"]
 fn a_leaf_is_spent_once_for_every_encoding() -> anyhow::Result<()> {
     let directory = artifacts();
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = directory.join(format!("SpentLeafSource.{entry}"));
         let file = |suffix: &str| fs::File::open(format!("{}.{suffix}", stem.display()));
         Ok((
             serde_json::from_reader(file("impact.json")?)?,
-            IrSource::load(file("zkir")?)?,
+            load_circuit(file("zkir")?)?,
         ))
     };
     let (add_plan, add_relation) = load("addHash")?;
@@ -408,7 +407,7 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
         hex::encode(Sha256::digest(&relation_bytes)),
         RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), PROOF_K);
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
@@ -448,7 +447,10 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
 
     let mut invalid_direction = execution.preimage.clone();
     invalid_direction.private_transcript[2] = Fr::from(2u64);
-    refused(invalid_direction.check(&relation), "Bit bound failed");
+    refused(
+        invalid_direction.check(relation.as_ir()),
+        "Bit bound failed",
+    );
 
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_MERKLE_PATH_PROOF_PARAMETERS")
@@ -571,7 +573,7 @@ fn fixed_byte_merkle_path_matches_compact_in_both_directions() -> anyhow::Result
         execution.preimage.communications_commitment =
             Some((commit_root(root + Fr::from(1u64)), randomness));
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -624,7 +626,7 @@ fn typed_fixed_byte_leaf_hashes_once_at_depth_zero() -> anyhow::Result<()> {
     );
     first.preimage.communications_commitment = Some((switched, randomness));
     refused(
-        first.preimage.check(&first_relation),
+        first.preimage.check(first_relation.as_ir()),
         "Communications commitment mismatch",
     );
 

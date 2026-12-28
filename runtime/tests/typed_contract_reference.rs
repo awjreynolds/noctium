@@ -4,10 +4,9 @@ use anyhow::Context;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -24,11 +23,11 @@ use ledger::structure::INITIAL_PARAMETERS;
 #[ignore = "requires fresh TypedContractReference artifacts"]
 fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR")?);
-    let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |stem: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan = call_relation::load(File::open(
             directory.join(format!("TypedRef{stem}.impact.json")),
         )?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("TypedRef{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("TypedRef{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (target_plan, target_circuit) = load("Target.update")?;
@@ -74,7 +73,7 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         ("noctium_result_1".into(), json!("7")),
     ]);
     let assemble = |source: &noctium_runtime::Execution,
-                    circuit: &IrSource,
+                    circuit: &CheckedCircuit,
                     route: &ChargedState<Db>,
                     routed_to: ContractAddress,
                     child: &noctium_runtime::Execution,
@@ -112,7 +111,7 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         other_target,
     )?;
     let assert_route = |forward: &Plan,
-                        circuit: &IrSource,
+                        circuit: &CheckedCircuit,
                         stored: &ChargedState<Db>,
                         inputs: &BTreeMap<String, serde_json::Value>|
      -> anyhow::Result<()> {

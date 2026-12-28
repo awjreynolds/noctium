@@ -9,13 +9,12 @@ use noctium_runtime::{
         noctium_ledger_cell_get, noctium_ledger_collection_page, noctium_ledger_collection_size,
         noctium_ledger_list_head, noctium_ledger_map_lookup, noctium_ledger_set_member,
     },
-    create_state, field_value,
+    create_state, field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, LIMIT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare, profile,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
@@ -1038,7 +1037,7 @@ fn emitted_list_snapshots(
         directory.join(format!("{seed_stem}.impact.json")),
     )?)?;
     let seed_circuit =
-        IrSource::load(std::fs::read(directory.join(format!("{seed_stem}.zkir")))?.as_slice())?;
+        load_circuit(std::fs::read(directory.join(format!("{seed_stem}.zkir")))?.as_slice())?;
 
     let empty_state = create_state(
         &read_plan,
@@ -2088,8 +2087,7 @@ fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
     let stem = "RecordMapKeys.update";
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit =
-        IrSource::load(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     let empty = create_state(&plan, &BTreeMap::from([("memos".into(), json!([]))]))?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -2213,7 +2211,7 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
     let stem = "RootFixedByteRecordMap.insertPair";
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(&compact_path)?)?;
     assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
     assert_eq!(compact["runtime"], "0.23.0");
@@ -2347,7 +2345,7 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     let stem = "FixedByteRecordSet.update";
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
     assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
     assert_eq!(compact["runtime"], "0.23.0");
@@ -2692,7 +2690,7 @@ fn source_emitted_sets_support_native_and_checked_record_membership() -> anyhow:
     let native_plan_bytes = std::fs::read(native_dir.join("NativeSet.update.impact.json"))?;
     let native_plan: Plan = serde_json::from_slice(&native_plan_bytes)?;
     let native_circuit =
-        IrSource::load(std::fs::read(native_dir.join("NativeSet.update.zkir"))?.as_slice())?;
+        load_circuit(std::fs::read(native_dir.join("NativeSet.update.zkir"))?.as_slice())?;
     let native_state = create_state(
         &native_plan,
         &BTreeMap::from([
@@ -2748,7 +2746,7 @@ fn source_emitted_sets_support_native_and_checked_record_membership() -> anyhow:
     let record_plan_bytes =
         std::fs::read(record_dir.join("RecordSetCollections.update.impact.json"))?;
     let record_plan: Plan = serde_json::from_slice(&record_plan_bytes)?;
-    let record_circuit = IrSource::load(
+    let record_circuit = load_circuit(
         std::fs::read(record_dir.join("RecordSetCollections.update.zkir"))?.as_slice(),
     )?;
     let record_state = create_state(
@@ -3320,7 +3318,7 @@ fn bytes33_map_pages_match_compact_after_overwrite() -> anyhow::Result<()> {
     let plan_path = artifact_directory.join("FixedByteGenericCollectionKeys.putWide.impact.json");
     let plan_bytes = std::fs::read(&plan_path)?;
     let put_plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let put_circuit = IrSource::load(std::fs::File::open(
+    let put_circuit = load_circuit(std::fs::File::open(
         artifact_directory.join("FixedByteGenericCollectionKeys.putWide.zkir"),
     )?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(compact_path)?)?;
@@ -3442,10 +3440,9 @@ fn enum_getters_read_one_byte_and_reject_an_unknown_stored_ordinal() {
         Default::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(
-        std::fs::File::open(directory.join("EnumState.Workflow.store.zkir")).unwrap(),
-    )
-    .unwrap();
+    let circuit =
+        load_circuit(std::fs::File::open(directory.join("EnumState.Workflow.store.zkir")).unwrap())
+            .unwrap();
     check(&execution, &circuit).unwrap();
     let state = execution.after.state;
     let snapshot = Snapshot::from_plan_bytes(bytes.clone(), state.clone());

@@ -159,9 +159,8 @@ fn readable_unit_bindings_keep_expression_lets_and_order_host_calls() -> anyhow:
     let mut plan: noctium_runtime::Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = noctium_runtime::zkir::IrSource::load(fs::File::open(
-        directory.join(format!("{stem}.zkir")),
-    )?)?;
+    let circuit =
+        noctium_runtime::load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = noctium_runtime::create_state(&plan, &BTreeMap::new())?;
     let prepare = |plan: &noctium_runtime::Plan| {
         noctium_runtime::prepare(
@@ -216,7 +215,7 @@ fn readable_unit_bindings_keep_expression_lets_and_order_host_calls() -> anyhow:
         .expect("present Maybe tag")
         .expression = noctium_runtime::Expr::Constant { value: "0".into() };
     refused(
-        prepare(&plan)?.preimage.check(&circuit),
+        prepare(&plan)?.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -263,9 +262,8 @@ fn readable_unit_witness_argument_keeps_its_logical_position() -> anyhow::Result
     let plan: noctium_runtime::Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = noctium_runtime::zkir::IrSource::load(fs::File::open(
-        directory.join(format!("{stem}.zkir")),
-    )?)?;
+    let circuit =
+        noctium_runtime::load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = noctium_runtime::create_state(&plan, &BTreeMap::new())?;
     let execution = noctium_runtime::prepare(
         &plan,

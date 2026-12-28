@@ -12,12 +12,12 @@ use noctium_runtime::{
     funding::FeePolicy,
     host,
     lifecycle::Phase,
+    load_circuit,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
     },
     proof::{CurrentStateContext, LocalProver, PreparedProof, WitnessContractTarget},
-    zkir::IrSource,
 };
 use onchain_runtime::state::ContractState;
 use rand::{
@@ -544,7 +544,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     };
     if !configuration.sequence {
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+        let k = load_circuit(bundle.file(Role::Circuit)?)?.k();
         let call_srs = cache.parameters(k).await?;
         bundle.check_keys(&call_srs)?;
         let prepared = PreparedProof::from_config_in_block(
@@ -602,7 +602,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     let mut operations = BTreeMap::new();
     let mut types = BTreeMap::new();
     for (name, selected) in bundles.iter() {
-        let ir = IrSource::load(selected.file(Role::Circuit)?)?;
+        let ir = load_circuit(selected.file(Role::Circuit)?)?;
         let params = cache.parameters(ir.k()).await?;
         selected.check_keys(&params)?;
         let witness = if let Ok(bytes) = selected.file(Role::WitnessControl) {

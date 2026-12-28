@@ -5,7 +5,7 @@ mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -42,10 +42,10 @@ fn reading_inputs() -> BTreeMap<String, Json> {
     ])
 }
 
-fn load(root: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(root: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let name = format!("FramedRecordVectorCodec.Codec.{entry}");
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -117,7 +117,7 @@ fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<
     assert_eq!(decoded.preimage.private_transcript[3], Fr::from(2u64));
     decoded.preimage.private_transcript[3] = Fr::from(3u64);
     refused(
-        decoded.preimage.check(&decode_circuit),
+        decoded.preimage.check(decode_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 

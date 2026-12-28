@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Expr, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    Db, Expr, Plan, check, create_state, field_decimal, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -85,7 +85,7 @@ fn execute(
 #[test]
 fn guarded_reads_default_inactive_values_and_bind_current_native_reads() {
     let plan = plan();
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
     let initial = state(&plan);
 
     let active = execute(&plan, true, &initial)

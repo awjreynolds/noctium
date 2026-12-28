@@ -4,22 +4,22 @@ mod input;
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use input::input_path;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, path::Path};
 
-fn fresh(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fresh(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let artifact = |extension: &str| {
         std::fs::File::open(directory.join(format!("NativeCounter.{entry}.{extension}"))).unwrap()
     };
     (
         serde_json::from_reader(artifact("impact.json")).unwrap(),
-        IrSource::load(artifact("zkir")).unwrap(),
+        load_circuit(artifact("zkir")).unwrap(),
     )
 }
 
-fn fixture(operation: &str) -> (Plan, IrSource) {
+fn fixture(operation: &str) -> (Plan, CheckedCircuit) {
     if let Some(directory) = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR") {
         let entry = match operation {
             "decrement" => "reduce",
@@ -54,7 +54,7 @@ fn fixture(operation: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 

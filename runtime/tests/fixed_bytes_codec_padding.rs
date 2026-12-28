@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, artifacts, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -53,7 +53,7 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
         "390c20d22106d47094a41aa55710ca99dad11db6106b7b1b4d45888d801bc772"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")

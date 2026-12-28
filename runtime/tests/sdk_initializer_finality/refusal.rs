@@ -76,7 +76,7 @@ pub(super) fn check_refusal(
         }
     }
     ensure!(
-        control.check(&material.circuit)? == [None; 11],
+        control.check(material.circuit.as_ir())? == [None; 11],
         "inspect guard control"
     );
     let error = check(&execution, &material.circuit)

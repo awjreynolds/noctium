@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -15,7 +15,7 @@ fn opaque_defaults_return_typed_empty_values_and_bind_them() -> anyhow::Result<(
     let mut plan: Plan = serde_json::from_reader(File::open(
         directory.join("OpaqueDefaults.defaults.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("OpaqueDefaults.defaults.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("OpaqueDefaults.defaults.zkir"))?)?;
     assert!(plan.circuit.inputs.is_empty());
     assert!(plan.state.is_empty());
 
@@ -60,7 +60,7 @@ fn opaque_defaults_return_typed_empty_values_and_bind_them() -> anyhow::Result<(
     let (changed_commitment, _) = changed.preimage.communications_commitment.unwrap();
     assert_ne!(changed_commitment, original_commitment);
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

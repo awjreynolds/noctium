@@ -1,4 +1,4 @@
-use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, artifacts, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -43,7 +43,7 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
         "df604c1822d13c53879d3c588d41ceef729a10f4dc498720a9cc12943b9abb36"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(plan.circuit.inputs[0].ty, "Bytes<31>");
     assert_eq!(plan.circuit.inputs[1].ty, "Bytes<2>");
     assert_eq!(plan.returns[0].ty, "Bytes<32>");

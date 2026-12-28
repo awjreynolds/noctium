@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, field_value, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -48,7 +48,7 @@ fn map_remove_preserves_siblings_and_matches_native_missing_key_behavior() {
         "fixtures/native-map-remove/321/NativeMapRemove.remove.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/native-map-remove/321/NativeMapRemove.remove.zkir").as_slice(),
     )
     .unwrap();

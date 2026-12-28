@@ -1,7 +1,8 @@
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, Instruction, Plan, check, construct_state, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Expr, Instruction, Plan, check, construct_state, field_value, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::StateValue;
 use serde_json::json;
@@ -15,11 +16,11 @@ fn sealed_maps_allow_constructor_inserts_and_reads_but_reject_call_writes() -> a
         std::env::var_os("NOCTIUM_SEALED_MAP_CONSTRUCTOR_DIR")
             .expect("NOCTIUM_SEALED_MAP_CONSTRUCTOR_DIR"),
     );
-    let artifacts = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |name: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("SealedMapConstructor.{name}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (get, get_relation) = artifacts("get")?;

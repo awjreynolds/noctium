@@ -1,7 +1,9 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::{
     context::QueryContext,
     ops::{Key, Op, expect_checked},
@@ -26,13 +28,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_NATIVE_SCALAR_LIST_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NativeScalarList.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -218,7 +220,7 @@ fn expected_snapshot(
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     amount: u64,
     payload: &[u8],
     state: &ChargedState<Db>,
@@ -228,7 +230,7 @@ fn run(
 
 fn execute(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     owner: u8,
     enabled: bool,
     amount: u64,

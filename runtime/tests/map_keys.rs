@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Plan, PreparationCursor, PreparationStep, check, create_state, prepare, zkir::IrSource,
+    Plan, PreparationCursor, PreparationStep, check, create_state, load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -27,7 +27,7 @@ fn typed_map_keys_match_the_emitted_circuit() -> Result<()> {
             .map(|decl| (decl.name.clone(), json!([])))
             .collect();
         let empty = create_state(&plan, &config).context(entry)?;
-        let circuit = IrSource::load(open(entry, "zkir")?)?;
+        let circuit = load_circuit(open(entry, "zkir")?)?;
         let mut before = empty.clone();
         for (index, (text, bytes)) in [
             ("", vec![]),
@@ -167,7 +167,7 @@ fn typed_coin_keys_require_an_existing_parent_and_an_unused_leaf() -> Result<()>
     let dir = PathBuf::from(env::var("NOCTIUM_MAP_KEYS_DIR")?);
     let plan: Plan =
         serde_json::from_reader(File::open(dir.join("KeyCoins.deposit.impact.json"))?)?;
-    let circuit = IrSource::load(File::open(dir.join("KeyCoins.deposit.zkir"))?)?;
+    let circuit = load_circuit(File::open(dir.join("KeyCoins.deposit.zkir"))?)?;
     let empty = create_state(
         &plan,
         &plan

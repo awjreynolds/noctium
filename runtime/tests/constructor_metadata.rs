@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, construct_state, constructor::decode_opaque_string,
-    prepare, zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -31,7 +31,7 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
         "fixtures/constructor-metadata/321/ConstructorMetadata.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/constructor-metadata/321/ConstructorMetadata.inspect.zkir")
             .as_slice(),
     )

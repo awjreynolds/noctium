@@ -3,17 +3,16 @@ mod refusal;
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, artifacts, check,
+    CheckedCircuit, Db, Expr, Instruction, Plan, artifacts, check,
     collection_ffi::noctium_ledger_cell_get,
     construct_state,
     constructor::ConstructorAction,
-    field_value,
+    field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -30,11 +29,11 @@ use transient_crypto::curve::Fr;
 #[ignore = "requires fresh NestedRecordCell artifacts in NOCTIUM_NESTED_RECORD_CELL_DIR"]
 fn nested_record_cell_matches_compact() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_NESTED_RECORD_CELL_DIR")?);
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -130,11 +129,11 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         std::env::var_os("NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR")
             .expect("NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR"),
     );
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedFixedBytesRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -200,7 +199,7 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         .context("missing packed write input")?;
     *first_chunk = *first_chunk + Fr::from(1u64);
     refused(
-        written.preimage.check(&write_relation),
+        written.preimage.check(write_relation.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -226,11 +225,11 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_SEALED_RECORD_CELL_DIR").expect("artifact directory"),
     );
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("SealedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -443,7 +442,7 @@ fn record_constructor_initializes_cell_and_map_with_guard() -> anyhow::Result<()
     let stem = "GuardedRecordConstructor.inspect";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let actions = &plan
         .constructor
         .as_ref()

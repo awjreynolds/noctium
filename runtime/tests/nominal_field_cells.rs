@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, construct_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, construct_state, field_value, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -34,7 +34,7 @@ fn cell<'a>(
 #[test]
 fn nominal_field_cell_returns_preserve_native_values() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_str(PLAN)?;
-    let relation = IrSource::load(CIRCUIT)?;
+    let relation = load_circuit(CIRCUIT)?;
     let initial = construct_state(
         &plan,
         &BTreeMap::from([("seed".into(), json!("11")), ("rawCap".into(), json!("77"))]),

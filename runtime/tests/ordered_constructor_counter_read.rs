@@ -1,9 +1,8 @@
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, check, construct_state,
+    CheckedCircuit, Db, Expr, Plan, check, construct_state,
     constructor::{ConstructorAction, CounterIncrement},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
@@ -37,7 +36,7 @@ fn increment_mut(plan: &mut Plan) -> &mut Expr {
 
 fn read_and_check(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<Db>,
     total: u64,
     before: u64,
@@ -70,7 +69,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
     let stem = "OrderedConstructorCounterRead.readBack";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let constructor = plan.constructor.as_ref().expect("constructor metadata");
     assert_eq!(constructor.actions.len(), 3);
     assert!(matches!(

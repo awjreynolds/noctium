@@ -16,12 +16,11 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned};
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::{Role, VerifiedBundle, verify},
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
+    check, create_state, load_circuit, prepare,
     proof::{CompositionMaterial, PreparedComposition, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -36,13 +35,13 @@ use transient_crypto::{
     proofs::{KeyLocation, VerifierKey, Zkir},
 };
 
-fn caller_fixture() -> (Plan, IrSource) {
+fn caller_fixture() -> (Plan, CheckedCircuit) {
     (
         serde_json::from_str(include_str!(
             "fixtures/native-call-claims/321/NativeCallClaims.claim.impact.json"
         ))
         .unwrap(),
-        IrSource::load(
+        load_circuit(
             include_bytes!("fixtures/native-call-claims/321/NativeCallClaims.claim.zkir")
                 .as_slice(),
         )
@@ -50,13 +49,13 @@ fn caller_fixture() -> (Plan, IrSource) {
     )
 }
 
-fn callee_fixture() -> (Plan, IrSource) {
+fn callee_fixture() -> (Plan, CheckedCircuit) {
     (
         serde_json::from_str(include_str!(
             "fixtures/native-returns/321/NativeReturns.advance.impact.json"
         ))
         .unwrap(),
-        IrSource::load(
+        load_circuit(
             include_bytes!("fixtures/native-returns/321/NativeReturns.advance.zkir").as_slice(),
         )
         .unwrap(),
@@ -124,7 +123,7 @@ fn as_other_operation(mut execution: Execution) -> Execution {
 
 fn checked_call<'a>(
     execution: &'a Execution,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     state: ChargedState<noctium_runtime::Db>,
     address: ContractAddress,
     entry_point: EntryPointBuf,
@@ -155,8 +154,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         )
         .unwrap();
         let circuit =
-            IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
-                .unwrap();
+            load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
         (plan, circuit)
     };
     let (child_plan, child_circuit) = load("ProtectedCallee.move");
@@ -558,10 +556,10 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
     use noctium_runtime::{prepare_with_context, proof::IndependentComposition};
 
     let directory = PathBuf::from(env::var("NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR")?);
-    let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |stem: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (root_plan, root_ir) = load("ForestRoot.start")?;
@@ -646,7 +644,7 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
 struct Operation {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     entry: EntryPointBuf,
     deploy: ContractDeploy<Db>,
     srs: TrustedParameters,
@@ -670,7 +668,7 @@ impl Operation {
         let pin = env::var(format!("NOCTIUM_COMPOSITION_{role_upper}_SHA256")).unwrap();
         let bundle = verify(&root.join(format!("{role}-bundle")), Some(&pin)).unwrap();
         let plan = serde_json::from_slice::<Plan>(bundle.file(Role::Plan).unwrap()).unwrap();
-        let circuit = IrSource::load(bundle.file(Role::Circuit).unwrap()).unwrap();
+        let circuit = load_circuit(bundle.file(Role::Circuit).unwrap()).unwrap();
         let dir = PathBuf::from(env::var_os("NOCTIUM_COMPOSITION_SRS").unwrap());
         let srs = TrustedParameters::from_bytes(
             &fs::read(dir.join(format!("bls_midnight_2p{}", circuit.k()))).unwrap(),
@@ -1566,7 +1564,7 @@ async fn qualify_stored_typed_reference(
         &fs::read(artifacts.join("TypedRefRecordKeyCaller.insertRoute.impact.json")).unwrap(),
     )
     .unwrap();
-    let put_circuit = IrSource::load(
+    let put_circuit = load_circuit(
         fs::read(artifacts.join("TypedRefRecordKeyCaller.insertRoute.zkir"))
             .unwrap()
             .as_slice(),

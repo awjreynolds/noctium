@@ -1798,8 +1798,7 @@ mod tests {
         );
         let parameters = |bundle: &crate::artifacts::VerifiedBundle| {
             let circuit =
-                crate::zkir::IrSource::load(bundle.file(crate::artifacts::Role::Circuit).unwrap())
-                    .unwrap();
+                crate::load_circuit(bundle.file(crate::artifacts::Role::Circuit).unwrap()).unwrap();
             let k = circuit.k();
             let bytes = std::fs::read(srs_root.join(format!("bls_midnight_2p{k}"))).unwrap();
             let digest = match k {

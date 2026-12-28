@@ -6,12 +6,11 @@ mod refusal;
 use constraints::Relation;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Execution, Plan, check,
+    CheckedCircuit, Execution, Plan, check,
     constructor::construct_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -137,7 +136,7 @@ fn skipped_call(plan: &Plan) -> anyhow::Result<Execution> {
 }
 
 struct SkippedCall {
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     relation: Relation,
     honest: Execution,
     cases: Vec<Case>,
@@ -147,7 +146,7 @@ impl SkippedCall {
     fn new(emitted: &Emitted, cases: Vec<Case>) -> Self {
         let plan: Plan = serde_json::from_str(&emitted.plan).unwrap();
         let honest = skipped_call(&plan).unwrap();
-        let circuit = IrSource::load(emitted.circuit).unwrap();
+        let circuit = load_circuit(emitted.circuit).unwrap();
         let skipped = instructions(emitted.circuit)
             .iter()
             .filter(|step| step["op"] == "public_input" && !step["guard"].is_null())
@@ -239,7 +238,7 @@ fn instructions(circuit: &[u8]) -> Vec<Json> {
     circuit["instructions"].as_array().unwrap().clone()
 }
 
-fn first_assertion_on(circuit: &IrSource, input: &str) -> usize {
+fn first_assertion_on(circuit: &CheckedCircuit, input: &str) -> usize {
     let mut derived = BTreeSet::from([input.to_owned()]);
     for (index, step) in circuit.instructions.iter().enumerate() {
         let step = serde_json::to_value(step).unwrap();
@@ -386,7 +385,7 @@ fn a_skipped_text_read_needs_its_own_guarded_path_to_text() {
 #[ignore = "requires the official k9 SRS in NOCTIUM_SKIPPED_READS_PROOF_PARAMETERS"]
 fn a_call_that_skips_opaque_reads_proves() -> anyhow::Result<()> {
     let emitted = opaque_reads();
-    let circuit = IrSource::load(emitted.circuit)?;
+    let circuit = load_circuit(emitted.circuit)?;
     let call = skipped_call(&serde_json::from_str(&emitted.plan)?)?;
     check(&call, &circuit)?;
     let bytes = std::fs::read(std::env::var("NOCTIUM_SKIPPED_READS_PROOF_PARAMETERS")?)?;

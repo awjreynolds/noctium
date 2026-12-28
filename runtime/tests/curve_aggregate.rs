@@ -10,8 +10,7 @@ use noctium_runtime::{
     create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -124,7 +123,7 @@ fn nested_curve_aggregate_roundtrips_and_rejects_bad_public_data() -> Result<()>
     )?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{ENTRY}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{ENTRY}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{ENTRY}.zkir")))?)?;
     let view = plan
         .return_views
         .iter()
@@ -189,7 +188,7 @@ fn nested_curve_aggregate_roundtrips_and_rejects_bad_public_data() -> Result<()>
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
         refused_in(
             format_args!("tampered {case_name} transcript"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

@@ -1,8 +1,8 @@
 use super::preview_call_activity;
 use crate::refusal::refused;
 use crate::{
-    Db, Execution, Expr, Instruction, Plan, check, create_state, field_decimal, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Execution, Expr, Instruction, Plan, check, create_state, field_decimal,
+    load_circuit, prepare,
 };
 use ledger::structure::{ContractAction, ContractCall, ProofPreimageVersioned};
 use onchain_runtime::context::QueryContext;
@@ -176,7 +176,7 @@ pub(super) fn native_statement<P: ledger::structure::ProofKind<Db>>(
 fn check_native_statement(
     destination: &str,
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     execution: &Execution,
     initial: &ChargedState<Db>,
 ) {
@@ -215,7 +215,7 @@ fn check_native_statement(
         "the circuit preimage binds the native communication commitment"
     );
     let activity = preimage
-        .check(circuit)
+        .check(circuit.as_ir())
         .expect("assembled proof preimage derives the circuit activity schedule");
     let cost_model = &parameters.cost_model.runtime_cost_model;
     let preview = preview_call_activity(
@@ -228,7 +228,7 @@ fn check_native_statement(
     let mut bound_preimage = (**preimage).clone();
     bound_preimage.binding_input = preview.statement[0];
     let rebound_activity = bound_preimage
-        .check(circuit)
+        .check(circuit.as_ir())
         .expect("source preimage remains valid after public binding");
     assert_eq!(
         rebound_activity, activity,
@@ -352,7 +352,7 @@ fn prepare_case(
 #[test]
 fn guarded_partial_scalar_expressions_are_safe_and_keep_active_semantics() {
     let plan = plan();
-    let circuit = IrSource::load(artifact("zkir", CIRCUIT).as_slice()).expect("source ZKIR parses");
+    let circuit = load_circuit(artifact("zkir", CIRCUIT).as_slice()).expect("source ZKIR parses");
     let initial = state(&plan);
 
     let inactive = prepare_case(&plan, &initial, inputs(false, false, 1, 2, 8, false))
@@ -379,7 +379,7 @@ fn guarded_partial_scalar_expressions_are_safe_and_keep_active_semantics() {
     let active_require = prepare_case(&plan, &initial, inputs(false, true, 1, 2, 8, false))
         .expect("prepare skips inactive writes and defers the relation requirement to ZKIR");
     refused(
-        active_require.preimage.check(&circuit),
+        active_require.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 

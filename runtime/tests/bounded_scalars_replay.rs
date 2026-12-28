@@ -6,14 +6,14 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused_in;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs};
 
-fn fixture() -> (Plan, IrSource) {
+fn fixture() -> (Plan, CheckedCircuit) {
     let directory = input_path(
         "NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR",
         "the ledger output of examples/BoundedScalars.lean",
@@ -26,7 +26,7 @@ fn fixture() -> (Plan, IrSource) {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join("BoundedScalars.apply.zkir"))
             .unwrap()
             .as_slice(),
@@ -142,7 +142,7 @@ fn bounded_scalars_history_matches_the_lean_model() {
 
 fn checked_call(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     state: &ChargedState<Db>,
     expected: u64,
     left: u64,
@@ -199,7 +199,7 @@ fn zero_sum_replay_then_positive_write_and_state_rejection_match_native_321() {
     .expect("the stale state must reach the native checker");
     refused_in(
         "native checker must reject the state guard",
-        stale.preimage.check(&circuit),
+        stale.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     assert_eq!(two.after.state, state_before_rejection);

@@ -2,14 +2,13 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Plan, check, construct_state,
+    CheckedCircuit, Db, Plan, check, construct_state,
     constructor::decode_opaque_string,
     control::{InvocationTarget, Session, TypedResponse},
     field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     witness::{Parameter, WitnessSignature},
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::{refused, refused_in};
@@ -285,9 +284,9 @@ fn generated_plan(directory: &std::path::Path, entry: &str) -> Plan {
     .unwrap()
 }
 
-fn generated_circuit(directory: &std::path::Path, entry: &str) -> IrSource {
+fn generated_circuit(directory: &std::path::Path, entry: &str) -> CheckedCircuit {
     let bytes = std::fs::read(generated_artifact(directory, entry, ".zkir")).unwrap();
-    IrSource::load(bytes.as_slice()).unwrap()
+    load_circuit(bytes.as_slice()).unwrap()
 }
 
 fn generated_control(directory: &std::path::Path, entry: &str) -> Json {
@@ -1044,7 +1043,7 @@ fn run_entry(
     let (control_text, native_text, circuit_bytes) = artifacts(entry);
     let control_plan: Json = serde_json::from_str(control_text).unwrap();
     let native_plan: Plan = serde_json::from_str(native_text).unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     let expected_caller = values
         .get("accountId")
         .or_else(|| values.get("spenderId"))
@@ -1249,9 +1248,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     };
     let mint_control: Json = serde_json::from_reader(artifact(&mint, ".witness.control.json")?)?;
     let mint_plan: Plan = serde_json::from_reader(artifact(&mint, ".impact.json")?)?;
-    let mint_circuit = IrSource::load(artifact(&mint, ".zkir")?)?;
+    let mint_circuit = load_circuit(artifact(&mint, ".zkir")?)?;
     let caller_plan: Plan = serde_json::from_reader(artifact(&claim, ".impact.json")?)?;
-    let caller_circuit = IrSource::load(artifact(&claim, ".zkir")?)?;
+    let caller_circuit = load_circuit(artifact(&claim, ".zkir")?)?;
 
     let account_secret = [17; 32];
     let encryption_secret = [7; 32];
@@ -1610,7 +1609,6 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             CompositionDraft, CompositionMaterial, Error as CompositionError,
             IndependentComposition, TrustedParameters,
         },
-        zkir::IrSource,
     };
     use onchain_runtime::{
         context::QueryContext,
@@ -1637,7 +1635,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         bundle: VerifiedBundle,
         plan: Plan,
         control: Option<Json>,
-        circuit: IrSource,
+        circuit: CheckedCircuit,
         parameters: TrustedParameters,
     }
 
@@ -1660,7 +1658,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             role == "caller" || control.is_some(),
             "{role} bundle has no witness control"
         );
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let upper = role.to_ascii_uppercase();
         let parameters = TrustedParameters::from_bytes(
             &fs::read(srs_dir.join(format!("bls_midnight_2p{}", circuit.k())))?,
@@ -2725,7 +2723,7 @@ fn view(
 ) -> BTreeMap<String, Json> {
     let (plan_text, circuit_bytes) = view_artifacts(entry);
     let plan: Plan = serde_json::from_str(plan_text).unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     let inputs = match entry {
         "totalSupply" => BTreeMap::new(),
         "computeAccountId" => BTreeMap::from([(
@@ -2756,7 +2754,7 @@ fn allowance_view(
 ) -> BTreeMap<String, Json> {
     let (plan_text, circuit_bytes) = view_artifacts("allowance");
     let plan: Plan = serde_json::from_str(plan_text).unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     let inputs = BTreeMap::from([
         ("owner".into(), bytes(owner)),
         ("spender".into(), bytes(spender)),
@@ -2788,7 +2786,7 @@ fn assert_empty_allowance(allowance: &BTreeMap<String, Json>, identity: Embedded
 
 fn assert_rejects_candidate_mismatch(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
     actual: Ciphertext,
@@ -2821,14 +2819,14 @@ fn assert_rejects_candidate_mismatch(
     .expect("valid alternate ciphertext should prepare before ledger binding is checked");
     refused_in(
         "candidate ciphertext mismatch passed native relation",
-        execution.preimage.check(circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 }
 
 fn assert_rejects_previous_owner_mismatch(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
     actual: Ciphertext,
@@ -2851,14 +2849,14 @@ fn assert_rejects_previous_owner_mismatch(
     .expect("valid alternate owner ciphertext should prepare before ledger binding is checked");
     refused_in(
         "forged previous owner ciphertext passed native relation",
-        execution.preimage.check(circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 }
 
 fn assert_rejects_spend_overspend(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
     amount: u64,
@@ -3003,7 +3001,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
     let mut too_large = minted.preimage.clone();
     assert_eq!(too_large.inputs[2], Fr::from(10u64));
     too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
-    refused(too_large.check(&mint_circuit), "Bit bound failed");
+    refused(too_large.check(mint_circuit.as_ir()), "Bit bound failed");
     state = minted_state;
     let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
 
@@ -3972,7 +3970,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
 
     let (_, transfer_text, transfer_bytes) = artifacts("transfer");
     let transfer_plan: Plan = serde_json::from_str(transfer_text).unwrap();
-    let transfer_circuit = IrSource::load(transfer_bytes).unwrap();
+    let transfer_circuit = load_circuit(transfer_bytes).unwrap();
     let state_before_transfer = state.clone();
     let balance_before_transfer = map_record(&transfer_plan, &state, "balances", &alice);
     let recipient_pending_before = map_record(&transfer_plan, &state, "pending", &bob);
@@ -4214,7 +4212,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
     .unwrap();
     refused_in(
         "transfer entry accepted a self-recipient",
-        self_transfer.preimage.check(&transfer_circuit),
+        self_transfer.preimage.check(transfer_circuit.as_ir()),
         "Failed direct assertion",
     );
     state = after_move;
@@ -4358,7 +4356,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
 
     let (_, approve_text, approve_bytes) = artifacts("approve");
     let approve_plan: Plan = serde_json::from_str(approve_text).unwrap();
-    let approve_circuit = IrSource::load(approve_bytes).unwrap();
+    let approve_circuit = load_circuit(approve_bytes).unwrap();
     let alice_memos_before_approve = memo_records(&approve_plan, &state, &alice);
     let bob_memos_before_approve = memo_records(&approve_plan, &state, &bob);
     assert_empty_allowance(&allowance_view(&missing, &bob, &state), identity);
@@ -4511,7 +4509,7 @@ fn confidential_token_registration_pending_sweep_and_transfer_use_native_relatio
 
     let (_, transfer_from_text, transfer_from_bytes) = artifacts("transferFrom");
     let transfer_from_plan: Plan = serde_json::from_str(transfer_from_text).unwrap();
-    let transfer_from_circuit = IrSource::load(transfer_from_bytes).unwrap();
+    let transfer_from_circuit = load_circuit(transfer_from_bytes).unwrap();
     let state_before_transfer_from = state.clone();
     let (spender_before, owner_before, owner_memo_before) =
         escrow_ciphertexts(&escrow_record(&transfer_from_plan, &state, &alice, &bob));

@@ -3,8 +3,7 @@ mod refusal;
 use anyhow::Context;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, MODULUS, Plan, canonical_field, check, create_state, field_decimal, prepare,
-    zkir::IrSource,
+    Expr, MODULUS, Plan, canonical_field, check, create_state, field_decimal, load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
@@ -87,7 +86,7 @@ fn root_fab_vector_hash_commit_matches_compact_and_native_relation() -> anyhow::
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("RootFabVectorHashCommit.digest.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("RootFabVectorHashCommit.digest.zkir"),
     )?)?;
     let compact: CompactReplay = serde_json::from_reader(
@@ -165,7 +164,7 @@ fn root_fab_vector_hash_commit_matches_compact_and_native_relation() -> anyhow::
         .with_context(|| format!("prepare altered result '{}'", output.name))?;
         refused_in(
             format_args!("native relation accepted altered result '{}'", output.name),
-            altered.preimage.check(&circuit),
+            altered.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -182,7 +181,7 @@ fn root_fab_vector_transient_commit_binds_largest_field_opening() -> anyhow::Res
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("RootFabVectorHashCommit.digest.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("RootFabVectorHashCommit.digest.zkir"),
     )?)?;
     let compact: CompactReplay =
@@ -255,7 +254,7 @@ fn root_fab_vector_transient_commit_binds_largest_field_opening() -> anyhow::Res
         .context("accepted private opening witness")?;
     largest_execution.preimage.private_transcript[opening_index] = Fr::from(0u64);
     refused(
-        largest_execution.preimage.check(&circuit),
+        largest_execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

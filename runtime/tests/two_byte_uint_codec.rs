@@ -1,18 +1,20 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Expr, Plan, Value, artifacts, check, create_state, load_circuit, prepare,
+};
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource, Json)> {
+fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit, Json)> {
     let stem = format!("TwoByteUintCodec.{entry}");
     let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json")))?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
     let plan_json = serde_json::from_slice(&plan_bytes)?;
     Ok((
         serde_json::from_slice(&plan_bytes)?,
-        IrSource::load(relation_bytes.as_slice())?,
+        load_circuit(relation_bytes.as_slice())?,
         plan_json,
     ))
 }

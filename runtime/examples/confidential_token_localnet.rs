@@ -12,14 +12,13 @@ use noctium_runtime::{
         Snapshot, SubmissionAttempt,
     },
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
-    host,
+    host, load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
     proof::{CurrentStateContext, LocalProver, TrustedParameters, WitnessContractTarget},
     witness_execution::{
         WitnessClient, WitnessClientCommand as Command, WitnessClientReply as Reply,
         WitnessExecution,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use rand::{
@@ -409,7 +408,7 @@ async fn run(configuration: Configuration) -> Result<()> {
         );
         degrees.insert(
             location.name.clone(),
-            IrSource::load(bundle.file(Role::Circuit)?)?.k(),
+            load_circuit(bundle.file(Role::Circuit)?)?.k(),
         );
         if let Ok(bytes) = bundle.file(Role::WitnessControl) {
             witness_plans.insert(location.name.clone(), serde_json::from_slice(bytes)?);

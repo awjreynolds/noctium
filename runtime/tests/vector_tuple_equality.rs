@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -75,7 +74,7 @@ fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> R
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let (left, right) = if entrypoint != "tupleFirst" {
         (vector([7, 255]), tuple(second))
@@ -123,7 +122,7 @@ fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> R
     assert_eq!(flipped.returns_json()["same"], json!(!expected));
     refused_in(
         "flipped bound Boolean must fail",
-        flipped.preimage.check(&circuit),
+        flipped.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

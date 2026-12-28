@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Context;
-use noctium_runtime::{MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, MODULUS, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -15,10 +15,13 @@ fn inputs(value: &str) -> BTreeMap<String, Json> {
     BTreeMap::from([("value".into(), json!(value))])
 }
 
-fn load_entrypoint(directory: &std::path::Path, stem: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn load_entrypoint(
+    directory: &std::path::Path,
+    stem: &str,
+) -> anyhow::Result<(Plan, CheckedCircuit)> {
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 

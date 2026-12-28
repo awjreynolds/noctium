@@ -1,7 +1,7 @@
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Plan, canonical_field, check, create_state, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Plan, canonical_field, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -26,13 +26,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_MIXED_LEDGER_RECORD_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("MixedLedgerRecord.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -45,13 +45,13 @@ fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
 #[ignore = "requires fresh artifacts in NOCTIUM_TYPED_RECORD_MAP_DIR"]
 fn typed_map_record_insert_lookup_and_remove() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_TYPED_RECORD_MAP_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("TypedRecordMap.{entry}");
         Ok((
             serde_json::from_slice(&std::fs::read(
                 directory.join(format!("{stem}.impact.json")),
             )?)?,
-            IrSource::load(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
+            load_circuit(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
         ))
     };
     let (store, store_relation) = load("storeMemo")?;

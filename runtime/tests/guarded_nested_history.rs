@@ -5,16 +5,15 @@ mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, Value, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -28,7 +27,7 @@ use std::{
 };
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 const SELECTED_OLDER: &str =
     "35694116202192454536022596311527311726911393046632366691736512928127990181458";
 const SELECTED_CURRENT: &str =
@@ -54,7 +53,7 @@ fn fixture(name: &str) -> Fixture {
     let stem = format!("GuardedNestedHistory.{name}");
     let plan = serde_json::from_slice(&fixture_plan_bytes(name)).unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -298,7 +297,7 @@ fn guarded_nested_history_clear_and_read_match_compact() {
     let mut current = inspect_root(&state, 1, SELECTED_CURRENT, true, true);
     current.preimage.public_transcript_outputs[0] = Fr::from(0u64);
     refused(
-        current.preimage.check(&inspect.1),
+        current.preimage.check(inspect.1.as_ir()),
         "Public transcript input mismatch",
     );
     for root in [SIBLING_OLDER, SIBLING_CURRENT] {

@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -17,7 +17,7 @@ const ZERO_SUFFIX_CIRCUIT: &[u8] =
 #[test]
 fn mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values() {
     let plan: Plan = serde_json::from_str(ZERO_SUFFIX_PLAN).unwrap();
-    let circuit = IrSource::load(ZERO_SUFFIX_CIRCUIT).unwrap();
+    let circuit = load_circuit(ZERO_SUFFIX_CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -35,7 +35,7 @@ fn mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values() 
         };
         let forged = prepare(&forged, &inputs, &initial, params, address).unwrap();
         refused(
-            forged.preimage.check(&circuit),
+            forged.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -54,7 +54,7 @@ fn typed_byte_packing_preserves_chunk_order_and_committed_results() {
     assert_eq!(packing_counts, [1, 1, 2, 2, 3]);
 
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let mut inputs = BTreeMap::from([("empty0".into(), json!({"kind":"bytes","values":[]}))]);
     let mut expected =
@@ -90,7 +90,7 @@ fn typed_byte_packing_preserves_chunk_order_and_committed_results() {
     };
     let execution = prepare(&forged, &inputs, &initial, params, address).unwrap();
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 }
@@ -104,7 +104,7 @@ fn mixed_hash_vector_matches_reference_and_rejects_changed_digest() -> anyhow::R
     let mut plan: Plan = serde_json::from_reader(File::open(
         directory.join("HashVectorFold.measureHashVector.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("HashVectorFold.measureHashVector.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -133,7 +133,7 @@ fn mixed_hash_vector_matches_reference_and_rejects_changed_digest() -> anyhow::R
     };
     let changed = prepare(&plan, &inputs, &state, params, address)?;
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

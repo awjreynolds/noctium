@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -13,7 +13,7 @@ fn seeded_sealed_counter_and_list_match_the_compact_read() -> anyhow::Result<()>
     let plan: Plan = serde_json::from_reader(File::open(
         dir.join("SealedCounterListConstructor.inspect.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(
+    let relation = load_circuit(File::open(
         dir.join("SealedCounterListConstructor.inspect.zkir"),
     )?)?;
     let args = |amount| {

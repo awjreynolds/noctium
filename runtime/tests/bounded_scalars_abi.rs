@@ -1,9 +1,7 @@
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{
-    Db, Plan, check, create_state, parse_private_config, prepare, zkir::IrSource,
-};
+use noctium_runtime::{Db, Plan, check, create_state, load_circuit, parse_private_config, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -131,7 +129,7 @@ fn bounded_scalars_abi_matches_lean_projection() {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(dir.join("BoundedScalars.apply.zkir"))
             .unwrap()
             .as_slice(),
@@ -249,7 +247,7 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(dir.join("BoundedScalars.apply.zkir"))
             .unwrap()
             .as_slice(),

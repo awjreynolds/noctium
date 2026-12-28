@@ -1,4 +1,4 @@
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -11,7 +11,7 @@ fn nested_transient_hash_matches_compact_and_native_relation() -> anyhow::Result
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("NestedTransientHash.digest.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("NestedTransientHash.digest.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;

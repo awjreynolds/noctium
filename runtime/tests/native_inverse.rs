@@ -1,13 +1,15 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::{EmbeddedFr, Fr};
 
-fn fixture(operation: &str) -> (Plan, IrSource) {
+fn fixture(operation: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&str, &[u8]) = match operation {
         "invert" => (
             include_str!("fixtures/native-inverse/321/NativeInverse.invert.impact.json"),
@@ -25,7 +27,7 @@ fn fixture(operation: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 fn inputs(native: u64, scalar: u64, enabled: Option<bool>) -> BTreeMap<String, Json> {
@@ -87,7 +89,7 @@ fn native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards() {
             );
             if operation == "discard" {
                 refused(
-                    prepared.unwrap().preimage.check(&circuit),
+                    prepared.unwrap().preimage.check(circuit.as_ir()),
                     "Failed direct assertion",
                 );
             } else {
@@ -100,7 +102,7 @@ fn native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards() {
             replaced.private_transcript[position] = Fr::from(0u64);
             refused_in(
                 operation,
-                replaced.check(&circuit),
+                replaced.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
         }

@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Instruction, MODULUS, Plan, check, create_state, field_value, prepare, zkir::IrSource,
+    Db, Instruction, MODULUS, Plan, check, create_state, field_value, load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -54,7 +54,7 @@ fn assert_record(state: &ChargedState<Db>, account: &[u8; 32], fields: [u64; 4],
 #[test]
 fn checked_records_remain_one_aligned_cell_and_bind_each_leaf() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("balances".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -144,7 +144,7 @@ fn checked_records_remain_one_aligned_cell_and_bind_each_leaf() {
         .last_mut()
         .unwrap() = Fr::from(9999u64);
     refused(
-        second_key.preimage.check(&circuit),
+        second_key.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 }

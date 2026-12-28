@@ -8,8 +8,8 @@ use futures::executor::block_on;
 use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts::digest, check, create_state, prepare, proof::TrustedParameters,
-    zkir::IrSource,
+    Db, Execution, Plan, artifacts::digest, check, create_state, load_circuit, prepare,
+    proof::TrustedParameters,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -155,7 +155,7 @@ fn prove_bound_call(dir: PathBuf, relation: &Relation) {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(zkir.as_slice()).expect("read bound native relation");
+    let circuit = load_circuit(zkir.as_slice()).expect("read bound native relation");
     let k = circuit.k();
     assert_eq!(
         k, ROW_POWER,
@@ -181,7 +181,10 @@ fn prove_bound_call(dir: PathBuf, relation: &Relation) {
     );
 
     let rejected = prepared(&plan, &initial, 509);
-    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        rejected.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     assert_total(&initial, 0);
 
     let parameter_path = input_path(

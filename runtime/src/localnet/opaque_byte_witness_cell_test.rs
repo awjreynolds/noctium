@@ -6,7 +6,7 @@ use crate::{
     proof::{ContractOperationTarget, LocalProver, TrustedParameters, WitnessContractTarget},
     refusal::refused,
     witness_execution::GeneratedBinding,
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
@@ -78,7 +78,7 @@ async fn bundles(work: &Path, params: &TrustedParameters) -> anyhow::Result<Cont
             let name = format!("{stem}.{extension}");
             part(role, &name, selected.join(&name));
         }
-        let circuit = IrSource::load(fs::read(selected.join(format!("{stem}.zkir")))?.as_slice())?;
+        let circuit = load_circuit(fs::read(selected.join(format!("{stem}.zkir")))?.as_slice())?;
         ensure!(circuit.k() == K);
         let destination = work.join(entry);
         let manifest = artifacts::assemble(
@@ -225,7 +225,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
         .collect();
     let read = set.operation("readBytes").context("missing read")?;
     let plan: crate::Plan = serde_json::from_slice(read.file(Role::Plan)?)?;
-    let circuit = IrSource::load(read.file(Role::Circuit)?)?;
+    let circuit = load_circuit(read.file(Role::Circuit)?)?;
     let live = if funded {
         Some(FundedLedgerTest::connect("http://127.0.0.1:29944", &cache).await?)
     } else {

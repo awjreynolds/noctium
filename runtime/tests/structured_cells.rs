@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, field_decimal, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -43,12 +43,12 @@ fn helper_body_reads_and_writes_guarded_native_cell_state() {
         };
         (
             serde_json::from_reader(artifact("impact.json")).unwrap(),
-            IrSource::load(artifact("zkir")).unwrap(),
+            load_circuit(artifact("zkir")).unwrap(),
         )
     } else {
         (
             serde_json::from_str::<Plan>(PLAN).expect("source ledger plan parses"),
-            IrSource::load(CIRCUIT).expect("source ZKIR parses"),
+            load_circuit(CIRCUIT).expect("source ZKIR parses"),
         )
     };
     let initial = create_state(&plan, &BTreeMap::from([("balance".into(), json!("3"))]))
@@ -88,7 +88,7 @@ fn helper_body_reads_and_writes_guarded_native_cell_state() {
     altered_guard.private_transcript = active.preimage.private_transcript.clone();
     altered_guard.public_transcript_outputs = active.preimage.public_transcript_outputs.clone();
     refused(
-        altered_guard.check(&circuit),
+        altered_guard.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

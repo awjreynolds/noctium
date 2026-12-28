@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -14,7 +14,7 @@ fn nominal_uint_default_return_binds_typed_zero() -> Result<()> {
     let stem = "NominalUInt.NominalAmountDefault.readDefault";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
 
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].name, "input");
@@ -46,7 +46,7 @@ fn nominal_uint_default_return_binds_typed_zero() -> Result<()> {
     let altered_execution = execute(&altered)?;
     assert_eq!(altered_execution.returns_json()["value"], json!("1"));
     refused(
-        altered_execution.preimage.check(&relation),
+        altered_execution.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

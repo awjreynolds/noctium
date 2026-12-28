@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -148,7 +147,7 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
     )?)?;
     let plan: Plan =
         serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -233,7 +232,7 @@ fn named_schnorr_vectors_match_compact_and_reject_wrong_identity() -> Result<()>
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
         refused_in(
             "flipped public Boolean was accepted",
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
 

@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Expr, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::ChargedState;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -44,11 +44,11 @@ fn guarded_nested_record_map_reads_match_compact_without_writing_state() -> Resu
     assert_eq!(compact["stateUnchanged"], true);
     assert_eq!(compact["missingRejected"], true);
 
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedRecordMapReadGuards.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (seed, seed_circuit) = load("seed")?;
@@ -118,7 +118,7 @@ fn guarded_nested_record_map_reads_match_compact_without_writing_state() -> Resu
     );
     assert_eq!(state_bytes(&altered.after.state)?, before);
     refused(
-        altered.preimage.check(&inspect_circuit),
+        altered.preimage.check(inspect_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

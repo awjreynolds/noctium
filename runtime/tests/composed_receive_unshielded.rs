@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::QueryContext;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -93,7 +93,7 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
         "secondAmount"
     );
     let plan: Plan = serde_json::from_value(plan_json)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
 
     for row in rows {
@@ -134,7 +134,7 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
                 .expect("second amount public field");
             execution.preimage.public_transcript_inputs[amount_slot] = Fr::from(4u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

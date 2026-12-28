@@ -3,7 +3,7 @@ use crate::{
     artifacts::{self, ContractBundleSet, Role},
     client::ReceiptCheckReason,
     proof::WitnessContractTarget,
-    zkir::IrSource,
+    CheckedCircuit, load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::executor::block_on;
@@ -111,7 +111,7 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
                 .find(|bundle| bundle.authenticated_manifest_sha256() == Some(pin.as_str()))
                 .context("missing authenticated operation bundle")
         };
-        let material = |entry: &str| -> anyhow::Result<(crate::Plan, IrSource, String, String)> {
+        let material = |entry: &str| -> anyhow::Result<(crate::Plan, CheckedCircuit, String, String)> {
             let bundle = selected(entry)?;
             let plan_bytes = bundle.file(Role::Plan)?;
             let circuit_bytes = bundle.file(Role::Circuit)?;
@@ -119,7 +119,7 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
             ensure!(plan.entrypoint == entry, "wrong selected plan");
             Ok((
                 plan,
-                IrSource::load(circuit_bytes)?,
+                load_circuit(circuit_bytes)?,
                 hex::encode(Sha256::digest(plan_bytes)),
                 hex::encode(Sha256::digest(circuit_bytes)),
             ))
@@ -289,7 +289,7 @@ fn root_historic_merkle_clear_finalizes_and_binds_reads() -> anyhow::Result<()> 
             execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
             refusals.add(
                 case,
-                execution.preimage.check(&read_circuit),
+                execution.preimage.check(read_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
             let (bound, receipt) = funded

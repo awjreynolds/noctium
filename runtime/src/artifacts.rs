@@ -1783,7 +1783,7 @@ fn derive_keys(
     CircuitKeys::derive(entry, &circuit, parameters).map_err(key_error)
 }
 
-fn load_circuit(circuit: &[u8]) -> Result<crate::zkir::IrSource> {
+fn load_circuit(circuit: &[u8]) -> Result<crate::CheckedCircuit> {
     crate::load_circuit(circuit)
         .map_err(|_| error("invalid_circuit", "cannot load the native circuit"))
 }

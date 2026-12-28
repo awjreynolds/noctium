@@ -3,15 +3,14 @@ mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_map_lookup,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -37,10 +36,10 @@ fn compact_reference() -> Result<Json> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedOpaqueMap.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -192,7 +191,7 @@ fn path_inputs(owner_byte: u8, key_byte: u8) -> BTreeMap<String, Json> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {

@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde::Deserialize;
@@ -41,7 +40,7 @@ fn scoped_generic_witness_calls_match_compact() -> anyhow::Result<()> {
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
     let relation: Json = serde_json::from_slice(&relation_bytes)?;
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     let control: Json = serde_json::from_reader(File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -196,7 +195,7 @@ fn scoped_generic_witness_calls_match_compact() -> anyhow::Result<()> {
             // Change just one provider value, keeping its width and the accepted public statement.
             execution.preimage.private_transcript[index] = value - Fr::from(1u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
             execution.preimage.private_transcript[index] = value;

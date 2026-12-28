@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::{context::QueryContext, ops::Op};
 use refusal::refused;
 use serde_json::json;
@@ -17,7 +17,7 @@ fn two_guarded_markers_bind_ordered_writes_and_return() -> anyhow::Result<()> {
     let plan_bytes = fs::read(artifacts.join("GuardedTwoCheckpoints.apply.impact.json"))?;
     let circuit_bytes = fs::read(artifacts.join("GuardedTwoCheckpoints.apply.zkir"))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let state = |first, middle, last| {
         create_state(
             &plan,
@@ -95,14 +95,17 @@ fn two_guarded_markers_bind_ordered_writes_and_return() -> anyhow::Result<()> {
             for position in marker_positions {
                 let mut altered = execution.preimage.clone();
                 altered.public_transcript_inputs[position] = Fr::from(0u64);
-                refused(altered.check(&circuit), "Public transcript input mismatch");
+                refused(
+                    altered.check(circuit.as_ir()),
+                    "Public transcript input mismatch",
+                );
             }
             let mut altered_return = execution.preimage.clone();
             let returned = altered_return.public_transcript_outputs.last_mut().unwrap();
             assert_eq!(*returned, Fr::from(3u64));
             *returned = *returned + Fr::from(1u64);
             refused(
-                altered_return.check(&circuit),
+                altered_return.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

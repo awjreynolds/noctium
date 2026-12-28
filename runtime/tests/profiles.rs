@@ -49,7 +49,7 @@ fn preimage(inputs: Vec<transient_crypto::curve::Fr>) -> ProofPreimage {
 }
 #[test]
 fn boolean_release_semantic_cases_use_the_linked_official_checker() {
-    let circuit = noctium_runtime::zkir::IrSource::load(
+    let circuit = noctium_runtime::load_circuit(
         include_bytes!("../../tests/zkir321/boolean-deserialization-contract.zkir").as_slice(),
     )
     .unwrap();
@@ -64,7 +64,7 @@ fn boolean_release_semantic_cases_use_the_linked_official_checker() {
         .into_iter()
         .map(|v| noctium_runtime::canonical_field(v).unwrap())
         .collect();
-        let accepted = preimage(inputs).check(&circuit).is_ok();
+        let accepted = preimage(inputs).check(circuit.as_ir()).is_ok();
         assert_eq!(
             accepted,
             case["accepted"].as_bool().unwrap(),
@@ -75,14 +75,14 @@ fn boolean_release_semantic_cases_use_the_linked_official_checker() {
 }
 #[test]
 fn selected_321_pin_sizes_intermediate_jubjub_without_old_chip_panic() {
-    let circuit = noctium_runtime::zkir::IrSource::load(
+    let circuit = noctium_runtime::load_circuit(
         include_bytes!("../../tests/zkir321/jubjub-intermediate.zkir").as_slice(),
     )
     .unwrap();
     assert_eq!(circuit.k(), 10);
     assert!(
         preimage(vec![7u64.into()])
-            .check(&circuit)
+            .check(circuit.as_ir())
             .unwrap()
             .is_empty()
     );

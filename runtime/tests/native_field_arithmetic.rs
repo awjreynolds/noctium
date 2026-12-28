@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -12,7 +12,7 @@ use transient_crypto::curve::Fr;
 // Compile with:
 // lake exe noctium compile tests/FieldArithmetic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output build/experiments/field-arithmetic-native
 // Then run with NOCTIUM_NATIVE_FIELD_ARITHMETIC_DIR pointing at that output.
-fn artifacts() -> Result<(Plan, IrSource)> {
+fn artifacts() -> Result<(Plan, CheckedCircuit)> {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_NATIVE_FIELD_ARITHMETIC_DIR")
             .expect("set NOCTIUM_NATIVE_FIELD_ARITHMETIC_DIR to fresh compiler outputs"),
@@ -24,9 +24,8 @@ fn artifacts() -> Result<(Plan, IrSource)> {
         plan.target.as_deref(),
         plan.target_profile.as_ref()
     ));
-    let circuit = IrSource::load(
-        fs::read(directory.join("NativeFieldArithmetic.calculate.zkir"))?.as_slice(),
-    )?;
+    let circuit =
+        load_circuit(fs::read(directory.join("NativeFieldArithmetic.calculate.zkir"))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -34,7 +33,7 @@ fn inputs(left: &str, right: &str) -> BTreeMap<String, Json> {
     BTreeMap::from([("left".into(), json!(left)), ("right".into(), json!(right))])
 }
 
-fn mixed_artifacts(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, IrSource)> {
+fn mixed_artifacts(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("MixedFieldArithmetic.{entrypoint}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
@@ -42,7 +41,7 @@ fn mixed_artifacts(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, IrSou
         plan.target.as_deref(),
         plan.target_profile.as_ref()
     ));
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -160,7 +159,7 @@ fn source_native_field_arithmetic_matches_modular_relation_and_rejects_forged_wi
             execution.preimage.private_transcript[input_position] = Fr::from(0u64);
             refused_in(
                 "native relation accepted a forged field witness",
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
             execution.preimage.private_transcript[input_position] = original;

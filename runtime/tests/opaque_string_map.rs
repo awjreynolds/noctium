@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -20,14 +20,14 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("OpaqueStringMap.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -153,7 +153,7 @@ fn opaque_string_map_round_trips_canonical_utf8() {
             altered.preimage.public_transcript_outputs[output_index] =
                 altered.preimage.public_transcript_outputs[output_index] + Fr::from(1u64);
             refused(
-                altered.preimage.check(&read_circuit),
+                altered.preimage.check(read_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ fn copied_values_preserve_checks_disclosure_and_guarded_effects() {
     ))
     .unwrap();
     let source = include_str!("fixtures/native-copy/321/NativeCopy.store.zkir");
-    let ir = IrSource::load(source.as_bytes()).unwrap();
+    let ir = load_circuit(source.as_bytes()).unwrap();
     let instructions: Value = serde_json::from_str(source).unwrap();
     assert!(
         instructions["instructions"]
@@ -61,7 +61,7 @@ fn copied_values_preserve_checks_disclosure_and_guarded_effects() {
         );
     }
     refused(
-        execute(true, "8").preimage.check(&ir),
+        execute(true, "8").preimage.check(ir.as_ir()),
         "Failed direct assertion",
     );
 }

@@ -1,13 +1,12 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, Value, artifacts, check,
+    CheckedCircuit, Db, Plan, Value, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{INVALID_ARGUMENT, OK, noctium_native_result_free},
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value as Json, json};
@@ -35,7 +34,7 @@ fn bytes(byte: u8) -> Json {
 struct Fixture {
     plan_bytes: Vec<u8>,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -46,8 +45,7 @@ impl Fixture {
         let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json"))).unwrap();
         let plan = serde_json::from_slice(&plan_bytes).unwrap();
         let circuit =
-            IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
-                .unwrap();
+            load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
         Self {
             plan_bytes,
             plan,

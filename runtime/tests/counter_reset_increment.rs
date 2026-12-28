@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -83,7 +83,7 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("CounterResetIncrement.resetThenIncrease.impact.json"),
     )?)?;
-    let relation = IrSource::load(
+    let relation = load_circuit(
         fs::read(directory.join("CounterResetIncrement.resetThenIncrease.zkir"))?.as_slice(),
     )?;
     let compact: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
@@ -171,7 +171,7 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     changed.preimage.public_transcript_outputs[1] = 2u64.into();
     refused_in(
         "changed bound public output must reject",
-        changed.preimage.check(&relation),
+        changed.preimage.check(relation.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

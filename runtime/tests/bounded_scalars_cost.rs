@@ -11,6 +11,7 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
+    CheckedCircuit, load_circuit,
     Db, Execution, Plan, artifacts::digest, check, create_state, prepare, proof::TrustedParameters,
     zkir::IrSource,
 };
@@ -48,7 +49,7 @@ fn pinned_file(path: &Path, sha: &str) -> Vec<u8> {
     bytes
 }
 
-fn artifacts(dir: &Path) -> (Plan, IrSource) {
+fn artifacts(dir: &Path) -> (Plan, CheckedCircuit) {
     pinned_file(&dir.join("noctium.json"), MANIFEST_SHA);
     let impact = pinned_file(&dir.join("BoundedScalars.apply.impact.json"), IMPACT_SHA);
     let zkir = pinned_file(&dir.join("BoundedScalars.apply.zkir"), ZKIR_SHA);
@@ -57,7 +58,7 @@ fn artifacts(dir: &Path) -> (Plan, IrSource) {
         plan.target.as_deref(),
         plan.target_profile.as_ref()
     ));
-    let circuit = IrSource::load(zkir.as_slice()).unwrap();
+    let circuit = load_circuit(zkir.as_slice()).unwrap();
     assert_eq!(circuit.k(), 9);
     (plan, circuit)
 }
@@ -86,7 +87,7 @@ fn statement(execution: &Execution) -> Vec<Fr> {
         .collect()
 }
 
-fn execution(plan: &Plan, circuit: &IrSource) -> (Execution, Vec<Fr>) {
+fn execution(plan: &Plan, circuit: &CheckedCircuit) -> (Execution, Vec<Fr>) {
     let initial = create_state(plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
     let accepted = prepared(plan, &initial, 510);
     assert_eq!(
@@ -110,9 +111,9 @@ fn execution(plan: &Plan, circuit: &IrSource) -> (Execution, Vec<Fr>) {
         [510u64, 0].map(Fr::from)
     );
     let rejected = prepared(plan, &initial, 509);
-    refused(rejected.preimage.check(circuit), "Failed direct assertion");
+    refused(rejected.preimage.check(circuit.as_ir()), "Failed direct assertion");
     let stale = prepared(plan, &accepted.after.state, 510);
-    refused(stale.preimage.check(circuit), "Failed direct assertion");
+    refused(stale.preimage.check(circuit.as_ir()), "Failed direct assertion");
     let accepted_statement = statement(&accepted);
     let rejected_statement = statement(&rejected);
     assert_eq!(accepted_statement[..2], rejected_statement[..2]);

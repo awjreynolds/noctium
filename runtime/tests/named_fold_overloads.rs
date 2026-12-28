@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -37,7 +37,7 @@ fn accumulator_types_select_named_fold_overloads() -> Result<()> {
     let stem = "NamedFoldOverloads.compare";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let control: Json = serde_json::from_reader(File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -91,7 +91,7 @@ fn accumulator_types_select_named_fold_overloads() -> Result<()> {
             value: "999".into(),
         };
         refused(
-            execute(&changed)?.preimage.check(&relation),
+            execute(&changed)?.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

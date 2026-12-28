@@ -4,10 +4,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Plan,
+    CheckedCircuit, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare, prepare_with_context,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -16,7 +15,7 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn fresh_artifacts(stem: &str) -> (Plan, IrSource) {
+fn fresh_artifacts(stem: &str) -> (Plan, CheckedCircuit) {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_GUARDED_KERNEL_COMPOSITION_DIR")
             .expect("set NOCTIUM_GUARDED_KERNEL_COMPOSITION_DIR to fresh Lean emission"),
@@ -25,7 +24,7 @@ fn fresh_artifacts(stem: &str) -> (Plan, IrSource) {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -120,7 +119,7 @@ fn guarded_context_and_composed_parent_bind_to_checked_native_relation() -> anyh
             let returned = altered.public_transcript_outputs.last_mut().unwrap();
             *returned = *returned + Fr::from(1u64);
             refused(
-                altered.check(&child_circuit),
+                altered.check(child_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

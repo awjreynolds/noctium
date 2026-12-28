@@ -4,15 +4,14 @@ use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts as artifact_tools, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_list_head,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused_in;
@@ -44,12 +43,12 @@ fn compact_oracle() -> Json {
     oracle
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &PathBuf, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NestedOpaqueLists.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -91,7 +90,7 @@ fn compressed(bytes: &[u8]) -> AlignedValue {
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     keys: &[[u8; 32]],
     text: &str,
     state: &ChargedState<noctium_runtime::Db>,
@@ -298,7 +297,7 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     tampered.preimage.public_transcript_inputs[transcript_index] = projection + Fr::from(1u64);
     refused_in(
         "changed bound payload must reject",
-        tampered.preimage.check(&push_circuit),
+        tampered.preimage.check(push_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

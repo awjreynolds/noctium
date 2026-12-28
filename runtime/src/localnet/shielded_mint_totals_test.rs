@@ -4,7 +4,7 @@ use crate::{
     client::ContractEvent,
     funding::CONTRACT_SEGMENT,
     proof::{LocalProver, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use base_crypto::hash::HashOutput;
@@ -26,7 +26,7 @@ fn funded_two_domain_shielded_mints_match_control() -> anyhow::Result<()> {
             Path::new(&setting("NOCTIUM_SHIELDED_MINT_TOTALS_BUNDLE")?),
             Some(&manifest),
         )?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let cache = ProofCache::new(
             setting("NOCTIUM_SHIELDED_MINT_TOTALS_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,

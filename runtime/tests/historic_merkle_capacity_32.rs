@@ -3,8 +3,8 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, load_circuit,
+    merkle::merkle_tree_at, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -18,7 +18,7 @@ use std::{
 };
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 const CAPACITY: u64 = 1u64 << 32;
 const FIRST_ROOT: &str =
     "19077718745605806572905452015122295515188945295115612528740143227908455995381";
@@ -37,7 +37,7 @@ fn fixture(entry: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let relation =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, relation)
 }
 
@@ -153,7 +153,7 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
         assert_eq!(state_digest(&read.after.state), before);
         read.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
         refused(
-            read.preimage.check(&root.1),
+            read.preimage.check(root.1.as_ir()),
             "Public transcript input mismatch",
         );
     }
@@ -168,7 +168,7 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
         .unwrap();
     altered_root.preimage.public_transcript_inputs[root_position] = Fr::from(1u64);
     refused(
-        altered_root.preimage.check(&root.1),
+        altered_root.preimage.check(root.1.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -182,7 +182,7 @@ fn sparse_last_index_replacement_retains_history_and_rejects_capacity_index() {
     assert_eq!(*member_result, Fr::from(1u64));
     *member_result = Fr::from(0u64);
     refused(
-        altered_history.preimage.check(&root.1),
+        altered_history.preimage.check(root.1.as_ir()),
         "Public transcript input mismatch",
     );
 

@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, construct_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -8,11 +8,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn artifacts(directory: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(
+    directory: &Path,
+    contract: &str,
+    entry: &str,
+) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 

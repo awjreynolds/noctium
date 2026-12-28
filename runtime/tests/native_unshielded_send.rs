@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused;
 use serde_json::json;
@@ -21,7 +21,7 @@ fn unshielded_send_credits_only_the_current_contract() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("NativeUnshieldedSend.send.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("NativeUnshieldedSend.send.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -88,7 +88,7 @@ fn unshielded_send_credits_only_the_current_contract() -> anyhow::Result<()> {
             );
             execution.preimage.public_transcript_outputs[3] = Fr::from(0u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }
@@ -105,7 +105,7 @@ fn unshielded_send_preserves_full_width_and_recipient_tag() -> anyhow::Result<()
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("NativeUnshieldedSend.send.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("NativeUnshieldedSend.send.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -187,7 +187,7 @@ fn unshielded_send_preserves_full_width_and_recipient_tag() -> anyhow::Result<()
             );
             execution.preimage.public_transcript_outputs[3] = Fr::from(0u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

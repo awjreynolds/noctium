@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -37,7 +37,7 @@ fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> 
     let plan: Plan = serde_json::from_reader(File::open(
         artifacts.join("NativeCallClaims.duplicate.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(
+    let relation = load_circuit(File::open(
         artifacts.join("NativeCallClaims.duplicate.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::from([("marker".into(), json!("9"))]))?;
@@ -118,7 +118,10 @@ fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> 
         check(&changed, &relation)?;
         let mut forged = original.preimage;
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&relation), "Public transcript input mismatch");
+        refused(
+            forged.check(relation.as_ir()),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }

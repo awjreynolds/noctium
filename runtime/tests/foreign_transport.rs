@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -70,7 +70,7 @@ fn typed_foreign_inputs_constants_selection_and_results_match_native() {
         "fixtures/foreign-transport/321/ForeignTransport.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/foreign-transport/321/ForeignTransport.inspect.zkir").as_slice(),
     )
     .unwrap();
@@ -91,13 +91,13 @@ fn typed_foreign_inputs_constants_selection_and_results_match_native() {
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         execution.preimage.public_transcript_outputs[0] = original;
         execution.preimage.private_transcript[8] = Fr::from(2u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "The encoded value of type Secp256k1Point is not in canonical form",
         );
     }

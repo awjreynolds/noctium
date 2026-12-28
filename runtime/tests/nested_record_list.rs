@@ -2,17 +2,17 @@ use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedRecordList.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -25,7 +25,7 @@ fn push_inputs(first: u64, active: bool, tag: u64) -> BTreeMap<String, Json> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {
@@ -197,9 +197,13 @@ fn nested_record_list_uint16_leaves_match_fresh_artifacts_and_bounds() -> Result
     Ok(())
 }
 
-fn fixture_named(directory: &PathBuf, contract: &str, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture_named(
+    directory: &PathBuf,
+    contract: &str,
+    entry: &str,
+) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }

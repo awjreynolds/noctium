@@ -25,7 +25,8 @@ fn circuit_rows(manifest: &Manifest, bundle: &Path) -> artifacts::Result<usize> 
         .ok_or_else(|| unreadable("the manifest names no circuit".into()))?;
     let bytes =
         std::fs::read(bundle.join(&entry.path)).map_err(|error| unreadable(error.to_string()))?;
-    let circuit = load_circuit(&bytes).map_err(|error| unreadable(format!("{error:#}")))?;
+    let circuit =
+        load_circuit(bytes.as_slice()).map_err(|error| unreadable(format!("{error:#}")))?;
     Ok(circuit.model().rows())
 }
 

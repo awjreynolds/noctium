@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -73,7 +73,7 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     assert_eq!(relation_json["instructions"][4]["op"], "less_than");
     assert_eq!(relation_json["instructions"][4]["b"], "0x0b");
     assert_eq!(relation_json["instructions"][5]["op"], "assert");
-    let relation = IrSource::load(RELATION)?;
+    let relation = load_circuit(RELATION)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = |left: &str, right: &str| {
         BTreeMap::from([("left".into(), json!(left)), ("right".into(), json!(right))])
@@ -150,7 +150,7 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     );
     refused_in(
         "changed in-range result accepted",
-        changed.preimage.check(&relation),
+        changed.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

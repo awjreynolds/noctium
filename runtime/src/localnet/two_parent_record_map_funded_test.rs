@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
     proof::WitnessContractTarget,
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, bail, ensure};
 use futures::executor::block_on;
@@ -81,7 +81,7 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
                 plan.entrypoint == entry,
                 "wrong TwoParentRecordMap entrypoint bundle"
             );
-            let circuit = IrSource::load(circuit_bytes)?;
+            let circuit = load_circuit(circuit_bytes)?;
             degrees.insert(entry.to_owned(), circuit.k());
             artifact_sha.insert(
                 entry.to_owned(),
@@ -327,7 +327,7 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
             &snapshot.state.parameters,
             address,
         )?;
-        altered.preimage.check(&circuits["inspect"])?;
+        altered.preimage.check(circuits["inspect"].as_ir())?;
         let mut codes: Vec<_> = altered
             .preimage
             .public_transcript_outputs
@@ -340,7 +340,7 @@ fn two_parent_record_defaults_finalize_without_changing_siblings() -> anyhow::Re
         **code = Fr::from(42u64);
         refusals.add(
             "an altered typed code",
-            altered.preimage.check(&circuits["inspect"]),
+            altered.preimage.check(circuits["inspect"].as_ir()),
             "Public transcript input mismatch",
         );
 

@@ -3,7 +3,7 @@ mod refusal;
 
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Instruction, Plan, check, create_state, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Instruction, Plan, check, create_state, field_value, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -14,7 +14,7 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 
-fn fixture(operation: &str) -> (Plan, IrSource) {
+fn fixture(operation: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&str, &[u8]) = match operation {
         "append" => (
             include_str!("fixtures/native-list/321/NativeList.append.impact.json"),
@@ -40,7 +40,7 @@ fn fixture(operation: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 

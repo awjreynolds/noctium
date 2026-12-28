@@ -4,9 +4,9 @@ mod parameters;
 use futures::executor::block_on;
 use noctium_runtime::{
     artifacts::{self, Manifest, Role},
+    load_circuit,
     native_ffi::*,
     profile,
-    zkir::IrSource,
 };
 use parameters::TestParameters;
 use rand::RngCore;
@@ -198,7 +198,7 @@ fn keys_made_with_other_parameters_are_refused_before_a_payload_exists() {
     let chain = include_bytes!("fixtures/ledger-parameters/development.params");
     let source = std::env::var("NOCTIUM_TEST_BUNDLE").unwrap();
     let mut copy = BundleCopy::new(Path::new(&source));
-    let circuit = IrSource::load(copy.read(Role::Circuit).as_slice()).unwrap();
+    let circuit = load_circuit(copy.read(Role::Circuit).as_slice()).unwrap();
     let (prover, verifier) = block_on(circuit.keygen(&TestParameters)).unwrap();
     let mut others = [
         (Role::ProverKey, Vec::new()),

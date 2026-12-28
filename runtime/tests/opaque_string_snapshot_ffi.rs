@@ -2,13 +2,12 @@ use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue
 use noctium_runtime::{
     Db, Plan, artifacts, check,
     collection_ffi::noctium_ledger_cell_get,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
@@ -103,9 +102,9 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     )
     .unwrap();
     let store_circuit =
-        IrSource::load(File::open(directory.join("OpaqueCells.store.zkir")).unwrap()).unwrap();
+        load_circuit(File::open(directory.join("OpaqueCells.store.zkir")).unwrap()).unwrap();
     let read_circuit =
-        IrSource::load(File::open(directory.join("OpaqueCells.readText.zkir")).unwrap()).unwrap();
+        load_circuit(File::open(directory.join("OpaqueCells.readText.zkir")).unwrap()).unwrap();
     let initial = create_state(
         &store_plan,
         &BTreeMap::from([

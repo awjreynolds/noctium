@@ -5,7 +5,7 @@ mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -26,10 +26,10 @@ fn maybe(is_some: bool, value: u8) -> Json {
     ]})
 }
 
-fn load(root: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(root: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let name = format!("PaddedMaybeUInt8Codec.Codec.{entry}");
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -104,7 +104,7 @@ fn padded_maybe_uint8_matches_compact_and_rejects_changed_binding() -> Result<()
                 decoded.preimage.communications_commitment
             );
             refused(
-                altered.preimage.check(&decode_circuit),
+                altered.preimage.check(decode_circuit.as_ir()),
                 "Communications commitment mismatch",
             );
             refused(

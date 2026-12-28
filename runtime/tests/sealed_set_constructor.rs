@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, construct_state, field_value, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -15,7 +15,7 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("SealedRootSetConstructor.inspect.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(
+    let relation = load_circuit(File::open(
         directory.join("SealedRootSetConstructor.inspect.zkir"),
     )?)?;
     assert_eq!(

@@ -7,7 +7,7 @@ use super::{SEEDS, encode, load_actions};
 use base_crypto::fab::AlignedValue;
 use bundles::{circuit_with_conditions, parameters::TestParameters};
 use ledger::structure::ContractDeploy;
-use noctium_runtime::{Db, circuit_keys::CircuitKeys, zkir::IrSource};
+use noctium_runtime::{Db, circuit_keys::CircuitKeys, load_circuit};
 use onchain_runtime::state::{
     ChargedState, ContractOperation, ContractState, EntryPointBuf, StateValue,
 };
@@ -17,7 +17,7 @@ use std::{fs, path::Path};
 use storage::arena::Sp;
 
 fn operation_with_conditions(conditions: usize) -> ContractOperation {
-    let circuit = IrSource::load(circuit_with_conditions(conditions).as_bytes()).unwrap();
+    let circuit = load_circuit(circuit_with_conditions(conditions).as_bytes()).unwrap();
     let keys = CircuitKeys::derive("inspect", &circuit, &TestParameters).unwrap();
     keys.verifier_key().operation()
 }

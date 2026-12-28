@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -46,7 +45,7 @@ fn scalar_fab_commitments_match_compact() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("BoundedFabHashCommit.scalarCommit.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("BoundedFabHashCommit.scalarCommit.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -100,7 +99,7 @@ fn private_leaf_commitments_bind_only_the_three_digests() -> anyhow::Result<()> 
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("BoundedFabHashCommit.leafCommit.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("BoundedFabHashCommit.leafCommit.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -160,7 +159,7 @@ fn private_leaf_commitments_bind_only_the_three_digests() -> anyhow::Result<()> 
         };
         let wrong = prepare_call(&altered, &inputs)?;
         refused(
-            wrong.preimage.check(&circuit),
+            wrong.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -274,7 +273,7 @@ fn bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count() -> a
     assert_eq!(instructions[2]["b"], "0x07");
     assert_eq!(instructions[2]["bits"], 3);
     assert_eq!(instructions[3]["op"], "assert");
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("BoundedFabHashCommit.commit.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -373,7 +372,7 @@ fn bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count() -> a
     let readable_plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("BoundedFabHashCommit.readable.impact.json"),
     )?)?;
-    let readable_circuit = IrSource::load(fs::File::open(
+    let readable_circuit = load_circuit(fs::File::open(
         directory.join("BoundedFabHashCommit.readable.zkir"),
     )?)?;
     let mut session = readable_session(&control, 5, &"8".repeat(64))?;
@@ -418,7 +417,7 @@ fn empty_fab_commitments_match_compact() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("BoundedFabHashCommit.emptyCommit.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("BoundedFabHashCommit.emptyCommit.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;

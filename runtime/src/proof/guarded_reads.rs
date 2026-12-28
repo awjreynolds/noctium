@@ -40,7 +40,7 @@ fn guarded_reads_generate_and_bind_a_native_proof() {
                 Some(crate::Expr::Reference { name }) if name == "enabled"
             )
     }));
-    let circuit = IrSource::load(zkir.as_slice()).expect("fresh ZKIR circuit parses");
+    let circuit = crate::load_circuit(zkir.as_slice()).expect("fresh ZKIR circuit parses");
     let k = circuit.k();
     eprintln!("guarded-read generated circuit k={k}");
 

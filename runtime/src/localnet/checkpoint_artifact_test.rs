@@ -5,7 +5,7 @@ use crate::{
     client::ContractEvent,
     funding::{CONTRACT_SEGMENT, one_intent},
     proof::{LocalProver, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::{executor::block_on, future::pending};
@@ -70,7 +70,7 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             "swapped operation key or profile was admitted"
         );
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let compiler_digest = bundle.manifest().compiler.source_digest.clone();
         let circuit_hash = artifacts::digest(bundle.file(Role::Circuit)?);
         let plan_hash = artifacts::digest(bundle.file(Role::Plan)?);

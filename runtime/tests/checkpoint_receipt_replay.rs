@@ -2,9 +2,7 @@
 mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{
-    Db, Plan, check, create_state, prepare, prepare_with_context, zkir::IrSource,
-};
+use noctium_runtime::{Db, Plan, check, create_state, load_circuit, prepare, prepare_with_context};
 use onchain_runtime::{
     context::QueryContext,
     ops::Op,
@@ -65,7 +63,7 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         let plan_bytes = fs::read(directory.join(format!("{prefix}.apply.impact.json"))).unwrap();
         let circuit_bytes = fs::read(directory.join(format!("{prefix}.apply.zkir"))).unwrap();
         let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-        let circuit = IrSource::load(&circuit_bytes[..]).unwrap();
+        let circuit = load_circuit(&circuit_bytes[..]).unwrap();
         (plan, circuit, plan_bytes, circuit_bytes)
     };
     let (full_plan, full_circuit, full_plan_bytes, full_circuit_bytes) =
@@ -260,7 +258,7 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .expect("final suffix write missing");
     *final_write = Fr::from(127u64);
     refused(
-        wrong_suffix.preimage.check(&partial_circuit),
+        wrong_suffix.preimage.check(partial_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -278,7 +276,7 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .unwrap();
     *commitment = *commitment + Fr::from(1u64);
     refused(
-        wrong_communication.preimage.check(&partial_circuit),
+        wrong_communication.preimage.check(partial_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 }

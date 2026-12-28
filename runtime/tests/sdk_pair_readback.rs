@@ -5,12 +5,11 @@ use anyhow::{Context as _, Result, ensure};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, field_decimal, host, prepare,
-    zkir::IrSource,
+    create_state, field_decimal, host, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Serialize;
@@ -50,7 +49,7 @@ struct Claim {
     control: Value,
     binding_digest: String,
     relation: Value,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     plan: Plan,
     impact: Vec<u8>,
     initial: ChargedState<Db>,
@@ -82,7 +81,7 @@ impl Claim {
         assert_eq!(calls[0]["site"], "fetch-pair");
         assert_eq!(calls[0]["ordinal"], "0");
         assert_eq!(calls[0]["inputs"], json!(&INPUTS[3..]));
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         let impact = read("impact.json")?;
         let plan_json: Value = serde_json::from_slice(&impact)?;
         assert_eq!(

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, construct_state, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, Instruction, Plan, check, construct_state, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -15,11 +15,11 @@ fn bytes32(byte: u8) -> Json {
     json!({"kind":"bytes", "values":vec![byte; 32]})
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedMapConstructor.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -176,7 +176,7 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
         BTreeMap::from([("found".into(), json!(false))])
     );
     refused(
-        altered.preimage.check(&contains_relation),
+        altered.preimage.check(contains_relation.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

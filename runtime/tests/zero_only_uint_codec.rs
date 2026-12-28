@@ -4,7 +4,7 @@ mod refusal;
 mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused_in;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -48,11 +48,11 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["name"], "inspect");
     assert_eq!(entries[1]["name"], "decodePadded");
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("ZeroOnlyUintCodec.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (plan, relation) = load("inspect")?;

@@ -6,7 +6,7 @@ use anyhow::Result;
 use base_crypto::fab::{Alignment, AlignmentAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::{ops::LogEventType, state::StateValue};
 use refusal::refused_in;
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ fn standard_event_optional_and_address_flags_match_pinned_compact() -> Result<()
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("EventFlagBranches.emitFlagBranches.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("EventFlagBranches.emitFlagBranches.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -125,7 +125,7 @@ fn standard_event_optional_and_address_flags_match_pinned_compact() -> Result<()
     first.preimage.public_transcript_inputs = alternate_tape.expect("alternate flag tape");
     refused_in(
         "a substituted flag tape must fail",
-        first.preimage.check(&circuit),
+        first.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

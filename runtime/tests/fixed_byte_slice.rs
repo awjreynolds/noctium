@@ -1,6 +1,6 @@
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, field_value, load_circuit, prepare};
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -31,7 +31,7 @@ fn fixed_byte_slice_matches_compact_across_the_packing_boundary() -> anyhow::Res
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("FixedByteSlice.windows.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(directory.join("FixedByteSlice.windows.zkir"))?)?;
+    let relation = load_circuit(File::open(directory.join("FixedByteSlice.windows.zkir"))?)?;
     assert!(noctium_runtime::profile::validate_plan(
         plan.target.as_deref(),
         plan.target_profile.as_ref()

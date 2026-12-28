@@ -1,20 +1,19 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, check, create_state,
+    CheckedCircuit, Db, Execution, Plan, Value, check, create_state,
     foreign::{ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn artifacts(dir: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(dir: &Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("GenericForeignMap.{entry}");
     Ok((
         serde_json::from_reader(File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -32,7 +31,7 @@ fn foreign_value(name: &str, byte: u8) -> anyhow::Result<Json> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> anyhow::Result<Execution> {

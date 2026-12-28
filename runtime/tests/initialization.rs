@@ -7,15 +7,14 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS};
 use noctium_runtime::{
-    Db, Expr, Plan,
+    CheckedCircuit, Db, Expr, Plan,
     assembly::prepare_constructor_deployment,
     check,
     circuit_keys::CircuitKeys,
     construct_state,
     constructor::{ConstructorHost, InitialValue, decode_opaque_string, deployment_state},
     control::TypedResponse,
-    field_value, host, prepare,
-    zkir::IrSource,
+    field_value, host, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use parameters::TestParameters;
@@ -26,12 +25,12 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn fixture(name: &str) -> Result<(Plan, IrSource)> {
+fn fixture(name: &str) -> Result<(Plan, CheckedCircuit)> {
     let dir = PathBuf::from(std::env::var("NOCTIUM_INITIALIZATION_DIR")?);
     let stem = format!("{name}Initialization.inspect");
     Ok((
         serde_json::from_reader(File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -52,7 +51,7 @@ fn cell<'a>(plan: &Plan, state: &'a ChargedState<Db>, name: &str) -> &'a Aligned
 
 fn inspect(
     plan: &Plan,
-    ir: &IrSource,
+    ir: &CheckedCircuit,
     state: &ChargedState<Db>,
     address: ContractAddress,
     inputs: BTreeMap<String, Json>,
@@ -413,7 +412,7 @@ fn imported_constructor_writes_only_the_canonical_sealed_slot() -> Result<()> {
         assert_eq!(entry["name"], "inspect");
         let plan: Plan =
             serde_json::from_reader(File::open(dir.join(format!("{name}.inspect.impact.json")))?)?;
-        let ir = IrSource::load(File::open(dir.join(format!("{name}.inspect.zkir")))?)?;
+        let ir = load_circuit(File::open(dir.join(format!("{name}.inspect.zkir")))?)?;
         let [slot] = plan.state.as_slice() else {
             panic!("expected one state slot")
         };

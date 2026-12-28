@@ -4,16 +4,16 @@ use crate::common::*;
 use anyhow::{Context, Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Execution, Plan,
+    CheckedCircuit, Execution, Plan,
     artifacts::{self, Role, VerifiedBundle},
     assembly::CheckedNativeCall,
     check,
     circuit_keys::CircuitVerifier,
     client::Snapshot,
+    load_circuit,
     localnet::Node,
     prepare,
     proof::{CompositionDraft, CompositionMaterial, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::{Rng, rngs::OsRng};
@@ -34,7 +34,7 @@ pub struct Material {
     pub bundle: VerifiedBundle,
     pub plan: Plan,
     pub checked: CircuitVerifier,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
 }
 
@@ -45,7 +45,7 @@ impl Material {
             &root()?.join("bundles").join(name),
             Some(text(&pins["bundles"], name)?),
         )?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let k = circuit.k();
         let srs = fs::read(root()?.join(format!("params/bls_midnight_2p{k}")))?;
         let parameters =

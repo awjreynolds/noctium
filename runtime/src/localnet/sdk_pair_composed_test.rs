@@ -104,7 +104,7 @@ fn composed_pair_witness(
 fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
     use crate::{
         assembly::{CheckedNativeCall, assemble_checked_calls},
-        zkir::IrSource,
+        load_circuit,
     };
     use onchain_runtime::context::QueryContext;
     use transient_crypto::curve::Fr;
@@ -172,8 +172,8 @@ fn sdk_pair_funded_witness_preflight() -> anyhow::Result<()> {
         .bundles
         .operation(CALLER.entrypoint)
         .context("missing forward bundle")?;
-    let claim_circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-    let forward_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
+    let claim_circuit = load_circuit(bundle.file(Role::Circuit)?)?;
+    let forward_circuit = load_circuit(caller_bundle.file(Role::Circuit)?)?;
     let parameters = LedgerState::<Db>::new("undeployed").parameters;
     let claim_address = ContractAddress(HashOutput(canonical_address(&address)?));
     let forward_address = ContractAddress(HashOutput([0xb2; 32]));
@@ -326,7 +326,7 @@ fn sdk_pair_dual_preflight() -> anyhow::Result<()> {
         .operation(PRIVATE_CALLER.entrypoint)
         .context("caller operation")?;
     ensure!(
-        crate::zkir::IrSource::load(bundle.file(Role::Circuit)?)?.k() == 9,
+        crate::zkir::load_circuit(bundle.file(Role::Circuit)?)?.k() == 9,
         "private caller K"
     );
     check_private_caller_witness(bundle)
@@ -342,7 +342,7 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
     use crate::{
         assembly::{CheckedNativeCall, assemble_checked_calls},
         proof::{CompositionMaterial, PreparedComposition},
-        zkir::IrSource,
+        load_circuit,
     };
     use futures::future::pending;
     use onchain_runtime::context::QueryContext;
@@ -413,8 +413,8 @@ fn run_funded_composition(private: Option<BundlePin>) -> anyhow::Result<()> {
             .bundles
             .operation(caller_operation.entrypoint)
             .context("missing forward bundle")?;
-        let arguments_circuit = IrSource::load(arguments_bundle.file(Role::Circuit)?)?;
-        let caller_circuit = IrSource::load(caller_bundle.file(Role::Circuit)?)?;
+        let arguments_circuit = load_circuit(arguments_bundle.file(Role::Circuit)?)?;
+        let caller_circuit = load_circuit(caller_bundle.file(Role::Circuit)?)?;
         let arguments_parameters = cache.parameters(arguments_circuit.k()).await?;
         let caller_parameters = cache.parameters(caller_circuit.k()).await?;
 

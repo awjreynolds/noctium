@@ -4,7 +4,7 @@ use super::{
     maintenance_proposal::KeyUpdate, parameter_bytes, refuse_oversized_request,
 };
 use crate::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, ContractBundleSet, Role, VerifiedBundle},
     assembly::{CheckedNativeCall, assemble_checked_calls},
     bundles::{Fixture, circuit_with_hashes, parameters::TestParameters, verifier_with_conditions},
@@ -20,7 +20,6 @@ use crate::{
         tests::turn_with_the_work_slots,
     },
     profile,
-    zkir::IrSource,
 };
 use base_crypto::schnorr::SigningKey;
 use coin_structure::contract::ContractAddress;
@@ -537,7 +536,12 @@ fn a_private_proof_request_has_its_exact_size_or_is_a_limit() {
     let mut preimage = prepared.preimage().unwrap().clone();
     preimage.binding_input = prepared.statement[0];
     let mut material = prepared.material.native.clone();
-    material.ir_source = super::encode(&crate::load_circuit(&material.ir_source).unwrap()).unwrap();
+    material.ir_source = super::encode(
+        crate::load_circuit(material.ir_source.as_slice())
+            .unwrap()
+            .as_ir(),
+    )
+    .unwrap();
     let original = super::encode(&(
         super::ProofPreimageVersioned::V2(std::sync::Arc::new(preimage)),
         Some(material),
@@ -549,7 +553,7 @@ fn a_private_proof_request_has_its_exact_size_or_is_a_limit() {
     assert_eq!(too_large.err(), Some(LIMIT));
 }
 
-fn open_and_check_target(fixture: &Fixture, too_large: Option<&IrSource>) -> [i32; 2] {
+fn open_and_check_target(fixture: &Fixture, too_large: Option<&CheckedCircuit>) -> [i32; 2] {
     let _turn = turn_with_the_work_slots();
     let bundle = fixture.verified("call");
     let (srs, parameters) = k9();

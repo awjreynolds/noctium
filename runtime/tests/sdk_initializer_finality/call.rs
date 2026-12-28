@@ -1,14 +1,14 @@
 use anyhow::{Context, Result, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::digest,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     circuit_keys::CircuitKeys,
     client::Snapshot,
     deployment_audit::{decode, encode},
     funding::CONTRACT_SEGMENT,
-    prepare_with_context,
+    load_circuit, prepare_with_context,
     proof::{ProvedNativeIntent, TrustedParameters},
     zkir::IrSource,
 };
@@ -30,7 +30,7 @@ use transient_crypto::{
 pub(super) struct InspectMaterial {
     pub(super) plan: Plan,
     pub(super) impact: Vec<u8>,
-    pub(super) circuit: IrSource,
+    pub(super) circuit: CheckedCircuit,
     pub(super) operation: ContractOperation,
     pub(super) verifier_params: ParamsVerifier,
     parameters: TrustedParameters,
@@ -49,7 +49,7 @@ impl InspectMaterial {
             "wrong inspect relation"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         ensure!(
             plan.entrypoint == "inspect" && circuit.k() == 9,
             "wrong inspect target"
@@ -66,7 +66,7 @@ impl InspectMaterial {
         let keys = ProvingKeyMaterial {
             prover_key: encode(&pk)?,
             verifier_key: encode(&vk)?,
-            ir_source: encode(&circuit)?,
+            ir_source: encode(circuit.as_ir())?,
         };
         let checked = CircuitKeys::derive("inspect", &circuit, &parameters)?;
         checked.check(&keys.prover_key, &keys.verifier_key)?;
@@ -183,7 +183,7 @@ impl ProvingProvider for InspectProver<'_> {
             &preimage.key_location == self.key,
             "wrong inspect proof target"
         );
-        Ok(preimage.check(&self.material.circuit)?)
+        Ok(preimage.check(self.material.circuit.as_ir())?)
     }
 
     async fn prove(self, preimage: &ProofPreimage, binding: Option<Fr>) -> Result<Proof> {

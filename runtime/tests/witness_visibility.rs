@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -178,7 +177,7 @@ fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let instructions = relation["instructions"].as_array().unwrap();
     assert_eq!(
         instructions
@@ -232,7 +231,7 @@ fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
     // Keep the original return commitment while altering byte 2 of the provider reply.
     execution.preimage.private_transcript[private.len() - 2] = Fr::from(78u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

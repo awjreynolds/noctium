@@ -1,5 +1,5 @@
 //! Opt-in source conformance against the actually linked native release.
-use noctium_runtime::{canonical_field, zkir::IrSource};
+use noctium_runtime::{canonical_field, load_circuit};
 use serde_json::Value as Json;
 use std::{borrow::Cow, fs, path::PathBuf};
 use transient_crypto::proofs::{KeyLocation, ProofPreimage};
@@ -21,7 +21,7 @@ fn all_adversarial_scalar_cases_run_on_selected_native_pin() {
             .collect()
     };
     for case in cases {
-        let circuit = IrSource::load(
+        let circuit = load_circuit(
             fs::File::open(directory.join(format!("{}.zkir", case["circuit"].as_str().unwrap())))
                 .unwrap(),
         )
@@ -36,7 +36,7 @@ fn all_adversarial_scalar_cases_run_on_selected_native_pin() {
             key_location: KeyLocation(Cow::Borrowed("scalar-native-conformance")),
             inner_proofs: vec![],
         };
-        let result = preimage.check(&circuit);
+        let result = preimage.check(circuit.as_ir());
         assert_eq!(
             result.is_ok(),
             case["accepted"].as_bool().unwrap(),

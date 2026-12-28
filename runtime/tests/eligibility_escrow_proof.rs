@@ -4,7 +4,7 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, prepare, proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{Plan, check, load_circuit, prepare, proof::TrustedParameters};
 use rand::rngs::OsRng;
 use refusal::refused;
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_ESCROW_DIR")?);
     let circuit_bytes = fs::read(directory.join("EligibilityEscrow.release.zkir"))?;
     assert_eq!(hex::encode(Sha256::digest(&circuit_bytes)), ZKIR_SHA);
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let plan_bytes = fs::read(directory.join("EligibilityEscrow.release.impact.json"))?;
     assert_eq!(hex::encode(Sha256::digest(&plan_bytes)), IMPACT_SHA);
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
@@ -112,7 +112,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
         .unwrap();
     assert_eq!(hash["inputs"][0], "0x11");
     hash["inputs"][0] = json!("0x12");
-    let altered = IrSource::load(serde_json::to_vec(&changed_ir)?.as_slice())?;
+    let altered = load_circuit(serde_json::to_vec(&changed_ir)?.as_slice())?;
     assert_eq!(altered.k(), k);
     let (_, wrong_verifier) = block_on(altered.keygen(&parameters))?;
     refused(

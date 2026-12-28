@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, construct_state, load_circuit, prepare};
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{
@@ -15,11 +15,11 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_GENERIC_SCALAR_CELL_CONSTRUCTOR_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("GenericScalarCellConstructor.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -33,7 +33,7 @@ fn constructor_arguments(initial_count: u64) -> BTreeMap<String, Json> {
 
 fn assert_read(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<Db>,
     expected: Json,
 ) -> anyhow::Result<()> {
@@ -62,7 +62,7 @@ fn update_inputs(enabled: bool, next: Json) -> BTreeMap<String, Json> {
 }
 
 fn apply_update(
-    fixture: &(Plan, IrSource),
+    fixture: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     enabled: bool,
     next: Json,

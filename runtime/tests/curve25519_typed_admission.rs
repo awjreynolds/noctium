@@ -3,8 +3,7 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, Value, check, create_state, environment,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
@@ -151,7 +150,7 @@ fn direct_curve25519_typed_admission_matches_compact_and_binds_results() -> Resu
             digest(&zkir_bytes)
         );
         let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-        let relation = IrSource::load(zkir_bytes.as_slice())?;
+        let relation = load_circuit(zkir_bytes.as_slice())?;
         assert_eq!(
             plan.target.as_deref(),
             Some("midnight-ledger-10-zkir-4.0.0-rc.2")

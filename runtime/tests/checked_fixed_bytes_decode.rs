@@ -3,12 +3,11 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    MODULUS, Plan, check,
+    CheckedCircuit, MODULUS, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused;
@@ -32,7 +31,7 @@ fn little_endian(value: &BigUint, width: usize) -> Vec<u8> {
 
 fn execute(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     native: &[u8],
     uint: [u8; 3],
 ) -> Result<noctium_runtime::Execution> {
@@ -59,10 +58,10 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn load(stem: &str) -> Result<(Plan, IrSource)> {
+fn load(stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let directory = artifacts();
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -144,7 +143,7 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let (credit_plan, credit_circuit) = load("UsedNotes.credit")?;
     let (pay_plan, pay_circuit) = load("UsedNotes.pay")?;
     let modulus = BigUint::parse_bytes(MODULUS.as_bytes(), 10).expect("valid field modulus");
-    let run = |plan: &Plan, circuit: &IrSource, inputs, state: &_| -> Result<_> {
+    let run = |plan: &Plan, circuit: &CheckedCircuit, inputs, state: &_| -> Result<_> {
         let execution = prepare(
             plan,
             &inputs,

@@ -4,10 +4,9 @@ use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan,
+    CheckedCircuit, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    create_state, prepare,
-    zkir::IrSource,
+    create_state, load_circuit, prepare,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -24,9 +23,9 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
         std::env::var_os("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR")
             .expect("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR"),
     );
-    let load = |stem: &str| -> Result<(Plan, IrSource)> {
+    let load = |stem: &str| -> Result<(Plan, CheckedCircuit)> {
         let plan = call_relation::load(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (target_plan, target_circuit) = load("NominalUIntInterfaceTarget.update")?;

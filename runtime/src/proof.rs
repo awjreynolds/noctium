@@ -1,7 +1,7 @@
 //! Native proof service boundary. Public artifacts stay retained, private values have no Debug.
 //! This API proves frozen native call intents. It does not fund, sign, or submit transactions.
 use crate::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{ContractBundleSet, Role, VerifiedBundle},
     assembly::NativeIntent,
     circuit_keys::{
@@ -1898,7 +1898,11 @@ fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource
     Ok(ProverKey::from_raw(key))
 }
 /// Read a verifier key made for this circuit, with the same checks before the native parser.
-fn checked_verifier(bytes: &[u8], circuit: &IrSource, layout: &KeyLayout) -> Result<VerifierKey> {
+fn checked_verifier(
+    bytes: &[u8],
+    circuit: &CheckedCircuit,
+    layout: &KeyLayout,
+) -> Result<VerifierKey> {
     let mut reader = key_payload::<VerifierKey>(bytes)?;
     // The circuits of this compiler never verify another proof, so no accumulator is expected.
     if take(&mut reader, 4)? != [0; 4] || take(&mut reader, 1)? != [KZG::ID] {
@@ -2011,7 +2015,7 @@ fn key_error(error: crate::artifacts::BundleError) -> Error {
 struct Material {
     native: ProvingKeyMaterial,
     prover: ProverKey<IrSource>,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     verifier: VerifierKey,
     entrypoint: String,
 }
@@ -2032,8 +2036,8 @@ impl Material {
             verifier_key: get(Role::VerifierKey)?.to_vec(),
             ir_source: get(Role::Circuit)?.to_vec(),
         };
-        let circuit =
-            crate::load_circuit(&native.ir_source).map_err(|_| Error::InvalidArtifacts)?;
+        let circuit = crate::load_circuit(native.ir_source.as_slice())
+            .map_err(|_| Error::InvalidArtifacts)?;
         if !circuit.do_communications_commitment {
             return Err(Error::InvalidArtifacts);
         }
@@ -2411,7 +2415,7 @@ impl PreparedProof {
             return Err(Error::InvalidIntent);
         }
         let activity = preimage
-            .check(&material.circuit)
+            .check(material.circuit.as_ir())
             .map_err(|_| Error::InvalidIntent)?;
         let preview = preview_call_activity(
             call,
@@ -2458,7 +2462,7 @@ impl PreparedProof {
         preimage.binding_input = self.statement[0];
         // The selected IR checks exact input/output packing and communication binding.
         let activity = preimage
-            .check(&self.material.circuit)
+            .check(self.material.circuit.as_ir())
             .map_err(|_| Error::BindingMismatch)?;
         if activity != self.activity {
             return Err(Error::UnsupportedActivity);
@@ -3098,12 +3102,13 @@ fn private_proof_wire_payload(
     preimage: &ProofPreimage,
     material: &ProvingKeyMaterial,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-    let circuit = crate::load_circuit(&material.ir_source).map_err(|_| Error::InvalidArtifacts)?;
+    let circuit =
+        crate::load_circuit(material.ir_source.as_slice()).map_err(|_| Error::InvalidArtifacts)?;
     let mut tagged_ir = Vec::new();
-    tagged_serialize(&circuit, &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
+    tagged_serialize(circuit.as_ir(), &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
     let round_trip = IrSource::load_ir_from_tagged(std::io::Cursor::new(&tagged_ir))
         .map_err(|_| Error::InvalidArtifacts)?;
-    if round_trip != circuit {
+    if round_trip != *circuit {
         return Err(Error::InvalidArtifacts);
     }
 
@@ -3139,7 +3144,8 @@ impl ProofRequest<'_> {
         self,
         rng: impl Rng + CryptoRng,
     ) -> std::result::Result<Vec<u8>, ServiceError> {
-        let ir = crate::load_circuit(&self.material.ir_source).map_err(|_| ServiceError)?;
+        let ir =
+            crate::load_circuit(self.material.ir_source.as_slice()).map_err(|_| ServiceError)?;
         let (proof, statement, activity) = ir
             .prove(rng, self.parameters, self.prover.clone(), self.preimage)
             .await
@@ -3263,7 +3269,7 @@ impl<S: ProofService> ProvingProvider for CheckedProvider<'_, S> {
     async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
         let result = self.selected(preimage).and_then(|selected| {
             preimage
-                .check(&selected.material.circuit)
+                .check(selected.material.circuit.as_ir())
                 .ok()
                 .filter(|activity| *activity == selected.activity)
                 .ok_or(Error::InvalidIntent)
@@ -3350,7 +3356,8 @@ mod tests {
         plan_value["targetProfile"] = crate::profile::target_json();
         let plan: Plan = serde_json::from_value(plan_value).unwrap();
         let circuit =
-            IrSource::load(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..]).unwrap();
+            crate::load_circuit(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..])
+                .unwrap();
         let config: crate::Config = serde_json::from_value(serde_json::json!({
             "inputs": {"left":"255","right":"255","expected":"510"},
             "state":{}

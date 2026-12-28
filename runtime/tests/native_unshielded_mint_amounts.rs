@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{PublicAddress, TokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Expr, Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -44,7 +44,7 @@ fn issuer_self_mint_amounts_match_compact_and_bind_the_return() -> anyhow::Resul
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeUnshieldedMintAmounts.mint.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeUnshieldedMintAmounts.mint.zkir"),
     )?)?;
 
@@ -145,7 +145,7 @@ fn issuer_self_mint_amounts_match_compact_and_bind_the_return() -> anyhow::Resul
             let forged = prepare_with_context(&changed_plan, &inputs, context.clone(), params)?;
             assert_eq!(forged.returns_json()["color"], bytes(&changed_color));
             refused(
-                forged.preimage.check(&circuit),
+                forged.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

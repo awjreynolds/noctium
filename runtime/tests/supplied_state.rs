@@ -3,7 +3,7 @@ mod refusal;
 use refusal::refused;
 mod common;
 use noctium_runtime::{Db, Plan, create_state, prepare};
-use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, zkir::IrSource};
+use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, load_circuit};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
@@ -237,12 +237,10 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     ))
     .unwrap();
     let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
-    let circuit_json: Json = serde_json::from_str(include_str!(
-        "fixtures/issue65/PrivateClaim.claim.zkir"
-    ))
-    .unwrap();
+    let circuit_json: Json =
+        serde_json::from_str(include_str!("fixtures/issue65/PrivateClaim.claim.zkir")).unwrap();
     let circuit_text = circuit_json.to_string();
-    let circuit = IrSource::load(circuit_text.as_bytes()).unwrap();
+    let circuit = load_circuit(circuit_text.as_bytes()).unwrap();
     let poseidon2 = |domain: &str, left: &str, right: &str| {
         let expression: Expr = serde_json::from_value(json!({
             "tag":"poseidon2", "domain":domain,
@@ -284,7 +282,7 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     assert!(check(&accepted, &circuit).is_ok());
     let fresh_bad = execute(&changed, &initial).unwrap();
     refused(
-        fresh_bad.preimage.check(&circuit),
+        fresh_bad.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 

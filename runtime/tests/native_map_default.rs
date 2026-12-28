@@ -2,8 +2,8 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
 use noctium_runtime::{
-    Db, MODULUS, Plan, Value, canonical_field, check, create_state, field_decimal, field_value,
-    merkle::merkle_tree_at, prepare, zkir::IrSource,
+    CheckedCircuit, Db, MODULUS, Plan, Value, canonical_field, check, create_state, field_decimal,
+    field_value, load_circuit, merkle::merkle_tree_at, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -27,15 +27,14 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_NATIVE_MAP_DEFAULT_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NativeMapDefault.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
-            .unwrap();
+        load_circuit(std::fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -59,7 +58,7 @@ fn inputs(plan: &Plan, key: u64, amount: u64, enabled: bool) -> BTreeMap<String,
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     key: u64,
     amount: u64,
     enabled: bool,
@@ -458,7 +457,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
         values
     };
     let execute = |plan: &Plan,
-                   circuit: &IrSource,
+                   circuit: &CheckedCircuit,
                    key: &str,
                    amount: &str,
                    state: &ChargedState<Db>|
@@ -578,7 +577,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
     defaulted.preimage.private_transcript[key_index] = Fr::from(0u64);
     assert_eq!(defaulted.returns_json()["stored"], "0");
     refused(
-        defaulted.preimage.check(&default_circuit),
+        defaulted.preimage.check(default_circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

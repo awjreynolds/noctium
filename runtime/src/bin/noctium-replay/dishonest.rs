@@ -1,7 +1,7 @@
 use super::*;
 use noctium_runtime::{
     Db, Execution, MODULUS, ScalarType,
-    zkir::{Identifier, Instruction, ir::Operand, ir_types::IrType},
+    zkir::{Identifier, Instruction, IrSource, ir::Operand, ir_types::IrType},
 };
 use num_bigint::BigUint;
 use onchain_runtime::context::QueryContext;
@@ -157,8 +157,8 @@ fn guard(instruction: &Instruction) -> Option<&Operand> {
     }
 }
 
-fn as_proved(circuit: &IrSource) -> IrSource {
-    let mut open = circuit.clone();
+fn as_proved(circuit: &CheckedCircuit) -> IrSource {
+    let mut open = circuit.as_ir().clone();
     let mut steps = vec![];
     for (index, mut step) in circuit.instructions.iter().cloned().enumerate() {
         match &mut step {
@@ -278,7 +278,7 @@ fn owns(source: &str, slot: &str) -> bool {
         || part("_noctium_bytes32_").is_some_and(|rest| matches!(rest, "high" | "low31"))
 }
 
-fn slots(plan: &Plan, circuit: &IrSource) -> Result<Vec<Slot>> {
+fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
     let mut slots = vec![];
     let mut ends = [0; 3];
     let mut add = |identifier: &str, tape: Tape, ty: &IrType| {
@@ -383,7 +383,7 @@ fn encode(value: &Json, count: usize) -> Result<Vec<Fr>> {
 }
 
 impl<'a> Subject<'a> {
-    fn new(plan: &'a Plan, circuit: &IrSource) -> Result<Self> {
+    fn new(plan: &'a Plan, circuit: &CheckedCircuit) -> Result<Self> {
         let open = as_proved(circuit);
         let guards: Vec<_> = circuit
             .instructions
@@ -401,7 +401,7 @@ impl<'a> Subject<'a> {
         })
     }
 
-    fn assignment(&self, circuit: &IrSource, execution: &Execution) -> Result<Assignment> {
+    fn assignment(&self, circuit: &CheckedCircuit, execution: &Execution) -> Result<Assignment> {
         let given = &execution.preimage;
         let (_, active) = self
             .activity
@@ -426,7 +426,7 @@ impl<'a> Subject<'a> {
 
     fn fill(
         &self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         mut full: Assignment,
         active: &[Fr],
         mut value: impl FnMut(&Slot, usize) -> Result<Fr>,
@@ -477,7 +477,7 @@ impl<'a> Subject<'a> {
 
     fn with_ledger_reads(
         &self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         assignment: &Assignment,
         honest: &ProofPreimage,
         before: &QueryContext<Db>,
@@ -534,7 +534,7 @@ impl<'a> Subject<'a> {
 
 struct Trial<'a> {
     subject: &'a Subject<'a>,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     honest: Execution,
     assignment: Assignment,
     call: &'a Call,
@@ -613,7 +613,10 @@ impl Trial<'_> {
         altered.push(changed);
         for changed in altered {
             self.tally.tried += 1;
-            let reason = changed.check(self.circuit).err().map(|e| e.to_string());
+            let reason = changed
+                .check(self.circuit.as_ir())
+                .err()
+                .map(|e| e.to_string());
             let names = [STATEMENT.into()];
             match reason.as_deref() {
                 None => self.fault(&names, "accepted with the same private assignment"),
@@ -831,7 +834,7 @@ pub(super) fn check(
     call: &Call,
     changes: &[Change],
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     tally: &mut Tally,
 ) -> Result<()> {
     let subject = Subject::new(plan, circuit)?;

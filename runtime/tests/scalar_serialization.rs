@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{MODULUS, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -31,7 +31,7 @@ fn scalar_serialization_matches_pinned_reference_and_native_checks() -> Result<(
     let plan: Plan = serde_json::from_slice(&fs::read(
         output.join("ScalarSerialization.Codec.transcode.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         output.join("ScalarSerialization.Codec.transcode.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -116,7 +116,7 @@ fn scalar_serialization_matches_pinned_reference_and_native_checks() -> Result<(
             .collect::<Vec<_>>(),
     );
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     Ok(())

@@ -4,7 +4,8 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, merkle_tree::leaf_hash};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 type TreePath = (u8, u64);
 
 fn fixture(entry: &str) -> Fixture {
@@ -22,7 +23,7 @@ fn fixture(entry: &str) -> Fixture {
     (
         serde_json::from_slice(&fs::read(artifacts.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap(),
-        IrSource::load(fs::File::open(artifacts.join(format!("{stem}.zkir"))).unwrap()).unwrap(),
+        load_circuit(fs::File::open(artifacts.join(format!("{stem}.zkir"))).unwrap()).unwrap(),
     )
 }
 
@@ -188,7 +189,7 @@ fn nested_ordinary_merkle_appends_match_compact_through_capacity() {
             assert_eq!(call.preimage.public_transcript_outputs, [Fr::from(1u64)]);
             call.preimage.public_transcript_outputs[0] = Fr::from(0u64);
             refused(
-                call.preimage.check(&full_status.1),
+                call.preimage.check(full_status.1.as_ir()),
                 "Public transcript input mismatch",
             );
         }

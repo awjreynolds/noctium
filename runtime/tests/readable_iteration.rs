@@ -3,13 +3,12 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -162,7 +161,7 @@ struct Fixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -194,7 +193,7 @@ impl Fixture {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
         assert_eq!(plan.target.as_deref(), Some(PROFILE));
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,
@@ -223,7 +222,7 @@ struct EmptyMapFixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl EmptyMapFixture {
@@ -258,7 +257,7 @@ impl EmptyMapFixture {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
         assert_eq!(plan.target.as_deref(), Some(PROFILE));
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,
@@ -356,7 +355,7 @@ fn statement_bodied_map_and_fold_match_host_and_native_relations() -> anyhow::Re
     );
     execution.preimage.private_transcript[2] = Fr::from(40u64);
     refused(
-        execution.preimage.check(&fixture.circuit),
+        execution.preimage.check(fixture.circuit.as_ir()),
         "Failed direct assertion",
     );
 
@@ -400,7 +399,7 @@ fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
     let mut invalid_offset = execution.preimage.clone();
     invalid_offset.private_transcript[2] = Fr::from(40u64);
     refused(
-        invalid_offset.check(&fixture.circuit),
+        invalid_offset.check(fixture.circuit.as_ir()),
         "Failed direct assertion",
     );
 

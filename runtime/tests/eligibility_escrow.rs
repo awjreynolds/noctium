@@ -1,6 +1,6 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, field_decimal, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 use transient_crypto::{curve::Fr, hash::transient_hash};
@@ -14,7 +14,7 @@ fn eligibility_gates_one_conserved_public_credit() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("EligibilityEscrow.release.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("EligibilityEscrow.release.zkir"),
     )?)?;
     assert!(noctium_runtime::profile::validate_plan(

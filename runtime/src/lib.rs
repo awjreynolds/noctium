@@ -3,7 +3,6 @@ use crate::aggregates::Schema;
 use crate::root_layout::{
     MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
 };
-use crate::zkir::IrSource;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use base_crypto::hash::HashOutput;
@@ -10260,34 +10259,11 @@ mod recorded_receipt;
 #[path = "../tests/common/refusal.rs"]
 mod refusal;
 
-pub fn load_circuit(bytes: &[u8]) -> Result<IrSource> {
-    let circuit = IrSource::load(bytes)?;
-    refuse_inner_proofs(&circuit)?;
-    Ok(circuit)
-}
-
-fn refuse_inner_proofs(circuit: &IrSource) -> Result<()> {
-    use zkir::Instruction;
-    ensure!(
-        circuit.inner_vks.is_empty()
-            && !circuit.instructions.iter().any(|instruction| matches!(
-                instruction,
-                Instruction::PrepareVerification { .. }
-                    | Instruction::InnerProof { .. }
-                    | Instruction::Accumulate { .. }
-                    | Instruction::VerifyAccumulator { .. }
-            )),
-        "this runtime does not support circuits that check other proofs"
-    );
-    Ok(())
-}
-
 /// Check one execution against one circuit and return its activity schedule.
 ///
 /// This does not show that the circuit belongs to the execution's plan. A host obtains
 /// both from [`CompilerRecord::load`] or a verified bundle, which compare them first.
-pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usize>>> {
-    refuse_inner_proofs(circuit)?;
+pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Option<usize>>> {
     let (commitment, randomness) = execution
         .preimage
         .communications_commitment
@@ -10302,7 +10278,7 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
         ) == commitment,
         "call arguments or returns differ from the committed communication"
     );
-    let active = execution.preimage.check(circuit).map_err(|error| {
+    let active = execution.preimage.check(circuit.as_ir()).map_err(|error| {
         let reason = "native circuit assertion or preimage check failed";
         if error
             .chain()
@@ -10330,6 +10306,8 @@ pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
 pub mod foreign;
 
+mod circuit;
+pub use circuit::{CheckedCircuit, load_circuit};
 mod compiler_record;
 pub use compiler_record::{CompilerRecord, load_files};
 pub mod state_layout;

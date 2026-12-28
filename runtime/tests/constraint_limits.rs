@@ -123,7 +123,9 @@ impl Call {
     }
 
     fn accepts(&self, altered: &ProofPreimage, name: &str) {
-        altered.check(&self.relation.without(&[])).expect(name);
+        altered
+            .check(self.relation.without(&[]).as_ir())
+            .expect(name);
         let satisfied = self.relation.satisfied(&[], &self.claim, altered, &[]);
         assert!(satisfied, "the constraint system refuses {name}");
     }
@@ -141,7 +143,9 @@ impl Call {
         );
         let wide = BigUint::from(1u8) << maximum.bits();
         if wide != maximum + 1u8 {
-            let accepted = alter(&wide).check(&self.relation.without(&[])).is_ok();
+            let accepted = alter(&wide)
+                .check(self.relation.without(&[]).as_ir())
+                .is_ok();
             assert!(!accepted, "accepted: {name} above its width");
         }
     }

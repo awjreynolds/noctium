@@ -2,7 +2,9 @@
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -10,7 +12,7 @@ use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 fn fixture(name: &str) -> Fixture {
     let directory = PathBuf::from(
@@ -22,7 +24,7 @@ fn fixture(name: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -143,7 +145,7 @@ fn two_parent_record_default_overwrite_and_read_match_compact() {
     let mut selected = inspect_value(&state, 1, 10, 513, true, 41);
     selected.preimage.public_transcript_outputs[1] = Fr::from(0u64);
     refused(
-        selected.preimage.check(&inspect.1),
+        selected.preimage.check(inspect.1.as_ir()),
         "Public transcript input mismatch",
     );
     inspect_value(&state, 1, 11, 513, true, 22);

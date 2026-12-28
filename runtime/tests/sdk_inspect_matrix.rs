@@ -10,8 +10,8 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use input::input_path;
 use noctium_runtime::{
-    Execution, Plan, check, constructor::deployment_state, field_value, parse_private_config,
-    prepare, proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Execution, Plan, check, constructor::deployment_state, field_value,
+    load_circuit, parse_private_config, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use onchain_runtime::communication_commitment;
 use rand::rngs::OsRng;
@@ -36,7 +36,7 @@ struct InspectProver {
 }
 
 impl InspectProver {
-    fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
+    fn new(circuit: &CheckedCircuit, path: &Path) -> Result<Self> {
         let k = circuit.k();
         ensure!(k == 9, "expected the K9 inspect circuit, got K{k}");
         let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
@@ -53,7 +53,7 @@ impl InspectProver {
         })
     }
 
-    fn reject(&mut self, circuit: &IrSource, execution: &Execution) -> Result<()> {
+    fn reject(&mut self, circuit: &CheckedCircuit, execution: &Execution) -> Result<()> {
         let Err(error) = block_on(circuit.prove(
             OsRng,
             &self.parameters,
@@ -72,7 +72,7 @@ impl InspectProver {
 
     fn verify(
         &mut self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         execution: &Execution,
         statement: [Fr; 40],
     ) -> Result<()> {
@@ -156,7 +156,7 @@ impl Row {
     fn check_outcome(
         &self,
         execution: &Execution,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         expected: Outcome,
     ) -> Result<[Fr; 40]> {
         let statement = self.statement();
@@ -241,7 +241,7 @@ fn inspect_processor_matrix() -> Result<()> {
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
     let plan: Plan = serde_json::from_slice(&impact)?;
     assert_eq!(plan.entrypoint, "inspect");
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     let mut prover = InspectProver::new(
         &circuit,
         &input_path(

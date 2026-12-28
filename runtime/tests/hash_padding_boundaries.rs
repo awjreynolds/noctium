@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare};
 use refusal::refused;
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ fn boundary_hashes_match_compact_and_standard_digests() -> anyhow::Result<()> {
         let stem = format!("HashPaddingBoundaries.{entry}");
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let mut original_digest = None;
         for changed in [false, true] {
@@ -96,7 +96,7 @@ fn boundary_hashes_match_compact_and_standard_digests() -> anyhow::Result<()> {
                     execution.returns_json()["digest"]
                 );
                 refused(
-                    altered.preimage.check(&circuit),
+                    altered.preimage.check(circuit.as_ir()),
                     "Communications commitment mismatch",
                 );
             } else {

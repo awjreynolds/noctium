@@ -2,7 +2,7 @@
 //!
 //! The ledger enforces the verifier key and never sees the circuit. So a deployment
 //! or a key update is only as strong as the circuit that its key was made from.
-use crate::zkir::IrSource;
+use crate::{CheckedCircuit, zkir::IrSource};
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::data_provider::{FetchMode, MidnightDataProvider, OutputMode};
 use futures::FutureExt;
@@ -92,11 +92,11 @@ pub(crate) struct KeyLayout {
 }
 
 impl KeyLayout {
-    pub(crate) fn of(entry: &str, circuit: &IrSource) -> Result<Self> {
+    pub(crate) fn of(entry: &str, circuit: &CheckedCircuit) -> Result<Self> {
         Self::up_to(largest_k(circuit), entry, circuit)
     }
 
-    fn up_to(largest_k: u8, entry: &str, circuit: &IrSource) -> Result<Self> {
+    fn up_to(largest_k: u8, entry: &str, circuit: &CheckedCircuit) -> Result<Self> {
         let k = smallest_k(circuit, largest_k).ok_or_else(|| CircuitTooLarge {
             entry: entry.into(),
         })?;
@@ -137,15 +137,16 @@ impl KeyLayout {
 }
 
 #[cfg(not(test))]
-fn largest_k(_: &IrSource) -> u8 {
+fn largest_k(_: &CheckedCircuit) -> u8 {
     MAX_K
 }
 
 #[cfg(test)]
-static REFUSED_AS_TOO_LARGE: std::sync::Mutex<Vec<IrSource>> = std::sync::Mutex::new(Vec::new());
+static REFUSED_AS_TOO_LARGE: std::sync::Mutex<Vec<CheckedCircuit>> =
+    std::sync::Mutex::new(Vec::new());
 
 #[cfg(test)]
-fn largest_k(circuit: &IrSource) -> u8 {
+fn largest_k(circuit: &CheckedCircuit) -> u8 {
     let refused = REFUSED_AS_TOO_LARGE.lock().unwrap();
     if refused.contains(circuit) {
         MIN_K - 1
@@ -155,7 +156,7 @@ fn largest_k(circuit: &IrSource) -> u8 {
 }
 
 #[cfg(test)]
-pub(crate) fn while_too_large<T>(circuit: &IrSource, run: impl FnOnce() -> T) -> T {
+pub(crate) fn while_too_large<T>(circuit: &CheckedCircuit, run: impl FnOnce() -> T) -> T {
     REFUSED_AS_TOO_LARGE.lock().unwrap().push(circuit.clone());
     let result = run();
     let mut refused = REFUSED_AS_TOO_LARGE.lock().unwrap();
@@ -163,10 +164,10 @@ pub(crate) fn while_too_large<T>(circuit: &IrSource, run: impl FnOnce() -> T) ->
     result
 }
 
-fn smallest_k(circuit: &IrSource, largest: u8) -> Option<u8> {
+fn smallest_k(circuit: &CheckedCircuit, largest: u8) -> Option<u8> {
     (MIN_K..=largest).find(|&k| {
         let k = u32::from(k);
-        cost_model::<_, KZG>(circuit, Some(k), false).k <= k
+        cost_model::<_, KZG>(circuit.as_ir(), Some(k), false).k <= k
     })
 }
 
@@ -220,7 +221,7 @@ impl CircuitKeys {
     /// An entry that Midnight cannot prove is refused with [`CircuitTooLarge`].
     pub fn derive(
         entry: &str,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         parameters: &impl ParamsProverProvider,
     ) -> Result<Self> {
         let KeyLayout { size, .. } = KeyLayout::of(entry, circuit)?;

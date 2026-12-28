@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -30,7 +30,7 @@ fn empty_loop_returns_seven_and_rejects_altered_bound_output() -> Result<()> {
     let stem = "EmptyLoopReturn.emptyLoopReturn";
     let plan: Plan =
         serde_json::from_reader(File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(root.join(format!("{stem}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let inputs = BTreeMap::from([("value".into(), json!("7"))]);
     let execute = |plan: &Plan| {
@@ -53,7 +53,7 @@ fn empty_loop_returns_seven_and_rejects_altered_bound_output() -> Result<()> {
     assert_eq!(altered.returns.len(), 1);
     altered.returns[0].expression = Expr::Constant { value: "8".into() };
     refused(
-        execute(&altered)?.preimage.check(&relation),
+        execute(&altered)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

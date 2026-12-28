@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Plan, check, create_state, field_value, prepare, proof::TrustedParameters, zkir::IrSource,
+    Plan, check, create_state, field_value, load_circuit, prepare, proof::TrustedParameters,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -33,7 +33,7 @@ fn burn_returns_both_typed_address_arms_without_ledger_effects() -> anyhow::Resu
         hex::encode(Sha256::digest(&relation_bytes)),
         BURN_RELATION_SHA256
     );
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(circuit.k(), BURN_RELATION_K);
     let state = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(

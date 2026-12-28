@@ -9,14 +9,13 @@ use ledger::{
     },
 };
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
+    check, create_state, load_circuit, prepare,
     proof::{
         CompositionDraft, CompositionMaterial, Error, IndependentComposition, PreparedComposition,
         TrustedParameters,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -31,9 +30,9 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::{curve::Fr, proofs::KeyLocation};
 
-fn load(root: &PathBuf, stem: &str) -> Result<(Plan, IrSource)> {
+fn load(root: &PathBuf, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -59,7 +58,7 @@ fn parent_inputs(target: ContractAddress) -> BTreeMap<String, Json> {
 
 fn call<'a>(
     execution: &'a Execution,
-    relation: &'a IrSource,
+    relation: &'a CheckedCircuit,
     state: ChargedState<Db>,
     address: ContractAddress,
     entry: &str,
@@ -418,7 +417,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
             proof.communications_commitment =
                 Some((commitment, call.communication_commitment_rand));
             assert_eq!(
-                proof.check(call.circuit).unwrap(),
+                proof.check(call.circuit.as_ir()).unwrap(),
                 call.execution.activity_schedule
             );
             ContractAction::Call(Sp::new(ContractCall::new(

@@ -5,9 +5,7 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
-use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
-};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters};
 use public_value::with_public_value;
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -26,7 +24,7 @@ fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()>
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("PureHelpers.calculate.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("PureHelpers.calculate.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("PureHelpers.calculate.zkir"))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
 
     let evaluate = |value: &str, expected: &str| {
@@ -55,7 +53,7 @@ fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()>
     let execution = evaluate("7", "7")?;
     let seven = Fr::from(7u64);
     let too_wide = with_public_value(&execution.preimage, seven, Fr::from(256u64));
-    refused(too_wide.check(&circuit), "Bit bound failed");
+    refused(too_wide.check(circuit.as_ir()), "Bit bound failed");
     let mut unequal = execution.preimage.clone();
     assert_eq!(unequal.public_transcript_outputs, [seven, seven]);
     unequal.public_transcript_outputs[1] = Fr::from(8u64);
@@ -63,7 +61,7 @@ fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()>
     for expected in bound.filter(|value| **value == seven).take(2) {
         *expected = Fr::from(8u64);
     }
-    refused(unequal.check(&circuit), "Failed direct assertion");
+    refused(unequal.check(circuit.as_ir()), "Failed direct assertion");
     let parameter_bytes =
         fs::read(env::var_os("NOCTIUM_PURE_HELPERS_SRS").expect("NOCTIUM_PURE_HELPERS_SRS"))?;
     const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
@@ -95,7 +93,7 @@ fn linked_readable_helpers_preserve_native_argument_order() -> Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("LinkedHelperContract.calculate.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("LinkedHelperContract.calculate.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -136,7 +134,7 @@ fn helper_shadow_outer_preserves_selected_field_seven_return() -> Result<()> {
         let stem = format!("HelperShadow.{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let execution = prepare(
             &plan,
