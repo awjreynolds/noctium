@@ -1,5 +1,6 @@
 use super::*;
-use crate::client::{Snapshot, canonical_hash};
+use crate::client::Snapshot;
+use crate::sha256::canonical_hash;
 use crate::{Instruction, ScalarType, Value, prepare_with_context};
 use coin_structure::contract::ContractAddress;
 

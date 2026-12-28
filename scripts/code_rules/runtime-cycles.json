@@ -3,13 +3,11 @@
   "native_ffi"
  ],
  "artifacts": [
-  "compiler_record",
   "proof"
  ],
  "assembly": [
   "artifacts",
   "chain_parameters",
-  "compiler_record",
   "unshielded_caller"
  ],
  "assembly::continuation": [
@@ -49,9 +47,6 @@
   "merkle",
   "native_ffi"
  ],
- "compiler_record": [
-  "artifacts"
- ],
  "composition_wire": [
   "assembly"
  ],
@@ -87,7 +82,6 @@
   "native_ffi"
  ],
  "native_client": [
-  "artifacts",
   "assembly",
   "client",
   "client::outcome",

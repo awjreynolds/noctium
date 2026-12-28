@@ -1,5 +1,6 @@
 //! Host-authorized native transaction submission and private-journal recovery.
 //! Node finality reports and durable storage are explicit host trust boundaries.
+pub(crate) use crate::sha256::canonical_hash;
 use crate::{
     Db,
     chain_parameters::price_calls_alike,
@@ -120,12 +121,6 @@ fn prepare_gate_error(error: Error, _: &'static str) -> Error {
 }
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
-}
-pub(crate) fn canonical_hash(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn encode<T: Serializable + Tagged>(value: &T) -> Result<Vec<u8>> {
     let mut out = Vec::new();

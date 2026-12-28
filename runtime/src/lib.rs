@@ -30,6 +30,7 @@ mod refusal;
 
 mod jubjub;
 mod scalars;
+mod sha256;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
 pub mod foreign;
