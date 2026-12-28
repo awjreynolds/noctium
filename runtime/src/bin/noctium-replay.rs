@@ -264,7 +264,43 @@ fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
     &ledger::structure::INITIAL_PARAMETERS
 }
 
-fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<()> {
+fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -> Result<()> {
+    use futures::executor::block_on;
+    use transient_crypto::{curve::Fr, proofs::PARAMS_VERIFIER};
+
+    ensure!(
+        execution.activity_schedule.iter().all(Option::is_none),
+        "offline proof needs an unguarded call"
+    );
+    let preimage = &execution.preimage;
+    let (commitment, _) = preimage
+        .communications_commitment
+        .context("missing commitment")?;
+    let mut expected: Vec<_> = [preimage.binding_input, commitment]
+        .into_iter()
+        .chain(preimage.public_transcript_inputs.iter().copied())
+        .collect();
+    let parameters = noctium_runtime::circuit_keys::local_parameters()?;
+    let (pk, vk) = block_on(circuit.keygen(&parameters))?;
+    let (proof, statement, activity) =
+        block_on(circuit.prove(rand::rngs::OsRng, &parameters, pk, preimage))?;
+    ensure!(activity == execution.activity_schedule, "proof activity");
+    ensure!(statement == expected, "proof statement");
+    vk.verify(&PARAMS_VERIFIER, &proof, expected.iter().copied())?;
+    expected[1] += Fr::from(1u64);
+    ensure!(
+        vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter())
+            .is_err(),
+        "accepted changed commitment"
+    );
+    Ok(())
+}
+
+fn replay(
+    call: &Call,
+    plan: &Plan,
+    circuit: &CheckedCircuit,
+) -> Result<Option<noctium_runtime::Execution>> {
     let before = replay_state(plan, &call.before).context("starting state")?;
     if let Some(args) = &call.constructor {
         let deployed = construct_state(plan, args).context("constructor arguments")?;
@@ -297,7 +333,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<()> {
         ensure!(call.refused, "refusal");
         ensure!(call.outputs.is_empty(), "outputs");
         ensure!(call.before == call.after, "state after refusal");
-        return Ok(());
+        return Ok(None);
     }
     check(&execution, circuit).context("preimage")?;
     ensure!(!call.refused, "refusal");
@@ -314,7 +350,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &CheckedCircuit) -> Result<()> {
         execution.after.state.get_ref() == after.get_ref(),
         "state after call"
     );
-    Ok(())
+    Ok(Some(execution))
 }
 
 fn run() -> Result<()> {
@@ -336,14 +372,16 @@ fn run() -> Result<()> {
     if command == "check-replay" && rest.is_empty() {
         return Ok(());
     }
+    let prove = command == "prove-one" && rest.is_empty();
     let summary = rest == ["--summary"];
     ensure!(
-        command == "replay" && (rest.is_empty() || summary),
-        "expected replay or cost"
+        prove || (command == "replay" && (rest.is_empty() || summary)),
+        "expected replay, prove-one or cost"
     );
     let calls: Vec<Call> =
         serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
     ensure!(!calls.is_empty(), "empty replay");
+    ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
     for (index, call) in calls.iter().enumerate() {
         let mut matches = ops
@@ -366,8 +404,16 @@ fn run() -> Result<()> {
                 "unexpected private state change"
             );
         }
-        if let Err(error) = replay(call, plan, circuit) {
-            bail!("call {} {name}: {error}", index + 1);
+        let execution = replay(call, plan, circuit)
+            .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
+        if prove {
+            ensure!(call.changes.is_none(), "prove-one takes no changes");
+            prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
+            println!(
+                "PASS offline proof {name} k={} verified, changed commitment rejected",
+                circuit.k()
+            );
+            return Ok(());
         }
         if let Some(changes) = &call.changes {
             let tally = tallies.entry(name.clone()).or_default();
