@@ -55,6 +55,7 @@ SUPPORT = {
     "runtime/src/ledger_schema/records.rs": "ed9911befee7472dbeb8b824d52b6bc20de62197add07734c0245eb631b36d6d",
     "runtime/src/ledger_schema/trees.rs": "6c6fe8957c6b96c982cd86ea94d917ffce1977c580eafacdbba53d090bdb6481",
     "runtime/src/ledger_schema/writes.rs": "6902342fb05c5d9bfad32056b0096131bfc03e20d73303f34bfe8788a83e3744",
+    "runtime/src/native_state.rs": "0d30f7159f4dcc102b629f2ec53fd338bae48a4eafad2143217ae753e1028e18",
     "runtime/src/opaque_bytes_codec_tests.rs": "7ee624c579eb46675fc0e9747e7a628f1e9d6d6d2f2144b02b56b565afef595b",
     "runtime/src/packed_return_view_tests.rs": "af6faf1e60c9c9e561ebbcb79a5874e88428753beefa22ca300296149ef82894",
     "runtime/src/plan.rs": "44f11644830a6ab19fe4e440790230472b6d619f4667320cc6c8df3e609cc06e",
