@@ -19,5 +19,6 @@ A call passes through these files:
 | `examples/` | Programs that run against a local network |
 | `tests/` | Rust tests and their saved inputs |
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Pinned Midnight packages and Rust version |
+| `clippy.toml` | The limit of 100 lines for a production function |
 
 Run one suite with `cargo test --manifest-path runtime/Cargo.toml --locked --test structured_cells`.
