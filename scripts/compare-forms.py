@@ -22,7 +22,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tests/compiler-core/forms.json"
-PRELUDE = ROOT / "tests/compiler-core/FormCases.lean"
+PRELUDE = Path("tests/compiler-core/FormCases.lean")
 WORK = Path("build/experiments/forms")
 FRONTENDS = ("core", "authored")
 GENERATOR = {
@@ -57,12 +57,14 @@ ONLY = {
 }
 VALUES = {
     "core": [*TYPES, "phase", "1", "shieldedBurnKey()", "missing", 'assert(flag, "held", small)',
-             'assert(flag, "held", digest)', "sub(small, small)"],
+             'assert(flag, "held", digest)', 'assert(flag, "held", flag)', "sub(small, small)",
+             "byteAt(shieldedBurnKey(), 0)"],
     "authored": [*TYPES, *ONLY["authored"], "1", "missing", "witness FormCases.lookup(number)",
                  "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)"],
 }
 BESIDE = ("number", "small", "1")
-NEAR = [("small", "wide"), ("score", "level"), ("score", "small"), ("amount", "number"),
+NEAR = [("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "digest"),
+        ('assert(flag, "held", flag)', "flag"), ("small", "wide"), ("score", "level"), ("score", "small"), ("amount", "number"),
         ("digest", "short"), ("kp", "rp"), ("ks", "es"), ("jp", "js"), ("phase", "score"),
         ("status", "other"), ("pair", "status"), ("tuple(small, flag)", "tuple(wide, flag)"),
         ("tuple(small, flag)", "tuple(1, flag)"), ("tuple(small, 1)", "tuple(number, flag)"),
@@ -366,8 +368,9 @@ def main():
     record = args.record.resolve() if args.record else None
     actual = run_all(args.jobs, args.only)
     pinned = summary(actual)
-    if wrong := wrongly_refused(pinned):
-        raise SystemExit("\n".join([*wrong, "FAIL"]))
+    wrong = wrongly_refused(pinned)
+    if wrong and (record or args.update):
+        raise SystemExit("\n".join([*wrong, "FAIL nothing recorded"]))
     if record:
         record.write_text(json.dumps(actual, indent=1, sort_keys=True) + "\n")
         return
@@ -382,6 +385,7 @@ def main():
         rows = json.loads(BASELINE.read_text())
         found = differences({form: row for form, row in rows.items() if form in actual or not args.only},
                             pinned)
+    found = [*wrong, *found]
     if found:
         raise SystemExit("\n".join([*found[:40], f"FAIL {len(found)} differences"]))
     print(f"PASS {len(actual)} forms, {sum(row[0] for row in pinned.values())} cases, "
