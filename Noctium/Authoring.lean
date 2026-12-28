@@ -149,45 +149,6 @@ scoped syntax nltype : noctium_witness_result
 scoped syntax (name := noctiumWitnessDeclarationCommand) "noctium_witness" ident
   "(" noctium_witness_parameter,* ")" ":" noctium_witness_result : command
 
-scoped syntax "witness" ident "(" nlexpr,* ")" : nlexpr
-scoped syntax "hashToCurveValue(" nlexpr ")" : nlexpr
-scoped syntax "if" nlexpr "then" nlexpr "else" nlexpr : nlexpr
-scoped syntax "cast(" "Payload" ident "," nlexpr ")" : nlexpr
-declare_syntax_cat noctium_callback_step
-scoped syntax "let" ident ":=" nlexpr : noctium_callback_step
-scoped syntax "assert" nlexpr "," str : noctium_callback_step
-scoped syntax "do" noctium_callback_step* "return" nlexpr "end" : nlexpr
-scoped syntax "map(" "[" nlexpr,* "]" "," "fun" ident* "=>" nlexpr ")" : nlexpr
-scoped syntax "fold(" nlexpr "," "[" nlexpr,* "]" "," "fun" ident* "=>" nlexpr ")" : nlexpr
-scoped syntax "encode(" ident "," nlexpr ")" : nlexpr
-scoped syntax "decode(" ident "," nlexpr ")" : nlexpr
-scoped syntax "deserialize(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "default(" "Payload" ident ")" : nlexpr
-declare_syntax_cat noctium_record_field
-scoped syntax ident ":=" nlexpr : noctium_record_field
-scoped syntax ".." nlexpr : noctium_record_field
-scoped syntax "record(" "Payload" ident "," "{" noctium_record_field,* "}" ")" : nlexpr
-declare_syntax_cat noctium_tuple_item
-scoped syntax nlexpr : noctium_tuple_item
-scoped syntax ".." nlexpr : noctium_tuple_item
-scoped syntax "tuple(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax (name := readablePackBytes) "packBytes(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax (name := readableVector) "vector(" noctium_tuple_item,* ")" : nlexpr
-scoped syntax "vector(" "Payload" ident "," "[" noctium_tuple_item,* "]" ")" : nlexpr
-scoped syntax "some(" nlexpr ")" : nlexpr
-scoped syntax "none(" "Payload" ident ")" : nlexpr
-scoped syntax "none(" nltype ")" : nlexpr
-scoped syntax "none(" ident ")" : nlexpr
-scoped syntax "either(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax (name := readableEitherLeft) "left(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "right(" "Payload" ident "," nlexpr ")" : nlexpr
-scoped syntax "field(" nlexpr "," ident ")" : nlexpr
-scoped syntax "elementAt(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax (name := readableSequenceSlice) "slice(" nlexpr "," num "," num ")" : nlexpr
-scoped syntax "enumTag(" nlexpr ")" : nlexpr
-scoped syntax "enumMember(" ident "," ident ")" : nlexpr
-scoped syntax notFollowedBy(&"assertThen" <|> &"assertUnit") ident "(" nlexpr,* ")" : nlexpr
-
 declare_syntax_cat noctium_witness_statement
 scoped syntax "public" ident ":" noctium_witness_input_type ("as" noctium_bind_pattern)? :
   noctium_witness_statement

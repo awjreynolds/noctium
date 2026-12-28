@@ -14,6 +14,7 @@ import Noctium.Types.Either
 import Noctium.EntryPointHash
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
+import Noctium.Frontend.Syntax
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -191,7 +192,7 @@ private def callAbiShape (fields : List (String × Ty))
         .view (members.map fun (member, type) => (fieldNames.idxOf member, type))
       else .viewField
 
-private def sameCallInterfaceShape (expected actual : CallInterface) : Bool :=
+private def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
   expected.argumentViews.length == actual.argumentViews.length &&
   expected.resultViews.length == actual.resultViews.length &&
   callAbiShape expected.argumentFields expected.argumentViews ==
@@ -289,176 +290,9 @@ initialize moduleBuildRegistry : SimplePersistentEnvExtension ModuleBuildInfo (A
     addEntryFn := Array.push
   }
 
-declare_syntax_cat nltype
-scoped syntax (name := nominalUIntTypeName) (priority := low) ident : nltype
-scoped syntax (name := unknownSizedType) (priority := low) ident num : nltype
-scoped syntax "Native" : nltype
-scoped syntax "Bool" : nltype
-scoped syntax "UInt" num : nltype
-scoped syntax "UIntRange" num : nltype
-scoped syntax "Bytes32" : nltype
-scoped syntax "ContractRef" ident : nltype
-scoped syntax "Bytes" num : nltype
-scoped syntax "OpaqueBytes" : nltype
-scoped syntax "OpaqueString" : nltype
-scoped syntax "JubjubScalar" : nltype
-scoped syntax "JubjubPoint" : nltype
-scoped syntax "Secp256k1Base" : nltype
-scoped syntax "Secp256k1Scalar" : nltype
-scoped syntax "Secp256k1Point" : nltype
-scoped syntax "Secp256r1Base" : nltype
-scoped syntax "Secp256r1Scalar" : nltype
-scoped syntax "Secp256r1Point" : nltype
-scoped syntax "Curve25519Base" : nltype
-scoped syntax "Curve25519Scalar" : nltype
-scoped syntax "Curve25519Point" : nltype
-scoped syntax "[" nltype,* "]" : nltype
-scoped syntax "Vector(" num "," nltype ")" : nltype
-scoped syntax "Maybe(" nltype ")" : nltype
-scoped syntax "Either(" nltype "," nltype ")" : nltype
 scoped syntax (name := noctiumEnumTypeCommand) "noctium_enum" ident "where" ident* "end" : command
 scoped syntax (name := noctiumUIntTypeCommand) "noctium_uint_type" ident ":="
   "UInt" num : command
-
-declare_syntax_cat nlexpr
-scoped syntax ident : nlexpr
-scoped syntax num : nlexpr
-scoped syntax "true" : nlexpr
-scoped syntax "false" : nlexpr
-scoped syntax "let" ident ":=" nlexpr "in" nlexpr : nlexpr
-scoped syntax (name := ordinaryTupleProjectionSyntax) "tupleAt(" ident "," num ")" : nlexpr
-scoped syntax "assert(" nlexpr "," str "," nlexpr ")" : nlexpr
-scoped syntax "assert(" nlexpr "," str ")" : nlexpr
-scoped syntax "add(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "mul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "sub(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "inv(" nlexpr ")" : nlexpr
-scoped syntax "copyValue(" nlexpr ")" : nlexpr
-scoped syntax "uint(" num ")" : nlexpr
-scoped syntax "cast(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "default(" nltype ")" : nlexpr
-scoped syntax "disclose(" nlexpr ")" : nlexpr
-scoped syntax "assumeFreshOpening(" nlexpr ")" : nlexpr
-scoped syntax "boolAnd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolOr(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolNot(" nlexpr ")" : nlexpr
-scoped syntax "andThen(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "orElse(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolXor(" nlexpr "," nlexpr ")" : nlexpr
-declare_syntax_cat nlorder
-scoped syntax "<" : nlorder
-scoped syntax "<=" : nlorder
-scoped syntax ">" : nlorder
-scoped syntax ">=" : nlorder
-scoped syntax:65 (name := infixSubtraction) nlexpr:66 "-" nlexpr:66 : nlexpr
-scoped syntax:50 (name := solidityEquality) nlexpr:51 "==" nlexpr:51 : nlexpr
-scoped syntax:50 nlexpr:51 nlorder nlexpr:51 : nlexpr
-
-def orderFlags (op : TSyntax `nlorder) : _root_.Bool × _root_.Bool :=
-  match op with
-  | `(nlorder| <) => (Bool.false, Bool.false)
-  | `(nlorder| <=) => (Bool.true, Bool.true)
-  | `(nlorder| >) => (Bool.true, Bool.false)
-  | _ => (Bool.false, Bool.true)
-
-scoped syntax "eq(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "poseidon2(" num "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "persistentHash32(" nlexpr ")" : nlexpr
-scoped syntax "sha256(" nlexpr ")" : nlexpr
-scoped syntax "sha512(" nlexpr ")" : nlexpr
-scoped syntax "keccak256(" nlexpr ")" : nlexpr
-scoped syntax "secp256k1EcdsaVerify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256r1EcdsaVerify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubSchnorrVerify(" "[" nlexpr,* "]" "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "ed25519Verify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256k1EthereumAddress(" nlexpr ")" : nlexpr
-scoped syntax "reverseBytes32(" nlexpr ")" : nlexpr
-scoped syntax "bytes(" num "," str ")" : nlexpr
-scoped syntax "reverseBytes(" nlexpr ")" : nlexpr
-scoped syntax "sliceBytes(" nlexpr "," num "," num ")" : nlexpr
-scoped syntax "concatBytes(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "bytes32(" str ")" : nlexpr
-scoped syntax "nativeToken()" : nlexpr
-scoped syntax "tokenType(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "publicAddressContract(" nlexpr ")" : nlexpr
-scoped syntax "publicAddressUser(" nlexpr ")" : nlexpr
-scoped syntax "persistentHashVector32(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentHashNative(" nlexpr ")" : nlexpr
-scoped syntax "persistentHashNativeVector(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentHashFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "hashToCurveFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "sha512Fab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "keccak256Fab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentCommitFab(" ident "," ident "," nlexpr "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientCommitFab(" ident "," ident "," nlexpr "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashNativeVector(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashValue(" nlexpr ")" : nlexpr
-scoped syntax "shieldedOutputNonce(" nlexpr ")" : nlexpr
-scoped syntax "shieldedBurnKey(" ")" : nlexpr
-scoped syntax "shieldedIndexedNonce(" nlexpr "," nlexpr ")" : nlexpr
-declare_syntax_cat nlcallvalue
-scoped syntax nlexpr : nlcallvalue
-scoped syntax ident ":=" "fields(" nlexpr,* ")" : nlcallvalue
-scoped syntax "callCommitment(" ident "," str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "callCommitment(" str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "callCommitment(" ident "," ident "," str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "persistentHashPoint(" nlexpr ")" : nlexpr
-scoped syntax "hashToCurve(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "toBytes32(" nlexpr ")" : nlexpr
-/-- Decode little-endian bytes. A value at or above the field order, or above the UInt maximum, is
-refused, and so is a point encoding that is not canonical. -/
-scoped syntax "fromBytes(" nltype "," nlexpr ")" : nlexpr
-/-- Decode little-endian bytes modulo the field order, as a signature or hash-to-scalar standard
-prescribes. Several inputs have the same result, so neither may be used as an identity. -/
-scoped syntax "reduceBytes(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "serialize(" nlexpr "," num ")" : nlexpr
-scoped syntax "toBytes(" nlexpr "," num ")" : nlexpr
-scoped syntax "deserialize(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "byteAt(" nlexpr "," num ")" : nlexpr
-/-- The low 31 bytes of a Bytes32 as a Native value. The last byte is dropped, so 256 inputs have
-the same result: it is not injective, and its input must not be used as an identity. -/
-scoped syntax "degradeToNative(" nlexpr ")" : nlexpr
-scoped syntax "upgradeFromNative(" nlexpr ")" : nlexpr
-/-- A Native value modulo the Jubjub subgroup order. Up to nine inputs have the same result, so its
-input must not be used as an identity. -/
-scoped syntax "reduceToJubjubScalar(" nlexpr ")" : nlexpr
-scoped syntax "jubjubScalarToNative(" nlexpr ")" : nlexpr
-scoped syntax "jubjubMulGenerator(" nlexpr ")" : nlexpr
-scoped syntax "jubjubMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubAdd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubNeg(" nlexpr ")" : nlexpr
-scoped syntax "jubjubX(" nlexpr ")" : nlexpr
-scoped syntax "jubjubY(" nlexpr ")" : nlexpr
-scoped syntax "jubjubFromCoordinates(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256k1Base(" num ")" : nlexpr
-scoped syntax "secp256k1Scalar(" num ")" : nlexpr
-scoped syntax "secp256k1Point(" num "," num ")" : nlexpr
-scoped syntax "secp256k1Identity()" : nlexpr
-scoped syntax "secp256r1Base(" num ")" : nlexpr
-scoped syntax "secp256r1Scalar(" num ")" : nlexpr
-scoped syntax "secp256r1Point(" num "," num ")" : nlexpr
-scoped syntax "secp256r1Identity()" : nlexpr
-scoped syntax "curve25519Base(" num ")" : nlexpr
-scoped syntax "curve25519Scalar(" num ")" : nlexpr
-scoped syntax "curve25519Point(" num "," num ")" : nlexpr
-scoped syntax "curve25519Identity()" : nlexpr
-scoped syntax "foreignAdd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignSub(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignNeg(" nlexpr ")" : nlexpr
-scoped syntax "foreignInv(" nlexpr ")" : nlexpr
-scoped syntax "curveMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "curveMulGenerator(" nlexpr ")" : nlexpr
-scoped syntax "curveX(" nlexpr ")" : nlexpr
-scoped syntax "curveY(" nlexpr ")" : nlexpr
-scoped syntax "curveFromCoordinates(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignToBytes(" nlexpr ")" : nlexpr
 
 /-- Expand token-color helpers through the ordinary Bytes32 literal and hash
 surface so every frontend path shares the same padding and hashing rules. -/
