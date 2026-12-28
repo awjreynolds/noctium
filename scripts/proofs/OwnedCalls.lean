@@ -48,4 +48,17 @@ run_cmd do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
 
+#eval show IO Unit from do
+  let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"
+    | throw (IO.userError "EFFECT_CALL_ARTIFACTS must name the artifact directory")
+  for call in [transfer, mint] do
+    let emitted (suffix : String) := return (← IO.FS.readBinFile
+      (System.FilePath.mk directory / s!"Mine.{call.name}.{suffix}")).data.toList
+    let circuit ← emitted "zkir"
+    unless check Mine.state call circuit do
+      throw (IO.userError s!"{call.name}: the circuit failed its check")
+    unless checkPlan `Mine Mine.constructor Mine.state call circuit (← emitted "impact.json") do
+      throw (IO.userError s!"{call.name}: the plan failed its check")
+    IO.println s!"Owned {call.name}: both premises hold for the emitted files"
+
 end Noctium.OwnedCalls

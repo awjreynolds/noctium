@@ -31,10 +31,10 @@ export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan \
-  examples.StandardEvents >&2
+  examples.StandardEvents examples.Owned.Contract >&2
 
 mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
-contracts=(tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
+contracts=(tests/EffectCallOrder tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
   tests/EffectCallReads tests/EffectCallRecords tests/EventAssertionRollback
   tests/Issue43MapMembership tests/NativeBlockTime tests/NativeContractAddress tests/NativeSet
   tests/NestedMapSize tests/ZeroWidthSet tests/HelperLowering tests/NativeHelperBranches)
@@ -46,13 +46,15 @@ isolated_lean -D warningAsError=true --root=examples/Owned -o "$scratch/oleans/C
   examples/Owned/Contract.lean >&2
 isolated_lean -D warningAsError=true -o "$scratch/oleans/Proof.olean" \
   examples/Owned/Proof.lean >&2
-isolated_lean -D warningAsError=true scripts/proofs/OwnedCalls.lean
 # No rewrite option appears here, so the files are what a user gets.
-for module in "${contracts[@]}" examples/StandardEvents; do
+for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract; do
   emit "$module.lean" "$(basename "$module")"
   find "$scratch/$(basename "$module")" \( -name '*.zkir' -o -name '*.impact.json' \) \
     -exec cp {} "$scratch/artifacts/" \;
 done
+isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
+  scripts/proofs/OwnedCalls.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
   -D warningAsError=true scripts/proofs/EffectCallReplay.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \

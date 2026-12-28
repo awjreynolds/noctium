@@ -1,4 +1,5 @@
 import proofs.EffectCallPlan
+import examples.Owned.Contract
 import proofs.BooleanCalls
 import proofs.EffectCalls
 
@@ -182,6 +183,8 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
     (operation : Operation) (needs : List String) (same : Nat) : IO String := do
   let circuit := (← IO.FS.readBinFile (directory / (file ++ ".zkir"))).data.toList
   let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
+  unless check contract.state operation.source circuit do
+    throw (IO.userError s!"{file}: the circuit failed its check")
   let name := (file.splitOn ".").dropLast.foldl Lean.Name.str .anonymous
   let steps ← IO.ofExcept (circuitRows circuit)
   let some parts := compileParts steps operation.state operation.source
@@ -240,7 +243,9 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
       ("StandardEvents.Token.logSpend", StandardEvents.Token, logSpend, ["nullifier"], 0),
       ("NativeHelperBranches.update", NativeHelperBranches, update, ["enabled"], 2),
       ("HelperLowering.Vault.transfer", HelperLowering.Vault, transfer, [], 21),
-      ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310)].mapM
+      ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310),
+      ("Mine.transfer", Mine, named Mine.state Mine.entrypoints "transfer", ["secret"], 6),
+      ("Mine.mint", Mine, named Mine.state Mine.entrypoints "mint", ["secret"], 17)].mapM
     fun (file, contract, operation, needs, same) =>
       IO.asTask (replay directory file contract operation needs same)
   for task in tasks do IO.println (← IO.ofExcept task.get)

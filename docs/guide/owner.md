@@ -149,7 +149,7 @@ Proved for the source contract, for every accepted call after a deployment:
 
 Not proved:
 
-- That the compiled circuit follows these rules. The circuit proof is not joined yet, so only tests connect the two.
+- That the circuit you compile follows these rules. The repository [joins its own compiled Owned files](../compatibility/compositions.md#plan-file) to them, under assumptions about Midnight’s ledger that are still being checked. The commands on this page do not run that check.
 - That nobody finds a second secret with the same hash, or that the owner keeps the secret safe.
 - That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
 
