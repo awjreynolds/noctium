@@ -191,7 +191,7 @@ The experiment found two holes, both closed:
 
 A test of the map found a third: a test that always runs counted as cover for an unknown file, so the file forced nothing.
 
-One live case. `claim1` removes a domain check in `Noctium/Claim.lean`. The map chose 238 of 1,570 Lean files. `--run-lean` compiled them with their imports, and one failed: `tests/Claim.lean`, at the check that Night 195 names.
+One live case. `claim1` removes a domain check in `Noctium/Claim.lean`. The map chose 238 of 1,570 Lean files. `--run-lean` compiled them with their imports, and one failed: `tests/Claim.lean`, at the check that Night 195 names. Then the 1,332 files that were not chosen ran with the same fault in place. One failed, `examples/Owned/Proof.lean:712`. It fails with the same error without the fault and does not import `Claim`, so it is a fault of `e6579e6f0` and not a miss.
 
 Weak points of this proof: for most compiler faults the choice contains over 90% of the files, so a miss is unlikely there. 117 of the 186 later faults belong to Python tests, which always run. The hard cases are the 40 files chosen for `Claim.lean` and the data files.
 
