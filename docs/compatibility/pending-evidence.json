@@ -1,5 +1,5 @@
 {
-  "sources": "b23eda392457749cf57c967ea96e0b64783bd1381c63ad3425cb19e7e039f1b9",
+  "sources": "5540cdb89c9371916a2258e47163a92fd8f5262f5ba09004bac121765da9325f",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -864,7 +864,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "0afcb302e4faeeb2f10c795721e481bc9b95f57e20465dcd4a082f2fff05fa8f"
+      "digest": "bc015064d056c148b2bcbf76e9b57f190cf730ce41c4dcdd077d39cf90b2fc48"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -2076,7 +2076,7 @@
       "record": "runtime/src/control.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "fd9cb1918ce0c7eed8bb31ecc76ea315a83435e1a8b115c19f58630d75792dc8"
+      "digest": "05366e84efa438955cf2f6545746495d9bd14be37fb6b5f4bb588fa93fa46da2"
     },
     {
       "record": "runtime/src/localnet.rs",
