@@ -1,5 +1,5 @@
 {
-  "sources": "4b1d5334e76767ba3b5776f573c5adabc6f6a76032f8c4a8b2a9acea85bef55b",
+  "sources": "e7dba70544d74db00084b16bd1048d0149d9382c714b6a3fe3b6939e2c792471",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -153,7 +153,7 @@
     "docs/development/public-bytes32.md": "95f303ee8795828a645b771a1e6c6011b3ac6a37e95abd65112918375221846b",
     "docs/development/release-manifest.md": "765e20a1aa2d21ef019636ad765d0c939d59eb863f22d3bb95118c22b01096e8",
     "docs/development/scalar-cell-transcript.md": "fbe50b43fdbd69da3694aeaa741eb846143648181f11e57f12faaf354c7117c3",
-    "docs/development/scalar-from-bytes.md": "412d35e14568154b072f9f74b764b6188c598188d82067937e58e62a8d82db63",
+    "docs/development/scalar-from-bytes.md": "eca3afce510345e9078f8a06505db3c741ca01a88d0a97b5d545c871ac90ed2b",
     "docs/development/scalar-serialization.md": "3d6f5a6b20fa1851caeea34fc31b90a4fefd661c7f3879ec38471cb6c308cc74",
     "docs/development/sdk-clean-build.md": "fbf42928a4ed77fbf587ee27ef168cc62df5b985adbdcfbd57d17d9c94222719",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
@@ -3265,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "ee824ba745a357a407dba522bf9a5bb852dffe34b975d812aee7c1fd57928a51"
+      "digest": "cbf11fb676a5010a8691387354806dab59f214420e47e93873b99c4c3fe7ec6b"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

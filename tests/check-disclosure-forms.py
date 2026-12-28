@@ -6,7 +6,9 @@ source = Path("Noctium/Authoring.lean").read_text()
 lower = source.split("private partial def lowerExpr ", 1)[1].split(
     'throwErrorAt stx "unsupported readable witness expression"', 1
 )[0]
-cases = "\n".join(line for line in lower.splitlines() if line.startswith("  | "))
+numbers = Path("Noctium/Frontend/Surface/Number.lean").read_text()
+readers = [line for line in numbers.splitlines() if "some (.inverse" not in line]
+cases = "\n".join(line for line in [*lower.splitlines(), *readers] if line.startswith("  | `"))
 patterns = re.findall(r"`\(nlexpr\| (.*?)\)(?=\s*(?:=>|\||$))", cases, re.M)
 
 

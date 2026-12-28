@@ -89,6 +89,27 @@ end
         self.refused("contract entrypoint references imported circuit 'remote'; include its source declaration in this compilation unit",
                      "lean", source)
 
+    def test_marker_text_is_plain_data(self):
+        marker = "<unsupported-expression>"
+        source = self.source(f"""noctium_circuit plain where
+  output marker : Bytes32 := bytes32("{marker}")
+end
+noctium_witness_circuit authored where
+  output marker : Bytes32 := disclose(bytes32("{marker}"))
+end
+""")
+        output = self.work / "marker"
+        result = self.run_command(CLI, "compile", source, "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        observations = json.loads((output / "authored.observations.json").read_text())
+        self.assertEqual(observations["explicitReleases"], [f'bytes32("{marker}")'])
+        for name in ("plain", "authored"):
+            rows = json.loads((output / f"{name}.zkir").read_text())["instructions"]
+            digits = [row["a"] for row in rows if row["op"] == "add"][:len(marker) - 1]
+            first = next(row["b"] for row in rows if row["op"] == "mul")
+            found = bytes(int(digit, 16) for digit in [first, *digits])
+            self.assertEqual(found[::-1].decode(), marker)
+
     def test_unknown_requirement(self):
         self.refused(f"unknown Noctium source target requirement 'unknown', expected '{TARGET}'",
                      CLI, "check", self.source('set_option noctium.requiredTarget "unknown"\n' + PLAIN))

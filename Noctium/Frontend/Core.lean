@@ -16,6 +16,7 @@ import Noctium.EntryPointHash
 import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
+import Noctium.Frontend.Core.Expression.Number
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -25,54 +26,7 @@ import Lean.Data.EditDistance
 
 namespace Noctium
 open Lean Elab Command
-
-initialize noctiumNominalUIntTypeRegistry : SimplePersistentEnvExtension
-    (String × Noctium.NominalUIntType) (Array (String × Noctium.NominalUIntType)) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
-
-/-- Source-only labels for ordinary Field values represented by Native. -/
-structure NominalFieldType where
-  name : String
-  deriving Repr, BEq, DecidableEq
-
-/-- Source-only identity and declaration order for fieldless enum tags. -/
-structure NominalEnumType where
-  declaration : Types.EnumDecl
-  deriving Repr, BEq, DecidableEq
-
-def NominalEnumType.name (type : NominalEnumType) : String := type.declaration.id
-
-def NominalEnumType.maximum (type : NominalEnumType) : Nat :=
-  type.declaration.variants.length - 1
-
-def NominalEnumType.valueType (type : NominalEnumType) : Ty := .uint type.maximum
-
-private def NominalEnumType.ordinalType (type : NominalEnumType) : NominalUIntType :=
-  {name := type.name, maximum := type.maximum}
-
-initialize noctiumNominalFieldTypeRegistry : SimplePersistentEnvExtension
-    (String × NominalFieldType) (Array (String × NominalFieldType)) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
-
-initialize noctiumNominalEnumTypeRegistry : SimplePersistentEnvExtension
-    (String × Noctium.NominalEnumType) (Array (String × Noctium.NominalEnumType)) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
-
-initialize noctiumImportedModuleTypeRegistry : SimplePersistentEnvExtension
-    (String × Noctium.Modules.TypeInfo) (Array (String × Noctium.Modules.TypeInfo)) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
+open Noctium.Frontend.Core.Internal Noctium.Surface
 
 private def offeredCoinInputs (name : String) : List (String × Ty) := [
   (s!"{name}_nonce", .bytes 32), (s!"{name}_color", .bytes 32), (s!"{name}_value", .uint (2 ^ 128 - 1))]
@@ -137,23 +91,6 @@ initialize migrationRegistry : SimplePersistentEnvExtension Name (Array Name) �
     addEntryFn := Array.push
   }
 
-private structure CallInterface where
-  contract : Name
-  operation : String
-  sourceExport? : Option (Name × String) := none
-  argumentFields : List (String × Ty)
-  argumentContractRefs : List (String × Name) := []
-  argumentNominalUInts : List (String × NominalUIntType) := []
-  argumentNominalFields : List (String × NominalFieldType) := []
-  argumentViews : List (String × List (String × Ty))
-  resultFields : List (String × Ty)
-  resultContractRefs : List (String × Name) := []
-  resultNominalUInts : List (String × NominalUIntType) := []
-  resultNominalFields : List (String × NominalFieldType) := []
-  resultViews : List (String × List (String × Ty))
-  resultMembers : List String := []
-  deriving Inhabited
-
 private structure CallInterfaceSourceRefs where
   contract : Name
   operation : String
@@ -165,16 +102,6 @@ private structure CallInterfaceSourceRefs where
   argumentNominalFields : List (String × NominalFieldType) := []
   resultNominalFields : List (String × NominalFieldType) := []
   deriving Inhabited
-
-/-- A named Lean declaration whose source metadata defines a checked contract ABI. -/
-inductive ContractInterface where
-  | declared
-
-initialize callInterfaceRegistry : SimplePersistentEnvExtension CallInterface (Array CallInterface) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
 
 private inductive CallAbiPart where
   | scalar (type : Ty)
@@ -194,7 +121,7 @@ private def callAbiShape (fields : List (String × Ty))
         .view (members.map fun (member, type) => (fieldNames.idxOf member, type))
       else .viewField
 
-private def CallInterface.singleGroup? (method : CallInterface) : Option String := do
+private def Frontend.Core.Internal.CallInterface.singleGroup? (method : CallInterface) : Option String := do
   let [(name, members)] := method.resultViews | none
   guard (members == method.resultFields)
   guard (members.all fun (_, ty) => match ty with
@@ -202,7 +129,7 @@ private def CallInterface.singleGroup? (method : CallInterface) : Option String 
     | _ => _root_.Bool.false)
   pure name
 
-private def sameCallInterfaceShape (expected actual : CallInterface) : Bool :=
+private def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
   expected.argumentViews.length == actual.argumentViews.length &&
   expected.resultViews.length == actual.resultViews.length &&
   callAbiShape expected.argumentFields expected.argumentViews ==
@@ -221,9 +148,6 @@ private def sameCallInterfaceShape (expected actual : CallInterface) : Bool :=
     actual.argumentFields.map (fun (name, _) => actual.argumentNominalFields.lookup name) &&
   expected.resultFields.map (fun (name, _) => expected.resultNominalFields.lookup name) ==
     actual.resultFields.map (fun (name, _) => actual.resultNominalFields.lookup name)
-
-private def interfaceMethods (name : Name) : CommandElabM (Array CallInterface) := do
-  pure ((callInterfaceRegistry.getState (← getEnv)).filter (·.contract == name))
 
 private structure InterfaceImplementation where
   contract : Name
@@ -296,176 +220,9 @@ initialize moduleBuildRegistry : SimplePersistentEnvExtension ModuleBuildInfo (A
     addEntryFn := Array.push
   }
 
-declare_syntax_cat nltype
-scoped syntax (name := nominalUIntTypeName) (priority := low) ident : nltype
-scoped syntax (name := unknownSizedType) (priority := low) ident num : nltype
-scoped syntax "Native" : nltype
-scoped syntax "Bool" : nltype
-scoped syntax "UInt" num : nltype
-scoped syntax "UIntRange" num : nltype
-scoped syntax "Bytes32" : nltype
-scoped syntax "ContractRef" ident : nltype
-scoped syntax "Bytes" num : nltype
-scoped syntax "OpaqueBytes" : nltype
-scoped syntax "OpaqueString" : nltype
-scoped syntax "JubjubScalar" : nltype
-scoped syntax "JubjubPoint" : nltype
-scoped syntax "Secp256k1Base" : nltype
-scoped syntax "Secp256k1Scalar" : nltype
-scoped syntax "Secp256k1Point" : nltype
-scoped syntax "Secp256r1Base" : nltype
-scoped syntax "Secp256r1Scalar" : nltype
-scoped syntax "Secp256r1Point" : nltype
-scoped syntax "Curve25519Base" : nltype
-scoped syntax "Curve25519Scalar" : nltype
-scoped syntax "Curve25519Point" : nltype
-scoped syntax "[" nltype,* "]" : nltype
-scoped syntax "Vector(" num "," nltype ")" : nltype
-scoped syntax "Maybe(" nltype ")" : nltype
-scoped syntax "Either(" nltype "," nltype ")" : nltype
 scoped syntax (name := noctiumEnumTypeCommand) "noctium_enum" ident "where" ident* "end" : command
 scoped syntax (name := noctiumUIntTypeCommand) "noctium_uint_type" ident ":="
   "UInt" num : command
-
-declare_syntax_cat nlexpr
-scoped syntax ident : nlexpr
-scoped syntax num : nlexpr
-scoped syntax "true" : nlexpr
-scoped syntax "false" : nlexpr
-scoped syntax "let" ident ":=" nlexpr "in" nlexpr : nlexpr
-scoped syntax (name := ordinaryTupleProjectionSyntax) "tupleAt(" ident "," num ")" : nlexpr
-scoped syntax "assert(" nlexpr "," str "," nlexpr ")" : nlexpr
-scoped syntax "assert(" nlexpr "," str ")" : nlexpr
-scoped syntax "add(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "mul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "sub(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "inv(" nlexpr ")" : nlexpr
-scoped syntax "copyValue(" nlexpr ")" : nlexpr
-scoped syntax "uint(" num ")" : nlexpr
-scoped syntax "cast(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "default(" nltype ")" : nlexpr
-scoped syntax "disclose(" nlexpr ")" : nlexpr
-scoped syntax "assumeFreshOpening(" nlexpr ")" : nlexpr
-scoped syntax "boolAnd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolOr(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolNot(" nlexpr ")" : nlexpr
-scoped syntax "andThen(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "orElse(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "boolXor(" nlexpr "," nlexpr ")" : nlexpr
-declare_syntax_cat nlorder
-scoped syntax "<" : nlorder
-scoped syntax "<=" : nlorder
-scoped syntax ">" : nlorder
-scoped syntax ">=" : nlorder
-scoped syntax:65 (name := infixSubtraction) nlexpr:66 "-" nlexpr:66 : nlexpr
-scoped syntax:50 (name := solidityEquality) nlexpr:51 "==" nlexpr:51 : nlexpr
-scoped syntax:50 nlexpr:51 nlorder nlexpr:51 : nlexpr
-
-def orderFlags (op : TSyntax `nlorder) : _root_.Bool × _root_.Bool :=
-  match op with
-  | `(nlorder| <) => (Bool.false, Bool.false)
-  | `(nlorder| <=) => (Bool.true, Bool.true)
-  | `(nlorder| >) => (Bool.true, Bool.false)
-  | _ => (Bool.false, Bool.true)
-
-scoped syntax "eq(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "poseidon2(" num "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "persistentHash32(" nlexpr ")" : nlexpr
-scoped syntax "sha256(" nlexpr ")" : nlexpr
-scoped syntax "sha512(" nlexpr ")" : nlexpr
-scoped syntax "keccak256(" nlexpr ")" : nlexpr
-scoped syntax "secp256k1EcdsaVerify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256r1EcdsaVerify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubSchnorrVerify(" "[" nlexpr,* "]" "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "ed25519Verify(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256k1EthereumAddress(" nlexpr ")" : nlexpr
-scoped syntax "reverseBytes32(" nlexpr ")" : nlexpr
-scoped syntax "bytes(" num "," str ")" : nlexpr
-scoped syntax "reverseBytes(" nlexpr ")" : nlexpr
-scoped syntax "sliceBytes(" nlexpr "," num "," num ")" : nlexpr
-scoped syntax "concatBytes(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "bytes32(" str ")" : nlexpr
-scoped syntax "nativeToken()" : nlexpr
-scoped syntax "tokenType(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "publicAddressContract(" nlexpr ")" : nlexpr
-scoped syntax "publicAddressUser(" nlexpr ")" : nlexpr
-scoped syntax "persistentHashVector32(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentHashNative(" nlexpr ")" : nlexpr
-scoped syntax "persistentHashNativeVector(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentHashFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "hashToCurveFab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "sha512Fab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "keccak256Fab(" ident "," ident "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "persistentCommitFab(" ident "," ident "," nlexpr "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientCommitFab(" ident "," ident "," nlexpr "," "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashNativeVector(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "transientHashValue(" nlexpr ")" : nlexpr
-scoped syntax "shieldedOutputNonce(" nlexpr ")" : nlexpr
-scoped syntax "shieldedBurnKey(" ")" : nlexpr
-scoped syntax "shieldedIndexedNonce(" nlexpr "," nlexpr ")" : nlexpr
-declare_syntax_cat nlcallvalue
-scoped syntax nlexpr : nlcallvalue
-scoped syntax ident ":=" "fields(" nlexpr,* ")" : nlcallvalue
-scoped syntax "callCommitment(" ident "," str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "callCommitment(" str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "callCommitment(" ident "," ident "," str "," nlexpr ","
-  "[" nlcallvalue,* "]" "," "[" nlcallvalue,* "]" ")" : nlexpr
-scoped syntax "persistentHashPoint(" nlexpr ")" : nlexpr
-scoped syntax "hashToCurve(" "[" nlexpr,* "]" ")" : nlexpr
-scoped syntax "toBytes32(" nlexpr ")" : nlexpr
-/-- Decode little-endian bytes. A value at or above the field order, or above the UInt maximum, is
-refused, and so is a point encoding that is not canonical. -/
-scoped syntax "fromBytes(" nltype "," nlexpr ")" : nlexpr
-/-- Decode little-endian bytes modulo the field order, as a signature or hash-to-scalar standard
-prescribes. Several inputs have the same result, so neither may be used as an identity. -/
-scoped syntax "reduceBytes(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "serialize(" nlexpr "," num ")" : nlexpr
-scoped syntax "toBytes(" nlexpr "," num ")" : nlexpr
-scoped syntax "deserialize(" nltype "," nlexpr ")" : nlexpr
-scoped syntax "byteAt(" nlexpr "," num ")" : nlexpr
-/-- The low 31 bytes of a Bytes32 as a Native value. The last byte is dropped, so 256 inputs have
-the same result: it is not injective, and its input must not be used as an identity. -/
-scoped syntax "degradeToNative(" nlexpr ")" : nlexpr
-scoped syntax "upgradeFromNative(" nlexpr ")" : nlexpr
-/-- A Native value modulo the Jubjub subgroup order. Up to nine inputs have the same result, so its
-input must not be used as an identity. -/
-scoped syntax "reduceToJubjubScalar(" nlexpr ")" : nlexpr
-scoped syntax "jubjubScalarToNative(" nlexpr ")" : nlexpr
-scoped syntax "jubjubMulGenerator(" nlexpr ")" : nlexpr
-scoped syntax "jubjubMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubAdd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "jubjubNeg(" nlexpr ")" : nlexpr
-scoped syntax "jubjubX(" nlexpr ")" : nlexpr
-scoped syntax "jubjubY(" nlexpr ")" : nlexpr
-scoped syntax "jubjubFromCoordinates(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "secp256k1Base(" num ")" : nlexpr
-scoped syntax "secp256k1Scalar(" num ")" : nlexpr
-scoped syntax "secp256k1Point(" num "," num ")" : nlexpr
-scoped syntax "secp256k1Identity()" : nlexpr
-scoped syntax "secp256r1Base(" num ")" : nlexpr
-scoped syntax "secp256r1Scalar(" num ")" : nlexpr
-scoped syntax "secp256r1Point(" num "," num ")" : nlexpr
-scoped syntax "secp256r1Identity()" : nlexpr
-scoped syntax "curve25519Base(" num ")" : nlexpr
-scoped syntax "curve25519Scalar(" num ")" : nlexpr
-scoped syntax "curve25519Point(" num "," num ")" : nlexpr
-scoped syntax "curve25519Identity()" : nlexpr
-scoped syntax "foreignAdd(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignSub(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignNeg(" nlexpr ")" : nlexpr
-scoped syntax "foreignInv(" nlexpr ")" : nlexpr
-scoped syntax "curveMul(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "curveMulGenerator(" nlexpr ")" : nlexpr
-scoped syntax "curveX(" nlexpr ")" : nlexpr
-scoped syntax "curveY(" nlexpr ")" : nlexpr
-scoped syntax "curveFromCoordinates(" nlexpr "," nlexpr ")" : nlexpr
-scoped syntax "foreignToBytes(" nlexpr ")" : nlexpr
 
 /-- Expand token-color helpers through the ordinary Bytes32 literal and hash
 surface so every frontend path shares the same padding and hashing rules. -/
@@ -845,43 +602,6 @@ scoped syntax (name := implementsCommand) "noctium_implements" ident "implements
 
 open scoped Noctium
 
-def nominalUIntTypeIdentifier (stx : TSyntax `nltype) : Option Syntax := do
-  let `(nltype| $name:ident) := stx | none
-  pure name.raw
-
-private def spellingHint (name : String) (choices : List String) : String := Id.run do
-  let mut best := min 3 ((name.length + 2) / 3)
-  let mut suggestion := ""
-  for choice in choices do
-    if let some distance := EditDistance.levenshtein name choice best then
-      if distance ≤ best && (suggestion.isEmpty || distance < best) then
-        best := distance
-        suggestion := choice
-  if suggestion.isEmpty || suggestion == name then return ""
-  return s!"\nhelp: Did you mean '{suggestion}'?"
-
-private def typeHint (name : String) : CommandElabM String := do
-  let env ← getEnv
-  return spellingHint name <| ["Native", "Bool", "UInt", "UIntRange", "Bytes32", "Bytes",
-    "OpaqueBytes", "OpaqueString", "JubjubScalar", "JubjubPoint", "Secp256k1Base",
-    "Secp256k1Scalar", "Secp256k1Point", "Secp256r1Base", "Secp256r1Scalar",
-    "Secp256r1Point", "Curve25519Base", "Curve25519Scalar", "Curve25519Point"] ++
-    (noctiumNominalUIntTypeRegistry.getState env).toList.map Prod.fst ++
-    (noctiumNominalEnumTypeRegistry.getState env).toList.map Prod.fst ++
-    (noctiumNominalFieldTypeRegistry.getState env).toList.map Prod.fst ++
-    (noctiumImportedModuleTypeRegistry.getState env).toList.map Prod.fst
-
-def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalUIntType := do
-  let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
-  let current := ((← getCurrNamespace) ++ name).toString
-  match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
-  | some (_, declaration) => pure declaration
-  | none =>
-    let width := (name.toString.drop 4).toString
-    if name.toString.toLower.startsWith "uint" && width.toNat?.isSome then
-      throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
-    throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
-
 def sourceTypeDeclared (env : Environment) (name : String) : _root_.Bool :=
   (noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name) ||
   (noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name) ||
@@ -932,52 +652,6 @@ def sourceTypeDeclared (env : Environment) (name : String) : _root_.Bool :=
     modifyEnv fun env => noctiumNominalUIntTypeRegistry.addEntry env (fullName, declaration)
   | _ => throwUnsupportedSyntax
 
-def readTy (stx : TSyntax `nltype) : CommandElabM Ty :=
-  match stx with
-  | `(nltype| Native) => pure .native
-  | `(nltype| Bool) => pure .bool
-  | `(nltype| UInt $bits:num) =>
-    match ScalarPolicy.sized bits.getNat with
-    | .ok (.uint maximum) => pure (.uint maximum)
-    | .error message => throwErrorAt stx message
-    | _ => throwErrorAt stx "invalid unsigned width"
-  | `(nltype| UIntRange $exclusive:num) =>
-    match ScalarPolicy.bounded exclusive.getNat with
-    | .ok (.uint maximum) => pure (.uint maximum)
-    | .error message => throwErrorAt stx message
-    | _ => throwErrorAt stx "invalid unsigned range"
-  | `(nltype| Bytes32) => pure (.bytes 32)
-  | `(nltype| Bytes $length:num) => do
-    if length.getNat > Noctium.maxPublicBytesLength then
-      throwErrorAt length s!"byte string length exceeds the maximum of {Noctium.maxPublicBytesLength}"
-    pure (.bytes length.getNat)
-  | `(nltype| OpaqueBytes) => pure .opaqueBytes
-  | `(nltype| OpaqueString) => pure .opaqueString
-  | `(nltype| JubjubScalar) => pure .jubjubScalar
-  | `(nltype| JubjubPoint) => pure .jubjubPoint
-  | `(nltype| Secp256k1Base) => pure (.foreign (.base .secp256k1))
-  | `(nltype| Secp256k1Scalar) => pure (.foreign (.scalar .secp256k1))
-  | `(nltype| Secp256k1Point) => pure (.foreign (.point .secp256k1))
-  | `(nltype| Secp256r1Base) => pure (.foreign (.base .secp256r1))
-  | `(nltype| Secp256r1Scalar) => pure (.foreign (.scalar .secp256r1))
-  | `(nltype| Secp256r1Point) => pure (.foreign (.point .secp256r1))
-  | `(nltype| Curve25519Base) => pure (.foreign (.base .curve25519))
-  | `(nltype| Curve25519Scalar) => pure (.foreign (.scalar .curve25519))
-  | `(nltype| Curve25519Point) => pure (.foreign (.point .curve25519))
-  | `(nltype| $name:ident) => do
-    throwErrorAt name s!"unsupported Noctium type '{name.getId}'{← typeHint name.getId.toString}"
-  | _ => throwErrorAt stx "unsupported Noctium type"
-
-structure CircuitSourceType where
-  type : Ty
-  nominalUInt : Option NominalUIntType := none
-  nominalField : Option NominalFieldType := none
-  nominalEnum : Option NominalEnumType := none
-  contractRef : Option Name := none
-
-def CircuitSourceType.nominalFieldName (source : CircuitSourceType) : Option String :=
-  source.nominalField.map (·.name)
-
 private structure CircuitTupleInput where
   name : String
   aliases : List String
@@ -1015,37 +689,6 @@ private partial def resolveCircuitTupleProjections
         return .node info kind (← args.mapM (go visible))
       | _ => pure raw
   if tupleInputs.isEmpty then pure stx else return ⟨← go tupleInputs stx.raw⟩
-
-def readCircuitSourceType (stx : TSyntax `nltype)
-    (allowNominalField : _root_.Bool := _root_.Bool.false)
-    (allowNominalEnum : _root_.Bool := _root_.Bool.false) : CommandElabM CircuitSourceType := do
-  if let `(nltype| ContractRef $interface:ident) := stx then
-    let name ← liftCoreM <| resolveGlobalConstNoOverload interface
-    let declaration ← getConstInfo name
-    unless declaration.type.isConstOf ``ContractInterface do
-      throwErrorAt interface s!"'{name}' is not a declared contract interface"
-    if (← interfaceMethods name).isEmpty then
-      throwErrorAt interface s!"'{name}' is not a declared contract interface"
-    return {type := .bytes 32, contractRef := some name}
-  if let `(nltype| $name:ident) := stx then
-    let registry := noctiumNominalFieldTypeRegistry.getState (← getEnv)
-    let current := ((← getCurrNamespace) ++ name.getId).toString
-    if let some (_, declaration) := registry.find? (·.1 == current) <|>
-        registry.find? (·.1 == name.getId.toString) then
-      if allowNominalField then
-        return {type := .native, nominalField := some declaration}
-      throwErrorAt name s!"nominal Field alias '{name.getId}' is not supported here; use Native"
-    if allowNominalEnum then
-      let enumRegistry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
-      if let some (_, declaration) := enumRegistry.find? (·.1 == current) <|>
-          enumRegistry.find? (·.1 == name.getId.toString) then
-        return {
-          type := declaration.valueType, nominalEnum := some declaration
-          nominalUInt := some declaration.ordinalType}
-  if let some name := nominalUIntTypeIdentifier stx then
-    let declaration ← resolveNominalUIntType name.getId name
-    return {type := .uint declaration.maximum, nominalUInt := some declaration}
-  return {type := ← readTy stx}
 
 private def elaborateInterfaceValues (values : Array (TSyntax `nlinterfacevalue)) :
     CommandElabM (List (String × Ty) × List (String × Name) ×
@@ -1099,8 +742,6 @@ private def elaborateInterfaceValues (values : Array (TSyntax `nlinterfacevalue)
     if isView then views := views ++ [(label, members)]
   pure (fields, contractRefs, nominalUInts, views)
 
-private def stringTerm (value : String) : TSyntax `term := ⟨Syntax.mkStrLit value⟩
-private def natTerm (value : Nat) : TSyntax `term := ⟨Syntax.mkNumLit (toString value)⟩
 
 private def foreignPointExprTerm (stx : Syntax) (curve : Foreign.Curve)
     (x y : Nat) : CommandElabM (TSyntax `term) := do
@@ -1155,57 +796,10 @@ private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
   `({ file := $(stringTerm file), line := $(natTerm pos.line),
       column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
 
-private abbrev Bindings := List (String × Ty × TSyntax `term)
-
 private partial def syntaxIdentifiers : Syntax → List String
   | .ident _ _ name _ => [name.toString]
   | .node _ _ children => children.toList.flatMap syntaxIdentifiers
   | _ => []
-
-/-- Whether an expression constant contains a name as a string, or refers to one that does. -/
-private partial def constantMentions (environment : Environment) (name : String)
-    (constant : Name) : _root_.Bool :=
-  (environment.find? constant).any fun info =>
-    info.type.isAppOf ``Noctium.Expr &&
-      info.value?.any fun value =>
-        (value.find? (· == .lit (.strVal name))).isSome ||
-          value.getUsedConstants.any (constantMentions environment name)
-
-/-- Whether a term contains a name as a string, in the term or in an expression that it refers to. -/
-partial def termMentions (environment : Environment) (name : String) : Syntax → _root_.Bool
-  | .ident _ _ written resolved =>
-    let constants := written.eraseMacroScopes :: resolved.filterMap fun
-      | .decl constant _ => some constant
-      | .namespace _ => none
-    constants.any (constantMentions environment name)
-  | stx@(.node _ _ children) =>
-    stx.isStrLit? == some name || children.any (termMentions environment name)
-  | .atom .. | .missing => _root_.Bool.false
-
-/-- A name for a new binder that no value in scope binds or reads. It stays as written if it can.
-
-Values are lowered before the binder around them exists. If such a value reads the name, the binder
-captures it. If it binds the name, it captures the new reference under it. `Disclosure.origins`
-refuses a binder whose name is already in scope. -/
-private def freshBinderName (written : String) (values : List (TSyntax `term)) :
-    CommandElabM String := do
-  let environment ← getEnv
-  let mut candidate := written
-  let mut suffix := 0
-  while values.any (termMentions environment candidate ·.raw) do
-    candidate := s!"{written}_local{suffix}"
-    suffix := suffix + 1
-  return candidate
-
-/-- Bind a value in an expression. The body gets the reference to it. Every binder of this frontend
-goes through here. `values` holds the values that the body reads apart from the environment. -/
-private def bindExpression (env : Bindings) (written : String) (type : Ty)
-    (value : TSyntax `term) (values : List (TSyntax `term))
-    (body : TSyntax `term → CommandElabM (α × TSyntax `term)) :
-    CommandElabM (α × TSyntax `term) := do
-  let name := stringTerm (← freshBinderName written (env.map (·.2.2) ++ values))
-  let (result, body) ← body (← `(Noctium.Expr.ref (ty := $(← tyTerm type)) $name))
-  return (result, ← `(Noctium.Expr.letE $name $value $body))
 
 private def callExpressions (role : String) (ordered : List (String × Ty))
     (groups : List (String × List (String × Ty)))
@@ -1267,103 +861,6 @@ private def commitmentHashWith (env : Bindings)
           bindFields (index + 1) (fields ++ [← `(Noctium.Expr.nativeCallFields $reference)]) rest
   return (.native, (← bindFields 0 [] values).2)
 
-private def diagnosticType : Ty → String
-  | .native => "Native"
-  | .bool => "Bool"
-  | .uint maximum =>
-    let bits := (maximum + 1).log2
-    if 2 ^ bits == maximum + 1 then s!"UInt {bits}" else s!"UIntRange {maximum + 1}"
-  | .bytes 32 => "Bytes32"
-  | .bytes length => s!"Bytes {length}"
-  | .opaqueBytes => "OpaqueBytes"
-  | .opaqueString => "OpaqueString"
-  | .jubjubScalar => "JubjubScalar"
-  | .jubjubPoint => "JubjubPoint"
-  | .foreign kind => kind.sourceName
-
-private def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax `term) :
-    CommandElabM (TSyntax `term) := do
-  if found == target then return value
-  match found, target with
-  | .uint m, .uint n =>
-    unless m ≤ n do throwErrorAt stx
-      s!"Noctium expression type mismatch; use an explicit narrowing cast. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: Widen the destination or check the range with cast({diagnosticType target}, value)."
-    `(Noctium.Expr.cast $(← tyTerm target) $value)
-  | .uint _, .native => `(Noctium.Expr.cast Noctium.Ty.native $value)
-  | _, _ =>
-    let help := match target with
-      | .bool => "Use a Bool condition, for example eq(value, 0) for a number."
-      | .bytes 32 => "Supply a Bytes32 value. For a map key, match the type before =>."
-      | _ => s!"Supply a {diagnosticType target} expression here."
-    throwErrorAt stx s!"Noctium expression type mismatch. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: {help}"
-
-/-- Check a number literal against a scalar type and give its canonical value. -/
-def checkedNumeral (site : TSyntax `num) (type : Ty) : CommandElabM Nat := do
-  let value := site.getNat
-  match type with
-  | .native =>
-    unless value < Field.modulus do throwErrorAt site "Native literal is not canonical"
-  | .uint maximum =>
-    if value > ScalarPolicy.maxUint then
-      throwErrorAt site s!"the literal {value} exceeds every UInt; use cast(Native, {value})"
-    unless value ≤ maximum do throwErrorAt site "unsigned constant exceeds its type"
-  | _ => throwErrorAt site "a number literal needs a UInt or Native type"
-  pure value
-
-def takesNumeral : Ty → _root_.Bool
-  | .native | .uint _ => _root_.Bool.true
-  | _ => _root_.Bool.false
-
-/-- A number literal has type UInt with its own value as the maximum. Beside an operand that it
-joins, it takes the operand's type if its value fits. -/
-def numeralTypeBeside (value : Nat) : Ty → Ty
-  | .native => .native
-  | .uint maximum => .uint (max value maximum)
-  | _ => .uint value
-
-/-- Both source frontends use the checked scalar join. Compact equality and
-lazy conditionals require related operands, unlike eager selection. -/
-def sourceScalarJoin (mismatch : String) (stx : TSyntax `nlexpr)
-    (left right : Ty) : CommandElabM Ty := do
-  match left, right with
-  | .native, .uint _ | .uint _, .native =>
-    match stx with
-    | `(nlexpr| eq($_, $_)) =>
-      throwErrorAt stx "mixed Field and UInt equality requires an explicit Field cast"
-    | `(nlexpr| ite($_, $_, $_)) =>
-      throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
-    | _ => pure ()
-  | _, _ => pure ()
-  let some type := Types.scalarLeastUpperBound? left right
-    | throwErrorAt stx mismatch
-  pure type
-
-private def commonType (stx : TSyntax `nlexpr) (left right : Ty) : CommandElabM Ty :=
-  sourceScalarJoin s!"Noctium expression type mismatch. Cannot combine {diagnosticType left} and {diagnosticType right}." stx left right
-
-private def numeralTerm (site : TSyntax `num) (type : Ty) : CommandElabM (TSyntax `term) := do
-  let value ← checkedNumeral site type
-  match type with
-  | .uint maximum => `(Noctium.Expr.uint $(natTerm maximum) $(natTerm value))
-  | _ => `(Noctium.Expr.native $(natTerm value))
-
-/-- Give a literal operand the type it takes beside the type of the other operand. -/
-private def besideType (source : TSyntax `nlexpr) (operand : Ty × TSyntax `term) (other : Ty) :
-    CommandElabM (Ty × TSyntax `term) := do
-  let `(nlexpr| $number:num) := source | return operand
-  let type := numeralTypeBeside number.getNat other
-  pure (type, ← numeralTerm number type)
-
-/-- Convert two operands to their common type. -/
-private def joinOperands (stx left right : TSyntax `nlexpr)
-    (leftOperand rightOperand : Ty × TSyntax `term) :
-    CommandElabM (Ty × TSyntax `term × TSyntax `term) := do
-  let (leftType, leftTerm) ← besideType left leftOperand rightOperand.1
-  let (rightType, rightTerm) ← besideType right rightOperand leftOperand.1
-  let type ← commonType stx leftType rightType
-  pure (type, ← coerceExpression stx leftType type leftTerm,
-    ← coerceExpression stx rightType type rightTerm)
-
 private def wireCodecTerm (type : Ty) : CommandElabM (TSyntax `term) := do
   `((Noctium.Wire.scalarCodec $(← tyTerm type)).get (by decide))
 
@@ -1391,10 +888,8 @@ private def scalarDeserializeTerm (span : Syntax) (type source : Ty)
 /-- A new partial scalar operation must execute even beneath a total wrapper.
 Mark every subtraction conservatively, including total native-field subtraction. -/
 private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
+  if let some form := readNumber stx then numberMayFail hasPartialScalar form else
   match stx with
-  | `(nlexpr| cast($_:nltype, $_:nlexpr)) => Bool.true
-  | `(nlexpr| sub($_:nlexpr, $_:nlexpr)) => Bool.true
-  | `(nlexpr| inv($_:nlexpr)) => Bool.true
   | `(nlexpr| fromBytes($_:nltype, $_:nlexpr))
   | `(nlexpr| deserialize($_:nltype, $_:nlexpr)) => Bool.true
   | `(nlexpr| serialize($value, $_:num)) => hasPartialScalar value
@@ -1404,12 +899,6 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | `(nlexpr| let $_:ident := $value:nlexpr in $body:nlexpr) =>
     hasPartialScalar value || hasPartialScalar body
   | `(nlexpr| disclose($value)) => hasPartialScalar value
-  | `(nlexpr| boolNot($value)) => hasPartialScalar value
-  | `(nlexpr| add($a, $b)) | `(nlexpr| mul($a, $b))
-  | `(nlexpr| $a:nlexpr $_:nlorder $b:nlexpr)
-  | `(nlexpr| eq($a, $b)) | `(nlexpr| boolAnd($a, $b))
-  | `(nlexpr| boolOr($a, $b)) | `(nlexpr| andThen($a, $b))
-  | `(nlexpr| orElse($a, $b)) | `(nlexpr| boolXor($a, $b))
   | `(nlexpr| poseidon2($_:num, $a, $b)) =>
     hasPartialScalar a || hasPartialScalar b
   | `(nlexpr| persistentHash32($value)) => hasPartialScalar value
@@ -1486,20 +975,11 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | `(nlexpr| ed25519Verify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
   | `(nlexpr| secp256k1EthereumAddress($_:nlexpr)) => Bool.true
   | `(nlexpr| jubjubSchnorrVerify([$_,*], $_:nlexpr, $_:nlexpr, $_:nlexpr)) => Bool.true
-  | `(nlexpr| select($c, $a, $b)) | `(nlexpr| ite($c, $a, $b)) =>
-    hasPartialScalar c || hasPartialScalar a || hasPartialScalar b
   | _ => Bool.false
-
-private def orderExpression (op : TSyntax `nlorder) (leftType rightType : Ty)
-    (left right : TSyntax `term) : CommandElabM (TSyntax `term) := do
-  let (.uint _, .uint _) := (leftType, rightType)
-    | throwErrorAt op "order comparison requires UInt operands"
-  let (reverse, negate) := orderFlags op
-  let test ← if reverse then `(Noctium.Expr.ult $right $left) else `(Noctium.Expr.ult $left $right)
-  if negate then `(Noctium.Expr.eq $test (Noctium.Expr.bool Bool.false)) else pure test
 
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     CommandElabM (Ty × TSyntax `term) := do
+  if let some form := readNumber stx then return ← lowerNumber (expression env) env stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
@@ -1509,11 +989,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
         unless env.any (fun p => p.1.startsWith (root ++ ".")) do
           throwErrorAt id s!"unknown Noctium value '{id.getId}'. Use the projection inside the branch where '{root}' is bound"
       throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
-  | `(nlexpr| $n:num) => do
-    let type := Ty.uint n.getNat
-    pure (type, ← numeralTerm n type)
-  | `(nlexpr| true) => pure (.bool, ← `(Noctium.Expr.bool Bool.true))
-  | `(nlexpr| false) => pure (.bool, ← `(Noctium.Expr.bool Bool.false))
   | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
     let (valueTy, value) ← expression env value
     let sourceName := id.getId.toString
@@ -1523,24 +998,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let condition ← expected env condition .bool
     let (bodyTy, body) ← expression env body
     pure (bodyTy, ← `(Noctium.Expr.assertE $condition $body))
-  | `(nlexpr| uint($n:num)) =>
-    match ScalarPolicy.validate (.uint n.getNat) with
-    | .error message => throwErrorAt stx message
-    | .ok _ => pure (.uint n.getNat, ← `(Noctium.Expr.uint $n $n))
-  | `(nlexpr| cast($target:nltype, $value:nlexpr)) =>
-    let target ← readTy target
-    if let `(nlexpr| $n:num) := value then
-      if takesNumeral target then return (target, ← numeralTerm n target)
-    let (source, value) ← expression env value
-    if target.isOpaqueBytes || source.isOpaqueBytes then
-      throwErrorAt stx "OpaqueBytes do not support scalar casts"
-    if target.isOpaqueString || source.isOpaqueString then
-      throwErrorAt stx "OpaqueString does not support scalar casts"
-    if target.isJubjub || source.isJubjub || target.isForeign || source.isForeign then
-      throwErrorAt stx "curve values require explicit typed conversions"
-    if target.isBytes || source.isBytes then
-      throwErrorAt stx "byte strings do not support scalar casts"
-    pure (target, ← `(Noctium.Expr.cast $(← tyTerm target) $value))
   | `(nlexpr| default($target:nltype)) =>
     let target ← readTy target
     if let .bytes length := target then
@@ -1550,17 +1007,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
   | `(nlexpr| disclose($value)) =>
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value))
-  | `(nlexpr| add($a, $b)) =>
-    arithmetic env stx .add a b
-  | `(nlexpr| mul($a, $b)) =>
-    arithmetic env stx .mul a b
-  | `(nlexpr| sub($a, $b)) =>
-    arithmetic env stx .sub a b
-  | `(nlexpr| inv($value)) => do
-    let (ty, value) ← nativeOperand env value
-    unless ty == .native || ty == .jubjubScalar do
-      throwErrorAt stx "inv accepts only Native and JubjubScalar values"
-    pure (ty, ← `(Noctium.Expr.inv $value))
   | `(nlexpr| toBytes32($value)) => do
     let (source, value) ← expression env value
     unless source == .native || source == .jubjubScalar || source == .jubjubPoint do
@@ -1606,94 +1052,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     unless index.getNat < length do
       throwErrorAt index s!"byte index must be less than the byte string length {length}"
     pure (.uint 255, ← `(Noctium.Expr.bytesAt $value $(natTerm index.getNat)))
-  | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) => do
-    let (ta, a) ← expression env left
-    let (tb, b) ← expression env right
-    pure (.bool, ← orderExpression op ta tb a b)
-  | `(nlexpr| eq($left, $right)) =>
-    let (ta, a) ← expression env left
-    let (tb, b) ← expression env right
-    if ta.isBytes || tb.isBytes then do
-      if ta == .bytes 32 || tb == .bytes 32 then do
-        unless ta == .bytes 32 && tb == .bytes 32 do
-          let mismatch := if ta == .bytes 32 then right else left
-          throwErrorAt mismatch s!"eq compares {diagnosticType ta} with {diagnosticType tb}.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."
-        let aHigh ← `(Noctium.Expr.bytesField $a 0)
-        let bHigh ← `(Noctium.Expr.bytesField $b 0)
-        let aLow ← `(Noctium.Expr.bytesField $a 1)
-        let bLow ← `(Noctium.Expr.bytesField $b 1)
-        let highEqual ← `(Noctium.Expr.eq $aHigh $bHigh)
-        let lowEqual ← `(Noctium.Expr.eq $aLow $bLow)
-        let falseValue ← `(Noctium.Expr.bool Bool.false)
-        pure (.bool, ← `(Noctium.Expr.select $highEqual $lowEqual $falseValue))
-      else do
-        let .bytes length := ta
-          | throwErrorAt stx "byte equality requires two same-length Bytes expressions"
-        unless tb == .bytes length do
-          throwErrorAt stx "byte equality requires two same-length Bytes expressions"
-        if length == 0 then do
-          bindExpression env "$byteEq0" ta a [b] fun _ =>
-            bindExpression env "$byteEq1" tb b [] fun _ =>
-              return (.bool, ← `(Noctium.Expr.bool Bool.true))
-        else do
-          unless bytesChunkCount length ≤ nativeOperandLimit do
-            throwErrorAt stx "byte equality exceeds the native operand budget"
-          let mut equal ← `(Noctium.Expr.bool Bool.true)
-          for chunk in List.range (bytesChunkCount length) do
-            let aField ← `(Noctium.Expr.bytesField $a $(natTerm chunk))
-            let bField ← `(Noctium.Expr.bytesField $b $(natTerm chunk))
-            let chunkEqual ← `(Noctium.Expr.eq $aField $bField)
-            equal ← `(Noctium.Expr.select $chunkEqual $equal (Noctium.Expr.bool Bool.false))
-          pure (.bool, equal)
-    else do
-      let (_, a, b) ← joinOperands stx left right (ta, a) (tb, b)
-      pure (.bool, ← `(Noctium.Expr.eq $a $b))
-  | `(nlexpr| boolAnd($left, $right)) => do
-    let left ← expected env left .bool
-    let right ← expected env right .bool
-    pure (.bool, ← `(Noctium.Expr.boolAnd $left $right))
-  | `(nlexpr| boolOr($left, $right)) => do
-    let left ← expected env left .bool
-    let right ← expected env right .bool
-    pure (.bool, ← `(Noctium.Expr.boolOr $left $right))
-  | `(nlexpr| boolNot($value)) => do
-    let value ← expected env value .bool
-    pure (.bool, ← `(Noctium.Expr.boolXor $value (Noctium.Expr.bool Bool.true)))
-  | `(nlexpr| andThen($left, $right)) => do
-    let left ← expected env left .bool
-    let (rightTy, right) ← expression env right
-    unless rightTy == .bool do throwErrorAt stx "andThen requires a Bool right operand"
-    bindExpression env "$lazyBool" .bool left [right] fun leftRef => do
-      let safeRight ← `(Noctium.GuardedExpression.totalize $leftRef $right)
-      let falseValue ← `(Noctium.Expr.bool Bool.false)
-      return (.bool, ← `(Noctium.Expr.select $leftRef $safeRight $falseValue))
-  | `(nlexpr| orElse($left, $right)) => do
-    let left ← expected env left .bool
-    let (rightTy, right) ← expression env right
-    unless rightTy == .bool do throwErrorAt stx "orElse requires a Bool right operand"
-    bindExpression env "$lazyBool" .bool left [right] fun leftRef => do
-      let inactiveRightGuard ← `(Noctium.Expr.eq $leftRef (Noctium.Expr.bool Bool.false))
-      let safeRight ← `(Noctium.GuardedExpression.totalize $inactiveRightGuard $right)
-      let trueValue ← `(Noctium.Expr.bool Bool.true)
-      return (.bool, ← `(Noctium.Expr.select $leftRef $trueValue $safeRight))
-  | `(nlexpr| boolXor($left, $right)) => do
-    let left ← expected env left .bool
-    let right ← expected env right .bool
-    pure (.bool, ← `(Noctium.Expr.boolXor $left $right))
-  | `(nlexpr| select($c, $a, $b)) =>
-    let c ← expected env c .bool
-    let (ty, a, b) ← joinOperands stx a b (← expression env a) (← expression env b)
-    pure (ty, ← `(Noctium.Expr.select $c $a $b))
-  | `(nlexpr| ite($condition, $thenValue, $elseValue)) => do
-    let condition ← expected env condition .bool
-    let (ty, thenValue, elseValue) ← joinOperands stx thenValue elseValue
-      (← expression env thenValue) (← expression env elseValue)
-    bindExpression env "$lazyBool" .bool condition [thenValue, elseValue]
-      fun conditionRef => do
-        let inactiveGuard ← `(Noctium.Expr.eq $conditionRef (Noctium.Expr.bool Bool.false))
-        let safeThen ← `(Noctium.GuardedExpression.totalize $conditionRef $thenValue)
-        let safeElse ← `(Noctium.GuardedExpression.totalize $inactiveGuard $elseValue)
-        return (ty, ← `(Noctium.Expr.select $conditionRef $safeThen $safeElse))
   | `(nlexpr| poseidon2($domain:num, $a, $b)) =>
     let a ← expected env a .native
     let b ← expected env b .native
@@ -2171,10 +1529,7 @@ where
     let .bytes length := type | throwErrorAt stx "byte decoding requires a Bytes expression"
     pure (length, value)
   expected (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) := do
-    if let `(nlexpr| $n:num) := stx then
-      if takesNumeral ty then return ← numeralTerm n ty
-    let (found, value) ← expression env stx
-    coerceExpression stx found ty value
+    lowerAs (expression env) stx ty
   commitmentHash (env : Bindings) (interface : CallInterface)
       (opening : TSyntax `nlexpr) (inputs outputs : Array (TSyntax `nlcallvalue))
       (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) :=
@@ -2186,45 +1541,10 @@ where
     else
       commitmentHashWith env (fun value ty _ _ => expected env value ty)
         interface opening inputs outputs stx
-  arithmetic (env : Bindings) (stx : Syntax) (op : ScalarPolicy.Binary)
-      (left right : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
-    let leftOperand ← expression env left
-    let rightOperand ← expression env right
-    let (lt, left) ← if rightOperand.1 == .native then besideType left leftOperand .native
-      else pure leftOperand
-    let (rt, right) ← if leftOperand.1 == .native then besideType right rightOperand .native
-      else pure rightOperand
-    let result ← match ScalarPolicy.infer op lt.scalarKind rt.scalarKind with
-      | .ok result => pure result
-      | .error message => throwErrorAt stx message
-    match result with
-    | .native =>
-      let left ← coerceExpression stx lt .native left
-      let right ← coerceExpression stx rt .native right
-      let term ← match op with
-        | .add => `(Noctium.Expr.add $left $right)
-        | .sub => `(Noctium.Expr.sub $left $right)
-        | .mul => `(Noctium.Expr.mul $left $right)
-      pure (.native, term)
-    | .uint maximum =>
-      let term ← match op with
-        | .add => `(Noctium.Expr.uadd $left $right)
-        | .sub => `(Noctium.Expr.usub $left $right)
-        | .mul => `(Noctium.Expr.umul $left $right)
-      pure (.uint maximum, term)
-    | .opaqueBytes => throwErrorAt stx "OpaqueBytes do not support scalar arithmetic"
-    | .bool => throwErrorAt stx "invalid arithmetic result type"
-    | .bytes _ => throwErrorAt stx "Bytes32 does not support arithmetic"
-    | .jubjubScalar | .jubjubPoint =>
-      throwErrorAt stx "Jubjub values do not support scalar arithmetic"
-    | .foreign _ => throwErrorAt stx "foreign values require a qualified curve operation"
 
 private def checkedExpression (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) :
     CommandElabM (TSyntax `term) := do
-  if let `(nlexpr| $n:num) := stx then
-    if takesNumeral ty then return ← numeralTerm n ty
-  let (found, value) ← expression env stx
-  coerceExpression stx found ty value
+  lowerAs (expression env) stx ty
 
 private abbrev CircuitNominalEnv := List (String × Option NominalUIntType)
 
@@ -2880,6 +2200,7 @@ cannot lose an address type without an error. -/
 private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
     CommandElabM (LeafTrace × Option Ty) := do
   let bytes := fun length => (LeafTrace.raw, some (Ty.bytes length))
+  if let some form := readNumber expression then return ← numberTrace (leafTrace scope) form
   match expression with
   | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
@@ -2887,10 +2208,6 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
   | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value))
   | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assert($_:nlexpr, $_:str, $value)) =>
     leafTrace scope value
-  | `(nlexpr| select($_:nlexpr, $yes, $no)) | `(nlexpr| ite($_:nlexpr, $yes, $no)) =>
-    let (yes, yesType) ← leafTrace scope yes
-    let (no, noType) ← leafTrace scope no
-    pure (yes.join no, yesType <|> noType)
   | `(nlexpr| reverseBytes32($value)) | `(nlexpr| reverseBytes($value)) =>
     let (value, type) ← leafTrace scope value
     pure (value.reverse, type)
@@ -2908,10 +2225,6 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
       pure (left.append leftLength rightLength right, some (.bytes (leftLength + rightLength)))
     | .raw, .raw, _, _ => pure (.raw, none)
     | _, _, _, _ => pure (.undetermined, none)
-  | `(nlexpr| cast($target:nltype, $value)) =>
-    let target := (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type
-    let (trace, _) ← leafTrace scope value
-    pure (if target == .bool then .raw else trace, some target)
   | `(nlexpr| serialize($value, $length:num)) =>
     pure (movedTrace (← leafTrace scope value) (.serialize · length.getNat) (.bytes length.getNat))
   | `(nlexpr| toBytes($value, $length:num)) =>
@@ -2962,14 +2275,7 @@ where
     | _ => pure (.undetermined, some target)
   computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=
     match expression with
-    | `(nlexpr| $_:num) | `(nlexpr| true) | `(nlexpr| false) | `(nlexpr| uint($_:num))
     | `(nlexpr| tupleAt($_:ident, $_:num)) | `(nlexpr| assert($_:nlexpr, $_:str))
-    | `(nlexpr| add($_:nlexpr, $_:nlexpr)) | `(nlexpr| mul($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| sub($_:nlexpr, $_:nlexpr)) | `(nlexpr| inv($_:nlexpr))
-    | `(nlexpr| boolAnd($_:nlexpr, $_:nlexpr)) | `(nlexpr| boolOr($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| boolXor($_:nlexpr, $_:nlexpr)) | `(nlexpr| boolNot($_:nlexpr))
-    | `(nlexpr| andThen($_:nlexpr, $_:nlexpr)) | `(nlexpr| orElse($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| $_:nlexpr $_:nlorder $_:nlexpr) | `(nlexpr| eq($_:nlexpr, $_:nlexpr))
     | `(nlexpr| poseidon2($_:num, $_:nlexpr, $_:nlexpr))
     | `(nlexpr| secp256k1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
     | `(nlexpr| secp256r1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
@@ -2986,18 +2292,18 @@ where
     | `(nlexpr| jubjubMulGenerator($_:nlexpr)) | `(nlexpr| jubjubMul($_:nlexpr, $_:nlexpr))
     | `(nlexpr| jubjubAdd($_:nlexpr, $_:nlexpr)) | `(nlexpr| jubjubNeg($_:nlexpr))
     | `(nlexpr| jubjubX($_:nlexpr)) | `(nlexpr| jubjubY($_:nlexpr))
-    | `(nlexpr| jubjubFromCoordinates($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| secp256k1Base($_:num)) | `(nlexpr| secp256k1Scalar($_:num))
-    | `(nlexpr| secp256k1Point($_:num, $_:num)) | `(nlexpr| secp256k1Identity())
-    | `(nlexpr| secp256r1Base($_:num)) | `(nlexpr| secp256r1Scalar($_:num))
-    | `(nlexpr| secp256r1Point($_:num, $_:num)) | `(nlexpr| secp256r1Identity())
-    | `(nlexpr| curve25519Base($_:num)) | `(nlexpr| curve25519Scalar($_:num))
-    | `(nlexpr| curve25519Point($_:num, $_:num)) | `(nlexpr| curve25519Identity())
-    | `(nlexpr| foreignAdd($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignSub($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| foreignMul($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignNeg($_:nlexpr))
-    | `(nlexpr| foreignInv($_:nlexpr)) | `(nlexpr| curveMul($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| curveMulGenerator($_:nlexpr)) | `(nlexpr| curveX($_:nlexpr))
-    | `(nlexpr| curveY($_:nlexpr)) | `(nlexpr| curveFromCoordinates($_:nlexpr, $_:nlexpr)) =>
+    | `(nlexpr| jubjubFromCoordinates($_:nlexpr, $_:nlexpr)) | `(nlexpr| secp256k1Base($_:num))
+    | `(nlexpr| secp256k1Scalar($_:num)) | `(nlexpr| secp256k1Point($_:num, $_:num))
+    | `(nlexpr| secp256k1Identity()) | `(nlexpr| secp256r1Base($_:num))
+    | `(nlexpr| secp256r1Scalar($_:num)) | `(nlexpr| secp256r1Point($_:num, $_:num))
+    | `(nlexpr| secp256r1Identity()) | `(nlexpr| curve25519Base($_:num))
+    | `(nlexpr| curve25519Scalar($_:num)) | `(nlexpr| curve25519Point($_:num, $_:num))
+    | `(nlexpr| curve25519Identity()) | `(nlexpr| foreignAdd($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| foreignSub($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignMul($_:nlexpr, $_:nlexpr))
+    | `(nlexpr| foreignNeg($_:nlexpr)) | `(nlexpr| foreignInv($_:nlexpr))
+    | `(nlexpr| curveMul($_:nlexpr, $_:nlexpr)) | `(nlexpr| curveMulGenerator($_:nlexpr))
+    | `(nlexpr| curveX($_:nlexpr)) | `(nlexpr| curveY($_:nlexpr))
+    | `(nlexpr| curveFromCoordinates($_:nlexpr, $_:nlexpr)) =>
       _root_.Bool.true
     | _ => _root_.Bool.false
 
