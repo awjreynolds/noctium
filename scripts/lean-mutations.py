@@ -719,6 +719,38 @@ def load_checks(path):
 
 
 checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"))
+
+
+def unwritten_cells(name, cells):
+    return "\n---\n".join(
+        f"warning: contract '{name}' reads cell '{cell}', but no constructor initializes it "
+        "and no entrypoint writes it. Fresh deployments keep the default value."
+        for cell in cells
+    )
+
+
+related_messages = {
+    checks["frontCheckpoint3"]: {
+        "#guard_msgs (substring := true) in noctium_contract UnusedMerge where":
+            unwritten_cells("UnusedMerge", ("left", "right")),
+    },
+    checks["frontOwnership3"]: {
+        "#guard_msgs (substring := true) in noctium_contract ChangeUnderOther where":
+            "error: coin 'change' is not used on every path. Store, send, merge or return it on each one, or write `discard change`",
+    },
+    checks["frontOwnership4"]: {
+        **{
+            f"#guard_msgs (substring := true) in desk_color {name} where": unwritten_cells(name, ("stored", "storedOffice"))
+            for name in ("CallerDesk", "CallerDeskAlias", "CallerDeskPartner", "ChosenDesk", "CallerDeskChoice")
+        },
+        "#guard_msgs (substring := true) in desk_color CallerDeskMint where":
+            "error: undisclosed private parameter 'noctium_result_1' at tests/CoinRefusals.lean "
+            "reaches public unshielded mint; use disclose(...) for the released value",
+    },
+    checks["frontLiteral1"]: {
+        "#guard_msgs in noctium_witness_circuit readableLiteralPastTheField where": "error: noncanonical helper native constant",
+    },
+}
 proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
     "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
@@ -744,6 +776,7 @@ def diagnostics(result, path):
             if message["fileName"] != path:
                 raise RuntimeError(line)
             data = re.sub(rf"(?m)^(error: )?{re.escape(path)}:\d+:\d+: ", r"\1", message["data"].strip())
+            data = re.sub(rf"{re.escape(path)}:\d+:\d+", path, data)
             errors.append((message["pos"]["line"], data))
     return errors
 
@@ -765,6 +798,7 @@ def classify(result, path, source, expected):
         raise RuntimeError(output)
     lines = source.splitlines()
     found = False
+    related = {location(source, site): text for site, text in related_messages.get(expected, {}).items()}
     reported = Counter()
     actual_errors = Counter()
     for number, message in errors:
@@ -783,7 +817,7 @@ def classify(result, path, source, expected):
             continue
         if command.startswith("#guard_msgs") and message.startswith(MISMATCH):
             actual = message.removeprefix(MISMATCH).strip() or "accepted"
-            if actual != reason:
+            if actual != related.get(number, reason):
                 raise RuntimeError(output)
             if actual.startswith("error: "):
                 reported[actual.removeprefix("error: ")] += 1

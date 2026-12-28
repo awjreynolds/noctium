@@ -223,10 +223,10 @@ frontNames4	#guard selected (resolve overloadProgram 1 "f" [.scalar (.uint 3)]) 
 frontNames5	#guard errorContains (resolve {overloadProgram with scopes := [{id := 0}, {id := 1, parent := some 0, values := ["f"]}]} 1 "f" [.scalar .native]) "hidden"	false
 frontState1	#guard CommandOrder.state.map (·.«sealed») == [Bool.true, Bool.false]	false
 frontState2	#guard CommandOrder.state.map (·.«sealed») == [Bool.true, Bool.false]	false
-frontState3	#guard_msgs in noctium_contract RepeatedState where	accepted
-frontState4	#guard_msgs in noctium_contract RepeatedInitializer where	accepted
-frontState5	#guard_msgs in noctium_contract RepeatedEntrypoint where	accepted
-frontTypes1	#guard_msgs in noctium_circuit duplicateInput where	accepted
+frontState3	#guard_msgs in noctium_contract RepeatedState where	error: duplicate state declaration
+frontState4	#guard_msgs in noctium_contract RepeatedInitializer where	error: duplicate constructor state initializer
+frontState5	#guard_msgs in noctium_contract RepeatedEntrypoint where	error: duplicate contract entrypoint
+frontTypes1	#guard_msgs in noctium_circuit duplicateInput where	error: duplicate Noctium input 'same'
 frontTypes2	#guard_msgs in noctium_circuit shadowInput where	accepted
 frontTypes3	#guard_msgs in noctium_circuit implicitNarrowing where	accepted
 frontLiteral1	#guard_msgs in noctium_circuit literalPastTheField where	accepted
@@ -276,11 +276,11 @@ frontImport1	#guard_msgs in noctium_field_type LocalFlag := Field	accepted
 frontImport2	#guard_msgs in noctium_uint_type LocalPacket := UInt 8	accepted
 frontImport3	#guard_msgs in noctium_module_type ImportedPhase from importedModuleTypesRequest with "selected", "LocalFlag"	accepted
 frontAlias1	#guard_msgs in noctium_field_type Phase := Field	accepted
-frontAlias2	#guard_msgs in noctium_field_type Phase := Field	accepted
+frontAlias2	#guard_msgs in noctium_field_type Phase := Field	error: duplicate nominal Field type 'Phase'
 frontCoreMsg1	#guard_msgs (substring := true) in noctium_contract SealedCoin where	error: invalid declaration
 frontCoreMsg2	#guard_msgs in noctium_enum Status where draft live end	error: invalid declaration
 frontCoreMsg3	#guard_msgs (substring := true) in noctium_circuit oversizedPublicInput where	error: invalid declaration
-frontCoreMsg4	#guard_msgs in noctium_contract RejectNestedKernel where	error: invalid declaration
+frontCoreMsg4	#guard_msgs in run_cmd do let tuple ← `(nltype| [Native, Bool])	error: invalid declaration
 frontCoreMsg5	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAliasErase where	error: invalid declaration
 frontCoreMsg6	#guard_msgs in noctium_interface RepeatedValue where	error: invalid declaration
 frontCoreMsg7	#guard_msgs in noctium_interface RepeatedField where	error: invalid declaration
