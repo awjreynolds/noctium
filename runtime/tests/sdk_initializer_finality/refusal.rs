@@ -14,6 +14,10 @@ pub(super) enum InspectRefusal {
     AlreadySpent,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Exercise each refusal with the original deployment and request inputs"
+)]
 pub(super) fn check_refusal(
     node: &Node,
     address: ContractAddress,
@@ -76,7 +80,7 @@ pub(super) fn check_refusal(
         }
     }
     ensure!(
-        control.check(&material.circuit)? == [None; 11],
+        control.check(material.circuit.as_ir())? == [None; 11],
         "inspect guard control"
     );
     let error = check(&execution, &material.circuit)

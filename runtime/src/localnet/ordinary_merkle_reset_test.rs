@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
     proof::{LocalProver, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::executor::block_on;
@@ -77,8 +77,8 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             (
                 serde_json::from_slice::<crate::Plan>(append_plan_bytes)?,
                 serde_json::from_slice::<crate::Plan>(reset_plan_bytes)?,
-                IrSource::load(append_circuit_bytes)?,
-                IrSource::load(reset_circuit_bytes)?,
+                load_circuit(append_circuit_bytes)?,
+                load_circuit(reset_circuit_bytes)?,
                 hex::encode(Sha256::digest(append_plan_bytes)),
                 hex::encode(Sha256::digest(append_circuit_bytes)),
                 hex::encode(Sha256::digest(reset_plan_bytes)),
@@ -192,7 +192,7 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
         let mut refusals = crate::refusal::Refusals::default();
         refusals.add(
             "a changed result of the reset",
-            reset_execution.preimage.check(&reset_circuit),
+            reset_execution.preimage.check(reset_circuit.as_ir()),
             "Public transcript input mismatch",
         );
         reset_execution.preimage.public_transcript_outputs[0] = original_result;

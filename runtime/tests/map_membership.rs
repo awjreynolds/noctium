@@ -1,8 +1,8 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -37,7 +37,7 @@ fn balance(state: &ChargedState<Db>, account: u64) -> Option<String> {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(0).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(0).expect("map slot exists") else {
         panic!("expected state map")
     };
     let value = map.get(&field_value(Fr::from(account)))?;
@@ -88,7 +88,7 @@ fn member_result_index(plan: &Plan) -> usize {
 #[test]
 fn membership_read_initializes_only_absent_map_keys_and_binds_native_result() {
     let plan = plan();
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
     let initial = empty_state(&plan);
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -124,7 +124,7 @@ fn membership_read_initializes_only_absent_map_keys_and_binds_native_result() {
     let index = member_result_index(&plan);
     forged_membership.preimage.public_transcript_inputs[index] = Fr::from(1u64);
     refused(
-        forged_membership.preimage.check(&circuit),
+        forged_membership.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

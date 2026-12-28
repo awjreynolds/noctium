@@ -1,6 +1,9 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, Value, check, constructor::construct_state, create_state, prepare, zkir::IrSource,
+    CheckedCircuit, Plan, Value, check, constructor::construct_state, create_state, load_circuit,
+    prepare,
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -14,7 +17,7 @@ fn reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state() -> an
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("FlatRecordCellReset.guardedClear.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("FlatRecordCellReset.guardedClear.zkir"),
     )?)?;
     let state = |issued: &str, spent: &str| {
@@ -78,11 +81,11 @@ fn reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state() -> an
 #[ignore = "requires fresh artifacts in NOCTIUM_TYPED_RECORD_CELL_DIR"]
 fn typed_record_cell_defaults_round_trip_and_reset() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_RECORD_CELL_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("TypedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (read, read_relation) = load("inspectMemo")?;
@@ -136,7 +139,10 @@ fn typed_record_cell_defaults_round_trip_and_reset() -> anyhow::Result<()> {
     assert_eq!(cleared.after.state.get_ref(), initial.get_ref());
 
     inputs.insert("amount".into(), json!("65536"));
-    assert!(prepare(&write, &inputs, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&write, &inputs, &initial, parameters, address),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
@@ -144,11 +150,11 @@ fn typed_record_cell_defaults_round_trip_and_reset() -> anyhow::Result<()> {
 #[ignore = "requires fresh artifacts in NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR"]
 fn fixed_bytes_record_cell_preserves_payload_width() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTES_RECORD_CELL_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("FixedBytesRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (read, read_relation) = load("inspectMemo")?;
@@ -197,7 +203,10 @@ fn fixed_bytes_record_cell_preserves_payload_width() -> anyhow::Result<()> {
     assert_eq!(cleared.after.state.get_ref(), initial.get_ref());
 
     inputs.insert("payload".into(), as_bytes(&[1, 2, 3]));
-    assert!(prepare(&write, &inputs, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&write, &inputs, &initial, parameters, address),
+        "invalid input 'payload': byte input length mismatch",
+    );
     Ok(())
 }
 
@@ -208,7 +217,7 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
     let plan_path = directory.join("RecordConstructor.inspect.impact.json");
     let plan_json: Json = serde_json::from_reader(File::open(&plan_path)?)?;
     let plan: Plan = serde_json::from_value(plan_json.clone())?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("RecordConstructor.inspect.zkir"),
     )?)?;
     let owner = json!({"kind":"bytes", "values":vec![1u8; 32]});
@@ -242,7 +251,10 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
 
     let mut missing_argument = arguments.clone();
     missing_argument.remove("active");
-    assert!(construct_state(&plan, &missing_argument).is_err());
+    exact::refused(
+        construct_state(&plan, &missing_argument),
+        "missing constructor argument",
+    );
 
     let mut missing_field_json = plan_json.clone();
     missing_field_json["constructor"]["actions"][0]["fields"]
@@ -250,7 +262,10 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
         .expect("record Cell fields")
         .pop();
     let missing_field_plan: Plan = serde_json::from_value(missing_field_json)?;
-    assert!(construct_state(&missing_field_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&missing_field_plan, &arguments),
+        "record expression count mismatch",
+    );
 
     let mut missing_map_field_json = plan_json.clone();
     missing_map_field_json["constructor"]["actions"][1]["fields"]
@@ -258,18 +273,27 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
         .expect("record Map fields")
         .pop();
     let missing_map_field_plan: Plan = serde_json::from_value(missing_map_field_json)?;
-    assert!(construct_state(&missing_map_field_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&missing_map_field_plan, &arguments),
+        "record expression count mismatch",
+    );
 
     let mut wrong_type_json = plan_json.clone();
     wrong_type_json["constructor"]["actions"][0]["fields"][0] = json!({"tag":"bool", "value":true});
     let wrong_type_plan: Plan = serde_json::from_value(wrong_type_json)?;
-    assert!(construct_state(&wrong_type_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&wrong_type_plan, &arguments),
+        "record field type mismatch",
+    );
 
     let mut wrong_map_type_json = plan_json.clone();
     wrong_map_type_json["constructor"]["actions"][1]["fields"][0] =
         json!({"tag":"bool", "value":true});
     let wrong_map_type_plan: Plan = serde_json::from_value(wrong_map_type_json)?;
-    assert!(construct_state(&wrong_map_type_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&wrong_map_type_plan, &arguments),
+        "record field type mismatch",
+    );
 
     let mut duplicate_json = plan_json.clone();
     let duplicate = duplicate_json["constructor"]["actions"][0].clone();
@@ -278,16 +302,25 @@ fn record_constructor_initializes_cell_and_map() -> anyhow::Result<()> {
         .expect("constructor actions")
         .push(duplicate);
     let duplicate_plan: Plan = serde_json::from_value(duplicate_json)?;
-    assert!(construct_state(&duplicate_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&duplicate_plan, &arguments),
+        "duplicate constructor initializer",
+    );
 
     let mut invalid_cell_json = plan_json.clone();
     invalid_cell_json["state"][0]["kind"]["tree"]["counter"] = json!(true);
     let invalid_cell_plan: Plan = serde_json::from_value(invalid_cell_json)?;
-    assert!(construct_state(&invalid_cell_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&invalid_cell_plan, &arguments),
+        "constructor record Cell initializer requires a root record Cell",
+    );
 
     let mut invalid_map_json = plan_json;
     invalid_map_json["state"][1]["kind"]["tree"]["map"][0] = json!("Native");
     let invalid_map_plan: Plan = serde_json::from_value(invalid_map_json)?;
-    assert!(construct_state(&invalid_map_plan, &arguments).is_err());
+    exact::refused(
+        construct_state(&invalid_map_plan, &arguments),
+        "constructor record Map key must be Bytes32",
+    );
     Ok(())
 }

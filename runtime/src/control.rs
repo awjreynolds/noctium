@@ -66,13 +66,14 @@ impl InvocationTarget {
 type Type = witness::Type;
 
 fn supported_ledger_read_type(ty: &ScalarType) -> bool {
-    match ty {
-        ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_) | ScalarType::JubjubScalar => {
-            true
-        }
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    }
+    matches!(
+        ty,
+        ScalarType::Native
+            | ScalarType::Bool
+            | ScalarType::UInt(_)
+            | ScalarType::JubjubScalar
+            | ScalarType::Foreign(_)
+    )
 }
 
 fn supported_ledger_field_type(ty: &ScalarType) -> bool {
@@ -554,6 +555,22 @@ enum WireOperation {
     Deserialize,
 }
 
+mod value_wire;
+pub use value_wire::contract_value_wire;
+
+fn wire_width(ty: &ScalarType) -> Result<usize> {
+    use ScalarType::*;
+    Ok(match ty {
+        Native | JubjubScalar => 32,
+        Bool => 1,
+        UInt(maximum) => maximum.bits().div_ceil(8) as usize,
+        Bytes32 => 32,
+        Bytes(length) => *length,
+        Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
+        _ => bail!("wire codec requires a scalar or fixed bytes"),
+    })
+}
+
 fn scalar_wire_operation(
     operation: WireOperation,
     encoded: &str,
@@ -567,15 +584,7 @@ fn scalar_wire_operation(
     ensure!(count == 1, "wire codec requires one argument");
     let ty = ScalarType::parse(token)?;
     let length = canonical_byte_length(length)?;
-    let width = match &ty {
-        Native | JubjubScalar => 32,
-        Bool => 1,
-        UInt(maximum) => maximum.bits().div_ceil(8) as usize,
-        Bytes32 => 32,
-        Bytes(length) => *length,
-        Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
-        _ => bail!("wire codec requires a scalar or fixed bytes"),
-    };
+    let width = wire_width(&ty)?;
     let version = SERIALIZED_VERSION.len();
     let offset = match operation {
         WireOperation::Encode | WireOperation::Decode => 0,
@@ -1925,7 +1934,7 @@ impl Parser<'_> {
                                     left == right,
                                     "control equality requires identical checked aggregate types"
                                 );
-                                Type::parse(left, &self.registry)?
+                                Type::parse(left, self.registry)?
                             }
                             _ => bail!(
                                 "control equality requires scalar or matching aggregate operands"
@@ -3248,6 +3257,10 @@ fn evaluate_native_guard(
     crate::evaluate(&expression, &environment)?.boolean()
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Check each supplied invocation field against its independent binding"
+)]
 fn validate_native_binding(
     binding: &Json,
     plan_name: &str,
@@ -4634,6 +4647,10 @@ fn expected_ledger_inputs(impact_plan: &Json) -> Result<Vec<Json>> {
     Ok(expected)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Check each supplied invocation field against its independent binding"
+)]
 pub(crate) fn validate_witness_artifacts(
     control_plan: &Json,
     binding_bytes: &[u8],
@@ -5887,6 +5904,10 @@ impl Session {
         self.validate_public_witness_artifacts(control_plan, binding_bytes, actual_relation)?;
         self.completed_native_inputs(actual_relation)
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Check each supplied invocation field against its independent binding"
+    )]
     pub(crate) fn take_completed_invocation(
         &mut self,
         context_id: u64,
@@ -5949,15 +5970,7 @@ impl Session {
             .as_ref()
             .is_some_and(|binding| native_binding_version(binding).ok() == Some(2))
     }
-    fn ensure_native_guard_values(&mut self) -> Result<()> {
-        if self.native_guard_values.is_some() {
-            return Ok(());
-        }
-        let binding = self
-            .plan
-            .binding
-            .as_ref()
-            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+    fn native_source_values(&self, binding: &Json) -> Result<BTreeMap<String, Json>> {
         let mut circuit_values = BTreeMap::new();
         for input_binding in list(binding, "inputBindings")? {
             let source_name = text(input_binding, "name")?;
@@ -5991,6 +6004,18 @@ impl Session {
                 );
             }
         }
+        Ok(circuit_values)
+    }
+    fn ensure_native_guard_values(&mut self) -> Result<()> {
+        if self.native_guard_values.is_some() {
+            return Ok(());
+        }
+        let binding = self
+            .plan
+            .binding
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+        let circuit_values = self.native_source_values(binding)?;
         let reservation = AggregateReservation::new(
             &self.aggregate_budget,
             json_map_materialization_charge(&circuit_values)?,
@@ -6014,7 +6039,7 @@ impl Session {
             .ok_or_else(|| anyhow!("missing partial native input prefix"))?;
         let reservation = AggregateReservation::new(
             &self.aggregate_budget,
-            json_map_materialization_charge(&values)?,
+            json_map_materialization_charge(values)?,
         )?;
         Ok(CompletedInputMap {
             values: values.clone(),
@@ -6126,7 +6151,7 @@ impl Session {
         Ok(None)
     }
     fn consume_trailing_inactive_native_calls(&mut self) -> Result<()> {
-        while self.next_native_active_call()?.is_some() {
+        if self.next_native_active_call()?.is_some() {
             bail!("required native witness call was not executed");
         }
         Ok(())
@@ -6213,46 +6238,14 @@ impl Session {
             AggregateReservation::new(&self.aggregate_budget, transient_charge)?;
         let retained_reservation = AggregateReservation::new(&self.aggregate_budget, output_bytes)?;
         let circuit_input_types = &self.plan.native_input_types;
-        let mut circuit_values = BTreeMap::new();
-        for input_binding in list(binding, "inputBindings")? {
-            let source_name = text(input_binding, "name")?;
-            let source_type = text(input_binding, "type")?;
-            let source_value = self
-                .source_inputs
-                .0
-                .get(source_name)
-                .ok_or_else(|| anyhow!("missing native source input"))?;
-            let leaves = self
-                .plan
-                .registry
-                .flatten_leaves(source_type, source_value)?;
-            let output_names = list(input_binding, "inputs")?;
-            ensure!(
-                leaves.len() == output_names.len(),
-                "native source input binding mismatch"
-            );
-            for (name, value) in output_names.iter().zip(leaves) {
-                let name = name
-                    .as_str()
-                    .ok_or_else(|| anyhow!("invalid native source input name"))?;
-                ensure!(
-                    circuit_values
-                        .insert(
-                            name.to_owned(),
-                            native_leaf(circuit_input_types, name, value)?,
-                        )
-                        .is_none(),
-                    "duplicate native circuit input value"
-                );
-            }
-        }
+        let mut circuit_values = self.native_source_values(binding)?;
         let guarded_binding = self.guarded_native_binding();
         let mut previous_record_ordinal = None;
         for record in &self.witness_records {
             ensure!(
                 record.invocation.ordinal < self.plan.bound_calls.len()
                     && previous_record_ordinal
-                        .map_or(true, |previous| previous < record.invocation.ordinal),
+                        .is_none_or(|previous| previous < record.invocation.ordinal),
                 "native witness records are duplicated or reordered"
             );
             previous_record_ordinal = Some(record.invocation.ordinal);
@@ -8364,6 +8357,104 @@ mod completed_invocation_tests {
             "entry": "main",
             "limits": {"maxSteps": 256}
         })
+    }
+
+    fn source_map_session() -> Session {
+        let mut plan = host_plan("Bool", json!({"tag":"bool","value":true}));
+        plan["types"] = serde_json::from_str::<Json>(PAIR_PLAN).unwrap()["types"].clone();
+        let parsed = Plan::parse(&plan, None).unwrap();
+        let mut session = Session::from_json(
+            plan,
+            BTreeMap::new(),
+            source_context(&parsed, &"a".repeat(64)),
+        )
+        .unwrap();
+        assert_eq!(session.advance().unwrap()["status"], "completed");
+        session.source_inputs.0.insert(
+            "pair".into(),
+            json!({
+                "kind":"struct","id":"TypedWitness.Pair","fields":[
+                    {"name":"amount","value":{"kind":"uint","maximum":"255","value":"7"}},
+                    {"name":"okay","value":{"kind":"bool","value":true}}
+                ]
+            }),
+        );
+        session.plan.mode = Some("native".into());
+        session.plan.native_relation = Some(json!({}));
+        session.plan.binding = Some(json!({
+            "schemaVersion":2,
+            "inputBindings":[{"name":"pair","type":"Aggregate:t0","inputs":["z","a"]}],
+            "circuitInputs":[{"name":"z","type":"Native"},{"name":"a","type":"Native"}]
+        }));
+        session.plan.native_input_types =
+            BTreeMap::from([("z".into(), "Native".into()), ("a".into(), "Native".into())]);
+        session.native_target_context_id = Some(1);
+        session.plan.ledger_calls.insert(
+            0,
+            super::LedgerCall {
+                ordinal: 0,
+                operation_end: 1,
+                read: None,
+            },
+        );
+        session
+    }
+
+    #[test]
+    fn native_source_maps_agree_on_binding_order_and_refusals() {
+        let mut session = source_map_session();
+        let baseline = session.aggregate_budget.used.load(Ordering::Acquire);
+        let partial = session.partial_native_inputs().unwrap();
+        let complete = session.completed_native_inputs(&json!({})).unwrap();
+        assert_eq!(partial.values, complete.values);
+        assert_eq!(
+            partial.values,
+            BTreeMap::from([("z".into(), json!("7")), ("a".into(), json!("1"))])
+        );
+        let retained = session.aggregate_budget.used.load(Ordering::Acquire);
+        let charges = partial.reservation.charge + complete.reservation.charge;
+        assert!(partial.reservation.charge > 0 && complete.reservation.charge > 0);
+        drop((partial, complete));
+        assert_eq!(
+            session.aggregate_budget.used.load(Ordering::Acquire),
+            retained - charges
+        );
+        assert!(retained - charges > baseline);
+        session.clear_native_guard_values();
+        for (names, reason) in [
+            (json!(["z", "z"]), "duplicate native circuit input value"),
+            (json!(["z"]), "native source input binding mismatch"),
+        ] {
+            session.plan.binding.as_mut().unwrap()["inputBindings"][0]["inputs"] = names;
+            refused(session.partial_native_inputs(), reason);
+            refused(session.completed_native_inputs(&json!({})), reason);
+            assert_eq!(
+                session.aggregate_budget.used.load(Ordering::Acquire),
+                baseline
+            );
+        }
+    }
+
+    #[test]
+    fn pinned_identity() {
+        let pin: Json =
+            serde_json::from_str(include_str!("../../tests/boundaries/identity.json")).unwrap();
+        assert_eq!(crate::profile::target_json(), pin["profile"]);
+        assert_eq!(crate::profile::zkir_version(), pin["zkirVersion"]);
+        let versions = &pin["protocolVersions"];
+        let mut session = source_map_session();
+        let binding = session.plan.binding.as_mut().unwrap();
+        binding["circuitName"] = json!("identity");
+        binding["target"] = json!({"kind":"standalone"});
+        assert_eq!(
+            session.advance().unwrap()["abiVersion"],
+            versions["abiVersion"]
+        );
+        let completion = session.private_completion(&json!({})).unwrap();
+        assert_eq!(
+            completion["protocolVersion"],
+            versions["witnessProtocolVersion"]
+        );
     }
 
     fn run_host_plan(plan: Json) -> Json {

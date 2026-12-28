@@ -1,11 +1,13 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Execution, Plan, Value, check, create_state, load_circuit, prepare,
+};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::Path};
 use transient_crypto::curve::Fr;
 
-fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("BoundedUintCell.{entry}");
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
@@ -13,7 +15,7 @@ fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 

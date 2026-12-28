@@ -30,16 +30,13 @@ def simple : Effect → _root_.Bool
       .writeCompositePath .. | .writeCell .. => Bool.true
   | _ => Bool.false
 
-theorem plain {effect : Effect} {n : Nat} (kind : simple effect = Bool.true)
+theorem plain {effect : Effect} {n : Nat} (_kind : simple effect = Bool.true)
     (unguarded : callerGuard burnFromEntry n = none) :
     step ctx (env, state) (effect, n) =
       runEffectWithEnv ctx effect env state := by
   unfold step
-  rw [unguarded, (mint_semantics_helper% runGuardedEffectStep_unguarded)]
-  mint_unfold_semantics runGuardedActiveEffect
-  cases effect <;> simp only [simple, Bool.false_eq_true] at kind
-  all_goals
-    simp [runEffectWithEnv, Bind.bind, Except.bind]
+  rw [unguarded]
+  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
 
 def ownerPath (line column : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩

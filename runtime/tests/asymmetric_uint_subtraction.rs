@@ -4,14 +4,16 @@ mod public_value;
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Execution, Plan, Value, check, create_state, load_circuit, prepare,
+};
 use public_value::with_public_value;
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::Path};
 use transient_crypto::curve::Fr;
 
-fn fixture(directory: &Path) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(directory: &Path) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = "AsymmetricUintSubtraction.subtractAsymmetric";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
@@ -19,7 +21,7 @@ fn fixture(directory: &Path) -> anyhow::Result<(Plan, IrSource)> {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.circuit
             .inputs
@@ -89,7 +91,10 @@ fn asymmetric_uint_subtraction_binds_left_maximum_and_rejects_changed_output() -
                 panic!("expected one bound public output of 255");
             };
             outputs[*position] = Fr::from(254u64);
-            refused(changed.check(&circuit), "Public transcript input mismatch");
+            refused(
+                changed.check(circuit.as_ir()),
+                "Public transcript input mismatch",
+            );
         }
     }
     refused(run(&plan, 255, 256), "unsigned subtraction underflow");
@@ -98,6 +103,6 @@ fn asymmetric_uint_subtraction_binds_left_maximum_and_rejects_changed_output() -
         Fr::from(10u64),
         Fr::from(256u64),
     );
-    refused(underflow.check(&circuit), "Bit bound failed");
+    refused(underflow.check(circuit.as_ir()), "Bit bound failed");
     Ok(())
 }

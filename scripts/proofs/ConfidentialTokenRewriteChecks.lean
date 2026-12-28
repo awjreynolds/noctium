@@ -25,11 +25,9 @@ def main : IO Unit := do
       throw (IO.userError s!"rewrite decoding check failed for {ep.name}")
     let ranged := run rows
     let normal ← instructions ep .rangeAndAssertions
-    let optimized ← instructions ep .includingComparisons
-    unless normal == removeDuplicateAssertions ranged &&
-        optimized == removeDuplicateAssertions (reuseComparisons ranged) do
+    unless normal == removeDuplicateAssertions ranged do
       throw (IO.userError s!"production rewrite mismatch for {ep.name}")
     total := total + rows.size
     saved := saved + (rows.size - ranged.size)
-    IO.println s!"{ep.name}: {rows.size} raw, {ranged.size} after ranges, {normal.size} default, {optimized.size} opt-in"
+    IO.println s!"{ep.name}: {rows.size} raw, {ranged.size} after ranges, {normal.size} default"
   IO.println s!"Verified rewrite premises for {operations.length} operations, {total} original rows, {saved} range checks removed"

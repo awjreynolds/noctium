@@ -7,8 +7,7 @@ use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan, Value, check, create_state,
     foreign::{ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::ChargedState;
@@ -83,7 +82,7 @@ fn compiled_conversions_match_known_values_and_reject_changed_witnesses() {
         "fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir").as_slice(),
     )
     .unwrap();
@@ -140,7 +139,7 @@ fn compiled_conversions_match_known_values_and_reject_changed_witnesses() {
         execution.preimage.private_transcript[index] = honest[index] - Fr::from(1u64);
         refused_in(
             format_args!("changed witness limb {index}"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             if index == 4 {
                 "Public transcript input mismatch for input 43"
             } else {
@@ -154,7 +153,7 @@ fn compiled_conversions_match_known_values_and_reject_changed_witnesses() {
     execution.preimage.public_transcript_outputs[1] = read[1] - Fr::from(1u64);
     refused_in(
         "changed ledger read",
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -196,7 +195,7 @@ fn compiled_typed_arguments_copy_exact_values_and_reject_other_encodings() {
         "fixtures/zkir-overloads/321/ZkirOverloads.accept.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir").as_slice(),
     )
     .unwrap();
@@ -220,7 +219,7 @@ fn compiled_typed_arguments_copy_exact_values_and_reject_other_encodings() {
         let wrong = execute(&plan, &changed(&inputs, name, value), &state).unwrap();
         refused_in(
             format_args!("changed {name}"),
-            wrong.preimage.check(&circuit),
+            wrong.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
     }
@@ -231,7 +230,7 @@ fn compiled_typed_arguments_copy_exact_values_and_reject_other_encodings() {
         let wrong = execute(&plan, &wrong, &state).unwrap();
         refused_in(
             format_args!("changed {family} pair"),
-            wrong.preimage.check(&circuit),
+            wrong.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
     }
@@ -245,7 +244,11 @@ fn compiled_typed_arguments_copy_exact_values_and_reject_other_encodings() {
         execution.preimage.communications_commitment =
             Some((transient_commit(&encoded[..], opening), opening));
         execution.preimage.inputs = encoded;
-        let refusal = execution.preimage.check(&circuit).unwrap_err().to_string();
+        let refusal = execution
+            .preimage
+            .check(circuit.as_ir())
+            .unwrap_err()
+            .to_string();
         assert!(
             refusal.contains("decode"),
             "argument limb {index}: {refusal}"

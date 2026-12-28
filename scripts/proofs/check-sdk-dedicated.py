@@ -47,16 +47,16 @@ def checker(prefix, export, snapshot, model, proofs, native_model, native_proofs
 CHECKERS = {
     CALLER: checker(
         "Noctium.SDKPairCallerVerification.", "caller-", caller_sources,
-        "cf21c6968b1e359a83d9befe5c73055a197bd84a7f2c129b2271ba68b10cfb10",
-        "051bb939ce5c2e46bce83c32b52f4c4d42b26284707b98c52133becdfab39de1",
-        "b58119bbac7e458f353f4908df610e687aeb2efd5e4531dba90b6f3b9d680e1a",
-        "51dd4473a105c776cbbb2ab4adcd463fbba7d813ef2670ebc9b0367a89612b7d"),
+        "1f128942063b9f796c4be4fe54b01d0b2e03b8953adfbf20e431b1cf1cb6fe60",
+        "99bd8ed7e7ab5a58d4e4030655b6de2b499dd04714eea5320fadced35da9e820",
+        "c39faa41100a0dafd5f961b6f2f45c8102156333d5246b8dd8c367d84166ac25",
+        "3e6fb52a6489e26a8e2ff664138b19512e892264e3943c7684153101cb2ae2b4"),
     INITIALIZER: checker(
         "Noctium.SDKInitializerVerification.", "initializer-", initializer_sources,
-        "4af2f65368a25aac16ad1649393e537b9c1df91aed88ad02db1956da59a15d73",
-        "8d0d791dde56329e34ef669d863b54a72d291e604c0800cf67cca4988b169dca",
-        "1e4e957051244993a806c8f2927aa606254fcf7a83942c14a14816110e6a158e",
-        "00852306ca99d580fe2fe30e549efee27f9be7b3cf03a6d4adbe9d66d8574a46"),
+        "1250aadee47f4250c1f64906c74ab3ce20fb18477f95b9c1672804d64105c7df",
+        "8c86515353bc243fbf7f5b12ab0a68b47835b0eb5be5c92292d2d9b69a4d36b5",
+        "8c335e9f8ce9837b17aafaee3b249a4e52924d833600b9ff520a4def447aa908",
+        "f83a27e3693469b9a8cc770d4c7adc7c1e2e07776e33872ce170c7dea3ff9b0f"),
 }
 
 

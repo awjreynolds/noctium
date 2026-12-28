@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
-    Db, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
+    CheckedCircuit, Db, Instruction, Plan, check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::ChargedState};
 use refusal::{refused, refused_in};
@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn fresh_artifacts() -> (Plan, IrSource) {
+fn fresh_artifacts() -> (Plan, CheckedCircuit) {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_SELF_DIR")
             .expect("set NOCTIUM_SELF_DIR to the fresh Lean emission directory"),
@@ -21,7 +21,7 @@ fn fresh_artifacts() -> (Plan, IrSource) {
             .expect("fresh contract Impact plan exists"),
     )
     .expect("fresh contract Impact plan parses");
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::File::open(directory.join("NativeContractAddress.identify.zkir"))
             .expect("fresh contract ZKIR exists"),
     )
@@ -105,7 +105,10 @@ fn own_address_comes_from_context_binds_proof_and_writes_guarded_state() {
                 .expect("the native proof has a public output");
             // One less stays within the 31 bytes of this limb.
             *last = *last - Fr::from(1u64);
-            refused(altered.check(&circuit), "Public transcript input mismatch");
+            refused(
+                altered.check(circuit.as_ir()),
+                "Public transcript input mismatch",
+            );
         } else {
             assert!(
                 execution

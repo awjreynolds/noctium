@@ -39,6 +39,7 @@ try {
     }
   }
   writeFileSync(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n")
+  run("node", "sdk/typescript/test/value-wire.mjs", join(stage, "web"), join(stage, "node/proof.mjs"))
   // Inspect the explicit staging tree only. Never put a local path in an error.
   const roots = [repo, process.env.HOME, process.env.CARGO_HOME, process.env.NOCTIUM_CHECKOUT]
     .filter(path => path && path.length > 1).map(path => join(path, "/"))

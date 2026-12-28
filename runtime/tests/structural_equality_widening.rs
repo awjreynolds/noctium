@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -43,7 +42,7 @@ fn wire_session(
 ) -> Result<Session> {
     let binding = control["binding"].as_str().expect("witness binding");
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("left".into(), left), ("right".into(), right)]),
         Context {
@@ -67,7 +66,7 @@ fn wire_session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn assert_equal(
@@ -85,7 +84,7 @@ fn assert_equal(
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
 
     let mut session = wire_session(

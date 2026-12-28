@@ -4,15 +4,14 @@ use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, artifacts, check,
+    CheckedCircuit, Db, Expr, Plan, artifacts, check,
     collection_ffi::noctium_ledger_set_member,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::{refused, refused_in};
@@ -29,11 +28,11 @@ fn inputs(member: &[u8]) -> BTreeMap<String, Json> {
     )])
 }
 
-fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ZeroWidthSet.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -63,8 +62,10 @@ fn snapshot(state: &ChargedState<Db>) -> Json {
 }
 
 fn tagged_snapshot(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -185,7 +186,7 @@ fn native_zero_width_set_matches_compact_and_binds_result() -> Result<()> {
     assert_eq!(altered.returns_json()["containsMember"], json!(true));
     refused_in(
         "changed bound result must reject",
-        altered.preimage.check(&inspect.1),
+        altered.preimage.check(inspect.1.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

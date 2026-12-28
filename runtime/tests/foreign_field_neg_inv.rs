@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::{refused, refused_in};
@@ -9,8 +11,7 @@ use noctium_runtime::{
     Plan, Value, check,
     constructor::construct_state,
     foreign::{ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
@@ -60,7 +61,7 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("ForeignFieldNegInv.checkFields.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ForeignFieldNegInv.checkFields.zkir"),
     )?)?;
     let state = construct_state(&plan, &BTreeMap::new())?;
@@ -221,18 +222,22 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
             json!({"kind":"foreign", "type":format!("{family}{opposite}"), "bytes":inputs[name]["bytes"]}),
             json!({"kind":"foreign", "type":format!("{family}Point"), "bytes":identity}),
         ] {
+            let expected = if invalid["type"] == source_name {
+                "foreign bytes are not canonical"
+            } else {
+                "invalid foreign value object"
+            };
             let mut malformed = inputs.clone();
             malformed.insert(name.into(), invalid.clone());
-            assert!(
+            exact::refused(
                 prepare(
                     &plan,
                     &malformed,
                     &state,
                     &ledger::structure::INITIAL_PARAMETERS,
-                    address
-                )
-                .is_err(),
-                "{name} accepted {invalid}"
+                    address,
+                ),
+                &format!("invalid input '{name}': {expected}"),
             );
         }
         for (target, replacement) in [(neg, inv), (inv, neg)] {
@@ -264,7 +269,7 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     let readable_plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("ForeignFieldNegInv.checkReadableFields.impact.json"),
     )?)?;
-    let readable_circuit = IrSource::load(fs::File::open(
+    let readable_circuit = load_circuit(fs::File::open(
         directory.join("ForeignFieldNegInv.checkReadableFields.zkir"),
     )?)?;
     let readable_state = construct_state(&readable_plan, &BTreeMap::new())?;

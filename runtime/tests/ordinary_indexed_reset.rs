@@ -1,10 +1,12 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, check, create_state, field_decimal, merkle::merkle_tree_at,
-    prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, Value, check, create_state, field_decimal, load_circuit,
+    merkle::merkle_tree_at, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
@@ -13,7 +15,7 @@ use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 const ADJACENT_ROOT: &str =
     "32523408379149808358889668876048890612289254413277665160154548678954358565515";
@@ -34,7 +36,7 @@ fn fixture(name: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -75,8 +77,10 @@ fn snapshot(plan: &Plan, state: &ChargedState<Db>, byte: u8) -> (String, u64) {
 }
 
 fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -148,7 +152,7 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
             let mut altered = inspection.preimage;
             altered.public_transcript_outputs[0] = Fr::from(u64::from(!known));
             refused(
-                altered.check(&inspect.1),
+                altered.check(inspect.1.as_ir()),
                 "Public transcript input mismatch",
             );
         }
@@ -156,7 +160,7 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
     }
 
     let before_invalid = state_bytes(&state);
-    assert!(
+    exact::refused(
         prepare(
             &sparse.0,
             &BTreeMap::from([
@@ -167,8 +171,8 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
             &state,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "MerkleTree insertion index exceeds its capacity",
     );
     assert_eq!(state_bytes(&state), before_invalid);
     assert_eq!(snapshot(&sparse.0, &state, 8), (ADJACENT_ROOT.into(), 1));

@@ -1,6 +1,8 @@
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result, ensure};
 use cell_snapshot::Snapshot;
 use noctium_runtime::{
@@ -75,10 +77,12 @@ fn check_native_inputs(plan: &Plan, impact: &[u8]) -> Result<()> {
     ] {
         let config = parse_frame(&format!(r#"{{"seedValue":{value}}}"#))
             .context("expected malformed constructor value to parse as JSON")?;
-        assert!(
-            deployment_state(plan, &config.state).is_err(),
-            "constructor accepted seedValue {value}"
-        );
+        let expected = match value {
+            "null" | "true" | "19" | "[]" | "{}" => "unsigned input requires decimal string",
+            r#""65536""# => "unsigned value outside declared type",
+            _ => "expected canonical unsigned decimal string",
+        };
+        exact::refused(deployment_state(plan, &config.state), expected);
     }
 
     let snapshot = |frame| -> Result<Snapshot> {
@@ -113,7 +117,7 @@ fn generated_constructor_abi_cells() -> Result<()> {
     let impact = fs::read(artifacts.join("ConstructorPreflight.inspect.impact.json"))?;
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     check_native_inputs(&plan, &impact)?;

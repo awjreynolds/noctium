@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, max_uint, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, max_uint, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -70,7 +70,7 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
     let plan_json: Json =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let plan: Plan = serde_json::from_value(plan_json.clone())?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.circuit.inputs[0].ty,
         format!("UIntRange<{}>", &maximum + 1u8)
@@ -123,7 +123,10 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
         let mut changed = execution.preimage.clone();
         assert_eq!(changed.private_transcript.len(), 2);
         changed.private_transcript[1] = Fr::from(1u64);
-        refused(changed.check(&relation), "Equality constraint failed");
+        refused(
+            changed.check(relation.as_ir()),
+            "Equality constraint failed",
+        );
     }
 
     let widened_stem = "ZeroOnlyUintMultiply.widen";
@@ -131,7 +134,7 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
         directory.join(format!("{widened_stem}.impact.json")),
     )?)?;
     let widened_relation =
-        IrSource::load(File::open(directory.join(format!("{widened_stem}.zkir")))?)?;
+        load_circuit(File::open(directory.join(format!("{widened_stem}.zkir")))?)?;
     assert_eq!(widened_plan.returns[0].ty, "Native");
     let widened_state = create_state(&widened_plan, &BTreeMap::new())?;
     let widen = |value: &str, factor: &str| {

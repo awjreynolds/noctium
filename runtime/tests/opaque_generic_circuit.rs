@@ -1,6 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Result, ensure};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Execution, Plan, Value, check, create_state, load_circuit, prepare,
+};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -12,11 +16,11 @@ use transient_crypto::curve::Fr;
 const TEXT: &str = "A\0B";
 const BYTES: [u8; 4] = [0, 255, 0, 1];
 
-fn fixture(directory: &Path, entrypoint: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("OpaqueGenericCircuit.{entrypoint}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     ensure!(
         plan.entrypoint == entrypoint,
         "wrong opaque generic circuit plan"
@@ -58,11 +62,14 @@ fn assert_typed_result(execution: &Execution, return_name: &str, expected: Value
     );
 }
 
-fn assert_tampered_output_rejected(mut execution: Execution, circuit: &IrSource) {
+fn assert_tampered_output_rejected(mut execution: Execution, circuit: &CheckedCircuit) {
     assert_eq!(execution.preimage.public_transcript_outputs.len(), 1);
     let output = &mut execution.preimage.public_transcript_outputs[0];
     *output = *output + Fr::from(1u64);
-    assert!(check(&execution, circuit).is_err());
+    exact::refused(
+        check(&execution, circuit),
+        "native circuit assertion or preimage check failed",
+    );
 }
 
 #[test]
@@ -144,31 +151,31 @@ fn generic_opaque_echoes_preserve_typed_values_and_bind_the_return() -> Result<(
     );
     assert_tampered_output_rejected(bytes_execution, &bytes_circuit);
 
-    assert!(
+    exact::refused(
         prepare(
             &string_plan,
             &BTreeMap::from([(
                 "value".into(),
-                Value::OpaqueBytes(BYTES.to_vec()).public_json()
+                Value::OpaqueBytes(BYTES.to_vec()).public_json(),
             )]),
             &string_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'value': invalid opaque string object",
     );
-    assert!(
+    exact::refused(
         prepare(
             &bytes_plan,
             &BTreeMap::from([(
                 "value".into(),
-                Value::OpaqueString(TEXT.into()).public_json()
+                Value::OpaqueString(TEXT.into()).public_json(),
             )]),
             &bytes_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'value': invalid opaque byte object",
     );
     Ok(())
 }

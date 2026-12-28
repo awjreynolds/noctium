@@ -1,6 +1,6 @@
 // A disposable development deployment whose stored cells move to a new layout.
 use crate::{
-    client::Snapshot,
+    client::{Snapshot, TransactionSource},
     proof::{
         AttemptOutcome, ContractOperationTarget, Error as ProofError, LayoutMigration, LayoutStage,
         PreparedProof, ProvedIntent, TrustedParameters,
@@ -173,11 +173,11 @@ impl LayoutHost {
     }
 
     /// Submit once through the private journal, then admit the state from that journal.
-    async fn settle(
+    async fn settle<'a>(
         &self,
         migration: &LayoutMigration,
         operation: &str,
-        intent: &ProvedNativeIntent,
+        intent: impl Into<TransactionSource<'a>>,
     ) -> anyhow::Result<(CurrentStateContext, FinalizedReceipt)> {
         let bound = prepare_staged_transaction(&self.funded, intent).await?;
         let id = artifacts::digest(format!("layout:{}", bound.transaction_id()).as_bytes());
@@ -197,7 +197,7 @@ impl LayoutHost {
         let target = self.target(version, name)?;
         let (proved, result) =
             self.proved(migration, &target, &mut Some(current), inputs).await?;
-        let (next, receipt) = self.settle(migration, name, proved.native()).await?;
+        let (next, receipt) = self.settle(migration, name, &proved).await?;
         Ok((next, receipt, result))
     }
 
@@ -453,7 +453,7 @@ async fn use_next_version(
     let inputs = layout_inputs(&[("amount", "5")]);
     let prepared = target.prepare_call(&mut Some(retired), &host.k9, inputs, &host.funded.node.sync()?.state.parameters, &mut rng)?;
     let proved = host.prove(&prepared).await?;
-    let (last, ordinary) = host.settle(migration, "increase", proved.native()).await?;
+    let (last, ordinary) = host.settle(migration, "increase", &proved).await?;
     at(migration, &last, LayoutStage::Retired, ["355", "512"])?;
     Ok(vec![count, raise, lock, ordinary])
 }

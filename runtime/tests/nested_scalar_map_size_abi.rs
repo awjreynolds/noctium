@@ -2,15 +2,14 @@ use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Plan, artifacts, check,
+    CheckedCircuit, Db, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_size,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
@@ -26,15 +25,15 @@ fn path(value: u8) -> Value {
     json!({"type":"Bytes<32>","value":owner(value)})
 }
 
-fn operation(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn operation(directory: &Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedMapSize.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
 fn step(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: BTreeMap<String, Value>,
     state: &ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
@@ -53,8 +52,10 @@ fn step(
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -134,7 +135,7 @@ fn sibling_false(state: &ChargedState<Db>) {
 }
 
 fn put_value(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     byte: u8,
     key: u64,

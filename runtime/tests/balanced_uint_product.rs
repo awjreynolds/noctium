@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, max_uint, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, max_uint, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -51,7 +51,7 @@ fn balanced_uint_product_binds_exact_maximum_results_and_input_admission() -> Re
         directory.join("BalancedUintProduct.multiply.impact.json"),
     )?)?;
     let relation =
-        IrSource::load(fs::read(directory.join("BalancedUintProduct.multiply.zkir"))?.as_slice())?;
+        load_circuit(fs::read(directory.join("BalancedUintProduct.multiply.zkir"))?.as_slice())?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -116,7 +116,7 @@ fn balanced_uint_product_binds_exact_maximum_results_and_input_admission() -> Re
         assert_eq!(execution.preimage.private_transcript.len(), 2);
         execution.preimage.private_transcript[1] = Fr::from(0u64);
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

@@ -1,5 +1,7 @@
 # Compiler assurance status, 16 November 2026
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 This is a historical report. Its list of unproved boundaries describes 16
 November 2026 and later work has narrowed several entries. For current status,
 read the [assurance boundaries](../designs/architecture.md#assurance-boundaries),
@@ -10,9 +12,6 @@ theorems include:
 - [`lowerCircuit_satisfiable_iff`](../../Noctium/Verification/ScalarTranslation.lean)
   relates source success to satisfying assignments of the emitted relation, for
   scalar circuits that meet its admission and hash-agreement premises.
-- [`reuseComparisons_preserves_decoded`](../../Noctium/Verification/RangeDedup.lean)
-  shows that comparison reuse preserves satisfying assignments of decoded
-  scalar instructions, given earlier range checks.
 - [`entrypoint_reuse_shipped`](../../Noctium/Verification/ReuseShipped.lean) shows
   that each cached row reused in an ordinary build of a ledger call can be undone,
   one at a time, without changing what the shipped rows accept.
@@ -84,7 +83,7 @@ The compiler checks each lowered circuit against the typed source before it retu
 These claims depend on the three functions when their check runs as compiled code:
 
 - Every claim for a program with the premise that the lowerer returned its circuit, such as `lowerCircuit circuit = .ok json`. In the [composition inventory](../compatibility/compositions.md) these are `circuit-*`, `entrypoint-*`, `guarded-*` and `comparison-reuse`. `scalar-folding` depends only on `Term.equal`.
-- The shipped-artifact checks, [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean), because they lower the source again. `HelperShipped.bytes_follow_helper` uses the unguarded check.
+- The shipped-artifact checks, [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean), because they lower the source again. `HelperShipped.bytes_follow_helper` uses the unguarded check. The shipped certificate checker does not yet cover contracts comparing unsigned values with `<` or `<=`.
 - The `native_decide` results in [ScalarValidatedProgram](../../tests/ScalarValidatedProgram.lean) and [BoundedScalarsOpcodeProfile](../../tests/scalars/BoundedScalarsOpcodeProfile.lean). These are tests, and the axiom policy above refuses such a proof.
 
 These do not depend on them:

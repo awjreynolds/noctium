@@ -215,6 +215,19 @@ private def unavailableFunction : String → Option String
   | "missing execution block time" => some "blockTime"
   | _ => none
 
+private def Call.privateFailure (call : Call) (span : SourceSpan) (reason : String) : String := Id.run do
+  let fallback := "private call failed"
+  let some (_, effect) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span)
+    | return fallback
+  match reason, effect with
+  | "unsigned subtraction underflow", _ =>
+    return s!"{fallback}.\nhelp: Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
+  | "scalar conversion exceeds unsigned bound", .writeMap name .. =>
+    return s!"{fallback} writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
+  | _, .readMap name .. =>
+    return s!"{fallback} reading map '{name}'.\nhelp: Check the key. A skipped read gives zero. If a missing entry must fail, assert membership before the read. To allow a new key, use 'member' and guard the read with 'when'."
+  | _, _ => return fallback
+
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
@@ -245,7 +258,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
           | .error "circuit constraint failed" => "circuit constraint failed"
           | .error failure =>
             if call.entry.circuit.inputs.any (fun input => failure == s!"missing input '{input.name}'")
-            then failure else "private call failed"
+            then failure else call.privateFailure span failure
           | .ok _ => "private call expectation failed"
       | _, .error _ => "invalid disclosure metadata"
     throw s!"{message}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
@@ -428,81 +441,23 @@ structure Action where
   reads : List (String × String)
   stages : List (String × String)
 
-private def initialState (contract : Contract) (args : EvalEnv) : Except String LedgerState := do
-  let ctor := contract.constructor.getD {}
-  if ctor.witness.isSome then throw "unsupported constructor witness"
-  let mut state : LedgerState := {}
-  for decl in contract.state do
-    let name := decl.name
-    match decl.kind with
-    | .cell ty => state := { state with cells := (name, ← defaultValue ty) :: state.cells }
-    | .map .. => state := { state with maps := (name, []) :: state.maps }
-    | .tree schema =>
-      let value ← match schema with
-        | .set _ | .map .. => pure (LedgerValue.map [])
-        | .counter => pure (.scalar (.uint (2 ^ 64 - 1) 0))
-        | .list .. => pure (.list [])
-        | .composite env ty => do
-          let fields ← LedgerValueType.ledgerRecordFields env ty
-          pure (.composite ty (← fields.mapM fun (_, t) => defaultValue t))
-        | _ => throw s!"unsupported test state: {repr schema}"
-      state := { state with trees := (name, value) :: state.trees }
-    | _ => throw s!"unsupported test state: {repr decl.kind}"
-  for init in ctor.initializers do
-    let .scalar (ty := ty) expr := init.value | throw "unsupported constructor: opaqueString"
-    state := { state with cells := updateAssoc init.state (Value.pack ty (← expr.eval context args)) state.cells }
-  let mut env := args
-  let mut actions := ctor.actions
-  for row in ctor.mapInserts do
-    actions := actions ++ [.mapInsert ⟨row.state, row.key, row.valueType, row.value, none⟩]
-  for row in ctor.counterIncrements do
-    actions := .counterIncrement row :: actions
-  for row in ctor.listPushes do
-    let some ⟨_, .tree (.list _ type), _, _⟩ := contract.state.find? (·.name == row.state)
-      | throw "constructor list schema"
-    actions := actions ++ [.step (.listPushFront row.state [] type [.mk row.valueType row.value]) row.guard]
-  for row in ctor.setInserts do
-    actions := actions ++ [.step (.setInsert row.name [row.key]) row.guard]
-  for action in actions do
-    let (effect, active) ← match action with
-      | .step effect active => pure (effect, active)
-      | .mapInsert row => do
-        let .mk ty key := row.key
-        pure (.writeMap row.state ty row.valueType key row.value, row.guard)
-      | .counterIncrement row => pure (.counterAdjust row.state [] Bool.false row.amount, row.guard)
-      | .initializeNestedMap name owner => pure (.emptyMapPath name [owner], none)
-      | .insertNestedScalarMap name owner key ty value => pure (.writePath name [owner, key] ty value, none)
-      | .initializeRecordCell name fields | .insertRecordMap name _ fields _ => do
-        let some decl := contract.state.find? (·.name == name) | throw "constructor record state"
-        match decl.kind, action with
-        | .tree (.composite _ ty), .initializeRecordCell .. =>
-          pure (.writeCompositePath name [] ty fields, none)
-        | .tree (.map _ (.composite _ ty)), .insertRecordMap _ key _ guard =>
-          pure (.writeCompositePath name [key] ty fields, guard)
-        | _, _ => throw "constructor record schema"
-      | _ => throw "unsupported constructor action"
-    let (next, after) ← runEffectsWithGuardsAndEnv context [effect] [active] env state
-    env := next
-    state := after
-  return state
-
 private def validateInputs (inputs : EvalEnv) : Except String Unit := do
   for (name, value) in inputs do
-    let invalid := fun (actual limit : Nat) => s!"input {name} = {actual} exceeds limit {limit}"
+    let invalid := fun (limit : Nat) => s!"input {name} exceeds limit {limit}"
     match value with
-    | .uint limit n => if n > limit then throw (invalid n limit)
-    | .native n => if n >= context.modulus then throw (invalid n (context.modulus - 1))
+    | .uint limit n => if n > limit then throw (invalid limit)
+    | .native n => if n >= context.modulus then throw (invalid (context.modulus - 1))
     | .bytes length bytes =>
-      if bytes.length != length then throw s!"input {name} expected {length} bytes, actual {bytes.length}"
+      if bytes.length != length then throw s!"input {name} expected {length} bytes"
       for byte in bytes do
-        if byte > 255 then throw (invalid byte 255)
+        if byte > 255 then throw (invalid 255)
     | _ => pure ()
 
 def deployContract (contract : Contract) (args wallet : EvalEnv) : Check Snapshot := do
   let _ ← liftM ((contract.validate .source).mapError fun _ => "invalid contract")
   liftM (validateInputs args)
   liftM (validateInputs wallet)
-  return ⟨contract, ← liftM (initialState contract args), some args, wallet, none⟩
+  return ⟨contract, ← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
 
 private def Action.message (action : Action) (before : LedgerState) (reason : String) :
     Option String := do
@@ -535,14 +490,14 @@ private def perform (before : Snapshot) (action : Action) (expected : Expectatio
   let action := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked context before.ledger fun result => do
     match expected, result with
-    | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted")
+    | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
     | .either, .error reason =>
       unless refusals.contains reason do throw (.evaluator reason)
       return some ((action.message before.ledger reason).getD reason)
     | _, .error reason =>
       let some actual := action.message before.ledger reason | throw (.evaluator reason)
-      let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)")
+      let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
   if let some args := before.deployment then

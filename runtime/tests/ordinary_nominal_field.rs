@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -14,7 +14,7 @@ fn attached_nominal_field_scalar_return_keeps_native_abi_and_checks() -> Result<
     let stem = "OrdinaryNominalField.FieldContractAlias.echo";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
 
     assert_eq!(plan.entrypoint, "echo");
     assert_eq!(plan.returns.len(), 1);

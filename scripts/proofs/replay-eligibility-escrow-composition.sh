@@ -23,7 +23,8 @@ scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
 lake build Noctium.Verification.AtomicPair Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
-export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
+export LEAN_PATH
+LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowPayoutBridge \
     proofs/EligibilityEscrowLinkedFunctional proofs/EligibilityEscrowLinkedPrivacy \
@@ -43,7 +44,7 @@ lean -DwarningAsError=true -o "$scratch/EscrowAtomicPairEvidence.olean" \
 python3 -B scripts/proofs/check-escrow-linked-evidence.py "$scratch/atomic-pair" "$(lake env which leanexport)" --atomic-pair
 python3 -B tests/test_escrow_linked_evidence.py "$scratch/report.json"
 policy=docs/development/escrow-linked-policy-candidate.json
-policy_pin=8fa48ecb293cd580d293d75996abce3bbdae8bc6deb59febfaea520a5dc174ae
+policy_pin=ac5d81f0994bd9e40faee44970e5c2d875080cb7e29d70d0bfdacae1dd653659
 python3 -B scripts/proofs/check-escrow-linked-policy.py --candidate "$policy" \
   --candidate-sha256 "$policy_pin" --artifacts "$scratch/artifacts"
 python3 -B tests/test_escrow_linked_policy.py "$policy" "$policy_pin" "$scratch/artifacts"
@@ -78,15 +79,6 @@ python3 -B scripts/proofs/check-linked-escrow-sequence.py \
 if [[ ${1:-} == --policy-only ]]; then
   echo "Checked linked policy and emitted artifacts. No Rust execution or ledger submission."
   exit 0
-fi
-if [[ ${1:-} == --with-proofs ]]; then
-  # Reuse one proof run only for identical artifacts, including the manifest.
-  lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-    --emit ledger --emit witness --output "$scratch/comparison" --dedup-range-checks
-  diff -qr "$scratch/artifacts" "$scratch/comparison"
-  rm -rf -- "$scratch/comparison"
-  echo "Escrow comparison reuse matches the default build byte for byte"
 fi
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
   "$scratch/EligibilityEscrowCompositionMutation.lean" <<'PY'

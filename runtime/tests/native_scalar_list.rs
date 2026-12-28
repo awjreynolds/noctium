@@ -1,7 +1,9 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::{
     context::QueryContext,
     ops::{Key, Op, expect_checked},
@@ -26,13 +28,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_NATIVE_SCALAR_LIST_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NativeScalarList.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -190,6 +192,10 @@ fn assert_bytes128_chunks(plan: &Plan, read_name: &str) {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Specify each expected presence flag separately from its payload"
+)]
 fn expected_snapshot(
     native_present: bool,
     native: u64,
@@ -218,7 +224,7 @@ fn expected_snapshot(
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     amount: u64,
     payload: &[u8],
     state: &ChargedState<Db>,
@@ -228,7 +234,7 @@ fn run(
 
 fn execute(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     owner: u8,
     enabled: bool,
     amount: u64,
@@ -300,10 +306,10 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         ]),
     )
     .unwrap();
-    let cleared = run(&clear, &clear_circuit, 0, &vec![0; 128], &base);
+    let cleared = run(&clear, &clear_circuit, 0, &[0; 128], &base);
     assert_eq!(
         cleared.returns_json(),
-        expected_snapshot(false, 0, false, false, &vec![0; 128], 0, 0, 0)
+        expected_snapshot(false, 0, false, false, &[0; 128], 0, 0, 0)
     );
     let empty = cleared.after.state;
     assert_state(&empty, &clear, &[], 0, &[]);
@@ -327,7 +333,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         8,
         false,
         0,
-        &vec![0; 128],
+        &[0; 128],
         &base,
     );
     assert_eq!(guarded_empty_or_absent.after.state, base);
@@ -336,7 +342,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     refused(
         prepare(
             &pop_nested,
-            &inputs(&pop_nested, 8, 0, &vec![0; 128], true),
+            &inputs(&pop_nested, 8, 0, &[0; 128], true),
             &base,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
@@ -344,14 +350,14 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         "missing map path key",
     );
 
-    let empty_view = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &empty);
+    let empty_view = run(&inspect, &inspect_circuit, 0, &[0; 128], &empty);
     assert_eq!(
         empty_view.returns_json(),
-        expected_snapshot(false, 0, false, false, &vec![0; 128], 0, 0, 0)
+        expected_snapshot(false, 0, false, false, &[0; 128], 0, 0, 0)
     );
     let missing_path = prepare(
         &guard_missing,
-        &inputs(&guard_missing, 8, 0, &vec![0; 128], false),
+        &inputs(&guard_missing, 8, 0, &[0; 128], false),
         &empty,
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
@@ -362,7 +368,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         missing_path.returns_json(),
         BTreeMap::from([
             ("hasPayload".into(), json!(false)),
-            ("optionalPayload".into(), bytes_json(&vec![0; 128])),
+            ("optionalPayload".into(), bytes_json(&[0; 128])),
             ("pathEmpty".into(), json!(false)),
         ])
     );
@@ -377,7 +383,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         1,
         std::slice::from_ref(&paired_memo),
     );
-    let seeded_view = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &seeded);
+    let seeded_view = run(&inspect, &inspect_circuit, 0, &[0; 128], &seeded);
     assert_eq!(
         seeded_view.returns_json(),
         expected_snapshot(true, 13, true, true, &paired_memo, 1, 1, 1)
@@ -386,7 +392,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     let seeded_state = seeded.clone();
     let rejected = prepare(
         &guarded_pop,
-        &inputs(&guarded_pop, 8, 0, &vec![0; 128], true),
+        &inputs(&guarded_pop, 8, 0, &[0; 128], true),
         &seeded,
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
@@ -415,7 +421,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         panic!("expected seeded memo Map")
     };
     assert!(seeded_memos.get(&AlignedValue::from([8u8; 32])).is_none());
-    let still_seeded = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &seeded);
+    let still_seeded = run(&inspect, &inspect_circuit, 0, &[0; 128], &seeded);
     assert_eq!(still_seeded.returns_json(), seeded_view.returns_json());
 
     let retry = execute(
@@ -424,20 +430,14 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         7,
         true,
         0,
-        &vec![0; 128],
+        &[0; 128],
         &seeded,
     );
     assert_state(&retry.after.state, &guarded_pop, &[], 1, &[]);
-    let retry_view = run(
-        &inspect,
-        &inspect_circuit,
-        0,
-        &vec![0; 128],
-        &retry.after.state,
-    );
+    let retry_view = run(&inspect, &inspect_circuit, 0, &[0; 128], &retry.after.state);
     assert_eq!(
         retry_view.returns_json(),
-        expected_snapshot(false, 0, true, false, &vec![0; 128], 0, 1, 0)
+        expected_snapshot(false, 0, true, false, &[0; 128], 0, 1, 0)
     );
 
     let first: Vec<u8> = (0..128).collect();
@@ -474,7 +474,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     );
     assert_bytes128_head(&state, &append, &second);
 
-    let root_only_pop = run(&pop_root, &pop_root_circuit, 0, &vec![0; 128], &state);
+    let root_only_pop = run(&pop_root, &pop_root_circuit, 0, &[0; 128], &state);
     assert_state(
         &root_only_pop.after.state,
         &pop_root,
@@ -483,13 +483,13 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         &[second.clone(), first.clone()],
     );
 
-    let nested_only_pop = run(&pop_nested, &pop_nested_circuit, 0, &vec![0; 128], &state);
+    let nested_only_pop = run(&pop_nested, &pop_nested_circuit, 0, &[0; 128], &state);
     assert_state(
         &nested_only_pop.after.state,
         &pop_nested,
         &[300, 5],
         2,
-        &[first.clone()],
+        std::slice::from_ref(&first),
     );
     assert!(!native_query_succeeds(&base, &nested_only_pop));
 
@@ -497,7 +497,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     refused(
         prepare(
             &inspect,
-            &inputs(&inspect, 7, 0, &vec![0; 128], true),
+            &inputs(&inspect, 7, 0, &[0; 128], true),
             &malformed,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
@@ -505,7 +505,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         "state cell encoding mismatch",
     );
 
-    let popped = run(&pop, &pop_circuit, 0, &vec![0; 128], &state);
+    let popped = run(&pop, &pop_circuit, 0, &[0; 128], &state);
     assert_eq!(
         popped.returns_json(),
         expected_snapshot(true, 5, true, true, &first, 1, 1, 1)
@@ -513,10 +513,10 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     let state = popped.after.state;
     assert_state(&state, &pop, &[5], 1, std::slice::from_ref(&first));
 
-    let cleared = run(&clear, &clear_circuit, 0, &vec![0; 128], &state);
+    let cleared = run(&clear, &clear_circuit, 0, &[0; 128], &state);
     assert_eq!(
         cleared.returns_json(),
-        expected_snapshot(false, 0, false, false, &vec![0; 128], 0, 0, 0)
+        expected_snapshot(false, 0, false, false, &[0; 128], 0, 0, 0)
     );
     assert_state(&cleared.after.state, &clear, &[], 0, &[]);
 }
@@ -619,7 +619,7 @@ fn pinned_ledger_empty_pop_writes_null_and_preserves_siblings() {
     assert!(
         matches!(nested_owners.get(&owner), Some(value) if matches!(&*value, StateValue::Null))
     );
-    assert!(matches!(nested_owners.get(&sibling_owner), Some(value) if &*value == &empty));
+    assert!(matches!(nested_owners.get(&sibling_owner), Some(value) if *value == empty));
 
     let missing_context = nested_context.clone();
     let missing_program = ledger_list_pop_program(vec![

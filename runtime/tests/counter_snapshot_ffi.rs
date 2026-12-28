@@ -3,7 +3,7 @@ mod saved_files;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, create_state,
-    field_value, native_ffi, prepare, profile, zkir::IrSource,
+    field_value, load_circuit, native_ffi, prepare, profile,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use saved_files::{export_or_compare, swift_fixture};
@@ -37,8 +37,10 @@ impl Snapshot {
             "state": [{"name":"count", "kind":kind}],
         }))
         .unwrap();
-        let mut contract = ContractState::<Db>::default();
-        contract.data = ChargedState::new(StateValue::Array(vec![state].into()));
+        let contract = ContractState::<Db> {
+            data: ChargedState::new(StateValue::Array(vec![state].into())),
+            ..Default::default()
+        };
         let mut state_bytes = Vec::new();
         tagged_serialize(&contract, &mut state_bytes).unwrap();
         Self {
@@ -201,8 +203,10 @@ fn source_inputs(plan: &Plan) -> BTreeMap<String, Value> {
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -226,7 +230,7 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
     .unwrap();
     let read_plan = source_artifact("readCounters", "impact.json");
     let read: Plan = serde_json::from_slice(&read_plan).unwrap();
-    let read_circuit = IrSource::load(source_artifact("readCounters", "zkir").as_slice()).unwrap();
+    let read_circuit = load_circuit(source_artifact("readCounters", "zkir").as_slice()).unwrap();
     let mut first_snapshot = None;
     let mut saved = vec![("plan.impact.json".to_owned(), read_plan.clone())];
 
@@ -237,7 +241,7 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
         assert_eq!(expected["step"], step);
         assert_eq!(expected["readCounters"], expected["ledgerGetters"]);
         let plan: Plan = serde_json::from_slice(&source_artifact(step, "impact.json")).unwrap();
-        let circuit = IrSource::load(source_artifact(step, "zkir").as_slice()).unwrap();
+        let circuit = load_circuit(source_artifact(step, "zkir").as_slice()).unwrap();
         let execution = prepare(
             &plan,
             &source_inputs(&plan),

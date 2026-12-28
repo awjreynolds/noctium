@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::cost_model::CostDuration;
-use noctium_runtime::{Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Execution, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::{context::QueryContext, ops::Op};
 use refusal::refused;
 use serde_json::json;
@@ -31,7 +31,7 @@ fn checkpoint_binds_the_ordered_native_transcript() {
     let plan_bytes = fs::read(artifacts.join("NativeCheckpoint.apply.impact.json")).unwrap();
     let circuit_bytes = fs::read(artifacts.join("NativeCheckpoint.apply.zkir")).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let state = |first: &str, second: &str| {
         create_state(
             &plan,
@@ -77,7 +77,10 @@ fn checkpoint_binds_the_ordered_native_transcript() {
                 .find(|field| **field == Fr::from(0xffu64))
                 .expect("the checkpoint is part of the public transcript");
             *marker = Fr::from(0u64);
-            refused(preimage.check(&circuit), "Public transcript input mismatch");
+            refused(
+                preimage.check(circuit.as_ir()),
+                "Public transcript input mismatch",
+            );
         } else {
             assert_eq!(ordered, [false, false]);
             assert!(execution.activity_schedule.contains(&Some(1)));

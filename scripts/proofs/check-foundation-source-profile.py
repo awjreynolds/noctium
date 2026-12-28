@@ -45,7 +45,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "14cb00ad52efed0fcfa531324c9319999944a7fe33e65cc2ea069cbf926374a9"
+PROFILE_SHA256 = "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -53,18 +53,18 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "8662fa2bc9ce279db5d7d2dad5e5deaf90c54d90e63073d89caeb21f56b5ccc9",
-    "BoundedScalars.apply": "3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7",
+    "PrivateClaim.claim": "86201e8405cd1dc53f4e90e214fdb52523e234acee14a7faa48505de916db47b",
+    "BoundedScalars.apply": "83932a1dcaf7bfad02e14cf2c3e13d87bc10b7213385b03c6285c1d57ed8800d",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
-        "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
-        "proofs/PrivateClaim.lean": "16e10c483b5ba07ca8218b457b8084087527fce612200b3a899276f3fc884f32",
+        "examples/PrivateClaim.lean": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
+        "proofs/PrivateClaim.lean": "84a9d4bf8db89481a6eaae9610badd8df0d111c5821634972c593bc87596e337",
         "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8",
     },
     "BoundedScalars.apply": {
-        "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-        "proofs/BoundedScalarsVerification.lean": "1e8890b89efc2b4ffe88a6c2484de1484fad6db437bb81c3fe7ca5702a63c42f",
+        "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+        "proofs/BoundedScalarsVerification.lean": "e6b27ea65ce134c5da42f553dffa05365f6ea87526cfa3cd7edbb68be6d76054",
     },
 }
 # PrivateClaim's native pair matches private-claim-model-review-1771.md.
@@ -72,13 +72,13 @@ SOURCE_PINS = {
 # source model and proof exports use the current pins above.
 ARTIFACT_PINS = {
     "PrivateClaim.claim": {
-        "noctium.json": "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7",
-        "PrivateClaim.claim.impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+        "noctium.json": "2714222dcfb61ba9b431ba4e368fb4da98f0f7724ce33130a12cbe54bb0a86c3",
+        "PrivateClaim.claim.impact.json": "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65",
         "PrivateClaim.claim.zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
     },
     "BoundedScalars.apply": {
-        "noctium.json": "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
-        "BoundedScalars.apply.impact.json": "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
+        "noctium.json": "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a",
+        "BoundedScalars.apply.impact.json": "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f",
         "BoundedScalars.apply.zkir": "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
     },
 }
@@ -636,14 +636,14 @@ ELABORATION = {
         "report": ROOT / "docs/development/private-claim-elaboration.json",
         "reportPin": ELABORATION_PINS["private-claim-elaboration"],
         "source": "proofs/PrivateClaimElaboration.lean",
-        "sourcePin": "bc398799fbcf9390b72275226bcd510122ee58de985fb968fc03bfb415b57f34",
+        "sourcePin": "b0da71745cb4ef081382a8ba04723dfe78c53b3ce50bc4cce99aca8693c75cc5",
         "scope": "Canonical inputs and stored root and campaign below the field modulus",
     },
     "BoundedScalars.apply": {
         "report": ROOT / "docs/development/bounded-scalars-elaboration.json",
         "reportPin": ELABORATION_PINS["bounded-scalars-elaboration"],
         "source": "proofs/BoundedScalarsElaboration.lean",
-        "sourcePin": "f23d021f73a0775f6601a71f6eb1d5d1aa2c6017ef32a079ddc59ae35ccfefec",
+        "sourcePin": "28f048318149298d92737877c7cb973ef36cc6b141b295ab6dfa9afe4ac35b8b",
         "scope": "Typed declaration and bounded evaluator after parsing",
     },
 }

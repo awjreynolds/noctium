@@ -1,15 +1,14 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_value,
+    create_state, field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
@@ -22,7 +21,7 @@ const COLLECTION: &str = "nlm_512935148750951597_state_0";
 
 fn checked(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Value>,
     state: ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
@@ -38,8 +37,10 @@ fn checked(
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -123,7 +124,7 @@ fn check_fixture(directory: &str) -> Result<()> {
     let generated = Path::new(&generated);
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(directory);
     let plan = std::fs::read(generated.join("GenericRecordMap.put.impact.json"))?;
-    let circuit = IrSource::load(std::fs::File::open(
+    let circuit = load_circuit(std::fs::File::open(
         generated.join("GenericRecordMap.put.zkir"),
     )?)?;
     let parsed: Plan = serde_json::from_slice(&plan)?;

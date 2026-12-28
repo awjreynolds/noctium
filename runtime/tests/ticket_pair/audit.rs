@@ -12,8 +12,8 @@ use ledger::{
 use noctium_runtime::{
     Db, Plan,
     funding::{CONTRACT_SEGMENT, SealedTransaction},
+    load_circuit,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::BlockContext,
@@ -43,7 +43,7 @@ impl Operation {
             fs::read(root()?.join("emitted").join(format!("{stem}.{suffix}")))
                 .with_context(|| format!("read {stem}.{suffix}"))
         };
-        let circuit = IrSource::load(read("zkir")?.as_slice())?;
+        let circuit = load_circuit(read("zkir")?.as_slice())?;
         let k = circuit.k();
         let srs = fs::read(root()?.join(format!("params/bls_midnight_2p{k}")))?;
         let trusted = TrustedParameters::from_bytes(&srs, k, text(pins, &k.to_string())?)?;

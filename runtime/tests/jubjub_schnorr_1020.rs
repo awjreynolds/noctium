@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, field_value, load_circuit, prepare};
 use refusal::refused_in;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -93,7 +93,7 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
     let native = root.join("native");
     let plan: Plan =
         serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -135,7 +135,7 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
             ));
             refused_in(
                 "native relation accepted a commitment to the opposite result",
-                forged_preimage.check(&circuit),
+                forged_preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

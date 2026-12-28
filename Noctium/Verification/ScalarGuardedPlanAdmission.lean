@@ -140,14 +140,14 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
         · cases push
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.push (.field (.ref name)) false).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPushFieldsAdmitted (.ref name)
             (ScalarExpression.ref name .native) field fieldMember
         · cases popeq
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.popeq (.field (.ref name))).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPopEqFieldsAdmitted (.ref name)
             (ScalarExpression.ref name .native) field fieldMember
@@ -158,7 +158,7 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.push
               (.field (.cast .native (.ref (ty := .bool) name))) false).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPushFieldsAdmitted
             (.cast .native (.ref (ty := .bool) name))
@@ -168,7 +168,7 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.popeq
               (.field (.cast .native (.ref (ty := .bool) name)))).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPopEqFieldsAdmitted
             (.cast .native (.ref (ty := .bool) name))
@@ -181,7 +181,7 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.push
               (.field (.cast .native (.ref (ty := .uint maximum) name))) false).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPushFieldsAdmitted
             (.cast .native (.ref (ty := .uint maximum) name))
@@ -191,7 +191,7 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
           intro group groupMember field fieldMember
           have groupEq : group = (Impact.Op.popeq
               (.field (.cast .native (.ref (ty := .uint maximum) name)))).fields := by
-            simpa [Impact.Op.fieldGroups] using groupMember
+            simpa [Impact.Op.fieldGroups, Impact.Op.fields] using groupMember
           subst group
           exact publicInputPopEqFieldsAdmitted
             (.cast .native (.ref (ty := .uint maximum) name))

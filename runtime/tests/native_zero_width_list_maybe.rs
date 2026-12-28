@@ -2,7 +2,9 @@ use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, StateValue},
@@ -23,11 +25,11 @@ fn compact_results() -> Result<Json> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
-fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NativeZeroWidthListMaybe.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -50,7 +52,7 @@ fn compact_maybe(oracle: &Json, case: &str, id: &str) -> Json {
     })
 }
 
-fn run(plan: &Plan, circuit: &IrSource, state: &ChargedState<Db>) -> Result<Execution> {
+fn run(plan: &Plan, circuit: &CheckedCircuit, state: &ChargedState<Db>) -> Result<Execution> {
     let execution = prepare(
         plan,
         &BTreeMap::new(),

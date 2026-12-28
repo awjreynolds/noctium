@@ -1,14 +1,18 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn load(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedFixedByteMapRecordValues.{entry}");
     let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -77,7 +81,7 @@ fn outputs(execution: &Execution) -> Json {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {
@@ -207,7 +211,10 @@ fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Res
 
     let mut wrong_width = inputs.clone();
     wrong_width.insert("inputFirstDigest".into(), bytes_value(&first_digest[..32]));
-    assert!(run(&exercise, &wrong_width, &state).is_err());
+    exact::refused(
+        run(&exercise, &wrong_width, &state),
+        "invalid input 'inputFirstDigest': byte input length mismatch",
+    );
     assert_eq!(compact["wrongDigestWidthRejected"], true);
 
     let inspect_result = run(&inspect, &inspect_inputs(), &exercise_result.after.state)?;
@@ -228,7 +235,10 @@ fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Res
         ("owner".into(), bytes_value(&owner(1))),
         ("missingKey".into(), bytes_value(&[0x10; 32])),
     ]);
-    assert!(run(&lookup_absent, &absent_inputs, &exercise_result.after.state).is_err());
+    exact::refused(
+        run(&lookup_absent, &absent_inputs, &exercise_result.after.state),
+        "missing map path key",
+    );
     assert_eq!(
         compact["absentLookupRejectedWithoutChangingSiblingOrOtherParent"],
         true

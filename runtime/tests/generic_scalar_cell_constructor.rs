@@ -1,5 +1,7 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, construct_state, load_circuit, prepare};
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{
@@ -15,11 +17,11 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_GENERIC_SCALAR_CELL_CONSTRUCTOR_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("GenericScalarCellConstructor.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -33,7 +35,7 @@ fn constructor_arguments(initial_count: u64) -> BTreeMap<String, Json> {
 
 fn assert_read(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<Db>,
     expected: Json,
 ) -> anyhow::Result<()> {
@@ -62,7 +64,7 @@ fn update_inputs(enabled: bool, next: Json) -> BTreeMap<String, Json> {
 }
 
 fn apply_update(
-    fixture: &(Plan, IrSource),
+    fixture: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     enabled: bool,
     next: Json,
@@ -94,9 +96,9 @@ fn generic_scalar_cell_constructor_reads_initialized_values() -> anyhow::Result<
     assert_read(&read_flag, &flag_relation, &state, json!(true))?;
     assert_read(&read_count, &count_relation, &state, json!("42"))?;
 
-    assert!(
-        construct_state(&read_field, &constructor_arguments(65_536)).is_err(),
-        "constructor must reject an initialCount outside UInt16"
+    exact::refused(
+        construct_state(&read_field, &constructor_arguments(65_536)),
+        "unsigned value outside declared type",
     );
     Ok(())
 }
@@ -137,16 +139,15 @@ fn generic_scalar_cell_constructor_updates_only_the_selected_cell() -> anyhow::R
             assert_read(plan, relation, &state, expected.clone())?;
         }
     }
-    assert!(
+    exact::refused(
         prepare(
             &updates[2].0,
             &update_inputs(true, json!("65536")),
             &state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "UInt16 update must reject 65536"
+        ),
+        "invalid input 'next': unsigned value outside declared type",
     );
     Ok(())
 }

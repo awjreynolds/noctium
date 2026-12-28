@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::StateValue;
 use refusal::refused_in;
@@ -38,7 +37,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
         let stem = format!("OpaqueEquality.{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::from([("last".into(), json!(false))]))?;
         let cases: Vec<Json> = if family == "strings" {
             vec![
@@ -97,7 +96,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
                 anyhow::bail!("missing ledger state");
             };
             let slot = slots.get(0).context("missing Bool Cell")?;
-            let StateValue::Cell(cell) = &*slot else {
+            let StateValue::Cell(cell) = slot else {
                 anyhow::bail!("expected a Bool Cell");
             };
             let mut fields = Vec::new();
@@ -155,7 +154,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
             );
             refused_in(
                 format_args!("{entry} accepted a flipped public equality result for {case}"),
-                changed.preimage.check(&relation),
+                changed.preimage.check(relation.as_ir()),
                 "Communications commitment mismatch",
             );
         }

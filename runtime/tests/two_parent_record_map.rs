@@ -1,8 +1,12 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -10,7 +14,7 @@ use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 fn fixture(name: &str) -> Fixture {
     let directory = PathBuf::from(
@@ -22,7 +26,7 @@ fn fixture(name: &str) -> Fixture {
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -76,8 +80,10 @@ fn run(fixture: &Fixture, inputs: BTreeMap<String, Json>, state: &ChargedState<D
 }
 
 fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -143,37 +149,37 @@ fn two_parent_record_default_overwrite_and_read_match_compact() {
     let mut selected = inspect_value(&state, 1, 10, 513, true, 41);
     selected.preimage.public_transcript_outputs[1] = Fr::from(0u64);
     refused(
-        selected.preimage.check(&inspect.1),
+        selected.preimage.check(inspect.1.as_ir()),
         "Public transcript input mismatch",
     );
     inspect_value(&state, 1, 11, 513, true, 22);
     inspect_value(&state, 2, 10, 513, true, 99);
 
     let before_invalid = state_bytes(&state);
-    assert!(
+    exact::refused(
         prepare(
             &inspect.0,
             &key(1, 10, 514),
             &state,
             &INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "missing map path key",
     );
     for (owner, group) in [(3, 10), (1, 12)] {
         for (fixture, inputs) in [
             (&default, default_inputs(owner, group, true)),
             (&upsert, write_inputs(owner, group, 41, true)),
         ] {
-            assert!(
+            exact::refused(
                 prepare(
                     &fixture.0,
                     &inputs,
                     &state,
                     &INITIAL_PARAMETERS,
-                    ContractAddress::default()
-                )
-                .is_err()
+                    ContractAddress::default(),
+                ),
+                "native map membership query rejected",
             );
         }
     }

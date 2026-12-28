@@ -1,6 +1,6 @@
 # Private-claim native relation proofs
 
-> Current qualification needs evidence from R6-a3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The actual private-claim circuit now has kernel-checked soundness and completeness against an independently defined native scalar/Boolean/hash relation. Soundness covers every satisfying internal SSA assignment, including assignments never produced by the evaluator. Completeness covers arbitrary canonical eligible source inputs and, separately, any successful source execution with correct native Boolean encodings.
 
@@ -61,7 +61,7 @@ The certificate covers the quoted JSON tree. Correspondence between original UTF
 
 Two valid native tree mutations must fail their checked certificate: swapping the first selector's arms and removing the root assertion. Module/import errors do not count. The regression requires an error at the actual kernel equality check. It exports the relevant proof/certificate closure, inspects actual exported axiom declarations and safe-definition flags, then replays the closure using `leanchecker --from-export`.
 
-The [qualification summary](../../tests/private-claim-lowering-evidence.json) records the theorem and certificate checks and the native fixture results for source SHA-256 `060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201`. The current `examples/PrivateClaim.lean` hashes to `4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2`, so the retained checks describe an earlier source. The summary records standalone artifact SHA-256 `b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb` and a 57,344,602-byte proof export with SHA-256 `357e5781a2066f2b56adac446409804f7c710259d9ec731ed914e6d65e8ca56f`. The dependencies use only `propext`, `Classical.choice` and `Quot.sound`. The check does not prove ledger-state preservation or certify a release.
+The [qualification summary](../../tests/private-claim-lowering-evidence.json) records theorem, certificate and native fixture checks for source SHA-256 `4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2`. The standalone artifact has SHA-256 `b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb` and the proof export has SHA-256 `39248c86d1e3f453c3556d3343d445b865bbd19472b8892b0df161b0ddd55f33`. The dependencies use only `propext`, `Classical.choice` and `Quot.sound`. The check does not prove ledger-state preservation or certify a release.
 
 ## Native model qualification
 

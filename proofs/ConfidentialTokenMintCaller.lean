@@ -21,7 +21,7 @@ def incrementCount : Effect :=
   .counterAdjust "issuanceCount" [] Bool.false (.uint (2 ^ 32 - 1) 1)
 
 def commitment : Expr .native :=
-  .disclose ⟨"examples/openzeppelin/ConfidentialTokenComposition.lean", 21, 7⟩
+  .disclose ⟨"examples/openzeppelin/ConfidentialTokenComposition.lean", 22, 7⟩
     (.letE "_noctium_call_0_0" (.ref "opening" : Expr .native)
       (.letE "_noctium_call_1_0" (.ref "recipient" : Expr (.bytes 32))
         (.letE "_noctium_call_2_0" (.ref "value" : Expr (.uint uint128Max))

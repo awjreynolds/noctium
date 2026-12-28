@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Instruction, MODULUS, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    Db, Instruction, MODULUS, Plan, check, create_state, field_decimal, load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -64,7 +64,7 @@ fn assert_epoch(
 #[test]
 fn native_nested_maps_preserve_owner_spender_counters_and_guarded_creation() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("epochs".into(), json!([]))])).unwrap();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -168,7 +168,7 @@ fn native_nested_maps_preserve_owner_spender_counters_and_guarded_creation() {
         .last_mut()
         .unwrap() = Fr::from(9999u64);
     refused(
-        other_spender.preimage.check(&circuit),
+        other_spender.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

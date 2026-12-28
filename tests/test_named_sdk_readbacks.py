@@ -28,6 +28,16 @@ SCRIPTS = {
 
 
 class CommandProcesses(unittest.TestCase):
+    def test_waiting_records_match_the_full_replay(self):
+        coverage = CHECK["COVERAGE"]
+        names = {Path(spec["RUNTIME"]).name for spec in coverage["READBACKS"]}
+        names.update(Path(coverage[k]["REPLAY_RECEIPT"]).name for k in ("REGISTRATION", "PAIR_REGISTRATION"))
+        self.assertEqual(len(names), 8)
+        WRITE["check_records"](dict.fromkeys(names))
+        for invalid in (names | {"foreign.json"}, names - {"sdk-pair-registration-replay.json"}):
+            with self.assertRaisesRegex(ValueError, "unexpected SDK record inventory"):
+                WRITE["check_records"](dict.fromkeys(invalid))
+
     def test_empty_run_refuses_without_output_or_edits(self):
         scripts = ROOT / "scripts/proofs"
         paths = [ROOT / spec["RUNTIME"] for spec in WRITE["SPECS"]]
@@ -57,6 +67,14 @@ class Commands(unittest.TestCase):
         self.checkout.commit("digests")
         self.checkout.run()
         self.use_checkout()
+        self.signature = self.enterContext(patch.object(WRITE["COVERAGE"]["scalar_review"], "main"))
+
+    def test_unsigned_source_stops_the_direct_writer(self):
+        self.signature.side_effect = SystemExit("unsigned source")
+        before = self.files()
+        self.assertEqual(self.invoke(WRITE, self.checkout.root / "build")[0], "unsigned source")
+        self.signature.assert_called_once_with([])
+        self.assertEqual(self.files(), before)
 
     def write_pins(self):
         self.checkout.write("scripts/record-pins/sdk-readbacks.json", json.dumps({
@@ -143,6 +161,15 @@ class Commands(unittest.TestCase):
             self.assertNotIn(old, scripts)
             self.checkout.digests[name] = digest
         self.use_checkout()
+        self.assertEqual(self.invoke(CHECK, self.checkout.new)[0], 0)
+
+    def test_full_replay_refuses_an_edited_producer_output(self):
+        path = self.checkout.current / "sdk-scalar-readback.json"
+        raw = path.read_bytes()
+        self.assertEqual(self.invoke(CHECK, self.checkout.new)[0], 0)
+        path.write_bytes(raw + b" ")
+        self.assertNotEqual(self.invoke(CHECK, self.checkout.new)[0], 0)
+        path.write_bytes(raw)
         self.assertEqual(self.invoke(CHECK, self.checkout.new)[0], 0)
 
     def test_the_writer_refuses_uncommitted_sources(self):

@@ -181,9 +181,7 @@ pub(super) fn run(statement: &[Fr], before: &QueryContext<Db>) -> Verdict {
         Err(Unread::Malformed) => return Verdict::Refused,
         Err(Unread::Unsupported) => return Verdict::Unsupported,
     };
-    let cost = &ledger::structure::INITIAL_PARAMETERS
-        .cost_model
-        .runtime_cost_model;
+    let cost = &crate::offline_parameters().cost_model.runtime_cost_model;
     match before.query(&program, None, cost) {
         Ok(result) => Verdict::Accepted(Box::new(result.context)),
         Err(_) => Verdict::Refused,
@@ -193,9 +191,7 @@ pub(super) fn run(statement: &[Fr], before: &QueryContext<Db>) -> Verdict {
 pub(super) fn reads(statement: &[Fr], before: &QueryContext<Db>) -> Option<Vec<Fr>> {
     let program = program(statement).ok()?;
     let mut length = program.len();
-    let cost = &ledger::structure::INITIAL_PARAMETERS
-        .cost_model
-        .runtime_cost_model;
+    let cost = &crate::offline_parameters().cost_model.runtime_cost_model;
     loop {
         let gather: Vec<_> = program[..length]
             .iter()

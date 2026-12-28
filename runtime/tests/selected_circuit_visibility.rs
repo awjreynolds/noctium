@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -60,7 +60,7 @@ fn check_selected_imports(root: PathBuf) -> Result<()> {
         let stem = "ImportedCircuitVisibilityContract.run";
         let plan: Plan =
             serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let execution = prepare(
             &plan,
@@ -75,11 +75,11 @@ fn check_selected_imports(root: PathBuf) -> Result<()> {
         executions.push(execution);
     }
     refused(
-        executions[1].preimage.check(&circuits[0]),
+        executions[1].preimage.check(circuits[0].as_ir()),
         "Communications commitment mismatch",
     );
     refused(
-        executions[0].preimage.check(&circuits[1]),
+        executions[0].preimage.check(circuits[1].as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

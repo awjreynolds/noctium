@@ -1,8 +1,8 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -42,7 +42,7 @@ fn current(state: &ChargedState<Db>) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Cell(cell) = &*array.get(0).expect("cell slot exists") else {
+    let StateValue::Cell(cell) = array.get(0).expect("cell slot exists") else {
         panic!("expected cell")
     };
     let mut fields = Vec::new();
@@ -55,7 +55,7 @@ fn allowance(state: &ChargedState<Db>, account: u64) -> Option<String> {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(1).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(1).expect("map slot exists") else {
         panic!("expected map")
     };
     let value = map.get(&field_value(Fr::from(account)))?;
@@ -83,7 +83,7 @@ fn execute(plan: &Plan, enabled: bool, initial: &ChargedState<Db>) -> noctium_ru
 fn source_guarded_cell_and_map_writes_match_native_activity() {
     let plan = plan();
     let initial = state(&plan);
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
 
     let active = execute(&plan, true, &initial);
     assert_eq!(active.program.len(), 9);
@@ -119,7 +119,7 @@ fn source_guarded_cell_and_map_writes_match_native_activity() {
     }
     let mismatched = execute(&altered_guard, true, &initial);
     refused(
-        mismatched.preimage.check(&circuit),
+        mismatched.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -131,7 +131,7 @@ fn source_guarded_cell_and_map_writes_match_native_activity() {
         .expect("active writes bind public transcript fields");
     *last = Fr::from(22u64);
     refused(
-        altered_transcript.preimage.check(&circuit),
+        altered_transcript.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

@@ -3,7 +3,7 @@ use coin_structure::{
     coin::{PublicAddress, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, construct_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::QueryContext;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -15,7 +15,7 @@ fn constructor_caller_is_absent_and_later_calls_read_their_context() -> anyhow::
     let plan: Plan = serde_json::from_reader(File::open(
         dir.join("ConstructorCaller.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(dir.join("ConstructorCaller.inspect.zkir"))?)?;
+    let circuit = load_circuit(File::open(dir.join("ConstructorCaller.inspect.zkir"))?)?;
     let parameters = &plan.constructor.as_ref().unwrap().parameters;
     assert_eq!(parameters.len(), 1);
     assert_eq!(parameters[0].name, "address");
@@ -24,9 +24,8 @@ fn constructor_caller_is_absent_and_later_calls_read_their_context() -> anyhow::
     let mut args = BTreeMap::from([("address".into(), address(0x44))]);
     let state = construct_state(&plan, &args)?;
     args.insert("present".into(), json!(true));
-    let error = construct_state(&plan, &args)
-        .err()
-        .expect("caller presence is not a deployment input");
+    let error =
+        construct_state(&plan, &args).expect_err("caller presence is not a deployment input");
     assert!(
         error
             .to_string()

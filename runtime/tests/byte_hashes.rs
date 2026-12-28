@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare};
 use onchain_runtime::state::StateValue;
 use refusal::refused;
@@ -41,7 +41,7 @@ fn native_hashes_accept_empty_fab_preimages() {
             instructions.push(json!({"op":"output","vals":[]}));
             let source = json!({"version":{"major":4,"minor":0},"inputs":[],"outputs":[],"do_communications_commitment":false,"instructions":instructions});
             let source = serde_json::to_vec(&source).unwrap();
-            let circuit = IrSource::load(source.as_slice()).unwrap();
+            let circuit = load_circuit(source.as_slice()).unwrap();
             if alignment.as_array().unwrap().is_empty() {
                 assert!(circuit.k() > 0);
             }
@@ -55,7 +55,7 @@ fn native_hashes_accept_empty_fab_preimages() {
                 key_location: KeyLocation(Cow::Borrowed("noctium/empty-byte-hash")),
                 inner_proofs: vec![],
             };
-            preimage.check(&circuit).unwrap();
+            preimage.check(circuit.as_ir()).unwrap();
         }
     }
 }
@@ -66,10 +66,9 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
         "fixtures/byte-hashes/321/ByteHashes.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
-        include_bytes!("fixtures/byte-hashes/321/ByteHashes.inspect.zkir").as_slice(),
-    )
-    .unwrap();
+    let circuit =
+        load_circuit(include_bytes!("fixtures/byte-hashes/321/ByteHashes.inspect.zkir").as_slice())
+            .unwrap();
     let names = [
         "sha31First",
         "sha31Last",
@@ -151,13 +150,13 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
     }
     execution.preimage.private_transcript[63] = Fr::from(62u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     execution.preimage.private_transcript[63] = Fr::from(63u64);
     execution.preimage.private_transcript[64] = Fr::from(0u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     let mut forged = plan.clone();
@@ -174,7 +173,7 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
     )
     .unwrap();
     refused(
-        forged.preimage.check(&circuit),
+        forged.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     assert_eq!(
@@ -220,7 +219,7 @@ fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
         let stem = format!("ByteHashesFixedWidths.{entry}");
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let inputs = if payload.is_empty() {
             BTreeMap::new()
@@ -270,7 +269,7 @@ fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
                 execution.returns_json()["keccak"]
             );
             refused(
-                altered.preimage.check(&circuit),
+                altered.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

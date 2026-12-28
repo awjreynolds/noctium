@@ -56,8 +56,7 @@ private theorem bind_ok (first : Except ε α) (next : α → Except ε β) (val
     Except.bind first next = .ok value ↔ ∃ intermediate, first = .ok intermediate ∧ next intermediate = .ok value := by
   cases first <;> simp [Except.bind]
 
-def nativeModulus : Nat :=
-  52435875175126190479447740508185965837690552500527637822603658699938581184513
+def nativeModulus : Nat := Field.modulus
 
 mutual
 private def checkConstants : Expr ty → Except String Unit
@@ -1592,23 +1591,6 @@ private def lowerBytesFromChunks (low31 highByte : String) : LowerM String := do
     ("output", toJson output)]
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
-
-private def lowerComputedBytes32ByteAt (values : List String) (index : Nat) : LowerM String := do
-  if index ≥ 32 then do
-    rejectLowering "Bytes32 byte index is out of range"
-    pure "0x00"
-  else do
-    let (low31, highByte) ← bytes32Chunks values
-    let bytes ← lowerBytesFromChunks low31 highByte
-    let key : ExpressionKey := ("nth", [bytes], some index)
-    let byte ← match (← get).expressions.lookup key with
-      | some existing => pure existing
-      | none => do
-        let output ← fresh
-        emit "nth" [("bytes", toJson bytes), ("index", toJson index), ("output", toJson output)]
-        modify fun state => {state with expressions := (key, output) :: state.expressions}
-        pure output
-    encodeByte byte
 
 private def byteChunks (length : Nat) (bytes : ByteOperands) : LowerM (List String) := do
   if bytes.packed then

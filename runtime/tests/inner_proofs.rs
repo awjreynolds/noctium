@@ -170,7 +170,7 @@ fn candidate(key: &[u8], carry: bool) -> Json {
 fn load(ir: &Json, key: &[u8], carry: bool) -> Result<InnerCircuit> {
     InnerCircuit::load(
         &serde_json::to_vec(ir)?,
-        &load_circuit(&serde_json::to_vec(&base())?)?,
+        &load_circuit(serde_json::to_vec(&base())?.as_slice())?,
         Sha256::digest(key).into(),
         &[&["%input_x"]],
         carry,
@@ -430,7 +430,7 @@ fn ordered_batch_with_public_transcript() -> Result<()> {
     let admit = |candidate: &Json| {
         InnerCircuit::load(
             &serde_json::to_vec(candidate)?,
-            &load_circuit(&serde_json::to_vec(&ordinary)?)?,
+            &load_circuit(serde_json::to_vec(&ordinary)?.as_slice())?,
             Sha256::digest(&key).into(),
             &[&["%input_x"], &["%input_y"]],
             false,

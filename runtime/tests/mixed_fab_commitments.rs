@@ -1,5 +1,5 @@
 use anyhow::Context;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -34,7 +34,7 @@ fn mixed_fab_commitments_match_compact_and_native_relation() -> anyhow::Result<(
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("MixedFabCommitments.commit.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("MixedFabCommitments.commit.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;

@@ -8,7 +8,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-MODEL = "b975073bd45cbc219bfd45190927b9d59fce21379e1e9a082029a5e78060a176"
+MODEL = "5368f27bfd057b1cf2d08acd82c476decd6ee80c8989afabcc1cdc275c56b244"
 ROLES = (
     "OpaqueByteWitnessDisclosure.authorized",
     "OpaqueByteWitnessDisclosure.two_run",

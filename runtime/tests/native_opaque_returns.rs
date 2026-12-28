@@ -5,7 +5,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use input::input_path;
 use noctium_runtime::{
-    Expr, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+    Expr, Plan, check, create_state, field_decimal, field_value, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -75,7 +75,7 @@ fn opaque_getter_returns_match_fresh_compact_output() {
 
 fn check_getter_returns(plan: &[u8], circuit: &[u8], compact: Option<&Json>) {
     let plan: Plan = serde_json::from_slice(plan).unwrap();
-    let circuit = IrSource::load(circuit).unwrap();
+    let circuit = load_circuit(circuit).unwrap();
     let state = create_state(&plan, &BTreeMap::from([("marker".into(), json!("0"))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -192,7 +192,7 @@ fn check_getter_returns(plan: &[u8], circuit: &[u8], compact: Option<&Json>) {
     )
     .unwrap();
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     refused(

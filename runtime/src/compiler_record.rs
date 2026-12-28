@@ -1,5 +1,5 @@
 //! The compiler's own record of which plan and circuit it emitted together.
-use crate::{Plan, artifacts::digest, state_layout::StateLayout, zkir::IrSource};
+use crate::{CheckedCircuit, Plan, artifacts::digest, state_layout::StateLayout};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -80,7 +80,7 @@ impl CompilerRecord {
     }
 
     /// Return the plan and circuit only when both files are the ones the compiler recorded.
-    pub fn load(&self, plan: &[u8], circuit: &[u8]) -> Result<(Plan, IrSource)> {
+    pub fn load(&self, plan: &[u8], circuit: &[u8]) -> Result<(Plan, CheckedCircuit)> {
         self.verify(plan, circuit)?;
         let mut parsed: Plan = serde_json::from_slice(plan).context("invalid source plan")?;
         if !self.assertion_diagnostics.is_empty() {
@@ -124,7 +124,7 @@ impl CompilerRecord {
 }
 
 /// Load the bytes of `noctium.json`, a plan and a circuit that one compiler run wrote.
-pub fn load_files(metadata: &[u8], plan: &[u8], circuit: &[u8]) -> Result<(Plan, IrSource)> {
+pub fn load_files(metadata: &[u8], plan: &[u8], circuit: &[u8]) -> Result<(Plan, CheckedCircuit)> {
     let names: Json = serde_json::from_slice(plan).context("invalid source plan")?;
     let name = |field: &str| {
         names[field]

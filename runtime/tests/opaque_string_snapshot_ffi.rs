@@ -2,13 +2,12 @@ use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue
 use noctium_runtime::{
     Db, Plan, artifacts, check,
     collection_ffi::noctium_ledger_cell_get,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
@@ -31,8 +30,10 @@ struct Snapshot {
 
 impl Snapshot {
     fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         tagged_serialize(&contract, &mut bytes).expect("tagged snapshot serialization");
         let decoded: ContractState<Db> =
@@ -103,9 +104,9 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     )
     .unwrap();
     let store_circuit =
-        IrSource::load(File::open(directory.join("OpaqueCells.store.zkir")).unwrap()).unwrap();
+        load_circuit(File::open(directory.join("OpaqueCells.store.zkir")).unwrap()).unwrap();
     let read_circuit =
-        IrSource::load(File::open(directory.join("OpaqueCells.readText.zkir")).unwrap()).unwrap();
+        load_circuit(File::open(directory.join("OpaqueCells.readText.zkir")).unwrap()).unwrap();
     let initial = create_state(
         &store_plan,
         &BTreeMap::from([
@@ -161,7 +162,7 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     let StateValue::Array(slots) = populated_state.get_ref() else {
         panic!("expected root Cell state");
     };
-    let StateValue::Cell(value) = &*slots.get(0).expect("text Cell slot") else {
+    let StateValue::Cell(value) = slots.get(0).expect("text Cell slot") else {
         panic!("expected text Cell");
     };
     assert_eq!(**value, compressed(&expected_bytes));
@@ -190,7 +191,8 @@ fn source_emitted_opaque_string_snapshot_preserves_utf8_and_rejects_invalid_byte
     let mut invalid_bytes = expected_bytes;
     invalid_bytes[1] = 0x28;
     assert_eq!(invalid_bytes.len(), expected_bytes.len());
-    assert!(std::str::from_utf8(&invalid_bytes).is_err());
+    let error = std::str::from_utf8(&invalid_bytes).unwrap_err();
+    assert_eq!((error.valid_up_to(), error.error_len()), (0, Some(1)));
     // Change only the text slot. The other slots include the marker of the byte codec.
     let mut changed: Vec<StateValue<Db>> = slots.iter().map(|slot| (*slot).clone()).collect();
     changed[0] = StateValue::Cell(Sp::new(compressed(&invalid_bytes)));

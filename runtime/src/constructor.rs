@@ -29,8 +29,6 @@ pub struct Constructor {
     pub set_inserts: Vec<SetInsert>,
     #[serde(default, rename = "counterIncrements")]
     pub counter_increments: Vec<CounterIncrement>,
-    #[serde(default, rename = "listPushes")]
-    pub list_pushes: Vec<ListPush>,
 }
 
 /// An explicitly disclosed scalar from the compiler's standalone control plan.
@@ -271,15 +269,6 @@ pub struct SetInsert {
 pub struct CounterIncrement {
     pub state: String,
     pub amount: Expr,
-    #[serde(default)]
-    pub guard: Option<Expr>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ListPush {
-    pub state: String,
-    pub value: Expr,
     #[serde(default)]
     pub guard: Option<Expr>,
 }
@@ -963,6 +952,10 @@ pub enum ConstructorStep {
     Reset {
         state: String,
     },
+    PushFront {
+        state: String,
+        value: Expr,
+    },
     Decrement {
         state: String,
         amount: Expr,
@@ -978,6 +971,7 @@ impl ConstructorStep {
             | Self::Member { state, .. }
             | Self::Insert { state, .. }
             | Self::Remove { state, .. }
+            | Self::PushFront { state, .. }
             | Self::Reset { state }
             | Self::Decrement { state, .. } => state,
         };
@@ -999,6 +993,7 @@ impl ConstructorStep {
                     || root_scalar_set_type(decl)?.is_some()
                     || flat_map_types(decl)?.is_some()
             }
+            Self::PushFront { .. } => flat_scalar_list_type(decl)?.is_some(),
             Self::Decrement { .. } => constructor_counter(decl),
             Self::Require { .. } => false,
         };
@@ -1011,8 +1006,12 @@ impl ConstructorStep {
         plan: &Plan,
         slots: &mut [StateValue<Db>],
         env: &mut BTreeMap<String, Value>,
+        active: bool,
     ) -> Result<()> {
         if let Self::Require { condition } = self {
+            if !active {
+                return Ok(());
+            }
             ensure!(
                 matches!(evaluate(condition, env)?, Value::Bool(true)),
                 "constructor assertion failed"
@@ -1038,7 +1037,31 @@ impl ConstructorStep {
                 } else {
                     cell_type(decl)?
                 };
-                (destination, decode(&slots[slot], &ScalarType::parse(ty)?)?)
+                let value = if active {
+                    decode(&slots[slot], &ScalarType::parse(ty)?)?
+                } else {
+                    crate::inactive_read_value(ty)?
+                };
+                (destination, value)
+            }
+            Self::Lookup { destination, .. } if !active => {
+                let ty = decl.kind["map"][1]
+                    .as_str()
+                    .ok_or_else(|| anyhow!("invalid constructor Map value schema"))?;
+                (destination, crate::inactive_read_value(ty)?)
+            }
+            Self::Member { destination, .. } if !active => (destination, Value::Bool(false)),
+            _ if !active => return Ok(()),
+            Self::PushFront { value, .. } => {
+                let element_type = flat_scalar_list_type(decl)?
+                    .ok_or_else(|| anyhow!("constructor List push requires a flat scalar List"))?;
+                let value = evaluate(value, env)?;
+                ensure!(
+                    value.scalar_type() == element_type,
+                    "constructor List value type mismatch"
+                );
+                value.validate()?;
+                return push_list_head(slots, slot, crate::aligned_storage_cell(&value)?);
             }
             Self::Decrement { amount, .. } => {
                 let value = constructor_counter_value(&slots[slot])?
@@ -1117,9 +1140,12 @@ fn apply_ordered_actions(
         let environment = &bindings;
         match action {
             ConstructorAction::Step { effect, guard } => {
-                if constructor_guard_enabled(guard.as_ref(), environment, "constructor step")? {
-                    effect.apply(plan, &mut slots, &mut bindings)?;
-                }
+                let context = match effect {
+                    ConstructorStep::PushFront { .. } => "constructor List push",
+                    _ => "constructor step",
+                };
+                let active = constructor_guard_enabled(guard.as_ref(), environment, context)?;
+                effect.apply(plan, &mut slots, &mut bindings, active)?;
             }
             ConstructorAction::MerkleInsert { state, hash, index } => {
                 let (slot, depth, historic) = merkle_slot(plan, state)?;
@@ -1550,40 +1576,6 @@ fn apply_set_inserts(
     Ok(ChargedState::new(join_root(slots)))
 }
 
-fn apply_list_pushes(
-    plan: &Plan,
-    pushes: &[ListPush],
-    environment: &BTreeMap<String, Value>,
-    state: ChargedState<Db>,
-) -> Result<ChargedState<Db>> {
-    if pushes.is_empty() {
-        return Ok(state);
-    }
-    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
-    for push in pushes {
-        let (slot, declaration) = plan
-            .state
-            .iter()
-            .enumerate()
-            .find(|(_, declaration)| declaration.name == push.state)
-            .ok_or_else(|| anyhow!("unknown constructor List state"))?;
-        let element_type = flat_scalar_list_type(declaration)?
-            .ok_or_else(|| anyhow!("constructor List push requires a flat scalar List"))?;
-        if !constructor_guard_enabled(push.guard.as_ref(), environment, "constructor List push")? {
-            continue;
-        }
-        let value = evaluate(&push.value, environment)?;
-        ensure!(
-            value.scalar_type() == element_type,
-            "constructor List value type mismatch"
-        );
-        value.validate()?;
-        let head = crate::aligned_storage_cell(&value)?;
-        push_list_head(&mut slots, slot, head)?;
-    }
-    Ok(ChargedState::new(join_root(slots)))
-}
-
 /// Build fresh genesis from the artifact's public constructor arguments.
 /// This evaluates source initialization off chain; the ledger has no constructor proof.
 pub fn construct_state(
@@ -1622,7 +1614,6 @@ pub(crate) fn initialize(
         .len()
         .checked_add(constructor.actions.len())
         .and_then(|count| count.checked_add(constructor.counter_increments.len()))
-        .and_then(|count| count.checked_add(constructor.list_pushes.len()))
         .and_then(|count| count.checked_add(constructor.set_inserts.len()))
         .ok_or_else(|| anyhow!("too many constructor collection actions"))?;
     ensure!(
@@ -1841,7 +1832,6 @@ pub(crate) fn initialize(
     } else {
         apply_ordered_actions(plan, &constructor.actions, &scalars, state)?
     };
-    let state = apply_list_pushes(plan, &constructor.list_pushes, &scalars, state)?;
     let state = apply_set_inserts(plan, &constructor.set_inserts, &scalars, state)?;
     Ok((state, session))
 }
@@ -1878,6 +1868,79 @@ pub(crate) fn check_sealed_state(
 #[cfg(test)]
 mod bounded_byte_defaults {
     use super::*;
+
+    #[test]
+    fn inactive_reads_bind_typed_defaults_without_reading_storage_or_keys() -> Result<()> {
+        let plan: Plan = serde_json::from_value(json!({
+            "schemaVersion": 2, "entrypoint": "inspect",
+            "circuit": {"inputs": [], "sharedBindings": [], "outputs": []},
+            "state": [
+                {"name":"flag","kind":{"cell":"Bool"}},
+                {"name":"count","kind":{"tree":{"counter":true}}},
+                {"name":"slots","kind":{"map":["Native","UIntRange<65536>"]}},
+                {"name":"members","kind":{"tree":{"set":"Native"}}}
+            ],
+            "operations": [], "reads": []
+        }))?;
+        let key = Expr::Reference {
+            name: "missing".into(),
+        };
+        for (step, expected) in [
+            (
+                ConstructorStep::Read {
+                    state: "flag".into(),
+                    destination: "v".into(),
+                },
+                Value::Bool(false),
+            ),
+            (
+                ConstructorStep::Read {
+                    state: "count".into(),
+                    destination: "v".into(),
+                },
+                Value::UInt {
+                    number: 0u8.into(),
+                    maximum: u64::MAX.into(),
+                },
+            ),
+            (
+                ConstructorStep::Lookup {
+                    state: "slots".into(),
+                    destination: "v".into(),
+                    key: key.clone(),
+                },
+                Value::UInt {
+                    number: 0u8.into(),
+                    maximum: u16::MAX.into(),
+                },
+            ),
+            (
+                ConstructorStep::Member {
+                    state: "slots".into(),
+                    destination: "v".into(),
+                    key: key.clone(),
+                },
+                Value::Bool(false),
+            ),
+            (
+                ConstructorStep::Member {
+                    state: "members".into(),
+                    destination: "v".into(),
+                    key,
+                },
+                Value::Bool(false),
+            ),
+        ] {
+            let mut bindings = BTreeMap::new();
+            step.apply(&plan, &mut [], &mut bindings, false)?;
+            assert_eq!(bindings["v"], expected);
+            crate::refusal::refused(
+                step.apply(&plan, &mut [], &mut bindings, false),
+                "duplicate constructor read binding",
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn ordered_steps_reject_underflow_missing_keys_and_false_assertions() -> Result<()> {

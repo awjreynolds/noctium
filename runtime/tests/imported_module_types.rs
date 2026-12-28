@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -12,14 +12,14 @@ fn artifact_directory() -> PathBuf {
 }
 
 fn check_entrypoint(
-    directory: &PathBuf,
+    directory: &std::path::Path,
     entrypoint: &str,
     inputs: BTreeMap<String, Json>,
 ) -> Result<Vec<(String, Value)>> {
     let stem = format!("ImportedModuleTypes.{entrypoint}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     assert_eq!(plan.entrypoint, entrypoint);
 
     let initial = create_state(&plan, &BTreeMap::new())?;

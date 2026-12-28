@@ -17,27 +17,36 @@ function object(raw: unknown): Record<string, unknown> {
   return raw as Record<string, unknown>
 }
 
+type Layout = {token: string, scalar: Codec<unknown>, nested: boolean} |
+  {id: string, fields: readonly (readonly [string, Layout])[]}
+const layouts = new WeakMap<Codec<unknown>, Layout>()
+
 function bool(value: unknown) { return typeof value === "boolean" ? value : invalid() }
 export const boolean: Codec<boolean> = { encode: bool, decode: bool }
+layouts.set(boolean, {token: "Bool", scalar: boolean, nested: false})
 export const noResult: Codec<void> = {
   encode: () => null,
   decode(raw) { if (raw !== null && raw !== undefined) invalid() }
 }
 
 export function integer(bound: bigint): Codec<bigint> {
-  return {
+  const codec: Codec<bigint> = {
     encode: value => String(uint(value, bound)),
     decode(raw) {
       if (typeof raw !== "string" || raw.length > String(bound).length || !/^(0|[1-9][0-9]*)$/.test(raw)) invalid()
       return uint(BigInt(raw), bound)
     }
   }
+  layouts.set(codec, {token: `UIntRange<${bound}>`, scalar: codec, nested: false})
+  return codec
 }
 
 export const nativeField = integer(52435875175126190479447740508185965837690552500527637822603658699938581184513n)
 
+layouts.set(nativeField, {token: "Native", scalar: nativeField, nested: false})
+
 export function fixedBytes(length: number): Codec<Uint8Array> {
-  return {
+  const codec: Codec<Uint8Array> = {
     encode: value => ({ kind: "bytes", values: Array.from(bytes(value, length)) }),
     decode(raw) {
       const {kind, values} = object(raw)
@@ -46,11 +55,14 @@ export function fixedBytes(length: number): Codec<Uint8Array> {
       return new Uint8Array(values)
     }
   }
+  layouts.set(codec, {token: `Bytes<${length}>`, scalar: codec, nested: false})
+  return codec
 }
 
 // Project only declared keys. An input object may also carry private properties.
 export interface RecordCodec<T> extends Codec<T> {
   readonly names: readonly string[]
+  field<K extends keyof T & string>(name: K): Codec<T[K]>
 }
 
 /** A point lookup on a single authenticated snapshot. Missing keys return undefined. */
@@ -79,6 +91,11 @@ export function record<F extends Fields>(fields: F): RecordCodec<Values<F>> {
     }))
   }
   const codec: RecordCodec<Values<F>> = {
+    field<K extends keyof Values<F> & string>(name: K) {
+      const entry = entries.find(([key]) => key === name)
+      if (!entry) invalid()
+      return entry[1] as Codec<Values<F>[K]>
+    },
     names: Object.freeze(entries.map(([key]) => key)),
     encode: input => project(input, "encode"),
     decode: raw => project(raw, "decode") as Values<F>
@@ -93,9 +110,11 @@ export const structBoolean: Codec<boolean> = {
   decode: raw => object(raw).kind === "bool" ? bool(object(raw).value) : invalid()
 }
 
+layouts.set(structBoolean, {token: "Bool", scalar: boolean, nested: true})
+
 export function structInteger(maximum: bigint): Codec<bigint> {
   const scalar = integer(maximum + 1n)
-  return {
+  const codec: Codec<bigint> = {
     encode: value => ({kind: "uint", maximum: String(maximum), value: scalar.encode(value)}),
     decode(raw) {
       const v = object(raw)
@@ -103,12 +122,14 @@ export function structInteger(maximum: bigint): Codec<bigint> {
       return scalar.decode(v.value)
     }
   }
+  layouts.set(codec, {token: `UIntRange<${maximum + 1n}>`, scalar, nested: true})
+  return codec
 }
 
 export function structure<F extends Fields>(id: string, fields: F): Codec<Values<F>> {
   const keys = Object.keys(fields)
   const inner = record(fields)
-  return {
+  const codec: Codec<Values<F>> = {
     encode(value) {
       const data = object(inner.encode(value))
       return {kind: "struct", id, fields: keys.map(name => ({name, value: data[name]}))}
@@ -124,6 +145,10 @@ export function structure<F extends Fields>(id: string, fields: F): Codec<Values
       })))
     }
   }
+  const members = keys.map(key => [key, layouts.get(fields[key]!)] as const)
+  if (members.every((pair): pair is readonly [string, Layout] =>
+    !!pair[1] && (!("token" in pair[1]) || pair[1].nested))) layouts.set(codec, {id, fields: members})
+  return codec
 }
 
 export function provider<A, R>(operation: string, capability: string, args: Codec<A>, reply: Codec<R>) {
@@ -339,4 +364,55 @@ export function recoveryTransport(state: RecordCodec<unknown>, source: RecoveryS
       return result
     }
   }
+}
+
+export interface SerializedValue {
+  readonly schema: string
+  readonly bytes: Uint8Array
+}
+
+export function valueWire<T>(runtime: {contractValueWire(request: string): string}, codec: Codec<T>, length: number) {
+  const root = layouts.get(codec)
+  if (!root || ("token" in root && root.nested) || !Number.isSafeInteger(length) || length < 2 || length > 1024)
+    invalid()
+  const tokens: string[] = []
+  function describe(layout: Layout): unknown {
+    if ("token" in layout) {
+      tokens.push(layout.token)
+      return layout.token
+    }
+    return [layout.id, layout.fields.map(([name, field]) => [name, describe(field)])]
+  }
+  const schema = JSON.stringify([length, describe(root)])
+  function flatten(layout: Layout, value: unknown, leaves: unknown[]) {
+    if ("token" in layout) return void leaves.push(layout.scalar.encode(value))
+    const fields = object(value)
+    for (const [name, field] of layout.fields) {
+      if (!Object.hasOwn(fields, name)) invalid()
+      flatten(field, fields[name], leaves)
+    }
+  }
+  function run(data: unknown): unknown {
+    try { return JSON.parse(runtime.contractValueWire(JSON.stringify({tokens, length, data}))) }
+    catch { return invalid() }
+  }
+  return Object.freeze({
+    schema,
+    serialize(value: T): SerializedValue {
+      const leaves: unknown[] = []
+      flatten(root, value, leaves)
+      return {schema, bytes: fixedBytes(length).decode({kind: "bytes", values: run({serialize: leaves})})}
+    },
+    deserialize(frame: SerializedValue): T {
+      if (object(frame).schema !== schema) invalid()
+      const leaves = run({deserialize: Array.from(bytes(frame.bytes, length))})
+      if (!Array.isArray(leaves) || leaves.length !== tokens.length) invalid()
+      let index = 0
+      const read = (layout: Layout): unknown => {
+        if ("token" in layout) return layout.scalar.decode(leaves[index++])
+        return Object.fromEntries(layout.fields.map(([name, field]) => [name, read(field)]))
+      }
+      return read(root) as T
+    }
+  })
 }

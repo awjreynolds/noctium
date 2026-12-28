@@ -3,13 +3,12 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, artifacts, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_map_lookup},
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::ContractState;
 use serde_json::{Value, json};
@@ -140,7 +139,7 @@ fn nested_record_key_map_size_and_emptiness_match_compact_snapshot() -> Result<(
     let directory = Path::new(&directory);
     let plan_bytes = fs::read(directory.join("NestedRecordMapReadGuards.seed.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let relation = IrSource::load(fs::File::open(
+    let relation = load_circuit(fs::File::open(
         directory.join("NestedRecordMapReadGuards.seed.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::from([("memos".into(), json!([]))]))?;
@@ -156,8 +155,10 @@ fn nested_record_key_map_size_and_emptiness_match_compact_snapshot() -> Result<(
     )?;
     assert_eq!(check(&seeded, &relation)?, seeded.activity_schedule);
 
-    let mut contract = ContractState::default();
-    contract.data = seeded.after.state;
+    let contract = ContractState {
+        data: seeded.after.state,
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot)?;
     let digest = artifacts::digest(&snapshot);

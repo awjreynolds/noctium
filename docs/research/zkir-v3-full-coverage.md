@@ -1,6 +1,6 @@
 # Full native ZKIR v3 coverage and disclosure safety
 
-> Current qualification needs evidence from R11, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 > Update checked 2026-11-17: This audit records the 2026-11-16 source and disclosure snapshot. The later source snapshot records 18 restricted Native-field producer opcodes and an internal typed Bytes32 hash/encode path, without complete overload, proof, or ledger qualification. Current guarded-effect evidence and remaining limits are summarized in the [source snapshot](../compatibility/zkir-feature-matrix.json) and [OpenZeppelin POC](../development/openzeppelin-port.md).
 

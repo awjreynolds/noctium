@@ -8,7 +8,7 @@ use ledger::structure::{
     ContractAction, ContractDeploy, PedersenDowngradeable, ProofVersioned, Transaction,
 };
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
@@ -18,13 +18,13 @@ use noctium_runtime::{
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
+    load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     prepare,
     proof::{
         CompositionDraft, CompositionMaterial, Error as CompositionError, IndependentComposition,
         TrustedParameters,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -65,7 +65,7 @@ const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be
 struct Material {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
     verifier_parameters: ParamsVerifier,
 }
@@ -77,7 +77,7 @@ fn material(root: &Path, role: &str) -> Result<Material> {
         Some(&env::var(format!("NOCTIUM_ELIGIBILITY_{upper}_SHA256"))?),
     )?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
     let k = circuit.k();
     ensure!(
         (role == "registry" && k == 9 && plan.entrypoint == "authorize")
@@ -109,17 +109,17 @@ fn tag() -> String {
     field_decimal(tag_field())
 }
 fn registry_state(plan: &Plan, used: bool) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([
             ("eligibleBeneficiary".into(), json!("7")),
             ("eligibilityTag".into(), json!(tag())),
             ("used".into(), json!(used)),
         ]),
-    )?)
+    )
 }
 fn vault_state(plan: &Plan, registry: &ContractAddress, paid: bool) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([
             ("registry".into(), bytes(&registry.0.0)),
@@ -127,7 +127,7 @@ fn vault_state(plan: &Plan, registry: &ContractAddress, paid: bool) -> Result<Ch
             ("credited".into(), json!(if paid { "42" } else { "0" })),
             ("payee".into(), json!(if paid { "7" } else { "0" })),
         ]),
-    )?)
+    )
 }
 fn address(value: &str) -> Result<ContractAddress> {
     Ok(ContractAddress(HashOutput(
@@ -154,8 +154,10 @@ fn deployment(
     entry: &str,
     bundle: &VerifiedBundle,
 ) -> Result<ContractDeploy<Db>> {
-    let mut state = ContractState::<Db>::default();
-    state.data = data;
+    let mut state = ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
     let verifier = bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let entry = EntryPointBuf(entry.as_bytes().to_vec());
     state.operations = state.operations.insert(entry, verifier.operation());
@@ -257,6 +259,10 @@ fn check_owner_snapshot_digest(
     Ok(())
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "Match the exact upstream transcript rejection in the test"
+)]
 async fn owner_worker(role: &str) -> Result<()> {
     let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
     let material = material(Path::new(&root), role)?;
@@ -1183,13 +1189,25 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
         node.attach_dust_seed(&seed)?;
         let ttl = node.sync()?.block.tblock.to_secs() + 1800;
         let registry_deploy = deployment(
-            registry_state(&registry.plan, false)?,
+            noctium_runtime::constructor::deployment_state(
+                &registry.plan,
+                &BTreeMap::from([
+                    ("eligibleBeneficiary".into(), json!("7")),
+                    ("eligibilityTag".into(), json!(tag())),
+                ]),
+            )?,
             "authorize",
             &registry.bundle,
         )?;
         let registry_address = registry_deploy.address();
         let vault_deploy = deployment(
-            vault_state(&vault.plan, &registry_address, false)?,
+            noctium_runtime::constructor::deployment_state(
+                &vault.plan,
+                &BTreeMap::from([
+                    ("registry".into(), bytes(&registry_address.0.0)),
+                    ("locked".into(), json!("42")),
+                ]),
+            )?,
             "release",
             &vault.bundle,
         )?;

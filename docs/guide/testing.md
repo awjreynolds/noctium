@@ -48,9 +48,10 @@ def tests : List Test := [
 
 ```sh
 noctium test
+noctium cost build/token-guide
 ```
 
-Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
 
 | Account | Base + bonus | Expected result | Reserve | Balances after the call |
 | --- | --- | --- | --- | --- |
@@ -67,12 +68,14 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit must refuse each change, or give a result that `Contract.lean` allows. The real ledger code judges each changed public statement.
 
-Read each count under the reason on the same line. For example, `amount (18, with others 30)` means 18 changes to `amount` alone and 30 changes to `amount` together with other values. A group change appears under each value involved. Don’t add those counts to get the number of trials.
+The first line counts different changes. The number of trials is higher because two trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
+
+An accepted change is not a fault by itself. There are four ordinary causes. The change is another valid call. The call is valid from another starting state. The operation never reads the changed state. Or the circuit accepts a read and the ledger itself checks the read against its own state.
 
 | Line | Meaning |
 | --- | --- |
 | another call that the source accepts | The change gives a different, valid call. |
-| accepted by the source with the same public result | The value has no public effect in this call. Check whether you expected a rule for it. |
+| accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
 | accepted by the circuit, refused by the ledger | The proof would pass, but the ledger holds a different value. |
 | no statement that the ledger can read | The number does not fit the stored type. |
 | skipped ledger read with no public effect | The call skips this read. |

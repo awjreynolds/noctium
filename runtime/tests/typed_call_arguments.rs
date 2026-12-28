@@ -7,8 +7,7 @@ use noctium_runtime::{
     assembly::{CheckedNativeCall, assemble_checked_calls},
     check, create_state, field_decimal, field_value,
     foreign::{ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::{
     communication_commitment,
@@ -30,7 +29,7 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     ))
     .unwrap();
     let bytes = include_bytes!("fixtures/typed-call-arguments/321/TypedCallArguments.store.zkir");
-    let circuit = IrSource::load(bytes.as_slice()).unwrap();
+    let circuit = load_circuit(bytes.as_slice()).unwrap();
     let state = |value: &str| {
         create_state(&plan, &BTreeMap::from([("stored".into(), json!(value))])).unwrap()
     };
@@ -91,7 +90,7 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     let mut altered_header: serde_json::Value = serde_json::from_slice(bytes).unwrap();
     altered_header["inputs"].as_array_mut().unwrap().swap(0, 1);
     let altered_header =
-        IrSource::load(serde_json::to_vec(&altered_header).unwrap().as_slice()).unwrap();
+        load_circuit(serde_json::to_vec(&altered_header).unwrap().as_slice()).unwrap();
     refused(
         check(&execution, &altered_header),
         "native circuit inputs do not match declared call inputs",
@@ -117,9 +116,9 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
         communication_commitment(changed_input, output, randomness),
         randomness,
     ));
-    refused(forged.check(&circuit), "Bit bound failed");
+    refused(forged.check(circuit.as_ir()), "Bit bound failed");
     let caller_bytes = include_bytes!("fixtures/typed-call-arguments/321/TypedCaller.claim.zkir");
-    let caller_circuit = IrSource::load(caller_bytes.as_slice()).unwrap();
+    let caller_circuit = load_circuit(caller_bytes.as_slice()).unwrap();
     let caller_plan: Plan = serde_json::from_str(include_str!(
         "fixtures/typed-call-arguments/321/TypedCaller.claim.impact.json"
     ))
@@ -218,7 +217,7 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
         "fixtures/typed-call-arguments/321/TypedCaller.rotateRoute.impact.json"
     ))
     .unwrap();
-    let rotate_circuit = IrSource::load(
+    let rotate_circuit = load_circuit(
         include_bytes!("fixtures/typed-call-arguments/321/TypedCaller.rotateRoute.zkir").as_slice(),
     )
     .unwrap();
@@ -237,7 +236,7 @@ fn typed_arguments_use_committed_field_order_without_private_transcript_duplicat
     };
     let wrong = rotate(Fr::from(41u64)).unwrap();
     refused(
-        wrong.preimage.check(&rotate_circuit),
+        wrong.preimage.check(rotate_circuit.as_ir()),
         "Failed direct assertion",
     );
     let rotation = rotate(authority).unwrap();

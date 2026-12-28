@@ -1,19 +1,23 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Execution, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, construct_state, load_circuit, prepare,
+};
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("GenericRecordCell.{entry}");
     let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {
@@ -121,9 +125,9 @@ fn generic_record_cell_constructor_and_guarded_write_round_trip() -> Result<()> 
         check(&execution, &update.1)?;
         Ok(())
     });
-    assert!(
-        invalid_execution.is_err(),
-        "a byte input outside 0..=255 must reject"
+    exact::refused(
+        invalid_execution,
+        "native circuit assertion or preimage check failed",
     );
 
     let mut wrong_width = constructor_inputs;
@@ -131,7 +135,10 @@ fn generic_record_cell_constructor_and_guarded_write_round_trip() -> Result<()> 
         "initialTag".into(),
         json!({"kind":"bytes", "values":[1, 2, 3]}),
     );
-    assert!(construct_state(&inspect.0, &wrong_width).is_err());
+    exact::refused(
+        construct_state(&inspect.0, &wrong_width),
+        "byte input length mismatch",
+    );
 
     Ok(())
 }

@@ -1,3 +1,4 @@
+Noctium/Frontend/Core.lean#entryCircuit
 Noctium/Frontend/Core.lean#elaborateCompositePathWrite
 Noctium/Backend/Impact.lean#Op.fields
 Noctium/Backend/Impact.lean#Op.fieldGroups

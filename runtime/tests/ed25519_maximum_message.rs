@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -173,7 +172,7 @@ fn maximum_message_matches_compact_and_rejects_invalid_bindings() -> anyhow::Res
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let inputs = BTreeMap::from([
         ("message".into(), bytes(&message)),
@@ -215,7 +214,7 @@ fn maximum_message_matches_compact_and_rejects_invalid_bindings() -> anyhow::Res
     execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
     refused_in(
         "altered return was accepted",
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

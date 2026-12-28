@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{PublicAddress, ShieldedTokenType, TokenType, UnshieldedTokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused;
 use serde_json::json;
@@ -19,7 +19,7 @@ fn tagged_settlement_effects_bind_to_token_and_recipient() -> anyhow::Result<()>
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeTaggedSettlement.record.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeTaggedSettlement.record.zkir"),
     )?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;

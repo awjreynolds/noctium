@@ -1,7 +1,7 @@
 use super::*;
 use noctium_runtime::{
     Db, Execution, MODULUS, ScalarType,
-    zkir::{Identifier, Instruction, ir::Operand, ir_types::IrType},
+    zkir::{Identifier, Instruction, IrSource, ir::Operand, ir_types::IrType},
 };
 use num_bigint::BigUint;
 use onchain_runtime::context::QueryContext;
@@ -128,11 +128,39 @@ const STATEMENT: &str = "public statement";
 pub(super) struct Tally {
     calls: usize,
     tried: usize,
+    trials: usize,
     refused: usize,
-    #[serde(skip)]
-    left: BTreeMap<&'static str, BTreeMap<String, [usize; 2]>>,
+    #[serde(rename = "notRefused")]
+    left: BTreeMap<&'static str, BTreeMap<String, Kept>>,
     #[serde(skip)]
     faults: BTreeSet<String>,
+    #[serde(skip)]
+    seen: BTreeSet<Vec<u8>>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Kept {
+    alone: usize,
+    with_others: usize,
+}
+
+fn identity(kind: &str, fields: &[&[Fr]], stored: &impl Serialize) -> Result<Vec<u8>> {
+    let numbers: Vec<Vec<_>> = fields
+        .iter()
+        .map(|tape| tape.iter().map(Fr::as_le_bytes).collect())
+        .collect();
+    Ok(serde_json::to_vec(&(kind, numbers, stored))?)
+}
+
+fn distinct(names: &[String]) -> Vec<String> {
+    let mut found: Vec<String> = vec![];
+    for name in names {
+        if !found.contains(name) {
+            found.push(name.clone());
+        }
+    }
+    found
 }
 
 fn field(number: &BigUint) -> Result<Fr> {
@@ -157,8 +185,8 @@ fn guard(instruction: &Instruction) -> Option<&Operand> {
     }
 }
 
-fn as_proved(circuit: &IrSource) -> IrSource {
-    let mut open = circuit.clone();
+fn as_proved(circuit: &CheckedCircuit) -> IrSource {
+    let mut open = circuit.as_ir().clone();
     let mut steps = vec![];
     for (index, mut step) in circuit.instructions.iter().cloned().enumerate() {
         match &mut step {
@@ -278,7 +306,7 @@ fn owns(source: &str, slot: &str) -> bool {
         || part("_noctium_bytes32_").is_some_and(|rest| matches!(rest, "high" | "low31"))
 }
 
-fn slots(plan: &Plan, circuit: &IrSource) -> Result<Vec<Slot>> {
+fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
     let mut slots = vec![];
     let mut ends = [0; 3];
     let mut add = |identifier: &str, tape: Tape, ty: &IrType| {
@@ -383,7 +411,7 @@ fn encode(value: &Json, count: usize) -> Result<Vec<Fr>> {
 }
 
 impl<'a> Subject<'a> {
-    fn new(plan: &'a Plan, circuit: &IrSource) -> Result<Self> {
+    fn new(plan: &'a Plan, circuit: &CheckedCircuit) -> Result<Self> {
         let open = as_proved(circuit);
         let guards: Vec<_> = circuit
             .instructions
@@ -401,7 +429,7 @@ impl<'a> Subject<'a> {
         })
     }
 
-    fn assignment(&self, circuit: &IrSource, execution: &Execution) -> Result<Assignment> {
+    fn assignment(&self, circuit: &CheckedCircuit, execution: &Execution) -> Result<Assignment> {
         let given = &execution.preimage;
         let (_, active) = self
             .activity
@@ -426,7 +454,7 @@ impl<'a> Subject<'a> {
 
     fn fill(
         &self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         mut full: Assignment,
         active: &[Fr],
         mut value: impl FnMut(&Slot, usize) -> Result<Fr>,
@@ -477,7 +505,7 @@ impl<'a> Subject<'a> {
 
     fn with_ledger_reads(
         &self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         assignment: &Assignment,
         honest: &ProofPreimage,
         before: &QueryContext<Db>,
@@ -534,43 +562,78 @@ impl<'a> Subject<'a> {
 
 struct Trial<'a> {
     subject: &'a Subject<'a>,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     honest: Execution,
     assignment: Assignment,
     call: &'a Call,
     before: QueryContext<Db>,
     tally: &'a mut Tally,
+    fresh: bool,
 }
 
 impl Trial<'_> {
     fn attempt(&mut self, assignment: &Assignment) -> Result<Outcome> {
-        self.attempt_from(assignment, &self.before.clone())
+        self.attempt_from(assignment, &self.before.clone(), &self.call.before)
     }
 
     fn attempt_from(
         &mut self,
         assignment: &Assignment,
         before: &QueryContext<Db>,
+        stored: &Fields,
     ) -> Result<Outcome> {
         let outcome = self
             .subject
             .attempt(assignment, &self.honest.preimage, before)?;
-        self.tally.tried += 1;
-        if matches!(outcome, Outcome::CircuitRefuses) {
-            self.tally.refused += 1;
-        }
+        let tapes: [&[Fr]; 3] = [
+            &assignment.arguments,
+            &assignment.private,
+            &assignment.public,
+        ];
+        let refused = matches!(outcome, Outcome::CircuitRefuses);
+        self.count(identity("assignment", &tapes, stored)?, refused);
         Ok(outcome)
     }
 
-    fn keep(&mut self, reason: &'static str, names: &[String]) {
-        let left = self.tally.left.entry(reason).or_default();
-        for name in names {
-            left.entry(name.clone()).or_default()[usize::from(names.len() > 1)] += 1;
+    fn count(&mut self, change: Vec<u8>, refused: bool) {
+        self.tally.trials += 1;
+        self.fresh = self.tally.seen.insert(change);
+        if self.fresh {
+            self.tally.tried += 1;
+            self.tally.refused += usize::from(refused);
         }
     }
 
+    fn keep(&mut self, reason: &'static str, names: &[String]) {
+        if !self.fresh {
+            return;
+        }
+        let names = distinct(names);
+        let group = names.len() > 1;
+        let left = self.tally.left.entry(reason).or_default();
+        for name in names {
+            let kept = left.entry(name).or_default();
+            if group {
+                kept.with_others += 1;
+            } else {
+                kept.alone += 1;
+            }
+        }
+    }
+
+    fn untried(
+        &mut self,
+        reason: &'static str,
+        names: &[String],
+        change: &impl Serialize,
+    ) -> Result<()> {
+        self.fresh = self.tally.seen.insert(identity(reason, &[], change)?);
+        self.keep(reason, names);
+        Ok(())
+    }
+
     fn fault(&mut self, names: &[String], reason: &str) {
-        let names = names.join(" and ");
+        let names = distinct(names).join(" and ");
         self.tally
             .faults
             .insert(format!("changed {names}: {reason}"));
@@ -612,13 +675,25 @@ impl Trial<'_> {
         changed.communications_commitment = Some((commitment + 1.into(), randomness));
         altered.push(changed);
         for changed in altered {
-            self.tally.tried += 1;
-            let reason = changed.check(self.circuit).err().map(|e| e.to_string());
+            let (commitment, _) = changed.communications_commitment.context("commitment")?;
+            let original = &self.assignment;
+            let fields: [&[Fr]; 4] = [
+                &original.arguments,
+                &original.private,
+                &changed.public_transcript_inputs,
+                &[commitment],
+            ];
+            let change = identity(STATEMENT, &fields, &self.call.before)?;
+            let reason = changed
+                .check(self.circuit.as_ir())
+                .err()
+                .map(|e| e.to_string());
+            self.count(change, reason.is_some());
             let names = [STATEMENT.into()];
             match reason.as_deref() {
                 None => self.fault(&names, "accepted with the same private assignment"),
-                Some("Communications commitment mismatch") => self.tally.refused += 1,
-                Some(text) if computed_field(text)?.is_some() => self.tally.refused += 1,
+                Some("Communications commitment mismatch") => (),
+                Some(text) if computed_field(text)?.is_some() => (),
                 Some(_) => bail!("a changed statement was refused for another reason"),
             }
         }
@@ -629,7 +704,7 @@ impl Trial<'_> {
         let subject = self.subject;
         for slot in subject.slots.iter().filter(|slot| slot.owner.is_none()) {
             if slot.tape != Tape::Public || slot.width != 1 {
-                self.keep("NOT CHANGED", &[slot.name.clone()]);
+                self.untried("NOT CHANGED", std::slice::from_ref(&slot.name), &slot.name)?;
                 continue;
             }
             let honest = self.assignment.get(slot);
@@ -644,27 +719,56 @@ impl Trial<'_> {
                 }
                 tried.push(value);
                 let changed = self.assignment.with(slot, value);
-                self.read(slot, &changed)?;
+                self.read(std::slice::from_ref(&slot.name), &changed)?;
             }
         }
         Ok(())
     }
 
-    fn read(&mut self, slot: &Slot, changed: &Assignment) -> Result<()> {
+    fn flags_with_values(&mut self) -> Result<()> {
+        let subject = self.subject;
+        let reads = || {
+            let slots = subject.slots.iter();
+            slots.filter(|slot| slot.owner.is_none() && slot.tape == Tape::Public)
+        };
+        let names: BTreeSet<_> = reads().map(|slot| &slot.name).collect();
+        for flag in reads().filter(|slot| slot.width == 1 && slot.largest == Some(1u8.into())) {
+            let opposite = Fr::from(1u64) - self.assignment.get(flag);
+            for name in names.iter().filter(|name| **name != &flag.name) {
+                let mut changed = self.assignment.with(flag, opposite);
+                let parts: Vec<_> = reads().filter(|slot| &slot.name == *name).collect();
+                if parts.iter().any(|slot| slot.width != 1) {
+                    continue;
+                }
+                for slot in &parts {
+                    changed = changed.with(slot, opposite);
+                }
+                if parts
+                    .iter()
+                    .any(|slot| self.assignment.get(slot) != opposite)
+                {
+                    self.read(&[flag.name.clone(), (*name).clone()], &changed)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, names: &[String], changed: &Assignment) -> Result<()> {
         match self.attempt(changed)? {
             Outcome::CircuitRefuses => (),
-            Outcome::LedgerRefuses => self.keep(LEDGER, &[slot.name.clone()]),
-            Outcome::LedgerUnsupported => self.keep(UNJUDGED, &[slot.name.clone()]),
+            Outcome::LedgerRefuses => self.keep(LEDGER, names),
+            Outcome::LedgerUnsupported => self.keep(UNJUDGED, names),
             Outcome::Accepted(statement, _)
-                if self.assignment.inactive.contains(&slot.name) && self.unchanged(&statement) =>
+                if names
+                    .iter()
+                    .all(|name| self.assignment.inactive.contains(name))
+                    && self.unchanged(&statement) =>
             {
-                self.keep(INACTIVE, &[slot.name.clone()]);
+                self.keep(INACTIVE, names);
             }
             Outcome::Accepted(..) => {
-                self.fault(
-                    &[slot.name.clone()],
-                    "accepted with a value that the ledger does not hold",
-                );
+                self.fault(names, "accepted with a value that the ledger does not hold");
             }
         }
         Ok(())
@@ -691,7 +795,7 @@ impl Trial<'_> {
             ];
             for value in values {
                 let changed = self.assignment.with(slot, value);
-                if self.outside_source(&[slot.name.clone()], &changed)? {
+                if self.outside_source(std::slice::from_ref(&slot.name), &changed)? {
                     continue;
                 }
                 for other in owned().filter(|other| subject.may_balance(slot, other)) {
@@ -716,15 +820,15 @@ impl Trial<'_> {
                 continue;
             };
             let changed = assignment.with(slot, field(&(largest + 1u8))?);
-            let name = [&[slot.name.clone()], change].concat();
+            let name = [std::slice::from_ref(&slot.name), change].concat();
             self.outside_source(&name, &changed)?;
         }
         Ok(())
     }
 
-    fn with_inputs(&mut self, change: &Change) -> Result<Assignment> {
+    fn with_inputs(&mut self, change: &Change, names: &[String]) -> Result<Assignment> {
         let mut assignment = self.assignment.clone();
-        for name in &change.names {
+        for name in names {
             let slots: Vec<_> = self
                 .subject
                 .slots
@@ -732,7 +836,8 @@ impl Trial<'_> {
                 .filter(|slot| slot.owner.as_ref() == Some(name))
                 .collect();
             if slots.is_empty() {
-                self.keep(UNUSED, std::slice::from_ref(name));
+                let value = (name, &change.inputs[name]);
+                self.untried(UNUSED, std::slice::from_ref(name), &value)?;
                 continue;
             }
             let values = encode(&change.inputs[name], slots.len())?;
@@ -748,14 +853,19 @@ impl Trial<'_> {
     fn change(&mut self, change: &Change) -> Result<()> {
         let plan = self.subject.plan;
         let state = change.state.iter().map(|field| format!("starting {field}"));
-        let name: Vec<_> = state.chain(change.names.iter().cloned()).collect();
+        let inputs = change.names.iter().cloned();
+        let inputs: Vec<_> = inputs
+            .filter(|name| change.inputs.get(name) != self.call.inputs.get(name))
+            .collect();
+        let name: Vec<_> = state.chain(inputs.iter().cloned()).collect();
+        ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
-        let assignment = self.with_inputs(change)?;
+        let assignment = self.with_inputs(change, &inputs)?;
         let source = prepare(
             plan,
             &change.inputs,
             &state,
-            &ledger::structure::INITIAL_PARAMETERS,
+            offline_parameters(),
             Default::default(),
         )
         .ok();
@@ -768,7 +878,7 @@ impl Trial<'_> {
         }
         let before = QueryContext::new(state, Default::default());
         if change.state.is_none() {
-            let outcome = self.attempt_from(&assignment, &before)?;
+            let outcome = self.attempt_from(&assignment, &before, &change.before)?;
             self.judge(&name, change, outcome, source.as_ref());
         }
         let adapted = self.subject.with_ledger_reads(
@@ -778,10 +888,11 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            self.keep(NO_READS, &name);
+            let change = (&change.inputs, &change.before);
+            self.untried(NO_READS, &name, &change)?;
             return Ok(());
         };
-        let outcome = self.attempt_from(&adapted, &before)?;
+        let outcome = self.attempt_from(&adapted, &before, &change.before)?;
         let accepted = matches!(outcome, Outcome::Accepted(..));
         self.judge(&name, change, outcome, source.as_ref());
         if accepted && change.state.is_none() {
@@ -831,7 +942,7 @@ pub(super) fn check(
     call: &Call,
     changes: &[Change],
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     tally: &mut Tally,
 ) -> Result<()> {
     let subject = Subject::new(plan, circuit)?;
@@ -840,7 +951,7 @@ pub(super) fn check(
         plan,
         &call.inputs,
         &state,
-        &ledger::structure::INITIAL_PARAMETERS,
+        offline_parameters(),
         Default::default(),
     )?;
     let assignment = subject.assignment(circuit, &honest)?;
@@ -852,6 +963,7 @@ pub(super) fn check(
         call,
         before: QueryContext::new(state, Default::default()),
         tally,
+        fresh: true,
     };
     let original = trial.assignment.clone();
     let outcome = subject.attempt(&original, &trial.honest.preimage, &trial.before)?;
@@ -865,6 +977,7 @@ pub(super) fn check(
     trial.tally.calls += 1;
     trial.statement()?;
     trial.reads()?;
+    trial.flags_with_values()?;
     trial.ranges()?;
     for change in changes {
         trial.change(change)?;
@@ -884,15 +997,15 @@ pub(super) fn report<'a>(
             continue;
         };
         println!(
-            "  {name}: {} changes to {} accepted calls, {} refused by the circuit",
-            tally.tried, tally.calls, tally.refused
+            "  {name}: {} different changes to {} accepted calls, {} refused by the circuit ({} trials)",
+            tally.tried, tally.calls, tally.refused, tally.trials
         );
         for (reason, values) in &tally.left {
             let values: Vec<_> = values
                 .iter()
-                .map(|(value, [alone, others])| match others {
-                    0 => format!("{value} ({alone})"),
-                    _ => format!("{value} ({alone}, with others {others})"),
+                .map(|(value, kept)| match kept.with_others {
+                    0 => format!("{value} ({})", kept.alone),
+                    others => format!("{value} ({}, with others {others})", kept.alone),
                 })
                 .collect();
             println!("    {reason}: {}", values.join(", "));

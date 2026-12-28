@@ -1,15 +1,14 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Plan, artifacts, check,
+    CheckedCircuit, Db, Plan, artifacts, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_map_lookup},
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value, json};
@@ -32,10 +31,10 @@ fn digest(last: u8) -> [u8; 33] {
     value
 }
 
-fn operation(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn operation(directory: &Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedTwoParentRecordKeyValues.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -58,7 +57,7 @@ fn remove_inputs() -> BTreeMap<String, Value> {
 }
 
 fn step(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Value>,
     state: &ChargedState<Db>,
 ) -> Result<ChargedState<Db>> {
@@ -77,8 +76,10 @@ fn step(
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

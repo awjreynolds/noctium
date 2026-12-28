@@ -7,14 +7,16 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
+from os.path import normpath
 import re
 import subprocess
 
 from code_rules.hits import Hit
 from code_rules.native_rows import RECIPES, RECORDS, TABLE, WITHDRAWALS, native_row_hits
 from code_rules.replay_withdrawals import TABLE as REPLAY_TABLE, mask_approved_replay_withdrawals, open_replays, reviewed_replays
+from code_rules.records import words
 from code_rules.tools import output
-from code_rules.withdrawn_rows import host_split
+from code_rules.withdrawn_rows import history_problems, host_split
 from code_rules.withdrawn_rows import load as load_withdrawals
 
 PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
@@ -95,8 +97,10 @@ class Change:
             self.lost = []
 
 
-def is_mark(key: str, path: str, value: object) -> bool:
+def is_mark(key: str, path: str, value: object, siblings: dict | None = None) -> bool:
     """Tell whether a value names the time, commit, transaction or length of a run."""
+    if key == "nonce" and siblings is not None and "color" in siblings and "value" in siblings:
+        return False
     if isinstance(value, bool) or value is None or value is MISSING:
         return False
     if isinstance(value, str) and DATE.match(value):
@@ -194,7 +198,7 @@ def compare(old: object, new: object, key: str, path: str, siblings: dict) -> Ch
             found.refused += found.lost
             found.lost = []
         return found.settle()
-    found.marked = is_mark(key, path, new)
+    found.marked = is_mark(key, path, new, siblings)
     if old != new or type(old) is not type(new):
         found.renewed = found.marked
         found.ran = found.marked or is_result(key, old, new, siblings)
@@ -217,13 +221,13 @@ def relabelled(old: object, new: object) -> list[str]:
     return [edit.path for edit in found.refused]
 
 
-def has_mark(value: object, key: str = "", path: str = "") -> bool:
+def has_mark(value: object, key: str = "", path: str = "", siblings: dict | None = None) -> bool:
     """Tell whether a record holds any mark of its run."""
     if isinstance(value, dict):
-        return any(has_mark(child, name, f"{path}.{name}") for name, child in value.items())
+        return any(has_mark(child, name, f"{path}.{name}", value) for name, child in value.items())
     if isinstance(value, list):
         return any(has_mark(child, key, path) for child in value)
-    return is_mark(key, path, value)
+    return is_mark(key, path, value, siblings)
 
 
 def is_record(path: str) -> bool:
@@ -285,16 +289,58 @@ def unmarked_hits(root: Path, files: list[str]) -> Iterator[Hit]:
             yield Hit("unmarked-record", path, 1, "no time, commit, run or transaction")
 
 
-def changed_files(root: Path, base: str) -> Iterator[tuple[str, str]]:
-    """Yield the old and new path of each changed, renamed or copied JSON file."""
+def changed_files(root: Path, base: str) -> Iterator[tuple[str, str | None]]:
+    """Yield JSON changes, with no destination for a deletion."""
     command = ["git", "diff", "--find-renames", "--find-copies-harder", "-l0", "--name-status"]
     fields = iter(output([*command, "-z", base, "--", "*.json"], root, (0,)).split("\0")[:-1])
     for status in fields:
         old = next(fields)
         if status[0] in "RC":
             yield old, next(fields)
+        elif status[0] == "D":
+            yield old, None
         elif status[0] == "M":
             yield old, old
+
+
+def missing_record_hits(root: Path, record: str) -> Iterator[Hit]:
+    name = Path(record).name
+    command = ["git", "grep", "--untracked", "-Ilz", "-F", "-e", name, "--",
+               "*.md", "*.html", "docs/*.json", "scripts/evidence-graph.json",
+               "tests/", "*/test/*", "*/tests/*", "*test*.py", "*.test.*", "scripts/check-*"]
+    matches = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+    if matches.returncode != 1:
+        matches.check_returncode()
+    reference = re.compile(r"(?<![\w./-])/?(?:[\w.-]+/)*" + re.escape(name) + r"(?![\w./-])")
+    for source in matches.stdout.split("\0")[:-1]:
+        path = root / source
+        text = path.read_text()
+        parent = Path(source).parent
+        test = path.suffix not in {".md", ".html", ".json"}
+
+        def names(value):
+            return any(token in (record, "/" + record) or normpath(parent / token) == record
+                       or (test and token == name)
+                       for word in words(value) for token in reference.findall(word))
+
+        if source.endswith(".json"):
+            data = json.loads(text)
+            if source == "scripts/evidence-graph.json":
+                for step, details in data.items():
+                    if names(details):
+                        yield Hit("relabelled-record", record, 1, f"still named by {source} {step}")
+                continue
+            rows = data.get("rows") if isinstance(data, dict) else None
+            if isinstance(rows, list) and all(isinstance(row, dict) and "id" in row for row in rows):
+                for row in rows:
+                    if names(row):
+                        yield Hit("relabelled-record", record, 1, f"still named by {source} {row['id']}")
+                if not names({k: v for k, v in data.items() if k != "rows"}):
+                    continue
+        for line, content in enumerate(text.splitlines(), 1):
+            if names(content):
+                yield Hit("relabelled-record", record, 1, f"still named by {source}:{line}")
+                break
 
 
 def merge_base(root: Path, base: str) -> str:
@@ -309,7 +355,8 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
     reviewed = json.loads(table.read_bytes()) if table.exists() else {}
     approved = set()
     eligible = {"docs/development/sdk-supplement.json",
-                "docs/development/confidential-token-mint-case.json"}
+                "docs/development/confidential-token-mint-case.json",
+                "docs/development/sdk-initializer-deployment.json"}
     for path in sorted(eligible.intersection(reviewed)):
         review = reviewed[path]
         blob = subprocess.run(["git", "show", f"{start}:{path}"], cwd=root, capture_output=True)
@@ -322,11 +369,24 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
             if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
                 approved.add(path)
     changed = list(changed_files(root, start))
+    removed = {old for old, new in changed if old != new and not (root / old).is_file()}
+    for record in sorted(filter(is_record, removed)):
+        yield from missing_record_hits(root, record)
+    if any(old == WITHDRAWALS for old, _ in changed):
+        previous = json.loads(output(["git", "show", f"{start}:{WITHDRAWALS}"], root, (0,)))
+        current = load_withdrawals(root) if (root / WITHDRAWALS).is_file() else {"rows": {}}
+        for reason in history_problems(previous, current):
+            yield Hit("relabelled-record", WITHDRAWALS, 1, reason)
     corrections = {}
-    if any(new in {TABLE, RECIPES, WITHDRAWALS, *RECORDS} for _, new in changed):
+    if missing := removed & {TABLE, RECIPES, *RECORDS}:
+        for path in sorted(missing):
+            yield Hit("relabelled-record", path, 1, "required by the native row check")
+    elif any(new in {TABLE, RECIPES, WITHDRAWALS, *RECORDS} for _, new in changed):
         yield from native_row_hits(root, start, corrections)
     for old, new in changed:
-        if old == REPLAY_TABLE and new == REPLAY_TABLE and (root / WITHDRAWALS).is_file():
+        if new is None:
+            continue
+        if old == new == REPLAY_TABLE and TABLE not in removed and (root / WITHDRAWALS).is_file():
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
             after = json.loads((root / new).read_text())
             manifest = load_withdrawals(root)

@@ -1,6 +1,8 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -53,7 +55,7 @@ fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -
     let stem = "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
 
     assert_eq!(plan.entrypoint, "consume");
     assert_eq!(plan.call_inputs, ["amount"]);
@@ -100,15 +102,15 @@ fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -
         );
     }
 
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &BTreeMap::from([("amount".into(), json!("256"))]),
             &state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'amount': unsigned value outside declared type",
     );
     Ok(())
 }

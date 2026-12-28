@@ -3,8 +3,8 @@ import Noctium.Frontend
 open scoped Noctium
 
 /- One escrow per contract. The funder initializes eligibilityTag with the
-domain-17 commitment to a fresh secret and a beneficiary identifier, locked
-with the grant amount, and credited and payee with zero. Only the secret
+domain-17 commitment to a fresh secret and a beneficiary identifier, and locked
+with the grant amount. Both credited and payee start at zero. Only the secret
 is private. Release records a public credit. Settlement is external. -/
 noctium_circuit proveEligibility where
   public beneficiary : Native
@@ -18,6 +18,10 @@ noctium_contract EligibilityEscrow where
   cell locked : UInt 64
   cell credited : UInt 64
   cell payee : Native
+  constructor(eligibilityTag : Native, locked : UInt 64) where
+    initialize eligibilityTag := eligibilityTag
+    initialize locked := locked
+  end
   entry release uses proveEligibility where
     read eligibilityTag as registered
     assert eq(registered, tag), "registered does not match tag"

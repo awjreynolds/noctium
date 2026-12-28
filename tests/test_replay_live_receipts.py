@@ -102,18 +102,6 @@ class Settings(unittest.TestCase):
         self.assertEqual(live["test_reports"](text), [{"height": 3}, {"height": 4}])
 
 
-class Names(unittest.TestCase):
-    def test_each_bundle_gets_the_parameters_of_its_own_size(self):
-        with tempfile.TemporaryDirectory() as cache:
-            for k in (9, 10):
-                Path(cache, f"bls_midnight_2p{k}").write_text(str(k))
-            names = [live["bundle_names"]("call", Path("b"), {"k": k, "manifestSha256": "m"}, cache)
-                     for k in (9, 10)]
-        self.assertEqual([item["srs.call"] for item in names],
-                         [hashlib.sha256(text).hexdigest() for text in (b"9", b"10")])
-        self.assertEqual((names[0]["bundle.call"], names[0]["pin.call"]), ("b", "m"))
-
-
 MAP = "root_fixed_byte_record_valued_map_finalizes_on_funded_ledger"
 CLAIM = {"finalizedStateMatchesPreparation": "finalized state differs from preparation"}
 
@@ -630,6 +618,12 @@ class RunInputs(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unlisted live inputs.*omitted"):
                     check()
 
+    def test_typed_witness_includes_the_shared_impact_module(self):
+        inputs = live["live_inputs"]
+        shared = "runtime/tests/guarded_witness/impact.rs"
+        self.assertIn(shared, inputs.program_files(ROOT, "typed_witness_localnet"))
+        self.assertNotIn(shared, inputs.program_files(ROOT, "--lib"))
+
     def test_only_deployment_audit_reads_the_wide_compiler(self):
         inputs = live["live_inputs"]
         with tempfile.TemporaryDirectory() as folder:
@@ -637,7 +631,7 @@ class RunInputs(unittest.TestCase):
             module = root / "Noctium/Verification/SourceEffects.lean"
             module.parent.mkdir(parents=True)
             module.write_text("before")
-            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py",
+            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py", "scripts/cargo_target.py",
                          *set(inputs.SOURCES) - {"Noctium"}):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).touch()
@@ -647,9 +641,13 @@ class RunInputs(unittest.TestCase):
                 return receipts.live_execution.digest([(p, (root / p).read_text()) for p in sorted(paths)])
 
             audit, library = subject("deployment_audit"), subject("--lib")
-            module.write_text("after")
-            self.assertNotEqual(audit, subject("deployment_audit"))
-            self.assertEqual(library, subject("--lib"))
+            for source in (module, root / "scripts/cargo_target.py"):
+                with self.subTest(source=source):
+                    before = source.read_bytes()
+                    source.write_text("after")
+                    self.assertNotEqual(audit, subject("deployment_audit"))
+                    self.assertEqual(library, subject("--lib"))
+                    source.write_bytes(before)
 
     def test_compiled_and_read_files_follow_each_program(self):
         inputs = live["live_inputs"]
@@ -682,7 +680,7 @@ class Phases(unittest.TestCase):
               compiled="c"):
         steps, runner = [], SimpleNamespace(**vars(runner))
         tools = {**live["replay"], "STATE": Path(folder), "Inventory": lambda: None,
-                 "Runner": lambda *_: runner, "head_revision": lambda: revision,
+                 "Runner": lambda *_: steps.append("runner") or runner, "head_revision": lambda: revision,
                  "digest_files": lambda paths: [compiled, *map(str, paths)],
                  "own_cargo_target": lambda: steps.append("target")}
         options = SimpleNamespace(draft=True, prepare=phase == "prepare",
@@ -703,10 +701,10 @@ class Phases(unittest.TestCase):
 
     def test_the_node_starts_only_in_the_second_phase(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(self.start(folder, "prepare", names=("a", "b")), ["clean", "build"])
+            self.assertEqual(self.start(folder, "prepare", names=("a", "b")), ["clean", "runner", "build"])
             self.assertEqual(self.start(folder, "prepared", names=("a", "b")),
-                             ["target", "node", "b", "a"])
-            self.assertEqual(self.start(folder, None), ["clean", "build", "node", "a"])
+                             ["target", "runner", "node", "b", "a"])
+            self.assertEqual(self.start(folder, None), ["clean", "runner", "build", "node", "a"])
 
     def test_a_change_between_the_phases_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -727,7 +725,7 @@ class Phases(unittest.TestCase):
             self.start(folder, "prepare")
             read_again = SimpleNamespace(compiler="compiler", runtime="other")
             self.assertEqual(self.start(folder, "prepared", runner=read_again),
-                             ["target", "node", "a"])
+                             ["target", "runner", "node", "a"])
 
 
 class Processes(unittest.TestCase):

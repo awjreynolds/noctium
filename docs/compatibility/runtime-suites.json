@@ -176,7 +176,7 @@
               }
             }
           },
-          "NOCTIUM_GUARDED_COMPARISON_DIR": {
+          "NOCTIUM_GUARDED_DIR": {
             "tree": {
               "baseline": {
                 "emit": "tests/GuardedWitness.lean",
@@ -184,9 +184,6 @@
                   "ledger",
                   "witness"
                 ]
-              },
-              "optimized": {
-                "script": "lake env .lake/build/bin/noctium compile tests/GuardedWitness.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
               }
             }
           }
@@ -920,24 +917,11 @@
                 "ledger",
                 "witness"
               ]
-            },
-            "default": {
-              "emit": "examples/AggregateSerialization.lean",
-              "roles": [
-                "ledger",
-                "witness"
-              ]
-            },
-            "comparison": {
-              "script": "lake env .lake/build/bin/noctium compile examples/AggregateSerialization.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
             }
           }
         },
         "NOCTIUM_AGGREGATE_WIRE_SRS_DIR": {
           "tree": {
-            "bls_midnight_2p9": {
-              "external": "K9_SRS"
-            },
             "bls_midnight_2p10": {
               "external": "K10_SRS"
             }
@@ -1203,9 +1187,6 @@
               "roles": [
                 "ledger"
               ]
-            },
-            "bs-optimized": {
-              "script": "lake env .lake/build/bin/noctium compile examples/BoundedScalars.lean --emit ledger --dedup-range-checks --output {output}"
             }
           }
         },
@@ -1257,13 +1238,6 @@
               "roles": [
                 "ledger"
               ]
-            }
-          }
-        },
-        "NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR": {
-          "tree": {
-            "": {
-              "script": "lake env .lake/build/bin/noctium compile examples/BoundedScalars.lean --emit ledger --dedup-range-checks --output {output}"
             }
           }
         },
@@ -1319,9 +1293,6 @@
           }
         }
       }
-    },
-    "bytes33_snapshot_point_lookup_abi": {
-      "group": "plain"
     },
     "checked_enum_casts": {
       "group": "proofs",
@@ -1674,14 +1645,22 @@
           "NOCTIUM_TOTAL_SUPPLY_ARTIFACTS": {
             "tree": {
               "": {
-                "script": "lake env .lake/build/bin/noctium compile examples/openzeppelin/ConfidentialToken.lean --emit ledger --emit witness --ledger-read-bound OpenZeppelinPort.ConfidentialToken.totalSupply --output {output}"
+                "emit": "examples/openzeppelin/ConfidentialToken.lean",
+                "roles": [
+                  "ledger",
+                  "witness"
+                ]
               }
             }
           },
           "NOCTIUM_SWEEP_ARTIFACTS": {
             "tree": {
               "": {
-                "script": "lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
+                "emit": "examples/openzeppelin/ConfidentialToken.lean",
+                "roles": [
+                  "ledger",
+                  "witness"
+                ]
               }
             }
           }
@@ -1925,9 +1904,6 @@
           "select": "compact.json"
         }
       }
-    },
-    "deep_opaque_bytes_list_snapshot_size_abi": {
-      "group": "plain"
     },
     "deep_opaque_bytes_trailing_zero": {
       "group": "emitted",
@@ -2567,9 +2543,6 @@
         }
       }
     },
-    "generic_record_snapshot_lookup_abi": {
-      "group": "plain"
-    },
     "generic_state": {
       "group": "plain"
     },
@@ -2615,7 +2588,7 @@
     "guarded_witness": {
       "group": "proofs",
       "env": {
-        "NOCTIUM_GUARDED_COMPARISON_DIR": {
+        "NOCTIUM_GUARDED_DIR": {
           "tree": {
             "baseline": {
               "emit": "tests/GuardedWitness.lean",
@@ -2623,9 +2596,6 @@
                 "ledger",
                 "witness"
               ]
-            },
-            "optimized": {
-              "script": "lake env .lake/build/bin/noctium compile tests/GuardedWitness.lean --emit ledger --emit witness --dedup-range-checks --output {output}"
             }
           }
         },
@@ -2879,9 +2849,6 @@
           "external": "K9_SRS"
         }
       }
-    },
-    "memo_set_snapshot_membership_abi": {
-      "group": "plain"
     },
     "merkle_path_types": [
       {
@@ -3577,9 +3544,6 @@
     "nested_escrow": {
       "group": "plain"
     },
-    "nested_field_bool_map_lookup_abi": {
-      "group": "plain"
-    },
     "nested_fixed_byte_record_map": {
       "group": "plain"
     },
@@ -3768,9 +3732,6 @@
           }
         }
       }
-    },
-    "nested_set_snapshot_size_abi": {
-      "group": "plain"
     },
     "nominal_field_cells": {
       "group": "plain"
@@ -4333,9 +4294,6 @@
         }
       }
     },
-    "record_list_snapshot_head_abi": {
-      "group": "plain"
-    },
     "release_proofs": {
       "reason": "It reads the artifacts of a release manifest. The manual conformance job checks out the commit of the manifest and runs that older copy of the test, not this one.",
       "issue": 101
@@ -4813,6 +4771,9 @@
           "external": "K9_SRS"
         }
       }
+    },
+    "snapshot_collections": {
+      "group": "plain"
     },
     "state_layout": {
       "group": "plain"

@@ -1,6 +1,6 @@
 # Guarded disclosures and private journals
 
-> Current qualification needs evidence from R16-review, R6-c, R6-e, R6-i, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -262,6 +262,8 @@ include the two well-typed permutations `(1, false)` and `(0, true)`.
 
 ## PairCaller claim inspection
 
+The current PairCaller source, including its route constructor, equals the reconstructed declaration. The theorems start from a given 32-byte route state. They do not run the constructor and say nothing about earlier declarations or deployments.
+
 PairCaller.forward reads a public Bytes32 route. The source comparison
 includes this route even when the oracle returns an error or a value
 outside the field. Both failures expose a refusal without a claim. The
@@ -473,10 +475,7 @@ cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
 ```
 
 The [source token proof](../../proofs/ConfidentialTokenMintChainTokenEffects.lean)
-requires the field modulus and a valid starting UInt128 supply. On a
-successful pair, both source states preserve the shielded claims and
-shielded and unshielded mint records. The transaction-local unshielded
-inputs, outputs and spend claims end empty. Wallet funding, payer
+requires the field modulus and a valid starting UInt128 supply. After a successful caller and token pair, all six call-effect lists are empty on both sides. No claim is made that lists from before the call are kept. Wallet funding, payer
 identity and DUST fees lie outside this source model.
 
 The [DUST observer](../../proofs/ConfidentialTokenMintDustObserver.lean)

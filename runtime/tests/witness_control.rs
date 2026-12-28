@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[ignore = "requires fresh MixedFabHashToCurve artifacts in NOCTIUM_HASH_TO_CURVE_FAB_DIR"]
 fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
     use transient_crypto::curve::Fr;
 
@@ -23,7 +23,7 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
     let control = fs::read_to_string(root.join(format!("{stem}.witness.control.json")))?;
     let plan: Plan =
         serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
 
     for (counter, x, y) in [
@@ -62,10 +62,9 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
         ]});
         let mut malformed = payload.clone();
         malformed["fields"][2]["value"]["value"] = json!("65536");
-        assert!(
-            session
-                .resume_typed(reply(request, &attempt, "value", Some(malformed)))
-                .is_err()
+        refused(
+            session.resume_typed(reply(request, &attempt, "value", Some(malformed))),
+            "aggregate scalar outside declared range",
         );
         assert_eq!(session.advance()?, pending);
         session.resume_typed(reply(request, &attempt, "value", Some(payload)))?;
@@ -93,7 +92,7 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
             .expect("bound private provider counter");
         *field = Fr::from(if counter == 257 { 258u64 } else { 257u64 });
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -104,7 +103,7 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
 #[ignore = "requires fresh Sha512Fab Lean artifacts"]
 fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
 
     let root = PathBuf::from(std::env::var_os("NOCTIUM_SHA512_FAB_DIR").unwrap());
@@ -147,7 +146,7 @@ fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> a
     let relation = serde_json::from_slice(&relation_bytes)?;
     let completion = session.private_completion(&relation)?;
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
@@ -168,7 +167,7 @@ fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> a
 #[ignore = "requires fresh HelperPersistentFab artifacts"]
 fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
 
     let root = PathBuf::from(std::env::var("NOCTIUM_HELPER_PERSISTENT_FAB_DIR")?);
@@ -197,7 +196,7 @@ fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> an
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
     let plan: Plan =
         serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -219,7 +218,7 @@ fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> an
 fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs() {
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
     use transient_crypto::curve::Fr;
 
@@ -230,7 +229,7 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
         serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let relation_bytes = fs::read(root.join(format!("{stem}.zkir"))).unwrap();
-    let circuit = IrSource::load(relation_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(relation_bytes.as_slice()).unwrap();
     let relation = serde_json::from_slice(&relation_bytes).unwrap();
     let payload: Vec<u8> = (0..33).collect();
     let byte_input = json!({"kind":"bytes","values":payload});
@@ -288,7 +287,7 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
     assert_eq!(execution.returns_json()["approval"], true);
     execution.preimage.inputs[2] = Fr::from(31u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 
@@ -321,8 +320,8 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
 #[test]
 fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
     use noctium_runtime::{
-        Plan, canonical_field, check, create_state, field_decimal, field_value, prepare,
-        zkir::IrSource,
+        Plan, canonical_field, check, create_state, field_decimal, field_value, load_circuit,
+        prepare,
     };
     use num_bigint::BigUint;
     use onchain_runtime::state::StateValue;
@@ -336,7 +335,7 @@ fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
     ))
     .unwrap();
     let circuit: &[u8] = include_bytes!("fixtures/hash-witness/321/HashWitness.register.zkir");
-    let circuit = IrSource::load(circuit).unwrap();
+    let circuit = load_circuit(circuit).unwrap();
     let account_secret = [0x11u8; 32];
     let encryption_secret = [0x22u8; 32];
     let seed = [0x33u8; 32];
@@ -498,7 +497,7 @@ fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
 #[test]
 fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
     use noctium_runtime::{
-        Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
+        Plan, check, create_state, field_decimal, field_value, load_circuit, prepare,
     };
     use onchain_runtime::state::StateValue;
     use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine};
@@ -510,7 +509,7 @@ fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
     ))
     .unwrap();
     let circuit: &[u8] = include_bytes!("fixtures/curve-helpers/321/CurveHelpers.encrypt.zkir");
-    let circuit = IrSource::load(circuit).unwrap();
+    let circuit = load_circuit(circuit).unwrap();
     let generator = EmbeddedGroupAffine::generator();
     let recipient = generator * EmbeddedFr::from(7u64);
     for key in [7u64, 8] {
@@ -599,7 +598,7 @@ fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
 
 #[test]
 fn typed_curve_witnesses_keep_private_values_and_feed_the_native_relation() {
-    use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, field_decimal, load_circuit, prepare};
     use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine};
 
     let source = include_str!("fixtures/curve-witness/321/CurveWitness.claim.witness.control.json");
@@ -685,7 +684,7 @@ fn typed_curve_witnesses_keep_private_values_and_feed_the_native_relation() {
     )
     .unwrap();
     let circuit =
-        IrSource::load(&include_bytes!("fixtures/curve-witness/321/CurveWitness.claim.zkir")[..])
+        load_circuit(&include_bytes!("fixtures/curve-witness/321/CurveWitness.claim.zkir")[..])
             .unwrap();
     check(&execution, &circuit).unwrap();
 }
@@ -1123,7 +1122,7 @@ fn dishonest_provider_result_fails_independent_source_constraints() {
 
 #[test]
 fn readable_private_state_source_binds_callbacks_stages_and_native_constraints() {
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use onchain_runtime::state::StateValue;
     use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
@@ -1135,7 +1134,7 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
         "fixtures/private-authoring/321/NoctiumExamples.PrivateStateCounter.advance.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!(
             "fixtures/private-authoring/321/NoctiumExamples.PrivateStateCounter.advance.zkir"
         )
@@ -1261,11 +1260,14 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
             coin_structure::contract::ContractAddress::default(),
         )
         .unwrap();
-        refused(wrong.preimage.check(&circuit), "Failed direct assertion");
+        refused(
+            wrong.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
         let StateValue::Array(state) = execution.after.state.get_ref() else {
             panic!("expected public state array")
         };
-        let StateValue::Cell(count) = &*state.get(0).unwrap() else {
+        let StateValue::Cell(count) = state.get(0).unwrap() else {
             panic!("expected public counter cell")
         };
         let mut fields = Vec::new();
@@ -1274,7 +1276,7 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
         // Alter the private read after host validation to exercise the native relation alone.
         execution.preimage.private_transcript[0] = Fr::from(9u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
     }
@@ -1284,7 +1286,7 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
 #[ignore = "requires fresh ReadableContainerLoop artifacts in NOCTIUM_READABLE_CONTAINER_LOOP_DIR"]
 fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use onchain_runtime::state::StateValue;
     use serialize::Serializable;
     use std::{fs, path::PathBuf};
@@ -1329,7 +1331,7 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
     let state_bytes = || -> anyhow::Result<Vec<u8>> {
         let mut bytes = Vec::new();
@@ -1463,7 +1465,7 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     let StateValue::Array(slots) = execution.after.state.get_ref() else {
         panic!("expected public state array")
     };
-    let StateValue::Cell(total) = &*slots.get(0).unwrap() else {
+    let StateValue::Cell(total) = slots.get(0).unwrap() else {
         panic!("expected public total cell")
     };
     let mut fields = Vec::new();
@@ -1477,7 +1479,7 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
 #[ignore = "requires fresh TypedPointKeccak Lean artifacts"]
 fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
 
     let root = PathBuf::from(std::env::var_os("NOCTIUM_HOSTED_POINT_KECCAK_DIR").unwrap());
@@ -1496,10 +1498,9 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     assert_eq!(pending["status"], "need_host");
     let request = &pending["request"];
     let wrong_curve = json!({"kind":"foreign", "type":"Secp256r1Point", "bytes": vec![0; 33]});
-    assert!(
-        session
-            .resume_typed(reply(request, &attempt, "value", Some(wrong_curve)))
-            .is_err()
+    refused(
+        session.resume_typed(reply(request, &attempt, "value", Some(wrong_curve))),
+        "invalid foreign value object",
     );
     assert_eq!(session.advance()?, pending);
     let point = json!({"kind":"foreign", "type":"Secp256k1Point", "bytes": hex::decode(
@@ -1513,7 +1514,7 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     let completion = session.private_completion(&relation)?;
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -1534,9 +1535,8 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
     use noctium_runtime::{
         Plan, check, create_state,
         foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-        prepare,
+        load_circuit, prepare,
         proof::TrustedParameters,
-        zkir::IrSource,
     };
     use rand::rngs::OsRng;
     use std::{fs, path::PathBuf};
@@ -1574,7 +1574,7 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
     );
-    let circuit = IrSource::load(relation_bytes.as_slice())?;
+    let circuit = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(circuit.k(), 14);
     assert_eq!(
         proof_parameters_sha256,
@@ -1686,7 +1686,7 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
         )?
         .encode()?;
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -1730,7 +1730,7 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
 fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
-    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
     use std::{fs, path::PathBuf};
 
     let root = PathBuf::from(std::env::var("NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS")?);
@@ -1739,7 +1739,7 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
         root.join(format!("{stem}.witness.control.json")),
     )?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let receipt_key = "noctium/PrivateStateMixed.Wallet/receipt";
     let receipt = |amount: &str, okay: bool| {
         json!({"kind":"struct", "id":"MeterReceipt", "fields":[
@@ -1892,7 +1892,7 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
 fn typed_private_cells_bind_distinct_read_types() {
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
-    use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, create_state, field_decimal, load_circuit, prepare};
     use std::{fs, path::PathBuf};
     use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
 
@@ -1941,15 +1941,34 @@ fn typed_private_cells_bind_distinct_read_types() {
         }),
     )
     .unwrap();
-    for (key, schema, response, invalid) in [
-        ("saved", "UIntRange<256>", json!("1"), json!(true)),
-        ("enabled", "Bool", json!(true), json!("1")),
-        ("secret", "JubjubScalar", scalar("7"), scalar("07")),
+    for (key, schema, response, invalid, reason) in [
+        (
+            "saved",
+            "UIntRange<256>",
+            json!("1"),
+            json!(true),
+            "expected canonical unsigned decimal",
+        ),
+        (
+            "enabled",
+            "Bool",
+            json!(true),
+            json!("1"),
+            "expected Boolean value",
+        ),
+        (
+            "secret",
+            "JubjubScalar",
+            scalar("7"),
+            scalar("07"),
+            "Native input must be a canonical decimal string",
+        ),
         (
             "recipient",
             "JubjubPoint",
             point(recipient),
             json!({"kind":"jubjubPoint", "x":"0", "y":"0"}),
+            "invalid Jubjub point",
         ),
         (
             "receipt",
@@ -1959,8 +1978,15 @@ fn typed_private_cells_bind_distinct_read_types() {
                 {"name":"okay", "value":{"kind":"bool","value":true}}
             ]}),
             json!({"kind":"struct", "id":"MeterReceipt", "fields":[]}),
+            "aggregate field arity mismatch",
         ),
-        ("amount", "Native", json!("19"), json!("019")),
+        (
+            "amount",
+            "Native",
+            json!("19"),
+            json!("019"),
+            "Native input must be a canonical decimal string",
+        ),
     ] {
         let pending = session.advance().unwrap();
         let request = &pending["request"];
@@ -1970,10 +1996,10 @@ fn typed_private_cells_bind_distinct_read_types() {
             session.private_request().unwrap()["arguments"]["key"],
             format!("noctium/PrivateStateMixed.Wallet/{key}")
         );
-        assert!(
-            session
-                .resume_typed(reply(request, &attempt, "value", Some(invalid)))
-                .is_err()
+        refused_in(
+            key,
+            session.resume_typed(reply(request, &attempt, "value", Some(invalid))),
+            reason,
         );
         assert_eq!(session.advance().unwrap(), pending);
         session
@@ -2051,8 +2077,7 @@ fn typed_private_cells_bind_distinct_read_types() {
     let plan: Plan =
         serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit =
-        IrSource::load(fs::File::open(root.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     let state = create_state(&plan, &BTreeMap::from([("count".into(), json!("1"))])).unwrap();
     let mut execution = prepare(
         &plan,
@@ -2085,19 +2110,25 @@ fn typed_private_cells_bind_distinct_read_types() {
     );
     execution.preimage.private_transcript[2] = Fr::from(0u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     execution.preimage.private_transcript[2] = Fr::from(1u64);
     // The source asserts that the recipient is the public key of the secret.
     let mut other_secret = execution.preimage.clone();
     other_secret.private_transcript[4] = Fr::from(8u64);
-    refused(other_secret.check(&circuit), "Failed direct assertion");
+    refused(
+        other_secret.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     let other = generator * EmbeddedFr::from(8u64);
     let mut other_recipient = execution.preimage.clone();
     other_recipient.private_transcript[5..7]
         .copy_from_slice(&[other.x().unwrap(), other.y().unwrap()]);
-    refused(other_recipient.check(&circuit), "Failed direct assertion");
+    refused(
+        other_recipient.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
 }
 
 fn pair_value(amount: &str) -> Json {
@@ -2159,8 +2190,8 @@ fn assemble_pair_arguments(
     read: impl Fn(&str) -> Vec<u8>,
 ) -> (
     noctium_runtime::assembly::NativeIntent,
-    noctium_runtime::zkir::IrSource,
-    noctium_runtime::zkir::IrSource,
+    noctium_runtime::CheckedCircuit,
+    noctium_runtime::CheckedCircuit,
 ) {
     use base_crypto::hash::HashOutput;
     use coin_structure::contract::ContractAddress;
@@ -2168,8 +2199,7 @@ fn assemble_pair_arguments(
     use noctium_runtime::{
         Plan,
         assembly::{CheckedNativeCall, assemble_checked_calls},
-        create_state, prepare,
-        zkir::IrSource,
+        create_state, load_circuit, prepare,
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
@@ -2182,8 +2212,8 @@ fn assemble_pair_arguments(
     let callee_stem = "TypedWitness.PairCallArguments.claim";
     let (callee_plan, callee_bytes) = load(callee_stem);
     let (caller_plan, caller_bytes) = load("TypedWitness.PairCaller.forward");
-    let callee_circuit = IrSource::load(callee_bytes.as_slice()).unwrap();
-    let caller_circuit = IrSource::load(caller_bytes.as_slice()).unwrap();
+    let callee_circuit = load_circuit(callee_bytes.as_slice()).unwrap();
+    let caller_circuit = load_circuit(caller_bytes.as_slice()).unwrap();
     let control = String::from_utf8(read(&format!("{callee_stem}.witness.control.json"))).unwrap();
     let request = pair_value("7");
     let inputs = BTreeMap::from([
@@ -2370,7 +2400,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
 
     assert_eq!(
         digest(include_bytes!("../../tests/WitnessSource.lean")),
-        "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+        "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
     );
     assert_eq!(
         digest(include_bytes!(
@@ -2381,9 +2411,9 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read = |name: &str| {
         let pin = match name {
-            "noctium.json" => "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
+            "noctium.json" => "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
             "TypedWitness.PairCallArguments.claim.impact.json" => {
-                "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e"
+                "46622cd518d0ed66aa50f87d6ae3e5379cff640a6010acb85a39e89d657d31b0"
             }
             "TypedWitness.PairCallArguments.claim.witness.control.json" => {
                 "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b"
@@ -2395,7 +2425,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
                 "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da"
             }
             "TypedWitness.PairCaller.forward.impact.json" => {
-                "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3"
+                "2c714bd8502d3b46e3827cf606f99c0e4003af71f5b47302e0d8a3fbd0014244"
             }
             "TypedWitness.PairCaller.forward.zkir" => {
                 "bfb0d1703b39d18ee266304cadf7984bd70de1a60af15a5229e09e4fa4ec6725"
@@ -2435,16 +2465,25 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
         Some((commitment, Fr::from(101u64)))
     );
     // Recommit each altered request so the native width checks stand on their own.
-    for (amount, okay, valid) in [(6, 1, true), (7, 0, true), (256, 1, false), (7, 2, false)] {
+    for (amount, okay, reason) in [
+        (6, 1, None),
+        (7, 0, None),
+        (256, 1, Some("is not 8-bit")),
+        (7, 2, Some("is not 1-bit")),
+    ] {
         let mut changed = preimage.clone();
         changed.inputs = [amount, okay].map(Fr::from).to_vec();
         changed.communications_commitment = Some((commit(amount, okay, 14, 101), Fr::from(101u64)));
-        assert_eq!(changed.check(&circuit).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     for (slot, value) in [(0, 13u64), (1, 0)] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = Fr::from(value);
-        assert!(changed.check(&circuit).is_err());
+        refused(changed.check(circuit.as_ir()), "Failed direct assertion");
     }
 
     let srs = fs::read(env::var("NOCTIUM_PAIR_ARGUMENTS_PROOF_SRS")?)?;
@@ -2500,9 +2539,10 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     {
         let mut changed = statement;
         changed[slot] = value;
-        assert!(
-            vk.verify(&verifier_params, &proof, changed.into_iter())
-                .is_err()
+        refused_in(
+            slot,
+            vk.verify(&verifier_params, &proof, changed.into_iter()),
+            "Invalid outer proof",
         );
     }
     if let Some(srs) = caller_srs {
@@ -2513,7 +2553,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
 
 fn prove_pair_caller(
     intent: &noctium_runtime::assembly::NativeIntent,
-    circuit: &noctium_runtime::zkir::IrSource,
+    circuit: &noctium_runtime::CheckedCircuit,
     read: impl Fn(&str) -> Vec<u8>,
     srs: &[u8],
     altered_commitments: &[transient_crypto::curve::Fr],
@@ -2604,7 +2644,7 @@ fn prove_pair_caller(
     tape[23..25].copy_from_slice(&route_fields);
     assert_eq!(alternate.preimage.public_transcript_outputs, route_fields);
     assert_eq!(alternate.preimage.public_transcript_inputs, tape);
-    let alternate_activity = alternate.preimage.check(circuit)?;
+    let alternate_activity = alternate.preimage.check(circuit.as_ir())?;
     assert_eq!(alternate_activity, [None; 12]);
 
     // Keep the read, the claim and both proposed route fields consistent.
@@ -2612,32 +2652,40 @@ fn prove_pair_caller(
     let mut limit = [0u8; 32];
     limit[31] = 1;
     let limit = Fr::from_le_bytes(&limit).unwrap();
-    for (hi, lo, valid) in [
-        (f(255), limit - f(1), true),
-        (f(256), route_lo, false),
-        (route_hi, limit, false),
+    for (hi, lo, reason) in [
+        (f(255), limit - f(1), None),
+        (f(256), route_lo, Some("is not 8-bit")),
+        (route_hi, limit, Some("is not 248-bit")),
     ] {
         let mut changed = preimage.clone();
         changed.public_transcript_outputs.copy_from_slice(&[hi, lo]);
         for offset in [8, 23] {
             changed.public_transcript_inputs[offset..offset + 2].copy_from_slice(&[hi, lo]);
         }
-        assert_eq!(changed.check(circuit).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     // Recompute the linked digest to distinguish a range error from a
     // mismatch with the original public claim. No new callee is assembled.
-    for (slot, value, valid) in [
-        (1, 255, true),
-        (1, 256, false),
-        (2, 0, true),
-        (2, 2, false),
-        (3, 255, true),
-        (3, 256, false),
+    for (slot, value, reason) in [
+        (1, 255, None),
+        (1, 256, Some("is not 8-bit")),
+        (2, 0, None),
+        (2, 2, Some("Expected boolean, found: 02")),
+        (3, 255, None),
+        (3, 256, Some("is not 8-bit")),
     ] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = f(value);
         changed.public_transcript_inputs[27] = transient_hash(&changed.private_transcript);
-        assert_eq!(changed.check(circuit).is_ok(), valid);
+        if let Some(reason) = reason {
+            refused(changed.check(circuit.as_ir()), reason);
+        } else {
+            changed.check(circuit.as_ir())?;
+        }
     }
     for lane in 0..4 {
         let mut changed = preimage.clone();
@@ -2647,12 +2695,23 @@ fn prove_pair_caller(
             2 => changed.public_transcript_outputs.push(f(0)),
             _ => changed.public_transcript_inputs.push(f(0)),
         }
-        assert!(changed.check(circuit).is_err());
+        refused_in(
+            lane,
+            changed.check(circuit.as_ir()),
+            if lane == 0 {
+                "Expected 0 raw inputs, received 1"
+            } else {
+                "Transcripts not fully consumed"
+            },
+        );
     }
     for (slot, value) in [(0, 102), (1, 6), (2, 0), (3, 13)] {
         let mut changed = preimage.clone();
         changed.private_transcript[slot] = f(value);
-        assert!(changed.check(circuit).is_err());
+        refused(
+            changed.check(circuit.as_ir()),
+            "Public transcript input mismatch for input 27;",
+        );
     }
     assert_eq!(circuit.k(), 9);
     let params = TrustedParameters::from_bytes(
@@ -2688,9 +2747,10 @@ fn prove_pair_caller(
     {
         let mut changed = statement;
         changed[slot] = value;
-        assert!(
-            vk.verify(&verifier_params, &proof, changed.into_iter())
-                .is_err()
+        refused_in(
+            slot,
+            vk.verify(&verifier_params, &proof, changed.into_iter()),
+            "Invalid outer proof",
         );
     }
     if let Some(path) = std::env::var_os("NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE") {

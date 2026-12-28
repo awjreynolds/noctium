@@ -8,5 +8,10 @@
     "base": "283f59a5781ca2c54486b05f3e35b5f2f504739d5f2bb3be5411be74de99b5c9",
     "new": "369276faed6f75a4a6ad3cca3b22558e244edb76b1e9d8ce2afc810a5e4b2226",
     "reason": "The scope identifies the historical Ledger 9 run and removes three obsolete current hashes."
+  },
+  "docs/development/sdk-initializer-deployment.json": {
+    "base": "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618",
+    "new": "5f02ce2fb9e2fa46055ba3acd71e8691664150a84697abe691158f2952eb10a7",
+    "reason": "The three constructor addresses are hashes of deterministic tagged deploy actions. Fresh Rust and TypeScript replays agree on every frame and deployment."
   }
 }

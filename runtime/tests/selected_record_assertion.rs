@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -68,7 +67,7 @@ fn session(
 ) -> anyhow::Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([
             ("choice".into(), json!(choice)),
@@ -81,7 +80,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: "compare".into(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, value: &str) -> anyhow::Result<TypedResponse> {
@@ -111,7 +110,7 @@ fn selected_record_assertion_runs_only_the_chosen_effect_and_binds_result() -> a
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(binding["calls"].as_array().unwrap().len(), 2);
     assert_eq!(binding["circuitOutputs"].as_array().unwrap().len(), 1);
     assert!(binding["types"].as_array().unwrap().iter().any(|ty| {
@@ -173,7 +172,7 @@ fn selected_record_assertion_runs_only_the_chosen_effect_and_binds_result() -> a
         changed_condition.preimage.public_transcript_inputs[selected_condition_slot + 4] =
             Fr::from(0u64);
         refused(
-            changed_condition.preimage.check(&circuit),
+            changed_condition.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
         let mut changed_plan = plan.clone();
@@ -186,7 +185,7 @@ fn selected_record_assertion_runs_only_the_chosen_effect_and_binds_result() -> a
             ContractAddress::default(),
         )?;
         refused(
-            changed_result.preimage.check(&circuit),
+            changed_result.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

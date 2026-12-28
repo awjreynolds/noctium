@@ -3,13 +3,12 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -162,7 +161,7 @@ struct Fixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -194,7 +193,7 @@ impl Fixture {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
         assert_eq!(plan.target.as_deref(), Some(PROFILE));
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,
@@ -206,7 +205,7 @@ impl Fixture {
     fn session(&self, attempt_id: &str) -> anyhow::Result<Session> {
         let binding_text = self.control["binding"].as_str().expect("control binding");
         let digest = hex::encode(Sha256::digest(binding_text.as_bytes()));
-        Ok(Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             self.control.clone(),
             BTreeMap::from([("seed".into(), json!("7"))]),
             source_context(&self.control, attempt_id),
@@ -215,7 +214,7 @@ impl Fixture {
                 contract_address: "a".repeat(64),
                 entrypoint: ENTRYPOINT.into(),
             }),
-        )?)
+        )
     }
 }
 
@@ -223,7 +222,7 @@ struct EmptyMapFixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl EmptyMapFixture {
@@ -258,7 +257,7 @@ impl EmptyMapFixture {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
         assert_eq!(plan.target.as_deref(), Some(PROFILE));
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,
@@ -275,7 +274,7 @@ impl EmptyMapFixture {
     ) -> anyhow::Result<Session> {
         let binding_text = self.control["binding"].as_str().expect("control binding");
         let digest = hex::encode(Sha256::digest(binding_text.as_bytes()));
-        Ok(Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             self.control.clone(),
             inputs,
             source_context(&self.control, attempt_id),
@@ -284,15 +283,13 @@ impl EmptyMapFixture {
                 contract_address: "a".repeat(64),
                 entrypoint: entrypoint.into(),
             }),
-        )?)
+        )
     }
 }
 
-fn run_case(
-    fixture: &Fixture,
-    offset: &str,
-    attempt_number: usize,
-) -> anyhow::Result<(Session, Json, Vec<(String, String)>)> {
+type CaseResult = (Session, Json, Vec<(String, String)>);
+
+fn run_case(fixture: &Fixture, offset: &str, attempt_number: usize) -> anyhow::Result<CaseResult> {
     let attempt_id = format!("{attempt_number:064x}");
     let mut session = fixture.session(&attempt_id)?;
     let callbacks = [
@@ -321,13 +318,13 @@ fn prepare_execution(
     inputs: &BTreeMap<String, Json>,
 ) -> anyhow::Result<noctium_runtime::Execution> {
     let initial = create_state(&fixture.plan, &BTreeMap::new())?;
-    Ok(prepare(
+    prepare(
         &fixture.plan,
         inputs,
         &initial,
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
-    )?)
+    )
 }
 
 #[test]
@@ -356,7 +353,7 @@ fn statement_bodied_map_and_fold_match_host_and_native_relations() -> anyhow::Re
     );
     execution.preimage.private_transcript[2] = Fr::from(40u64);
     refused(
-        execution.preimage.check(&fixture.circuit),
+        execution.preimage.check(fixture.circuit.as_ir()),
         "Failed direct assertion",
     );
 
@@ -400,7 +397,7 @@ fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
     let mut invalid_offset = execution.preimage.clone();
     invalid_offset.private_transcript[2] = Fr::from(40u64);
     refused(
-        invalid_offset.check(&fixture.circuit),
+        invalid_offset.check(fixture.circuit.as_ir()),
         "Failed direct assertion",
     );
 

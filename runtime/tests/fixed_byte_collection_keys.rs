@@ -1,15 +1,19 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn artifacts(dir: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(dir: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     Ok((
         serde_json::from_reader(File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -23,7 +27,7 @@ fn empty_state(plan: &Plan) -> anyhow::Result<ChargedState<Db>> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     state: &ChargedState<Db>,
     inputs: &BTreeMap<String, Json>,
 ) -> anyhow::Result<Execution> {
@@ -118,7 +122,10 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
 
     let mut invalid = direct_inputs;
     invalid.insert("longKey".into(), json!({"kind":"bytes","values":[1]}));
-    assert!(run(&direct, &direct_state, &invalid).is_err());
+    exact::refused(
+        run(&direct, &direct_state, &invalid),
+        "invalid input 'longKey': byte input length mismatch",
+    );
 
     let compact: Json =
         serde_json::from_reader(File::open(env::var("NOCTIUM_FIXED_BYTE_KEYS_COMPACT")?)?)?;
@@ -173,17 +180,19 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
     );
     for operation in [&insert_nested, &remove_nested] {
         let before = state.clone();
-        for invalid in [nested_inputs(&[0], &[167]), nested_inputs(&[], &[167, 168])] {
-            assert!(
+        for (name, invalid) in [
+            ("emptyKey", nested_inputs(&[0], &[167])),
+            ("shortKey", nested_inputs(&[], &[167, 168])),
+        ] {
+            exact::refused(
                 prepare(
                     &operation.0,
                     &invalid,
                     &state,
                     &ledger::structure::INITIAL_PARAMETERS,
                     ContractAddress::default(),
-                )
-                .is_err(),
-                "wrong-width key must fail during preparation"
+                ),
+                &format!("invalid input '{name}': byte input length mismatch"),
             );
         }
         assert_eq!(

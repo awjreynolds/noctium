@@ -10,9 +10,8 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -136,7 +135,7 @@ fn compact_send_results_roundtrip_the_native_return_abi() -> Result<()> {
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
     let schema = Schema::from_json(&serde_json::to_vec(&control["types"][0]["schema"])?)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{ENTRY}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{ENTRY}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{ENTRY}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     assert_eq!(plan.circuit.inputs.len(), 131);
     assert_eq!(plan.circuit.outputs.len(), 1);
@@ -242,7 +241,7 @@ fn compact_send_results_roundtrip_the_native_return_abi() -> Result<()> {
         let (commitment, opening) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment = Some((commitment + Fr::from(1u64), opening));
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

@@ -1,17 +1,1 @@
-{
- "tested by DirectBurnNative and BurnFromNative with native history inputs from the transfer replay": [
-  "OpenZeppelinPort.ConfidentialTokenBurn.Soundness.native_to_source: no checker shows that OpenZeppelinPort.ConfidentialTokenBurn.History.applyPlan accepts fresh compiler output",
-  "OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness.native_to_source: no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness.applyPlan accepts fresh compiler output"
- ],
- "needs evidence: approval attempt and address digests come from the host, outside compiler output": [
-  "Noctium.SDKApprovalIdentity.asked_once: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
-  "Noctium.SDKApprovalIdentity.cancelled_after: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output"
- ],
- "needs evidence: verified inclusion and cold state require node replies, outside compiler output": [
-  "Noctium.SDKDeploymentReceipt.crossed_node_rejected: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.head_fixed_at_height: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.head_fixed_at_height: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
-  "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output"
- ]
-}
+{}

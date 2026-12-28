@@ -79,6 +79,9 @@ theorem totalize_scalarExpression (guard : Expr .bool)
   | disclose span value valueAdmitted ihValue =>
       rw [GuardedExpression.totalize]
       exact ScalarExpression.disclose span _ ihValue
+  | ult left right leftAdmitted rightAdmitted ihLeft ihRight =>
+      rw [GuardedExpression.totalize]
+      exact ScalarExpression.ult _ _ ihLeft ihRight
   | eq left right scalarType leftAdmitted rightAdmitted ihLeft ihRight =>
       rw [GuardedExpression.totalize]
       exact ScalarExpression.eq _ _ scalarType ihLeft ihRight

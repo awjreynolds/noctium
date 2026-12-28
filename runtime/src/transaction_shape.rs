@@ -55,10 +55,10 @@ mod tests {
         Plan,
         assembly::{prepare_call_for_ready_state, prepare_operation_map_deployment_target},
         funding::{CONTRACT_SEGMENT, FUNDING_SEGMENT, SealedTransaction, one_intent},
+        load_circuit,
         unshielded_caller::{
             SnapshotUnshieldedSpendScope, check_snapshot_spend, tests::snapshot_with,
         },
-        zkir::IrSource,
     };
     use base_crypto::{
         cost_model::CostDuration, fab::AlignedValue, hash::HashOutput, time::Timestamp,
@@ -320,7 +320,7 @@ mod tests {
             "../tests/fixtures/user-caller/NativeUserCaller.observe.impact.json"
         ))
         .unwrap();
-        let circuit = IrSource::load(
+        let circuit = load_circuit(
             &include_bytes!("../tests/fixtures/user-caller/NativeUserCaller.observe.zkir")[..],
         )
         .unwrap();

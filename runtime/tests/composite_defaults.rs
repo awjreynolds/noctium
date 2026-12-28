@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -16,7 +16,7 @@ fn composite_defaults_decode_to_typed_zero_values_and_bind_them() -> Result<()> 
     let mut plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("CompositeDefaults.defaults.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("CompositeDefaults.defaults.zkir"),
     )?)?;
     assert!(plan.circuit.inputs.is_empty());
@@ -99,7 +99,7 @@ fn composite_defaults_decode_to_typed_zero_values_and_bind_them() -> Result<()> 
     let (changed_commitment, _) = changed.preimage.communications_commitment.unwrap();
     assert_ne!(changed_commitment, original_commitment);
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

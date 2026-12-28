@@ -1,8 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -59,7 +61,7 @@ fn nested_type_and_natural_forwarding_matches_compact() -> Result<()> {
         let stem = format!("NestedGenericForwarding.{}", spec.name);
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.circuit.inputs.len(), 2);
         assert_eq!(plan.circuit.inputs[0].name, "value");
         assert_eq!(plan.circuit.inputs[0].ty, native_type);
@@ -151,14 +153,17 @@ fn nested_type_and_natural_forwarding_matches_compact() -> Result<()> {
         );
         let mut excessive = inputs.clone();
         excessive.insert("bound".into(), json!((spec.maximum + 1).to_string()));
-        assert!(run(&plan, &excessive).is_err());
+        exact::refused(
+            run(&plan, &excessive),
+            "invalid input 'bound': unsigned value outside declared type",
+        );
 
         let mut changed = plan.clone();
         changed.returns[1].expression = Expr::Constant {
             value: (spec.bound.parse::<u64>()? + 1).to_string(),
         };
         refused(
-            run(&changed, &inputs)?.preimage.check(&relation),
+            run(&changed, &inputs)?.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

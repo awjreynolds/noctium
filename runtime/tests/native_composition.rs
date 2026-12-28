@@ -1,6 +1,8 @@
 #[cfg(feature = "localnet")]
 #[path = "common/call_relation.rs"]
 mod call_relation;
+#[path = "common/exact.rs"]
+mod exact;
 #[cfg(feature = "localnet")]
 #[path = "common/node_refusal.rs"]
 mod node_refusal;
@@ -9,16 +11,18 @@ mod node_refusal;
 mod recorded_receipt;
 #[path = "common/refusal.rs"]
 mod refusal;
+#[cfg(feature = "localnet")]
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned};
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::{Role, VerifiedBundle, verify},
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
+    check, create_state, load_circuit, prepare,
     proof::{CompositionMaterial, PreparedComposition, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -33,13 +37,13 @@ use transient_crypto::{
     proofs::{KeyLocation, VerifierKey, Zkir},
 };
 
-fn caller_fixture() -> (Plan, IrSource) {
+fn caller_fixture() -> (Plan, CheckedCircuit) {
     (
         serde_json::from_str(include_str!(
             "fixtures/native-call-claims/321/NativeCallClaims.claim.impact.json"
         ))
         .unwrap(),
-        IrSource::load(
+        load_circuit(
             include_bytes!("fixtures/native-call-claims/321/NativeCallClaims.claim.zkir")
                 .as_slice(),
         )
@@ -47,13 +51,13 @@ fn caller_fixture() -> (Plan, IrSource) {
     )
 }
 
-fn callee_fixture() -> (Plan, IrSource) {
+fn callee_fixture() -> (Plan, CheckedCircuit) {
     (
         serde_json::from_str(include_str!(
             "fixtures/native-returns/321/NativeReturns.advance.impact.json"
         ))
         .unwrap(),
-        IrSource::load(
+        load_circuit(
             include_bytes!("fixtures/native-returns/321/NativeReturns.advance.zkir").as_slice(),
         )
         .unwrap(),
@@ -121,7 +125,7 @@ fn as_other_operation(mut execution: Execution) -> Execution {
 
 fn checked_call<'a>(
     execution: &'a Execution,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     state: ChargedState<noctium_runtime::Db>,
     address: ContractAddress,
     entry_point: EntryPointBuf,
@@ -133,136 +137,6 @@ fn checked_call<'a>(
         initial_context: QueryContext::new(state, address),
         entry_point,
         communication_commitment_rand: randomness,
-    }
-}
-
-#[test]
-fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
-    use coin_structure::coin::{PublicAddress, UserAddress};
-    use noctium_runtime::prepare_with_context;
-
-    let child_plan: Plan = serde_json::from_slice(include_bytes!(
-        "fixtures/contract-caller/321/ProtectedCallee.move.impact.json"
-    ))
-    .unwrap();
-    let child_circuit = IrSource::load(
-        include_bytes!("fixtures/contract-caller/321/ProtectedCallee.move.zkir").as_slice(),
-    )
-    .unwrap();
-    let parent_plan: Plan = serde_json::from_slice(include_bytes!(
-        "fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
-    ))
-    .unwrap();
-    let parent_circuit = IrSource::load(
-        include_bytes!("fixtures/contract-caller/321/ForwardingCaller.forward.zkir").as_slice(),
-    )
-    .unwrap();
-    let parent = ContractAddress(HashOutput([21; 32]));
-    let child = ContractAddress(HashOutput([22; 32]));
-    let wrong_parent = ContractAddress(HashOutput([23; 32]));
-    let child_state = |enforce, balance| {
-        create_state(
-            &child_plan,
-            &BTreeMap::from([
-                ("permitted".into(), bytes32(parent.0)),
-                ("enforce".into(), json!(enforce)),
-                ("balance".into(), json!(balance)),
-            ]),
-        )
-        .unwrap()
-    };
-    let child_initial = child_state(true, "10");
-    let query = |caller: Option<PublicAddress>| {
-        let mut context = QueryContext::new(child_initial.clone(), child);
-        context.call_context.caller = caller;
-        context
-    };
-    let child_inputs = BTreeMap::from([("amount".into(), json!("3"))]);
-    for imposter in [
-        None,
-        Some(PublicAddress::User(UserAddress(parent.0))),
-        Some(PublicAddress::Contract(wrong_parent)),
-    ] {
-        assert!(
-            prepare_with_context(
-                &child_plan,
-                &child_inputs,
-                query(imposter),
-                &INITIAL_PARAMETERS
-            )
-            .is_err()
-        );
-    }
-    let claimed_child = query(Some(PublicAddress::Contract(parent)));
-    let execution = prepare_with_context(
-        &child_plan,
-        &child_inputs,
-        claimed_child.clone(),
-        &INITIAL_PARAMETERS,
-    )
-    .unwrap();
-    check(&execution, &child_circuit).unwrap();
-    assert_eq!(execution.after.state, child_state(true, "13"));
-    let inactive = prepare(
-        &child_plan,
-        &child_inputs,
-        &child_state(false, "10"),
-        &INITIAL_PARAMETERS,
-        child,
-    )
-    .unwrap();
-    check(&inactive, &child_circuit).unwrap();
-    assert_eq!(
-        inactive
-            .activity_schedule
-            .iter()
-            .filter_map(|count| *count)
-            .collect::<Vec<_>>(),
-        [1, 4, 10]
-    );
-
-    let child_call = || CheckedNativeCall {
-        execution: &execution,
-        circuit: &child_circuit,
-        initial_context: claimed_child.clone(),
-        entry_point: EntryPointBuf(b"move".to_vec()),
-        communication_commitment_rand: Fr::from(101u64),
-    };
-    let assemble = |calls: &[CheckedNativeCall<'_>]| {
-        assemble_checked_calls(calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-    };
-    assert!(assemble(&[child_call()]).is_err());
-    let data = create_state(
-        &parent_plan,
-        &BTreeMap::from([("marker".into(), json!("0"))]),
-    )
-    .unwrap();
-    for actual in [parent, wrong_parent] {
-        let forwarded = prepare(
-            &parent_plan,
-            &BTreeMap::from([
-                ("target".into(), bytes32(child.0)),
-                ("opening".into(), json!("101")),
-                ("amount".into(), json!("3")),
-                ("expected".into(), json!("13")),
-            ]),
-            &data,
-            &INITIAL_PARAMETERS,
-            actual,
-        )
-        .unwrap();
-        let parent_call = checked_call(
-            &forwarded,
-            &parent_circuit,
-            data.clone(),
-            actual,
-            EntryPointBuf(b"forward".to_vec()),
-            Fr::from(73u64),
-        );
-        assert_eq!(
-            assemble(&[parent_call, child_call()]).is_ok(),
-            actual == parent
-        );
     }
 }
 
@@ -282,8 +156,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         )
         .unwrap();
         let circuit =
-            IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
-                .unwrap();
+            load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
         (plan, circuit)
     };
     let (child_plan, child_circuit) = load("ProtectedCallee.move");
@@ -389,7 +262,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
 
     let wrong_expected = prepare_parent(child, entry_hash, true, "14");
     check(&wrong_expected, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_expected).is_err());
+    exact::refused(assemble(&wrong_expected), UNMATCHED_CLAIM);
 
     let wrong_selector = prepare_parent(
         child,
@@ -398,7 +271,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         "13",
     );
     check(&wrong_selector, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_selector).is_err());
+    exact::refused(assemble(&wrong_selector), UNMATCHED_CLAIM);
 
     let wrong_target = prepare_parent(
         ContractAddress(HashOutput([33; 32])),
@@ -407,12 +280,15 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         "13",
     );
     check(&wrong_target, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_target).is_err());
+    exact::refused(assemble(&wrong_target), UNMATCHED_CLAIM);
 
     let inactive = prepare_parent(child, entry_hash, false, "13");
     check(&inactive, &parent_circuit).unwrap();
     assert!(inactive.after.effects.claimed_contract_calls.is_empty());
-    assert!(assemble(&inactive).is_err());
+    exact::refused(
+        assemble(&inactive),
+        "supplied caller context does not match the contract call forest",
+    );
 }
 
 #[test]
@@ -526,7 +402,10 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     assert_eq!(offer.public_bytes().unwrap(), offer_bytes);
     let mut extra = offer_bytes;
     extra.push(0);
-    assert!(noctium_runtime::assembly::CompositionOffer::from_public_bytes(&extra).is_err());
+    exact::refused(
+        noctium_runtime::assembly::CompositionOffer::from_public_bytes(&extra),
+        "Not all bytes read deserializing 'midnight:noctium-composition-offer[v1]:'; 1 bytes remaining",
+    );
 
     let intent = assemble(&[caller(&caller_execution), callee(), independent()]).unwrap();
     let assembled: Vec<_> = intent.calls().collect();
@@ -544,9 +423,15 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     );
     assert!(assembled[0].calls(assembled[1]));
     assert!(!assembled[0].calls(assembled[2]));
-    assert!(assemble(&[callee(), caller(&caller_execution)]).is_err());
-    assert!(assemble(&[caller(&caller_execution)]).is_err());
-    assert!(assemble(&[callee(), callee()]).is_err());
+    exact::refused(
+        assemble(&[callee(), caller(&caller_execution)]),
+        UNMATCHED_CLAIM,
+    );
+    exact::refused(assemble(&[caller(&caller_execution)]), UNMATCHED_CLAIM);
+    exact::refused(
+        assemble(&[callee(), callee()]),
+        "native intent requires unique communication commitments",
+    );
 
     let wrong_tuple = prepare(
         &caller_plan,
@@ -556,7 +441,7 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
         caller_address,
     )
     .unwrap();
-    assert!(assemble(&[caller(&wrong_tuple), callee()]).is_err());
+    exact::refused(assemble(&[caller(&wrong_tuple), callee()]), UNMATCHED_CLAIM);
 
     let wrong_entry = EntryPointBuf::from(b"withdraw".to_vec()).ep_hash();
     let wrong_claims = [
@@ -685,10 +570,10 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
     use noctium_runtime::{prepare_with_context, proof::IndependentComposition};
 
     let directory = PathBuf::from(env::var("NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR")?);
-    let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |stem: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (root_plan, root_ir) = load("ForestRoot.start")?;
@@ -755,7 +640,7 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
         let draft = IndependentComposition::freeze(&offers, &ledger, 1_800_000_000, &mut OsRng);
         if middle == a || leaf == a {
             assert_eq!(
-                assembly.err().expect("reentry must reject").to_string(),
+                assembly.expect_err("reentry must reject").to_string(),
                 "contract call reenters an ancestor address"
             );
             assert_eq!(
@@ -773,7 +658,7 @@ fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
 struct Operation {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     entry: EntryPointBuf,
     deploy: ContractDeploy<Db>,
     srs: TrustedParameters,
@@ -781,12 +666,23 @@ struct Operation {
 
 impl Operation {
     fn load(role: &str, entry: &str, state: BTreeMap<String, Json>) -> Self {
+        Self::load_with(role, entry, |plan| create_state(plan, &state).unwrap())
+    }
+
+    #[cfg(feature = "localnet")]
+    fn deploy(role: &str, entry: &str, arguments: BTreeMap<String, Json>) -> Self {
+        Self::load_with(role, entry, |plan| {
+            noctium_runtime::constructor::deployment_state(plan, &arguments).unwrap()
+        })
+    }
+
+    fn load_with(role: &str, entry: &str, initial: impl FnOnce(&Plan) -> ChargedState<Db>) -> Self {
         let root = PathBuf::from(env::var_os("NOCTIUM_COMPOSITION_BUNDLES").unwrap());
         let role_upper = role.to_ascii_uppercase();
         let pin = env::var(format!("NOCTIUM_COMPOSITION_{role_upper}_SHA256")).unwrap();
         let bundle = verify(&root.join(format!("{role}-bundle")), Some(&pin)).unwrap();
         let plan = serde_json::from_slice::<Plan>(bundle.file(Role::Plan).unwrap()).unwrap();
-        let circuit = IrSource::load(bundle.file(Role::Circuit).unwrap()).unwrap();
+        let circuit = load_circuit(bundle.file(Role::Circuit).unwrap()).unwrap();
         let dir = PathBuf::from(env::var_os("NOCTIUM_COMPOSITION_SRS").unwrap());
         let srs = TrustedParameters::from_bytes(
             &fs::read(dir.join(format!("bls_midnight_2p{}", circuit.k()))).unwrap(),
@@ -797,7 +693,7 @@ impl Operation {
         let verifier = bundle.check_keys(&srs).unwrap();
         let entry = EntryPointBuf(entry.as_bytes().to_vec());
         let mut contract = ContractState::<Db>::default();
-        contract.data = create_state(&plan, &state).unwrap();
+        contract.data = initial(&plan);
         contract.operations = contract
             .operations
             .insert(entry.clone(), verifier.operation());
@@ -1153,16 +1049,15 @@ fn run_local_composition(case: LocalCase) {
                 BTreeMap::from([("acceptedCredential".into(), owners.credentials[0].clone())]);
             let callee_state = BTreeMap::from([
                 ("balance".into(), json!("10")),
-                ("count".into(), json!("0")),
                 ("acceptedCredential".into(), owners.credentials[1].clone()),
             ]);
             Pair {
-                caller: Operation::load("caller", "claim", caller_state),
-                callee: Operation::load("callee", "advance", callee_state),
+                caller: Operation::deploy("caller", "claim", caller_state),
+                callee: Operation::deploy("callee", "advance", callee_state),
             }
         } else if aggregate {
             let callee = Operation::load("callee", "inspectPayment", BTreeMap::new());
-            let caller = Operation::load(
+            let caller = Operation::deploy(
                 "caller",
                 "claim",
                 BTreeMap::from([("route".into(), bytes32(callee.deploy.address().0))]),
@@ -1174,13 +1069,10 @@ fn run_local_composition(case: LocalCase) {
                 "claim",
                 BTreeMap::from([("calls".into(), json!("0"))]),
             );
-            let caller = Operation::load(
+            let caller = Operation::deploy(
                 "caller",
                 "claim",
-                BTreeMap::from([
-                    ("route".into(), bytes32(callee.deploy.address().0)),
-                    ("calls".into(), json!("0")),
-                ]),
+                BTreeMap::from([("route".into(), bytes32(callee.deploy.address().0))]),
             );
             Pair { caller, callee }
         } else {
@@ -1212,7 +1104,7 @@ fn run_local_composition(case: LocalCase) {
                     ]),
                     BTreeMap::from([(
                         "frame".into(),
-                        json!({"kind":"bytes","values":[44,1,1,0,1,1,12,42,200,255]}),
+                        json!({"kind":"bytes","values":wire_frames::wire_frames("payment").unwrap().0}),
                     )]),
                 )
             } else if interface {
@@ -1405,7 +1297,7 @@ async fn qualify_caller(
             ("balance".into(), json!(balance)),
         ])
     };
-    let callee = Operation::load("callee", "move", callee_state("10"));
+    let callee = Operation::deploy("callee", "move", callee_state("10"));
     let child = callee.deploy.address();
     let parent_deployed = deploy(&caller.deploy).await;
     let child_deployed = deploy(&callee.deploy).await;
@@ -1686,7 +1578,7 @@ async fn qualify_stored_typed_reference(
         &fs::read(artifacts.join("TypedRefRecordKeyCaller.insertRoute.impact.json")).unwrap(),
     )
     .unwrap();
-    let put_circuit = IrSource::load(
+    let put_circuit = load_circuit(
         fs::read(artifacts.join("TypedRefRecordKeyCaller.insertRoute.zkir"))
             .unwrap()
             .as_slice(),
@@ -1955,8 +1847,8 @@ async fn qualify_registry(
             ),
         ])
     };
-    let mut caller = Operation::load("caller", "claim", config(first));
-    let rotate = Operation::load("rotate", "rotateRoute", config(first));
+    let mut caller = Operation::deploy("caller", "claim", config(first));
+    let rotate = Operation::deploy("rotate", "rotateRoute", config(first));
     let extra = rotate
         .deploy
         .initial_state

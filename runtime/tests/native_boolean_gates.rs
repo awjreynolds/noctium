@@ -1,6 +1,8 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare};
 use refusal::{refused, refused_in};
 use serde_json::json;
@@ -13,7 +15,7 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
         "fixtures/boolean-gates/321/BooleanGates.truthTable.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/boolean-gates/321/BooleanGates.truthTable.zkir").as_slice(),
     )
     .unwrap();
@@ -54,7 +56,7 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
             )
             .unwrap();
             refused(
-                forged.preimage.check(&circuit),
+                forged.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }
@@ -74,7 +76,7 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
         ),
     ] {
         let plan: Plan = serde_json::from_str(plan_json).unwrap();
-        let circuit = IrSource::load(circuit_json).unwrap();
+        let circuit = load_circuit(circuit_json).unwrap();
         let initial = create_state(&plan, &BTreeMap::new()).unwrap();
         let mut execution = prepare(
             &plan,
@@ -88,7 +90,7 @@ fn typed_boolean_gates_bind_truth_tables_and_eager_assertions() {
         assert_eq!(execution.returns_json()[name], json!(expected));
         execution.preimage.private_transcript[0] = Fr::from(0u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         refused(
@@ -129,7 +131,7 @@ fn lazy_boolean_gates_skip_inactive_uint1_narrowing() -> anyhow::Result<()> {
         serde_json::from_slice(&fs::read(directory.join("LazyBoolean.lazy.impact.json")).unwrap())
             .unwrap();
     let circuit_bytes = fs::read(directory.join("LazyBoolean.lazy.zkir")).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -201,7 +203,7 @@ fn lazy_boolean_gates_skip_inactive_uint1_narrowing() -> anyhow::Result<()> {
     );
     refused_in(
         "native relation rejects active UInt1 narrowing even when the public result stays unchanged",
-        active_and.preimage.check(&circuit),
+        active_and.preimage.check(circuit.as_ir()),
         "Bit bound failed",
     );
 
@@ -210,16 +212,15 @@ fn lazy_boolean_gates_skip_inactive_uint1_narrowing() -> anyhow::Result<()> {
         (false, false, false, false),
         (false, true, true, false),
     ] {
-        assert!(
+        exact::refused(
             prepare(
                 &plan,
                 &lazy_boolean_inputs(and_enabled, or_enabled, nested_outer, nested_inner, 2),
                 &initial,
                 parameters,
                 address,
-            )
-            .is_err(),
-            "active UInt1 narrowing must reject amount 2"
+            ),
+            "unsigned value outside declared type",
         );
     }
     Ok(())
@@ -236,7 +237,7 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
     )
     .unwrap();
     let circuit_bytes = fs::read(directory.join("LazyConditional.branches.zkir")).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -281,9 +282,9 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
         (1, false, false, 0u64, "elseResult"),
     ] {
         let active_inputs = inputs(active_then, active_else, "3");
-        assert!(
-            prepare(&plan, &active_inputs, &initial, parameters, address).is_err(),
-            "host preparation rejects active {result_name} narrowing"
+        exact::refused(
+            prepare(&plan, &active_inputs, &initial, parameters, address),
+            "unsigned value outside declared type",
         );
         let mut forged = prepare(&plan, &accepted_inputs, &initial, parameters, address).unwrap();
         forged.preimage.private_transcript[private_index] = Fr::from(active_value);
@@ -292,9 +293,9 @@ fn lazy_conditionals_check_both_skipped_cast_branches() {
             json!(true),
             "active invalid narrowing keeps the accepted result"
         );
-        assert!(
-            check(&forged, &circuit).is_err(),
-            "native relation rejects active UInt1 narrowing for {result_name}"
+        exact::refused(
+            check(&forged, &circuit),
+            "native circuit assertion or preimage check failed",
         );
     }
 }
@@ -317,7 +318,7 @@ fn lazy_conditional_bounded_join_generates_and_binds_native_proof() -> anyhow::R
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("LazyConditional.branches.impact.json"),
     )?)?;
-    let relation = IrSource::load(fs::File::open(
+    let relation = load_circuit(fs::File::open(
         directory.join("LazyConditional.branches.zkir"),
     )?)?;
     assert_eq!(relation.k(), 9);

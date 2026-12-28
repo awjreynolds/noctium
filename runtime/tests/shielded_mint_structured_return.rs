@@ -8,7 +8,7 @@ use coin_structure::{
     transfer::Recipient,
 };
 use noctium_runtime::{
-    Expr, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
+    Expr, Instruction, Plan, check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::context::QueryContext;
 use refusal::refused_in;
@@ -48,7 +48,7 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("ShieldedMintStructuredReturn.mint.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ShieldedMintStructuredReturn.mint.zkir"),
     )?)?;
     assert_eq!(circuit.k(), 14);
@@ -181,7 +181,7 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     );
     refused_in(
         "substituted grouped nonce byte accepted",
-        forged.preimage.check(&circuit),
+        forged.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -192,7 +192,7 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     assert_ne!(wrong_address.after.address, own);
     refused_in(
         "wrong executing address accepted",
-        wrong_address.preimage.check(&circuit),
+        wrong_address.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     assert_eq!(original.after.address, own);

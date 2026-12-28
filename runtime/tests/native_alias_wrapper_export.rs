@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -63,7 +63,7 @@ fn selected_point_wrapper_checks_typed_result_and_rejects_changed_bound_output()
         let stem = "NativeAliasWrapperContract.run";
         let plan: Plan =
             serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.circuit.inputs.len(), 2);
         assert_eq!(plan.circuit.inputs[0].name, "left");
         assert_eq!(plan.circuit.inputs[0].ty, "JubjubPoint");
@@ -95,7 +95,7 @@ fn selected_point_wrapper_checks_typed_result_and_rejects_changed_bound_output()
         changed_execution
             .expect("changed execution")
             .preimage
-            .check(&original_circuit.expect("original relation")),
+            .check(original_circuit.expect("original relation").as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

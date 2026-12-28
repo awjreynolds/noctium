@@ -10,7 +10,7 @@ source scripts/noctium-dev-env.sh
 python3 -B scripts/cargo_target.py
 tool=${NOCTIUM_ZKIR_BUILD_DIR:-"$NOCTIUM_CHECKOUT/build/zkir"}
 srs=${NOCTIUM_AGGREGATE_WIRE_SRS_DIR:-"$NOCTIUM_CHECKOUT/build/verified-params"}
-for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p{9,10}; do
+for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p10; do
   [[ -r "$file" ]] || { echo "missing local benchmark input: $file" >&2; exit 1; }
 done
 mkdir -p build/experiments
@@ -24,14 +24,8 @@ LEAN_PATH="$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
 source_file=examples/AggregateSerialization.lean
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
-emit() {
-  local mode=$1
-  shift
-  lean --run NoctiumMain.lean compile "$source_file" --target "$profile" --emit ledger \
-    --emit witness "$@" --output "$scratch/$mode" >&2
-}
-emit default
-emit comparison --dedup-range-checks
+lean --run NoctiumMain.lean compile "$source_file" --target "$profile" --emit ledger \
+  --emit witness --output "$scratch/default" >&2
 
 # Run the same binary directly for every trial, outside Cargo and its build lock.
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
@@ -51,7 +45,7 @@ import tempfile
 
 root, tool, source, profile_path = map(Path, sys.argv[1:5])
 smoke = sys.argv[5] == "--smoke"
-modes = ("default", "comparison")
+directory = root / "default"
 operation = "AggregateSerialization.Codec.inspectPayment"
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha = helpers["require"], helpers["sha256"]
@@ -88,8 +82,7 @@ def run_test(test, artifacts, task=""):
     return log, usage.ru_maxrss
 
 
-def measure_size(mode):
-    directory = root / mode
+def measure_size(directory):
     bound = helpers["bind_operation"](directory, profile_path, profile_pin["sha256"],
                                       "AggregateSerialization.Codec", "inspectPayment")
     path = directory / bound["operation"]["circuitFile"]
@@ -109,34 +102,31 @@ def measure_size(mode):
                               f"bls_midnight_2p{k}").read_bytes())}
 
 
-sizes = {mode: measure_size(mode) for mode in modes}
+size = measure_size(directory)
 impact = (root / "default" / f"{operation}.impact.json").read_bytes()
-require(impact == (root / "comparison" / f"{operation}.impact.json").read_bytes(), "changed Impact plan")
 worker = "inspect_payment_cost_worker"
-run_test(worker, root, "keygen")
-for mode in modes:
-    sizes[mode]["verifierKeySha256"] = sha((root / mode / "payment.vk").read_bytes())
+run_test(worker, directory, "keygen")
+size["verifierKeySha256"] = sha((directory / "payment.vk").read_bytes())
 
 trials = []
 statements = set()
 for pair in range(2 if smoke else 21):
-    for mode in modes if pair % 2 == 0 else reversed(modes):
-        log, peak = run_test(worker, root, mode)
-        result, = [json.loads(line.split("PAYMENT_COST ", 1)[1]) for line in log.splitlines()
-                   if "PAYMENT_COST " in line]
-        require(result["mode"] == mode and result["proveNanoseconds"] > 0 and peak > 0
-                and all(result[key] == sizes[mode][key] for key in ("relationSha256", "srsSha256")),
-                "worker did not measure the selected artifacts")
-        statements.add(result["statementSha256"])
-        trials.append({"mode": mode, "pair": pair, "warmup": pair == 0,
-                       "proveNanoseconds": result["proveNanoseconds"], "peakRss": peak})
+    log, peak = run_test(worker, directory, "default")
+    result, = [json.loads(line.split("PAYMENT_COST ", 1)[1]) for line in log.splitlines()
+               if "PAYMENT_COST " in line]
+    require(result["mode"] == "default" and result["proveNanoseconds"] > 0 and peak > 0
+            and all(result[key] == size[key] for key in ("relationSha256", "srsSha256")),
+            "worker did not measure the selected artifacts")
+    statements.add(result["statementSha256"])
+    trials.append({"trial": pair, "warmup": pair == 0,
+                   "proveNanoseconds": result["proveNanoseconds"], "peakRss": peak})
 require(len(statements) == 1, "different ordered public statements")
 print(json.dumps({
     "operation": operation, "smokeOnly": smoke, "sourceSha256": sha(source.read_bytes()),
     "targetSha256": profile_pin["sha256"], "impactSha256": sha(impact),
     "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},
     "testBinarySha256": sha(Path(executable).read_bytes()), "host": platform.platform(),
-    "modes": sizes, "statementSha256": statements.pop(),
+    "default": size, "statementSha256": statements.pop(),
     "checks": ["named payment outputs", "changed private frame rejected",
                "proof verified", "changed public commitment rejected"],
     "measurement": "Instant around native prove only. Fresh child per trial. Key generation excluded.",

@@ -5,15 +5,14 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Expr, Plan, artifacts, check,
+    CheckedCircuit, Db, Expr, Plan, artifacts, check,
     collection_ffi::noctium_ledger_list_head,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -23,8 +22,10 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::arena::Sp;
 
 fn tagged_snapshot(state: &ChargedState<Db>) -> Result<Vec<u8>> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot)?;
     Ok(snapshot)
@@ -86,13 +87,13 @@ fn fixed_byte_list_heads_match_typed_compact_maybes() -> Result<()> {
             .starts_with("0.38.0 (d542da7d7")
     );
     assert_eq!(oracle["runtime"], "0.23.0");
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("FixedByteListMaybe.{entry}");
         Ok((
             serde_json::from_reader(fs::File::open(
                 directory.join(format!("{stem}.impact.json")),
             )?)?,
-            IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (mut head, head_circuit) = load("head")?;
@@ -228,7 +229,7 @@ fn fixed_byte_list_heads_match_typed_compact_maybes() -> Result<()> {
         address,
     )?;
     refused(
-        changed.preimage.check(&head_circuit),
+        changed.preimage.check(head_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

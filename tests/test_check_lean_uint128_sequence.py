@@ -38,6 +38,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
             (self.root / "tests" / source).write_text("", encoding="utf-8")
         (self.root / "examples").mkdir()
         (self.root / "examples/PrivateClaim.lean").write_text("", encoding="utf-8")
+        executable(self.root / "tests/cli-help.sh", "#!/usr/bin/env bash\nexit 0\n")
         executable(self.root / "tests/component-disclosure-cli.sh", "#!/usr/bin/env bash\nexit 0\n")
         executable(
             self.root / "scripts/proofs/check-private-claim.sh",
@@ -149,36 +150,20 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
             if record["kind"] == "noctium" and "--output" in record["args"]
             and record["args"][-1].endswith("/strict")
         ]
-        optimized = [
-            index for index, record in enumerate(records)
-            if record["kind"] == "noctium" and "--output" in record["args"]
-            and record["args"][-1].endswith("/optimized")
-        ]
         self.assertEqual(
-            (len(verification_build), len(olean), len(strict), len(optimized), len(fixture)),
-            (1, 1, 1, 1, 1),
+            (len(verification_build), len(olean), len(strict), len(fixture)),
+            (1, 1, 1, 1),
         )
+        self.assertEqual([r for r in records if r["kind"] == "noctium"], [records[strict[0]]])
         self.assertLess(verification_build[0], olean[0])
         self.assertLess(olean[0], strict[0])
-        self.assertLess(strict[0], optimized[0])
-        self.assertLess(optimized[0], fixture[0])
-
+        self.assertLess(strict[0], fixture[0])
         strict_args = records[strict[0]]["args"]
-        optimized_args = records[optimized[0]]["args"]
-        expected_compile_args = ["compile", PROBE, "--target", TARGET, "--emit", "ledger"]
-        self.assertEqual(strict_args[:6], expected_compile_args)
-        self.assertEqual(optimized_args[:6], expected_compile_args)
-        self.assertEqual(
-            optimized_args[optimized_args.index("--ledger-read-bound") + 1],
-            "UInt128BoundProbe.readSupply",
-        )
         artifact_dir = records[fixture[0]]["artifact_dir"]
         self.assertTrue(artifact_dir.startswith("build/experiments/uint128-ledger-read."))
-        self.assertEqual(strict_args[strict_args.index("--output") + 1], f"{artifact_dir}/strict")
-        self.assertEqual(
-            optimized_args[optimized_args.index("--output") + 1],
-            f"{artifact_dir}/optimized",
-        )
+        self.assertEqual(strict_args, [
+            "compile", PROBE, "--target", TARGET, "--emit", "ledger", "--output", f"{artifact_dir}/strict",
+        ])
         self.assertEqual(records[fixture[0]]["args"], ["env", "lean", ARTIFACT_FIXTURE])
         self.assertFalse((self.root / artifact_dir).exists())
 
@@ -191,8 +176,7 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
         cases = [
             ("FAIL_LAKE_MATCH", "Noctium.Verification.UInt128ReadBound", ".olean"),
             ("FAIL_LAKE_MATCH", "UInt128BoundProbe.olean", "strict"),
-            ("FAIL_NOCTIUM_MATCH", "/strict", "optimized"),
-            ("FAIL_NOCTIUM_MATCH", "/optimized", ARTIFACT_FIXTURE),
+            ("FAIL_NOCTIUM_MATCH", "/strict", ARTIFACT_FIXTURE),
             ("FAIL_LAKE_MATCH", ARTIFACT_FIXTURE, None),
         ]
         for variable, failure, forbidden in cases:

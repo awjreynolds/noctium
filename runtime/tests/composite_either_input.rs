@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -7,8 +9,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -107,7 +108,7 @@ fn readable_composite_either_input_preserves_both_arms_and_discloses_tag() -> Re
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let either_id = view_id(&plan, "echoed");
     assert_eq!(either_id, "CompositeEitherInput.LimitsOrBoolPair");
     assert_eq!(
@@ -175,7 +176,7 @@ fn readable_composite_either_input_preserves_both_arms_and_discloses_tag() -> Re
         assert_eq!(altered.returns_json(), execution.returns_json());
         refused_in(
             "accepted a flipped ledger tag",
-            altered.preimage.check(&circuit),
+            altered.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }
@@ -213,7 +214,7 @@ fn readable_either_input_preserves_a_nested_maybe_payload() -> Result<()> {
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let input_names = [
         "value.is_left",
         "value.left",
@@ -314,7 +315,14 @@ fn readable_either_input_preserves_a_nested_maybe_payload() -> Result<()> {
         assert_eq!(execution.after.state.get_ref(), expected_after.get_ref());
     }
     for row in examples["rejected"].as_array().unwrap() {
-        assert!(wire_session(&control, "echoNested", typed(row)).is_err());
+        exact::refused(
+            wire_session(&control, "echoNested", typed(row)),
+            if row["right"]["is_some"].is_boolean() {
+                "aggregate scalar outside declared range"
+            } else {
+                "aggregate Boolean is not a JSON boolean"
+            },
+        );
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
 {
-  "commit": "15825fd087577a994ba1dc9eba155188ebbce44f",
+  "commit": "492e82da92486b15f90282cab7e672bf15c9096a",
   "operation": "PrivateClaim.claim",
   "proofDeclarations": [
     "Noctium.PrivateClaimElaboration.exact_declaration",
@@ -7,8 +7,8 @@
     "Noctium.PrivateClaimElaboration.rejects_bypassed_absence",
     "Noctium.PrivateClaimElaboration.rejects_public_direction"
   ],
-  "proofExportSha256": "49abe2e51ef4fca66494fc8222eca7bc1a21a4cb20744ff98e26e2d499f973ab",
-  "sourceModelSha256": "6cac508e3e7adb008d37ca4a8b83a10012e02db2dedaca481d2611397e082e59",
+  "proofExportSha256": "30c989613d79dbf1a998f775f7ffac773b8496ef91666b27b6b217ce4b6d8e94",
+  "sourceModelSha256": "611695b843b790e27c2384a580d14e4f865ddd99a42a93367f1679e7688c4001",
   "status": "fresh-kernel-elaboration-checked",
   "theorems": {
     "Noctium.PrivateClaimElaboration.decision": {
@@ -29,13 +29,13 @@
       "axioms": [
         "propext"
       ],
-      "proposition": "Ne\n  (Noctium.PrivateClaimElaboration.eraseLocations\n    (Noctium.PrivateClaimElaboration.edited\u271d fun operation =>\n      Noctium.Entrypoint.mk operation.name operation.circuit operation.callInputs operation.callInputViews\n        (operation.effects.set 4 (Noctium.Effect.require (Noctium.Expr.bool Bool.true))) operation.returns\n        operation.returnViews operation.span operation.effectSpans operation.effectGuards))\n  Noctium.PrivateClaimElaboration.reviewed"
+      "proposition": "Ne\n  (Noctium.PrivateClaimElaboration.eraseLocations\n    (Noctium.PrivateClaimElaboration.edited\u271d fun operation =>\n      Noctium.Entrypoint.mk operation.name operation.circuit operation.callInputs operation.callInputViews\n        (operation.effects.set 4 (Noctium.Effect.require (Noctium.Expr.bool Bool.true))) operation.returns\n        operation.returnViews operation.span operation.effectSpans operation.effectGuards operation.continuations))\n  Noctium.PrivateClaimElaboration.reviewed"
     },
     "Noctium.PrivateClaimElaboration.rejects_public_direction": {
       "axioms": [
         "propext"
       ],
-      "proposition": "Ne\n  (Noctium.PrivateClaimElaboration.eraseLocations\n    (Noctium.PrivateClaimElaboration.edited\u271d fun operation =>\n      let inputs :=\n        List.map\n          (fun argument =>\n            ite (Eq argument.name \"direction0\")\n              (Noctium.Input.mk argument.name argument.ty Noctium.Visibility.public argument.span) argument)\n          operation.circuit.inputs;\n      Noctium.Entrypoint.mk operation.name\n        (let __src := operation.circuit;\n        Noctium.Circuit.mk __src.name inputs __src.outputs __src.constraints __src.span __src.privateOrigins)\n        operation.callInputs operation.callInputViews operation.effects operation.returns operation.returnViews\n        operation.span operation.effectSpans operation.effectGuards))\n  Noctium.PrivateClaimElaboration.reviewed"
+      "proposition": "Ne\n  (Noctium.PrivateClaimElaboration.eraseLocations\n    (Noctium.PrivateClaimElaboration.edited\u271d fun operation =>\n      let inputs :=\n        List.map\n          (fun argument =>\n            ite (Eq argument.name \"direction0\")\n              (Noctium.Input.mk argument.name argument.ty Noctium.Visibility.public argument.span) argument)\n          operation.circuit.inputs;\n      Noctium.Entrypoint.mk operation.name\n        (let __src := operation.circuit;\n        Noctium.Circuit.mk __src.name inputs __src.outputs __src.constraints __src.span __src.privateOrigins)\n        operation.callInputs operation.callInputViews operation.effects operation.returns operation.returnViews\n        operation.span operation.effectSpans operation.effectGuards operation.continuations))\n  Noctium.PrivateClaimElaboration.reviewed"
     }
   }
 }

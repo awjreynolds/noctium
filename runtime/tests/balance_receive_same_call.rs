@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Db, Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::{context::QueryContext, state::ChargedState};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -55,7 +55,7 @@ fn same_call_balance_is_starting_balance_and_rejection_preserves_context() -> an
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let cost = &params.cost_model.runtime_cost_model;
@@ -103,7 +103,7 @@ fn same_call_balance_is_starting_balance_and_rejection_preserves_context() -> an
             let mut changed = execution.preimage.clone();
             let returned = changed.public_transcript_outputs.last_mut().unwrap();
             *returned = *returned + Fr::from(1u64);
-            refused(changed.check(&relation), "Failed direct assertion");
+            refused(changed.check(relation.as_ir()), "Failed direct assertion");
         }
     }
     assert_eq!(oracle["rejectedExpectation"], "24");
@@ -111,7 +111,7 @@ fn same_call_balance_is_starting_balance_and_rejection_preserves_context() -> an
     let original = context(&state, Some(17));
     let rejected = prepare_with_context(&plan, &inputs(true, 24), original.clone(), params)?;
     refused(
-        rejected.preimage.check(&relation),
+        rejected.preimage.check(relation.as_ir()),
         "Failed direct assertion",
     );
     assert_eq!(original.state, state);

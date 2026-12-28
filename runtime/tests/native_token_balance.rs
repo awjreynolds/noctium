@@ -6,8 +6,8 @@ use coin_structure::{
     contract::ContractAddress,
 };
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, prepare_with_context, proof::TrustedParameters,
-    zkir::IrSource,
+    Db, Execution, Plan, check, create_state, load_circuit, prepare_with_context,
+    proof::TrustedParameters,
 };
 use onchain_runtime::{context::QueryContext, state::ChargedState};
 use refusal::refused;
@@ -47,12 +47,12 @@ fn balance_helper_execution(
         ("limit".into(), json!(limit.to_string())),
         ("enabled".into(), json!(enabled)),
     ]);
-    Ok(prepare_with_context(
+    prepare_with_context(
         plan,
         &inputs,
         context,
         &ledger::structure::INITIAL_PARAMETERS,
-    )?)
+    )
 }
 
 fn assert_balance_helper_outputs(execution: &Execution, amount: u128, expected: [bool; 4]) {
@@ -74,7 +74,7 @@ fn tagged_token_balance_reads_bind_to_the_selected_ledger_namespace() -> anyhow:
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeTokenBalance.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeTokenBalance.inspect.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::from([("recorded".into(), json!("17"))]))?;
@@ -175,7 +175,7 @@ fn unshielded_balance_helpers_match_compact() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("UnshieldedBalanceHelpers.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("UnshieldedBalanceHelpers.inspect.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -218,7 +218,7 @@ fn unshielded_balance_helpers_match_compact() -> anyhow::Result<()> {
     let swapped = balance_helper_execution(&wrong, &state, Some(17), 20, true)?;
     assert_eq!(swapped.returns_json()["exactAmount"], json!("11"));
     refused(
-        swapped.preimage.check(&circuit),
+        swapped.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     let mut altered = prepare(Some(17), 20, true)?;
@@ -227,7 +227,7 @@ fn unshielded_balance_helpers_match_compact() -> anyhow::Result<()> {
         .public_transcript_outputs
         .clone();
     refused(
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     refused(
@@ -262,7 +262,7 @@ fn unshielded_balance_helpers_generate_and_bind_native_proof() -> anyhow::Result
         hex::encode(Sha256::digest(&relation_bytes)),
         BALANCE_HELPERS_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), BALANCE_HELPERS_K);
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_BALANCE_HELPERS_PROOF_PARAMETERS")

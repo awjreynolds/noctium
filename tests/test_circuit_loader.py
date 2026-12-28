@@ -1,6 +1,6 @@
 """Hosts load a circuit through the compiler record or from a verified bundle.
 
-`noctium_runtime::check` cannot see whether a circuit belongs to a plan. This test lists each
+The type enforces validation. This test also lists each
 place outside the tests that loads a circuit, so a new one needs a decision.
 
 The test reads text, not types. It cannot see a new caller of a function that already loads a
@@ -15,12 +15,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOADS = {
-    "runtime/src/localnet/point_and_list_cells.rs": (2, "verified bundle circuits in localnet tests"),
-    "runtime/src/localnet/record_map_updates.rs": (4, "verified bundle circuits and sizes in localnet tests"),
-    "runtime/src/localnet/reset_and_sealed_state.rs": (4, "verified bundle circuits and sizes in localnet tests"),
+    "scripts/offline_cost.rs": (2, "checked compiler output for the cost driver"),
+    "runtime/src/localnet/point_and_list_cells.rs": (4, "verified bundle circuits in localnet tests"),
+    "runtime/src/localnet/record_map_updates.rs": (7, "verified bundle circuits and sizes in localnet tests"),
+    "runtime/src/localnet/reset_and_sealed_state.rs": (7, "verified bundle circuits and sizes in localnet tests"),
     "runtime/src/assembly/continuation.rs": (1, "the caller circuit from the verified bundle"),
     "runtime/src/assembly/prepared_callee.rs": (1, "the callee circuit from the verified bundle"),
-    "runtime/src/bin/noctium-replay.rs": (1, "Operations type alias, CompilerRecord checks both digests"),
+    "runtime/src/circuit.rs": (2, "CheckedCircuit wraps the decoded program after validation"),
     "runtime/src/inner_proofs.rs": (1, "checks the key digest and reconstructs the program from the trusted base"),
     "runtime/src/lib.rs": (1, "load_circuit itself"),
     "runtime/src/artifacts.rs": (3, "its loader, a verified bundle, and the keys after the check"),
@@ -29,16 +30,16 @@ LOADS = {
     "runtime/src/native_ffi.rs": (1, "a verified bundle"),
     "runtime/src/proof.rs": (4, "a verified bundle, and the key material made from it"),
     "runtime/src/bin/noctium-bundle.rs": (2, "only the size, from the bundle it just made"),
-    "runtime/src/localnet/live_contract.rs": (1, "test code, from a verified bundle"),
-    "runtime/examples/claim_deployment/mod.rs": (1, "only its size; the assembler checks it"),
-    "runtime/examples/confidential_token_localnet.rs": (1, "a verified bundle"),
-    "runtime/examples/native_client.rs": (2, "verified standalone and sequence bundles for parameters and cost"),
-    "runtime/examples/opaque_byte_map_localnet.rs": (2, "verified bundles"),
+    "runtime/src/localnet/live_contract.rs": (2, "test code, from a verified bundle"),
+    "runtime/examples/claim_deployment/mod.rs": (2, "only its size; the assembler checks it"),
+    "runtime/examples/confidential_token_localnet.rs": (2, "a verified bundle"),
+    "runtime/examples/native_client.rs": (3, "verified standalone and sequence bundles for parameters and cost"),
+    "runtime/examples/opaque_byte_map_localnet.rs": (3, "verified bundles"),
     "scripts/localnet10/counter/src/main.rs": (1, "the counter tool, which makes its own keys"),
 }
 TEST_FILE = re.compile(r"_tests?\.rs$|/tests/|/proof/guarded_(partials|reads)")
 TEST_ITEM = re.compile(r"#\[cfg\((?:all\()?test\b[^\]]*\)\]")
-HOSTS = ("runtime/src", "runtime/examples", "runtime/web", "scripts/localnet10")
+HOSTS = ("runtime/src", "runtime/examples", "runtime/web", "scripts/localnet10", "scripts/offline_cost.rs")
 LOAD = re.compile(
     r"\bIrSource\s*>?\s*::\s*(?:load(?:_ir_from_tagged)?|deserialize)\b"
     r"|(?<!fn )\bload_circuit\b"

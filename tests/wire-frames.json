@@ -1,0 +1,8 @@
+{
+  "payment": {"bytes": [44, 1, 1, 0, 1, 1, 12, 42, 0, 0], "padding": 2},
+  "approval": {"bytes": [44, 1, 1, 0, 1, 0, 12, 42, 0, 0], "padding": 2},
+  "absentUInt8": {"bytes": [0, 0, 0, 17, 0], "padding": 1},
+  "presentUInt8": {"bytes": [0, 0, 1, 17, 0], "padding": 1},
+  "readings": {"bytes": [0, 0, 1, 2, 1, 0, 1, 2, 0], "padding": 1},
+  "zeroUInt": {"bytes": [0, 0, 0, 0], "padding": 2}
+}

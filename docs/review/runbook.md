@@ -1,6 +1,6 @@
 # Reproduction runbook
 
-> Current qualification needs evidence from R11, R6-R6d-mint. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Run the steps in order from the repository root. Record the commit, tools and results in the [review record](findings-template.md#review-record). The earlier Ledger 9 timings do not apply to this target.
 
@@ -171,7 +171,7 @@ for policy in source-v1 strict-v1; do
     --record "PrivateClaim.claim=$private_report" \
     --record "BoundedScalars.apply=$bounded_report" \
     --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
-    --private-claim-ledger-sha256 b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc \
+    --private-claim-ledger-sha256 02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885 \
     > "$results/foundation-$policy.json"
   echo "$policy: $?"
 done

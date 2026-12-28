@@ -2,9 +2,6 @@ import tests.WitnessSource
 import tests.ConstructorPreflight
 import Noctium.Compiler
 
-/-! Compare the production entrypoint lowerings. For these five operations
-the two emitted byte strings coincide in both modes. No claim follows for
-an optimization which changes either product. -/
 namespace Noctium.SDKRewrites
 open Lean Backend
 
@@ -35,23 +32,8 @@ def lower (s : Selection) (mode : Zkir.Rewrites) : Option Products := do
     s.contract.state s.contract.constructor ep plan Bool.false).toOption
   return ⟨(raw.compress ++ "\n").toUTF8.data, (call.pretty ++ "\n").toUTF8.data⟩
 
-def check (s : Selection) (before after : Products) : _root_.Bool :=
-  decide (lower s .rangeAndAssertions = some before ∧
-    lower s .includingComparisons = some after ∧ before = after)
-
-theorem transports {s : Selection} {before after : Products}
-    (ok : check s before after = Bool.true) {α β : Type}
-    (interprets : Products → α → β → Prop) (input : α) (result : β) :
-    lower s .rangeAndAssertions = some before ∧
-    lower s .includingComparisons = some after ∧
-    (interprets before input result ↔ interprets after input result) := by
-  obtain ⟨a, b, eq⟩ := of_decide_eq_true ok
-  exact ⟨a, b, eq ▸ Iff.rfl⟩
-
-run_cmd do
-  for name in ← Lean.collectAxioms ``transports do
-    unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
-      throwError "unapproved axiom {name} in transports"
+def check (s : Selection) (files : Products) : _root_.Bool :=
+  decide (lower s .rangeAndAssertions = some files)
 
 def readProducts (root : System.FilePath) (s : Selection) (mode : String) : IO Products := do
   let path := root / s.source / mode
@@ -66,13 +48,12 @@ def replay (root : System.FilePath) : IO Unit := do
     throw (IO.userError "rewrite selections differ from the ordered SDK registry")
   for s in entries do
     let before ← readProducts root s "baseline"
-    let after ← readProducts root s "optimized"
-    unless check s before after do
+    unless check s before do
       throw (IO.userError s!"rewrite mismatch for {s.declaration}.{s.selectedEntry}")
     for bad in [{before with impact := before.impact.pop}, {before with relation := before.relation.pop}] do
-      if check s bad after || check s before bad || check s bad bad then
+      if check s bad then
         throw (IO.userError "accepted truncated rewrite product")
-    IO.println s!"{s.declaration}.{s.selectedEntry} matched both production modes. Rejected six truncations."
+    IO.println s!"{s.declaration}.{s.selectedEntry} matched the default emission. Rejected two truncations."
 
 end Noctium.SDKRewrites
 

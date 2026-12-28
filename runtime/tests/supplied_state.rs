@@ -3,7 +3,7 @@ mod refusal;
 use refusal::refused;
 mod common;
 use noctium_runtime::{Db, Plan, create_state, prepare};
-use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, zkir::IrSource};
+use noctium_runtime::{Expr, Value, check, evaluate, field_decimal, load_circuit};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
 use serde_json::{Value as Json, json};
@@ -69,8 +69,10 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
         serde_json::from_value(json!({"left":"255","right":"255","expected":"510"})).unwrap();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let state = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
-    let mut initial = ContractState::<Db>::default();
-    initial.data = state;
+    let initial = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let execution = prepare(
         &plan,
         &inputs,
@@ -237,12 +239,10 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     ))
     .unwrap();
     let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
-    let circuit_json: Json = serde_json::from_str(include_str!(
-        "fixtures/issue65/PrivateClaim.claim.zkir"
-    ))
-    .unwrap();
+    let circuit_json: Json =
+        serde_json::from_str(include_str!("fixtures/issue65/PrivateClaim.claim.zkir")).unwrap();
     let circuit_text = circuit_json.to_string();
-    let circuit = IrSource::load(circuit_text.as_bytes()).unwrap();
+    let circuit = load_circuit(circuit_text.as_bytes()).unwrap();
     let poseidon2 = |domain: &str, left: &str, right: &str| {
         let expression: Expr = serde_json::from_value(json!({
             "tag":"poseidon2", "domain":domain,
@@ -284,12 +284,14 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     assert!(check(&accepted, &circuit).is_ok());
     let fresh_bad = execute(&changed, &initial).unwrap();
     refused(
-        fresh_bad.preimage.check(&circuit),
+        fresh_bad.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 
-    let mut spent = ContractState::<Db>::default();
-    spent.data = accepted.after.state;
+    let spent = ContractState::<Db> {
+        data: accepted.after.state,
+        ..Default::default()
+    };
     let spent_bytes = encoded(&spent);
     refused(
         execute(&inputs, &spent.data),
@@ -315,8 +317,10 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
         "native-contract.json",
         &serde_json::to_vec(&json!({"address":"00".repeat(32)})).unwrap(),
     );
-    let mut initial_contract = ContractState::<Db>::default();
-    initial_contract.data = initial;
+    let initial_contract = ContractState::<Db> {
+        data: initial,
+        ..Default::default()
+    };
     write(&root.0, "initial-state.bin", &encoded(&initial_contract));
     write(&root.0, "predicted-state.bin", &spent_bytes);
     let config = json!({

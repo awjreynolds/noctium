@@ -44,7 +44,7 @@ class Evidence:
         self.row = scalar_row({name: digest(b"first " + name.encode()) for name in names})
         self.target, self.registry = dict(TARGET), REGISTRY
         self.key = digest(b"first verifier key")
-        self.rebuild = json.loads((ROOT / CHECKER["REBUILD"]).read_bytes())
+        self.rebuild = json.loads((ROOT / "docs/development/sdk-module-rebuild-2026-12-18.json").read_bytes())
         self.hosts = {"operationProfile": {}}
         self.bundle = {"profile": TARGET["name"], "entries": [
             {"role": role, "name": name, "sha256": pin} for role, name, pin in (

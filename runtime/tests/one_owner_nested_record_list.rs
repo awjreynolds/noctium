@@ -5,7 +5,8 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Expr, Plan, check, create_state, field_decimal, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -14,11 +15,11 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 use transient_crypto::fab::AlignedValueExt;
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("OneOwnerNestedRecordList.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
+        load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
     ))
 }
 
@@ -40,7 +41,11 @@ fn inputs(plan: &Plan, owner: u8, first: u64) -> BTreeMap<String, Json> {
         .collect()
 }
 
-fn run(operation: &(Plan, IrSource), owner: u8, state: &ChargedState<Db>) -> Result<Execution> {
+fn run(
+    operation: &(Plan, CheckedCircuit),
+    owner: u8,
+    state: &ChargedState<Db>,
+) -> Result<Execution> {
     let execution = prepare(
         &operation.0,
         &inputs(&operation.0, owner, 65_535),
@@ -175,7 +180,7 @@ fn one_owner_nested_record_list_seed_read_reset_and_bound_checks() -> Result<()>
     assert_eq!(forged_randomness, accepted_randomness);
     assert_ne!(forged_commitment, accepted_commitment);
     refused(
-        forged.preimage.check(&reset.1),
+        forged.preimage.check(reset.1.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -183,7 +188,7 @@ fn one_owner_nested_record_list_seed_read_reset_and_bound_checks() -> Result<()>
     assert!(!changed.preimage.public_transcript_outputs.is_empty());
     changed.preimage.public_transcript_outputs[0] = Fr::from(42u64);
     refused(
-        changed.preimage.check(&reset.1),
+        changed.preimage.check(reset.1.as_ir()),
         "Public transcript input mismatch",
     );
     refused(

@@ -1,7 +1,9 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -10,11 +12,11 @@ use transient_crypto::curve::Fr;
 #[ignore = "requires fresh artifacts in NOCTIUM_RECORD_LIST_HEAD_MAYBE_DIR"]
 fn record_list_head_returns_one_ordered_maybe() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_RECORD_LIST_HEAD_MAYBE_DIR")?);
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("RecordListHeadMaybe.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (head, circuit) = load("peek")?;
@@ -67,11 +69,11 @@ fn record_list_head_returns_one_ordered_maybe() -> Result<()> {
 #[ignore = "requires fresh artifacts in NOCTIUM_TYPED_RECORD_LIST_DIR"]
 fn record_list_head_preserves_bool_and_uint_fields() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_RECORD_LIST_DIR")?);
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("TypedRecordListHeadMaybe.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (head, head_relation) = load("peek")?;
@@ -104,6 +106,9 @@ fn record_list_head_preserves_bool_and_uint_fields() -> Result<()> {
         );
     }
     inputs.insert("amount".into(), json!("65536"));
-    assert!(prepare(&seed, &inputs, &empty, &INITIAL_PARAMETERS, address).is_err());
+    exact::refused(
+        prepare(&seed, &inputs, &empty, &INITIAL_PARAMETERS, address),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }

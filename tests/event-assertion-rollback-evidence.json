@@ -6,8 +6,8 @@
   "comparison": "Compact JavaScript, without proof and without ledger",
   "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
   "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
-  "revision": "c5368ff89e587c77bf07fc94d9555b365457fd46",
-  "recordedOn": "2026-12-26",
+  "revision": "44d7b02f3607f8958720d9058a67571e8fff75d2",
+  "recordedOn": "2026-12-27",
   "check": "event_assertion_rollback",
   "outcome": "passed",
   "compact": {
@@ -18,11 +18,11 @@
     }
   },
   "programs": {
-    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
-    "build/native-220/local/target/debug/build/noctium-runtime/f4274c2f4c7bcf1a/out/standard_events-f4274c2f4c7bcf1a": "0583fe7efad0201adbbb82f8a60c92da8f3a1eaa57ac2ed977ee449b0c29df7f"
+    ".lake/build/bin/noctium": "4aeb7afececf9ed6f0f79d8536cd8654889651b4ccbf78871da26415100f632d",
+    "build/native-220/local/target/debug/build/noctium-runtime/375004693740a71b/out/standard_events-375004693740a71b": "db9f283ebba0e8bf3e4b84aa4f4db7d77cbfc94a75e725758db6195c1313f4c0"
   },
   "sourceSha256": {
-    "tests/EventAssertionRollback.lean": "5138fec5969fcfe98c1b979c9cd58b765bb1024a2bda9dcc09d4ab4ff7708235",
+    "tests/EventAssertionRollback.lean": "c857061ef8e660e3484fd8bbc4d4c12980d210f55065811c10bb46ab8c9c3863",
     "tests/compact/EventAssertionRollback.compact": "9c154f508f3811f7d6b751ef47076c602c24d268ec55410a67ab42ff09f1f821",
     "tests/compact/event-assertion-rollback.mjs": "b3352e81aa00efff5ec15c31e7e1f691dde6d0ead9e3db25efa8185e1493e04a",
     "tests/event-assertion-rollback.sh": "e71cb19c7bf269c257f292a9b7ba84b0a2132a0b6e16601b7faad0695bceadce",
@@ -31,7 +31,7 @@
   "artifacts": {
     "pauseThenAssert": {
       "circuitSha256": "020416a21f955065e76f57533f94f9ec3e7f2355361e7a45184f8f2f79489e44",
-      "impactPlanSha256": "d7a12c076711ea6cdc9c34581bd9d10f46ddce6924bddb9233a471e690a2ba98"
+      "impactPlanSha256": "d3344f62cdd3237b5ee506446f5546693c2175d4bc9c8b7f15862f956288ff21"
     }
   }
 }

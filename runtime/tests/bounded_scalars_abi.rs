@@ -1,9 +1,9 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{
-    Db, Plan, check, create_state, parse_private_config, prepare, zkir::IrSource,
-};
+use noctium_runtime::{Db, Plan, check, create_state, load_circuit, parse_private_config, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -43,10 +43,9 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
 
 #[test]
 fn bounded_scalars_private_config_rejects_duplicate_fields() {
-    let decoded = parse_private_config(
-        br#"{"state":{},"inputs":{"right":"3","left":"2","expected":"5"}}"#,
-    )
-    .expect("distinct configuration keys may appear in any order");
+    let decoded =
+        parse_private_config(br#"{"state":{},"inputs":{"right":"3","left":"2","expected":"5"}}"#)
+            .expect("distinct configuration keys may appear in any order");
     assert_eq!(
         decoded.inputs,
         BTreeMap::from([
@@ -131,7 +130,7 @@ fn bounded_scalars_abi_matches_lean_projection() {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(dir.join("BoundedScalars.apply.zkir"))
             .unwrap()
             .as_slice(),
@@ -148,7 +147,8 @@ fn bounded_scalars_abi_matches_lean_projection() {
             &BTreeMap::from([("total".into(), json!(case.prior.to_string()))]),
         );
         if case.prior > 510 {
-            assert!(initial.is_err() && case.fields.is_none() && !case.accepted);
+            assert!(case.fields.is_none() && !case.accepted);
+            exact::refused(initial, "unsigned value outside declared type");
             // Exercise a pre-existing cell independently of the initializer.
             // An invalid argument would trigger the same unsigned-range error.
             noctium_runtime::environment(&plan, &case.inputs)
@@ -184,10 +184,20 @@ fn bounded_scalars_abi_matches_lean_projection() {
             ContractAddress::default(),
         );
         let Some(fields) = case.fields else {
-            assert!(
-                prepared.is_err() && !case.accepted,
-                "unexpected projection at {index}"
-            );
+            assert!(!case.accepted, "unexpected projection at {index}");
+            let expected = match index {
+                7 | 26 => "invalid input 'expected': unsigned value outside declared type",
+                8 => "invalid input 'left': unsigned value outside declared type",
+                9 => "invalid input 'right': unsigned value outside declared type",
+                11 => "complete preparation is missing circuit inputs: right",
+                12 | 13 => "input schema mismatch (missing or unknown input)",
+                14 => "invalid input 'expected': unsigned input requires decimal string",
+                15 => "invalid input 'left': unsigned input requires decimal string",
+                16 => "invalid input 'right': unsigned input requires decimal string",
+                17..=25 => "invalid input 'expected': expected canonical unsigned decimal string",
+                _ => panic!("unclassified malformed ABI case {index}"),
+            };
+            exact::refused(prepared, expected);
             malformed += 1;
             continue;
         };
@@ -249,7 +259,7 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
         plan.target.as_deref(),
         plan.target_profile.as_ref(),
     ));
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(dir.join("BoundedScalars.apply.zkir"))
             .unwrap()
             .as_slice(),
@@ -258,9 +268,8 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
     let raw_path =
         env::var_os("NOCTIUM_BOUNDED_SCALARS_RAW_ABI").expect("missing Lean raw ABI fixture path");
     let raw_cases = fs::read(raw_path).expect("read Lean raw ABI fixture");
-    let cases: Vec<RawCase> = serde_json::from_slice(&raw_cases)
-        .ok()
-        .expect("invalid Lean raw ABI fixture");
+    let cases: Vec<RawCase> =
+        serde_json::from_slice(&raw_cases).expect("invalid Lean raw ABI fixture");
     let mut counts = [0; 5];
     let mut accepted_zero = false;
     let mut accepted_maximum = false;

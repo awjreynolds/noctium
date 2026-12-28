@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Record inspectPayment and byte packing sizes and verifier identities.
 
-inspectPayment is emitted with and without comparison reuse. Byte packing has no
-switch in the lowerer, so only its current relation can be emitted. Each relation
-is checked with one accepted call and one rejection of the rewritten constraint.
+Each default relation is checked with one accepted call and one rejection of the rewritten constraint.
 Row counts and K do not measure proving time. Run after sourcing noctium-dev-env.sh.
 """
 
@@ -19,7 +17,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = runpy.run_path(str(ROOT / "scripts/proofs/replay-token-rewrite-cost.py"))
 COST, run, measure = TOKEN["COST"], TOKEN["run"], TOKEN["measure"]
-require, sha256, instructions = TOKEN["require"], TOKEN["sha256"], TOKEN["instructions"]
+require, sha256 = TOKEN["require"], TOKEN["sha256"]
 PAYMENT = ("examples/AggregateSerialization.lean", "AggregateSerialization.Codec.inspectPayment")
 PACKING = ("tests/NativeBytePacking.lean", "HashVectorFold.measureHashVector")
 LITERAL = "0x" + b"noctium:packing-test".hex()
@@ -64,29 +62,6 @@ def with_changed_literal(row: dict) -> dict:
     return row
 
 
-def check_pairs(root: Path) -> None:
-    """Comparison reuse may only turn a repeated less_than into a copy of the first result."""
-    name = PAYMENT[1]
-    impacts = {(root / mode / f"{name}.impact.json").read_bytes() for mode in ("default", "reuse")}
-    require(len(impacts) == 1, "comparison reuse changed the inspectPayment Impact plan")
-    before, after = (
-        instructions((root / mode / f"{name}.zkir").read_bytes()) for mode in ("default", "reuse")
-    )
-    require(len(before) == len(after), "comparison reuse changed the instruction count")
-    first: dict[tuple, str] = {}
-    for old, new in zip(before, after, strict=True):
-        if old["op"] != "less_than":
-            require(old == new, f"comparison reuse changed another instruction: {new}")
-            continue
-        key = (old["a"], old["b"], old["bits"])
-        expected = old
-        if key in first:
-            expected = {"op": "copy", "val": first[key], "output": old["output"]}
-        require(new == expected, f"unexpected comparison rewrite: {new}")
-        first.setdefault(key, old["output"])
-    require(before != after, "comparison reuse did not change inspectPayment")
-
-
 CASES = (
     "inspect_payment_modes_reject_at_the_kept_comparison",
     "folded_literal_packing_binds_the_literal",
@@ -126,7 +101,6 @@ def identities(root: Path, binary: Path, params: Path) -> dict:
     report = {}
     for label, mode, name in (
         ("inspectPayment default", "default", PAYMENT[1]),
-        ("inspectPayment comparison reuse", "reuse", PAYMENT[1]),
         ("byte packing current", "packing", PACKING[1]),
     ):
         relation = (root / mode / f"{name}.zkir").read_bytes()
@@ -139,7 +113,7 @@ def identities(root: Path, binary: Path, params: Path) -> dict:
             "verifierKeySha256": TOKEN["verifier_digest"](binary, relation, params, root),
         }
     require(
-        len({row["verifierKeySha256"] for row in report.values()}) == 3, "verifier keys are shared"
+        len({row["verifierKeySha256"] for row in report.values()}) == 2, "verifier keys are shared"
     )
     return report
 
@@ -161,9 +135,7 @@ def main() -> None:
     with TemporaryDirectory(dir=scratch, prefix="rewrite-identities.") as directory:
         root = Path(directory)
         emit(PAYMENT[0], root / "default")
-        emit(PAYMENT[0], root / "reuse", "--dedup-range-checks")
         emit(PACKING[0], root / "packing")
-        check_pairs(root)
         changed_copy(root / "default", root / "unchecked", PAYMENT[1], without_comparison)
         changed_copy(root / "packing", root / "packing-changed", PACKING[1], with_changed_literal)
         report = {

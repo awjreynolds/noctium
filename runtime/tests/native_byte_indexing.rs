@@ -3,7 +3,7 @@ mod constraints;
 
 use base_crypto::fab::AlignedValue;
 use constraints::{Classes, HASH, Relation, SELECTION, alias_byte};
-use noctium_runtime::{Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Execution, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -41,7 +41,7 @@ fn execute(payload: &[u8; 32], choose_hash: bool) -> Execution {
 
 #[test]
 fn computed_bytes_index_through_hash_serialization_and_selection() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let payload: [u8; 32] = std::array::from_fn(|index| index as u8 + 1);
     let digest = Sha256::digest(payload);
     for choose_hash in [false, true] {

@@ -1,6 +1,8 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -13,13 +15,13 @@ fn vector_map_artifacts() -> std::path::PathBuf {
         .expect("set NOCTIUM_VECTOR_MAP_KEYS_DIR to fresh VectorMapKeys artifacts")
 }
 
-fn fixture(directory: &Path, entrypoint: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entrypoint: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("VectorMapKeys.{entrypoint}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -67,7 +69,7 @@ fn assert_map(state: &ChargedState<Db>, plan: &Plan, expected: &[(u64, u64, u64)
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> anyhow::Result<Execution> {
@@ -171,16 +173,15 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
         ("second".into(), json!("22")),
         ("third".into(), json!("22")),
     ]);
-    assert!(
+    exact::refused(
         prepare(
             &strict_lookup_plan,
             &absent_key,
             &equal_state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err(),
-        "strict lookup of an absent vector key must reject at prepare"
+        ),
+        "missing map path key",
     );
     let populated_again = run(
         &strict_lookup_plan,
@@ -198,16 +199,15 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
     assert_eq!(equal_remove_returns["lookupA"], json!("0"));
     assert_eq!(equal_remove_returns["size"], json!("0"));
     assert_map(&equal_removed.after.state, &remove_plan, &[]);
-    assert!(
+    exact::refused(
         prepare(
             &strict_lookup_plan,
             &equal_keys,
             &equal_removed.after.state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err(),
-        "strict lookup of the removed vector key must reject at prepare"
+        ),
+        "missing map path key",
     );
     let original_after_removal = run(
         &strict_lookup_plan,

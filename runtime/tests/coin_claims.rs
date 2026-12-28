@@ -17,8 +17,8 @@ use coin_structure::{
 };
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, ShieldedAction, WalletCoins, check, create_state, field_value,
-    prepare_with_context, shielded_offers, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, ShieldedAction, WalletCoins, check, create_state,
+    field_value, load_circuit, prepare_with_context, shielded_offers,
 };
 use onchain_runtime::{
     communication_commitment,
@@ -70,8 +70,8 @@ fn plan(entry: &str) -> Result<Plan> {
     Ok(serde_json::from_reader(open(entry, "impact.json")?)?)
 }
 
-fn circuit(entry: &str) -> Result<IrSource> {
-    Ok(IrSource::load(open(entry, "zkir")?)?)
+fn circuit(entry: &str) -> Result<CheckedCircuit> {
+    load_circuit(open(entry, "zkir")?)
 }
 
 fn bytes(value: HashOutput) -> Json {
@@ -423,7 +423,7 @@ fn one_call_cannot_name_a_coin_twice() -> Result<()> {
         let program = exchange.program(&honest.program);
         let call = preimage(&honest.preimage, &exchange, &program);
         let activity = call
-            .check(&circuit)
+            .check(circuit.as_ir())
             .map_err(|error| anyhow::anyhow!("{name}: {error}"))?;
         assert_eq!(activity, honest.activity_schedule, "{name}");
         refused_in(name, ledger_runs(&program, &case.after), LEDGER_PROGRAM);
@@ -447,7 +447,7 @@ fn one_call_cannot_name_a_coin_twice() -> Result<()> {
             program_fields(&program).len(),
             "{name}"
         );
-        refused_in(name, call.check(&circuit), &reason);
+        refused_in(name, call.check(circuit.as_ir()), &reason);
     }
     Ok(())
 }
@@ -455,8 +455,12 @@ fn one_call_cannot_name_a_coin_twice() -> Result<()> {
 fn hashes(entry: &str) -> Result<Vec<Json>> {
     let circuit: Json = serde_json::from_reader(open(entry, "zkir")?)?;
     let instructions = circuit["instructions"].as_array().context("instructions")?;
-    let hashes = instructions.iter().filter(|instruction| instruction["op"] == "persistent_hash");
-    Ok(hashes.map(|hash| json!([hash["alignment"], hash["inputs"]])).collect())
+    let hashes = instructions
+        .iter()
+        .filter(|instruction| instruction["op"] == "persistent_hash");
+    Ok(hashes
+        .map(|hash| json!([hash["alignment"], hash["inputs"]]))
+        .collect())
 }
 
 #[test]
@@ -480,7 +484,10 @@ fn a_circuit_hashes_each_coin_once() -> Result<()> {
         let hashes = hashes(entry)?;
         assert_eq!(hashes.len(), count, "{entry}");
         for (at, hash) in hashes.iter().enumerate() {
-            assert!(!hashes[..at].contains(hash), "{entry} repeats the hash {hash}");
+            assert!(
+                !hashes[..at].contains(hash),
+                "{entry} repeats the hash {hash}"
+            );
         }
     }
     Ok(())
@@ -489,12 +496,18 @@ fn a_circuit_hashes_each_coin_once() -> Result<()> {
 fn positions_of_claims_on(program: &Program, coin: &Info) -> Vec<usize> {
     let commitment = AlignedValue::from(coin.commitment(&own()).0);
     let names = |op: &Op<ResultModeVerify, Db>| {
-        let Op::Push { value: StateValue::Cell(cell), .. } = op else {
+        let Op::Push {
+            value: StateValue::Cell(cell),
+            ..
+        } = op
+        else {
             return false;
         };
         AlignedValue::from((**cell).clone()) == commitment
     };
-    (0..program.len()).filter(|at| names(&program[*at])).collect()
+    (0..program.len())
+        .filter(|at| names(&program[*at]))
+        .collect()
 }
 
 #[test]
@@ -502,7 +515,9 @@ fn positions_of_claims_on(program: &Program, coin: &Info) -> Vec<usize> {
 fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
     let [a, b, other] = [6, 7, 8].map(|nonce| coin(nonce, VALUE));
     let empty = empty()?;
-    let both = run("store", &offers(&[("a", &a), ("b", &b)]), &empty)?.after.state;
+    let both = run("store", &offers(&[("a", &a), ("b", &b)]), &empty)?
+        .after
+        .state;
     let user = Recipient::User(PAYEE);
     let merged = sent(&a, 2 * VALUE);
     let calls = [
@@ -517,13 +532,19 @@ fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
         let circuit = circuit(entry)?;
         let honest = run(entry, &inputs, state).context(entry)?;
         let claims = positions_of_claims_on(&honest.program, &own_coin);
-        assert_eq!(claims.len(), 2, "{entry} pays the coin to itself and receives it");
+        assert_eq!(
+            claims.len(),
+            2,
+            "{entry} pays the coin to itself and receives it"
+        );
         let exchange = CoinExchange::new(OWNER, user.clone(), &[(own_coin, other)]);
         for claim in claims {
             let mut program = honest.program.clone();
             program[claim] = exchange.operation(&program[claim]);
             let [given, fixed] = [&program, &honest.program].map(|program| program_fields(program));
-            let position = (0..fixed.len()).find(|at| given[*at] != fixed[*at]).context(entry)?;
+            let position = (0..fixed.len())
+                .find(|at| given[*at] != fixed[*at])
+                .context(entry)?;
             let reason = format!(
                 "Public transcript input mismatch for input {position}; \
                  expected: {:?}, computed: {:?}",
@@ -532,7 +553,7 @@ fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
             );
             let mut call = honest.preimage.clone();
             call.public_transcript_inputs = given;
-            refused_in(entry, call.check(&circuit), &reason);
+            refused_in(entry, call.check(circuit.as_ir()), &reason);
         }
     }
     Ok(())

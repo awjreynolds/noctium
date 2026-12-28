@@ -8,8 +8,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -34,7 +33,7 @@ fn typed_curve25519_witnesses_feed_the_native_relation() {
         serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let relation_bytes = fs::read(root.join(format!("{stem}.zkir"))).unwrap();
-    let circuit = IrSource::load(relation_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(relation_bytes.as_slice()).unwrap();
 
     let scalar_type = ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Scalar);
     let point_type = ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Point);

@@ -8,7 +8,7 @@ use coin_structure::{
 };
 use futures::executor::block_on;
 use noctium_runtime::{
-    Expr, Plan, check, create_state, prepare_with_context, proof::TrustedParameters, zkir::IrSource,
+    Expr, Plan, check, create_state, load_circuit, prepare_with_context, proof::TrustedParameters,
 };
 use onchain_runtime::context::QueryContext;
 use rand::rngs::OsRng;
@@ -59,7 +59,7 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         ],
         "native ABI returns three public fields, with a UInt128 coin value",
     );
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.zkir"),
     )?)?;
     assert_eq!(circuit.k(), 14);
@@ -175,7 +175,7 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         params,
     )?;
     refused(
-        forged_return.preimage.check(&circuit),
+        forged_return.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     let changed_value =
@@ -202,7 +202,10 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     for replacement in [changed_value, changed_arm] {
         let mut forged = original.preimage.clone();
         forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&circuit), "Public transcript input mismatch");
+        refused(
+            forged.check(circuit.as_ir()),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }
@@ -217,7 +220,7 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.zkir"),
     )?)?;
     assert_eq!(circuit.k(), 14);
@@ -309,7 +312,10 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
     ] {
         let mut forged = wallet.preimage.clone();
         forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&circuit), "Public transcript input mismatch");
+        refused(
+            forged.check(circuit.as_ir()),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }

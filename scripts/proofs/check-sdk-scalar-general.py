@@ -7,23 +7,23 @@ import sys
 BODY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-body.py")))
 VERIFIER = BODY["VERIFIER"]
 REPORT = "4f969086805b263dbb9b010c22fd87d1ccb4b25ce58c343249a97240191166b2"
-PROOFS = "e51daff2f059e6d787d9688158ba218870cf17da5862c333c17c03d7f7bf70d5"
+PROOFS = "e7181f961854f05759a683cd078ec125e46e62c3ca49576edba8283c0319a7e7"
 INPUTS = {
     "proofs/SDKScalarGeneral.lean":
-        "f892888df0a4328750606194c55872f880c0dd9439fa108dd2a7e4b75d8542dd",
+        "8b1e2bbba6d16f7ad29fc92216b194dd91a3d46539d2ebe448a2e5cbdaacfe14",
     "scripts/proofs/SDKScalarGeneral.lean":
         "9ca91387a92882f7fedb0c54c70b0bf97b1ba1da8ef2d4dfdf530697dc5bc818",
     "docs/development/sdk-scalar-general.json": REPORT,
     "proofs/SDKScalarReplay.lean":
         "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622",
     "proofs/SDKScalarRecording.lean":
-        "ca6a3cceb26b12c06af315180537a2c04221d8dbedc07849fe5d8ee5d4d43dd3",
+        "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf",
     "Noctium/Witness.lean":
-        "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
+        "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188",
     "Noctium/Witness/Semantics.lean":
-        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
+        "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47",
     "Noctium/Helpers.lean":
-        "cb5d5fe423944f11cf54abc07dcea164d08d1f6d76fd84d5264d844a84db7511",
+        "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f",
 }
 
 

@@ -2,8 +2,8 @@
 """Check the reviewed BoundedScalars source policy and both proof roles offline.
 
 The trusted model export is fixed at SHA-256
-10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b, exported
-from source revision 1f3dde248dcedd4185324c7f7b5de86eb713ac85. To reproduce
+9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79, exported
+from source revision cb37609bc493e12f6f00716531dd550290037b87. To reproduce
 its bytes after compiling the policy module, run:
 
   lake env leanexport proofs.BoundedScalarsVerification -- Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound
@@ -42,8 +42,8 @@ example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by 
 CURRENT_TARGET = PRIVATE_CHECKER["CURRENT_TARGET"]
 TARGET_PROFILE = CURRENT_TARGET.profile_path
 TARGET_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-REVIEWED_MODEL_REVISION = "1f3dde248dcedd4185324c7f7b5de86eb713ac85"
-TRUSTED_MODEL_SHA256 = "10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b"
+REVIEWED_MODEL_REVISION = "cb37609bc493e12f6f00716531dd550290037b87"
+TRUSTED_MODEL_SHA256 = "9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79"
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",

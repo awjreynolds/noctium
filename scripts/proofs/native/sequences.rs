@@ -68,11 +68,11 @@ fn sequence_inputs(step: &Json, names: &[&str]) -> BTreeMap<String, Json> {
 fn load_sequence_entry(
     directory: &std::path::Path,
     name: &str,
-) -> anyhow::Result<(Plan, IrSource)> {
+) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_slice(&std::fs::read(
         directory.join(format!("{name}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(std::fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -94,7 +94,7 @@ fn accept_or_refuse<T>(result: anyhow::Result<T>) -> anyhow::Result<Option<T>> {
 
 fn execute_sequence_call(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
     address: coin_structure::contract::ContractAddress,
@@ -254,8 +254,8 @@ fn mint_sequence(
 type SequenceOwners = (ChargedState<Db>, ChargedState<Db>);
 
 struct SequencePair {
-    registry: (Plan, IrSource),
-    vault: (Plan, IrSource),
+    registry: (Plan, CheckedCircuit),
+    vault: (Plan, CheckedCircuit),
     registry_address: coin_structure::contract::ContractAddress,
     vault_address: coin_structure::contract::ContractAddress,
 }
@@ -291,7 +291,7 @@ impl SequencePair {
     }
 
     fn initial(&self, initial: &Json) -> anyhow::Result<SequenceOwners> {
-        let registry = noctium_runtime::create_state(
+        let registry = noctium_runtime::constructor::deployment_state(
             &self.registry.0,
             &BTreeMap::from([
                 (
@@ -299,16 +299,13 @@ impl SequencePair {
                     initial["eligibleBeneficiary"].clone(),
                 ),
                 ("eligibilityTag".into(), initial["eligibilityTag"].clone()),
-                ("used".into(), json!(false)),
             ]),
         )?;
-        let vault = noctium_runtime::create_state(
+        let vault = noctium_runtime::constructor::deployment_state(
             &self.vault.0,
             &BTreeMap::from([
                 ("registry".into(), bytes(&self.registry_address.0.0)),
                 ("locked".into(), initial["locked"].clone()),
-                ("credited".into(), json!("0")),
-                ("payee".into(), json!("0")),
             ]),
         )?;
         Ok((registry, vault))

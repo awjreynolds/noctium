@@ -7,7 +7,7 @@ import sys
 WRAPPER = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-source-reconstruction.py")))
 VERIFIER = WRAPPER["VERIFIER"]
 REPORT = "6ee03fe61132236bd7afe6e377a46850eb46751c0dfb7280a72df1e9ce9bc7da"
-PROOFS = "af3d43b4f40429daac194639ddc18bb846ebd5dbec7184f7b8f2c2978f9e42d8"
+PROOFS = "4ab4ee6ceee3b042e7f8a8e64dfec8e8f3bfd23afef45529f27429787f57f5e2"
 INPUTS = {
     "proofs/SDKScalarHostInputs.lean":
         "9e50da64aac3051771a6f343944f9d550d6f3145142d1836a14023085220a4fb",
@@ -17,13 +17,13 @@ INPUTS = {
     "proofs/SDKScalarABI.lean":
         "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "scripts/proofs/SDKScalarABI.lean":
-        "0dcd7a83e466776316235cb8900dbeb5d3c81ecad9b831bbd27c198a91421b98",
+        "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774",
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "sdk/typescript/src/binding.ts":
-        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
     "sdk/typescript/src/index.ts":
-        "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
+        "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "sdk/typescript/test/scalar-host-inputs.mjs":
         "502bd66d2683870a5a2c430e77965e17c2ee7a733ccb117de42b26c787e6f0a7",
 }

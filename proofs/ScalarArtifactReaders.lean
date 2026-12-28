@@ -19,7 +19,7 @@ private def call (bytes : ArtifactBytes.Bytes) (mode : Zkir.Rewrites) : Except S
   unless decide (decoded = (← decodeScalarCall raw)) do throw "wrong scalar byte decoding"
   instructions raw decoded.body
 
-def check (plan emitted optimized standalone : ArtifactBytes.Bytes) : Except String Unit := do
+def check (plan emitted standalone : ArtifactBytes.Bytes) : Except String Unit := do
   let selected := BoundedScalarsVerification.applyEntry
   unless BoundedScalarsIdentity.check BoundedScalarsRelation.program BoundedScalarsImpact.referencePlan
       plan emitted do throw "wrong bounded certificate"
@@ -27,7 +27,6 @@ def check (plan emitted optimized standalone : ArtifactBytes.Bytes) : Except Str
   unless decide (decoded = ⟨[], BoundedScalarsRelation.program⟩) do throw "wrong bounded call"
   unless ShippedCertificate.check BoundedScalars.state selected emitted do throw "wrong shipped call"
   call emitted .rangeAndAssertions
-  call optimized .includingComparisons
   let baseline ← (Zkir.lowerEntrypoint BoundedScalars.state selected).mapError (·.message)
   let original ← decodeScalarCall baseline
   instructions baseline original.body
@@ -38,9 +37,6 @@ def check (plan emitted optimized standalone : ArtifactBytes.Bytes) : Except Str
       (.arr (Backend.RangeDedup.run rows)))).body.instructions &&
       (← shipped.toList.mapM decodeInstruction) == decoded.body.instructions do
     throw "range and assertion passes changed the decoded relation"
-  let compared ← ScalarCellZkirByteBinding.decodeScalarCallBytes optimized
-  unless (← (Backend.RangeDedup.reuseComparisons shipped).toList.mapM decodeInstruction) ==
-      compared.body.instructions do throw "wrong comparison reuse"
   unless ShippedCertificate.checkCircuit boundedRelation standalone do throw "wrong shipped circuit"
   let circuit ← (Zkir.lowerCircuit boundedRelation).mapError (·.message)
   let program ← decode circuit

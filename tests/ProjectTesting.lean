@@ -273,7 +273,7 @@ private def firstFailure (action : Action) (expected : Option String := none) : 
     | none => discard (call initial action)
     | some message => discard (refuse initial message action))
 
-#guard (firstFailure (claim 300)).contains "input base = 300 exceeds limit 255"
+#guard (firstFailure (claim 300)).contains "input base exceeds limit 255"
 #guard (firstFailure (claim 99)).contains "unexpected refusal: reserve too low"
 #guard (firstFailure (claim 0)).contains "unexpected refusal: empty base"
 #guard (firstFailure (claim 99) (some "typo")).contains "expected refusal: typo, actual: reserve too low"
@@ -283,9 +283,76 @@ private def firstFailure (action : Action) (expected : Option String := none) : 
   seed := 1, runs := 1, depth := 1
   calls := [fun _ => claim 300]
   invariants := [("unused", fun _ => Bool.true)]
-})).contains "input base = 300 exceeds limit 255"
+})).contains "input base exceeds limit 255"
 
 #guard (failure (unit "constructor range" (discard
-  (deployContract Reward [("limit", .uint 255 300)] [])))) == "input limit = 300 exceeds limit 255"
+  (deployContract Reward [("limit", .uint 255 300)] [])))) == "input limit exceeds limit 255"
 #guard (failure (unit "wallet range" (discard
-  (deployContract Reward [] [("key", .bytes 1 [256])])))) == "input key = 256 exceeds limit 255"
+  (deployContract Reward [] [("key", .bytes 1 [256])])))) == "input key exceeds limit 255"
+
+noctium_circuit lockInputs where
+  private pin : UInt 8
+  private nonce : Native
+  private key : Bytes32
+  private flag : Bool
+  public account : UInt 8
+  public now : UInt 32
+end
+
+noctium_contract Locks where
+  map lockedUntil : UInt 8 => UInt 32
+  map remaining : UInt 8 => UInt 16
+  entry unchecked uses lockInputs where
+    read lockedUntil[account] as deadline
+    assert deadline <= now, "locked"
+  end
+  entry checked uses lockInputs where
+    member lockedUntil[account] as known
+    assert known, "unknown account"
+    when known read lockedUntil[account] as deadline
+    assert deadline <= now, "locked"
+  end
+  entry debit uses lockInputs where
+    insert remaining[account] := cast(UInt 16, sub(now, 1))
+  end
+  entry denied uses lockInputs where
+    assert flag, "denied"
+  end
+end
+
+test_interface Locks
+
+private def lockFailure (action : Action) : String :=
+  failure (unit "lock" do discard (call (← Locks.deploy) action))
+
+private def bytes := List.replicate 32 73
+
+#guard (lockFailure (Locks.unchecked 73 73 bytes Bool.false 2 10)).contains
+  "A skipped read gives zero. If a missing entry must fail, assert membership before the read."
+#guard (unit "missing account stays refused" do
+  discard (refuse (← Locks.deploy) "unknown account" (Locks.checked 73 73 bytes Bool.false 2 10))).result.isOk
+
+#guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 0)).contains
+  "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
+#guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 65537)).contains "Check the cast range."
+
+#guard lockFailure (Locks.denied 300 73 bytes Bool.false 2 10) ==
+  "input pin exceeds limit 255\n  denied(account=2, now=10)"
+#guard lockFailure (Locks.denied 73 (2^256) bytes Bool.false 2 10) ==
+  s!"input nonce exceeds limit {Noctium.Testing.context.modulus - 1}\n  denied(account=2, now=10)"
+#guard lockFailure (Locks.denied 73 73 (List.replicate 32 300) Bool.false 2 10) ==
+  "input key exceeds limit 255\n  denied(account=2, now=10)"
+#guard lockFailure (Locks.denied 73 73 [73] Bool.false 2 10) ==
+  "input key expected 32 bytes\n  denied(account=2, now=10)"
+#guard (lockFailure (Locks.denied 73 73 bytes Bool.false 2 10)).contains
+  "unexpected refusal: denied (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.\n  denied(account=2, now=10) at"
+
+#guard [Noctium.PrivateOriginKind.parameter, .provider, .privateState].all fun origin =>
+  let action := Locks.denied 300 73 bytes Bool.false 2 10
+  let op := action.request.entry
+  let op := {op with circuit := {op.circuit with privateOrigins := [("pin", origin)]}}
+  let contract := {Locks with entrypoints := [op]}
+  failure (unit "origin" do
+    let initial ← deployContract contract [] []
+    discard (refuse initial "denied" {action with request := {action.request with «entry» := op}})) ==
+    "input pin exceeds limit 255\n  denied(account=2, now=10)"

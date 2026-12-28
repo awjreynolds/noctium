@@ -6,7 +6,7 @@ use crate::{
     proof::{ContractOperationTarget, LocalProver, TrustedParameters, WitnessContractTarget},
     refusal::refused,
     witness_execution::GeneratedBinding,
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
@@ -23,7 +23,7 @@ use transient_crypto::{curve::Fr, fab::AlignedValueExt, proofs::Zkir};
 const PROVIDER: &str = "OpaqueByteWitnessCell.readPrivateBytes";
 const OP: &str = "noctium.witness.OpaqueByteWitnessCell.readPrivateBytes.v1";
 const K: u8 = 9;
-const MANIFEST: &str = "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df";
+const MANIFEST: &str = "8f609299da46b540ca445e38b80c345882eab5e712a3b3a398b15654e43f4c59";
 
 fn opaque(bytes: &[u8]) -> Json {
     json!({"kind": "opaqueBytes", "values": bytes})
@@ -78,7 +78,7 @@ async fn bundles(work: &Path, params: &TrustedParameters) -> anyhow::Result<Cont
             let name = format!("{stem}.{extension}");
             part(role, &name, selected.join(&name));
         }
-        let circuit = IrSource::load(fs::read(selected.join(format!("{stem}.zkir")))?.as_slice())?;
+        let circuit = load_circuit(fs::read(selected.join(format!("{stem}.zkir")))?.as_slice())?;
         ensure!(circuit.k() == K);
         let destination = work.join(entry);
         let manifest = artifacts::assemble(
@@ -175,7 +175,7 @@ fn witness(
         &auth.relation,
     )?;
     ensure!(
-        inputs.values["$helper2"] == opaque(bytes) && inputs.values["caseId"] == case.to_string()
+        inputs.values["$helper2"] == opaque(bytes) && inputs.values["caseId"] == case
     );
     Ok(inputs.values.clone())
 }
@@ -185,7 +185,7 @@ fn check_cell(state: &ChargedState<Db>, encoded: &[u8]) -> anyhow::Result<Fr> {
         anyhow::bail!("expected root array")
     };
     let slot = slots.get(0).context("missing bytes slot")?;
-    let StateValue::Cell(cell) = &*slot else {
+    let StateValue::Cell(cell) = slot else {
         anyhow::bail!("expected Cell")
     };
     let expected = AlignedValue::new(
@@ -225,7 +225,7 @@ async fn exercise(funded: bool) -> anyhow::Result<()> {
         .collect();
     let read = set.operation("readBytes").context("missing read")?;
     let plan: crate::Plan = serde_json::from_slice(read.file(Role::Plan)?)?;
-    let circuit = IrSource::load(read.file(Role::Circuit)?)?;
+    let circuit = load_circuit(read.file(Role::Circuit)?)?;
     let live = if funded {
         Some(FundedLedgerTest::connect("http://127.0.0.1:29944", &cache).await?)
     } else {

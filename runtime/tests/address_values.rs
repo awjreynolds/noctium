@@ -5,8 +5,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -87,7 +86,7 @@ fn run_transport(
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )?;
-    let relation = IrSource::load(read("zkir")?.as_slice())?;
+    let relation = load_circuit(read("zkir")?.as_slice())?;
     assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
     Ok(json!(execution.returns_json()))
 }

@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::StateValue;
 use refusal::refused_in;
@@ -51,7 +50,7 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
         };
         let control: Json = serde_json::from_str(control_text).unwrap();
         let plan: Plan = serde_json::from_str(plan_text).unwrap();
-        let circuit = IrSource::load(circuit_bytes).unwrap();
+        let circuit = load_circuit(circuit_bytes).unwrap();
         let secret = [42u8; 32];
         let digest: [u8; 32] = Sha256::digest(secret).into();
         let context = Context {
@@ -79,7 +78,13 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
         ]);
         if grouped {
             source_inputs.insert("count".into(), json!("37"));
-            assert_eq!(binding["circuitOutputs"].as_array().unwrap().len(), 33);
+            assert_eq!(
+                binding["circuitOutputs"],
+                json!([
+                    {"name": "accountId", "type": "Bytes<32>"},
+                    {"name": "countValue", "type": "UIntRange<256>"}
+                ])
+            );
         }
         let mut session = Session::from_json_with_invocation_target(
             control.clone(),
@@ -131,7 +136,7 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
             Err(error) => assert!(error.to_string().contains("helper assertion failed")),
             Ok(changed) => refused_in(
                 "changed high byte must fail the native helper relation",
-                changed.preimage.check(&circuit),
+                changed.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             ),
         }

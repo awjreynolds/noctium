@@ -24,7 +24,7 @@ REFUSALS = "generated_scalar_claim_rejects_each_wrong_witness"
 COUNT = 65536
 SOURCE_SHA256 = "ada3b3e039d375d88bc1a859d64e5f6e236f6e8749c19a06f96e02cdc749b532"
 REPORT = "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
-PROOFS = "b7b275502fc693228550fdd2e0d6a9c603cbf04b6c7b7ea7f612434c3b7ed741"
+PROOFS = "8e45fd5ed8db496463e61500d62c907d56c52e323e2996ec8ac7cf140cab200c"
 FRAMES = "e7539872d206b70305edd49859cdff47b2ea3dad9e9dff1562f9a8db37881564"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-scalar-readback"]
 SUPPORT = {
@@ -32,7 +32,7 @@ SUPPORT = {
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],
     HOST["RETAINED"]: HOST["REPORT"],
     "scripts/proofs/SDKScalarFrames.lean": "c801fe491427aabe5922060b7c10aa6e2ea7704a2033f71bb8818d609ae5e931",
-    "scripts/proofs/sdk-scalar-readback.mjs": "853cf0c698a4534809f1798988108481d3297aad522eaade6e9f2d0385f07e39",
+    "scripts/proofs/sdk-scalar-readback.mjs": "9a973687ad941a110f40cca425be297a1c5a62de6cabfd165ab0e1f64f567c37",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/tests/sdk_scalar_readback.rs": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a",
 }

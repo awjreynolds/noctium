@@ -131,7 +131,21 @@
  "guards": [],
  "entrypoint": "claim",
  "contractName": "TypedCaller",
- "constructor": {"parameters": [], "initializers": []},
+ "constructor":
+ {"parameters":
+  [{"type": "Bytes<32>", "name": "route"},
+   {"type": "Native", "name": "adminCommitment"}],
+  "initializers":
+  [{"value":
+    {"kind": "scalarExpression",
+     "expression": {"tag": "reference", "name": "route"}},
+    "type": "Bytes<32>",
+    "state": "route"},
+   {"value":
+    {"kind": "scalarExpression",
+     "expression": {"tag": "reference", "name": "adminCommitment"}},
+    "type": "Native",
+    "state": "adminCommitment"}]},
  "circuit":
  {"sharedBindings": [],
   "outputs": [],

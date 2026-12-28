@@ -10,8 +10,7 @@ use noctium_runtime::{
     constructor::construct_state,
     field_value,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -91,7 +90,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         "fixtures/foreign-storage/321/ForeignStorage.update.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/foreign-storage/321/ForeignStorage.update.zkir").as_slice(),
     )
     .unwrap();
@@ -100,7 +99,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         panic!("expected state array")
     };
     let map_slot = slot(&plan, "kBaseMap");
-    let StateValue::Map(map) = &*array.get(map_slot).unwrap() else {
+    let StateValue::Map(map) = array.get(map_slot).unwrap() else {
         panic!("expected map")
     };
     let sibling_key = field_value(Fr::from(999u64));
@@ -137,17 +136,17 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
             );
             let ty = ForeignType::parse_source_name(value["type"].as_str().unwrap()).unwrap();
             assert_eq!(
-                foreign_cell(&after.get(slot(&plan, &format!("{name}Cell"))).unwrap(), ty),
+                foreign_cell(after.get(slot(&plan, &format!("{name}Cell"))).unwrap(), ty),
                 *value
             );
-            let StateValue::Map(map) = &*after.get(slot(&plan, &format!("{name}Map"))).unwrap()
+            let StateValue::Map(map) = after.get(slot(&plan, &format!("{name}Map"))).unwrap()
             else {
                 panic!("expected map")
             };
             assert_eq!(map.size(), if name == "kBase" { 2 } else { 1 });
         }
         assert_eq!(execution.returns_json(), expected);
-        let StateValue::Map(map) = &*after.get(map_slot).unwrap() else {
+        let StateValue::Map(map) = after.get(map_slot).unwrap() else {
             panic!("expected map")
         };
         assert_eq!(*map.get(&sibling_key).unwrap(), sibling_value);
@@ -156,7 +155,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         let new = execution.preimage.private_transcript[..2].to_vec();
         execution.preimage.public_transcript_outputs[..2].copy_from_slice(&new);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
         state = execution.after.state.clone();

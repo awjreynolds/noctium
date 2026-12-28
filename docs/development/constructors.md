@@ -1,6 +1,6 @@
 # Constructors and sealed deployment cells
 
-> Current qualification needs evidence from R12, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 A contract may declare public constructor arguments and typed cell initializers:
 
@@ -36,10 +36,17 @@ runs. The compiler checks the body of an empty range too.
 
 Initialize scalar Cells before reading them. Scalar initializers run before
 the ordered actions, so the compiler refuses `initialize` of a scalar Cell that
-a step above it reads. Use reads in later actions, such as a Counter increment
-or a Map insert. A missing Map key, a Counter underflow or a false assertion
+a step above it reads. A later scalar List push, Counter increment or Map
+insert sees the value from the read. An inactive read binds the default for
+its result type without looking up a key. A missing key on an active read,
+a Counter underflow or a false assertion
 stops deployment. A constructor has no deployed address, events, checkpoint,
 external contract calls, token minting or block time.
+
+[ConstructorState](../../tests/ConstructorState.lean) compares the full Lean
+deployment state with Rust state construction for both guard values. From
+the repository root, run `lake build Noctium.Compiler Noctium.Testing`, then
+`cd runtime && cargo test --locked --test constructor_state -- --ignored`.
 
 [ConstructorMerkle](../../tests/ConstructorMerkle.lean) appends typed leaves,
 fields and hashes to ordinary and historic root trees. Indexed writes advance

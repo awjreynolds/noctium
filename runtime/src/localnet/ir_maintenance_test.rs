@@ -4,7 +4,7 @@ use crate::{
     assembly::NativeIntent,
     client::ContractEvent,
     proof::{IrMaintenanceAction, build_ir_update},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use futures::executor::block_on;
@@ -38,7 +38,7 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
             Some(&env::var("NOCTIUM_IR_MAINTENANCE_MANIFEST")?),
         )?;
         let ir = bundle.file(Role::Circuit)?;
-        ensure!(IrSource::load(ir).is_ok(), "compiled circuit is invalid");
+        ensure!(load_circuit(ir).is_ok(), "compiled circuit is invalid");
         let verifier = bundle.check_keys(&crate::circuit_keys::local_parameters()?)?;
         let mut ready = ContractState::<Db>::default();
         ready.operations = ready

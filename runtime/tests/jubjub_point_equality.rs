@@ -1,4 +1,4 @@
-use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, field_decimal, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::EmbeddedGroupAffine;
@@ -10,7 +10,7 @@ fn jubjub_equality_distinguishes_inverse_and_default() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         root.join("JubjubPointEquality.compare.impact.json"),
     )?)?;
-    let relation = IrSource::load(fs::File::open(
+    let relation = load_circuit(fs::File::open(
         root.join("JubjubPointEquality.compare.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;

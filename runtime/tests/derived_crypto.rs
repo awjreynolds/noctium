@@ -2,8 +2,8 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Plan, Value, check, create_state, evaluate, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    Db, Expr, Plan, Value, check, create_state, evaluate, field_decimal, field_value, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::{refused, refused_in};
@@ -139,7 +139,7 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
         );
     }
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("records".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -157,7 +157,7 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
     assert_eq!(second.preimage.private_transcript.len(), 97);
     *second.preimage.private_transcript.last_mut().unwrap() = Fr::from(1u64);
     refused(
-        second.preimage.check(&circuit),
+        second.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     let mut wrong_high_byte = account;
@@ -172,7 +172,7 @@ fn derived_keys_elgamal_and_ecdh_memo_match_raw_sha256_preimages() {
         let execution = prepare(&plan, &dishonest, &initial, params, address).unwrap();
         refused_in(
             name,
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
     }
@@ -190,7 +190,7 @@ fn source_generated_outputs_match_pinned_compact_crypto_vectors() {
             .unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join("Issue70DerivedCrypto.referenceVectors.zkir"))
             .unwrap()
             .as_slice(),

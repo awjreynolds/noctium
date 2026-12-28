@@ -2,12 +2,16 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 import sys
+import tempfile
 
 from replay_corpus import REPLAY_BROWSER_ADAPTER, live_fields, verify_replay_node_adapter, verify_terminal_workers
-from replay_evidence import OPERATION_SHA256, PROFILE, REFUSALS, STATE, expected_scenarios, height
+from replay_evidence import OPERATION_SHA256, PROFILE, REFUSALS, STATE, expected_scenarios, height, operation_profile
 from replay_graph import verify_live_graph
 import scalar_review
 
@@ -110,10 +114,26 @@ def compare(report, records):
         check_operation(report, op)
 
 
+def checked_operation_subject(report, registry, raw):
+    check_operation(report, operation_profile(raw))
+    return scalar_review.source_subject(report, REPORT_PIN, sha(raw), registry)
+
+
+def checked_source_subject(report, registry, compiled):
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments", prefix="scalar-operation.") as tmp:
+        work = Path(tmp)
+        shutil.copytree(compiled, work / "compiled")
+        (work / "sdk-registry.json").write_bytes(registry)
+        subprocess.run(["node", str(Path(__file__).with_name("check-operation.mjs")), work,
+                        os.environ["NOCTIUM_TYPED_WITNESS_BUNDLE"]], check=True)
+        raw = (work / "operation.json").read_bytes()
+        return checked_operation_subject(report, registry, raw)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--first-pass", action="store_true",
+    parser.add_argument("--first-pass", type=Path, metavar="COMPILED",
                         help="print what the source part must sign, then fail: the report is no evidence yet")
     args = parser.parse_args()
     report = VERIFY["verify"](SCALAR["OP"], args.directory)
@@ -122,7 +142,7 @@ def main():
               "proofProfileSha256": REPORT_PIN, "runReview": scalar_review.part_state("run"),
               "runs": scalar_review.run_states()}
     if args.first_pass:
-        subject = scalar_review.source_subject(report, REPORT_PIN, OPERATION_SHA256, registry)
+        subject = checked_source_subject(report, registry, args.first_pass)
         print(json.dumps(dict(result, sourceReview="not signed", subject=subject), sort_keys=True, indent=2))
         sys.exit("source part not signed: this report is no evidence")
     print(json.dumps(dict(result, sourceReview="signed", sourceReviewSha256=reviewed_policy(report, registry)),

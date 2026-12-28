@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, MODULUS, Plan, check, create_state, environment, evaluate, field_value,
-    prepare, zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -26,7 +26,7 @@ fn assert_marker(state: &ChargedState<Db>, key: &[u8; 32], count: usize) {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(0).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(0).expect("map slot exists") else {
         panic!("expected native map")
     };
     assert_eq!(map.size(), count);
@@ -60,7 +60,7 @@ fn field(bigint: &BigUint) -> Fr {
 #[test]
 fn full_public_bytes32_keys_stay_distinct_and_altered_forms_are_refused() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     assert!(matches!(
         plan.operations.first(),
         Some(Instruction::Push {
@@ -155,19 +155,19 @@ fn full_public_bytes32_keys_stay_distinct_and_altered_forms_are_refused() {
 
     full_key.preimage.public_transcript_inputs[high_index] = Fr::from(256u64);
     refused(
-        full_key.preimage.check(&circuit),
+        full_key.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     full_key.preimage.public_transcript_inputs[high_index] = high_value;
     full_key.preimage.public_transcript_inputs[low_index] = field(&(BigUint::from(1u8) << 248));
     refused(
-        full_key.preimage.check(&circuit),
+        full_key.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     full_key.preimage.public_transcript_inputs[low_index] = low_value;
     full_key.preimage.public_transcript_inputs[high_index] = Fr::from(254u64);
     refused(
-        full_key.preimage.check(&circuit),
+        full_key.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     full_key.preimage.public_transcript_inputs[high_index] = high_value;
@@ -176,7 +176,7 @@ fn full_public_bytes32_keys_stay_distinct_and_altered_forms_are_refused() {
         .public_transcript_inputs
         .swap(high_index, low_index);
     refused(
-        full_key.preimage.check(&circuit),
+        full_key.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 

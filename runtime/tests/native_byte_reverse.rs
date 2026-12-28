@@ -4,8 +4,7 @@ use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::StateValue;
 use refusal::refused;
@@ -20,7 +19,7 @@ fn reverse_octets_across_raw_hash_serialized_and_selected_bytes() {
         "fixtures/native-byte-reverse/321/NativeByteReverse.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/native-byte-reverse/321/NativeByteReverse.inspect.zkir")
             .as_slice(),
     )
@@ -85,7 +84,7 @@ fn reverse_octets_across_raw_hash_serialized_and_selected_bytes() {
             .unwrap();
         *last = *last + Fr::from(1u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }
@@ -103,7 +102,7 @@ fn reverse_bytes32_of_a_canonical_foreign_coordinate() {
         serde_json::from_slice(&std::fs::read(root.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let zkir = std::fs::read(root.join(format!("{stem}.zkir"))).unwrap();
-    let circuit = IrSource::load(zkir.as_slice()).unwrap();
+    let circuit = load_circuit(zkir.as_slice()).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let point_type = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Point);
     let generator =

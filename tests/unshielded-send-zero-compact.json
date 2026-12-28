@@ -12,7 +12,7 @@
     "source": "tests/NativeUnshieldedSendZero.lean",
     "sourceSha256": "f93d879de80465cb4a046f33cd9095d7b1b04b76234c9a79022f5606d697c69e",
     "circuitSha256": "b6de9fd6c6ab26ba84d0c504e5192be2b03e5e8f1ad917d46aa006d3534eeb9d",
-    "impactPlanSha256": "bdc22eaea9ef9a2986477603607aaeab92291838516dc96967a48c57f036614e"
+    "impactPlanSha256": "dd634da55b2e405a857a53c07a8e2f2b33deea852ab177ad01d49b6beaa470d2"
   },
   "context": {
     "contractAddress": "0909090909090909090909090909090909090909090909090909090909090909",

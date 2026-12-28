@@ -10,10 +10,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+
 RUN = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 SCOPE = RUN["schedule"].__globals__
 
@@ -23,6 +25,177 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_skipped_deployment_cannot_launch_the_claim_writer(self):
+        graph = {"R9d-deployment": node(), "R9d-Private-claim": node("R9d-deployment", light=True)}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="same"):
+            state = Path(tmp)
+            scheduler = RUN["Refresh"](graph, graph, "source", state, False, None)
+            scheduler.settle("R9d-deployment", ("SKIP", "same session", "-"))
+            scheduler.upstream["R9d-deployment"] = "key"
+            with patch.dict(SCOPE, STATE=state):
+                scheduler.advance()
+                self.assertNotIn("R9d-Private-claim", scheduler.ready)
+                self.assertEqual(scheduler.results["R9d-Private-claim"][0], "BLOCKED")
+                self.assertIn("rerun R9d-deployment", scheduler.results["R9d-Private-claim"][1])
+                with self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                    RUN["step_command"]("R9d-Private-claim", graph["R9d-Private-claim"], state,
+                                        state, scheduler.board)
+                self.assertFalse(list(state.iterdir()))
+
+    def test_claim_writer_rechecks_the_deployment_under_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp).resolve()
+            parent = state / "R9d-deployment.attempt"
+            parent.mkdir()
+            alias = state / "R9d-deployment.current"
+            alias.symlink_to(parent.name)
+            board = RUN["Board"]()
+            replay = "R9d-Private-claim"
+            step = node("R9d-deployment", light=True)
+            board.start(replay, step, RUN["git"]("rev-parse", "HEAD"))
+            paths = json.loads(RUN["GRAPH"].read_bytes())["R9d-deployment"]["outputs"]
+            passed = dict(work=parent.name, open=[], outputs=RUN["paths_digest"](paths))
+            board.writer_passes["R9d-deployment"] = passed
+            with patch.dict(SCOPE, STATE=state, changed=set), board.lock:
+                RUN["step_command"](replay, step, state, state, board)
+                for bad in (dict(passed, work="other"), dict(passed, open=["missing"]),
+                            dict(passed, outputs="changed"), None):
+                    if bad:
+                        board.writer_passes["R9d-deployment"] = bad
+                    else:
+                        del board.writer_passes["R9d-deployment"]
+                    with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                        RUN["accept"](replay, step, "key", state, 1, (), board, board.head)
+
+    def test_foundation_rejects_a_missing_pass_and_a_crossed_compiler(self):
+        import review_foundation_profiles as profiles
+        board = RUN["Board"]()
+        with self.assertRaisesRegex(ValueError, "passed R9d-Bounded from this round"):
+            RUN["step_command"]("R6-a", node(), ROOT, ROOT, board)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state"
+            work = state / "R9d-Bounded.attempt"
+            work.mkdir(parents=True)
+            (state / "R9d-Bounded.current").symlink_to(work.name)
+            log = work / "step.log"
+            log.write_bytes(b"completed R9d-Bounded\n")
+            (root / "scripts").mkdir()
+            (root / "scripts/evidence-graph.json").write_text('{"R9d-Bounded":{"outputs":["receipt"]}}')
+            receipt = root / profiles.RECEIPT
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text(json.dumps({"compilerRevision": "a" * 40}))
+            passed = dict(work=work.name, inputs="key", outputs="outputs", log=profiles.evidence.digest(log.read_bytes()),
+                          open=[], proofHead="a" * 40)
+            saved = dict(passed, log=str(log.relative_to(state)), sha256=passed["log"], session=RUN["digest"]("session"))
+            checkpoint = state / "R9d-Bounded.json"
+            checkpoint.write_text(json.dumps(saved))
+            with patch.object(profiles, "ROOT", root), patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="session"), \
+                    patch.dict(profiles.REFRESH, STATE=state, paths_digest=lambda paths: "outputs"):
+                self.assertEqual(profiles.bounded_pass(passed)[0]["compilerRevision"], "a" * 40)
+                for field in ("inputs", "outputs", "log", "proofHead"):
+                    with self.assertRaisesRegex(ValueError, "wrong current R9d-Bounded"):
+                        profiles.bounded_pass({**passed, field: "stale"})
+                receipt.write_text(json.dumps({"compilerRevision": "b" * 40}))
+                with self.assertRaisesRegex(ValueError, "wrong funded compiler revision"):
+                    profiles.bounded_pass(passed)
+
+    def test_foundation_permits_only_the_exact_funded_fields_to_vary(self):
+        import review_foundation_profiles as profiles
+
+        def body(block, revision, digest, pin, claim="open"):
+            report = {"roles": [{"provenance": {"relatedEvidenceSha256": {"fundedReceipt": digest}}}],
+                      "gates": [{"name": "funded-receipt-reference", "status": claim,
+                                 "evidence": f"at block {block} from compiler revision {revision}."}]}
+            receipt = {"inclusionHeight": block, "compilerRevision": revision}
+            return profiles.bounded_body(report, receipt, pin)
+
+        first = body(1, "a", "f", "f")
+        self.assertEqual(first, body(7, "b", "g", "g"))
+        self.assertNotEqual(first, body(7, "b", "g", "g", "checked"))
+        with self.assertRaisesRegex(ValueError, "wrong BoundedScalars funded receipt"):
+            body(7, "b", "g", "f")
+
+    def test_foundation_pair_is_reviewed_before_both_offline_checks(self):
+        import review_foundation_profiles as profiles
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = graph["R6-a"]
+        self.assertEqual(step["outputs"], [profiles.HOLDER])
+        self.assertTrue(step["exclusive"] and step["review"])
+        self.assertIn("R9d-Bounded", step["after"])
+        self.assertEqual(step["products"], ["profiles", "completeness"])
+        replay = (ROOT / "scripts/proofs/replay-foundation-source-profile.sh").read_text()
+        self.assertLess(replay.index("scripts/review_foundation_profiles.py"), replay.index("tests/check-retained-proof-profiles.py"))
+        accept = (ROOT / "scripts/refresh-evidence.py").read_text().split("def accept(")[1].split("def execute(")[0]
+        self.assertLess(accept.index("verify_profiles(work, start_head, allowed, board.writer_passes["), accept.index('git("commit"'))
+        self.assertEqual(set(json.loads((ROOT / profiles.HOLDER).read_bytes())), {
+            f"{operation}.{extension}" for operation in ("PrivateClaim.claim", "BoundedScalars.apply")
+            for extension in ("json", "md")})
+
+    def test_foundation_record_substitution_is_refused_under_lock(self):
+        import review_foundation_profiles as profiles
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            request = dict(revision="head", session="fresh", proposed="x", run="attempt", receipt="receipt",
+                           support={"strict-completeness.json": profiles.evidence.digest(b"complete")})
+            decision = dict(request, decision="approved", reviewer="reader")
+            approval = work / "approval.json"
+            holder = work / profiles.HOLDER
+            holder.parent.mkdir(parents=True)
+            holder.write_bytes(b"{}\n")
+            (work / "completeness").write_bytes(b"complete")
+            with patch.object(profiles, "ROOT", work), patch.object(
+                    profiles, "proposal", return_value=(b"previous", holder.read_bytes(), request)):
+                def check():
+                    profiles.verify_result(work, "head", [profiles.HOLDER], {})
+
+                with self.assertRaisesRegex(ValueError, "missing or invalid"):
+                    check()
+                for key in decision:
+                    approval.write_text(json.dumps({**decision, key: ""}))
+                    with self.assertRaisesRegex(ValueError, "approve this Foundation"):
+                        check()
+                approval.write_text(json.dumps(decision))
+                check()
+                for path in (holder, work / "completeness"):
+                    old = path.read_bytes()
+                    path.write_bytes(old + b" ")
+                    with self.assertRaisesRegex(ValueError, "changed before commit"):
+                        check()
+                    path.write_bytes(old)
+                check()
+
+    def test_private_claim_profile_requests_the_checked_report(self):
+        body = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R6-i5)\n", 1)[1].split(";;", 1)[0]
+        command, = [shlex.split(line) for line in body.splitlines() if "check-private-claim-audit" in line]
+        self.assertEqual(command, ["capture", "private-report", "proof", "check-private-claim-audit",
+                                   "--report", "--check-negatives", "--proof-profile-output-dir", "$work/private"])
+
+    def test_rebuild_uses_the_clean_restart_inventory_and_changes_its_key(self):
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        rebuild = graph["R8-rebuild"]
+        self.assertEqual(rebuild["products"], ["rebuild", "quotation"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.write_bytes(b"first")
+            replies = {("ls-files", "-z"): "source\0", ("rev-parse", "HEAD"): "1" * 40,
+                       ("rev-parse", "HEAD^{tree}"): "2" * 40}
+            with patch.dict(SCOPE, ROOT=root, git=lambda *args: replies[args]):
+                def key():
+                    value = RUN["restart_source"]()
+                    self.assertEqual(value.split(":")[:2], ["1" * 40, "2" * 40])
+                    with patch.dict(os.environ, NOCTIUM_SDK_RESTART=value):
+                        return RUN["fingerprint"](rebuild, "source", dict.fromkeys(rebuild["after"], "upstream"))
+
+                before = key()
+                source.write_bytes(b"second")
+                self.assertNotEqual(before, key())
+                source.unlink()
+                source.symlink_to("elsewhere")
+                with self.assertRaisesRegex(ValueError, "unqualified restart source"):
+                    key()
+
     def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
         for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
                             ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),
@@ -131,14 +304,33 @@ class EvidenceRefresh(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "R9b .* reads .* before R7-c"):
             RUN["validate"](graph, graph.keys())
 
+    def test_capture_keeps_stdout_separate_from_command_outputs(self):
+        shell = RUN["DRIVER"].read_text().replace("\\\n", " ")
+        for line in shell.splitlines():
+            if line.lstrip().startswith("capture "):
+                _, name, *args = shlex.split(line)
+                self.assertNotIn(f"$work/{name}", [arg.removeprefix("--output-dir=") for arg in args], line)
+
+    def test_deployment_guide_names_the_checked_helpers(self):
+        step = RUN["DRIVER"].read_text().split("  R9d-deployment)")[1].split(";;")[0]
+        pins = re.findall(r'[0-9a-f]{64} "\$helpers/batch19/([^"]+)"', step)
+        self.assertEqual(len(pins), 2)
+        guide = (ROOT / "docs/development/evidence-refresh.md").read_text()
+        self.assertIn(f"checks two local helper digests before use, `{pins[0]}` and `{pins[1]}`", guide)
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 74)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 676)
+        self.assertEqual(len(order), 77)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
+        self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
+        self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
+            "docs/development/private-claim-rust-offline.json", "docs/compatibility/zkir-feature-matrix.json",
+            "scripts/record-pins/claim-workload.json"])
+        self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
@@ -243,11 +435,18 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1336)
+        self.assertEqual(len(owners), 1337)
+        self.assertEqual(owners["docs/guide/limits.md"], "R16-review")
+        with self.assertRaisesRegex(ValueError, "distinct KEEP entries"):
+            gate["assignments"]({**groups, "page": [p for p in groups["page"] if p != "docs/guide/limits.md"]}, graph)
         self.assertEqual(owners["docs/guide/owner.md"], "R16-review")
         self.assertEqual(len(groups["port"]), 652)
+        self.assertEqual(graph["R16-pending"]["after"], ["R13", "R12"])
+        self.assertEqual(graph["R16-pending"]["outputs"][0], "docs/compatibility/pending-evidence.json")
         for name in ("R16-quick", "R16-review"):
-            self.assertEqual(graph[name]["after"], ["R13"])
+            self.assertEqual(graph[name]["after"], ["R16-site"])
+        self.assertEqual(graph["R16-site"]["after"], ["R16-pending"])
+        self.assertEqual(graph["R16-site"]["outputs"], ["site/native-counts.json", "site/reviewed.json"])
         self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])
         self.assertIn("scripts/check-live-record-runs.py", RUN["DRIVER"].read_text())
         self.assertIn("scripts/rehearse-quick.py", RUN["DRIVER"].read_text())
@@ -424,13 +623,30 @@ class EvidenceRefresh(unittest.TestCase):
         waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
         self.assertEqual({k: v for k, v in waiting.items() if v}, {
             "R12-list": ["R10"], "R15": ["R10"], "R12": ["R10"], "R13": ["R10"],
-            "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
+            "R16-pending": ["R10", "R13"], "R16-site": ["R10", "R13"], "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
 
     def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):
             earlier = RUN["fingerprint"](node(), "same", {})
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="second"):
             self.assertNotEqual(earlier, RUN["fingerprint"](node(), "same", {}))
+
+    def test_preflight_failure_stops_before_scheduling(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(SCOPE, STATE=Path(tmp), changed=lambda: set(),
+                schedule=lambda *args: self.fail("scheduled after a failed preflight")), \
+                patch.object(sys, "argv", ["refresh", "--base", "HEAD^"]):
+            original = subprocess.run
+
+            def refuse(command, **options):
+                if "scripts/native_preflight.py" in command:
+                    self.assertEqual(command[-2:], ["--base", "HEAD^"])
+                    self.assertTrue(options["check"])
+                    raise subprocess.CalledProcessError(1, command)
+                return original(command, **options)
+
+            with patch.object(subprocess, "run", refuse), self.assertRaisesRegex(
+                    subprocess.CalledProcessError, r"scripts/native_preflight\.py.*exit status 1"):
+                RUN["main"]()
 
     def test_plan_has_no_side_effects(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -577,7 +793,7 @@ class EvidenceRefresh(unittest.TestCase):
                               'pathlib.Path(p).write_text(json.dumps({n:hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in (a,b)}))\n'
                               'PY\nfi\necho completed "$1"\n')
             names = json.loads(RUN["GRAPH"].read_bytes())["R6-a1"]["outputs"]
-            graph = {"R6-a1": node(light=True, outputs=names), "R6-a": node("R6-a1", light=True)}
+            graph = {"R6-a1": node(light=True, outputs=names), "reader": node("R6-a1", light=True)}
             for name in names:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text("{}")

@@ -2,8 +2,8 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Plan, artifacts, check, constructor::construct_state, native_ffi::INVALID_ARGUMENT,
-    prepare, zkir::IrSource,
+    Db, Plan, artifacts, check, constructor::construct_state, load_circuit,
+    native_ffi::INVALID_ARGUMENT, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -41,7 +41,7 @@ fn bytes_zero_cell_is_distinct_from_one_byte_zero_in_c_snapshot() -> anyhow::Res
     let directory = PathBuf::from(std::env::var("NOCTIUM_BYTE_STORAGE_CELL_C_DIR")?);
     let plan_bytes = fs::read(directory.join("BytesStorage.update.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(fs::File::open(directory.join("BytesStorage.update.zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join("BytesStorage.update.zkir"))?)?;
     let empty_slot = plan
         .state
         .iter()

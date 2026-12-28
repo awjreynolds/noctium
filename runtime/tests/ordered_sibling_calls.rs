@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -9,14 +11,13 @@ use ledger::{
     },
 };
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
+    check, create_state, load_circuit, prepare,
     proof::{
         CompositionDraft, CompositionMaterial, Error, IndependentComposition, PreparedComposition,
         TrustedParameters,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -31,9 +32,9 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::{curve::Fr, proofs::KeyLocation};
 
-fn load(root: &PathBuf, stem: &str) -> Result<(Plan, IrSource)> {
+fn load(root: &std::path::Path, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -59,7 +60,7 @@ fn parent_inputs(target: ContractAddress) -> BTreeMap<String, Json> {
 
 fn call<'a>(
     execution: &'a Execution,
-    relation: &'a IrSource,
+    relation: &'a CheckedCircuit,
     state: ChargedState<Db>,
     address: ContractAddress,
     entry: &str,
@@ -295,15 +296,14 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
             103,
         ),
     ];
-    assert!(
-        assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .is_err()
+    exact::refused(
+        assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng),
+        "contract claim has no matching later call in this intent",
     );
     stale_calls[0].execution = &stale_parent;
     let stale_error =
         assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("matching both commitments must not authorize stale state");
+            .expect_err("matching both commitments must not authorize stale state");
     assert_eq!(
         stale_error.to_string(),
         "native call starts from stale contract state"
@@ -311,8 +311,10 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     // Direct intent import bypasses host offer assembly. Partition each real
     // execution using its supplied context and bind both stale commitments.
     let mut snapshot = LedgerState::<Db>::new("local");
-    let mut deployed = ContractState::default();
-    deployed.data = seed.clone();
+    let deployed = ContractState {
+        data: seed.clone(),
+        ..Default::default()
+    };
     snapshot.contract = snapshot.contract.insert(callee_address, deployed);
     // Keep every checked offer and commitment fixed, changing only the
     // snapshot's initial total. Both draft construction and import must replay.
@@ -418,7 +420,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
             proof.communications_commitment =
                 Some((commitment, call.communication_commitment_rand));
             assert_eq!(
-                proof.check(call.circuit).unwrap(),
+                proof.check(call.circuit.as_ir()).unwrap(),
                 call.execution.activity_schedule
             );
             ContractAction::Call(Sp::new(ContractCall::new(
@@ -446,14 +448,14 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
         PreparedComposition::from_intent(imported, &snapshot, &selections).err(),
         Some(Error::BindingMismatch)
     );
-    assert!(
+    exact::refused(
         assemble_checked_calls(
             &matched[..2],
             &INITIAL_PARAMETERS,
             1_800_000_000,
-            &mut OsRng
-        )
-        .is_err()
+            &mut OsRng,
+        ),
+        "contract claim has no matching later call in this intent",
     );
 
     let duplicated = [
@@ -484,8 +486,7 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     ];
     let duplicate_error =
         assemble_checked_calls(&duplicated, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("duplicate opening and payload commitment must reject");
+            .expect_err("duplicate opening and payload commitment must reject");
     assert!(
         duplicate_error
             .to_string()

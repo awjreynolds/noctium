@@ -4,7 +4,7 @@
 mod refusal;
 
 use futures::executor::block_on;
-use noctium_runtime::{profile, proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{load_circuit, profile, proof::TrustedParameters};
 use rand::rngs::OsRng;
 use refusal::refused;
 use sha2::{Digest, Sha256};
@@ -29,7 +29,7 @@ fn jubjub_intermediate_generates_and_binds_a_native_proof() {
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())
         .expect("validated SRS loads for native verification");
 
-    let circuit = IrSource::load(CIRCUIT).expect("pinned Jubjub intermediate relation parses");
+    let circuit = load_circuit(CIRCUIT).expect("pinned Jubjub intermediate relation parses");
     assert_eq!(circuit.k(), K);
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))
         .expect("fresh native proving and verification keys generate");

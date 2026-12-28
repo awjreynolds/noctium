@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, ensure};
 use futures::executor::block_on;
 use noctium_runtime::{
-    Db, Plan, artifacts::digest, create_state, profile, proof::TrustedParameters, zkir::IrSource,
+    Db, Plan, artifacts::digest, create_state, load_circuit, profile, proof::TrustedParameters,
 };
 use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
 use serde_json::json;
@@ -30,7 +30,7 @@ static STATES: LazyLock<ScalarStates> = LazyLock::new(|| {
 });
 
 fn verifier(zkir: &[u8], parameters: &TrustedParameters) -> Result<VerifierKey> {
-    let circuit = IrSource::load(zkir)?;
+    let circuit = load_circuit(zkir)?;
     ensure!(circuit.k() == 9, "expected the K9 circuit");
     let (_, vk) = block_on(circuit.keygen(parameters))?;
     Ok(vk)
@@ -88,7 +88,7 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         (
             "source",
             SOURCE,
-            "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+            "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
         ),
         (
             "target",
@@ -98,12 +98,12 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         (
             "manifest",
             &manifest,
-            "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
+            "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
         ),
         (
             "impact",
             &impact,
-            "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+            "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",
         ),
         ("circuit", &zkir, &STATES.circuit_sha256),
         (
@@ -132,7 +132,10 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
 
     let srs = fs::read(env::var("NOCTIUM_PAIR_WITNESS_PROOF_SRS")?)?;
     let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
-    ensure!(TrustedParameters::from_bytes(&srs, 10, SRS_SHA).is_err());
+    assert_eq!(
+        TrustedParameters::from_bytes(&srs, 10, SRS_SHA).err(),
+        Some(noctium_runtime::proof::Error::InvalidParameters)
+    );
     let vk = verifier(&zkir, &parameters)?;
     let crossed = verifier(&other, &parameters)?;
     for (bytes, total, swapped) in [(DEPLOY, 0, 14), (CALL, 14, 0)] {
@@ -143,7 +146,12 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         ensure!(wrong_total.to_string() == "different ledger state");
         let mut trailing = bytes.to_vec();
         trailing.push(0);
-        ensure!(check_state(&trailing, total, &plan, &vk).is_err());
+        assert_eq!(
+            check_state(&trailing, total, &plan, &vk)
+                .unwrap_err()
+                .to_string(),
+            "Not all bytes read deserializing 'midnight:contract-state[v9]:'; 1 bytes remaining"
+        );
     }
     Ok(())
 }

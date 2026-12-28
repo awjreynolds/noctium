@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Context;
 use noctium_runtime::{
-    Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
+    Expr, FabHashInput, Plan, check, create_state, evaluate, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -34,7 +34,7 @@ fn sha512_fab_matches_compact_and_native_relation() -> anyhow::Result<()> {
     let directory = artifacts();
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join("Sha512Fab.hash.impact.json"))?)?;
-    let circuit = IrSource::load(File::open(directory.join("Sha512Fab.hash.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("Sha512Fab.hash.zkir"))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -86,7 +86,7 @@ fn sha512_fab_matches_compact_and_native_relation() -> anyhow::Result<()> {
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

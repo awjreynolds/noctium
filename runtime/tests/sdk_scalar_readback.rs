@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+pub mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::{refused, refused_in};
@@ -8,14 +10,13 @@ use anyhow::{Context as _, Result, ensure};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde::Serialize;
@@ -54,7 +55,7 @@ struct Claim {
     control: Value,
     binding_digest: String,
     relation: Value,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     plan: Plan,
     impact: Vec<u8>,
     initial: ChargedState<Db>,
@@ -77,7 +78,7 @@ impl Claim {
         let zkir = read("zkir")?;
         let relation: Value = serde_json::from_slice(&zkir)?;
         assert_eq!(relation, binding["nativeRelation"]);
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         let impact = read("impact.json")?;
         let plan: Plan = serde_json::from_slice(&impact)?;
         assert_eq!(plan.entrypoint, "claim");
@@ -392,11 +393,10 @@ fn generated_scalar_claim_rejects_each_wrong_witness() -> Result<()> {
                 session.resume_typed(reply(&pending["request"], &attempt, value)?)?;
             }
             let (pending, private) = request(&mut session, index, &s)?;
-            assert!(
-                session
-                    .resume_typed(reply(&pending["request"], &attempt, &bad[index])?)
-                    .is_err(),
-                "accepted wrong cache reply at {site}, slot {index}"
+            exact::refused_in(
+                site,
+                session.resume_typed(reply(&pending["request"], &attempt, &bad[index])?),
+                "invalid host response",
             );
             assert_eq!(
                 session.advance()?,

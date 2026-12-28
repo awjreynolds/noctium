@@ -1,6 +1,6 @@
 # Opaque Map values
 
-> Current qualification needs evidence from R4, R6-h, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -100,8 +100,12 @@ The [four policy statements](../../proofs/OpaqueByteWitnessPolicy.lean)
 cover authorized publication, equal release in two runs, the decoded
 transcripts and the ordinary Cell write/read relation. An independent
 export with Lean 4.35.0 and lean4export 3.1.0 produced model SHA-256
-`b975073bd45cbc219bfd45190927b9d59fce21379e1e9a082029a5e78060a176`.
+`5368f27bfd057b1cf2d08acd82c476decd6ee80c8989afabcc1cdc275c56b244`.
 The model contains none of the four candidate theorem roots.
+
+- The two native theorems hold for contexts with compactBinaryKeys = false. No statement is made for true.
+- They assume accepted schema 2 plans, checked files and a given canonical old state. The schema check covers the shape of the constructor. No theorem runs it or proves the initial state.
+- The observation leaves out the call-effect lists, which each run now clears.
 
 The [kernel audit](../../scripts/proofs/AuditOpaqueByteWitness.lean)
 replays declaration data in an empty environment. Each theorem must match

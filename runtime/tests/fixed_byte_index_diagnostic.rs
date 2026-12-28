@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -14,7 +14,7 @@ fn emitted_fixed_byte_index_returns_99() -> Result<()> {
     let stem = "FixedByteIndexDiagnostic.selected";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     assert!(noctium_runtime::profile::validate_plan(
         plan.target.as_deref(),
         plan.target_profile.as_ref()

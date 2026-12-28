@@ -1119,13 +1119,6 @@ structure ConstructorCounterIncrement where
   guard : Option (Expr .bool) := none
   deriving Repr
 
-structure ConstructorListPush where
-  state : String
-  valueType : Ty
-  value : Expr valueType
-  guard : Option (Expr .bool) := none
-  deriving Repr
-
 structure ConstructorSetInsert where
   name : String
   key : PathKey
@@ -1484,7 +1477,6 @@ structure Constructor where
   initializers : List ConstructorInitializer := []
   mapInserts : List ConstructorMapInsert := []
   counterIncrements : List ConstructorCounterIncrement := []
-  listPushes : List ConstructorListPush := []
   setInserts : List ConstructorSetInsert := []
   actions : List ConstructorAction := []
   witness : Option ConstructorWitness := none
@@ -2147,7 +2139,7 @@ private def Constructor.validate
   unless uniqueNames initializerNames do
     throw {span, message := "duplicate constructor state initializer"}
   if constructor.actions.length + constructor.mapInserts.length +
-      constructor.counterIncrements.length + constructor.listPushes.length +
+      constructor.counterIncrements.length +
       constructor.setInserts.length > 64 then
     throw {span, message := "constructor collection action limit exceeded"}
   if !constructor.actions.isEmpty && !constructor.mapInserts.isEmpty then
@@ -2214,6 +2206,7 @@ private def Constructor.validate
       match effect with
       | .require .. | .readCell .. | .readMap .. | .readMember ..
       | .counterAdjust _ [] true _ | .counterRead _ _ [] | .counterReset _ []
+      | .listPushFront _ [] (.scalar _) [_]
       | .setInsert _ [_] | .removePath _ [_] | .memberPath _ _ [_] | .emptyMapPath _ [] => pure ()
       | _ => throw {span, message := "unsupported constructor operation"}
       for condition in guard do
@@ -2477,22 +2470,6 @@ private def Constructor.validate
     | .error message => throw {span, message}
     | .ok _ => pure ()
     if let some guard := increment.guard then
-      match guard.validate caps scalarEnvironment with
-      | .error message => throw {span, message}
-      | .ok _ => pure ()
-  for push in constructor.listPushes do
-    unless Types.validFieldName push.state do
-      throw {span, message := s!"invalid constructor List state name '{push.state}'"}
-    let some state := states.find? (·.name == push.state)
-      | throw {span, message := s!"constructor pushes to unknown List '{push.state}'"}
-    let .tree (.«list» _ (.scalar elementTy)) := state.kind
-      | throw {span := state.span, message := s!"constructor pushFront requires a root scalar List '{push.state}'"}
-    unless push.valueType == elementTy do
-      throw {span := state.span, message := s!"constructor List element type mismatch for '{push.state}'"}
-    match push.value.validate caps scalarEnvironment with
-    | .error message => throw {span, message}
-    | .ok _ => pure ()
-    if let some guard := push.guard then
       match guard.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()

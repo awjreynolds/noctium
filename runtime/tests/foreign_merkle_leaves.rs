@@ -3,7 +3,8 @@ mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Plan, check, create_state, field_decimal, load_circuit,
+    merkle::merkle_tree_at, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use saved_files::{export_or_compare, swift_fixture};
@@ -11,7 +12,7 @@ use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 const CURVES: [(&str, &str, &str); 9] = [
     ("k1Base", "Secp256k1Base", "k1BaseTree"),
@@ -36,7 +37,7 @@ fn fixture() -> Fixture {
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -126,8 +127,10 @@ fn foreign_curve_merkle_appends_match_compact_nonzero_leaf_vectors() {
         assert_eq!(field_decimal(path.root()), vector["root"].as_str().unwrap());
     }
 
-    let mut contract = ContractState::<Db>::default();
-    contract.data = appended.clone();
+    let contract = ContractState::<Db> {
+        data: appended.clone(),
+        ..Default::default()
+    };
     let mut tagged_state = Vec::new();
     tagged_serialize(&contract, &mut tagged_state).unwrap();
     let source = PathBuf::from(env::var_os("NOCTIUM_FOREIGN_MERKLE_DIR").unwrap());

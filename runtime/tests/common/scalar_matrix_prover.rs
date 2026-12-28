@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail, ensure};
 use futures::executor::block_on;
-use noctium_runtime::{Execution, proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Execution, proof::TrustedParameters, zkir::IrSource};
 use rand::rngs::OsRng;
 use std::{fs, path::Path};
 use transient_crypto::{
@@ -22,7 +22,7 @@ pub(super) struct MatrixProver {
 }
 
 impl MatrixProver {
-    pub(super) fn new(circuit: &IrSource, path: &Path) -> Result<Self> {
+    pub(super) fn new(circuit: &CheckedCircuit, path: &Path) -> Result<Self> {
         let k = circuit.k();
         ensure!(k == 9, "expected the ScalarWitness K9 circuit, got K{k}");
         let bytes =
@@ -42,7 +42,7 @@ impl MatrixProver {
 
     pub(super) fn verify(
         &mut self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         execution: &Execution,
         expected_success: bool,
     ) -> Result<()> {

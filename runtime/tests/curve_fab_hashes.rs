@@ -6,8 +6,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -90,7 +89,7 @@ fn curve_fab_hashes_match_compact_oracles_and_bind_return_commitment() -> anyhow
     let stem = "CurveFabHashes.hash";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let mut execution = prepare(
         &plan,
@@ -160,7 +159,7 @@ fn curve_fab_hashes_match_compact_oracles_and_bind_return_commitment() -> anyhow
         .expect("the native return commitment");
     execution.preimage.communications_commitment = Some((commitment + Fr::from(1u64), randomness));
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -239,7 +238,7 @@ fn readable_curve_fab_hash_matches_host_and_native_relation() -> anyhow::Result<
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,

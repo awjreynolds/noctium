@@ -12,12 +12,11 @@ use ledger::{
     verify::WellFormedStrictness,
 };
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
+    check, create_state, load_circuit, prepare,
     proof::{CompositionMaterial, PreparedComposition, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::{BlockContext, QueryContext},
@@ -50,10 +49,10 @@ fn aligned_profile(label: &[u8], digest: &[u8]) -> AlignedValue {
     AlignedValue::concat(&[aligned_bytes(label), aligned_bytes(digest)])
 }
 
-fn operation(directory: &PathBuf, name: &str) -> Result<(Plan, IrSource)> {
+fn operation(directory: &std::path::Path, name: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedRecordKeyByteValues.{name}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -131,7 +130,7 @@ fn fixed_byte_record_lookup_proof_is_bound_to_exact_ledger_record() -> Result<()
     );
     let bundle: VerifiedBundle = artifacts::verify(&bundle_root, Some(&bundle_digest))?;
     let lookup_plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    let lookup_circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let lookup_circuit = load_circuit(bundle.file(Role::Circuit)?)?;
     let store = operation(&store_directory, "store")?;
     let verifier: transient_crypto::proofs::VerifierKey =
         tagged_deserialize(&mut bundle.file(Role::VerifierKey)?)?;

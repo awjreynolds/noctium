@@ -1,6 +1,6 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, field_decimal, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 use transient_crypto::{curve::Fr, hash::transient_hash};
@@ -14,7 +14,7 @@ fn eligibility_gates_one_conserved_public_credit() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("EligibilityEscrow.release.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("EligibilityEscrow.release.zkir"),
     )?)?;
     assert!(noctium_runtime::profile::validate_plan(
@@ -53,7 +53,14 @@ fn eligibility_gates_one_conserved_public_credit() -> anyhow::Result<()> {
         )
     };
     let authorized = request(7, 9);
-    let funded = state(&tag, 42, 0, 0)?;
+    let funded = noctium_runtime::constructor::deployment_state(
+        &plan,
+        &BTreeMap::from([
+            ("eligibilityTag".into(), json!(tag)),
+            ("locked".into(), json!("42")),
+        ]),
+    )?;
+    assert_eq!(funded, state(&tag, 42, 0, 0)?);
     let mut execution = call(&authorized, &funded)?;
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
     assert!(execution.returns().is_empty());

@@ -52,8 +52,8 @@ fn prove_result(bundle_name: &str, expected: Json) {
     assert_eq!(
         pin,
         match bundle_name {
-            "pair-arguments" => "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274",
-            "pair-witness" => "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743",
+            "pair-arguments" => "b3d86a823db85b9d52dfc76bb1140c41c5ebf707b44b3cd25f2ccb4656e327eb",
+            "pair-witness" => "026d5bca4da503a689518ca897c2e63cc007d60ffa0b71d50da2c78897d14c99",
             _ => unreachable!(),
         }
     );

@@ -4,7 +4,7 @@ mod constraints;
 #[path = "common/refusal.rs"]
 mod refusal;
 use constraints::Relation;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
@@ -35,7 +35,7 @@ fn check_mutations(
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     check(&execution, &circuit).unwrap();
     let relation = Relation::new(circuit_bytes);
     let satisfied = |execution: &noctium_runtime::Execution| {
@@ -62,7 +62,7 @@ fn check_mutations(
         execution.preimage.private_transcript[position] = Fr::from(*dishonest_value);
         // The host evaluator and provider validators have already run. Only the
         // upstream native relation checker sees this altered private preimage.
-        refusal::refused_in(name, execution.preimage.check(&circuit), reason);
+        refusal::refused_in(name, execution.preimage.check(circuit.as_ir()), reason);
         refusal::refused_in(
             name,
             check(&execution, &circuit),
@@ -177,7 +177,7 @@ fn emitted_pair_control_drives_the_optimized_claim() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource)> {
+fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, CheckedCircuit)> {
     use noctium_runtime::{
         artifacts::digest,
         control::{InvocationTarget, Session},
@@ -268,7 +268,10 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
         assert_eq!(failed["status"], "failed");
         assert_eq!(failed["error"]["code"], "execution_rejected");
         assert!(failed["hostWrites"].is_null());
-        assert!(session.private_completion(&relation).is_err());
+        refusal::refused(
+            session.private_completion(&relation),
+            "native witness inputs require a completed bound execution",
+        );
     }
     let mut session = respond("f", "14", true)?;
     assert_eq!(session.advance()?["status"], "completed");
@@ -276,7 +279,10 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let instructions = repeated["instructions"].as_array_mut().unwrap();
     assert_eq!(instructions[1]["op"], "constrain_bits");
     instructions.insert(2, instructions[1].clone());
-    assert!(session.private_completion(&repeated).is_err());
+    refusal::refused(
+        session.private_completion(&repeated),
+        "native witness relation mismatch",
+    );
     let completion = session.private_completion(&relation)?;
     assert_eq!(completion["hostWrites"]["cache/last"]["value"], "14");
     assert_eq!(
@@ -289,7 +295,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let impact = read("impact.json")?;
     assert_eq!(
         digest(&impact),
-        "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
+        "ea54d8446e866d446eaafac0a163598401a35db57ac288c5e7053fcad6abbc59"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let total =
@@ -301,7 +307,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
     )?;
-    let circuit = IrSource::load(circuit.as_slice())?;
+    let circuit = load_circuit(circuit.as_slice())?;
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
     assert_eq!(execution.after.state, total("14")?);
     Ok((execution, circuit))
@@ -321,7 +327,15 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     for (slot, changed) in [(2, 13u64), (3, 0)] {
         let original = execution.preimage.private_transcript[slot];
         execution.preimage.private_transcript[slot] = Fr::from(changed);
-        assert!(check(&execution, &circuit).is_err());
+        refusal::refused_in(
+            slot,
+            execution.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
+        refusal::refused(
+            check(&execution, &circuit),
+            "native circuit assertion or preimage check failed",
+        );
         execution.preimage.private_transcript[slot] = original;
     }
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
@@ -369,14 +383,14 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let bytes = read("zkir")?;
     assert_eq!(
         digest(&impact),
-        "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+        "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
     );
     assert_eq!(
         digest(&bytes),
         "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(bytes.as_slice())?;
+    let circuit = load_circuit(bytes.as_slice())?;
     assert_eq!(circuit.k(), 9);
     let total = |n: u64| {
         create_state(
@@ -476,37 +490,53 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     for (slot, changed) in [256u64, 0, 0, 13, 0, 13].into_iter().enumerate() {
         let original = execution.preimage.private_transcript[slot];
         execution.preimage.private_transcript[slot] = Fr::from(changed);
-        let accepted = check(&execution, &circuit).is_ok();
+        let result = check(&execution, &circuit);
         changes.push(change(
             "privateTape",
             slot,
             execution.preimage.private_transcript[slot],
-            accepted,
+            result.is_ok(),
         ));
-        assert!(!accepted, "accepted private slot {slot}");
+        refusal::refused(
+            execution.preimage.check(circuit.as_ir()),
+            if slot == 0 {
+                "is not 8-bit"
+            } else {
+                "Failed direct assertion"
+            },
+        );
+        refusal::refused(result, "native circuit assertion or preimage check failed");
         execution.preimage.private_transcript[slot] = original;
     }
     execution.preimage.public_transcript_outputs[0] = Fr::from(13u64);
-    let accepted = check(&execution, &circuit).is_ok();
+    let result = check(&execution, &circuit);
     changes.push(change(
         "publicOutputs",
         0,
         execution.preimage.public_transcript_outputs[0],
-        accepted,
+        result.is_ok(),
     ));
-    assert!(!accepted);
+    refusal::refused(
+        execution.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
+    refusal::refused(result, "native circuit assertion or preimage check failed");
     execution.preimage.public_transcript_outputs[0] = Fr::from(14u64);
     for slot in 0..20 {
         let original = execution.preimage.public_transcript_inputs[slot];
         execution.preimage.public_transcript_inputs[slot] = original - one;
-        let accepted = check(&execution, &circuit).is_ok();
+        let result = check(&execution, &circuit);
         changes.push(change(
             "publicInputs",
             slot,
             execution.preimage.public_transcript_inputs[slot],
-            accepted,
+            result.is_ok(),
         ));
-        assert!(!accepted, "accepted Impact field {slot}");
+        refusal::refused(
+            execution.preimage.check(circuit.as_ir()),
+            &format!("Public transcript input mismatch for input {slot};"),
+        );
+        refusal::refused(result, "native circuit assertion or preimage check failed");
         execution.preimage.public_transcript_inputs[slot] = original;
     }
     check(&execution, &circuit)?;
@@ -538,7 +568,7 @@ struct ProvedKey {
 
 fn verify_claim(
     execution: &noctium_runtime::Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     prover_hash: &str,
     verifier_hash: &str,
     changed_positions: impl IntoIterator<Item = usize>,
@@ -588,11 +618,9 @@ fn verify_claim(
     for slot in changed_positions {
         let original = statement[slot];
         statement[slot] = original - Fr::from(1u64);
-        let accepted = vk
-            .verify(&verifier_params, &proof, statement.iter().copied())
-            .is_ok();
-        changes.push(change("statement", slot, statement[slot], accepted));
-        assert!(!accepted, "accepted changed proof statement field {slot}");
+        let result = vk.verify(&verifier_params, &proof, statement.iter().copied());
+        changes.push(change("statement", slot, statement[slot], result.is_ok()));
+        refusal::refused_in(slot, result, "Invalid outer proof");
         statement[slot] = original;
     }
     Ok((proved, changes, key))

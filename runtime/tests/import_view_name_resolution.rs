@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -70,7 +70,7 @@ fn check_import_views(root: PathBuf) -> Result<()> {
         let stem = format!("ImportViewNameResolutionContract.{name}");
         let plan: Plan =
             serde_json::from_reader(fs::File::open(native.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(native.join(format!("{stem}.zkir")))?)?;
         let state = create_state(&plan, &BTreeMap::new())?;
         let execution = prepare(
             &plan,
@@ -89,11 +89,15 @@ fn check_import_views(root: PathBuf) -> Result<()> {
     }
     let changed_left = changed_left.expect("changed left execution");
     refused(
-        changed_left.preimage.check(&base_circuits["chooseLeft"]),
+        changed_left
+            .preimage
+            .check(base_circuits["chooseLeft"].as_ir()),
         "Communications commitment mismatch",
     );
     refused(
-        changed_left.preimage.check(&base_circuits["chooseRight"]),
+        changed_left
+            .preimage
+            .check(base_circuits["chooseRight"].as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

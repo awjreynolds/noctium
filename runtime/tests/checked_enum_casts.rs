@@ -3,8 +3,8 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Expr, Plan, Value, check, create_state, evaluate, prepare, proof::TrustedParameters,
-    zkir::IrSource,
+    Expr, Plan, Value, check, create_state, evaluate, load_circuit, prepare,
+    proof::TrustedParameters,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -36,7 +36,7 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
         let stem = format!("CheckedEnumCasts.CheckedEnumCasts.{entrypoint}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let inputs = inputs
             .iter()
@@ -139,7 +139,7 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
         hex::encode(Sha256::digest(&relation_bytes)),
         STAGED_NARROW_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -156,7 +156,7 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     let mut changed_output = execution.preimage.clone();
     changed_output.public_transcript_outputs[0] = Fr::from(0u64);
     refused(
-        changed_output.check(&relation),
+        changed_output.check(relation.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())
@@ -174,7 +174,7 @@ fn checked_enum_casts_generates_and_binds_native_proof() -> anyhow::Result<()> {
         hex::encode(Sha256::digest(&relation_bytes)),
         CONVERT_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), PROOF_K);
 
     let plan: Plan = serde_json::from_reader(File::open(
@@ -204,7 +204,10 @@ fn checked_enum_casts_generates_and_binds_native_proof() -> anyhow::Result<()> {
     for input in 0..2 {
         let mut invalid_ordinal = execution.preimage.clone();
         invalid_ordinal.public_transcript_outputs[input] = Fr::from(3u64);
-        refused(invalid_ordinal.check(&relation), "Failed direct assertion");
+        refused(
+            invalid_ordinal.check(relation.as_ir()),
+            "Failed direct assertion",
+        );
     }
 
     let parameter_bytes = fs::read(

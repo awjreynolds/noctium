@@ -14,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "scripts/proofs/sdk-operation-coverage.py"
 COVERAGE = runpy.run_path(str(CLI))
+sdk_digest = COVERAGE["SDK"]["digest"]
 if not __debug__:
     raise RuntimeError("Run coverage checks with Python assertions enabled")
 DIRECTORY = Path(sys.argv[1])
@@ -47,10 +48,9 @@ def run(directory, code, policy="sdk-development-v1", output="json", inventory=N
 
 
 def check_supporting_trace(trace, checker, retained, markdown):
-    digest = COVERAGE["SDK"]["digest"]
-    assert trace["sourceSha256"] == digest((ROOT / trace["source"]).read_bytes())
+    assert trace["sourceSha256"] == sdk_digest((ROOT / trace["source"]).read_bytes())
     retained = (ROOT / retained).read_bytes()
-    assert trace["reportSha256"] == digest(retained)
+    assert trace["reportSha256"] == sdk_digest(retained)
     assert trace["evidence"] and trace["evidence"] == json.loads(retained)["evidence"]
     assert trace["modelSha256"] == checker["MODEL"]
     assert trace["proofExportSha256"] == checker["PROOFS"]
@@ -61,13 +61,12 @@ def check_supporting_trace(trace, checker, retained, markdown):
 
 
 def check_framed_trace(trace, checker, retained, markdown):
-    digest = COVERAGE["SDK"]["digest"]
     assert trace["supportSha256"] == checker["SUPPORT"]
     for path, pin in trace["supportSha256"].items():
-        assert pin == digest((ROOT / path).read_bytes())
+        assert pin == sdk_digest((ROOT / path).read_bytes())
         assert path in markdown and pin in markdown
     frame = (ROOT / trace["frameSource"]).read_bytes()
-    assert trace["frameSourceSha256"] == digest(frame)
+    assert trace["frameSourceSha256"] == sdk_digest(frame)
     assert trace["frameSourceSha256"] in markdown
     check_supporting_trace(trace, checker, retained, markdown)
 
@@ -132,7 +131,7 @@ def check_reports():
     assert "HashAgrees" in section and "No foreign dispatch" in section
     check_framed_trace(caller_read, COVERAGE["CALLER_ABI"], "docs/development/sdk-caller-conformance.json", section)
     raw = (ROOT / "docs/development/sdk-caller-readback.json").read_bytes()
-    assert caller_read["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+    assert caller_read["readbackSha256"] == sdk_digest(raw)
     assert caller_read["readbackSha256"] in section and "No release role is discharged." in section
     assert caller_read["readback"] == json.loads(raw) and caller_read["readback"]["operation"] == CALLER
     assert caller_read["readback"]["resultsSha256"] in section
@@ -150,7 +149,7 @@ def check_reports():
         check_framed_trace(read, COVERAGE["PAIR_PROFILES"][tag],
                            f"docs/development/sdk-pair-{tag}-conformance.json", section)
         raw = (ROOT / f"docs/development/sdk-pair-{tag}-readback.json").read_bytes()
-        assert read["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+        assert read["readbackSha256"] == sdk_digest(raw)
         assert read["readbackSha256"] in section and "No release role is discharged." in section
         assert read["readback"] == json.loads(raw) and read["readback"]["operation"] == op
         assert read["readback"]["resultsSha256"] in section
@@ -164,7 +163,7 @@ def check_reports():
     check_framed_trace(scalar_abi, COVERAGE["SCALAR_CONFORMANCE"],
                        "docs/development/sdk-scalar-conformance.json", section)
     raw = (ROOT / "docs/development/sdk-scalar-readback.json").read_bytes()
-    assert scalar_abi["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+    assert scalar_abi["readbackSha256"] == sdk_digest(raw)
     assert scalar_abi["readbackSha256"] in section and "No release role is discharged." in section
     assert scalar_abi["readback"] == json.loads(raw)
     assert scalar_abi["readback"]["resultsSha256"] in section
@@ -246,7 +245,7 @@ def check_reports():
     section = human.stdout.split(heading)[1].split("\n## ")[0]
     check_framed_trace(conformance, COVERAGE["CONFORMANCE"], "docs/development/sdk-constructor-conformance.json", section)
     raw = (ROOT / "docs/development/sdk-constructor-readback.json").read_bytes()
-    assert conformance["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+    assert conformance["readbackSha256"] == sdk_digest(raw)
     assert conformance["readbackSha256"] in section and "No release role is discharged." in section
     readback = conformance["readback"]
     assert readback == json.loads(raw) and readback["operation"] == CONSTRUCTOR
@@ -262,7 +261,7 @@ def check_reports():
     section = human.stdout.split(heading)[1].split("\n## ")[0]
     check_framed_trace(inspection, COVERAGE["INSPECT_CONFORMANCE"], "docs/development/sdk-inspect-conformance.json", section)
     raw = (ROOT / "docs/development/sdk-inspect-readback.json").read_bytes()
-    assert inspection["readbackSha256"] == COVERAGE["SDK"]["digest"](raw)
+    assert inspection["readbackSha256"] == sdk_digest(raw)
     assert inspection["readbackSha256"] in section and "No release role is discharged." in section
     assert inspection["readback"] == json.loads(raw) and inspection["readback"]["operation"] == INSPECT
     assert inspection["readback"]["releaseCredit"] is False and inspection["readback"]["count"] == 65536
@@ -481,7 +480,7 @@ def check_reports():
                     for field, filename in (("sampleReportSha256", "sdk-initializer-deployment.json"),
                                             ("corpusReportSha256", "sdk-deployment-corpus.json")):
                         raw = (ROOT / "docs/development" / filename).read_bytes()
-                        assert evidence[field] == COVERAGE["SDK"]["digest"](raw) and evidence[field] in section
+                        assert evidence[field] == sdk_digest(raw) and evidence[field] in section
                     assert evidence["addressCorpusSha256"] == json.loads(raw)["addressCorpusSha256"]
                     assert evidence["addressCorpusSha256"] in section and "Fixed test entropy" in section
                 else:
@@ -517,7 +516,7 @@ def check_reports():
                         if name == ARGUMENTS:
                             raw = (ROOT / COVERAGE[prefix + "_PATH"]).read_bytes()
                             pin = COVERAGE[prefix + "_PIN"]
-                            assert pin == COVERAGE["SDK"]["digest"](raw) and pin in section
+                            assert pin == sdk_digest(raw) and pin in section
                             replay = json.loads(raw)
                             assert record[field] == {
                                 "reportSha256": pin,
@@ -529,7 +528,7 @@ def check_reports():
                         funded = record["fundedCall"]
                         audit = record["independentAudit"]
                         raw = (ROOT / "docs/development/sdk-pair-witness-audit.json").read_bytes()
-                        assert audit["reportSha256"] == COVERAGE["SDK"]["digest"](raw)
+                        assert audit["reportSha256"] == sdk_digest(raw)
                         assert audit["reportSha256"] in section
                         assert audit["scope"] == "independentPublicLedgerReceiptAndProof"
                         assert audit["releaseCredit"] is False
@@ -552,7 +551,7 @@ def check_reports():
                                       {"sdk-inspection-finality.json", "sdk-generated-inspection-finality.json"})
                     assert set(record["finalityReportSha256"]) == expected_files
                     for filename, pin in record["finalityReportSha256"].items():
-                        assert pin in section and pin == COVERAGE["SDK"]["digest"]((ROOT / "docs/development" / filename).read_bytes())
+                        assert pin in section and pin == sdk_digest((ROOT / "docs/development" / filename).read_bytes())
             elif key == "elaboration":
                 selected = {SCALAR: registration, CONSTRUCTOR: constructor_agreement, INSPECT: constructor_agreement,
                             PAIR: pair_registration, ARGUMENTS: pair_registration, CALLER: caller_source}[name]
@@ -651,7 +650,8 @@ def check_pin(directory, filename, mutate):
         assert render(json.loads(original)) == original
         path.write_bytes(render(value))
         result = run(directory, 2)
-        assert not result.stdout and filename in result.stderr and "differs from reviewed evidence" in result.stderr
+        assert not result.stdout and result.stderr.endswith(
+            f": error: {filename} differs from reviewed evidence, repeat the source audit and review\n")
     finally:
         path.write_bytes(original)
 
@@ -719,7 +719,7 @@ def check_join(data):
         role["policyDeclaration"] = "Wrong.observer"
         render = COVERAGE["VERIFY"]["RENDER"]
         identity = render["_stable"](render["_role_identity"](role)).encode()
-        role["provenance"]["roleIdentitySha256"] = COVERAGE["SDK"]["digest"](identity)
+        role["provenance"]["roleIdentitySha256"] = sdk_digest(identity)
 
     mutations = [
         lambda r, op: op.update(index=1),
@@ -911,7 +911,7 @@ def check_trace_rejections(data):
         encoded = json.dumps(wrong).encode()
         (root / audit).write_bytes(encoded)
         with patch.dict(COVERAGE["retained_pair_identities"].__globals__,
-                        PAIR_AUDIT_PIN=COVERAGE["SDK"]["digest"](encoded)):
+                        PAIR_AUDIT_PIN=sdk_digest(encoded)):
             reject(deployments, rows, root, "independent PairWitness audit differs")
         (root / audit).write_bytes(audit_raw)
         raw = (root / interruption).read_bytes()
@@ -926,7 +926,7 @@ def check_trace_rejections(data):
             encoded = json.dumps(report).encode()
             (root / evidence).write_bytes(encoded)
             coverage_globals = COVERAGE["retained_pair_identities"].__globals__
-            with patch.dict(coverage_globals, {pin: COVERAGE["SDK"]["digest"](encoded)}):
+            with patch.dict(coverage_globals, {pin: sdk_digest(encoded)}):
                 reject(deployments, rows, root, reason)
             shutil.copyfile(ROOT / evidence, root / evidence)
 
@@ -1211,7 +1211,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                 if other != prefix:
                     shutil.copyfile(DIRECTORY / other / name, path)
                     crossed = run(directory, 2)
-                    assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
+                    subject = str(Path(prefix) / name)
+                    assert not crossed.stdout and crossed.stderr.endswith(
+                        f": error: {subject} differs from reviewed evidence, repeat the source audit and review\n")
             shutil.copyfile(DIRECTORY / prefix / name, path)
 print(f"SDK coverage checked six operations, 36 scoped proofs and 24 open gates. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

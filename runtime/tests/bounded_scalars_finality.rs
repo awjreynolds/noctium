@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use base_crypto::fab::AlignedValue;
 use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
     check,
     client::{
@@ -16,10 +16,10 @@ use noctium_runtime::{
     },
     create_state, field_value,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
+    load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     prepare,
     proof::{LocalProver, PreparedProof, TrustedParameters},
-    zkir::IrSource,
 };
 use onchain_runtime::state::{
     ChargedState, ContractOperation, ContractState, EntryPointBuf, StateValue,
@@ -47,12 +47,12 @@ mod refusal;
 use refusal::{refused, refused_in};
 
 const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
-const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
+const SOURCE_SHA: &str = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27";
 const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const COMPILER_MANIFEST_SHA: &str =
-    "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6";
+    "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a";
 const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
-const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
+const IMPACT_SHA: &str = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f";
 const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const VK_SHA: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
 
@@ -60,7 +60,7 @@ fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 fn setting(name: &str) -> Result<String> {
-    Ok(env::var(name).with_context(|| name.to_string())?)
+    env::var(name).with_context(|| name.to_string())
 }
 fn policy() -> NetworkPolicy {
     NetworkPolicy {
@@ -149,7 +149,7 @@ fn total_is_read_only_at_the_width_that_the_plan_declares() -> Result<()> {
 struct Material {
     bundle: VerifiedBundle,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
 }
 fn material(root: &Path) -> Result<Material> {
@@ -165,7 +165,7 @@ fn material(root: &Path) -> Result<Material> {
     );
     let plan: Plan = serde_json::from_slice(plan_bytes)?;
     ensure!(plan.entrypoint == "apply", "wrong operation");
-    let circuit = IrSource::load(circuit_bytes)?;
+    let circuit = load_circuit(circuit_bytes)?;
     ensure!(circuit.k() == 9, "wrong row power");
     let srs = fs::read(root.join("params/bls_midnight_2p9"))?;
     let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
@@ -293,7 +293,7 @@ fn bounded_scalars_funded_finality() -> Result<()> {
         )?;
         refused_in(
             "an expected sum of 509",
-            bad.preimage.check(&material.circuit),
+            bad.preimage.check(material.circuit.as_ir()),
             "Failed direct assertion",
         );
         let good = prepare(

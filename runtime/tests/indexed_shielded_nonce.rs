@@ -1,8 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
-};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters};
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -40,7 +38,7 @@ fn indexed_shielded_nonce_matches_compact_and_discards_the_high_byte() -> anyhow
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("IndexedShieldedNonce.evolve.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("IndexedShieldedNonce.evolve.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -114,7 +112,7 @@ fn indexed_shielded_nonce_generates_and_binds_native_proof() -> anyhow::Result<(
         hex::encode(Sha256::digest(&relation_bytes)),
         INDEXED_SHIELDED_NONCE_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), INDEXED_SHIELDED_NONCE_K);
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_INDEXED_SHIELDED_NONCE_PROOF_PARAMETERS")

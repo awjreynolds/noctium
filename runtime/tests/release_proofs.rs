@@ -11,8 +11,8 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, artifacts::digest, check, create_state, field_decimal, field_value, prepare, profile,
-    proof::TrustedParameters, zkir::IrSource,
+    Db, Plan, artifacts::digest, check, create_state, field_decimal, field_value, load_circuit,
+    prepare, profile, proof::TrustedParameters,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -197,7 +197,7 @@ fn parameters(row: &Json, k: u8) -> Result<(TrustedParameters, ParamsVerifier)> 
 fn prove(row: &Json) -> Result<Proved> {
     let operation = text(row, "operation")?.to_owned();
     let plan: Plan = serde_json::from_slice(&fs::read(text(row, "plan")?)?)?;
-    let circuit = IrSource::load(fs::read(text(row, "circuit")?)?.as_slice())?;
+    let circuit = load_circuit(fs::read(text(row, "circuit")?)?.as_slice())?;
     ensure!(
         profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()),
         "{operation}: the plan names another profile"
@@ -222,6 +222,19 @@ fn prove(row: &Json) -> Result<Proved> {
         prepare(&plan, &inputs, state, &INITIAL_PARAMETERS, address)
     };
     let initial = create_state(&plan, &state)?;
+    if matches!(
+        operation.as_str(),
+        "EscrowVault.release" | "EligibilityRegistry.authorize"
+    ) {
+        let mut arguments = state.clone();
+        for name in ["used", "credited", "payee"] {
+            arguments.remove(name);
+        }
+        ensure!(
+            noctium_runtime::constructor::deployment_state(&plan, &arguments)? == initial,
+            "{operation}: constructor differs from expected initial state"
+        );
+    }
     let (initial, expected) = match outcome {
         Outcome::Successor(expected) => (initial, create_state(&plan, &expected)?),
         Outcome::SpentOnce(nullifier) => {

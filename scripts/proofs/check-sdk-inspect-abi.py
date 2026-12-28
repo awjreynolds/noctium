@@ -9,21 +9,21 @@ MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKInspectABI.lean"
 SOURCE_SHA256 = "5535c4f39bc30debf12f251b897c6bc7241dd774c53a3cb8b4f5e47ba7c212a4"
 FRAME = "tests/ConstructorPreflight.lean"
-FRAME_SHA256 = "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
 RETAINED = "docs/development/sdk-inspect-abi.json"
 REPORT = "59fbe6ade863266c24905b37f10d12d859f67a37df29673d1b0221e6eda8696a"
-PROOFS = "83288022350b57c2f38705baff92b4ff8773855d969878279eb32d2c12a37f1d"
+PROOFS = "8e59e9eac5de3ea10a1b81682c1eaf532efe8cc2f93f67082e1c7aeadee1ab97"
 ARTIFACTS = {
-    "ConstructorPreflight.inspect.impact.json": "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c",
+    "ConstructorPreflight.inspect.impact.json": "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466",
     "ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
     "bindings/typescript/ConstructorPreflight.inspect.ts": "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a",
-    "noctium.json": "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
+    "noctium.json": "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
 }
 SUPPORT = {
     "proofs/SDKConstructorInspectOperation.lean": "0d4019facfd6b72d99053a64ac0b8b50b3cc01c5adf9fb3a037eaaada38efbea",
     "proofs/SDKConstructorInspectBridge.lean": "0bfd5d84a9ab399741ff7d666a946309195243a3de0f5f27ee8be46916fe438d",
-    "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4",
-    "proofs/SDKInitializerRelation.lean": "633cc7c19f3f778eb1fd3e5f78f69bdc01055cab07dcf6d0593a09bc53287664",
+    "proofs/SDKConstructorInspectVerification.lean": "a1ee5268b623873f717ff468eb58d8ca28ecd3ea476bf06f43329d2d77afc653",
+    "proofs/SDKInitializerRelation.lean": "fac27813e0709863f66d74e3241af5d06943da06e9cd376293f38825e7d54b77",
     "Noctium/Verification/ImpactDecimal.lean": "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKInspectABI.lean": "9320469f0c9322f3bf6cc95f17252b0575f3648fd863ef111a003ae76b9d0789",
     "scripts/proofs/build-sdk-inspect-client.sh": "740dadec1e8be7d6da9e0934a8dd515f9323fe382b456695cfb01cb670437aeb",
@@ -31,9 +31,9 @@ SUPPORT = {
     "scripts/proofs/check-sdk-inspect-frames.py": "673817b4b21678ea592a7e7895a3f1d76cc85ec36afaff60acdb7bedbd7eab3e",
     "scripts/proofs/check-sdk-inspect-runtime.sh": "c4a159db2c5202ef52ce28f6299030b11e7c4474dcb4b1693db620a3d29b8115",
     "sdk/typescript/test/generated/constructor-frames.mjs": "79bfb902ad8bcd6b189cc6cdac0a280acb4c6870b3394781a76d9e85b4aa0c4d",
-    "runtime/tests/constructor_preflight.rs": "86e0bd2fb1a8fc8f555899a5712db577f6d46b96753723a2806bc84504a44f40",
-    "sdk/typescript/src/binding.ts": "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
-    "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a"
+    "runtime/tests/constructor_preflight.rs": "66071f344c8b094caa81255dd29b08ee14229d4ce1cf756fea6b1454459b1704",
+    "sdk/typescript/src/binding.ts": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
+    "sdk/typescript/src/index.ts": "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998"
 }
 
 

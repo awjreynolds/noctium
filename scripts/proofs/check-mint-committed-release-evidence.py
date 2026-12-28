@@ -6,7 +6,7 @@ import sys
 REPORT = "200741f48c48c2c5ad32729136dfe6cc8694c5064aa0503f3bb43fe1455afb14"
 MODEL = "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0"
 # Compile both committed release proof modules with Elab.async=false.
-PROOFS = "70647628d5694ebb197d796ea4e5a4ff53cb691eeb6a22b756c7ad397169f244"
+PROOFS = "e558ab29d0b5fc14c37ee29e0db30766ef1477d8ad4ff82af8d166869378b38b"
 
 
 def replay(directory: Path, exporter: str) -> None:

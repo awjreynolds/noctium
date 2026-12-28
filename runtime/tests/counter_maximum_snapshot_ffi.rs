@@ -2,8 +2,8 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, native_ffi, prepare,
-    zkir::IrSource,
+    Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, load_circuit,
+    native_ffi, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused_in;
@@ -44,8 +44,10 @@ fn two_parent_state(selected: u64) -> ChargedState<Db> {
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -165,7 +167,7 @@ fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
 
     let plan_bytes = std::fs::read(directory.join("CounterAmounts.apply.impact.json")).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join("CounterAmounts.apply.zkir"))
             .unwrap()
             .as_slice(),

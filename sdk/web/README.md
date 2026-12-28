@@ -1,5 +1,7 @@
 # Browser proof worker
 
+[What to back up before the first call](../backup.md)
+
 Use a browser with module workers, WebAssembly, secure random bytes and
 structured cloning. Serve the application from HTTPS or loopback. The test
 uses a static loopback server and a test verdict endpoint. The worker runs

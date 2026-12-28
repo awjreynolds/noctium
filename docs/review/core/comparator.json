@@ -1,0 +1,35 @@
+{
+  "challenge_module": "CoreChallenge",
+  "solution_module": "Noctium.CoreSolution",
+  "theorem_names": [
+    "Noctium.Backend.Impact.fieldsInOrder",
+    "Noctium.Backend.Impact.checkpointGroup",
+    "Noctium.Backend.Impact.appendCheckpoint",
+    "Noctium.Backend.Impact.checkedNames",
+    "Noctium.Backend.Impact.logicalPlan",
+    "Noctium.Backend.Impact.rootLayout",
+    "Noctium.Backend.Native.physicalExpectation",
+    "Noctium.Backend.Native.acceptedBounds",
+    "Noctium.Backend.Zkir.guardedInputs",
+    "Noctium.Backend.Zkir.orderedGroups",
+    "Noctium.Backend.Zkir.publicReturnLast",
+    "Noctium.Backend.Zkir.checkedRelation",
+    "Noctium.Backend.Zkir.acceptedOriginal",
+    "Noctium.Compiler.matchingGuards",
+    "Noctium.Compiler.bareDup",
+    "CoreLines.elaborateCompositePathWriteOrder",
+    "CoreLines.pathWriteCompositeOpsOrder",
+    "CoreLines.compositeWritePathOpsOrder",
+    "CoreLines.nativePlanJsonCheckedOrder",
+    "CoreLines.compileArtifactsOrder",
+    "CoreLines.execute_nextOrder",
+    "CoreLines.finishOrder",
+    "CoreLines.advanceOrder",
+    "CoreLines.verify_service_responseOrder"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}

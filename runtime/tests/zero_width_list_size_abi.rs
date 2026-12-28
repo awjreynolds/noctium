@@ -1,29 +1,28 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_list_head},
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-fn operation(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn operation(directory: &Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NativeZeroWidthListMaybe.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
-fn run(operation: &(Plan, IrSource), state: &ChargedState<Db>) -> Result<Execution> {
+fn run(operation: &(Plan, CheckedCircuit), state: &ChargedState<Db>) -> Result<Execution> {
     let execution = prepare(
         &operation.0,
         &BTreeMap::new(),
@@ -39,8 +38,10 @@ fn run(operation: &(Plan, IrSource), state: &ChargedState<Db>) -> Result<Executi
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

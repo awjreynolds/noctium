@@ -8,10 +8,9 @@ use noctium_runtime::{
     artifacts::digest,
     check,
     collection_ffi::noctium_ledger_collection_size,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{INVALID_ARGUMENT, OK, noctium_native_result_free},
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value, json};
@@ -62,7 +61,7 @@ fn reads_pair_claims_initial_and_written_uint8_bounds() -> anyhow::Result<()> {
             "{contract} initial total"
         );
 
-        let circuit = IrSource::load(fs::File::open(claim.path.with_extension("claim.zkir"))?)?;
+        let circuit = load_circuit(fs::File::open(claim.path.with_extension("claim.zkir"))?)?;
         let execution = prepare(
             &plan,
             &BTreeMap::from([

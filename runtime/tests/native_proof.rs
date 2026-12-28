@@ -282,7 +282,7 @@ fn authenticated_malformed_keys_reject_before_private_input() {
                 .iter()
                 .find(|entry| entry.role == Role::Circuit)
                 .unwrap();
-            let circuit = noctium_runtime::zkir::IrSource::load(
+            let circuit = noctium_runtime::load_circuit(
                 fs::read(source.join(&circuit.path)).unwrap().as_slice(),
             )
             .unwrap();
@@ -367,7 +367,13 @@ fn actual_source_claim_proves_verifies_and_attaches_without_subprocesses() {
         .err(),
         Some(Error::UnauthenticatedBundle)
     );
-    assert!(artifacts::verify(root.as_ref(), Some(&"0".repeat(64))).is_err());
+    assert_eq!(
+        artifacts::verify(root.as_ref(), Some(&"0".repeat(64)))
+            .err()
+            .unwrap()
+            .code,
+        "manifest_digest_mismatch"
+    );
     let bundle = artifacts::verify(root.as_ref(), Some(&digest)).unwrap();
     assert_eq!(
         bundle.authenticated_manifest_sha256(),
@@ -375,7 +381,7 @@ fn actual_source_claim_proves_verifies_and_attaches_without_subprocesses() {
     );
     use transient_crypto::proofs::Zkir as _;
     let circuit = bundle.file(artifacts::Role::Circuit).unwrap();
-    let k = noctium_runtime::zkir::IrSource::load(circuit).unwrap().k();
+    let k = noctium_runtime::load_circuit(circuit).unwrap().k();
     let params = TrustedParameters::from_bytes(&parameter_bytes, k, &parameter_digest).unwrap();
     assert_eq!(
         PreparedProof::from_config(
@@ -456,7 +462,19 @@ fn actual_source_claim_proves_verifies_and_attaches_without_subprocesses() {
         }
     }
     let _cleanup = RemoveBundle(proof_bundle_dir.clone());
-    assert!(artifacts::verify(&proof_bundle_dir, Some(&digest)).is_err());
+    assert_eq!(
+        fs::metadata(proof_bundle_dir.join("keys/entrypoint.prover"))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::NotFound
+    );
+    assert_eq!(
+        artifacts::verify(&proof_bundle_dir, Some(&digest))
+            .err()
+            .unwrap()
+            .code,
+        "io_error"
+    );
     let ContractAction::Deploy(deploy) = prepared
         .deployment_intent()
         .unwrap()

@@ -16,6 +16,7 @@ use noctium_runtime::{
     },
     construct_state,
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
+    load_circuit,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
@@ -25,7 +26,6 @@ use noctium_runtime::{
     witness_execution::{
         WitnessClient, WitnessClientCommand as Command, WitnessClientReply as Reply,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::state::ContractState;
 use rand::{
@@ -279,7 +279,7 @@ async fn run() -> Result<Json> {
         ))?;
         let bundle = artifacts::verify(Path::new(&path), Some(&pin))?;
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let relation = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let relation = load_circuit(bundle.file(Role::Circuit)?)?;
         ensure!(plan.entrypoint == entry, "wrong bundled entrypoint");
         plans.insert(entry, plan);
         relations.insert(entry, relation);
@@ -442,7 +442,7 @@ async fn run() -> Result<Json> {
             *first_input = *first_input + Fr::from(1u64);
             refusals.add(
                 "a changed packed input",
-                altered.preimage.check(&relations["writeRecord"]),
+                altered.preimage.check(relations["writeRecord"].as_ir()),
                 "Public transcript input mismatch",
             );
         }

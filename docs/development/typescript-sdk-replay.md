@@ -1,6 +1,6 @@
 # TypeScript SDK replay
 
-> Current qualification needs evidence from R16-review, R4, R5, R6-i, R6-records, R8, R9d-Bounded, R9d-Pairs, R9d-ScalarWitness. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 This development check covers the ScalarWitness.claim fixture. Issue
 [#95](https://github.com/awjreynolds/noctium/issues/95) still governs release
@@ -15,6 +15,8 @@ Native to Bool. The TypeScript generator now exposes this field as
 checks the generated type and the unmodified native plan. PrivateClaim
 has no host witness or control plan. Its native K9 transactions do not
 qualify the generated client for live transactions on Node or Chrome.
+
+The generated client requires a well-formed intentSha256 from the prove transport and passes it on. It does not check that the digest belongs to the intent. The offline readbacks use a placeholder digest.
 
 ## Runs not repeated on the current build
 

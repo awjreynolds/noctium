@@ -1,7 +1,9 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -11,21 +13,23 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
 
 fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
 }
 
-fn fixture(contract: &str, entry: &str) -> (Plan, IrSource) {
+fn fixture(contract: &str, entry: &str) -> (Plan, CheckedCircuit) {
     let artifacts = PathBuf::from(std::env::var_os("NOCTIUM_NATIVE_TEST_ARTIFACTS").unwrap());
     let prefix = format!("{contract}.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(artifacts.join(format!("{prefix}.impact.json"))).unwrap())
             .unwrap();
     let relation =
-        IrSource::load(fs::File::open(artifacts.join(format!("{prefix}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(artifacts.join(format!("{prefix}.zkir"))).unwrap()).unwrap();
     (plan, relation)
 }
 
@@ -55,7 +59,7 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     let address = coin_structure::contract::ContractAddress::default();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let run = |plan: &Plan,
-               circuit: &IrSource,
+               circuit: &CheckedCircuit,
                args: BTreeMap<String, Value>,
                state: &ChargedState<Db>| {
         let execution = prepare(plan, &args, state, params, address).unwrap();
@@ -94,7 +98,7 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     assert_eq!(full.returns_json()["fullStatus"], true);
     full.preimage.public_transcript_outputs[0] = 0u64.into();
     refused(
-        full.preimage.check(&full_circuit),
+        full.preimage.check(full_circuit.as_ir()),
         "Public transcript input mismatch",
     );
     let before_full_append = state_bytes(&state);
@@ -126,7 +130,7 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     );
     matching_empty.preimage.public_transcript_outputs[0] = 0u64.into();
     refused(
-        matching_empty.preimage.check(&check_circuit),
+        matching_empty.preimage.check(check_circuit.as_ir()),
         "Public transcript input mismatch",
     );
     assert_eq!(
@@ -166,7 +170,7 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     );
     reset_result.preimage.public_transcript_outputs[0] = 1u64.into();
     refused(
-        reset_result.preimage.check(&reset_circuit),
+        reset_result.preimage.check(reset_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }
@@ -234,7 +238,10 @@ fn indexed_merkle_writes_match_compact_and_keep_the_highest_cursor() {
     }
     for index in [4, u64::MAX] {
         let args = inputs(index, "leafHash", digest(3));
-        assert!(prepare(&hash.0, &args, &state, params, address).is_err());
+        exact::refused(
+            prepare(&hash.0, &args, &state, params, address),
+            "MerkleTree insertion index exceeds its capacity",
+        );
     }
     let mut args = inputs(u64::MAX, "leafHash", digest(3));
     args.insert("active".into(), json!(false));

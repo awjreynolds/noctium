@@ -1,13 +1,13 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::ChargedState;
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
-fn load(name: &str) -> Result<(Plan, IrSource)> {
+fn load(name: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan: Plan = serde_json::from_str(match name {
         "initializeOwner" => include_str!(
             "fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.impact.json"
@@ -32,7 +32,7 @@ fn load(name: &str) -> Result<(Plan, IrSource)> {
         ),
         _ => anyhow::bail!("unknown fixture entrypoint {name}"),
     };
-    Ok((plan, IrSource::load(circuit_bytes)?))
+    Ok((plan, load_circuit(circuit_bytes)?))
 }
 
 fn bytes_value(value: &[u8]) -> Json {
@@ -86,9 +86,9 @@ fn outputs(step: &noctium_runtime::Execution) -> Json {
     Json::Object(step.returns_json().into_iter().collect())
 }
 
-fn run<'a>(
-    plan: &'a Plan,
-    circuit: &IrSource,
+fn run(
+    plan: &Plan,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<noctium_runtime::Execution> {

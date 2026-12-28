@@ -1,8 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Context;
 use noctium_runtime::{
-    Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
+    Expr, FabHashInput, Plan, check, create_state, evaluate, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -36,7 +38,7 @@ fn mixed_fab_persistent_hash_matches_compact_and_native_relation() -> anyhow::Re
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("MixedFabPersistentHash.hash.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         directory.join("MixedFabPersistentHash.hash.zkir"),
     )?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -98,7 +100,7 @@ fn empty_fab_bytes_preserve_hashes_and_assertions() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("EmptyFabBytes.hash.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("EmptyFabBytes.hash.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("EmptyFabBytes.hash.zkir"))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -136,13 +138,16 @@ fn empty_fab_bytes_preserve_hashes_and_assertions() -> anyhow::Result<()> {
         );
         execution.preimage.private_transcript[0] = Fr::from(0u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
     }
 
     inputs.insert("mustPass".into(), json!(false));
-    assert!(prepare(&plan, &inputs, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &inputs, &initial, parameters, address),
+        "helper assertion failed",
+    );
     Ok(())
 }
 
@@ -185,7 +190,7 @@ fn wide_fab_bytes_match_compact_and_bind_native_chunks() -> anyhow::Result<()> {
         let stem = format!("WideFabBytes.{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let mut supplied = BTreeMap::from([("payload".into(), bytes(&payload[..length]))]);
         if let Some(value) = value {
@@ -210,7 +215,10 @@ fn wide_fab_bytes_match_compact_and_bind_native_chunks() -> anyhow::Result<()> {
             let high_octet = &mut execution.preimage.private_transcript[length - 1];
             assert_eq!(*high_octet, Fr::from(u64::from(payload[length - 1])));
             *high_octet = *high_octet + Fr::from(256u64);
-            refused(execution.preimage.check(&circuit), "Bit bound failed");
+            refused(
+                execution.preimage.check(circuit.as_ir()),
+                "Bit bound failed",
+            );
         }
     }
     Ok(())
@@ -241,7 +249,7 @@ fn root_fab_vectors_match_compact_digests() -> anyhow::Result<()> {
         let stem = format!("RootFabVector.{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let execution = prepare(
             &plan,
@@ -292,7 +300,7 @@ fn wide_fab_vectors_match_compact_digests() -> anyhow::Result<()> {
         let stem = format!("WideFabVectors.hash{length}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         let mut inputs = (0..length)
             .map(|index| (format!("lane{index}"), json!(index.to_string())))
             .collect::<BTreeMap<_, _>>();

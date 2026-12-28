@@ -162,7 +162,7 @@ private theorem expected_all_active_group_guards (state : List StateDecl) [FlatR
   have single : ∀ operation ∈ plan.operations, operation.fieldGroups = [operation.fields] := by
     intro operation inside
     have supported := (admittedOps operation inside).1
-    cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups]
+    cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups, Impact.Op.fields]
   obtain ⟨_, _, _, widths⟩ := ImpactTranscriptSchedule.scalar_source_shapes plan guardShape single
   have sourceLength : (GenericStateCircuitParts.activityGuardSources plan).length =
       plan.operations.length := by

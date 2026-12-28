@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Expr, Instruction, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Expr, Instruction, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -66,7 +66,7 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("GuardedZeroWidthSet.update.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("GuardedZeroWidthSet.update.zkir"),
     )?)?;
     assert_eq!(plan.state.len(), 1);
@@ -139,7 +139,7 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
     )?;
     refused_in(
         "changed guard must reject in ZKIR check",
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -154,7 +154,7 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
     )?;
     refused_in(
         "changed result must reject in ZKIR check",
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

@@ -28,7 +28,7 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
         ),
         (
             Role::Plan,
-            "a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b",
+            "3cf13a318e1863688453a5105ff21ec6e7c3a3076c3e086dc5f55e231f41e394",
         ),
         (
             Role::WitnessBinding,

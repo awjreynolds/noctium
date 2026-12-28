@@ -1,6 +1,6 @@
 # Typed-witness qualification
 
-> Current qualification needs evidence from R14, R5, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
@@ -226,7 +226,8 @@ python3 -B scripts/localnet/record-host-recovery.py \
 
 The command measures the digests of the bundle, parameters, WebAssembly module and
 provider. It finds the four transactions in their blocks and compares the four contract
-states with the node. A half that names another bundle, chain or circuit size is refused.
+states with the node. It also records the rows of the finalized events, and the attempt
+and contract address that the declined approval named. A half that names another bundle, chain or circuit size is refused.
 `scripts/localnet/check-host-recovery.py` then compares the two hosts, and the record is
 written only when it passes. It reads the circuit size from the verifier key and the state
 sizes and digests from [the state record](../../tests/fixtures/scalar-witness/states.json),

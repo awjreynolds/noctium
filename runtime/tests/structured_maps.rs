@@ -1,8 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, Plan, check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -33,7 +35,7 @@ fn assert_balance(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array");
     };
-    let StateValue::Map(map) = &*array.get(0).expect("balances map exists") else {
+    let StateValue::Map(map) = array.get(0).expect("balances map exists") else {
         panic!("expected balances map");
     };
     assert_eq!(map.size(), expected_size);
@@ -60,12 +62,15 @@ fn assert_result(execution: &noctium_runtime::Execution, expected: u64) {
     );
 }
 
-fn load_entrypoint(directory: &std::path::Path, stem: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn load_entrypoint(
+    directory: &std::path::Path,
+    stem: &str,
+) -> anyhow::Result<(Plan, CheckedCircuit)> {
     Ok((
         serde_json::from_slice(&std::fs::read(
             directory.join(format!("{stem}.impact.json")),
         )?)?,
-        IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -124,7 +129,7 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     let count = fixture("count")?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
-    let run = |(plan, circuit): &(Plan, IrSource), inputs, state: &ChargedState<Db>| {
+    let run = |(plan, circuit): &(Plan, CheckedCircuit), inputs, state: &ChargedState<Db>| {
         let execution = prepare(plan, &inputs, state, params, address)?;
         check(&execution, circuit)?;
         Ok::<_, anyhow::Error>(execution)
@@ -201,15 +206,15 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     assert_eq!(inactive.returns_json()["innerSize"], "0");
     assert_eq!(oracle["inactive"], "0");
     assert_eq!(inactive.after.state, empty_after_remove);
-    assert!(
+    exact::refused(
         prepare(
             &count.0,
             &query(missing, true),
             &empty_after_remove,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "missing map path key",
     );
     assert_eq!(oracle["missingRejected"], true);
 
@@ -229,7 +234,7 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     )?;
     assert_eq!(altered.returns_json()["innerSize"], "9");
     refused(
-        altered.preimage.check(&count.1),
+        altered.preimage.check(count.1.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -266,15 +271,16 @@ fn guarded_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow:
             ("enabled".into(), json!(enabled)),
         ])
     };
-    let run =
-        |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-            let execution = prepare(&operation.0, args, state, parameters, address)?;
-            assert_eq!(
-                check(&execution, &operation.1)?,
-                execution.activity_schedule
-            );
-            Ok::<_, anyhow::Error>(execution)
-        };
+    let run = |operation: &(Plan, CheckedCircuit),
+               args: &BTreeMap<String, Json>,
+               state: &ChargedState<Db>| {
+        let execution = prepare(&operation.0, args, state, parameters, address)?;
+        assert_eq!(
+            check(&execution, &operation.1)?,
+            execution.activity_schedule
+        );
+        Ok::<_, anyhow::Error>(execution)
+    };
 
     let sibling = run(&seed, &seed_args(false, 513, 22, false, 42), &initial)?;
 
@@ -350,7 +356,7 @@ fn record_map_keys_preserve_strict_lookup_and_distinct_members() -> anyhow::Resu
         Ok(execution.returns_json()["storedValue"].clone())
     };
 
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     let records = [(true, 513, 11u16), (false, 513, 22u16), (true, 514, 33u16)];
     for (active, amount, value) in records {
         let arguments = update_args(active, amount, value);
@@ -399,10 +405,13 @@ fn record_map_keys_preserve_strict_lookup_and_distinct_members() -> anyhow::Resu
     assert_eq!(removed.returns_json()["presentBefore"], json!(true));
     assert_eq!(removed.returns_json()["presentAfter"], json!(false));
     state = removed.after.state;
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     assert_eq!(read(false, 513, &state)?, json!("22"));
     assert_eq!(read(true, 514, &state)?, json!("33"));
-    assert!(read(true, 65536, &state).is_err());
+    exact::refused(
+        read(true, 65536, &state),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
@@ -430,12 +439,13 @@ fn record_map_composes_typed_keys_and_values() -> anyhow::Result<()> {
         arguments.insert("code".into(), json!(code.to_string()));
         arguments
     };
-    let run =
-        |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-            let result = prepare(&operation.0, args, state, parameters, address)?;
-            assert_eq!(check(&result, &operation.1)?, result.activity_schedule);
-            Ok::<_, anyhow::Error>(result)
-        };
+    let run = |operation: &(Plan, CheckedCircuit),
+               args: &BTreeMap<String, Json>,
+               state: &ChargedState<Db>| {
+        let result = prepare(&operation.0, args, state, parameters, address)?;
+        assert_eq!(check(&result, &operation.1)?, result.activity_schedule);
+        Ok::<_, anyhow::Error>(result)
+    };
     let read = |active, amount, state: &ChargedState<Db>| -> anyhow::Result<(Json, Json)> {
         let returns = run(&lookup, &key(active, amount), state)?.returns_json();
         Ok((
@@ -471,24 +481,30 @@ fn record_map_composes_typed_keys_and_values() -> anyhow::Result<()> {
     assert_eq!(removed.returns_json()["presentBefore"], json!(true));
     assert_eq!(removed.returns_json()["presentAfter"], json!(false));
     state = removed.after.state;
-    assert!(read(true, 513, &state).is_err());
+    exact::refused(read(true, 513, &state), "missing map path key");
     assert_eq!(read(false, 513, &state)?, (json!(false), json!("22")));
-    assert!(run(&put, &put_args(true, 65536, false, 7), &state).is_err());
-    assert!(run(&put, &put_args(true, 513, false, 65536), &state).is_err());
+    exact::refused(
+        run(&put, &put_args(true, 65536, false, 7), &state),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
+    exact::refused(
+        run(&put, &put_args(true, 513, false, 65536), &state),
+        "invalid input 'code': unsigned value outside declared type",
+    );
     let mut wrong_value_plan = lookup.0.clone();
     wrong_value_plan.state[0].kind["tree"]["map"][1]["composite"]["fields"]
         .as_array_mut()
         .expect("composed Map value fields")
         .swap(0, 1);
-    assert!(
+    exact::refused(
         prepare(
             &wrong_value_plan,
             &key(false, 513),
             &state,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record Map read differs from state schema",
     );
     Ok(())
 }
@@ -632,7 +648,10 @@ fn nested_record_key_map_reads_inserts_and_guarded_removes() -> anyhow::Result<(
     assert_eq!(miss.returns_json()["storedValue"], json!("0"));
     let mut invalid_miss_args = miss_args;
     invalid_miss_args.insert("shouldRead".into(), json!(true));
-    assert!(prepare(&lookup, &invalid_miss_args, &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&lookup, &invalid_miss_args, &state, parameters, address),
+        "missing map path key",
+    );
 
     let mut inactive_args = key_args(1, false, 513);
     inactive_args.insert("removeIt".into(), json!(false));
@@ -716,15 +735,16 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
             ("amount".into(), json!(amount.to_string())),
         ])
     };
-    let run =
-        |operation: &(Plan, IrSource), args: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-            let execution = prepare(&operation.0, args, state, parameters, address)?;
-            assert_eq!(
-                check(&execution, &operation.1)?,
-                execution.activity_schedule
-            );
-            Ok::<_, anyhow::Error>(execution)
-        };
+    let run = |operation: &(Plan, CheckedCircuit),
+               args: &BTreeMap<String, Json>,
+               state: &ChargedState<Db>| {
+        let execution = prepare(&operation.0, args, state, parameters, address)?;
+        assert_eq!(
+            check(&execution, &operation.1)?,
+            execution.activity_schedule
+        );
+        Ok::<_, anyhow::Error>(execution)
+    };
 
     for (owner_byte, active, accepted, code) in [
         (1, true, false, 7u16),
@@ -802,7 +822,10 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
     assert_eq!(absent.returns_json()["storedCode"], json!("0"));
     let mut invalid_miss = miss;
     invalid_miss.insert("shouldRead".into(), json!(true));
-    assert!(prepare(&lookup.0, &invalid_miss, &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&lookup.0, &invalid_miss, &state, parameters, address),
+        "missing map path key",
+    );
 
     let inactive_default = run(&default, &default_args(1, true, 513, false), &default_state)?;
     assert_eq!(
@@ -903,7 +926,7 @@ fn nested_record_key_map_reads_and_writes_typed_record_values() -> anyhow::Resul
 #[test]
 fn structured_helper_binds_guarded_bytes32_map_effects_and_returns() {
     let plan: Plan = serde_json::from_str(PLAN).expect("source map plan parses");
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(CIRCUIT).expect("source ZKIR parses");
     let initial = create_state(&plan, &BTreeMap::from([("balances".into(), json!([]))]))
         .expect("empty balances map creates");
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -978,7 +1001,7 @@ fn structured_helper_binds_guarded_bytes32_map_effects_and_returns() {
     altered_guard.private_transcript = active.private_transcript.clone();
     altered_guard.public_transcript_outputs = active.public_transcript_outputs.clone();
     refused(
-        altered_guard.check(&circuit),
+        altered_guard.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }
@@ -1012,12 +1035,13 @@ fn nested_record_map_defaults_insert_replace_and_preserve_siblings() -> anyhow::
         inputs.insert("enabled".into(), json!(enabled));
         inputs
     };
-    let run =
-        |entry: &(Plan, IrSource), inputs: &BTreeMap<String, Json>, state: &ChargedState<Db>| {
-            let execution = prepare(&entry.0, inputs, state, parameters, address)?;
-            assert_eq!(check(&execution, &entry.1)?, execution.activity_schedule);
-            Ok::<_, anyhow::Error>(execution)
-        };
+    let run = |entry: &(Plan, CheckedCircuit),
+               inputs: &BTreeMap<String, Json>,
+               state: &ChargedState<Db>| {
+        let execution = prepare(&entry.0, inputs, state, parameters, address)?;
+        assert_eq!(check(&execution, &entry.1)?, execution.activity_schedule);
+        Ok::<_, anyhow::Error>(execution)
+    };
 
     let mut state = create_state(
         &initialize.0,

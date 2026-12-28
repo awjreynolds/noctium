@@ -251,6 +251,10 @@ impl WitnessExecution {
     /// Authenticate the typed source artifacts, freeze the deployment address, and begin source
     /// execution. `source_inputs` contains the original public and private Lean arguments.
     /// `chain_parameters` are the current parameters of the chain that will run the call.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn begin(
         bundle: &VerifiedBundle,
         state_config: &[u8],
@@ -846,6 +850,10 @@ impl WitnessContractTarget {
 
     /// Append authenticated verifiers during bootstrap and optionally lock the authority.
     /// The caller retains the current token if construction or client startup fails.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn start_installation_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -866,6 +874,10 @@ impl WitnessContractTarget {
 
     /// Replace the active single-key maintenance authority after all authenticated verifiers
     /// have been installed. The current token stays with the caller on any startup failure.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn start_authority_rotation_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -885,6 +897,10 @@ impl WitnessContractTarget {
 
     /// Replace one prior verifier with the authenticated verifier selected at staged deployment.
     /// The signed update removes and inserts the V4 key together, leaving the authority active.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn start_verifier_key_replacement_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -904,6 +920,10 @@ impl WitnessContractTarget {
 
     /// Insert the authenticated circuit bytes for one known operation into an unlocked
     /// development contract. The current token stays with the caller on startup failure.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn start_ir_insert_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -923,6 +943,10 @@ impl WitnessContractTarget {
 
     /// Remove that same circuit metadata while retaining the operation's verifier key.
     /// The current token stays with the caller on startup failure.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the host request fields at the witness entry point"
+    )]
     pub fn start_ir_remove_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -1228,6 +1252,10 @@ pub enum WitnessClientCommand {
 }
 
 /// A host reply for an existing native client request.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the public payload types unchanged for callers matching replies by value"
+)]
 pub enum WitnessClientReply {
     Snapshot(client::Snapshot),
     Funded(UnsealedTransaction),
@@ -1733,7 +1761,7 @@ mod tests {
         let pins: Json = serde_json::from_slice(&pins_bytes).unwrap();
         assert_eq!(
             pins["sourceSha256"],
-            "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb"
+            "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153"
         );
         assert_eq!(
             pins["profileSha256"],
@@ -1798,8 +1826,7 @@ mod tests {
         );
         let parameters = |bundle: &crate::artifacts::VerifiedBundle| {
             let circuit =
-                crate::zkir::IrSource::load(bundle.file(crate::artifacts::Role::Circuit).unwrap())
-                    .unwrap();
+                crate::load_circuit(bundle.file(crate::artifacts::Role::Circuit).unwrap()).unwrap();
             let k = circuit.k();
             let bytes = std::fs::read(srs_root.join(format!("bls_midnight_2p{k}"))).unwrap();
             let digest = match k {
@@ -2064,13 +2091,9 @@ mod tests {
             .unwrap()
             .to_owned();
         let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
-        let contract = WitnessContractTarget::from_state_config(
-            bundles,
-            br#"{"state":{}}"#,
-            TTL,
-            &mut OsRng,
-        )
-        .unwrap();
+        let contract =
+            WitnessContractTarget::from_state_config(bundles, br#"{"state":{}}"#, TTL, &mut OsRng)
+                .unwrap();
         let operation = contract.operation(&entrypoint, &parameters, TTL).unwrap();
         let policy = client::NetworkPolicy {
             network_id: "noctium-test".into(),
@@ -2203,13 +2226,9 @@ mod tests {
             .unwrap()
             .to_owned();
         let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
-        let contract = WitnessContractTarget::from_state_config(
-            bundles,
-            br#"{"state":{}}"#,
-            TTL,
-            &mut OsRng,
-        )
-        .unwrap();
+        let contract =
+            WitnessContractTarget::from_state_config(bundles, br#"{"state":{}}"#, TTL, &mut OsRng)
+                .unwrap();
         let operation = contract.operation(&entrypoint, &parameters, TTL).unwrap();
         let checkpoint = deployment_state_context(&contract, &entrypoint, None);
 

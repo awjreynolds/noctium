@@ -1,6 +1,6 @@
 # Confidential-token integration
 
-> Current qualification needs evidence from R6-R6d-mint, R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -111,13 +111,6 @@ supply getter proof reads the fresh files during elaboration. The Rust
 driver embeds fixtures at compile time, so the replay builds the driver
 beside the same fresh artifacts. All five histories share one test binary.
 The script removes its temporary files on exit.
-
-Pass `--compare` to emit the token a second time with
-`--dedup-range-checks`. The replay requires byte equality across the
-entire output directory before reusing the default checks. On the pinned
-3.2.1 target all 53 files matched, including the direct burn circuit,
-Impact plan, witness and witness control. This establishes artifact
-identity for this build. No proving speedup follows from the comparison.
 
 The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
 starts from a successful source call. The sender's registered key matches
@@ -308,6 +301,11 @@ input validation, all five constraints, six outputs, fifteen effects and
 the caller return. Both executions reach the same twelve encoded slots with
 the same read prefix and ten new reads. The selected rows supply the local
 coordinate equalities in this direction.
+
+[BurnPlanHistories](../../scripts/proofs/BurnPlanHistories.lean) runs the emitted
+`burn` and `burnFrom` plans on four calls each. Lean computes SHA-256 and the
+Jubjub group law for these calls. Each accepted run supplies the premises of
+`native_to_source`. The calls come from Lean, not from the Rust runtime.
 
 `iff_source` relates successful checked execution to source success on the
 canonical ten arguments, with both tapes and the final machine fixed. The
@@ -753,9 +751,9 @@ assumptions linking the caller count and recipient credit.
 
 ### Funded cross-contract mint on localnet
 
-The native Rust test deploys both contracts, registers a synthetic recipient key
-and proves the caller and mint together in one DUST-funded transaction. The
-finalized receipt includes both contracts' states. It confirms one caller
+The current driver constructs the token from three arguments and initializes TokenMinter with the route argument. The historical receipt does not establish which constructor code ran. A fresh funded run must check the current deployment.
+
+The historical run registered a synthetic recipient key and proved the caller and mint together in one DUST-funded transaction. The finalized receipt includes both contracts' states. It confirms one caller
 issuance, a supply increase from zero to 12, credit epoch one, and the expected
 pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.

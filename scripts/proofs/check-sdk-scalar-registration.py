@@ -18,10 +18,10 @@ SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 AGREEMENT = runpy.run_path(str(HERE / "check-sdk-scalar-compiler-agreement.py"))
 OPERATION = "TypedWitness.ScalarWitness.claim"
-MODEL = "043712de12ccd7628ccbaa1473e393f44726c332a6535e70a133fb68f40e7241"
-PROOFS = "8ac82a18325b0af0b05605a53c7fbe847760ffc78a5d6fff4ec155a6fb5acfe6"
+MODEL = "9781b8329177870fc32a9052fcd0423dac4a407d4f361cb164bbd8522fb99070"
+PROOFS = "e29ce20992e562ad44610a80ad4b1ebc20d3b6ee66f037bed774d87537c9b8cf"
 RETAINED = "docs/development/sdk-scalar-registration.json"
-REPORT = "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
+REPORT = "43b14c561b29ee1d6d485a2156a18ae312d705783619ba21f6f28f40ea254c28"
 DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control, five changes and five refusals.\n"
 REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
 REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-scalar-registration-replay"]
@@ -41,7 +41,7 @@ INPUTS = {
     "Noctium/Verification/GenericStateExportAudit.lean":
         "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
     "Noctium/Backend/Zkir.lean":
-        "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
+        "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062",
     "proofs/SDKScalarControl.lean":
         "e3ba5b70213121125ad74273e825c9be2eeb7580e0df05f1b7c050d0e294e5bb",
     "proofs/SDKScalarControlElaboration.lean":

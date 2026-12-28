@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::{refused, refused_in};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -20,7 +20,7 @@ fn explicit_field_arms_match_selected_native_relation() -> Result<()> {
         let stem = format!("ReadableConditionalField.{entrypoint}");
         let plan: Plan =
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.returns[0].ty, "Native");
         let state = create_state(&plan, &BTreeMap::new())?;
         let inputs = BTreeMap::from([
@@ -64,7 +64,7 @@ fn explicit_field_arms_match_selected_native_relation() -> Result<()> {
         assert_ne!(changed_commitment, original_commitment);
         refused_in(
             format_args!("{entrypoint} with choice {choice} accepted a changed bound result"),
-            changed.preimage.check(&relation),
+            changed.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
         refused(

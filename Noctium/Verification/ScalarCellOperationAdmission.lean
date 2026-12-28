@@ -61,13 +61,13 @@ theorem native_prefix_expression_admitted (values : List Nat)
 
 theorem index_fields_admitted (slot : Nat) (pushPath : Bool) :
     ∀ field ∈ (Impact.Op.index slot pushPath).fields, ScalarExpression field := by
-  simpa [Impact.Op.fields, Impact.slotKey, Impact.Aligned.fields] using
+  simpa [Impact.Op.fields, Impact.Op.fieldGroups, Impact.slotKey, Impact.Aligned.fields] using
     (native_list_admitted [if pushPath then 0x70 else 0x50, 1, 1, slot])
 
 theorem dup_fields_admitted :
     ∀ field ∈ Impact.Op.dup.fields, ScalarExpression field := by
   intro field member
-  simp only [Impact.Op.fields, List.mem_singleton] at member
+  simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton, List.mem_singleton] at member
   subst field
   exact ScalarExpression.native 0x30
 
@@ -177,31 +177,31 @@ private theorem prefixed_aligned_admitted (values : List Nat) {aligned : Impact.
 
 theorem popeq_fields_admitted {aligned : Impact.Aligned} (admitted : AlignedAdmitted aligned) :
     ∀ field ∈ (Impact.Op.popeq aligned).fields, ScalarExpression field := by
-  simpa [Impact.Op.fields] using prefixed_aligned_admitted [0x0c] admitted
+  simpa [Impact.Op.fields, Impact.Op.fieldGroups] using prefixed_aligned_admitted [0x0c] admitted
 
 theorem push_fields_admitted {aligned : Impact.Aligned} (storage : Bool)
     (admitted : AlignedAdmitted aligned) :
     ∀ field ∈ (Impact.Op.push aligned storage).fields, ScalarExpression field := by
-  simpa [Impact.Op.fields] using
+  simpa [Impact.Op.fields, Impact.Op.fieldGroups] using
     prefixed_aligned_admitted [if storage then 0x11 else 0x10, 1] admitted
 
 theorem mapIndex_fields_admitted (slot : Nat) {key : Impact.Aligned}
     (admitted : AlignedAdmitted key) :
     ∀ field ∈ (Impact.Op.mapIndex slot key).fields, ScalarExpression field := by
-  simpa [Impact.Op.fields, Impact.slotKey, Impact.Aligned.fields] using
+  simpa [Impact.Op.fields, Impact.Op.fieldGroups, Impact.slotKey, Impact.Aligned.fields] using
     prefixed_aligned_admitted [0x51, 1, 1, slot] admitted
 
 theorem insert_fields_admitted (levels : Nat) :
     ∀ field ∈ (Impact.Op.insert levels).fields, ScalarExpression field := by
   intro field member
-  simp only [Impact.Op.fields, List.mem_singleton] at member
+  simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton, List.mem_singleton] at member
   subst field
   exact ScalarExpression.native (0x90 + levels)
 
 private theorem scalarOperation_groups_singleton {operation : Impact.Op}
     (supported : ScalarOperation operation) :
     operation.fieldGroups = [operation.fields] := by
-  cases operation <;> simp_all [ScalarOperation, Impact.Op.fieldGroups]
+  cases operation <;> simp_all [ScalarOperation, Impact.Op.fieldGroups, Impact.Op.fields]
 
 theorem operation_groups_admitted (operation : Impact.Op)
     (supported : ScalarOperation operation)

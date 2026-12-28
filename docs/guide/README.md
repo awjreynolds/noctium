@@ -10,9 +10,19 @@ Noctium lets you write those rules in a Lean file. You’ll build a faucet with 
 
 This release targets Midnight’s local development network only. The ledger version is 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. You need no wallet or node to finish the code.
 
-There is no public download yet. Read the [first contract](first.md) and the [Noctium source](https://github.com/awjreynolds/noctium).
+## Install on an Apple silicon Mac
 
-The commands below assume you already have the complete Apple silicon Mac build at `$HOME/noctium-macos-arm64`. The local checksums have no signature. Lean runs project code during builds. Start in an empty directory.
+The archive is built for macOS 13.5 or later. We have no older Mac to verify the minimum.
+
+There is no public download yet. The signed archive, installer, signature and signing key are unpublished. For now, read the [first contract](first.md) or browse the [Noctium source](https://github.com/awjreynolds/noctium).
+
+After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and signed parameter list in `profiles/pins.json`.
+
+Compilation and replay need no downloads. The first proof or local deployment prints each missing file, HTTPS URL and byte count before fetching up to six files (3,630,897 bytes) from `srs.midnight.network`. Midnight’s server sees your IP address and requested path. Noctium sends no project files, proof inputs or telemetry with these requests. To prepare early, run `noctium parameters fetch`. Noctium checks each length and SHA-256 before moving the temporary file into `$HOME/Library/Caches/noctium/parameters` and checks again before use. Redirects and changed files stop the command.
+
+For an offline Mac, transfer the cache directory from a prepared machine, keeping the `dust/11` subdirectory. Run `noctium parameters import /path/to/parameters` and `noctium parameters check`. Import checks the same pins and replaces damaged files. Set `export NOCTIUM_OFFLINE=1` to forbid parameter downloads. A missing file stops the run by name. A complete cache needs no network for proofs.
+
+Lean runs project code during builds. Start in an empty working directory.
 
 ```sh
 export PATH="$HOME/noctium-macos-arm64/bin:$PATH"
@@ -43,4 +53,4 @@ Open `Faucet` in your editor. The owner example uses a second project and then r
 8. [Deploy on a disposable node](localnet.md)
 9. [Hand over for review](audit.md)
 
-Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby.
+Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby. Before choosing a contract design, check [what you cannot do yet](limits.md).

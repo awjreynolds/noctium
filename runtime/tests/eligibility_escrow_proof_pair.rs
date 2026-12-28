@@ -5,9 +5,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, prepare,
+    check, create_state, field_decimal, load_circuit, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::{
@@ -32,16 +32,16 @@ fn bytes(value: &[u8; 32]) -> serde_json::Value {
 #[ignore = "requires fresh pair artifacts and official K9 SRS files"]
 fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_PAIR_DIR")?);
-    let load = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |name: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan_bytes = fs::read(directory.join(format!("{name}.impact.json")))?;
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
             "EligibilityRegistry.authorize" => (
-                "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca",
+                "29166ffcbd19ee24561d7366f30aeaf86a243df375bbc4a5f1e617ffbfa68fc9",
                 "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
             ),
             "EscrowVault.release" => (
-                "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac",
+                "daabe77389e8c7dd176623d5ed89623ac39d07d6614375b45cf14a44ba84e62b",
                 "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
             ),
             _ => anyhow::bail!("unexpected entrypoint"),
@@ -49,7 +49,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         anyhow::ensure!(hex::encode(Sha256::digest(&plan_bytes)) == plan_sha);
         anyhow::ensure!(hex::encode(Sha256::digest(&circuit_bytes)) == circuit_sha);
         let plan = serde_json::from_slice(&plan_bytes)?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         Ok((plan, circuit))
     };
     let (registry_plan, registry_circuit) = load("EligibilityRegistry.authorize")?;
@@ -63,22 +63,19 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     let credential = Fr::from(9u64);
     let tag = transient_hash(&[Fr::from(17u64), credential, beneficiary]);
     let tag_text = field_decimal(tag);
-    let registry_initial = create_state(
+    let registry_initial = noctium_runtime::constructor::deployment_state(
         &registry_plan,
         &BTreeMap::from([
             ("eligibleBeneficiary".into(), json!("7")),
             ("eligibilityTag".into(), json!(tag_text)),
-            ("used".into(), json!(false)),
         ]),
     )?;
     let vault_state = |destination: &[u8; 32]| {
-        create_state(
+        noctium_runtime::constructor::deployment_state(
             &vault_plan,
             &BTreeMap::from([
                 ("registry".into(), bytes(destination)),
                 ("locked".into(), json!("42")),
-                ("credited".into(), json!("0")),
-                ("payee".into(), json!("0")),
             ]),
         )
     };
@@ -177,14 +174,19 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     };
 
     struct Slot {
-        circuit: IrSource,
+        circuit: CheckedCircuit,
         params: TrustedParameters,
         verifier_params: ParamsVerifier,
         verifier: VerifierKey,
         keys: ProvingKeyMaterial,
     }
     impl Slot {
-        fn new(circuit: IrSource, k: u8, pin: &str, directory: &PathBuf) -> anyhow::Result<Self> {
+        fn new(
+            circuit: CheckedCircuit,
+            k: u8,
+            pin: &str,
+            directory: &std::path::Path,
+        ) -> anyhow::Result<Self> {
             assert_eq!(circuit.k(), k);
             let bytes = fs::read(directory.join(format!("bls_midnight_2p{k}")))?;
             let params = TrustedParameters::from_bytes(&bytes, k, pin)?;
@@ -197,7 +199,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             };
             tagged_serialize(&prover, &mut keys.prover_key)?;
             tagged_serialize(&verifier, &mut keys.verifier_key)?;
-            tagged_serialize(&circuit, &mut keys.ir_source)?;
+            tagged_serialize(circuit.as_ir(), &mut keys.ir_source)?;
             Ok(Self {
                 circuit,
                 params,
@@ -219,7 +221,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     }
     impl ProvingProvider for Local<'_> {
         async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(&self.0[&preimage.key_location].circuit)?)
+            preimage.check(self.0[&preimage.key_location].circuit.as_ir())
         }
         async fn prove(
             self,

@@ -1,4 +1,5 @@
 use super::{CheckedNativeCall, assemble_checked_calls, decode};
+use crate::{CheckedCircuit, load_circuit};
 use crate::{Db, Execution, Plan, bundles::Fixture, profile, proof::IndependentComposition};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{
@@ -17,7 +18,6 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::curve::Fr;
-use zkir::IrSource;
 
 const TTL: u64 = 2_000_000_000;
 const ENTRIES: u16 = 1_000;
@@ -26,7 +26,7 @@ const FIELD: &str = "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d295
 type PublicCall = (ContractAddress, Vec<Transcript<Db>>);
 
 struct Composition {
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     initial: ChargedState<Db>,
     executions: Vec<(ChargedState<Db>, Execution)>,
 }
@@ -54,7 +54,7 @@ fn plan(state: Json, operations: Json) -> Plan {
     serde_json::from_value(plan).unwrap()
 }
 
-fn circuit(operations: &[&[&str]]) -> IrSource {
+fn circuit(operations: &[&[&str]]) -> CheckedCircuit {
     let impact = |inputs| json!({"op": "impact", "guard": "0x01", "inputs": inputs});
     let circuit = json!({
         "version": profile::zkir_version(),
@@ -63,7 +63,7 @@ fn circuit(operations: &[&[&str]]) -> IrSource {
         "outputs": [],
         "instructions": operations.iter().map(impact).collect::<Vec<_>>(),
     });
-    IrSource::load(circuit.to_string().as_bytes()).unwrap()
+    load_circuit(circuit.to_string().as_bytes()).unwrap()
 }
 
 fn cell_writes(parameters: &LedgerParameters) -> Composition {
@@ -126,7 +126,7 @@ fn resets_of_a_large_map(parameters: &LedgerParameters) -> Composition {
 impl Composition {
     fn prepare(
         plan: &Plan,
-        circuit: IrSource,
+        circuit: CheckedCircuit,
         initial: ChargedState<Db>,
         addresses: &[ContractAddress],
         parameters: &LedgerParameters,
@@ -177,8 +177,10 @@ impl Composition {
         let mut snapshot = LedgerState::<Db>::new("local-test");
         snapshot.parameters = Sp::new(parameters.clone());
         for (_, execution) in &self.executions {
-            let mut contract = ContractState::<Db>::default();
-            contract.data = self.initial.clone();
+            let contract = ContractState::<Db> {
+                data: self.initial.clone(),
+                ..Default::default()
+            };
             snapshot.contract = snapshot.contract.insert(execution.after.address, contract);
         }
         let mut rng = StdRng::seed_from_u64(1);
@@ -192,6 +194,10 @@ impl Composition {
             .collect()
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Match the exact upstream transcript rejection in the test"
+    )]
     fn run(
         &self,
         calls: Vec<PublicCall>,

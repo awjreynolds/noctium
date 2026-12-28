@@ -26,23 +26,22 @@ PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 TARGET = f"profiles/{PROFILE}-target.json"
 SOURCE = "tests/WitnessSource.lean"
 BUNDLE = "docs/development/sdk-scalar-bundle-manifest.json"
-REBUILD = "docs/development/sdk-module-rebuild-2026-12-18.json"
+REBUILD = "docs/development/sdk-module-rebuild-current.json"
 KEY_TEST = "runtime/tests/sdk_scalar_key.rs"
 LOCK = "runtime/Cargo.lock"
 STATES = FINALITY["STATE_FILES"]
 PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
-    SOURCE: "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
-    BUNDLE: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
-    REBUILD: "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d",
-    KEY_TEST: "44bfd4fe33d5066f121cfb656ac0c35eec29c6861ac8a6900a1a97ae3b0256e6",
-    LOCK: "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    SOURCE: "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
+    **runpy.run_path(str(ROOT / "scripts/record_pins.py"))["load"]("sdk-rebuild", (REBUILD, BUNDLE)),
+    KEY_TEST: "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050",
+    LOCK: "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
-        "bb38954c2eff211ab4fdcf0ffdafa2ab81acbb8f764b1afd6740dfe19c19ff0a",
+        "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
     "scripts/proofs/replay-native-k7-audit.py":
-        "eacab6d1d5b217d95f8facf010e34b4fef92227632b6c44ce88f64f60b50985d",
+        "e612a4df2317e553f8c77904f5359f1bd5c7b05696e1ce455b70b8679eccf5fa",
     "scripts/proofs/check-sdk-scalar-finality.py":
-        "859a2412a3bf85e841926dbd46c81ab5d9bf53405914b13622bb2c9b5314178a",
+        "e2acdba4a47a75e92fa18d2a4bbbf3c3522ce5407d1536347bd824bfeeb2eaac",
     STATES["deploy"]: FINALITY["STATES"]["Deploy"],
     STATES["call"]: FINALITY["STATES"]["Call"],
 }
@@ -107,6 +106,7 @@ def identity(index, target, registry_sha256, *, root=ROOT):
     inputs = read_inputs(root)
     pinned, bundle, rebuild = (json.loads(inputs[path], object_pairs_hook=FINALITY["unique"])
                                for path in (TARGET, BUNDLE, REBUILD))
+    require("registrySha256" in rebuild, "missing current rebuild")
     row = index[OPERATION]
     bind_target(target, registry_sha256, pinned, rebuild)
     artifacts = bind_artifacts(row, rebuild)

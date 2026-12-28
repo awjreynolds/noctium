@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::{refused, refused_in};
@@ -19,7 +21,14 @@ fn canonical_native_boundaries() {
         "Native input must be a canonical decimal string",
     );
     for invalid in ["", "00", "042", "+1", "-1", " 1", MODULUS] {
-        assert!(canonical_field(invalid).is_err());
+        exact::refused(
+            canonical_field(invalid),
+            if invalid == MODULUS {
+                "Native input out of range"
+            } else {
+                "Native input must be a canonical decimal string"
+            },
+        );
     }
     for valid in [
         "0",
@@ -42,7 +51,10 @@ fn only_declared_public_outputs_leave_the_runtime() {
     }))
     .unwrap();
     let plan = common::selected(plan);
-    assert!(environment(&plan, &BTreeMap::new()).is_err());
+    exact::refused(
+        environment(&plan, &BTreeMap::new()),
+        "unsupported output visibility",
+    );
 }
 
 #[test]
@@ -50,11 +62,17 @@ fn eager_selection_and_type_errors_are_preserved() {
     let tree = expr(
         json!({"tag":"select","condition":{"tag":"bool","value":true},"yes":{"tag":"constant","value":"1"},"no":{"tag":"reference","name":"missing"}}),
     );
-    assert!(evaluate(&tree, &BTreeMap::new()).is_err());
+    exact::refused(
+        evaluate(&tree, &BTreeMap::new()),
+        "unbound reference 'missing'",
+    );
     let mismatch = expr(
         json!({"tag":"eq","left":{"tag":"constant","value":"1"},"right":{"tag":"bool","value":true}}),
     );
-    assert!(evaluate(&mismatch, &BTreeMap::new()).is_err());
+    exact::refused(
+        evaluate(&mismatch, &BTreeMap::new()),
+        "equality type mismatch",
+    );
 }
 
 #[test]
@@ -125,16 +143,23 @@ fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
     let mut unsupported = plan;
     for version in [1, 3] {
         unsupported.schema_version = version;
-        refused_in(version, parse(&unsupported, &good), "unsupported plan schema");
+        refused_in(
+            version,
+            parse(&unsupported, &good),
+            "unsupported plan schema",
+        );
     }
 }
 
 #[test]
 fn unknown_expression_variants_and_fields_reject() {
-    assert!(serde_json::from_value::<Expr>(json!({"tag":"eval","code":"untrusted"})).is_err());
-    assert!(
-        serde_json::from_value::<Expr>(json!({"tag":"constant","value":"1","unknown":"x"}))
-            .is_err()
+    refused(
+        serde_json::from_value::<Expr>(json!({"tag":"eval","code":"untrusted"})),
+        "unknown variant `eval`",
+    );
+    exact::refused(
+        serde_json::from_value::<Expr>(json!({"tag":"constant","value":"1","unknown":"x"})),
+        "unknown field `unknown`, expected `value`",
     );
 }
 
@@ -143,7 +168,10 @@ fn unqualified_nonempty_map_state_rejects() {
     let plan:Plan=serde_json::from_value(json!({"schemaVersion":2,"entrypoint":"claim","circuit":{"sharedBindings":[],"inputs":[],"outputs":[]},"state":[{"name":"spent","kind":{"map":["Native","Bool"]}}],"operations":[],"reads":[]})).unwrap();
     let plan = common::selected(plan);
     let config = serde_json::from_value(json!({"spent":[["1",true]]})).unwrap();
-    assert!(noctium_runtime::create_state(&plan, &config).is_err());
+    exact::refused(
+        noctium_runtime::create_state(&plan, &config),
+        "initial map must be explicitly empty",
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, field_decimal, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -28,7 +28,7 @@ fn digest(values: &[u64]) -> Json {
 #[test]
 fn transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let values = [1, 2, 3, 4, 5];
     let supplied = inputs(&values, true);
@@ -61,13 +61,13 @@ fn transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions()
     );
     execution.preimage.private_transcript[5] = Fr::from(0u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     execution.preimage.private_transcript[5] = Fr::from(1u64);
     execution.preimage.private_transcript[0] = Fr::from(9u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -85,14 +85,14 @@ fn transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions()
     values.swap(0, 1);
     let changed = prepare(&changed_order, &supplied, &initial, params, address).unwrap();
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     let mut changed_return = plan.clone();
     changed_return.returns[4].expression = Expr::Constant { value: "0".into() };
     let changed = prepare(&changed_return, &supplied, &initial, params, address).unwrap();
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 }

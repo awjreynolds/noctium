@@ -29,23 +29,23 @@ VERSIONS = {"prior": ("store", "total"), "migration": ("migrate",), "next": ("in
             "resealed-next": ("total",), "literal-migration": ("migrate",),
             "wide-prior": ("store",), "wide-migration": ("migrate",), "wide-next": ("cells",)}
 PINS = {
-    "prior-store": "e9f6d555b4df2ad646caf6d5999f2b9fb6c6817650096f054bdafaa38b7172cf",
-    "prior-total": "337019422e6a08a310844e8232b5fed0f69663ba2ace0578ac88b6a72d58a6a0",
-    "migration-migrate": "778abb7724f3b0f25f861e0ca573a88a9a73035816dfe7ba51e53881d948c8d9",
-    "next-increase": "27880642ecb82f344228f1ef5290baf473e2ad5c6c345d1aa02cdf27b0e7964e",
-    "next-total": "2f733a88876ae69f4be9019da8330fe75e26225143d5a7360ad7427589eb5079",
+    "prior-store": "ea4c05f1ae58cfcf89aad9889a3c1cc343239e4ac9ceccbdbfc1de6805e80c7c",
+    "prior-total": "014e04927b8c09412d3946c7befe1d74771a619fddbdf031d3e77f4a770601fe",
+    "migration-migrate": "e2603a7d69fb875f1173ff9e3815812369b90db2df3cf76e8c56e9e3c6203ff4",
+    "next-increase": "89f85a4aa70d3d1247fce15711905314c5250799f4c5ac59fcf01e183aa13988",
+    "next-total": "fec8c765f40bb0398ce103db0e2c78c735c10fb91ad800e36a49a03c10a5bf15",
 }
 UNIT_TEST_PINS = {
-    "checkpoint-prior-store": "8171ffbe23948a8d498e8f6f3e0ca18f58ee7dde1cd31cfc5797a928d2d3e362",
-    "checkpoint-next-increase": "22dd79fb603e3992e4cda44396bcbab25de4a46fb5620d66c789a88720bdc14a",
-    "kinds-prior-store": "9b406acbfcdcb6732e0f065176813ffff57b3a3e2b80ef524e18737c1880ea46",
-    "kinds-migration-migrate": "f82c1a0edffb7ac71b38626339cda6c9518d98970a7748ee3b420f567dca9bae",
-    "kinds-next-cells": "54f93ae1b404a79794651325def2871f045aa4d65d3146fcb41843748240ca5c",
-    "resealed-next-total": "09363c1bcfedb2912e663a66f3b72740fdeeb83ad037842132cd23f93879f2b1",
-    "literal-migration-migrate": "ea2d4e5ad4a44db33377023ec5b56a778f463fcdc962d7d87954c0abc0eff31b",
-    "wide-prior-store": "b68bfa882ccfe8459bfa7034f585c3c3f45e97f713a11b32c9629cc40a207d50",
-    "wide-migration-migrate": "670c064689538e854a06c708e62acda46c07c3c9c30386f4fba63ffc767df93f",
-    "wide-next-cells": "9293555a474626f0fc7833e97a1ac1f570ef86126d68f162c13d1a0311f754f3",
+    "checkpoint-prior-store": "f9211f62b89ebfc2138e340c24376f0d86801a50d4e91e80efc9934dc1ea87fb",
+    "checkpoint-next-increase": "c05d641c05646104ae3097073c1b9aa8e47e5e7e55e6118ceb6a81e0c989c639",
+    "kinds-prior-store": "839480d893080bb12eca615fa1daeac49031458620e4ec134c66afbb965cb101",
+    "kinds-migration-migrate": "c6311520fc3062e32c1d0bc4d15de4692792243ee6e439b30ad78038e91ab1e6",
+    "kinds-next-cells": "57bf041b9e5ada31c350e798cbd6888eb16f87bb9734351a62190ecdf1786ee3",
+    "resealed-next-total": "df13f4264a71afacb4ea52ad1817bdf0154abd6c80ee928797a2bf9710cbed78",
+    "literal-migration-migrate": "b1357f5619fe6ac4cd029598b15bfbbc986e56b06950156042c4b51edafdf2f2",
+    "wide-prior-store": "df8e62f27060b2fc02247be9ef38c1a710ebff0ac11b4a8b0874fb0e4d157c5b",
+    "wide-migration-migrate": "e3d7313834554b3305ea195df5206208fc4debe40d3a78beecc0608727f2a2d7",
+    "wide-next-cells": "6ab4b502099dbe8246ff190c1153573ff6186822f5c5cfddfcc3e113cf786414",
 }
 ALL_PINS = PINS | UNIT_TEST_PINS
 

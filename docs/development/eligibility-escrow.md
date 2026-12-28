@@ -1,6 +1,6 @@
 # Eligibility escrow pilot
 
-> Current qualification needs evidence from R16-review, R6-c, R6-c2, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in four cells. A private credential must hash with the public beneficiary under domain 17 to the stored eligibility tag. A successful `release` moves the entire locked UInt64 amount to one public credit and records the payee. A second release fails because the locked cell becomes zero.
 
@@ -284,13 +284,6 @@ The [history proof](../../proofs/EligibilityEscrowHistory.lean) starts with a ca
 Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh compiler output and the [native assembly check](../../runtime/tests/eligibility_escrow_composition.rs). The test checks both exact first post-states and one parent-child intent. Each operation rejects a second check from its first post-state; a second pair built from those replay executions is rejected, so no second checked intent is adopted. The replay also compiles a source copy with only `write credited := funded` removed. Its separately pinned ZKIR and Impact files assemble a first pair with public credit 0. The one-request prefix distinguishes the policies in source and native checks. Changed target, committed tag, selector, opening and missing child reject. This local assembly check stops before cryptographic proof or ledger submission. The changed source copy has no funded receipt.
 
 To run the assembly checks and the unfunded [two-proof check](../../runtime/tests/eligibility_escrow_proof_pair.rs) together, use `bash scripts/proofs/replay-eligibility-escrow-composition.sh --with-proofs`. Both checks use the same freshly emitted registry and vault artifacts. The proof test pins both relations and official K9 parameters, attaches a registry proof and a vault proof to one checked intent, and verifies each in its own slot. Swapped proof slots and a changed intent commitment reject. Both keys and proofs come from one local process.
-
-The same command compiles the pair again with `--dedup-range-checks`.
-For this example on the earlier 3.2.1 target, both ZKIR files, both
-Impact plans and the manifest match the default build byte for byte.
-The replay compares the complete directories before reusing one proof
-run. Any difference stops the check. This comparison establishes no
-cost reduction or general equivalence for other programs.
 
 The [funded localnet test](../../runtime/tests/eligibility_escrow_funded.rs) uses separate registry and vault proof-owner processes and one frozen draft. Run `python3 -B scripts/proofs/replay-eligibility-escrow-funded.py` with the pinned local toolchain and disposable development node images. The test deploys both operations with their pinned verifier keys, rejects crossed proof slots, finalizes one shared intent and compares both complete tagged post-states. The public [receipt report](eligibility-escrow-funded-receipt.json) records the exact operation, parameter, runtime, transaction and state digests for a synthetic Ledger 10 run. At inclusion height 11, the registry is used and the vault has zero locked, 42 credited and payee 7. The node and relay were removed after the run. Independent builders, external authors, public-network deployment and release review remain open.
 

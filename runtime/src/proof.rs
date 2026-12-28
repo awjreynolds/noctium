@@ -1,7 +1,7 @@
 //! Native proof service boundary. Public artifacts stay retained, private values have no Debug.
 //! This API proves frozen native call intents. It does not fund, sign, or submit transactions.
 use crate::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{ContractBundleSet, Role, VerifiedBundle},
     assembly::NativeIntent,
     circuit_keys::{
@@ -1066,7 +1066,7 @@ impl WitnessContractTarget {
         });
         let (call, predicted, _) = crate::assembly::prepare_call_for_ready_state(
             &plan,
-            &self.inner.bundles.contract_name(),
+            self.inner.bundles.contract_name(),
             &material.entrypoint,
             &config.0,
             chain_parameters,
@@ -1194,6 +1194,10 @@ impl ContractOperationTarget {
 
     /// Derive a top-level user caller from one selected unshielded coin in the snapshot.
     /// The proof attaches an exact balanced return offer for later approval and signing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     pub fn prepare_call_with_unshielded_caller(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -1220,6 +1224,10 @@ impl ContractOperationTarget {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn prepare_call_with_context(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -1274,7 +1282,7 @@ impl ContractOperationTarget {
         let target = authenticated_control_target(
             context_id,
             bundle,
-            &self.inner.bundles.contract_name(),
+            self.inner.bundles.contract_name(),
             &self.operation,
             bundle
                 .manifest()
@@ -1879,7 +1887,9 @@ fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource
             // The pinned Fq raw reader omits its modulus check, even in RawBytes mode.
             // Montgomery limbs still require the same [0, modulus) numeric bound.
             if take(&mut reader, len * 32)?
-                .chunks_exact(32)
+                .as_chunks::<32>()
+                .0
+                .iter()
                 .any(|scalar| Fr::from_le_bytes(scalar).is_none())
             {
                 return Err(Error::InvalidArtifacts);
@@ -1898,7 +1908,11 @@ fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource
     Ok(ProverKey::from_raw(key))
 }
 /// Read a verifier key made for this circuit, with the same checks before the native parser.
-fn checked_verifier(bytes: &[u8], circuit: &IrSource, layout: &KeyLayout) -> Result<VerifierKey> {
+fn checked_verifier(
+    bytes: &[u8],
+    circuit: &CheckedCircuit,
+    layout: &KeyLayout,
+) -> Result<VerifierKey> {
     let mut reader = key_payload::<VerifierKey>(bytes)?;
     // The circuits of this compiler never verify another proof, so no accumulator is expected.
     if take(&mut reader, 4)? != [0; 4] || take(&mut reader, 1)? != [KZG::ID] {
@@ -2011,7 +2025,7 @@ fn key_error(error: crate::artifacts::BundleError) -> Error {
 struct Material {
     native: ProvingKeyMaterial,
     prover: ProverKey<IrSource>,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     verifier: VerifierKey,
     entrypoint: String,
 }
@@ -2032,8 +2046,8 @@ impl Material {
             verifier_key: get(Role::VerifierKey)?.to_vec(),
             ir_source: get(Role::Circuit)?.to_vec(),
         };
-        let circuit =
-            crate::load_circuit(&native.ir_source).map_err(|_| Error::InvalidArtifacts)?;
+        let circuit = crate::load_circuit(native.ir_source.as_slice())
+            .map_err(|_| Error::InvalidArtifacts)?;
         if !circuit.do_communications_commitment {
             return Err(Error::InvalidArtifacts);
         }
@@ -2267,6 +2281,10 @@ impl PreparedProof {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn from_contract_witness_inputs_with_context(
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
@@ -2303,6 +2321,10 @@ impl PreparedProof {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn from_checked_contract_call(
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
@@ -2329,7 +2351,7 @@ impl PreparedProof {
         });
         let (call, predicted, execution) = crate::assembly::prepare_call_for_ready_state(
             &plan,
-            &target.inner.bundles.contract_name(),
+            target.inner.bundles.contract_name(),
             &target.operation,
             &config.0,
             chain_parameters,
@@ -2411,7 +2433,7 @@ impl PreparedProof {
             return Err(Error::InvalidIntent);
         }
         let activity = preimage
-            .check(&material.circuit)
+            .check(material.circuit.as_ir())
             .map_err(|_| Error::InvalidIntent)?;
         let preview = preview_call_activity(
             call,
@@ -2458,7 +2480,7 @@ impl PreparedProof {
         preimage.binding_input = self.statement[0];
         // The selected IR checks exact input/output packing and communication binding.
         let activity = preimage
-            .check(&self.material.circuit)
+            .check(self.material.circuit.as_ir())
             .map_err(|_| Error::BindingMismatch)?;
         if activity != self.activity {
             return Err(Error::UnsupportedActivity);
@@ -3098,12 +3120,13 @@ fn private_proof_wire_payload(
     preimage: &ProofPreimage,
     material: &ProvingKeyMaterial,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-    let circuit = crate::load_circuit(&material.ir_source).map_err(|_| Error::InvalidArtifacts)?;
+    let circuit =
+        crate::load_circuit(material.ir_source.as_slice()).map_err(|_| Error::InvalidArtifacts)?;
     let mut tagged_ir = Vec::new();
-    tagged_serialize(&circuit, &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
+    tagged_serialize(circuit.as_ir(), &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
     let round_trip = IrSource::load_ir_from_tagged(std::io::Cursor::new(&tagged_ir))
         .map_err(|_| Error::InvalidArtifacts)?;
-    if round_trip != circuit {
+    if round_trip != *circuit {
         return Err(Error::InvalidArtifacts);
     }
 
@@ -3139,7 +3162,8 @@ impl ProofRequest<'_> {
         self,
         rng: impl Rng + CryptoRng,
     ) -> std::result::Result<Vec<u8>, ServiceError> {
-        let ir = crate::load_circuit(&self.material.ir_source).map_err(|_| ServiceError)?;
+        let ir =
+            crate::load_circuit(self.material.ir_source.as_slice()).map_err(|_| ServiceError)?;
         let (proof, statement, activity) = ir
             .prove(rng, self.parameters, self.prover.clone(), self.preimage)
             .await
@@ -3263,7 +3287,7 @@ impl<S: ProofService> ProvingProvider for CheckedProvider<'_, S> {
     async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
         let result = self.selected(preimage).and_then(|selected| {
             preimage
-                .check(&selected.material.circuit)
+                .check(selected.material.circuit.as_ir())
                 .ok()
                 .filter(|activity| *activity == selected.activity)
                 .ok_or(Error::InvalidIntent)
@@ -3350,7 +3374,8 @@ mod tests {
         plan_value["targetProfile"] = crate::profile::target_json();
         let plan: Plan = serde_json::from_value(plan_value).unwrap();
         let circuit =
-            IrSource::load(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..]).unwrap();
+            crate::load_circuit(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..])
+                .unwrap();
         let config: crate::Config = serde_json::from_value(serde_json::json!({
             "inputs": {"left":"255","right":"255","expected":"510"},
             "state":{}
@@ -3470,6 +3495,23 @@ mod tests {
     }
 
     #[test]
+    fn preview_rejects_an_extra_active_operation() {
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let (intent, _) = bounded_scalars_call(parameters);
+        let call = intent.calls().next().unwrap();
+        let preview = |activity: &[Option<usize>]| {
+            preview_call_activity(
+                call,
+                activity,
+                intent.binding_commitment.into(),
+                &parameters.cost_model.runtime_cost_model,
+            )
+        };
+        preview(&[None; 8]).unwrap();
+        assert_eq!(preview(&[None; 9]).err(), Some(Error::UnsupportedActivity));
+    }
+
+    #[test]
     fn deployment_arguments_reject_repeated_names() {
         let error = serde_json::from_str::<DeploymentArguments>(
             r#"{"state":{"seed":"1","s\u0065ed":"2"}}"#,
@@ -3496,6 +3538,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "Match the exact upstream transcript rejection in the test"
+    )]
     fn a_call_carries_the_gas_of_the_chain_and_not_of_the_ledger_constant() {
         let chain: LedgerParameters = decode(include_bytes!(
             "../tests/fixtures/ledger-parameters/development.params"
@@ -3617,8 +3663,8 @@ mod tests {
                 .collect(),
         )
         .unwrap();
-        let owner = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
-        let foreign = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
+        let owner = base_crypto::schnorr::SigningKey::sample(OsRng);
+        let foreign = base_crypto::schnorr::SigningKey::sample(OsRng);
         let target = WitnessContractTarget::from_staged_state_config(
             bundles,
             br#"{"state":{"name_":"Noctium Token","symbol_":"NOC","decimals_":"6"}}"#,
@@ -3731,7 +3777,7 @@ mod tests {
         assert!(admitted.state.operations == target.inner.ready_state.operations);
         assert!(admitted.state.maintenance_authority == ready.maintenance_authority);
 
-        let next_owner = base_crypto::schnorr::SigningKey::sample(&mut OsRng);
+        let next_owner = base_crypto::schnorr::SigningKey::sample(OsRng);
         let (install_intent, install_binding) = target
             .prepare_installation(
                 &current,
@@ -3939,7 +3985,7 @@ mod tests {
         let StateValue::Array(array) = state.data.get_ref() else {
             panic!("expected contract state array")
         };
-        let StateValue::Cell(value) = &*array.get(0).unwrap() else {
+        let StateValue::Cell(value) = array.get(0).unwrap() else {
             panic!("expected totalSupply cell")
         };
         let mut fields = Vec::new();
@@ -4347,14 +4393,15 @@ mod tests {
 
         let mut bad_active_count = prepared.activity.clone();
         bad_active_count.push(None);
-        assert!(
+        assert_eq!(
             preview_call_activity(
                 source_call,
                 &bad_active_count,
                 prepared.intent.binding_commitment.into(),
                 cost_model,
             )
-            .is_err()
+            .err(),
+            Some(Error::UnsupportedActivity)
         );
 
         let proved = block_on(prepared.prove(

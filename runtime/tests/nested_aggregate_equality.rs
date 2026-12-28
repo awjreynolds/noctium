@@ -4,8 +4,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -19,6 +18,10 @@ fn native(value: &str) -> Json {
     json!({"kind":"native", "value":value})
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Vary each nested leaf independently in the equality cases"
+)]
 fn sample(
     head: &str,
     octets: [u8; 2],
@@ -58,7 +61,7 @@ fn session(control: &Json, attempt_id: &str, left: Json, right: Json) -> anyhow:
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("left".into(), left), ("right".into(), right)]),
         Context {
@@ -82,7 +85,7 @@ fn session(control: &Json, attempt_id: &str, left: Json, right: Json) -> anyhow:
             contract_address: "a".repeat(64),
             entrypoint: "compare".into(),
         }),
-    )?)
+    )
 }
 
 #[test]
@@ -114,7 +117,7 @@ fn nested_aggregate_equality_checks_each_typed_leaf() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let left = sample("11", [1, 2], true, "5", "31", ["41", "42"], [9, 8], "C");
     let cases = [

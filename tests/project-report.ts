@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
+
+import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -53,7 +55,7 @@ function local() {
   const brief = JSON.parse(readFileSync("examples/SharedPrice/Brief.json", "utf8"))
   save("Price/Brief.json", { ...brief, securityContact: "  " })
   output("contact.json", "unfilled Brief.json field securityContact")
-  save("Price/Brief.json", brief)
+  save("Price/Brief.json", { ...brief, wallet: "planted-private-value" })
   console.log("PASS missing, blank and incomplete brief")
   rmSync(file("Tests.lean"))
   mkdirSync(file("Nested"))
@@ -99,8 +101,9 @@ theorem registered : PrivacyObligation policy := by
   assert.match(log, /suite: missing/)
   assert.match(log, /Proofs.claim depends on premise/)
   const data = read("first.json")
+  assert.doesNotMatch(log + JSON.stringify(data), /planted-private-value/)
   assert.match(readFileSync(path("first.json"), "utf8").split("\n")[0], /Recomputed.*not an audit/)
-  assert.match(data.warning, /run during compilation/)
+  assert.match(data.warning, /^The project's own Lean files and imported packages run during compilation/)
   assert.deepEqual(data.contractBrief, brief)
   assert.deepEqual(data.theoremAxioms["Proofs.claim"], ["premise"])
   for (const pkg of ["lean", "noctium"]) {
@@ -160,6 +163,10 @@ function selectedReplay() {
   assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0 })
   assert.deepEqual(data.operations["DoubleBooking.bookBob"].compiled, { accepted: 0, refused: 1 })
   assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: 0 accepted, 0 refused"))
+  assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: NOT TESTED"))
+  assert.equal(data.operations["DoubleBooking.bookAlice"].coverage, "NOT TESTED")
+  assert.equal(data.operations["DoubleBooking.bookBob"].coverage, "REFUSED ONLY")
+  assert.ok(log.includes("DoubleBooking.bookBob compiled replay: REFUSED ONLY"))
   assert.ok(log.includes("DoubleBooking.bookBob compiled replay: 0 accepted, 1 refused"))
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
   for (const name of data.changedValues.notChecked) assert.ok(log.includes(name + " changed values: NOT CHECKED"))
@@ -175,21 +182,26 @@ function selectedReplay() {
   console.log("PASS changed values for Alice only, Bob not checked")
 }
 
-function native() {
-  cpSync("examples/SharedPrice", project, { recursive: true })
-  const absent = output("absent.json")
-  for (const key of ["localnetReceipt", "verifierKey"]) assert.ok(absent.includes(key + ": missing"))
+const op = "SharedPrice.reprice"
+
+function priceReport() {
   writeFileSync(file("Proofs.lean"), "import Contract\naxiom premise : True\ntheorem claim : True := premise\n")
   writeFileSync(file("Rules.lean"), "import Contract\ntheorem reflexivePrice : 5 = 5 := rfl\n")
   save("Price/mutations.json", ["remove stale guard"])
   mkdirSync(file("keys"))
-  const op = "SharedPrice.reprice"
   writeFileSync(file("keys/" + op + ".verifier"), "digest input only")
   writeFileSync(file("localnet.txt"), "Deploy finalized height=5 transactionId=" + "1".repeat(64) +
     "\nCall finalized height=8 transactionId=" + "2".repeat(64) +
     "\nCall finalized height=11 transactionId=" + "3".repeat(64) + "\n")
   output("report.json")
-  const data = read("report.json")
+  return read("report.json")
+}
+
+function native() {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const absent = output("absent.json")
+  for (const key of ["localnetReceipt", "verifierKey"]) assert.ok(absent.includes(key + ": missing"))
+  const data = priceReport()
   assert.equal(data.replayRunnerSha256, createHash("sha256").update(readFileSync("runtime/target/debug/noctium-replay")).digest("hex"))
   assert.deepEqual(data.operations[op].compiled, { accepted: 19, refused: 2 })
   assert.deepEqual(data.changedValues.notChecked, [])
@@ -197,7 +209,10 @@ function native() {
   const sample = data.changedValues.checked[op]
   assert.equal(sample.calls, 4)
   assert.ok(sample.tried > sample.refused && sample.refused > 0)
-  assert.ok(absent.includes(op + " changed values: " + sample.tried + " changes to 4 accepted calls, " + sample.refused + " refused"))
+  assert.ok(absent.includes(op + " changed values: " + sample.tried + " different changes to 4 accepted calls, " + sample.refused + " refused"))
+  assert.ok(Object.keys(sample.notRefused).length)
+  for (const [reason, values] of Object.entries(sample.notRefused))
+    assert.ok(absent.includes(op + " changed values not refused, " + reason + ": " + keptText(values)))
   assert.equal(data.suite.calls, 21)
   assert.equal(data.suite.replay, "pass")
   assert.deepEqual(data.suite.tests.map((t: { result: string }) => t.result), ["pass", "pass", "pass"])
@@ -210,7 +225,11 @@ function native() {
   assert.doesNotMatch(JSON.stringify(data), /remove stale guard/)
   writeFileSync(file("Hole.lean"), "theorem unfinished : True := by sorry\n")
   assert.match(output("hole.json", "incomplete theorem"), /Hole.unfinished depends on sorryAx/)
-  check("hole.json", "incomplete theorem")
+  assert.ok(!existsSync(path("hole.json")))
+  assert.doesNotMatch(check("report.json", "incomplete theorem"), /matches local evidence/)
+  writeFileSync(file("Hole.lean"), "import Contract\ntheorem unfinished : 1 = 2 := rfl\n")
+  assert.match(output("broken.json", "lean failed with exit 1"), /Hole.lean:2:\d+: error: .*\n/)
+  assert.ok(!existsSync(path("broken.json")))
   rmSync(file("Hole.lean"))
   console.log("PASS named premise, refused sorryAx and checked replay runner digest")
   save("injected.json", { ...data, mutations: ["remove stale guard"] })
@@ -225,67 +244,189 @@ function native() {
   for (const limit of ["derivation unchecked", "finality and deployment identity unchecked"])
     assert.ok(log.includes(limit))
   console.log("PASS matching report, named limitations, 3 tests and 21 calls")
-  for (const fields of [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
-    ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
-    ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
-    ["changedValues", "checked", op, "calls"], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]])
-    change(data, fields)
   for (const name of ["Contract.lean", "Tests.lean"])
     writeFileSync(file(name), readFileSync(file(name), "utf8").replaceAll("SharedPrice", "Second"))
   check("absent.json", "report.source.Contract.lean")
+}
+
+function changedFields(half: number) {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const data = priceReport()
+  const sample = data.changedValues.checked[op]
+  const all = [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
+    ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
+    ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
+    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["changedValues", "checked", op, "trials"], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]]
+  for (const [index, fields] of all.entries()) if (index % 2 === half) change(data, fields)
+}
+
+function failedSuites() {
   cpSync("examples/SharedPrice", project, { recursive: true })
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace('    assert eq(current, seen), "stale price"', ""))
   output("failed.json", "suite did not pass")
-  const failed = read("failed.json")
-  assert.deepEqual(failed.suite.tests.map((t: { result: string }) => t.result), ["fail", "pass", "fail"])
-  assert.equal(failed.suite.replay, "not run")
-  assert.deepEqual(failed.operations[op].compiled, { accepted: 0, refused: 0 })
-  check("failed.json", "suite did not pass")
-  failed.suite.tests.pop()
-  save("dropped.json", failed)
-  check("dropped.json", "mismatch: report.suite.tests")
-  console.log("PASS refused removed failure")
+  assert.ok(!existsSync(path("failed.json")))
+  console.log("PASS failed suite ends the report without a file")
   rmSync(project, { recursive: true })
   cpSync("examples/DoubleBooking", project, { recursive: true })
-  output("bookings.json", "suite did not pass")
-  const bookings = read("bookings.json")
-  assert.deepEqual(bookings.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
-  const row = bookings.suite.tests[1]
-  assert.equal(row.result, "fail")
-  assert.equal(row.counterexampleReplay, "pass")
-  for (const op of ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"])
-    assert.deepEqual(bookings.operations[op].compiled, { accepted: 1, refused: 0 })
-  const limits = { seed: 42, runs: 12, depth: 8 }
-  assert.deepEqual(row.sequence, { ...limits, attemptedRuns: 6, accepted: 14, refused: 31,
-    failure: "one reservation", shortSequence: ["bookAlice(confirm=true)", "bookBob(confirm=true)"] })
-  assert.match(check("bookings.json", "suite did not pass"), /Verification report matches/)
-  for (const key of Object.keys(row.sequence)) {
-    const altered = structuredClone(bookings)
-    const sequence = altered.suite.tests[1].sequence
-    const value = sequence[key]
-    sequence[key] = Array.isArray(value) ? value.reverse() : typeof value === "number" ? value + 1 : "another invariant"
-    save("altered.json", altered)
-    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
-  }
+  const bookings = output("bookings.json", "suite did not pass")
+  assert.ok(!existsSync(path("bookings.json")))
+  assert.ok(bookings.includes("shortened to 2 calls: bookAlice(confirm=true) -> bookBob(confirm=true)"))
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace("    write bob := true",
     '    read alice as taken\n    assert eq(taken, false), "already booked"\n    write bob := true'))
   output("fixed.json")
   const suite = read("fixed.json").suite
   assert.equal(suite.calls, 10)
   assert.equal(suite.replay, "pass")
-  assert.deepEqual(suite.tests[1].sequence, { ...limits, attemptedRuns: 12, accepted: 30, refused: 66,
+  assert.deepEqual(suite.tests[1].sequence, { seed: 42, runs: 12, depth: 8, attemptedRuns: 12, accepted: 30, refused: 66,
     failure: null, shortSequence: [] })
   check("fixed.json")
+  for (const key of Object.keys(suite.tests[1].sequence)) {
+    const altered = read("fixed.json")
+    const { sequence } = altered.suite.tests[1]
+    const value = sequence[key]
+    sequence[key] = Array.isArray(value) ? ["mint()"] : typeof value === "number" ? value + 1 : "another invariant"
+    save("altered.json", altered)
+    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
+  }
   console.log("PASS shortened counterexample, changed records and repaired campaign")
 }
 
+function separation() {
+  const calls = [{ operation: "pay", refused: false }, { operation: "pay", refused: true }, { operation: "mint", refused: true }]
+  assert.deepEqual(replayCounts(calls, "pay"), { accepted: 1, refused: 1 })
+  assert.deepEqual(replayCounts(calls, "burn"), { accepted: 0, refused: 0 })
+  assert.doesNotMatch(suiteCommand("calls.json"), /noctium-replay|Testing\.run/)
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const tests = readFileSync(file("Tests.lean"), "utf8")
+  const seen = path("seen.txt")
+  writeFileSync(file("Tests.lean"), tests + `
+#eval show IO Unit from do
+  let some path := (← IO.getEnv "LEAN_PATH") | throw (IO.userError "missing search path")
+  let files ← (System.FilePath.mk (path.splitOn ":").head!).readDir
+  IO.FS.writeFile ${JSON.stringify(seen)} (String.intercalate "\\n" (files.toList.map (·.fileName)))
+`)
+  output("separate.json")
+  const names = readFileSync(seen, "utf8").split("\n")
+  assert.ok(names.includes("Contract.olean"))
+  assert.deepEqual(names.filter(name => name.includes("replay")), [])
+  assert.equal(read("separate.json").suite.calls, 21)
+  writeFileSync(file("Tests.lean"), tests.slice(0, tests.indexOf("def tests")) + "def tests : List Test := []\n")
+  output("none.json", "empty test suite")
+  assert.ok(!existsSync(path("none.json")))
+  writeFileSync(file("Tests.lean"), tests + '\n#eval (throw (IO.userError "planted suite error") : IO Unit)\n')
+  output("error.json", "planted suite error")
+  assert.ok(!existsSync(path("error.json")))
+  writeFileSync(file("Tests.lean"), tests + `
+#eval IO.FS.writeFile ${JSON.stringify(file("Contract.lean"))} "changed"
+`)
+  output("source.json", "source changed during the report: Contract.lean")
+  console.log("PASS replay outside the project process, empty suite, suite error and changed source refused")
+}
+
+function reasons() {
+  const notRefused = { "NOT CHANGED": { held: { alone: 1, withOthers: 0 } }, "NOT JUDGED": { amount: { alone: 2, withOthers: 1 } } }
+  const sample = { calls: 2, tried: 9, trials: 12, refused: 5, notRefused }
+  assert.equal(validSample(sample, 2), true)
+  assert.equal(keptText({ ...notRefused["NOT CHANGED"], ...notRefused["NOT JUDGED"] }), "held (1), amount (2, with others 1)")
+  for (const changed of [{ calls: 3 }, { tried: 13 }, { refused: 10 }, { trials: 8 }, { notRefused: {} },
+    { notRefused: { "NOT CHANGED": { held: { alone: 0, withOthers: 0 } } } }])
+    assert.equal(validSample({ ...sample, ...changed }, 2), false, JSON.stringify(changed))
+  console.log("PASS every changed-value reason printed and conflicting counts refused")
+}
+
+function installedPackListing() {
+  const kit = path("kit")
+  const node = join(kit, "libexec/node")
+  mkdirSync(join(kit, "scripts"), { recursive: true })
+  mkdirSync(join(kit, "libexec"))
+  mkdirSync(join(kit, "noctium"))
+  cpSync(process.execPath, node)
+  for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
+    cpSync(join("scripts", name), join(kit, "scripts", name))
+  writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
+  writeFileSync(join(kit, "noctium/lake-manifest.json"), "{}")
+  const digest = createHash("sha256").update("test manifest").digest("hex")
+  const link = file(".lake/packages/noctium-" + digest)
+  mkdirSync(file(".lake/packages"), { recursive: true })
+  symlinkSync(join(kit, "noctium"), link)
+  const check = () => spawnSync(node, ["--input-type=module", "-e",
+    'import { savedReport } from "./scripts/project-report.ts"; savedReport(process.argv[1], process.argv[2])',
+    project, file("report.json")], { cwd: kit, encoding: "utf8" })
+  const result = check()
+  assert.equal(result.status, 0, result.stderr)
+  rmSync(link)
+  symlinkSync(join(kit, "scripts"), link)
+  assert.match(check().stderr, /expected regular public file .lake\/packages\/noctium-/)
+  rmSync(link)
+}
+
+function packContents() {
+  mkdirSync(file("keys"), { recursive: true })
+  writeFileSync(file("Contract.lean"), "contract")
+  writeFileSync(file("lake-manifest.json"), "{}")
+  writeFileSync(file("keys/Book.pay.verifier"), "key")
+  const report = file("report.json")
+  const packFiles = packListing(project, report)
+  assert.deepEqual(Object.keys(packFiles).sort(), ["Contract.lean", "keys/Book.pay.verifier", "lake-manifest.json"])
+  save("Price/report.json", { packFiles })
+  installedPackListing()
+  assert.deepEqual(savedReport(project, report).packFiles, packFiles)
+  for (const name of ["AUDIT.md", "keys/Book.stop.verifier", "proofs/More.lean", ".lake/config"]) {
+    mkdirSync(join(file(name), ".."), { recursive: true })
+    writeFileSync(file(name), "added")
+    assert.throws(() => savedReport(project, report), { message: "mismatch: report.packFiles." + name })
+    rmSync(file(name))
+  }
+  writeFileSync(file("lake-manifest.json"), '{"packagesDir":"other"}')
+  assert.throws(() => savedReport(project, report), /mismatch: report.packFiles.lake-manifest.json/)
+  rmSync(file("lake-manifest.json"))
+  assert.throws(() => savedReport(project, report), /mismatch: report.packFiles.lake-manifest.json/)
+  writeFileSync(file("lake-manifest.json"), "{}")
+  symlinkSync(file("Contract.lean"), file("Linked.lean"))
+  assert.throws(() => savedReport(project, report), /expected regular public file Linked.lean/)
+  rmSync(file("Linked.lean"))
+  save("independent.json", { packFiles, summary: "other" })
+  assert.throws(() => savedReport(project, path("independent.json")), /report.json differs from the checked report/)
+  writeFileSync(path("independent.json"), readFileSync(report))
+  assert.deepEqual(savedReport(project, path("independent.json")).packFiles, packFiles)
+  save("plain.json", { packFiles: "not a pack" })
+  assert.match(savedReport(project, path("plain.json")).packFiles, /unchecked/)
+  console.log("PASS pack refuses added, changed, removed and linked files and a different report copy")
+}
+
+function reviewInputs() {
+  mkdirSync(project)
+  const secret = "planted-private-value"
+  const receipt = "Deploy finalized height=1 transactionId=" + "1".repeat(64) +
+    "\nCall finalized height=2 transactionId=" + "2".repeat(64) + "\n"
+  writeFileSync(file("localnet.txt"), receipt + 'ledger step 1 {"opening":"' + secret + '"}\n')
+  const brief = JSON.parse(readFileSync("examples/SharedPrice/Brief.json", "utf8"))
+  save("Price/Brief.json", { ...brief, wallet: secret })
+  writeFileSync(file("Contract.lean"), "import Noctium.Frontend\n")
+  writeFileSync(file("Tests.lean"), "import Contract\n")
+  writeFileSync(file("Private.lean"), secret)
+  const sources = ["Contract.lean", "Tests.lean"]
+  const { files } = stagePack(project, work, sources)
+  assert.deepEqual([...files.keys()], [...sources, "Brief.json", "localnet.txt"])
+  assert.deepEqual(JSON.parse(String(files.get("Brief.json"))), brief)
+  assert.equal(files.get("localnet.txt"), receipt)
+  assert.throws(() => stagePack(project, work, ["../Price/Private.lean"]), /invalid public Lean source/)
+  assert.equal(coverage({ accepted: 0, refused: 0 }, "unused"), "NOT TESTED")
+  assert.equal(coverage({ accepted: 0, refused: 1 }, "called"), "REFUSED ONLY")
+  assert.equal(coverage({ accepted: 1, refused: 1 }, "called"), "replayed")
+  assert.throws(() => coverage({ accepted: -1, refused: 1 }, "invalid"), /invalid replay counts/)
+  assert.equal(difference({ compiled: { accepted: 0 } }, { compiled: { accepted: 1 } }), "report.compiled.accepted")
+  console.log("PASS public file selection, receipt filtering, brief fields, zero calls and changed count")
+}
+
+const selected = process.argv.slice(2)
+const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+  changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
-  local()
-  rmSync(project, { recursive: true })
-  if (!process.argv.includes("--lean-only")) {
-    selectedReplay()
-    rmSync(project, { recursive: true })
-    native()
+  for (const name of selected.length ? selected : Object.keys(known)) {
+    if (!Object.hasOwn(known, name)) throw Error("unknown case " + name)
+    known[name]()
+    rmSync(project, { recursive: true, force: true })
   }
 } finally {
   rmSync(work, { recursive: true, force: true })

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Local #93 no-change check for PrivateClaim.claim. No ledger, wallet or proof generation.
 set -euo pipefail
 if (( $# > 1 )); then
   echo "usage: $0 [zkir-build-directory]" >&2
@@ -16,13 +15,10 @@ trap 'rm -rf -- "$scratch"' EXIT
 unset LEAN_PATH LEAN_SRC_PATH PYTHONOPTIMIZE
 export TMPDIR="$scratch" CARGO_NET_OFFLINE=true PYTHONDONTWRITEBYTECODE=1
 
-# The audit checks the source roles once. Both emissions must independently
-# reproduce its exact operation association and the reviewed Foundation pins.
 python3 scripts/proofs/check-private-claim-audit.py --report > "$scratch/report.json"
 lake build Noctium.Claim >&2
 python3 - "$scratch" "$tool" <<'PY'
 import json
-import os
 from pathlib import Path
 import re
 import runpy
@@ -47,28 +43,11 @@ def validate(directory):
                                    profile, sha(profile_bytes))
 
 
-# Reuse the two-call Lean/native replay and its changed-source controls. Emit
-# the opt-in sibling from the same source copy, imports and working directory.
 cases = replay["check"](root)
 work = root / "baseline"
-baseline, optimized = work / "emitted", work / "optimized"
+baseline = work / "emitted"
+native_trace = cases["cases"]["baseline"]["matchedTrace"]
 evidence = validate(baseline)
-run = replay["run"]
-imports = run("imports", ["lake", "env", "printenv", "LEAN_PATH"])
-env = dict(os.environ, LEAN_PATH=str(work) + os.pathsep + imports)
-run("optimized/emission", ["lean", "--run", replay["ROOT"] / "NoctiumMain.lean",
-    "compile", replay["SOURCE"], "--target", replay["PROFILE"], "--emit", "ledger",
-    "--dedup-range-checks", "--output", optimized.name], work, env)
-require(validate(optimized) == evidence, "different audited operation")
-for filename in pins:
-    require((baseline / filename).read_bytes() == (optimized / filename).read_bytes(),
-            f"comparison reuse changed {filename}")
-
-native_trace = replay["trace"]("optimized/native", run("optimized/native", [
-    "cargo", "+1.100.0", "run", "--offline", "--locked", "--manifest-path", "runtime/Cargo.toml",
-    "--example", "private_claim_replay",
-    "--", optimized]))
-require(native_trace == cases["cases"]["baseline"]["matchedTrace"], "different two-call trace")
 
 # Use the same pinned native source and CLI reported by the target profile.
 native = json.loads(replay["PROFILE"].read_bytes())["nativeSource"]
@@ -98,10 +77,9 @@ def measure(directory):
 
 
 sizes = measure(baseline)
-require(measure(optimized) == sizes, "different PrivateClaim sizing")
 print(json.dumps({
-    "operation": name, "modes": ["rangeAndAssertions", "includingComparisons"],
-    "both": {**sizes, "sha256": pins, "matchedTrace": native_trace},
+    "operation": name,
+    "default": {**sizes, "sha256": pins, "matchedTrace": native_trace},
     "audit": {key: evidence[key] for key in ("sourceFiles", "sourceReportSha256", "modelSha256",
                                              "proofExportSha256", "compiledContractVerified")},
     "sourceStatus": report["status"], "profileSha256": target["sha256"],

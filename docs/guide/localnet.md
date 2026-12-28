@@ -2,7 +2,7 @@
 
 Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, so this test gives no qualification for an rc.2 network.
 
-Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. The release includes the faucet’s proving parameters. A missing parameter prints its byte count and download command. The next run checks the digest. Leave `LEDGER_PORT` unset for a free loopback port.
+Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
 
 ```sh
 noctium authority . locked

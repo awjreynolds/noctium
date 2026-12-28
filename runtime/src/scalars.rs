@@ -270,16 +270,16 @@ impl Value {
     pub fn cast(&self, target: &ScalarType) -> Result<Self> {
         self.validate()?;
         target.validate()?;
-        let opaque = match self {
+        let opaque = matches!(
+            self,
             Self::Bytes(_)
-            | Self::OpaqueBytes(_)
-            | Self::BinaryKey(_)
-            | Self::OpaqueString(_)
-            | Self::JubjubScalar(_)
-            | Self::JubjubPoint(_) => true,
-            Self::Foreign(_) => true,
-            _ => false,
-        };
+                | Self::OpaqueBytes(_)
+                | Self::BinaryKey(_)
+                | Self::OpaqueString(_)
+                | Self::JubjubScalar(_)
+                | Self::JubjubPoint(_)
+                | Self::Foreign(_)
+        );
         if opaque {
             ensure!(
                 *target == self.scalar_type(),
@@ -447,4 +447,34 @@ pub(crate) fn unsigned_arithmetic(
     };
     result.validate()?;
     Ok(result)
+}
+
+#[test]
+fn shared_field_boundaries() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../tests/boundaries/field.json")).unwrap();
+    assert_eq!(cases.len(), 5);
+    for row in cases {
+        let text = row["text"].as_str().unwrap();
+        let canonical = row["decimal"].as_bool().unwrap();
+        if canonical {
+            assert_eq!(decimal(text).unwrap().to_string(), text);
+        } else {
+            crate::refusal::refused_in(
+                text,
+                decimal(text),
+                "expected canonical unsigned decimal string",
+            );
+        }
+        if row["field"].as_bool().unwrap() {
+            assert_eq!(crate::field_decimal(canonical_field(text).unwrap()), text);
+        } else {
+            let reason = if canonical {
+                "Native input out of range"
+            } else {
+                "Native input must be a canonical decimal string"
+            };
+            crate::refusal::refused_in(text, canonical_field(text), reason);
+        }
+    }
 }

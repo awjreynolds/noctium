@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -7,8 +9,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -84,7 +85,7 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     assert_eq!(binding["target"]["entrypoint"], "echo");
     assert_eq!(control["inputs"][0]["name"], "value");
     assert_eq!(control["inputs"][0]["visibility"], "public");
@@ -143,7 +144,7 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
             *result = Fr::from(254u64);
             refused_in(
                 "altered public echo must fail the native relation",
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }
@@ -151,12 +152,24 @@ fn nested_maybe_input_preserves_exact_supplied_payloads() -> Result<()> {
 
     let mut bad_outer = nested(false, false, 0);
     bad_outer["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, bad_outer).is_err());
+    exact::refused(
+        wire_session(&control, bad_outer),
+        "aggregate Boolean is not a JSON boolean",
+    );
     let mut bad_inner = nested(true, false, 0);
     bad_inner["fields"][1]["value"]["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, bad_inner).is_err());
-    assert!(wire_session(&control, nested(true, true, 256)).is_err());
-    assert!(wire_session(&control, nested(false, false, 256)).is_err());
+    exact::refused(
+        wire_session(&control, bad_inner),
+        "aggregate Boolean is not a JSON boolean",
+    );
+    exact::refused(
+        wire_session(&control, nested(true, true, 256)),
+        "aggregate scalar outside declared range",
+    );
+    exact::refused(
+        wire_session(&control, nested(false, false, 256)),
+        "aggregate scalar outside declared range",
+    );
     assert_eq!(
         oracle["rejected"],
         json!([

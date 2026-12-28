@@ -23,7 +23,7 @@ COUNT = 65536
 MODULE = "proofs.SDKInspectConformance"
 SOURCE_SHA256 = "920ec2a56d4c58ce814927004bd28e611a48fb628bd6956608f2586c1d365fae"
 REPORT = "fbac2ceb9db7ddf47fe7a5c4b2d0b59b68dcf6258ebf47d1793411c95a46a1c0"
-PROOFS = "e1ae53cfe88774e281567a708905f77f0c43d2c67fb32d543ca1c1f8e9a7c295"
+PROOFS = "143b384929e3fac94da6a83c373ef93f2ae5f498b7baba8d436220dc4db9f8da"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-inspect-readback"]
 INSPECTION_FRAMES = "72d5dd46aa84ad27808aca7f00a05390f10b7a70904d99940fcf272ed09f0324"
 SUPPORT = {
@@ -32,7 +32,7 @@ SUPPORT = {
     CTOR["RETAINED"]: CTOR["REPORT"],
     CTOR["RUNTIME"]: CTOR["READBACK"],
     "scripts/proofs/sdk-inspect-readback.mjs": "ee1c059094ef341e0942f162717136ff3a4fa8e1f101e5d3456a9840fbf605e9",
-    "runtime/tests/sdk_inspect_readback.rs": "1901cb57a39b7aec8b1fa393b4b5266ea669c524075c1953b0bc0bda80dec311",
+    "runtime/tests/sdk_inspect_readback.rs": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902",
 }
 
 

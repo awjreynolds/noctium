@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -7,9 +9,8 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -48,7 +49,7 @@ fn session(
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         inputs,
         Context {
@@ -72,7 +73,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 #[test]
@@ -113,7 +114,7 @@ fn named_enum_members_preserve_nominal_variant_order_in_native_circuit() -> anyh
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     for (attempt_digit, variant, expected_is_contract) in
         [("1", "ShieldedUser", false), ("2", "Contract", true)]
@@ -160,7 +161,7 @@ fn module_enum_comparison_and_cast_preserve_wire_ids() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     for (digit, left, right, expected) in [
         ("3", "ShieldedUser", "ShieldedUser", true),
@@ -202,10 +203,7 @@ fn module_enum_comparison_and_cast_preserve_wire_ids() -> anyhow::Result<()> {
             ("selected".into(), choice(TYPE_ID, "Contract")),
         ]),
     );
-    assert!(
-        wrong_input.is_err(),
-        "the wire ABI rejects the other module's enum ID"
-    );
+    exact::refused(wrong_input, "aggregate nominal type mismatch");
     Ok(())
 }
 
@@ -221,7 +219,7 @@ fn module_enum_comparison_generates_and_binds_native_proof() -> anyhow::Result<(
         hex::encode(Sha256::digest(&relation_bytes)),
         MODULE_ENUM_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), MODULE_ENUM_K);
 
     let plan: Plan = serde_json::from_reader(fs::File::open(
@@ -250,7 +248,10 @@ fn module_enum_comparison_generates_and_binds_native_proof() -> anyhow::Result<(
     for input in 0..2 {
         let mut invalid_ordinal = execution.preimage.clone();
         invalid_ordinal.public_transcript_outputs[input] = Fr::from(3u64);
-        refused(invalid_ordinal.check(&relation), "Failed direct assertion");
+        refused(
+            invalid_ordinal.check(relation.as_ir()),
+            "Failed direct assertion",
+        );
     }
 
     let parameter_bytes = fs::read(

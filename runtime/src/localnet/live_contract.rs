@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
     proof::{CurrentStateContext, Error, TrustedParameters, WitnessContractTarget},
-    zkir::IrSource,
+    CheckedCircuit, load_circuit,
 };
 use anyhow::{Context, ensure};
 use onchain_runtime::state::{ChargedState, ContractState};
@@ -15,7 +15,7 @@ pub(super) type Inputs = BTreeMap<String, Json>;
 
 struct LiveEntry {
     plan: crate::Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     parameters: TrustedParameters,
 }
 
@@ -69,7 +69,7 @@ impl LiveContract {
                 plan.entrypoint == *entry,
                 "the {entry} bundle holds another plan"
             );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let parameters = cache.parameters(circuit.k()).await?;
             entries.insert(
                 entry.clone(),
@@ -239,7 +239,7 @@ impl LiveContract {
         let snapshot = self
             .funded
             .node
-            .finalized_contract_state(&self.target.contract_address())?;
+            .finalized_contract_state(self.target.contract_address())?;
         let binding = self.target.deployment_binding(entry)?;
         let mut earlier = Some(binding.admit_committed_state(
             &snapshot.bytes,
@@ -288,7 +288,7 @@ impl LiveContract {
         let live = self
             .funded
             .node
-            .finalized_contract_state(&self.target.contract_address())?;
+            .finalized_contract_state(self.target.contract_address())?;
         assert_eq!(live.bytes, receipt.contract_state);
         self.calls.push(json!({"entrypoint":entry,"preparedAt":snapshot.height,"receipt":receipt_record(&receipt)}));
         self.report(json!({"intervening":intervening,"final":limit}))

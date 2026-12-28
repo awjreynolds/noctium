@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::{
@@ -28,10 +28,10 @@ fn inputs(field: &str, flag: bool, byte: &str) -> BTreeMap<String, Json> {
     ])
 }
 
-fn fixture(directory: &Path, entrypoint: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ScalarTransientHash.{entrypoint}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -83,7 +83,7 @@ fn scalar_transient_hash_matches_pinned_compact_digests_for_native_inputs() -> R
         for (field, flag, byte, expected) in &cases {
             let execution = prepare(
                 &plan,
-                &inputs(*field, *flag, *byte),
+                &inputs(field, *flag, byte),
                 &initial,
                 params,
                 address,

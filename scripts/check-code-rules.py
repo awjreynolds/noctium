@@ -24,12 +24,14 @@ from code_rules.lean import all_file_hits
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
+from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
 from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax_hits
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
+RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
@@ -53,7 +55,9 @@ RULES = {
     "either-outcome": "This test passes when the call fails and when it works. Say which must be.",
     "ledger-name": "This test has no real ledger or node. Say in the name that the chain is fake.",
     "plan-input-codec": "Decode initial and deferred inputs with plan_input_value.",
+    "call-without-origin": "Pass the whole proof. A call without its origin is always refused.",
     "stale-impact-plan": "Use Impact schema 2 and supply circuit.sharedBindings.",
+    "scale-parser": "Keep base58 out of the runtime. Disable scale-value defaults and use no optional features.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
     "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
     "vague-refusal": "Any error passes this test. Name the expected error.",
@@ -63,6 +67,7 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
+    "oversized-file": "Too large for one read. Divide it by subject: docs/development/code-rules.md.",
 }
 Counts = dict[str, dict[str, int]]
 
@@ -83,6 +88,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     refuse_unread(root, files)
     found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
+    found += size_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -114,7 +120,7 @@ def changes(found: Counts, known: Counts) -> tuple[list[tuple], list[tuple]]:
         now, before = found.get(path, {}), known.get(path, {})
         for rule in sorted(now.keys() | before.keys()):
             row = (path, rule, now.get(rule, 0), before.get(rule, 0))
-            if row[2] != row[3]:
+            if row[2] != row[3] or rule not in now:
                 (grown if row[2] > row[3] else shrunk).append(row)
     return grown, shrunk
 
@@ -160,6 +166,8 @@ def related_checks(root: Path) -> list[str]:
         done = subprocess.run(command, capture_output=True, text=True, check=False)
         if done.returncode:
             failed += done.stderr.splitlines() or [f"{name} failed without a message"]
+        elif name == "check-bare-refusals.py":
+            print(done.stdout, end="")
     return failed
 
 
@@ -185,8 +193,10 @@ def report(hits: list[Hit], update: bool) -> list[str]:
 def listed(text: str) -> Counter[str]:
     """Return the total of each rule in a list of known hits."""
     total: Counter[str] = Counter()
-    for rules in json.loads(text).values():
+    for path, rules in json.loads(text).items():
         total.update(rules)
+        if path == "docs/review/core/Challenge.lean.in":
+            total["unproved"] -= rules.get("unproved", 0)
     return total
 
 
@@ -198,14 +208,29 @@ def raised(root: Path, base: str) -> list[str]:
     if not output(["git", "ls-tree", "--name-only", start, "--", KNOWN], root, (0,)):
         print(f"NOT COMPARED: the merge base {start[:9]} has no {KNOWN}. The totals start here.")
         return []
-    before = listed(output(["git", "show", f"{start}:{KNOWN}"], root, (0,)))
+    base_list = output(["git", "show", f"{start}:{KNOWN}"], root, (0,))
+    before = listed(base_list)
     old_check = output(["git", "show", f"{start}:{CHECK}"], root, (0,))
-    now = listed((root / KNOWN).read_text())
+    now_list = (root / KNOWN).read_text()
+    now = listed(now_list)
     if not (root / LIST).exists():
         problems = []
     else:
         diff = output(["git", "diff", "--unified=0", "--no-color", start, "--", "Noctium/*.lean", "runtime/src/*.rs"], root, (0,))
         problems = [f"{file}:{line}: unlisted core documentation" for file, line in new_docs(diff, promises(root))]
+    if output(["git", "ls-tree", "--name-only", start, "--", RUST_REFUSALS], root, (0,)):
+        recorded = json.loads(output(["git", "show", f"{start}:{RUST_REFUSALS}"], root, (0,)))
+        for path, entry in json.loads((root / RUST_REFUSALS).read_text()).items():
+            limit = recorded.get(path, {}).get("count", 0)
+            if entry["count"] > limit:
+                problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
+    if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
+        divided = json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
+        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided)
+    template = "docs/review/core/Challenge.lean.in"
+    limit = json.loads(base_list).get(template, {}).get("unproved", 24)
+    if json.loads(now_list).get(template, {}).get("unproved", 0) > min(24, limit):
+        problems.append(f"{template}: added an unproved comparator question")
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)

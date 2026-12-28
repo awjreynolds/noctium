@@ -1,16 +1,17 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
+    CheckedCircuit, Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_list_head,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -26,14 +27,14 @@ use std::{
 };
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
-fn fixture(directory: &Path, contract: &str, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, contract: &str, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("{contract}.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -70,8 +71,10 @@ struct ListSnapshot {
 
 impl ListSnapshot {
     fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut snapshot = Vec::new();
         tagged_serialize(&contract, &mut snapshot).expect("tagged List snapshot");
         Self {
@@ -252,7 +255,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let first_bytes = [0, 23, 0, 17];
     let first = prepare(
         &push,
-        &inputs(&first_text, &first_bytes),
+        &inputs(first_text, &first_bytes),
         &state,
         parameters,
         address,
@@ -263,7 +266,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let bytes = [0, 42, 0, 99];
     let mut second = prepare(
         &push,
-        &inputs(&text, &bytes),
+        &inputs(text, &bytes),
         &first.after.state,
         parameters,
         address,
@@ -284,7 +287,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
             .expect("opaque List value is bound through Compress");
         second.preimage.public_transcript_inputs[index] = value + Fr::from(1u64);
         refused(
-            second.preimage.check(&push_circuit),
+            second.preimage.check(push_circuit.as_ir()),
             "Public transcript input mismatch",
         );
         second.preimage.public_transcript_inputs[index] = value;
@@ -293,7 +296,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let populated = &second.after.state;
     assert_stored(populated, &push, "strings", text.as_bytes());
     assert_stored(populated, &push, "byteArrays", &bytes);
-    assert_heads(&read(populated), [true, true], &text, &bytes);
+    assert_heads(&read(populated), [true, true], text, &bytes);
 
     let mut altered = inspect.clone();
     altered
@@ -307,7 +310,7 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     let changed = prepare(&altered, &BTreeMap::new(), populated, parameters, address)
         .expect("altered host output prepares");
     refused(
-        changed.preimage.check(&inspect_circuit),
+        changed.preimage.check(inspect_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -333,7 +336,10 @@ fn opaque_lists_match_typed_heads_and_lifo_state() {
     assert_eq!(empty_pop.after.state, second_pop.after.state);
     assert_heads(&read(&result.context.state), [false, false], "", &[]);
 
-    assert!(prepare(&push, &inputs("bad\0", &bytes), &state, parameters, address).is_err());
+    exact::refused(
+        prepare(&push, &inputs("bad\0", &bytes), &state, parameters, address),
+        "invalid input 'text': opaque string has trailing zero bytes",
+    );
     let trailing = prepare(
         &push,
         &inputs(text, &[0x41, 0]),
@@ -398,15 +404,15 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
         check(&execution, circuit).expect("native List relation checks");
         execution
     };
-    assert!(
+    exact::refused(
         prepare(
             &inspect,
             &at_owner(0x33, None),
             &initial,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "missing map path key",
     );
 
     let owner_clear = run(&clear, &clear_circuit, &initial, 0x11, None);

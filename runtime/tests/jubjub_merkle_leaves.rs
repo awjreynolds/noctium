@@ -1,13 +1,14 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Plan, check, create_state, field_decimal, load_circuit,
+    merkle::merkle_tree_at, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 fn fixture(entry: &str) -> Fixture {
     let directory = PathBuf::from(
@@ -20,7 +21,7 @@ fn fixture(entry: &str) -> Fixture {
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 

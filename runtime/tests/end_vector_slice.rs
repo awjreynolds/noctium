@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -11,7 +11,7 @@ fn terminal_empty_vector_slice_preserves_type_and_checks_discarded_input() -> Re
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("EndVectorSlice.terminal.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(directory.join("EndVectorSlice.terminal.zkir"))?)?;
+    let relation = load_circuit(File::open(directory.join("EndVectorSlice.terminal.zkir"))?)?;
     let oracle: serde_json::Value =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
     assert_eq!(oracle["terminal"], json!([]));

@@ -1,8 +1,15 @@
+import { readFileSync } from "node:fs"
 import { Worker } from "node:worker_threads"
 import { randomBytes } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { isAbsolute } from "node:path"
 import { checkedIntentDigests, protocolVersions, SdkError } from "../typescript/dist/index.js"
+
+export async function openValueRuntime() {
+  const runtime = await import("../web/noctium_witness.js")
+  runtime.initSync({module: readFileSync(new URL("../web/noctium_witness_bg.wasm", import.meta.url))})
+  return runtime
+}
 
 async function readParameters(read) {
   let bytes

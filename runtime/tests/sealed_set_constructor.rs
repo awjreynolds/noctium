@@ -1,5 +1,5 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, construct_state, field_value, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -15,7 +15,7 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("SealedRootSetConstructor.inspect.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(
+    let relation = load_circuit(File::open(
         directory.join("SealedRootSetConstructor.inspect.zkir"),
     )?)?;
     assert_eq!(
@@ -80,8 +80,7 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
     wrong_target.state[registered_slot].kind = json!({"cell":"Native"});
     wrong_target.state[registered_slot].sealed = false;
     let error = construct_state(&wrong_target, &key_argument)
-        .err()
-        .expect("Set constructor insert must target a root Set");
+        .expect_err("Set constructor insert must target a root Set");
     assert!(error.to_string().contains("root scalar Set"), "{error:#}");
     Ok(())
 }

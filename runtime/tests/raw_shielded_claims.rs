@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{Commitment, Nullifier},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused_in;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -24,13 +24,13 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
         ("helperClaimReceive", 7, Some(false), [0, 0, 0]),
         ("helperClaimReceive", 7, Some(true), [0, 1, 0]),
     ];
-    let fixture = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let fixture = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let open = |suffix: &str| {
             File::open(directory.join(format!("RawShieldedClaims.{entry}.{suffix}")))
         };
         Ok((
             serde_json::from_reader(open("impact.json")?)?,
-            IrSource::load(open("zkir")?)?,
+            load_circuit(open("zkir")?)?,
         ))
     };
     for (entry, byte, enabled, counts) in cases {

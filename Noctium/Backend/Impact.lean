@@ -525,133 +525,29 @@ private def standaloneInputFieldGroups (color : Expr (.bytes 32))
     ([.native 3, .native 1, .native 32, .native 32] ++ tokenChoiceValues color isUnshielded)
     (pushAmount amount)
 
-/-- Encode the transcript fields of one operation in ledger order. -/
-def Op.fields : Op → List Scalar
-  | .dup => [.native 0x30]
-  | .index slot pushPath => [.native (if pushPath then 0x70 else 0x50)] ++
-      (slotKey slot).fields
-  | .mapIndex slot key => [.native 0x51] ++
-      (slotKey slot).fields ++ key.fields
-  | .indexRecordPath slot _ values keys => [.native (0x51 + keys.length)] ++
-      (slotKey slot).fields ++ keys.flatMap Aligned.fields ++
-      ledgerFieldSequence values
-  | .indexPath slot pushPath keys => indexPathFields slot pushPath keys
-  | .push value storage => [.native (if storage then 0x11 else 0x10), .native 1] ++ value.fields
-  | .newMap => [.native 0x05]
-  | .popeq value => [.native 0x0c] ++ value.fields
-  | .pushFields _ values storage =>
-      [.native (if storage then 0x11 else 0x10), .native 1] ++
-        ledgerFieldSequence values
-  | .popeqFields _ values => [.native 0x0c] ++ ledgerFieldSequence values
-  | .member => [.native 0x18]
-  | .insert levels => [.native (0x90 + levels)]
-  | .addImmediate amount => [.native 0x0e, .cast .native amount]
-  | .subImmediate amount => [.native 0x0f, .cast .native amount]
-  | .listLength slot keys value =>
-      [.native 0x30] ++ indexPathFields slot false keys ++
-      listIndexFields 2 ++ [.native 0x0c] ++ (Aligned.counter value).fields
-  | .mapSize slot keys value =>
-      [.native 0x30] ++ indexPathFields slot false keys ++
-      [.native 0x04, .native 0x0c] ++ (Aligned.counter value).fields
-  | .mapIsEmpty slot keys destination =>
-      (mapIsEmptyFieldGroups slot keys destination).flatten
-  | .numberedInsert slot keys key advance => (numberedInsertGroups slot keys key advance).flatten
-  | .counterBound slot keys bound threshold =>
-      (counterBoundFieldGroups slot keys bound threshold).flatten
-  | .counterLessThan slot keys threshold destination =>
-      (counterLessThanFieldGroups slot keys threshold destination).flatten
-
-  | .merkleTreeIsFull slot depth destination =>
-      (merkleTreeIsFullFieldGroups slot depth destination).flatten
-  | .merkleTreeCheckRoot slot _ expected destination =>
-      (merkleTreeCheckRootFieldGroups slot expected destination).flatten
-  | .merkleTreeInsertHash slot _ hash =>
-      (merkleTreeInsertHashFieldGroups slot hash).flatten
-  | .merkleTreeInsertHashIndex slot _ hash idx =>
-      (merkleTreeInsertHashIndexFieldGroups slot hash idx).flatten
-  | .merkleTreeReset slot depth =>
-      (merkleTreeResetFieldGroups slot depth).flatten
-  | .historicMerkleTreeCheckRoot slot _ expected destination =>
-      (historicMerkleTreeCheckRootFieldGroups slot expected destination).flatten
-  | .historicMerkleTreeInsertHash slot _ hash =>
-      (merkleTreeInsertHashFieldGroups slot hash true).flatten
-  | .historicMerkleTreeInsertHashIndex slot _ hash idx =>
-      (merkleTreeInsertHashIndexFieldGroups slot hash idx true).flatten
-  | .historicMerkleTreeReset slot depth =>
-      (merkleTreeResetFieldGroups slot depth true).flatten
-  | .merkleTreeResetHistory slot _ =>
-      (merkleTreeResetHistoryFieldGroups slot).flatten
-  | .merkleTreeIsFullAt slot depth keys destination =>
-      (merkleTreeIsFullFieldGroups slot depth destination keys).flatten
-  | .merkleTreeCheckRootAt slot _ historic keys expected destination =>
-      (if historic then historicMerkleTreeCheckRootFieldGroups slot expected destination keys
-        else merkleTreeCheckRootFieldGroups slot expected destination keys).flatten
-  | .merkleTreeInsertHashAt slot _ historic keys hash =>
-      (merkleTreeInsertHashFieldGroups slot hash historic keys).flatten
-  | .merkleTreeInsertHashIndexAt slot _ historic keys hash idx =>
-      (merkleTreeInsertHashIndexFieldGroups slot hash idx historic keys).flatten
-  | .merkleTreeResetAt slot depth historic keys emptyHistory =>
-      (merkleTreeResetAtFieldGroups slot depth historic keys emptyHistory).flatten
-  | .merkleTreeResetHistoryAt slot _ keys =>
-      (merkleTreeResetHistoryFieldGroups slot keys).flatten
-  | .listHead slot keys _ values =>
-      [.native 0x30] ++ indexPathFields slot false keys ++ listIndexFields 0 ++
-      [.native 0x0c] ++ ledgerFieldSequence values
-  | .listPushFront slot keys _ values =>
-      indexPathFields slot true keys ++ [.native 0x30] ++ listIndexFields 2 ++
-      [.native 0x0e, .native 1] ++ listRecordNodePushFields values ++
-      [.native 0x40, .native 0x10, .native 1, .native 1, .native 1, .native 2] ++
-      [.native 0x40, .native 0x91, .native 0x40, .native 0x10, .native 1,
-        .native 1, .native 1, .native 1, .native 0x40, .native (0x90 + keys.length + 2)]
-  | .listPopFront slot keys =>
-      indexPathFields slot true keys ++ [.native 0x30] ++ listIndexFields 0 ++
-      [.native 0x03, .native 0x12, .native 1] ++ listIndexFields 1 ++
-      [.native (0x90 + keys.length + 1)]
-  | .listReset slot keys =>
-      match keys with
-      | [] => [.native 0x10, .native 1] ++ (slotKey slot).fields ++
-          emptyListPushFields ++ [.native 0x91]
-      | _ => match keys.getLast? with
-        | none => []
-        | some finalKey =>
-          let parents := keys.take (keys.length - 1)
-          indexPathFields slot true parents ++ [.native 0x10, .native 1] ++
-            finalKey.fields ++ emptyListPushFields ++ [.native (0x90 + keys.length + 1)]
-  | .mapRemove slot keys =>
-      match keys.getLast? with
-      | none => []
-      | some finalKey =>
-        let parents := keys.take (keys.length - 1)
-        indexPathFields slot true parents ++ [.native 0x10, .native 1] ++
-          finalKey.fields ++ [.native 0x19, .native (0x90 + keys.length)]
-  | .mapRemoveRecord slot _ keys values =>
-      indexPathFields slot true keys ++ [.native 0x10, .native 1] ++
-        ledgerFieldSequence values ++ [.native 0x19, .native (0x91 + keys.length)]
-  | .claimContractCall address entryPointHash commitment =>
-      (claimContractCallFieldGroups address entryPointHash commitment).flatten
-  | .claimShielded kind digest => (shieldedClaimFieldGroups kind.slot digest).flatten
-  | .shielded action nonce color amount address =>
-      (shieldedClaimFieldGroups action.kind.slot (Wire.shieldedActionDigest action nonce color amount address)).flatten
-  | .mintShielded domain amount => (mintFieldGroups 4 domain amount).flatten
-  | .mintUnshielded domain amount => (mintFieldGroups 5 domain amount).flatten
-  | .incUnshieldedInputs color amount isUnshielded =>
-      (standaloneInputFieldGroups color amount isUnshielded).flatten
-  | .incUnshieldedOutputs color amount isUnshielded =>
-      (standaloneOutputFieldGroups color amount isUnshielded).flatten
-  | .claimUnshieldedCoinSpend color amount isUnshielded isContract recipient =>
-      (standaloneSpendClaimFieldGroups color amount isUnshielded isContract recipient).flatten
-  | .requireContractCaller address => (requireContractCallerFieldGroups address).flatten
-  | .checkpoint => [.native 0xff]
-  | .readCaller destinations => (callerFieldGroups destinations).flatten
-  | .readContractAddress destination => (contractAddressFieldGroups destination).flatten
-  | .readTokenBalance destination color isUnshielded query =>
-      (taggedBalanceFieldGroups destination color isUnshielded query).flatten
-  | .blockTimeCompare destination before deadline =>
-      (blockTimeFieldGroups destination before deadline).flatten
-  | .emitEvent kind payload => (eventFieldGroups kind payload).flatten
-
 /-- Return one transcript field group per native opcode in execution order. -/
 def Op.fieldGroups : Op → List (List Scalar)
+  | .dup => [[.native 0x30]]
+  | .index slot pushPath => [[.native (if pushPath then 0x70 else 0x50)] ++
+      (slotKey slot).fields]
+  | .mapIndex slot key => [[.native 0x51] ++
+      (slotKey slot).fields ++ key.fields]
+  | .indexRecordPath slot _ values keys => [[.native (0x51 + keys.length)] ++
+      (slotKey slot).fields ++ keys.flatMap Aligned.fields ++
+      ledgerFieldSequence values]
+  | .indexPath slot pushPath keys => [indexPathFields slot pushPath keys]
+  | .push value storage => [[.native (if storage then 0x11 else 0x10), .native 1] ++ value.fields]
+  | .newMap => [[.native 0x05]]
+  | .popeq value => [[.native 0x0c] ++ value.fields]
+  | .pushFields _ values storage =>
+      [[.native (if storage then 0x11 else 0x10), .native 1] ++
+        ledgerFieldSequence values]
+  | .popeqFields _ values => [[.native 0x0c] ++ ledgerFieldSequence values]
+  | .member => [[.native 0x18]]
+  | .insert levels => [[.native (0x90 + levels)]]
+  | .addImmediate amount => [[.native 0x0e, .cast .native amount]]
+  | .subImmediate amount => [[.native 0x0f, .cast .native amount]]
+  | .checkpoint => [[.native 0xff]]
   | .listLength slot keys value =>
       [[.native 0x30], indexPathFields slot false keys, listIndexFields 2,
         [.native 0x0c] ++ (Aligned.counter value).fields]
@@ -756,7 +652,10 @@ def Op.fieldGroups : Op → List (List Scalar)
       taggedBalanceFieldGroups destination color isUnshielded query
   | .blockTimeCompare destination before deadline => blockTimeFieldGroups destination before deadline
   | .emitEvent kind payload => eventFieldGroups kind payload
-  | operation => [operation.fields]
+
+/-- Encode the transcript fields of one operation in ledger order. -/
+def Op.fields (operation : Op) : List Scalar :=
+  operation.fieldGroups.flatten
 
 structure Read where
   name : String

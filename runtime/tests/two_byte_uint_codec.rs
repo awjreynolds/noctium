@@ -1,18 +1,22 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Expr, Plan, Value, artifacts, check, create_state, load_circuit, prepare,
+};
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource, Json)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit, Json)> {
     let stem = format!("TwoByteUintCodec.{entry}");
     let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json")))?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
     let plan_json = serde_json::from_slice(&plan_bytes)?;
     Ok((
         serde_json::from_slice(&plan_bytes)?,
-        IrSource::load(relation_bytes.as_slice())?,
+        load_circuit(relation_bytes.as_slice())?,
         plan_json,
     ))
 }
@@ -125,15 +129,19 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
         "invalid input 'value': unsigned value outside declared type"
     );
     for bytes in [[0, 0, 1, 1], [0, 0, 255, 1], [1, 0, 255, 0], [0, 1, 255, 0]] {
-        assert!(
+        exact::refused(
             prepare(
                 &decode,
                 &decode_input(bytes.to_vec()),
                 &decode_state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            if bytes[..2] == [0, 0] {
+                "unsigned value outside declared type"
+            } else {
+                "helper assertion failed"
+            },
         );
     }
 
@@ -157,6 +165,9 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
         ContractAddress::default(),
     )?;
     assert_ne!(changed.returns_json(), original.returns_json());
-    assert!(check(&changed, &encode_relation).is_err());
+    exact::refused(
+        check(&changed, &encode_relation),
+        "native circuit assertion or preimage check failed",
+    );
     Ok(())
 }

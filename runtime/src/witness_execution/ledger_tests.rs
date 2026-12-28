@@ -1,10 +1,10 @@
 use super::*;
 use crate::refusal::refused;
 use crate::{
-    Plan, PreparationCursor, PreparationStep,
+    CheckedCircuit, Plan, PreparationCursor, PreparationStep,
     control::AuthenticatedNativeTarget,
     host::{Capability, Context, Limits, Operation, Provider},
-    zkir::IrSource,
+    load_circuit,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::json;
@@ -103,7 +103,7 @@ pub(super) fn source_execution(
     source_inputs: BTreeMap<String, Json>,
     initial: &ChargedState<crate::Db>,
     context: host::Context,
-) -> (WitnessExecution, Plan, IrSource) {
+) -> (WitnessExecution, Plan, CheckedCircuit) {
     let impact_json: Json = serde_json::from_str(impact).unwrap();
     let control_plan: Json = serde_json::from_slice(control_bytes).unwrap();
     let relation: Json = serde_json::from_slice(circuit_bytes).unwrap();
@@ -120,7 +120,7 @@ pub(super) fn source_execution(
     )
     .unwrap();
     let plan: Plan = serde_json::from_str(impact).unwrap();
-    let circuit = IrSource::load(circuit_bytes).unwrap();
+    let circuit = load_circuit(circuit_bytes).unwrap();
     let target = AuthenticatedNativeTarget {
         context_id: 1,
         contract_address: "0".repeat(64),
@@ -166,7 +166,12 @@ pub(super) fn source_execution(
 fn make_execution(
     enabled: bool,
     attempt_id: &str,
-) -> (WitnessExecution, Plan, IrSource, ChargedState<crate::Db>) {
+) -> (
+    WitnessExecution,
+    Plan,
+    CheckedCircuit,
+    ChargedState<crate::Db>,
+) {
     let plan: Plan = serde_json::from_str(IMPACT).unwrap();
     let initial = crate::create_state(&plan, &BTreeMap::from([("balance".into(), json!("3"))]))
         .expect("initial ledger state is valid");
@@ -184,7 +189,7 @@ fn make_execution(
 
 pub(super) fn advance_native(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     initial: &ChargedState<crate::Db>,
     inputs: &BTreeMap<String, Json>,
 ) -> crate::Execution {
@@ -215,7 +220,7 @@ fn balance(state: &ChargedState<crate::Db>) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected contract state array");
     };
-    let StateValue::Cell(cell) = &*array.get(0).expect("balance cell exists") else {
+    let StateValue::Cell(cell) = array.get(0).expect("balance cell exists") else {
         panic!("expected Native balance cell");
     };
     let mut fields = Vec::new();

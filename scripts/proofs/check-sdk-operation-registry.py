@@ -13,7 +13,7 @@ digest = ART["sha256"]
 require = ART["require"]
 target = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 target_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-registry_pin = "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275"
+registry_pin = "be9a2ffdb8ce5c55ea22cc0a69bfccf1aed90e418c28c642a54e33475964afb0"
 
 
 def encoded(value):

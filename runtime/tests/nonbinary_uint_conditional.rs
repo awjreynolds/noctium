@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, artifacts, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -52,7 +52,7 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     let control_bytes = fs::read(directory.join(format!("{stem}.witness.control.json")))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "7e986b8ca880e64de5bc6de515811a77bf64bcf07c31349eab2230411c11d9ee"
+        "3e076cf3c45e1ac0ca329d7ec6e85a28912a7974a629663a38f676bc426f256e"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),
@@ -71,7 +71,7 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     assert_eq!(witness["calls"], json!([]));
     assert_eq!(control["witnesses"], json!([]));
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -129,7 +129,7 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
         );
         execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!choice));
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Public transcript input mismatch",
         );
     }

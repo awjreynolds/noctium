@@ -30,10 +30,10 @@ const chainParameters = await readFile(new URL(
 const contracts = [
   { name: "PairWitness", directory: "pair-witness", namedResult: false,
     bindingSha256: "46d134bad3a9180e5df9511f2cc52851d8978b022fe9d9f6c21725ec02532aa3",
-    manifestSha256: "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743" },
+    manifestSha256: "026d5bca4da503a689518ca897c2e63cc007d60ffa0b71d50da2c78897d14c99" },
   { name: "PairCallArguments", directory: "pair-arguments", namedResult: true,
     bindingSha256: "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791",
-    manifestSha256: "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274" }
+    manifestSha256: "b3d86a823db85b9d52dfc76bb1140c41c5ebf707b44b3cd25f2ccb4656e327eb" }
 ]
 const route = { name: "pair", operation: "noctium.pair.v1", capability: "pair" }
 const schema = "Aggregate:t0"

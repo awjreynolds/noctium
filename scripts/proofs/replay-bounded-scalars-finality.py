@@ -26,11 +26,11 @@ NODE_IMAGE = CHAIN["NODE_IMAGE"]
 RELAY_IMAGE = CHAIN["RELAY_IMAGE"]
 URL = "http://127.0.0.1:39944"
 PINS = {
-    "sourceSha256":"e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+    "sourceSha256":"5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
     "profileSha256":"3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
-    "compilerManifestSha256":"a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+    "compilerManifestSha256":"5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a",
     "zkirSha256":"8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
-    "impactSha256":"dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
+    "impactSha256":"cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f",
     "srsSha256":"b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "verifierKeySha256":"d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
 }
@@ -102,7 +102,7 @@ def prepare(env, work):
     artifacts.mkdir()
     run("lake","build","Noctium.Cli","Noctium.Compiler","Noctium.Frontend",
         "Noctium.Semantics","noctium",env=env)
-    run("lake","env","lean","--run","NoctiumMain.lean","compile",str(SOURCE),
+    run("lake","env","lean","--run","NoctiumMain.lean","compile",str(SOURCE.relative_to(ROOT)),
         "--target",str(PROFILE),"--emit","ledger",
         "--output",str(artifacts),env=env)
     paths = {"sourceSha256":SOURCE,"profileSha256":PROFILE,

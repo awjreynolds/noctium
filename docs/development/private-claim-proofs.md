@@ -1,6 +1,6 @@
 # Private-claim source semantic proofs
 
-> Current qualification needs evidence from R16-review, R6-a1. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 `proofs/PrivateClaim.lean` imports the actual `examples/PrivateClaim.lean` contract and proves properties of its executable Lean semantics. The proofs refer to the imported entrypoint. They do not substitute the policy-only `Claim.marked_isSpent` lemma for a contract execution theorem.
 
@@ -12,8 +12,17 @@ bits. The circuit checks the public root and nullifier. The ledger checks the
 root and campaign, requires an unused nullifier and records the claim.
 The spent map is public.
 
-The constructor sets the accepted root and the campaign once. No theorem covers
-the constructor. The proofs start from a state with some root and campaign.
+The constructor sets the accepted root and the campaign once.
+[Its proof](../../proofs/PrivateClaimConstructor.lean) evaluates the constructor
+of the contract. `run_iff` says that it succeeds exactly for one canonical root
+and one canonical campaign. It then stores those two values and an empty
+spent map. `establishes_invariant` gives the state that the other proofs start
+from. `claims_use_the_arguments` says that every later accepted claim names the
+root and campaign of the deployment.
+
+Run `python3 scripts/proofs/check-literals.py PrivateClaimConstructor` to compare
+the constructor in the emitted plan. The Rust code that reads the plan and builds
+the deployed contract state has no proof.
 
 For a checked example, open [the contract](../../examples/PrivateClaim.lean)
 beside [its proof](../../proofs/PrivateClaim.lean). Find
@@ -39,23 +48,16 @@ The script builds the Lean library, compiles the actual example into a new tempo
 | Remove the absent-nullifier check | `effects_reject_recorded` |
 | Reverse the first path direction wiring | `source_constraints` |
 
-## Comparison optimization replay
+## Default artifact replay
 
 Run `bash scripts/proofs/replay-private-claim-comparison.sh` locally with
 the pinned ZKIR 4.0.0-rc.2 build directory as the optional argument. The
 default uses `build/zkir` in the shared checkout.
-The command audits the source, checks both emissions against the reviewed
-Foundation hashes and compares the two-call native traces. A synthetic
-first claim succeeds. The duplicate fails and the spent flag stays set.
-Removing the absence check in the baseline control admits a duplicate.
-
-The default and `--dedup-range-checks` modes produced identical manifest,
-Impact and ZKIR files. Both relations had 6,185 bytes, 55 instructions,
-five assertions and zero `less_than` operations. The pinned tool measured
-297 rows at K9 in each mode. This is an unchanged-output check with a
-fixed hash fixture and mock compilation. No proof timing, memory saving,
-general preservation theorem or ledger result follows from this replay.
-These results are from ZKIR 3.2.1. The replay is not repeated yet on ZKIR 4.0.0-rc.2.
+The command audits the source, checks the default emission against the
+reviewed Foundation hashes and sizes the checked relation. The native
+trace checks the first claim succeeds, the duplicate fails and the spent
+flag stays set. Removing the absence check admits a duplicate. The old
+size comparison used ZKIR 3.2.1 and provides no measurement for ZKIR 4.
 
 ## Specification
 

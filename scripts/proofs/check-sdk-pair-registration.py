@@ -22,9 +22,9 @@ SOURCE_SHA256 = "edca3e019973e68329d33903fa6c7c4d0a36c6921133b55a2bc0c9ba4df0723
 FRAME, FRAME_SHA256 = PAIR_SOURCE["FRAME"], PAIR_SOURCE["FRAME_SHA256"]
 DRIVER = "scripts/proofs/SDKPairRegistration.lean"
 RETAINED = "docs/development/sdk-pair-registration.json"
-REPORT = "ecfd8c8b70bdc6a955cad1caf90083c60ab49c8f3bdc78da2bf104632efcae6d"
+REPORT = "9513a8e453799a6d24d1c9ca84c2c59b881967b1e57eb8bf42fa9016b551e852"
 MODEL = VERIFY["MODEL"]
-PROOFS = "bdfcd773d86fe4afe06bbd732618da531a6f6d1e82183114c0d28f299e28298b"
+PROOFS = "3c36bfc2ca845b604a9eb72759cda395f6ce7de089e582dba1620683e6673835"
 REPLAY_RECEIPT = "docs/development/sdk-pair-registration-replay.json"
 REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-pair-registration-replay"]
 REPLAY_FILENAME = "replay.json"
@@ -38,8 +38,8 @@ SUPPORT = {
     PROVIDER["RETAINED"]: PROVIDER["REPORT"],
     "proofs/SDKPairWitnessControl.lean": PROVIDER["SUPPORT"]["proofs/SDKPairWitnessControl.lean"],
     DRIVER: "a21276270835f31556d27d03abcbb115acbeac419510fd470f3bf90f88537ef2",
-    "Noctium/Witness.lean": "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
-    "Noctium/Backend/Zkir.lean": "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
+    "Noctium/Witness.lean": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188",
+    "Noctium/Backend/Zkir.lean": "e403457f2118424357f0547cc3b982125fbcbe3add43a57ba32c677362a25062",
     "scripts/proofs/AuditObserverExport.lean": "91d97e666b1942e85298925d96426c6136bfc735df5f54d3ac3b3d59061bc8f6",
     "Noctium/Verification/GenericStateExportAudit.lean": "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
 }

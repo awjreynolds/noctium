@@ -1,11 +1,12 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
     Plan, Value, check, create_state, field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused;
@@ -45,19 +46,18 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
         PathBuf::from(std::env::var_os("NOCTIUM_CURVE25519_NON_GENERATOR_DIR").unwrap());
     let oracle: Json = serde_json::from_reader(fs::File::open(directory.join("../compact.json"))?)?;
     assert_eq!(oracle["multiple"], "2");
-    assert_eq!(
+    assert!(
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.38.0 (d542da7d7"),
-        true
+            .starts_with("0.38.0 (d542da7d7")
     );
     assert_eq!(oracle["runtime"], "0.23.0");
     let stem = "Curve25519NonGenerator.project";
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -136,7 +136,7 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
     check(&other, &relation)?;
     other.preimage.communications_commitment = execution.preimage.communications_commitment;
     refused(
-        other.preimage.check(&relation),
+        other.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -147,7 +147,10 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             "kind":"foreign", "type":"Curve25519Scalar", "bytes":vec![0; 31]
         }),
     );
-    assert!(run(&wrong_width).is_err(), "31-byte scalar entered the ABI");
+    exact::refused(
+        run(&wrong_width),
+        "invalid input 'scalar': foreign byte length mismatch",
+    );
     let mut noncanonical = inputs;
     let mut noncanonical_point = vec![0xff; 32];
     noncanonical_point[0] = 0xed;
@@ -158,9 +161,9 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             "kind":"foreign", "type":"Curve25519Point", "bytes":noncanonical_point
         }),
     );
-    assert!(
-        run(&noncanonical).is_err(),
-        "noncanonical compressed point entered the ABI"
+    exact::refused(
+        run(&noncanonical),
+        "invalid input 'point': Invalid Curve25519Point encoding",
     );
     Ok(())
 }

@@ -4,7 +4,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -46,7 +46,7 @@
                     plan.entrypoint == entry,
                     "unexpected GenericJubjubPointCell {entry} plan"
                 );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+                let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
                 degrees.insert(entry.to_owned(), circuit.k());
                 plans.insert(entry.to_owned(), plan);
                 circuits.insert(entry.to_owned(), circuit);
@@ -128,7 +128,7 @@
 
             let fetched = funded
                 .node
-                .finalized_contract_state(&target.contract_address())?;
+                .finalized_contract_state(target.contract_address())?;
             ensure!(
                 fetched.chain.genesis == DEVELOPMENT_GENESIS
                     && fetched.bytes == receipt.contract_state,
@@ -201,7 +201,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -230,7 +230,7 @@
                     artifacts::verify(&Path::new(&directory).join(name), Some(&pins[name]))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
                 ensure!(plan.entrypoint == name, "unexpected List.isEmpty plan");
-                circuits.insert(name, IrSource::load(bundle.file(Role::Circuit)?)?);
+                circuits.insert(name, load_circuit(bundle.file(Role::Circuit)?)?);
                 plans.insert(name, plan);
                 bundles.push(bundle);
             }

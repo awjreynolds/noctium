@@ -2,14 +2,14 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Execution, Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Execution, Expr, Plan, check, create_state, field_value, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 
-fn fixture(entry: &str) -> (Plan, IrSource) {
+fn fixture(entry: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&str, &[u8]) = match entry {
         "readValues" => (
             include_str!("fixtures/native-returns/321/NativeReturns.readValues.impact.json"),
@@ -23,7 +23,7 @@ fn fixture(entry: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 
@@ -110,7 +110,7 @@ fn native_getter_results_bind_post_effect_values_and_reject_forgery() {
                 randomness,
             ));
             refused(
-                forged.check(&advance_circuit),
+                forged.check(advance_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }
@@ -134,7 +134,7 @@ fn native_getter_results_bind_post_effect_values_and_reject_forgery() {
         randomness,
     ));
     refused(
-        result.preimage.check(&getter_circuit),
+        result.preimage.check(getter_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     refused(
@@ -147,7 +147,7 @@ fn native_getter_results_bind_post_effect_values_and_reject_forgery() {
     };
     let forged = prepare(&forged_plan, &inputs(0, false), &state, params, address).unwrap();
     refused(
-        forged.preimage.check(&getter_circuit),
+        forged.preimage.check(getter_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     refused(

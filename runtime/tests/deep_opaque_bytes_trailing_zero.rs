@@ -1,18 +1,18 @@
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-fn fixture(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("DeepOpaqueBytesList.{entry}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     assert_eq!(plan.opaque_bytes_codec.as_deref(), Some("suffix-01-v1"));
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -87,8 +87,10 @@ fn assert_compact_list(state: &ChargedState<Db>, head: &Json, group: u8, compact
 }
 
 fn tagged_state(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).expect("tagged native state");
     bytes
@@ -116,7 +118,7 @@ fn deep_opaque_bytes_trailing_zero_round_trips_and_preserves_sibling() -> Result
     let address = ContractAddress::default();
     let initial = create_state(&clear, &BTreeMap::from([("payloads".into(), json!([]))]))?;
     let run = |plan: &Plan,
-               circuit: &IrSource,
+               circuit: &CheckedCircuit,
                values: &BTreeMap<String, Json>,
                state: &ChargedState<Db>| {
         let execution =

@@ -1,14 +1,15 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned};
 use noctium_runtime::{
-    Plan,
+    CheckedCircuit, Plan,
     artifacts::digest,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, host, prepare,
-    zkir::IrSource,
+    create_state, host, load_circuit, prepare,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -24,7 +25,7 @@ const OPENING: u64 = 101;
 
 struct Artifacts {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     relation: Json,
     control: Json,
     binding_digest: String,
@@ -42,7 +43,7 @@ impl Artifacts {
         assert_eq!(binding_json["nativeRelation"], relation);
         Ok(Self {
             plan: serde_json::from_slice(&read("impact.json")?)?,
-            circuit: IrSource::load(circuit.as_slice())?,
+            circuit: load_circuit(circuit.as_slice())?,
             relation,
             control,
             binding_digest: digest(&binding),
@@ -199,16 +200,18 @@ fn private_caller_and_callee_stage_and_assemble_linked_calls() -> Result<()> {
         assert_eq!(pending["status"], "need_host");
         assert_eq!(pending["request"]["name"], AUTHENTICATE);
         assert_eq!(session.private_request()?["arguments"]["amount"], amount);
-        assert!(
-            session
-                .resume_typed(reply(callee_request, pair("14"))?)
-                .is_err()
+        exact::refused(
+            session.resume_typed(reply(callee_request, pair("14"))?),
+            "invalid typed control host response",
         );
         assert_eq!(session.advance()?, pending);
         session.resume_typed(reply(&pending["request"], json!(answer))?)?;
         if amount != answer {
             assert_eq!(session.advance()?["status"], "failed");
-            assert!(session.private_completion(&caller.relation).is_err());
+            exact::refused(
+                session.private_completion(&caller.relation),
+                "native witness inputs require a completed bound execution",
+            );
             continue;
         }
         assert_eq!(session.advance()?["status"], "completed");
@@ -246,9 +249,7 @@ fn private_caller_and_callee_stage_and_assemble_linked_calls() -> Result<()> {
             &mut OsRng,
         );
         if amount == "6" {
-            let error = intent
-                .err()
-                .expect("different call arguments must break the link");
+            let error = intent.expect_err("different call arguments must break the link");
             assert!(
                 error
                     .to_string()

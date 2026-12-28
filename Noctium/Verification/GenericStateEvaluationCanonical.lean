@@ -311,6 +311,8 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
   | disclose span source sourceSupported ihSource =>
     apply ihSource env value
     simpa [Expr.eval] using evaluated
+  | ult left right leftSupported rightSupported ihLeft ihRight =>
+    cases value <;> simp [Canonical, Field.modulus]
   | eq left right scalarType leftSupported rightSupported ihLeft ihRight =>
     cases value <;> simp [Canonical, Field.modulus]
   | select condition yes no scalarType conditionSupported yesSupported noSupported

@@ -876,13 +876,6 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
       throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
     throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
-private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM NominalEnumType := do
-  let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
-  let current := ((← getCurrNamespace) ++ name).toString
-  match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
-  | some (_, declaration) => pure declaration
-  | none => throwErrorAt site s!"unknown fieldless enum type '{name}'"
-
 def sourceTypeDeclared (env : Environment) (name : String) : _root_.Bool :=
   (noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name) ||
   (noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name) ||
@@ -1124,7 +1117,7 @@ private def foreignCurveTerm : Foreign.Curve → CommandElabM (TSyntax `term)
   | .secp256r1 => `(Noctium.Foreign.Curve.secp256r1)
   | .curve25519 => `(Noctium.Foreign.Curve.curve25519)
 
-private def foreignKindTerm : Foreign.Kind → CommandElabM (TSyntax `term)
+def foreignKindTerm : Foreign.Kind → CommandElabM (TSyntax `term)
   | .base curve => do
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.Kind.base $curve)
@@ -1143,7 +1136,7 @@ private def foreignFieldKindTerm : Foreign.FieldKind → CommandElabM (TSyntax `
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.FieldKind.scalar $curve)
 
-private def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term)
+def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term)
   | .neg kind => do
     let kind ← foreignKindTerm kind
     `(Noctium.Foreign.UnaryOp.neg $kind)
@@ -1160,7 +1153,7 @@ private def foreignUnaryOpTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term
     let curve ← foreignCurveTerm curve
     `(Noctium.Foreign.UnaryOp.y $curve)
 
-private def foreignBinaryOpTerm : Foreign.BinaryOp → CommandElabM (TSyntax `term)
+def foreignBinaryOpTerm : Foreign.BinaryOp → CommandElabM (TSyntax `term)
   | .add kind => do
     let kind ← foreignKindTerm kind
     `(Noctium.Foreign.BinaryOp.add $kind)
@@ -1690,7 +1683,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     if ta.isBytes || tb.isBytes then do
       if ta == .bytes 32 || tb == .bytes 32 then do
         unless ta == .bytes 32 && tb == .bytes 32 do
-          throwErrorAt stx "Bytes32 equality requires two Bytes32 expressions"
+          let mismatch := if ta == .bytes 32 then right else left
+          throwErrorAt mismatch s!"eq compares {diagnosticType ta} with {diagnosticType tb}.\nhelp: Compare two Bytes32 values, for example a hash and a stored hash."
         let aHigh ← `(Noctium.Expr.bytesField $a 0)
         let bHigh ← `(Noctium.Expr.bytesField $b 0)
         let aLow ← `(Noctium.Expr.bytesField $a 1)
@@ -1772,10 +1766,10 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let b ← expected env b .native
     pure (.native, ← `(Noctium.Expr.poseidon2 $domain $a $b))
   | `(nlexpr| persistentHash32($value)) => do
-    let (valueTy, value) ← expression env value
+    let (valueTy, term) ← expression env value
     unless valueTy == .bytes 32 do
-      throwErrorAt stx "persistentHash32 requires a Bytes32 expression"
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $value))
+      throwErrorAt value s!"persistentHash32 expects Bytes32, found {diagnosticType valueTy}.\nhelp: Pass the 32-byte value you want to hash."
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $term))
   | `(nlexpr| sha256($value)) => do
     let (valueTy, value) ← expression env value
     let .bytes _ := valueTy
@@ -2823,6 +2817,24 @@ private def hasCompactTreeKey : LedgerValueType → _root_.Bool
       fields.any fun (_, ty) => ty != .jubjubPoint && isCompactKey ty
   | _ => _root_.Bool.false
 
+private def warnUninitializedCells (contract : Contract) : CommandElabM Unit := do
+  let ctor := contract.constructor.getD {}
+  let initialized := ctor.initializers.map (·.state) ++ ctor.actions.filterMap fun
+    | .initializeCellFromMapMember action => some action.state
+    | .initializeCellFromCounter state _ | .initializeRecordCell state _ => some state
+    | _ => none
+  let steps := ctor.actions.filterMap fun
+    | .step effect _ => some effect
+    | _ => none
+  let effects := steps ++ contract.entrypoints.flatMap (·.effects)
+  let written := effects.filterMap Effect.writeTarget
+  let reads := effects.filterMap fun
+    | .readCell state .. | .readCompositePath state _ [] .. => some state
+    | _ => none
+  for slot in reads.eraseDups do
+    unless initialized.contains slot || written.contains slot do
+      logWarning m!"contract '{contract.name}' reads cell '{slot}', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value."
+
 private unsafe def checkGeneratedContract (name : Name)
     (sourceRefs : List CallInterfaceSourceRefs := []) (coinState : List String := []) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Contract ``Contract name
@@ -2839,6 +2851,7 @@ private unsafe def checkGeneratedContract (name : Name)
     match Disclosure.contract value with
     | .error diagnostic => failDisclosure diagnostic
     | .ok _ =>
+      warnUninitializedCells value
       for entrypoint in value.entrypoints do
         let interfaceRefs := sourceRefs.find? fun refs =>
           refs.contract == name && refs.operation == entrypoint.name
@@ -3612,14 +3625,6 @@ private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexp
   | .undetermined => throwErrorAt expression
       s!"{operation} cannot determine one address type for this value"
 
-private def checkNominalBytes32Argument (state : EntryEffects)
-    (expression : TSyntax `nlexpr) (expected : NominalBytes32) (operation : String) :
-    CommandElabM Unit := do
-  if let some actual ← nominalBytes32Of state expression operation then
-    unless actual == expected do
-      throwErrorAt expression
-        s!"{operation} expects {expected.displayName}, got {actual.displayName}"
-
 private def requireNominalBytes32Argument (state : EntryEffects)
     (expression : TSyntax `nlexpr) (expected : NominalBytes32) (branch : String) :
     CommandElabM Unit := do
@@ -4109,6 +4114,9 @@ private def elaborateListPushFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (payload : TSyntax `nlledgervalue)
     (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, keys, _, type, fields) ← lowerListPath schema state path
+  if state.constructing then
+    let .scalar _ := type | throwErrorAt payload "unsupported constructor operation"
+    unless (← sourcePathParts path).2.isEmpty do throwErrorAt path "unsupported constructor operation"
   let valuesTerm ← match payload with
     | `(nlledgervalue| $item:nlexpr) => do
       let .scalar ty := type
@@ -4551,6 +4559,8 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     (operation : String) (path : TSyntax `nlpath) (destination : TSyntax `ident)
     (depth : Nat) (guard : TSyntax `term) (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, sourceKeys) ← sourcePathParts path
+  let keyError := fun (keyTy : Ty) =>
+    s!"Map '{storage.getId}' needs one key, found {sourceKeys.length}.\nhelp: Use '{operation} {storage.getId}[key] as {destination.getId}' with a {diagnosticType keyTy} key."
   match operation with
   | "length" => elaborateListLength schema path destination depth state
   | "isEmpty" => do
@@ -4607,7 +4617,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     match schema.lookup storage.getId.toString with
     | some (.cell ty) => do
       unless sourceKeys.isEmpty do
-        throwErrorAt path "cell reads do not accept a key path"
+        throwErrorAt path s!"Cell '{storage.getId}' holds one value.\nhelp: Read the cell as 'read {storage.getId} as {destination.getId}'."
       let (readName, updated) ← freshReadName depth state destination
       let term ← `(Noctium.Effect.readCell
         $(stringTerm storage.getId.toString) $(stringTerm readName) $(← tyTerm ty))
@@ -4623,7 +4633,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
         | some field => (destination.getId.toString, some field) :: updated.nominalFieldBindings
         contractRefBindings := bindContractRef updated.contractRefBindings destination.getId.toString contractRef}
     | some (.map keyTy valueTy) => do
-      let [key] := sourceKeys | throwErrorAt path "map reads require exactly one key"
+      let [key] := sourceKeys | throwErrorAt path (keyError keyTy)
       let (readName, updated) ← freshReadName depth state destination
       let loweredKey ← checkedRootMapKey state storage key keyTy
       let term ← `(Noctium.Effect.readMap
@@ -4642,7 +4652,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
   | "member" =>
     match schema.lookup storage.getId.toString with
     | some (.map keyTy valueTy) => do
-      let [key] := sourceKeys | throwErrorAt path "map membership requires exactly one key"
+      let [key] := sourceKeys | throwErrorAt path (keyError keyTy)
       let (readName, updated) ← freshReadName depth state destination
       let loweredKey ← checkedRootMapKey state storage key keyTy
       let term ← `(Noctium.Effect.readMember
@@ -6199,6 +6209,7 @@ private def constructorStatementAction (source : Syntax) (term guard : TSyntax `
     let `(none) := guard |
       throwErrorAt source "conditional constructor Merkle inserts are unsupported"
     `(Noctium.ConstructorAction.merkleInsert $name $hash none)
+  | `(Noctium.Effect.listPushFront $_ $_ $_ $_)
   | `(Noctium.Effect.counterAdjust $_ $_ Bool.true $_)
   | `(Noctium.Effect.counterRead $_ $_ $_)
   | `(Noctium.Effect.counterReset $_ $_)
@@ -6917,12 +6928,6 @@ private def elaborateReturns (contractName : String) (statements : Array (TSynta
     | _ => throwErrorAt statement "unsupported Noctium entry return"
   pure state
 
-private def readCompositeField (field : TSyntax `nlcompositefield) :
-    CommandElabM (String × CircuitSourceType) := do
-  let `(nlcompositefield| $fieldName:ident : $fieldType:nltype) := field
-    | throwErrorAt field "unsupported composite record field"
-  pure (fieldName.getId.toString, ← readCircuitSourceType fieldType)
-
 private partial def readMerkleCompositeField (rootId path : String)
     (field : TSyntax `nlmerkleafield) :
     CommandElabM (Types.Field × List Types.StructDecl × List (String × Ty)) := do
@@ -7181,6 +7186,10 @@ private def constructorCallerBindings? (initializer : TSyntax `nlconstructorinit
 private def constructorStatement? (step : TSyntax `nlconstructorinit) :
     CommandElabM (Option (TSyntax `nlstatement)) := do
   match step with
+  | `(nlconstructorinit| pushFront $id:ident := $v:nlexpr) =>
+    return some (← `(nlstatement| pushFront $id:ident := $v:nlexpr))
+  | `(nlconstructorinit| when $c:nlexpr pushFront $id:ident := $v:nlexpr) =>
+    return some (← `(nlstatement| when $c:nlexpr pushFront $id:ident := $v:nlexpr))
   | `(nlconstructorinit| read $p:nlpath as $id:ident) =>
     return some (← `(nlstatement| read $p:nlpath as $id:ident))
   | `(nlconstructorinit| member $p:nlpath as $id:ident) =>
@@ -7243,6 +7252,12 @@ private def cellReads (source : Syntax) : List String := Id.run do
       names := name.getString :: names
   return names
 
+private def duplicateInitializer (destination : String) (isRecord : _root_.Bool := _root_.Bool.false) : String :=
+  let help := if isRecord then
+    s!"Combine both initial values in one 'initialize {destination}' statement."
+    else s!"Keep only one 'initialize {destination}' statement."
+  s!"The constructor sets '{destination}' twice.\nhelp: {help}"
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -7269,6 +7284,8 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| remove $_:nlpath)
     | `(nlconstructorinit| reset $_:nlpath)
     | `(nlconstructorinit| decrement $_:nlpath by $_:nlexpr)
+    | `(nlconstructorinit| pushFront $_:ident := $_:nlexpr)
+    | `(nlconstructorinit| when $_:nlexpr pushFront $_:ident := $_:nlexpr)
     | `(nlconstructorinit| initializeCounter $_:ident from $_:ident) => _root_.Bool.true
     | _ => _root_.Bool.false
   let mut publicScalars : List (String × CircuitSourceType) := []
@@ -7388,7 +7405,6 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
   let mut hasOrderedActions : _root_.Bool := _root_.Bool.false
   let mut counterIncrementTerms : Array (TSyntax `term) := #[]
-  let mut listPushTerms : Array (TSyntax `term) := #[]
   let mut setInsertTerms : Array (TSyntax `term) := #[]
   let mut initializedNames : List String := []
   let isNominalFieldScalarSet (storage : TSyntax `ident) : _root_.Bool :=
@@ -7452,14 +7468,14 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       continue
     match initializer with
     | `(nlconstructorinit| initialize $stateName:ident := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
       let some (.tree (.composite environment type)) := schema.lookup destination
         | throwErrorAt stateName "constructor fields initialization requires a root record Cell"
       if initializedNames.contains destination then
-        throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+        throwErrorAt initializer (duplicateInitializer destination _root_.Bool.true)
       let fields ← match LedgerValueType.cellRecordFields environment type with
         | .ok fields => pure fields
         | .error message => throwErrorAt payload message
@@ -7472,7 +7488,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$key:nlexpr] := $payload:nlleaves)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$key:nlexpr] := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7493,7 +7509,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$keyPayload:nlleaves] := $payload:nlleaves)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$keyPayload:nlleaves] := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7523,7 +7539,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$keyFields:nlleaves] := $value:nlexpr)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$keyFields:nlleaves] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7547,7 +7563,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         (← `(Noctium.ConstructorAction.insertRecordKeyMap $insertion))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $condition:nlexpr insert $stateName:ident[$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7572,7 +7588,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | some _ => throwErrorAt stateName "constructor insert requires a Map"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Map '{destination}'"
     | `(nlconstructorinit| initializeMember $stateName from $mapNameStx[$key:nlexpr]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7595,7 +7611,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | none, _ => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
       | _, none => throwErrorAt mapNameStx s!"constructor reads unknown Map '{mapName}'"
     | `(nlconstructorinit| initializeCounter $stateName:ident from $counterName:ident) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7607,7 +7623,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         unless maximum == 2 ^ 64 - 1 do
           throwErrorAt stateName "counter snapshot requires a UInt64 Cell"
         if initializedNames.contains destination then
-          throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+          throwErrorAt initializer (duplicateInitializer destination)
         initializedNames := destination :: initializedNames
         orderedActionTerms := orderedActionTerms.push
           (← `(Noctium.ConstructorAction.initializeCellFromCounter
@@ -7618,7 +7634,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | _, none => throwErrorAt counterName s!"constructor reads unknown Counter '{counterState}'"
     | `(nlconstructorinit| when $_:nlexpr pushFront $stateName:ident := $payload:nlleaves)
     | `(nlconstructorinit| pushFront $stateName:ident := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let action ← elaborateConstructorRecordListPush schema bindings initializer stateName payload
@@ -7627,7 +7643,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $_:nlexpr insert $stateName:ident[$payload:nlleaves])
     | `(nlconstructorinit| insert $stateName:ident[$payload:nlleaves]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7644,7 +7660,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $_:nlexpr insert $stateName:ident [ $key:nlexpr ])
     | `(nlconstructorinit| insert $stateName:ident [ $key:nlexpr ]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7666,7 +7682,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | some _ => throwErrorAt stateName "constructor insert requires a root Set"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Set '{destination}'"
     | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr] := emptyMap) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7679,7 +7695,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         (← `(Noctium.ConstructorAction.initializeNestedMap $(stringTerm destination) $ownerKey))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr][$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7698,7 +7714,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           $ownerKey $childKey Noctium.Ty.native $valueExpression))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| insert $stateName:ident[$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7723,7 +7739,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | none => throwErrorAt stateName s!"constructor inserts into unknown Map '{destination}'"
     | `(nlconstructorinit| when $_:nlexpr increment $stateName:ident by $amount:nlexpr)
     | `(nlconstructorinit| increment $stateName:ident by $amount:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7749,24 +7765,6 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           counterIncrementTerms := counterIncrementTerms.push incrementTerm
       | some _ => throwErrorAt stateName "constructor increment requires a root Counter"
       | none => throwErrorAt stateName s!"constructor increments unknown Counter '{destination}'"
-    | `(nlconstructorinit| when $_:nlexpr pushFront $stateName:ident := $value:nlexpr)
-    | `(nlconstructorinit| pushFront $stateName:ident := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
-          setInsertTerms.size >= 64 then
-        throwErrorAt initializer "constructor collection action limit exceeded"
-      let destination := stateName.getId.toString
-      let guard ← constructorGuardTerm scalarBindings nominalUIntBindings initializer
-      match schema.find? (·.1 == destination) with
-      | some (_, .tree (.«list» _ (.scalar valueTy))) => do
-        let contractRef := contractRefState.lookup destination
-        let nominalUInt := nominalUIntLists.lookup destination
-        let valueExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs value
-          {type := valueTy, nominalUInt, contractRef}
-        listPushTerms := listPushTerms.push
-          (← `(Noctium.ConstructorListPush.mk $(stringTerm destination)
-            $(← tyTerm valueTy) $valueExpression $guard))
-      | some _ => throwErrorAt stateName "constructor pushFront requires a root scalar List"
-      | none => throwErrorAt stateName s!"constructor pushes to unknown List '{destination}'"
     | _ => do
       let (destination, typeTerm, valueTerm) ← match initializer with
         | `(nlconstructorinit| initialize $stateName:ident := $value:nlexpr) => do
@@ -7791,8 +7789,16 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
             let typeTerm ← `(Noctium.ConstructorType.scalar $(← tyTerm ty))
             let valueTerm ← `(Noctium.ConstructorValue.scalar $expression)
             pure (destination, typeTerm, valueTerm)
+          | some (_, .map ..) =>
+            throwErrorAt stateName s!"'initialize' needs a cell. '{destination}' is a map.\nhelp: Set one map entry with 'insert {destination}[key] := value'."
           | some _ => throwErrorAt stateName "constructor initializers must target cells"
-          | none => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
+          | none =>
+            let cells := schema.filterMap fun
+              | (name, .cell _) | (name, .opaqueString) => some name
+              | _ => none
+            let hint := spellingHint destination cells
+            let help := if hint.isEmpty then "\nhelp: Match the name after 'initialize' to a cell declaration." else hint
+            throwErrorAt stateName s!"Unknown constructor cell '{destination}'.{help}"
         | `(nlconstructorinit| initialize $stateName:ident := $literal:str) => do
           let destination := stateName.getId.toString
           match schema.find? (·.1 == destination) with
@@ -7804,7 +7810,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           | none => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
         | _ => throwErrorAt initializer "unsupported constructor initializer"
       if initializedNames.contains destination then
-        throwErrorAt initializer s!"duplicate constructor initializer for '{destination}'"
+        throwErrorAt initializer (duplicateInitializer destination)
       if orderedActionTerms.any fun term => (cellReads term.raw).contains destination then
         throwErrorAt initializer s!"a step above reads '{destination}', but `initialize {destination}` runs before every step, so that step sees the new value. Put `initialize {destination}` above the step that reads it"
       initializedNames := destination :: initializedNames
@@ -7815,10 +7821,9 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let mapInserts := if hasOrderedActions then #[] else mapInsertTerms
   let actions := if hasOrderedActions then orderedActionTerms else #[]
   let counterIncrements := counterIncrementTerms
-  let listPushes := listPushTerms
   let setInserts := setInsertTerms
   `(some (Noctium.Constructor.mk [$parameters,*] [$initializers,*] [$mapInserts,*]
-    [$counterIncrements,*] [$listPushes,*] [$setInserts,*] [$actions,*] $witnessTerm))
+    [$counterIncrements,*] [$setInserts,*] [$actions,*] $witnessTerm))
 
 private def checkMerkleLeafWidth (source : Syntax) (fields : List Ty) : CommandElabM Unit := do
   let widths ← fields.mapM fun ty =>
@@ -8199,8 +8204,11 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
   let valueTerm ← `(Noctium.LedgerValueType.recordSet $environmentTerm $typeTerm)
   return some (valueSchema, valueTerm, sourceFields)
 
-/-- Use the same resolved circuit for the source checks and the emitted entry.
-Registry insertion order does not reflect namespace shadowing. -/
+private def checkEntryName (names : List Name) (id : Ident) : CommandElabM Unit := do
+  if names.contains id.getId then
+    throwErrorAt id s!"Entry '{id.getId}' is already declared.\nhelp: Give each entry a unique name and update its callers."
+
+/-- Source checks and the emitted entry use the same resolved circuit. -/
 private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
   let name ← try liftCoreM <| resolveGlobalConstNoOverload circuit
     catch _ => throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
@@ -8816,7 +8824,8 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
                 (Noctium.LedgerValueType.map $innerTerm
                   (Noctium.LedgerValueType.scalar $valueTerm)))))
         | _ => throwErrorAt state "unsupported Noctium state declaration"
-      if schema.any (fun p => p.1 == id.getId.toString) then throwErrorAt id "duplicate Noctium state"
+      if schema.any (fun p => p.1 == id.getId.toString) then
+        throwErrorAt id s!"State '{id.getId}' is already declared.\nhelp: Give each state declaration a unique name and update its uses."
       schema := schema ++ [(id.getId.toString, kind)]
       let isSealed := startsWith "sealed" state
       concreteSchema := concreteSchema ++
@@ -8894,7 +8903,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
       | `(nlentry| entry $id:ident uses $circuit:ident $argumentKeyword:ident [$args,*] where $statements:nlstatement* $returns:nlreturn* end) =>
         unless argumentKeyword.getId == `arguments do
           throwErrorAt argumentKeyword "expected 'arguments' before the call input list"
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let info ← entryCircuit circuit
         unless args.getElems.size ≤ 256 && uniqueNames (args.getElems.toList.map (·.getId.toString)) do
@@ -8966,7 +8975,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
           [$callInputTerms,*] [$callInputViews,*] [$lowered.terms,*] [$lowered.returns,*] [$lowered.returnViews,*] $entrySpan
           [$lowered.spans,*] [$lowered.guards,*] [$lowered.sites,*]))
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let info ← entryCircuit circuit
         let env ← addReferences [] (info.readableInputs ++ info.outputs)
@@ -9016,7 +9025,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         let circuitTerm ← `({$circuitTerm with inputs := ($circuitTerm).inputs ++ List.flatMap Noctium.CallContinuation.inputs [$lowered.sites,*]})
         entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, continuations := [$lowered.sites,*], effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
-        if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
+        checkEntryName entryNames id
         entryNames := id.getId :: entryNames
         let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
         let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName

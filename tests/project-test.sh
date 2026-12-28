@@ -21,6 +21,7 @@ cp "$project/Tests.lean" "$scratch/legacy"
 printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
+bash tests/owned.sh
 
 expect_failure() {
   if "$cli" test "$project" >"$report" 2>&1; then

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/input.rs"]
 mod input;
 use anyhow::{Context as _, Result};
@@ -5,13 +7,12 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use input::input_path;
 use noctium_runtime::{
-    Execution, Expr, Plan, check,
+    CheckedCircuit, Execution, Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
@@ -20,7 +21,7 @@ use std::{collections::BTreeMap, fs};
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
 struct CheckedCall {
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     execution: Execution,
     changed: Execution,
 }
@@ -40,7 +41,7 @@ fn checked_call() -> Result<CheckedCall> {
     let mut plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueMaybe.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join("OpaqueMaybe.inspect.zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join("OpaqueMaybe.inspect.zkir"))?)?;
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueMaybe.inspect.witness.control.json"),
     )?)?;
@@ -89,7 +90,7 @@ fn checked_call() -> Result<CheckedCall> {
     ]);
     let mut wrong_kind = inputs.clone();
     wrong_kind.insert("textValue".into(), inputs["bytesValue"].clone());
-    assert!(start(wrong_kind).is_err());
+    exact::refused(start(wrong_kind), "invalid opaque string object");
     let mut session = start(inputs)?;
     let result = session.advance()?;
     assert_eq!(result["status"], "completed", "witness result: {result}");
@@ -145,7 +146,10 @@ fn checked_call() -> Result<CheckedCall> {
         execution.preimage.communications_commitment,
         changed.preimage.communications_commitment,
     );
-    assert!(check(&changed, &circuit).is_err());
+    exact::refused(
+        check(&changed, &circuit),
+        "native circuit assertion or preimage check failed",
+    );
     Ok(CheckedCall {
         circuit,
         execution,
@@ -208,11 +212,9 @@ fn opaque_maybe_proof_rejects_a_changed_return() -> Result<()> {
         .communications_commitment
         .context("missing changed commitment")?;
     statement[1] = changed_commitment;
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .is_err(),
-        "the proof must reject the changed opaque return"
+    exact::refused(
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()),
+        "Invalid outer proof",
     );
     Ok(())
 }

@@ -147,7 +147,7 @@ fn state(plan: &Plan, registry_key: &[u8; 32], values: &TypedValues) -> ChargedS
     let StateValue::Array(array) = initial.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(map) = &*array.get(slot(plan, "registry")).unwrap() else {
+    let StateValue::Map(map) = array.get(slot(plan, "registry")).unwrap() else {
         panic!("expected registry map")
     };
     let Value::Bytes(registry_value) = &values.registry else {
@@ -239,7 +239,7 @@ fn begin(
     enabled: bool,
     attempt_id: &str,
     initial: &ChargedState<crate::Db>,
-) -> (WitnessExecution, Plan, crate::zkir::IrSource) {
+) -> (WitnessExecution, Plan, crate::CheckedCircuit) {
     source_execution(
         IMPACT,
         CIRCUIT,

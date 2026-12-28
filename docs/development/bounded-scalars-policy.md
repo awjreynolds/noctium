@@ -1,6 +1,6 @@
 # BoundedScalars policy replay
 
-> Current qualification needs evidence from R16-review, R6-a, R6-a1, R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The soundness claim needs evidence that the reader accepts the current compiler output. The statements below describe the result under the certificate premise.
 
@@ -30,7 +30,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b`.
+`9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79`.
 The registered functional theorem covers canonical source inputs and states.
 No theorem covers the constructor.
 The source privacy theorem compares successful outcomes under the pinned
@@ -244,12 +244,12 @@ whole block again after every change in `Noctium/`.
 ```sh
 lake build Noctium $(git ls-files 'Noctium/*.lean' | sed 's/\.lean$//; s#/#.#g')
 python3 -B scripts/proofs/check-bounded-scalars-policy.py \
-  --trusted-model-sha256 3386e9013dc0a6732b372fbe8fac95995abbe4440bb70cd81ee6a3a9ea9bd64d
+  --trusted-model-sha256 866f082a87a98e0af9c9009784c0a7d09df02d855fe267e48913e69e06ae0a51
 ```
 
 The Foundation checker
 [pins](../../scripts/proofs/foundation-bounded-completeness.py) the same model digest and proof export
-`dea66727ad56393fac6d0480bc1231565c32b17af52c60d24637907a6fb7ea9f`.
+`8a7a00ac6ec76178fde29f95fdffa829c5a62c78475d7c571f9dd482d96ee72e`.
 The [kernel check](../../scripts/proofs/AuditBoundedScalarsPolicy.lean)
 compares every proof with every statement. Five pairs match and the other
 20 must fail. The report includes the actual propositions and axioms.
@@ -278,7 +278,7 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f \
+  --trusted-model-sha256 57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f \
   --output-dir build/experiments/bounded-replay
 ```
 
@@ -334,31 +334,23 @@ finalized ledger execution and whole-compiler verification. See [#101](https://g
 for release qualification. A saved report records the run. Reproduce the
 checks from trusted source before relying on the result.
 
-## Certified comparison reuse
+## Default artifact certificate
 
-The [byte certificate](../../scripts/proofs/BoundedScalarsCost.lean) checks
-the default lowering and the opt-in comparison pass on the same source and
-profile. Repeated comparisons become copies. For the
-decoded programs, every assignment satisfies one exactly when the same
-assignment satisfies the other, with the same streams, groups and returns.
-The source soundness and completeness theorems retain the bounds above and
-the requirement for zero entering total.
+The [byte checker](../../scripts/proofs/BoundedScalarsCost.lean) checks
+the default plan and relation against the BoundedScalars identity certificate.
+Removing the sum assertion or writing the old total must fail.
+The [processor replay](mint-proof.md#default-emission-and-processor-execution)
+checks the raw and default instruction arrays.
 
-The [typed processor replay](mint-proof.md#comparison-reuse-and-processor-execution)
-compares all three lowerings. Run
-`scripts/proofs/replay-mint-processor-histories.sh` with the local K15
-parameter file in `NOCTIUM_MINT_PROOF_SRS` for the combined replay.
-
-The [replay](../../scripts/proofs/replay-bounded-scalars-cost.sh) generates a
-proof for each relation with its own key. Both proofs must bind the same ordered
-statement, both Impact plans must be equal, and each exchanged verifier key must be
-rejected. The native cases reject an incorrect total and a stale read. These results
-apply only to this operation. No sizes from ZKIR 4 are recorded here.
+The [replay](../../scripts/proofs/replay-bounded-scalars-cost.sh) checks a
+proof for 510 and rejects a changed public sum of 509 and a stale read.
+The exchanged-key claim is withdrawn because the compiler no longer
+emits the second relation.
 
 Set NOCTIUM_BOUNDED_SCALARS_PROOF_SRS to the official bls_midnight_2p9 file.
 Pass the [pinned native tool](native-toolchain.md) build directory containing
 bin/zkir and build-manifest.json. The local replay emits JSON with all byte
-digests, the sizes of both relations and the certificate name.
+digests, the size of the default relation and the certificate name.
 
 ```sh
 scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
@@ -366,24 +358,19 @@ scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
 
 ## Local proving-cost measurement
 
-The ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs) times
-the default and `--dedup-range-checks` relations above. It pins the digests of the
-source, profile, compiler manifest, both relations, the Impact plan, the K9
-parameters and both verifier keys, and refuses other input bytes.
-
-The harness generates each relation's key pair once, outside the timed trials.
+The [measurement harness](../../runtime/tests/bounded_scalars_cost.rs) pins
+the source, profile, compiler manifest, default relation, Impact plan, K9
+parameters and verifier key. Key generation runs once outside the timed trials.
 It prepares the same zero-state call with `expected = 510` and `left = right = 255`,
 checks the witness and successor state, and rejects `expected = 509` and a stale
 total. Each trial is a fresh process that times only the native `prove` call, verifies
-its proof and rejects a changed public statement. One warmup pair precedes 20
-pairs in alternating order. The reported peak memory covers the whole process. The
-separate [proof-binding test](../../runtime/tests/bounded_scalars_proof_binding.rs) also
-rejects exchanged verifier keys.
+its proof and rejects a changed public statement. One warmup precedes 20
+measured trials. Peak memory covers the whole process.
 
 No measurement on ZKIR 4 is recorded in the repository.
 
 To reproduce the trial run, point `NOCTIUM_BOUNDED_SCALARS_COST_DIR` at a
-directory with `bs-baseline` and `bs-optimized` subdirectories containing the
+directory with a `bs-baseline` subdirectory containing the
 pinned ledger emission. Set `NOCTIUM_BOUNDED_SCALARS_PROOF_SRS` to the official
 `bls_midnight_2p9` file. Run the ignored case with Rust 1.100.0.
 

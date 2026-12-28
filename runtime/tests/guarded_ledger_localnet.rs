@@ -8,7 +8,7 @@ use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
 use ledger::structure::{ContractAction, LedgerParameters, ProofPreimageVersioned};
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
     client::{
         ChainAdapter, FundingAdapter, JournalStore, NetworkPolicy, RecoveryRecord, SigningAdapter,
@@ -16,7 +16,7 @@ use noctium_runtime::{
     },
     create_state,
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
-    host,
+    host, load_circuit,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
@@ -30,7 +30,6 @@ use noctium_runtime::{
         self, GeneratedBinding, PrivateJson, WitnessClient, WitnessClientCommand as Command,
         WitnessClientReply as Reply, WitnessExecution,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::{
     ops::Op,
@@ -346,7 +345,7 @@ fn native_inputs(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<BTreeMa
 
 fn check_relation(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     state: &ChargedState<Db>,
     inputs: &BTreeMap<String, Json>,
     chain_parameters: &LedgerParameters,
@@ -358,12 +357,12 @@ fn check_relation(
         chain_parameters,
         ContractAddress::default(),
     )?;
-    execution.preimage.check(circuit)?;
+    execution.preimage.check(circuit.as_ir())?;
     Ok(())
 }
 
 struct CheckTranscript<'a> {
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     refusals: &'a RefCell<refusal::Refusals>,
 }
 
@@ -379,7 +378,9 @@ impl ProofService for CheckTranscript<'_> {
             return Err(ServiceError);
         };
         let mut changed = (*preimage).clone();
-        changed.check(self.circuit).map_err(|_| ServiceError)?;
+        changed
+            .check(self.circuit.as_ir())
+            .map_err(|_| ServiceError)?;
         let first = changed
             .public_transcript_inputs
             .first_mut()
@@ -387,7 +388,7 @@ impl ProofService for CheckTranscript<'_> {
         *first = *first + Fr::from(1u64);
         self.refusals.borrow_mut().add(
             "a changed public transcript",
-            changed.check(self.circuit),
+            changed.check(self.circuit.as_ir()),
             "Public transcript input mismatch",
         );
         request.prove_locally(StdRng::from_entropy()).await
@@ -424,7 +425,7 @@ async fn run() -> Result<Json> {
     let bundle = artifacts::verify(Path::new(&setting("NOCTIUM_GUARD_BUNDLE")?), Some(&pin))?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let circuit_bytes = bundle.file(Role::Circuit)?;
-    let circuit = IrSource::load(circuit_bytes)?;
+    let circuit = load_circuit(circuit_bytes)?;
     let circuit_sha256 = artifacts::digest(circuit_bytes);
     let impact_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
     let cache = ProofCache::new(

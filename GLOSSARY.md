@@ -1,57 +1,67 @@
 # Noctium glossary
 
-This glossary defines Noctium's source, compiler, and Midnight target terms.
+The words that these pages use for contracts, the compiler and Midnight.
 
-## Language and target
+## Midnight
 
-**Compact**:
-Midnight's smart-contract language for circuits and ledger interactions.
+**Ledger**: Midnight's public record of contract state and transactions. A version of the ledger fixes its rules. Noctium targets Ledger 10.1.0.0-rc.2.
 
-**ZKIR**:
-Midnight's zero-knowledge intermediate representation for contract circuits. The official term is ZKIR version 3, not “zkR3”.
-_Avoid_: zkR, zkR3
+**ZKIR**: Midnight's format for circuits. The name is short for zero-knowledge intermediate representation. Noctium writes ZKIR 4.0.0-rc.2.
 
-**Impact VM**:
-Midnight's on-chain execution environment, separate from ZKIR.
-_Avoid_: ZKIR runtime
+**Impact**: Midnight's instructions for reading and changing ledger state. The ledger runs them. ZKIR is separate.
 
-**Ledger era**:
-A versioned Midnight network compatibility target, such as ledger 9.
-_Avoid_: ZKIR version
+**Compact**: Midnight's own language for smart contracts. Noctium does not use its compiler.
 
-**Circuit-focused Lean subset**:
-The supported portion of Lean 4 for expressing Midnight circuit relations and contract transitions. The first workload bounds the first release, while the compiler's typed core and target model stay open to additional ledger-backed capabilities. Its feature boundary follows Midnight's ledger and proving interfaces, not another source language.
-_Avoid_: full Lean compiler
+**Target profile**: the file that names one set of Midnight versions, such as [the current one](profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json).
 
-**Circuit relation**:
-A computation whose constraints connect public inputs, private witnesses, and public outputs. The relation defines what the proof establishes. It does not define which ledger state changes follow from an accepted proof.
+## Contract
 
-**Witness**:
-A private value supplied when constructing a proof. Witness values and private intermediate values must stay out of public outputs unless the program explicitly reveals a value.
+**Contract**: ledger state, a constructor and the entrypoints that may change the state.
 
-**Public input**:
-A value bound into the proof or contract call and available to the verifier or ledger execution.
+**Typed contract**: the contract as a Lean value, after Lean has read the text and checked the types. The compiler and the theorems start from this value.
 
-**Circuit output**:
-A value computed by a circuit relation and exposed for proof verification or contract execution. Output visibility must be explicit.
+**Entrypoint**: one operation that a user can call.
 
-**Contract state effect**:
-A declared state read or write performed by a contract transition around a verified circuit relation. State effects are modeled separately from circuit constraints.
+**Circuit**: a fixed list of constraints over inputs, private values and outputs. A proof shows that some private values satisfy them all.
 
-**Contract-call transcript**:
-The public call data and proof-bound values that Midnight validates when deciding whether to accept a contract transaction. Noctium must bind declared public inputs and outputs to the target ledger's transcript format.
+**Effect**: one declared read or change of ledger state. An effect is not a constraint of the circuit.
 
-**Nullifier**:
-A value derived from private claim data and bound into the public proof or call. Ledger state records spent nullifiers to reject reuse.
+**Helper**: a function written in the contract language. The compiler turns it into constraints and effects.
 
-**Commitment**:
-A cryptographic value that binds data while hiding the committed private values. A public Merkle root can commit to a set of eligible claims.
+**Public input**: a value that everyone can see and that the proof is bound to.
 
-**One-time claim**:
-The first Noctium vertical-slice workload. A claimant proves membership using private eligibility data and a private Merkle path, supplies a public root, and publishes a nullifier that ledger state marks as spent.
+**Witness**: a private value that the prover supplies. It must stay out of public outputs unless the contract discloses it.
 
-**Target profile**:
-A versioned set of Midnight ledger, ZKIR, proving, proof-server, and on-chain runtime interfaces that a Noctium build supports. Target profile capabilities are separate from source-language semantics.
+**Disclosure**: the word `disclose` in a contract. It permits one private value to become public.
 
-**Supported capability**:
-A Noctium operation with evidence at four boundaries: compiler implementation, target proving or verifier acceptance, contract artifact integration, and transaction execution on the named profile. Presence in a library or ZKIR source alone is not sufficient.
+**Commitment**: a value that fixes some data without showing it.
+
+**Nullifier**: a public value made from private data. The ledger stores it to refuse a second use.
+
+## Compiler
+
+**Elaborate**: turn the contract text into the typed contract.
+
+**Lower**: turn the typed contract into circuit rows and a ledger plan.
+
+**Row**: one instruction of a circuit file.
+
+**Ledger plan**: the file that tells the host which Impact instructions to prepare. Its name ends in `.impact.json`.
+
+**Gate**: the test inside the compiler that every circuit must pass before it is printed.
+
+**Whole-call check**: a program that compares a typed entrypoint with the bytes of its circuit. The compiler does not run it today. See [the main theorem](docs/compiler.md#the-main-theorem).
+
+**Host**: the program that runs a call for a user: it prepares the private values, makes the proof and sends the transaction.
+
+**Transcript**: the public values and ledger instructions of one call. The proof is bound to them.
+
+## Evidence
+
+**Proved**: a Lean theorem covers every input in its stated scope.
+
+**Tested**: examples and planted faults only.
+
+**Replay**: a script that repeats a proof or a run and compares the result.
+
+**Capability row**: one line of the [list of 220 capabilities](docs/compatibility/native-220.md). It counts only after its checks ran for the current target and a second reader accepted them.

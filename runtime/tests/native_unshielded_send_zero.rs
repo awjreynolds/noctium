@@ -6,7 +6,7 @@ use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::{refused, refused_in};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ fn active_zero_and_inactive_self_send_match_compact() -> anyhow::Result<()> {
         "Lean source differs from retained identity"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let own = ContractAddress(HashOutput([9; 32]));
     let context = QueryContext::new(create_state(&plan, &BTreeMap::new())?, own);
@@ -138,7 +138,7 @@ fn active_zero_and_inactive_self_send_match_compact() -> anyhow::Result<()> {
         execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!active));
         refused_in(
             "changed bound guard passed",
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

@@ -1,18 +1,19 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts as artifact_tools, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts as artifact_tools, check,
     collection_ffi::noctium_ledger_list_head,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused_in;
@@ -44,12 +45,12 @@ fn compact_oracle() -> Json {
     oracle
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &std::path::Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NestedOpaqueLists.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -91,7 +92,7 @@ fn compressed(bytes: &[u8]) -> AlignedValue {
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     keys: &[[u8; 32]],
     text: &str,
     state: &ChargedState<noctium_runtime::Db>,
@@ -165,8 +166,10 @@ struct DeepListSnapshot {
 
 impl DeepListSnapshot {
     fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut snapshot = Vec::new();
         tagged_serialize(&contract, &mut snapshot).expect("tagged two-parent List snapshot");
         Self {
@@ -239,16 +242,15 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     let config = BTreeMap::from([("texts".into(), json!([])), ("deepTexts".into(), json!([]))]);
     let initial = create_state(&clear, &config)?;
 
-    assert!(
+    exact::refused(
         prepare(
             &inspect,
             &inputs(&inspect, owner, ""),
             &initial,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "active read through a missing parent must reject"
+        ),
+        "missing map path key",
     );
 
     let owner_clear = run(&clear, &clear_circuit, owner, "", &initial);
@@ -298,7 +300,7 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     tampered.preimage.public_transcript_inputs[transcript_index] = projection + Fr::from(1u64);
     refused_in(
         "changed bound payload must reject",
-        tampered.preimage.check(&push_circuit),
+        tampered.preimage.check(push_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -440,16 +442,15 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
         ("missingGroupRejected", missing_group, &clear_a.after.state),
     ] {
         assert_eq!(deep[flag].as_bool(), Some(true));
-        assert!(
+        exact::refused(
             prepare(
                 &inspect,
                 &inputs(&inspect, path, ""),
                 state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "strict inspection through a missing parent must reject"
+            ),
+            "missing map path key",
         );
     }
     state = run(&clear, &clear_circuit, path_b, "", &clear_a.after.state)

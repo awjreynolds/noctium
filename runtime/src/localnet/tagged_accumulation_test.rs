@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
     proof::{LocalProver, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, ensure};
 use coin_structure::{
@@ -32,7 +32,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
         let inputs_bundle = load("inputsOnly", &inputs_manifest)?;
         let outputs_bundle = load("outputsOnly", &outputs_manifest)?;
         let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let cache = ProofCache::new(
             setting("NOCTIUM_TAGGED_ACCUMULATION_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,

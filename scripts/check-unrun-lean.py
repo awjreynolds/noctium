@@ -13,8 +13,8 @@ run imports it. A unit test does not count. Run `lake build noctium` first.
 tests/lean-expected-failures.json lists the files that must fail, with their errors. This check
 compiles those as well.
 
-A warning is a wrong result too, in the library and in every compiled file. Exercise starters and
-negative tests must produce exactly their expected open-proof diagnostics.
+The library must build without warnings. Each fixture must produce exactly its listed open-proof
+and uninitialized cell warnings in order.
 """
 
 from __future__ import annotations
@@ -54,6 +54,8 @@ PREPARED = {
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
     "scripts/proofs/ShippedOperations.lean": (
         "ci:assurance", "scripts/proofs/replay-shipped-operations.sh"),
+    "tests/exercises/PairCertificates.lean": (
+        "ci:review-workflow", "tests/exercises/check_exercises.py"),
 }
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
@@ -66,6 +68,46 @@ OPEN_PROOFS = {
     "tests/exercises/start/VoucherProof.lean": 11,
     "tests/proof-corpus/negatives/Claim.lean": 1,
     "tests/Verification.lean": 2,
+}
+CELL_WARNINGS = {
+    "tests/CallCertificateScope.lean": [
+        ("TwoCalls", "left"), ("TwoCalls", "right"), ("Limited", "left"), ("Limited", "limit"),
+        ("ReadBack", "left"), ("Mapped", "left"),
+    ],
+    "tests/CoinRefusals.lean": [
+        ("KnownColors", "accepted"), ("StoredDesk", "stored"), ("StoredDesk", "storedOffice"),
+        ("UnusedCallerDesk", "stored"), ("UnusedCallerDesk", "storedOffice"),
+    ],
+    "tests/ConstraintLimits.lean": [
+        ("ConstraintLimits", "stored254"), ("ConstraintLimits", "stored1000"), ("ConstraintLimits", "stored8"),
+        ("ConstraintLimits", "stored248"), ("ConstraintLimits", "stored0"), ("ConstraintLimits", "storedBool"),
+        ("ConstraintLimits", "storedBytes"), ("ConstraintLimits", "storedScalar"),
+    ],
+    "tests/ConstructorLoops.lean": [("InitializeOtherAfterRead", "total")],
+    "tests/DishonestProver/Contract.lean": [("Split", "label")],
+    "tests/Frontend.lean": [("ArithmeticContract", "value")],
+    "tests/ImplicitDefaults.lean": [("ImplicitDefaults", "amount"), ("ImplicitDefaults", "enabled")],
+    "tests/Initialization.lean": [
+        ("DefaultInitialization", "amount"), ("DefaultInitialization", "flag"), ("PrivateInitialization", "flag"),
+    ],
+    "tests/Issue43EffectBlocks.lean": [("Issue43EffectBlocks", "left"), ("Issue43EffectBlocks", "right")],
+    "tests/Issue65StateOrdering.lean": [("OrderedState", "untouched")],
+    "tests/Issue66GenericState.lean": [("Issue66MixedState", "untouched")],
+    "tests/MacroCoinSets.lean": [("DirectSet", "pot"), ("MacroSet", "pot")],
+    "tests/RefusalMessages.lean": [("RefusalMessages", "total")],
+    "tests/ShippedApplicability.lean": [
+        ("ShippedApplicabilityTests.CounterTree", "totalSupply"), ("ShippedApplicabilityTests.SupplyOnly", "totalSupply"),
+    ],
+    "tests/SkippedOpaqueReads.lean": [("SkippedOpaqueReads", "title")],
+    "tests/UInt128BoundProbe.lean": [("UInt128BoundProbe", "totalSupply")],
+    "tests/UInt128LedgerReadBound.lean": [("UInt128LedgerReadBoundFixture", "totalSupply")],
+    "tests/exercises/start/Booth.lean": [("Booth", "sold")],
+    "tests/layout-migration/kinds-next/Badge.lean": [
+        ("Badge", "count"), ("Badge", "flags"), ("Badge", "level"), ("Badge", "owner"), ("Badge", "label"),
+    ],
+    "tests/layout-migration/resealed-next/ByteTotal.lean": [("ByteTotal", "sum")],
+    "tests/layout-migration/wide-next/Wide.lean": [("Wide", "c0"), ("Wide", "c15")],
+    "tests/scalars/GuardedScalarCandidateFrame.lean": [("MixedGuardedScalarCandidateFrame", "nonce")],
 }
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
 MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
@@ -161,8 +203,13 @@ def problem(source: str, code: int, output: str, errors: list[str]) -> str | Non
     """Explain why a result is wrong. The errors must match one for one, in order."""
     warnings = WARNING.findall(output)
     expected = OPEN_PROOFS.get(source, 0)
-    if warnings != [OPEN_PROOF] * expected:
-        return f"expected open proofs: {expected}, warnings received: {len(warnings)}\n{output}"
+    expected_warnings = [OPEN_PROOF] * expected + [
+        f"contract '{contract}' reads cell '{cell}', but no constructor initializes it and no entrypoint writes it. "
+        "Fresh deployments keep the default value."
+        for contract, cell in CELL_WARNINGS.get(source, [])
+    ]
+    if warnings != expected_warnings:
+        return f"expected warnings in order: {expected_warnings}, warnings received: {len(warnings)}\n{output}"
     if not errors:
         return None if code == 0 else f"does not compile\n{output}"
     if code == 0:
@@ -309,8 +356,8 @@ def main() -> int:
     files = repository_files(ROOT)
     graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
     expected = json.loads(EXPECTED.read_text())
-    if missing := sorted(set(expected) - set(graph)):
-        raise SystemExit(f"{EXPECTED} names missing files: {missing}")
+    if missing := sorted((set(expected) | set(CELL_WARNINGS)) - set(graph)):
+        raise SystemExit(f"diagnostic expectations name missing files: {missing}")
     if gone := unprepared(ROOT, PREPARED):
         raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
     selected = every(graph) if args.all else set(unrun(ROOT, graph))

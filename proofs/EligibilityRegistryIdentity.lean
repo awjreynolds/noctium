@@ -39,7 +39,14 @@ def expectedPlan (reference : Json) : Json :=
     "contractName":"EligibilityRegistry","entrypoint":"authorize",
     "nativeCircuitFile":"EligibilityRegistry.authorize.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
-    "constructor":{"parameters":[],"initializers":[]},
+    "constructor":{"parameters":[
+      {"name":"eligibleBeneficiary","type":"Native"},
+      {"name":"eligibilityTag","type":"Native"}],
+      "initializers":[
+      {"state":"eligibleBeneficiary","type":"Native",
+       "value":{"kind":"scalarExpression","expression":$(ref "eligibleBeneficiary")}},
+      {"state":"eligibilityTag","type":"Native",
+       "value":{"kind":"scalarExpression","expression":$(ref "eligibilityTag")}}]},
     "callInputs":["beneficiary","tag"],
     "state":[{"kind":{"cell":"Native"},"name":"eligibleBeneficiary"},
              {"kind":{"cell":"Native"},"name":"eligibilityTag"},

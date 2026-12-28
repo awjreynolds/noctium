@@ -1,4 +1,4 @@
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -18,7 +18,7 @@ fn guarded_cell_reset_checks_and_matches_the_native_ledger_state() {
     let plan_bytes = fs::read(artifacts.join("NativeCellReset.clear.impact.json")).unwrap();
     let circuit_bytes = fs::read(artifacts.join("NativeCellReset.clear.zkir")).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let initial = create_state(
         &plan,
         &state_values("42", "17", true, &[115, 101, 101, 100]),

@@ -252,12 +252,8 @@ private theorem pending_write_active_success (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (result : PendingFrame)
     (success : (mint_semantics_helper% runGuardedActiveEffect) ctx env state pendingWrite =
       .ok result) :
-    runEffectWithEnv ctx pendingWrite env state = .ok result := by
-  mint_unfold_semantics runGuardedActiveEffect
-  simp only [Except.bind, Bind.bind] at success
-  dsimp [pendingWrite] at success ⊢
-  unfold runEffectWithEnv
-  simpa [Bind.bind, Except.bind, Pure.pure, Except.pure] using success
+    runEffectWithEnv ctx pendingWrite env state = .ok result :=
+  success
 
 private theorem pendingSplit :
     mintPrefixEffects.zipIdx = initialEffects.zipIdx ++ [(pendingWrite, 20)] := by

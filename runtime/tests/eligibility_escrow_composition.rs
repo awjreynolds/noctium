@@ -3,10 +3,9 @@ use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, prepare,
-    zkir::IrSource,
+    check, create_state, field_decimal, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -60,16 +59,16 @@ fn claim_must_fail(result: anyhow::Result<noctium_runtime::assembly::NativeInten
 #[ignore = "requires fresh EligibilityRegistry and EscrowVault entrypoint artifacts"]
 fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_PAIR_DIR")?);
-    let load = |name: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |name: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan_bytes = fs::read(directory.join(format!("{name}.impact.json")))?;
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
             "EligibilityRegistry.authorize" => (
-                "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca",
+                "29166ffcbd19ee24561d7366f30aeaf86a243df375bbc4a5f1e617ffbfa68fc9",
                 "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
             ),
             "EscrowVault.release" => (
-                "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac",
+                "daabe77389e8c7dd176623d5ed89623ac39d07d6614375b45cf14a44ba84e62b",
                 "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
             ),
             _ => anyhow::bail!("unexpected entrypoint"),
@@ -77,7 +76,7 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         anyhow::ensure!(hex::encode(Sha256::digest(&plan_bytes)) == plan_sha);
         anyhow::ensure!(hex::encode(Sha256::digest(&circuit_bytes)) == circuit_sha);
         let plan = serde_json::from_slice(&plan_bytes)?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         Ok((plan, circuit))
     };
     let (registry_plan, registry_circuit) = load("EligibilityRegistry.authorize")?;
@@ -91,22 +90,19 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let credential = Fr::from(9u64);
     let tag = transient_hash(&[Fr::from(17u64), credential, beneficiary]);
     let tag_text = field_decimal(tag);
-    let registry_initial = create_state(
+    let registry_initial = noctium_runtime::constructor::deployment_state(
         &registry_plan,
         &BTreeMap::from([
             ("eligibleBeneficiary".into(), json!("7")),
             ("eligibilityTag".into(), json!(tag_text)),
-            ("used".into(), json!(false)),
         ]),
     )?;
     let vault_state = |destination: &[u8; 32]| {
-        create_state(
+        noctium_runtime::constructor::deployment_state(
             &vault_plan,
             &BTreeMap::from([
                 ("registry".into(), bytes(destination)),
                 ("locked".into(), json!("42")),
-                ("credited".into(), json!("0")),
-                ("payee".into(), json!("0")),
             ]),
         )
     };
@@ -238,14 +234,14 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let mutant_circuit_bytes = fs::read(mutant_dir.join("EscrowVault.release.zkir"))?;
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_plan_bytes)),
-        "324f667a2959f278599d7487dcef3893e1536d094d254695b3409e77f4b36002"
+        "62fe03463318ae799e5914b37b5602ccd7a0567784f2d8f635101da92e97479d"
     );
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_circuit_bytes)),
         "c328178c155fcf6cb9fd01dfde874af7bb0ebdc0f582521ee8c5f40b93667983"
     );
     let mutant_plan: Plan = serde_json::from_slice(&mutant_plan_bytes)?;
-    let mutant_circuit = IrSource::load(mutant_circuit_bytes.as_slice())?;
+    let mutant_circuit = load_circuit(mutant_circuit_bytes.as_slice())?;
     assert_eq!(mutant_plan.entrypoint, "release");
     let mutant_execution = prepare(
         &mutant_plan,

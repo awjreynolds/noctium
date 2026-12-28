@@ -57,13 +57,13 @@ theorem sourceOperandsValid_of_fields (types : TypeEnv) (operation : Impact.Op)
   cases operation with
   | mapIndex slot value =>
       exact sourceAlignedValid_of_fields types value fun field inside =>
-        valid field (by simp [Impact.Op.fields, inside])
+        valid field (by simp [Impact.Op.fields, Impact.Op.fieldGroups, inside])
   | push value storage =>
       exact sourceAlignedValid_of_fields types value fun field inside =>
-        valid field (by simp [Impact.Op.fields, inside])
+        valid field (by simp [Impact.Op.fields, Impact.Op.fieldGroups, inside])
   | popeq value =>
       exact sourceAlignedValid_of_fields types value fun field inside =>
-        valid field (by simp [Impact.Op.fields, inside])
+        valid field (by simp [Impact.Op.fields, Impact.Op.fieldGroups, inside])
   | _ => trivial
 
 private def alignedSupported : Impact.Aligned → _root_.Bool

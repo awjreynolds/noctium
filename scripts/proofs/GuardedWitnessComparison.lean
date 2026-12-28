@@ -3,10 +3,6 @@ import Noctium.Compiler
 import scripts.proofs.GuardedWitnessRecorder
 import proofs.GuardedWitnessJournal
 
-/-! The two production rewrite modes are a no-op relative to one another
-for this operation. Recompute all four products from the imported source.
-Check the shared relation, ledger schedule and provider paths independently.
-Host persistence remains outside the certificate. -/
 namespace Noctium.GuardedWitnessComparison
 
 open Lean Backend
@@ -69,25 +65,21 @@ def operation (files : Files) : _root_.Bool :=
       GuardedWitnessRelation.checked call && GuardedWitnessControl.checked control
   | _, _, _ => Bool.false
 
-def check (baseline optimized : Files) : _root_.Bool :=
-  operation baseline && decide (emitted .rangeAndAssertions = some baseline ∧
-    emitted .includingComparisons = some optimized ∧ baseline = optimized)
+def check (baseline : Files) : _root_.Bool :=
+  operation baseline && decide (emitted .rangeAndAssertions = some baseline)
 
-#guard match emitted .rangeAndAssertions, emitted .includingComparisons with
-  | some baseline, some optimized => check baseline optimized
-  | _, _ => Bool.false
+#guard match emitted .rangeAndAssertions with
+  | some baseline => check baseline
+  | none => Bool.false
 
-theorem check_sound {baseline optimized : Files} (ok : check baseline optimized = Bool.true) :
+theorem check_sound {baseline : Files} (ok : check baseline = Bool.true) :
     emitted .rangeAndAssertions = some baseline ∧
-    emitted .includingComparisons = some optimized ∧
-    (∀ {α : Type} (observe : Files → α), observe baseline = observe optimized) ∧
     ∃ raw call control, parse baseline.impact = .ok raw ∧ parse baseline.relation = .ok call ∧
       parse baseline.control = .ok control ∧ GuardedWitnessImpact.Matches raw ∧
       GuardedWitnessRelation.checked call = Bool.true ∧ GuardedWitnessControl.checked control = Bool.true := by
   unfold check at ok
   obtain ⟨op, ok⟩ := Bool.and_eq_true_iff.mp ok
-  obtain ⟨before, after, same⟩ := of_decide_eq_true ok
-  refine ⟨before, after, fun observe => congrArg observe same, ?_⟩
+  refine ⟨of_decide_eq_true ok, ?_⟩
   unfold operation at op
   split at op
   · obtain ⟨native, host⟩ := Bool.and_eq_true_iff.mp op
@@ -226,15 +218,14 @@ private def checkJournal (control : Json) : Except String Unit := do
 
 def replay (root : System.FilePath) : IO Unit := do
   let before ← readFiles (root / "baseline")
-  let after ← readFiles (root / "optimized")
-  unless check before after do
-    throw (IO.userError "GuardedWitness.claim differs from source emission or between modes")
+  unless check before do
+    throw (IO.userError "GuardedWitness.claim differs from source emission")
   IO.ofExcept (checkRelation before)
   let control ← IO.ofExcept (parse before.control)
   IO.ofExcept (GuardedWitnessRecorder.check control)
   IO.ofExcept (checkJournal control)
   for (name, mutant) in ← IO.ofExcept (controls before) do
-    if check mutant mutant || check mutant after || check before mutant then
+    if check mutant then
       throw (IO.userError s!"accepted {name}")
   IO.println "GuardedWitness.claim matched 47 instructions and 5 operations. Rejected 4 relation, 2 schedule, 4 provider and 3 artifact controls."
 

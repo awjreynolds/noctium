@@ -71,7 +71,7 @@ private theorem matchedAgreement (ctx : EvalContext) (modulus : ctx.modulus = Fi
       evaluateNode ctx (evaluate fuel ctx) env (.bind rows body)))
     ?matchNative ?matchBool ?matchUInt ?matchRef ?matchAdd ?matchMul ?matchSub
     ?matchUadd ?matchUsub ?matchUmul ?matchCast ?matchLet ?matchAssert ?matchCopy
-    ?matchDisclose ?matchEq ?matchSelect ?matchPoseidon
+    ?matchDisclose ?matchUlt ?matchEq ?matchSelect ?matchPoseidon
     ?bindingTerminal ?bindingCons ?bindingCopy ?bindingDisclose matched
   case matchNative =>
     intro value raw decoded
@@ -185,6 +185,18 @@ private theorem matchedAgreement (ctx : EvalContext) (modulus : ctx.modulus = Fi
     intro fuel enough types env valid typed
     simpa only [outcome, Expr.eval] using
       agrees fuel enough types env (by simpa [validIn, Expr.validate] using valid) typed
+  case matchUlt =>
+    intro m n left right raw leftJson rightJson decoded _ _ ihLeft ihRight
+    apply binaryAgreement decoded (.ult left right ihLeft.1 ihRight.1) ihLeft ihRight
+    · intro types valid
+      have checked : Ty.bool.validate Capabilities.scalarFragment = .ok () ∧
+          validIn types left ∧ validIn types right := by
+        simpa [validIn, Expr.validate, Bind.bind, validate_unit_bind,
+          Capabilities.scalarFragment, Capabilities.crypto] using valid
+      exact checked.2
+    · intro run env leftAgrees rightAgrees
+      exact ImpactArithmeticAgreement.ult_agrees ctx modulus run env left right leftJson rightJson
+        ihLeft.1 ihRight.1 leftAgrees rightAgrees
   case matchEq =>
     intro ty left right raw leftJson rightJson decoded scalarType _ _ ihLeft ihRight
     apply binaryAgreement decoded (.eq left right scalarType ihLeft.1 ihRight.1) ihLeft ihRight

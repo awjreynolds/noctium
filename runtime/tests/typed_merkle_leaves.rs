@@ -1,18 +1,19 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, Value,
+    CheckedCircuit, Db, Plan, Value,
     aggregates::Schema,
     artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value as Json, json};
@@ -24,7 +25,7 @@ use std::{
     path::PathBuf,
 };
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 const APPEND_ROOT: &str =
     "28130625729914575041647056173685745844593451559868206617144826111893468892246";
@@ -45,7 +46,7 @@ fn fixture(entry: &str) -> Fixture {
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -119,8 +120,10 @@ fn bool_schema() -> Schema {
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -349,15 +352,15 @@ fn typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
     assert_bool_leaf(&set_default.0, &defaulted, "ordinary", &[], 3, true);
     assert_bool_leaf(&set_default.0, &defaulted, "archives", &owner, 0, false);
     assert_bool_leaf(&set_default.0, &defaulted, "archives", &owner, 3, true);
-    assert!(
+    exact::refused(
         merkle_tree_at(&set_default.0.state, &defaulted, "ordinary", &[])
             .unwrap()
             .structured_path(
                 0,
                 &bool_schema(),
-                &serde_json::to_vec(&json!({"kind":"bool", "value":true})).unwrap()
-            )
-            .is_err()
+                &serde_json::to_vec(&json!({"kind":"bool", "value":true})).unwrap(),
+            ),
+        "no matching hash at the MerkleTree index",
     );
 
     let out_of_range = prepare(
@@ -367,7 +370,10 @@ fn typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(out_of_range.is_err());
+    exact::refused(
+        out_of_range,
+        "MerkleTree insertion index exceeds its capacity",
+    );
 
     let skipped = run(&set_index, false, 4, false, &defaulted);
     assert_eq!(skipped.after.state, defaulted);

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -6,8 +8,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -91,7 +92,7 @@ fn session(control: &Json, entrypoint: &str, attempt_id: &str) -> anyhow::Result
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("seed".into(), json!("7"))]),
         source_context(control, attempt_id),
@@ -100,7 +101,7 @@ fn session(control: &Json, entrypoint: &str, attempt_id: &str) -> anyhow::Result
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn reading_record(reading: &str, count: &str, active: bool) -> Json {
@@ -145,7 +146,7 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
     let digest = hex::encode(Sha256::digest(encoded_binding.as_bytes()));
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let uint = |value: &str, maximum: &str| json!({"kind":"uint","value":value,"maximum":maximum});
 
@@ -217,16 +218,14 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
             "kind": if choice { "vector" } else { "tuple" },
             "items": [uint("7", "255"), uint(invalid, maximum)],
         });
-        assert!(
-            invocation
-                .resume_typed(reply(&pending["request"], &attempt, value))
-                .is_err()
+        exact::refused(
+            invocation.resume_typed(reply(&pending["request"], &attempt, value)),
+            "aggregate scalar outside declared range",
         );
         assert_eq!(invocation.advance()?, pending);
-        assert!(
-            invocation
-                .private_completion(&binding["nativeRelation"])
-                .is_err()
+        exact::refused(
+            invocation.private_completion(&binding["nativeRelation"]),
+            "native witness inputs require a completed bound execution",
         );
     }
     Ok(())
@@ -273,7 +272,10 @@ fn check_named_case(
         assert_eq!(session.private_request()?["arguments"]["marker"], marker);
         if name == "observeCount" {
             let overflow = reply(&pending["request"], &attempt, json!("256"));
-            assert!(session.resume_typed(overflow).is_err());
+            exact::refused(
+                session.resume_typed(overflow),
+                "unsigned value outside declared type",
+            );
             assert_eq!(session.advance()?, pending);
         }
         session.resume_typed(reply(&pending["request"], &attempt, value))?;
@@ -287,7 +289,7 @@ fn check_named_case(
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -315,7 +317,7 @@ fn check_named_case(
             reading_record("13", "18", true)
         );
         refused(
-            changed.preimage.check(&circuit),
+            changed.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

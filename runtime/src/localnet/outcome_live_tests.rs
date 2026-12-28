@@ -10,7 +10,7 @@ use crate::{
     client::Observation,
     funding::{FeePolicy, SealedTransaction, UnsealedTransaction, one_intent},
     proof::{CurrentStateContext, LocalProver, TrustedParameters, WitnessContractTarget},
-    zkir::IrSource,
+    load_circuit,
 };
 use anyhow::{Context, Result, ensure};
 use futures::executor::block_on;
@@ -49,7 +49,7 @@ impl Bench {
         let root = PathBuf::from(setting("NOCTIUM_LIVE_OUTCOMES_BUNDLE")?);
         let pin = setting("NOCTIUM_LIVE_OUTCOMES_PIN")?;
         let bundle = artifacts::verify(&root, Some(&pin))?;
-        let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+        let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
         let parameters = cache.parameters(circuit.k()).await?;
         let target = WitnessContractTarget::from_state_config(
             artifacts::ContractBundleSet::new(vec![bundle])?,

@@ -39,13 +39,13 @@ def digest(data):
 
 REPLAY_BOOTSTRAP = {
     "browserBootstrap": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
-    "browserController": "8277d3b9b7c12d934f8ecd193d581acc62d8ab23f42a73322e936e8cd707669e",
+    "browserController": "511395efb63d30050e74cbec9bad2396b04f5c74d5c1d18ef5331a4fb2037a4a",
 }
 
 REPLAY_WORKERS = {
-    "nodeWorker": "1993ffc9babd79b22ca6d49aab594d1caecb5f3c7242afd32316f38493e9489a",
+    "nodeWorker": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966",
     "nodeRunner": "9f4c9cb9c765d8a8581eaa9459383c0989db7846221e5b07eb9a8868e6633039",
-    "browserWorker": "767497a5d3bcc4ba6bd64f01c6a3b6a2eb662c77ddc8e3e690f217c6188ba827",
+    "browserWorker": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71",
 }
 
 
@@ -59,7 +59,7 @@ def verify_replay_bootstrap(build):
         raise ValueError("unexpected browser restart controller")
 
 
-REPLAY_BROWSER_ADAPTER = "8704479cfaaf01789db37dc4510094b90825045bdfef35d85f7adab29a1e3ad6"
+REPLAY_BROWSER_ADAPTER = "361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253"
 REPLAY_NODE_ADAPTER = "bff3970f4172d2cb37b1112095a369fd83fb709ce075b17ac8b1cb152c301139"
 
 
@@ -132,8 +132,8 @@ def followup_fields(summary):
 # Only these reviewed workers complete the dropped path after the terminal retry and the
 # unchanged-journal checks. Another worker needs its own review here, not only a new replay pin.
 TERMINAL_WORKERS = {
-    "nodeWorker": "1993ffc9babd79b22ca6d49aab594d1caecb5f3c7242afd32316f38493e9489a",
-    "browserWorker": "767497a5d3bcc4ba6bd64f01c6a3b6a2eb662c77ddc8e3e690f217c6188ba827",
+    "nodeWorker": "abe9fc554acba50da6f07eed02f5cabb4a74d094d73750bf4bde06fd7f8dc966",
+    "browserWorker": "5e186b8720a62043e333fd57020ac3629b1e619f6b7af2bb7c7cf62d6bcc3a71",
 }
 TERMINAL_LOSS_CLAIM = "lostTerminalPersistAcknowledgementRecoveredOnBothHosts"
 

@@ -2,12 +2,11 @@
 mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    CheckedCircuit, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -91,7 +90,7 @@ fn session(
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("seed".into(), json!("7"))]),
         source_context(attempt_id, result_type),
@@ -100,7 +99,7 @@ fn session(
             contract_address: "a".repeat(64),
             entrypoint: entrypoint.into(),
         }),
-    )?)
+    )
 }
 
 fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Result<Session> {
@@ -108,7 +107,7 @@ fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Res
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("packet".into(), packet)]),
         Context {
@@ -132,7 +131,7 @@ fn packet_session(control: &Json, packet: Json, attempt_id: &str) -> anyhow::Res
             contract_address: "a".repeat(64),
             entrypoint: "summarize".into(),
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, value: Json) -> TypedResponse {
@@ -153,7 +152,7 @@ struct Fixture {
     binding: Json,
     control: Json,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Fixture {
@@ -185,7 +184,7 @@ impl Fixture {
                 .and_then(|profile| profile["name"].as_str()),
             Some(PROFILE)
         );
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
         Ok(Self {
             binding,
             control,
@@ -314,7 +313,7 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
         ),
     ] {
         let rejected = packet_session(&fixture.control, malformed, &attempt)
-            .and_then(|mut session| Ok(session.advance()?));
+            .and_then(|mut session| session.advance());
         let error = rejected.expect_err(&format!("{name} reached completion"));
         assert!(
             format!("{error:#}").contains(diagnostic),

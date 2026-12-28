@@ -3,7 +3,7 @@ mod public_value;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use public_value::with_public_value;
 use refusal::refused_in;
 use serde_json::json;
@@ -33,7 +33,7 @@ fn numeric_bytes_accept_exact_fits_and_reject_overflow() -> anyhow::Result<()> {
     ] {
         let plan: Plan =
             serde_json::from_slice(&fs::read(directory.join(format!("{entry}.impact.json")))?)?;
-        let relation = IrSource::load(fs::File::open(directory.join(format!("{entry}.zkir")))?)?;
+        let relation = load_circuit(fs::File::open(directory.join(format!("{entry}.zkir")))?)?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let execute = |value| {
             prepare(
@@ -61,7 +61,7 @@ fn numeric_bytes_accept_exact_fits_and_reject_overflow() -> anyhow::Result<()> {
             refused_in(
                 entry,
                 with_public_value(&execution.preimage, largest, largest + Fr::from(1u64))
-                    .check(&relation),
+                    .check(relation.as_ir()),
                 "Bit bound failed",
             );
         } else {

@@ -28,11 +28,11 @@ if local_cargo.is_dir() and local_rustup.is_dir():
 SOURCE = Path("examples/PrivateClaim.lean")
 PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 FIXTURE = ROOT / "tests/fixtures/private-claim-replay.json"
-SOURCE_PIN = "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"
+SOURCE_PIN = "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2"
 PROFILE_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 FIXTURE_PIN = "779e88b169ec3b9fbcfb32e52a9ec8432eac91ca2d19560c74b3af9aebe51bdc"
 BASELINE = {
-    "impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+    "impact.json": "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65",
     "zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
 }
 

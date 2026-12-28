@@ -1,14 +1,16 @@
 //! Compare Jubjub coordinate admission at each native boundary with the Lean
 //! predicate `Noctium.Jubjub.pointValid`, on ZKIR 4.0.0-rc.2.
 
+#[path = "common/exact.rs"]
+pub mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Environment, Execution, Expr, Plan, canonical_field,
+    CheckedCircuit, Db, Environment, Execution, Expr, Plan, canonical_field,
     constructor::construct_state,
     evaluate, field_decimal, field_value, prepare,
-    zkir::{IrSource, ir_instructions::from_bytes::from_bytes_offcircuit, ir_types::IrType},
+    zkir::{ir_instructions::from_bytes::from_bytes_offcircuit, ir_types::IrType},
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -83,7 +85,7 @@ fn cases() -> Vec<Case> {
         .collect()
 }
 
-fn relation(input_type: &str) -> IrSource {
+fn relation(input_type: &str) -> CheckedCircuit {
     let mut instructions = if input_type == "Point<Jubjub>" {
         vec![json!({"op":"public_input", "guard":null, "type":input_type, "output":"%p"})]
     } else {
@@ -103,12 +105,12 @@ fn relation(input_type: &str) -> IrSource {
     load(instructions)
 }
 
-fn load(instructions: Vec<Json>) -> IrSource {
+fn load(instructions: Vec<Json>) -> CheckedCircuit {
     let source = json!({
         "version": {"major":4,"minor":0}, "inputs": [], "outputs": [],
         "do_communications_commitment": false, "instructions": instructions,
     });
-    IrSource::load(source.to_string().as_bytes()).unwrap()
+    noctium_runtime::load_circuit(source.to_string().as_bytes()).unwrap()
 }
 
 fn preimage(outputs: Pair, statement: &[Pair]) -> ProofPreimage {
@@ -140,8 +142,8 @@ fn off_circuit_construction_refuses_changed_coordinates() {
     ]);
     let ir = relation("Scalar<BLS12-381>");
     for Case { label, pair, exact } in cases() {
-        let admitted = preimage(pair, &[]).check(&admission);
-        let accepted = preimage(pair, &[pair, pair]).check(&ir);
+        let admitted = preimage(pair, &[]).check(admission.as_ir());
+        let accepted = preimage(pair, &[pair, pair]).check(ir.as_ir());
         if exact {
             admitted.unwrap();
             accepted.unwrap();
@@ -156,7 +158,7 @@ fn off_circuit_construction_refuses_changed_coordinates() {
 fn typed_inputs_and_noctium_construction_admit_only_exact_points() {
     let ir = relation("Point<Jubjub>");
     for Case { label, pair, exact } in cases() {
-        let typed = preimage(pair, &[pair]).check(&ir);
+        let typed = preimage(pair, &[pair]).check(ir.as_ir());
         let [x, y] = pair.map(|field| {
             Box::new(Expr::Constant {
                 value: field_decimal(field),
@@ -211,7 +213,7 @@ fn prepare_storage(state: &ChargedState<Db>) -> anyhow::Result<Execution> {
 
 /// Remove the comparisons between constructed coordinates and their inputs.
 /// Every Jubjub construction must have one comparison for each coordinate.
-fn without_coordinate_comparisons(source: &[u8]) -> (IrSource, usize) {
+fn without_coordinate_comparisons(source: &[u8]) -> (CheckedCircuit, usize) {
     let mut source: Json = serde_json::from_slice(source).unwrap();
     let rows = source["instructions"].as_array().unwrap().clone();
     let mut compared = Vec::new();
@@ -234,7 +236,7 @@ fn without_coordinate_comparisons(source: &[u8]) -> (IrSource, usize) {
         .collect::<Vec<_>>()
         .into();
     (
-        IrSource::load(source.to_string().as_bytes()).unwrap(),
+        noctium_runtime::load_circuit(source.to_string().as_bytes()).unwrap(),
         compared.len(),
     )
 }
@@ -246,7 +248,7 @@ fn compiled_contracts_compare_constructed_points_with_their_inputs() {
     const CIRCUIT: &[u8] = include_bytes!("fixtures/jubjub-storage/321/JubjubStorage.update.zkir");
     let initial = construct_state(&storage_plan(), &BTreeMap::new()).unwrap();
     let execution = prepare_storage(&initial).unwrap();
-    let compiled = IrSource::load(CIRCUIT).unwrap();
+    let compiled = noctium_runtime::load_circuit(CIRCUIT).unwrap();
     let (weakened, removed) = without_coordinate_comparisons(CIRCUIT);
     assert!(removed > 0);
     let supplied = &execution.preimage.public_transcript_outputs;
@@ -254,11 +256,17 @@ fn compiled_contracts_compare_constructed_points_with_their_inputs() {
         .windows(2)
         .position(|fields| fields == generator())
         .unwrap();
-    assert!(execution.preimage.check(&compiled).is_ok());
+    assert!(execution.preimage.check(compiled.as_ir()).is_ok());
     let mut changed = execution.preimage.clone();
     changed.public_transcript_outputs[index] = generator()[0] + Fr::from(2u64);
-    refused(changed.check(&compiled), "Cannot build a Jubjub point from");
-    refused(changed.check(&weakened), "Cannot build a Jubjub point from");
+    refused(
+        changed.check(compiled.as_ir()),
+        "Cannot build a Jubjub point from",
+    );
+    refused(
+        changed.check(weakened.as_ir()),
+        "Cannot build a Jubjub point from",
+    );
 
     let directory = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -360,9 +368,16 @@ fn verified_proofs_require_exact_coordinates() -> anyhow::Result<()> {
     for Case { label, pair, exact } in cases() {
         let candidate = preimage(pair, &[pair, pair]);
         let proved = block_on(ir.prove(OsRng, &parameters, prover_key.clone(), &candidate));
-        assert_eq!(proved.is_ok(), exact, "{label}");
-        if let Ok((proof, statement, _)) = proved {
+        if exact {
+            let (proof, statement, _) = proved?;
             verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        } else {
+            let [x, y] = pair;
+            exact::refused_in(
+                label,
+                proved,
+                &format!("Cannot build a Jubjub point from ({x}, {y})"),
+            );
         }
     }
     Ok(())

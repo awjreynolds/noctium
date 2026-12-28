@@ -11,24 +11,24 @@ MODEL = VERIFIER["MODEL"]
 OPERATION = "TypedWitness.ScalarWitness.claim"
 SCOPE = "scalar-pending-lookup"
 SOURCE = "proofs/SDKScalarPendingLookup.lean"
-SOURCE_SHA256 = "9a6d02aac7a9f7170eae0c7463129ecb02f7f6d662c08f70a09c299ac72f2870"
+SOURCE_SHA256 = "a201567b4d3d2687ad0680c40496fdd5cf0cd8b0d9bce83bbb48f9d9d7ef79e4"
 FRAME = "tests/WitnessSource.lean"
-FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 DRIVER = "scripts/proofs/SDKScalarPendingLookup.lean"
 SUPPORT = {
     DRIVER: "75978673808ff99415315ae354458a38cded6c8850226a3da5fd2b7946a2d977",
     "Noctium/Witness/Semantics.lean":
-        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
+        "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47",
     "proofs/SDKScalarRecording.lean":
-        "ca6a3cceb26b12c06af315180537a2c04221d8dbedc07849fe5d8ee5d4d43dd3",
+        "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf",
     "proofs/SDKScalarReplay.lean":
         "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622",
     "proofs/SDKScalarStagedRefusal.lean":
-        "d24e74d1c9f9ab9b59e1ec186b12656c7514bb95fb047294dca6a55a718df063",
+        "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49",
 }
 RETAINED = "docs/development/sdk-scalar-pending-lookup.json"
 REPORT = "0e605d96609d0e49a9978f14b3259c89305086c9a9bbe976543ccc90016895db"
-PROOFS = "db8b6a61349636ba97bf6ea649f96ec83063d7a22a0fa74b139c10ae7b2483f3"
+PROOFS = "bb848861e5d0f9a62e68a5fff9ce2a6ea1ffb0dfe8f48f3e331637862bc8c734"
 
 
 def check_inputs(root, artifacts):

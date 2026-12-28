@@ -47,44 +47,25 @@ private def constructorActions (metadata : Json) (name : String) : Array Json :=
 #guard (readBackEntry.validate Capabilities.source GuardedConstructorListCounter.state).isOk
 
 #guard match GuardedConstructorListCounter.constructor with
-  | some ctor =>
-      let counterCheck := match ctor.counterIncrements with
-        | [{state := "total", amount := .cast _ (.ref "amount"),
-            guard := some (.ref "enabled")}] => _root_.Bool.true
-        | _ => _root_.Bool.false
-      let listCheck := match ctor.listPushes with
-        | [{state := "items", valueType := .native, value := .ref "first",
-            guard := some (.ref "enabled")}] => _root_.Bool.true
-        | _ => _root_.Bool.false
-      counterCheck && listCheck
-  | none => _root_.Bool.false
+  | some {actions := [
+      .counterIncrement ⟨"total", .cast _ (.ref "amount"), some (.ref "enabled")⟩,
+      .step (.listPushFront "items" [] (.scalar .native) [.mk .native (.ref "first")])
+        (some (.ref "enabled"))], ..} => _root_.Bool.true
+  | _ => _root_.Bool.false
+
+private def checkGuards (ctor : Noctium.Constructor) (expected : Option Json) : _root_.Bool :=
+  match constructorMetadata ctor with
+  | .ok metadata =>
+    let actions := constructorActions metadata "actions"
+    actions.size == 2 && actions.all (fun action => (action.getObjVal? "guard").toOption == expected)
+  | .error _ => _root_.Bool.false
 
 #guard match GuardedConstructorListCounter.constructor with
   | some ctor =>
-      match constructorMetadata ctor with
-      | .ok metadata =>
-          let counters := constructorActions metadata "counterIncrements"
-          let lists := constructorActions metadata "listPushes"
-          counters.size == 1 && lists.size == 1 &&
-            (counters[0]?.getD Json.null).getObjValD "guard" ==
-              NativeExpression.toJson (.ref "enabled" : Expr .bool) &&
-            (lists[0]?.getD Json.null).getObjValD "guard" ==
-              NativeExpression.toJson (.ref "enabled" : Expr .bool)
-      | .error _ => _root_.Bool.false
-  | none => _root_.Bool.false
-
-#guard match GuardedConstructorListCounter.constructor with
-  | some ctor =>
-      let unguarded := {ctor with
-        counterIncrements := ctor.counterIncrements.map fun action =>
-          {action with guard := none}
-        listPushes := ctor.listPushes.map fun listPush => {listPush with guard := none}}
-      match constructorMetadata unguarded with
-      | .ok metadata =>
-          let counters := constructorActions metadata "counterIncrements"
-          let lists := constructorActions metadata "listPushes"
-          counters.size == 1 && lists.size == 1 &&
-            !((counters[0]?.getD Json.null).getObjVal? "guard").isOk &&
-            !((lists[0]?.getD Json.null).getObjVal? "guard").isOk
-      | .error _ => _root_.Bool.false
+    let unguarded := {ctor with actions := ctor.actions.map fun
+      | .counterIncrement row => .counterIncrement {row with guard := none}
+      | .step effect _ => .step effect none
+      | other => other}
+    checkGuards ctor (some (NativeExpression.toJson (.ref "enabled" : Expr .bool))) &&
+      checkGuards unguarded none
   | none => _root_.Bool.false

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/audit-sdk-pair-witness.py"))
+runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["pair_inputs"](CHECK)
 REPLAY = CHECK["REPLAY"]
 FIELDS = CHECK["FIELDS"]
 SCOPE = CHECK["SCOPE"]

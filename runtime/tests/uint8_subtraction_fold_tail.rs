@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -140,7 +139,7 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
     assert_eq!(plan.target.as_deref(), Some(PROFILE));
     assert_eq!(plan.returns[0].name, "folded");
     assert_eq!(plan.returns[0].ty, "UIntRange<256>");
-    let relation = IrSource::load(fs::File::open(directory.join(format!("{SOURCE}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(directory.join(format!("{SOURCE}.zkir")))?)?;
     let pin = hex::encode(Sha256::digest(
         control["binding"].as_str().expect("binding").as_bytes(),
     ));
@@ -232,7 +231,7 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
                 ContractAddress::default(),
             )?;
             refused(
-                changed.preimage.check(&relation),
+                changed.preimage.check(relation.as_ir()),
                 "Communications commitment mismatch",
             );
         } else {

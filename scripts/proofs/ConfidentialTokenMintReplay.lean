@@ -71,20 +71,18 @@ run_cmd do
 open OpenZeppelinPort
 
 def main (args : List String) : IO Unit := do
-  let [original, base] := args | throw (IO.userError "expected default and comparison mint prefixes")
-  let baseline ← ConfidentialTokenMintComparison.readFiles original
-  let optimized ← ConfidentialTokenMintComparison.readFiles base
-  unless ConfidentialTokenMintComparison.check baseline optimized do
-    throw (IO.userError "mint comparison lowering or source binding changed")
-  IO.println "Mint comparison reuse preserved the source-bound relation, Impact, binding and control"
+  let [base] := args | throw (IO.userError "expected default mint prefix")
+  let baseline ← ConfidentialTokenMintComparison.readFiles base
+  unless ConfidentialTokenMintComparison.check baseline do
+    throw (IO.userError "mint lowering or source binding changed")
   let zkir := System.FilePath.mk (base ++ ".zkir")
   let impact := System.FilePath.mk (base ++ ".impact.json")
   unless ConfidentialTokenMintSoundness.check baseline.relation.toList baseline.impact.toList do
     throw (IO.userError "mint preservation checks failed")
-  unless ConfidentialTokenMintProcessorWhole.checkedArtifact optimized.relation.toList do
-    throw (IO.userError "optimized mint processor certificate failed")
-  unless ConfidentialTokenMintProcessorTyped.checkCoverage optimized.relation.toList do
-    throw (IO.userError "optimized mint processor coverage failed")
+  unless ConfidentialTokenMintProcessorWhole.checkedArtifact baseline.relation.toList do
+    throw (IO.userError "default mint processor certificate failed")
+  unless ConfidentialTokenMintProcessorTyped.checkCoverage baseline.relation.toList do
+    throw (IO.userError "default mint processor coverage failed")
   ConfidentialTokenMintNativeSupply.run zkir
   ConfidentialTokenMintNativeImpact.run impact
   ConfidentialTokenMintRelation.run zkir

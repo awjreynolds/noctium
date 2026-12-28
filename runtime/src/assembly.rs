@@ -1,16 +1,16 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
 #[cfg(test)]
 mod composition_gas_tests;
+pub mod continuation;
 #[cfg(test)]
 mod mint_parent_replay;
-pub mod continuation;
 pub(crate) mod prepared_callee;
 
+use crate::CheckedCircuit;
 use crate::artifacts::{Role, VerifiedBundle};
 use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
 #[cfg(test)]
 use crate::create_state;
-use crate::zkir::IrSource;
 use crate::{
     Config, Db, Execution, LEDGER_REVISION, Plan, PreparationCursor, ZKIR_REVISION, field_value,
     finish_preparation,
@@ -86,7 +86,7 @@ impl Caller<'_> {
 /// One prepared source call and the initial ledger context used to replay it.
 pub struct CheckedNativeCall<'a> {
     pub execution: &'a Execution,
-    pub circuit: &'a IrSource,
+    pub circuit: &'a CheckedCircuit,
     pub initial_context: QueryContext<Db>,
     pub entry_point: EntryPointBuf,
     pub communication_commitment_rand: Fr,
@@ -156,7 +156,7 @@ impl CheckedNativeCall<'_> {
         };
         let active = self
             .composition_preimage(&offer)
-            .check(self.circuit)
+            .check(self.circuit.as_ir())
             .map_err(|_| anyhow!("native call preimage failed the official circuit checker"))?;
         ensure!(
             active == offer.activity
@@ -342,7 +342,7 @@ pub fn assemble_checked_calls(
             key_location: expected.key_location.clone(),
             inner_proofs: expected.inner_proofs.clone(),
         });
-        let ContractAction::Call(native) = &*intent
+        let ContractAction::Call(native) = intent
             .actions
             .get(intent.actions.len() - 1)
             .context("ledger constructor omitted the checked call")?
@@ -440,10 +440,10 @@ fn nonzero_random(rng: &mut (impl Rng + CryptoRng)) -> Result<Fr> {
     for _ in 0..128 {
         let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
         rng.fill_bytes(&mut *bytes);
-        if let Some(value) = Fr::from_le_bytes(&*bytes) {
-            if value != Fr::from(0u64) {
-                return Ok(value);
-            }
+        if let Some(value) = Fr::from_le_bytes(&*bytes)
+            && value != Fr::from(0u64)
+        {
+            return Ok(value);
         }
     }
     Err(anyhow!("host entropy rejected"))
@@ -536,7 +536,7 @@ impl PreparedOperationMapDeployment {
             .iter()
             .map(|pair| {
                 let (name, _) = &*pair;
-                String::from_utf8((**name).0.clone()).context("invalid operation name in target")
+                String::from_utf8(name.0.clone()).context("invalid operation name in target")
             })
             .collect::<Result<_>>()?;
         ensure!(
@@ -782,19 +782,23 @@ fn build(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
 ) -> Result<Built> {
     build_with_rng(
         plan, config, parameters, operation, circuit, ttl, None, &mut OsRng,
     )
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_with_rng(
     plan: &Plan,
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     block: Option<&BlockContext>,
     mut rng: &mut (impl Rng + CryptoRng),
@@ -820,12 +824,16 @@ fn build_with_rng(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_for_deployment(
     plan: &Plan,
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     initial: ContractState<Db>,
     entry: EntryPointBuf,
@@ -954,7 +962,7 @@ fn build_for_deployment(
     };
     let call = NativeIntent::empty(rng, ttl).add_call::<ProofPreimage>(prototype);
     let checked = real_preimage(&call)?
-        .check(circuit)
+        .check(circuit.as_ir())
         .map_err(|_| anyhow!("constructor preimage rejected by official checker"))?;
     ensure!(
         checked.iter().filter(|activity| activity.is_none()).count() == evaluated.program.len(),
@@ -984,12 +992,16 @@ fn build_for_deployment(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_target(
     plan: &Plan,
     config: &Config,
     parameters: &LedgerParameters,
     verifier: VerifierKey,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedDeployment,
     rng: &mut (impl Rng + CryptoRng),
@@ -1029,6 +1041,10 @@ pub(crate) fn prepare_call_for_target(
 
 /// Prepare a call against current public state while retaining the original deployment address.
 #[cfg(test)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_current_state(
     plan: &Plan,
     contract: &str,
@@ -1036,7 +1052,7 @@ pub(crate) fn prepare_call_for_current_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     current: &ContractState<Db>,
@@ -1064,6 +1080,10 @@ pub(crate) fn prepare_call_for_current_state(
 
 /// Prepare a call against the authenticated ready state while retaining the
 /// original partial deployment address and nonce.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_ready_state(
     plan: &Plan,
     contract: &str,
@@ -1071,7 +1091,7 @@ pub(crate) fn prepare_call_for_ready_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1101,6 +1121,10 @@ pub(crate) fn prepare_call_for_ready_state(
 }
 
 #[cfg(feature = "localnet")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_checked_call_for_ready_state(
     plan: &Plan,
     contract: &str,
@@ -1108,7 +1132,7 @@ pub(crate) fn prepare_checked_call_for_ready_state(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1143,6 +1167,10 @@ pub(crate) fn prepare_checked_call_for_ready_state(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_ready_state_call(
     plan: &Plan,
     contract: &str,
@@ -1150,7 +1178,7 @@ fn build_ready_state_call(
     config: &Config,
     parameters: &LedgerParameters,
     operation: ContractOperation,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
@@ -1217,12 +1245,16 @@ fn build_ready_state_call(
 }
 
 /// In-memory constructor used by the native proof API after authenticating public material.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call(
     plan: &Plan,
     config: &Config,
     parameters: &LedgerParameters,
     verifier: &CircuitVerifier,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     ttl: u64,
     block: Option<&BlockContext>,
     rng: &mut (impl Rng + CryptoRng),
@@ -1309,7 +1341,7 @@ pub fn assemble(
 fn assemble_with_keys(
     inputs: Inputs<'_>,
     output: &Path,
-    make_keys: impl FnOnce(&str, &IrSource) -> Result<CircuitKeys>,
+    make_keys: impl FnOnce(&str, &CheckedCircuit) -> Result<CircuitKeys>,
 ) -> Result<Json> {
     ensure!(
         inputs.metadata.len() <= 4_194_304
@@ -1349,7 +1381,7 @@ fn assemble_with_keys(
     let (_, predicted_bytes) = roundtrip(&built.predicted)?;
     ensure!(
         real_preimage(&call)?
-            .check(&circuit)
+            .check(circuit.as_ir())
             .map_err(|_| anyhow!("serialized constructor preimage rejected"))?
             .len()
             == built.operations,
@@ -1378,7 +1410,10 @@ fn assemble_with_keys(
             format!("zkir/{}.zkir", plan.entrypoint),
             inputs.circuit.to_vec(),
         ),
-        (format!("zkir/{}.bzkir", plan.entrypoint), bytes(&circuit)?),
+        (
+            format!("zkir/{}.bzkir", plan.entrypoint),
+            bytes(circuit.as_ir())?,
+        ),
         ("initial-state.bin".into(), initial_bytes),
         ("predicted-state.bin".into(), predicted_bytes),
         ("deploy-intent.bin".into(), deploy_bytes),
@@ -1408,7 +1443,7 @@ fn assemble_with_keys(
 /// and both intents reach the ledger or the prover. The plan and circuit text do not.
 pub fn check_submitted_files(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     arguments: &BTreeMap<String, Json>,
     address: &str,
     parameters: &impl ParamsProverProvider,
@@ -1416,7 +1451,7 @@ pub fn check_submitted_files(
 ) -> Result<()> {
     let entrypoint = &plan.entrypoint;
     ensure!(
-        read(&format!("zkir/{entrypoint}.bzkir"))? == bytes(circuit)?,
+        read(&format!("zkir/{entrypoint}.bzkir"))? == bytes(circuit.as_ir())?,
         "binary circuit differs from the checked circuit"
     );
     let keys = CircuitKeys::derive(entrypoint, circuit, parameters)?;
@@ -1447,7 +1482,7 @@ pub fn check_submitted_files(
     let call: NativeIntent = decode(&read("call-intent.bin")?).context("invalid call intent")?;
     let preimage = real_preimage(&call)?;
     preimage
-        .check(circuit)
+        .check(circuit.as_ir())
         .map_err(|_| anyhow!("call intent does not satisfy the checked circuit"))?;
     let Some(ContractAction::Call(call)) = call.actions.iter_deref().next() else {
         return Err(anyhow!("call intent must hold exactly one call"));
@@ -1554,17 +1589,17 @@ mod tests {
         circuit["version"] = crate::profile::zkir_version();
         circuit.to_string().into_bytes()
     }
-    fn sample() -> (Plan, Config, IrSource) {
+    fn sample() -> (Plan, Config, CheckedCircuit) {
         (
             selected_fixture_plan(),
             serde_json::from_value(
                 json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{}}),
             )
             .unwrap(),
-            IrSource::load(fixture_circuit().as_slice()).unwrap(),
+            crate::load_circuit(fixture_circuit().as_slice()).unwrap(),
         )
     }
-    fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
+    fn prepared_composition_offer_case() -> (Execution, CheckedCircuit, QueryContext<Db>) {
         let (plan, config, circuit) = sample();
         let initial_context = QueryContext::new(
             crate::constructor::deployment_state(&plan, &config.state).unwrap(),
@@ -1641,7 +1676,7 @@ mod tests {
         assert_eq!(
             real_preimage(&decoded)
                 .unwrap()
-                .check(&circuit)
+                .check(circuit.as_ir())
                 .unwrap()
                 .len(),
             8
@@ -1656,7 +1691,7 @@ mod tests {
             "../tests/fixtures/curve-witness/321/CurveWitness.claim.impact.json"
         ))
         .unwrap();
-        let circuit = IrSource::load(
+        let circuit = crate::load_circuit(
             include_bytes!("../tests/fixtures/curve-witness/321/CurveWitness.claim.zkir")
                 .as_slice(),
         )
@@ -1696,7 +1731,7 @@ mod tests {
         assert!(
             real_preimage(&built.call)
                 .unwrap()
-                .check(&circuit)
+                .check(circuit.as_ir())
                 .unwrap()
                 .is_empty()
         );
@@ -1704,17 +1739,21 @@ mod tests {
     #[test]
     fn wrong_inputs_reject_the_real_constructor_preimage() {
         let (plan, mut config, circuit) = sample();
-        config.inputs.insert("expected".into(), json!("509"));
-        assert!(
+        let assemble = |config: &Config| {
             build(
                 &plan,
-                &config,
+                config,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractOperation::new(None, None),
                 &circuit,
-                2_000_000_000
+                2_000_000_000,
             )
-            .is_err()
+        };
+        assemble(&config).unwrap();
+        config.inputs.insert("expected".into(), json!("509"));
+        refused(
+            assemble(&config),
+            "constructor preimage rejected by official checker",
         );
     }
     #[test]
@@ -1914,14 +1953,14 @@ mod tests {
         let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
         assert_eq!(
             digest(&impact),
-            "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+            "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
         );
         assert_eq!(
             digest(&circuit),
             "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;
-        let circuit = IrSource::load(circuit.as_slice())?;
+        let circuit = crate::load_circuit(circuit.as_slice())?;
         let params = TrustedParameters::from_bytes(
             &fs::read(input("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?,
             circuit.k(),
@@ -1980,8 +2019,10 @@ mod tests {
             let reference = |amount: u16, keyed: bool, nonce: u8| {
                 let cells = [amount.into(), false.into()]
                     .map(|cell: AlignedValue| StateValue::Cell(Sp::new(cell)));
-                let mut state = ContractState::<Db>::default();
-                state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
+                let mut state = ContractState::<Db> {
+                    data: ChargedState::new(StateValue::Array(cells.to_vec().into())),
+                    ..Default::default()
+                };
                 let inspect = if keyed {
                     operation.clone()
                 } else {

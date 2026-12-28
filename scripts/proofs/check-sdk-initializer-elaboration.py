@@ -6,17 +6,17 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
 REPORT = "96deba1949bdbd49ed3d5a22314f17b154a31e5ba3c21d3493a68857f762cede"
-PROOFS = "a198b5d151cd747b77a3e76e9ba3ec1244e33bf5447efe6d0dc564fcd5cf31c3"
+PROOFS = "de6bcc642fa813fb57ad9912b47f4d10cc75da3c3c54e5805574858d7fb8be20"
 MODEL = VERIFY["MODEL"]
 FRAME = "tests/ConstructorPreflight.lean"
-FRAME_SHA256 = "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
 SOURCE = "proofs/SDKInitializerElaboration.lean"
 SOURCE_SHA256 = "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370"
 RETAINED = "docs/development/sdk-initializer-elaboration.json"
 SUPPORT = {
     "proofs/SDKInitializerPolicy.lean": "6e065e52cab24f81dc40e7cd0286c6845c06fe8fdde0d727f599215445c8a159",
     "proofs/SDKInitializerVerification.lean": "728169a68c48caf91f87b33dedeb51d13f8bcb967457fcab981725866f7a6670",
-    "proofs/SDKInitializerRelation.lean": "633cc7c19f3f778eb1fd3e5f78f69bdc01055cab07dcf6d0593a09bc53287664",
+    "proofs/SDKInitializerRelation.lean": "fac27813e0709863f66d74e3241af5d06943da06e9cd376293f38825e7d54b77",
 }
 PINS = {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}
 

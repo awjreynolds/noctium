@@ -1,9 +1,11 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
 use noctium_runtime::{
-    Db, MODULUS, Plan, Value, canonical_field, check, create_state, field_decimal, field_value,
-    merkle::merkle_tree_at, prepare, zkir::IrSource,
+    CheckedCircuit, Db, MODULUS, Plan, Value, canonical_field, check, create_state, field_decimal,
+    field_value, load_circuit, merkle::merkle_tree_at, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -27,15 +29,14 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_NATIVE_MAP_DEFAULT_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NativeMapDefault.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap())
-            .unwrap();
+        load_circuit(std::fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -59,7 +60,7 @@ fn inputs(plan: &Plan, key: u64, amount: u64, enabled: bool) -> BTreeMap<String,
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     key: u64,
     amount: u64,
     enabled: bool,
@@ -354,7 +355,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         let returns = run(&check_zero, &check_zero_circuit, 0, 0, false, state).returns_json();
         returns["known"].as_bool().unwrap()
     };
-    assert_eq!(check_zero(&active.after.state), false);
+    assert!(!check_zero(&active.after.state));
 
     let (append_historic, append_historic_circuit) = fixture(&directory, "appendHistoric");
     let appended = run(
@@ -373,7 +374,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
             BTreeMap::from([(BOOL_TRUE_ROOT.to_owned(), ())]),
         )
     );
-    assert_eq!(check_zero(&appended.after.state), false);
+    assert!(!check_zero(&appended.after.state));
 
     let (default_historic, default_historic_circuit) = fixture(&directory, "defaultHistoric");
     let cleared = run(
@@ -388,7 +389,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         historic_snapshot(&default_historic, &cleared.after.state),
         ("0".into(), 0, BTreeMap::new())
     );
-    assert_eq!(check_zero(&cleared.after.state), false);
+    assert!(!check_zero(&cleared.after.state));
 
     let (reset_historic, reset_historic_circuit) = fixture(&directory, "resetHistoric");
     let reset = run(
@@ -403,7 +404,7 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         historic_snapshot(&reset_historic, &reset.after.state),
         ("0".into(), 0, BTreeMap::from([("0".into(), ())]))
     );
-    assert_eq!(check_zero(&reset.after.state), true);
+    assert!(check_zero(&reset.after.state));
 }
 
 #[test]
@@ -434,7 +435,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
             .contains("insertDefault argument 1")
     );
     assert_eq!(oracle["rejected"]["originalStatePreserved"], true);
-    assert!(canonical_field(MODULUS).is_err());
+    exact::refused(canonical_field(MODULUS), "Native input out of range");
     let largest_field = canonical_field(&largest)?;
     assert_eq!(field_decimal(largest_field), largest);
     assert_ne!(largest_field, Fr::from(0u64));
@@ -458,7 +459,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
         values
     };
     let execute = |plan: &Plan,
-                   circuit: &IrSource,
+                   circuit: &CheckedCircuit,
                    key: &str,
                    amount: &str,
                    state: &ChargedState<Db>|
@@ -578,7 +579,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
     defaulted.preimage.private_transcript[key_index] = Fr::from(0u64);
     assert_eq!(defaulted.returns_json()["stored"], "0");
     refused(
-        defaulted.preimage.check(&default_circuit),
+        defaulted.preimage.check(default_circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

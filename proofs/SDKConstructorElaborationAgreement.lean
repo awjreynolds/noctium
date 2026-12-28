@@ -9,14 +9,10 @@ open SDKConstructorSource (Locations reviewedTokens interpret invoke circuit)
 open SDKConstructorInspectVerification (subject inputs ledger result)
 open SDKInitializerElaboration (Binds)
 
-/-- Fold the reconstructed initializers in source order with their original spans. -/
 def initializeAt (s : Locations) (ctx : EvalContext) (env : EvalEnv) :
     Except String LedgerState := do
-  let some ctor := (interpret reviewedTokens s).bind (·.constructor) | throw "missing constructor"
-  ctor.initializers.foldlM (fun state item => do
-    let .scalar (ty := ty) expr := item.value | throw "expected scalar initializer"
-    let value ← expr.eval ctx env
-    pure {state with cells := (item.state, Value.pack ty value) :: state.cells}) {}
+  let some contract := interpret reviewedTokens s | throw "missing constructor"
+  SDKInitializerVerification.initializeContract contract ctx env
 
 theorem initializer_agreement :
     ∃ s : Locations, circuit s = constructorPreflightInputs ∧

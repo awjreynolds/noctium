@@ -24,8 +24,8 @@ MAP_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 
 
 MAP_FIXTURE = {
-    "planSha256": "b6cc7159bb7e85c00dc55be964c6e38ff8e534d022f0a24adaec9810c0f39060",
-    "sourceSha256": "dafbf8fbee7d6d1b1c10bd8f5232c5687d018783d3e0258185a2f00b33288361",
+    "planSha256": "2fb52c64a53d5f64220b5f3632f037530c2a7da3c5400bd64575469ae03ad6c2",
+    "sourceSha256": "97b9294cf37e03249dc2989e6166cd117a3ca6c6cd095294de6255e4962428d4",
     "verifierSha256": "2a4a89f2a9cbd740c334e782358effc9023d95e57008305234b661b9e573e8af",
     "parametersSha256": MAP_SRS,
     "k": 9,

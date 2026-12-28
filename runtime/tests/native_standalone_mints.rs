@@ -3,8 +3,8 @@ mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Instruction, Plan, PreparationCursor, PreparationStep, check, create_state,
-    prepare_with_context, zkir::IrSource,
+    Instruction, Plan, PreparationCursor, PreparationStep, check, create_state, load_circuit,
+    prepare_with_context,
 };
 use onchain_runtime::context::QueryContext;
 use refusal::refused;
@@ -20,7 +20,7 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeStandaloneMints.record.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeStandaloneMints.record.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -102,7 +102,10 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
     let mut forged = prepare(&plan, 17, true, true)?.preimage;
     let different_amount = prepare(&plan, 18, true, true)?.preimage;
     forged.public_transcript_inputs = different_amount.public_transcript_inputs.clone();
-    refused(forged.check(&circuit), "Public transcript input mismatch");
+    refused(
+        forged.check(circuit.as_ir()),
+        "Public transcript input mismatch",
+    );
     let mut wrong_namespace = plan.clone();
     let mint = wrong_namespace
         .operations
@@ -126,7 +129,7 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
     refused(
         prepare(&wrong_namespace, 17, true, true)?
             .preimage
-            .check(&circuit),
+            .check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     refused(
@@ -145,7 +148,7 @@ fn late_unshielded_mint_overflow_preserves_the_initial_context() -> anyhow::Resu
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeStandaloneMints.recordSeparated.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeStandaloneMints.recordSeparated.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;

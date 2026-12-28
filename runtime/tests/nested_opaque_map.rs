@@ -1,17 +1,18 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_map_lookup,
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -37,10 +38,10 @@ fn compact_reference() -> Result<Json> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedOpaqueMap.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -63,8 +64,10 @@ struct CMapSnapshot {
 
 impl CMapSnapshot {
     fn new(plan: Vec<u8>, state: &ChargedState<Db>) -> Result<Self> {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state.clone();
+        let contract = ContractState::<Db> {
+            data: state.clone(),
+            ..Default::default()
+        };
         let mut tagged = Vec::new();
         tagged_serialize(&contract, &mut tagged)?;
         Ok(Self {
@@ -192,7 +195,7 @@ fn path_inputs(owner_byte: u8, key_byte: u8) -> BTreeMap<String, Json> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {
@@ -294,7 +297,7 @@ fn assert_bucket_sizes(
         .iter()
         .position(|declaration| declaration.name == map_name)
         .expect("nested Map declaration");
-    let StateValue::Map(owners) = &*slots.get(slot).expect("nested Map state slot") else {
+    let StateValue::Map(owners) = slots.get(slot).expect("nested Map state slot") else {
         panic!("expected nested opaque outer Map");
     };
     assert_eq!(owners.size(), expected_owner_count);
@@ -434,16 +437,27 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     wrong_bytes.insert("payload".into(), opaque_string_json("wrong kind"));
     let mut wrong_string = path_inputs(0x11, 0x44);
     wrong_string.insert("value".into(), opaque_bytes_json(b"wrong kind"));
-    for (operation, inputs) in [(&store_bytes, &wrong_bytes), (&store_string, &wrong_string)] {
-        assert!(
+    for (operation, inputs, reason) in [
+        (
+            &store_bytes,
+            &wrong_bytes,
+            "invalid input 'payload': invalid opaque byte object",
+        ),
+        (
+            &store_string,
+            &wrong_string,
+            "invalid input 'value': invalid opaque string object",
+        ),
+    ] {
+        exact::refused(
             prepare(
                 &operation.0,
                 inputs,
                 &state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            reason,
         );
     }
 
@@ -568,7 +582,7 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.plan),
-        "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
+        "cf6c63f64cb88aa5758a844a0655a8b03542eb4d4d1105d742147dd25204d48e"
     );
     assert_eq!(
         artifacts::digest(&before_overwrite.state),

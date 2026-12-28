@@ -7,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -83,7 +82,7 @@ fn nested_record_default_preserves_zero_width_members() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let fields = ["packet.inner.count", "packet.enabled"];
     assert_eq!(plan.call_inputs, fields);
     assert_eq!(plan.returns.len(), 3);
@@ -196,7 +195,7 @@ fn nested_record_default_preserves_zero_width_members() -> Result<()> {
     )?;
     assert_eq!(changed.returns_json()["baseline"], packet("1", false));
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

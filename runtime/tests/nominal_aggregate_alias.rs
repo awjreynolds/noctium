@@ -1,8 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -14,7 +16,7 @@ fn nominal_vector_cast_preserves_uint16_order_and_checks_index() -> Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         dir.join("NominalAggregateAlias.forward.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(dir.join("NominalAggregateAlias.forward.zkir"))?)?;
+    let relation = load_circuit(File::open(dir.join("NominalAggregateAlias.forward.zkir"))?)?;
     let signatures: Json = serde_json::from_reader(File::open(
         dir.join("nominalRoundTrip.specialization.json"),
     )?)?;
@@ -60,21 +62,21 @@ fn nominal_vector_cast_preserves_uint16_order_and_checks_index() -> Result<()> {
         json!({"kind":"vector", "items":expected})
     );
     refused(
-        run(&plan, 0, 65535)?.preimage.check(&relation),
+        run(&plan, 0, 65535)?.preimage.check(relation.as_ir()),
         "Failed direct assertion",
     );
     // The fallback element equals the selected one, isolating the index bound.
     refused(
-        run(&plan, 3, 257)?.preimage.check(&relation),
+        run(&plan, 3, 257)?.preimage.check(relation.as_ir()),
         "Failed direct assertion",
     );
-    assert!(run(&plan, 1, 65536).is_err());
+    exact::refused(run(&plan, 1, 65536), "unsigned value outside declared type");
 
     let mut reordered = plan.clone();
     let (first, rest) = reordered.returns.split_first_mut().unwrap();
     std::mem::swap(&mut first.expression, &mut rest[1].expression);
     refused(
-        run(&reordered, 1, 65535)?.preimage.check(&relation),
+        run(&reordered, 1, 65535)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

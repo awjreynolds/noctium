@@ -156,6 +156,10 @@ class InstalledScratch(unittest.TestCase):
             self.assertEqual(result.strip(), f"true {folder}")
 
 
+PARAMETER_COMMANDS = ("noctium parameters fetch", "noctium parameters check",
+                      "noctium parameters import /path/to/parameters")
+
+
 class TokenGuide(unittest.TestCase):
     pages = {
         "README": ["sh"],
@@ -164,7 +168,7 @@ class TokenGuide(unittest.TestCase):
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
-        "owner": ["sh", "lean", "lean tests", "sh"],
+        "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
         "localnet": ["sh"],
@@ -172,7 +176,13 @@ class TokenGuide(unittest.TestCase):
         "cheat-sheet": [],
         "from-solidity": [],
         "from-compact": [],
+        "limits": [],
     }
+
+    def test_owned_sources(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/owner.md").read_text()))
+        self.assertEqual(fences["lean"], (ROOT / "examples/Owned/Contract.lean").read_text())
+        self.assertEqual(fences["lean tests"], (ROOT / "examples/Owned/Tests.lean").read_text())
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -223,6 +233,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
+                    if name == "owner" and index >= 4:
+                        continue
                     if name in ("localnet", "audit") and not trial:
                         continue
                     if kind == "json":
@@ -260,16 +272,19 @@ class TokenGuide(unittest.TestCase):
                             path = work / "Contract.lean"
                         if name == "owner" and index == 3:
                             self.assertIn("checked 2 circuit(s), 1 contract(s)", output)
-                            self.assertIn("PASS unit self transfer", output)
-                            self.assertIn("3 passed, 0 failed", output)
-                            self.assertIn("PASS compiled circuit replay (11 calls)", output)
-                            self.assertIn("Mine.mint compiled replay: 4 accepted, 2 refused", output)
+                            for case in ("mint and transfer", "wrong spender", "insufficient balance",
+                                         "self transfer", "supply overflow", "stranger mint"):
+                                self.assertIn(f"PASS unit {case}", output)
+                            self.assertIn("6 passed, 0 failed", output)
+                            self.assertIn("PASS compiled circuit replay (13 calls)", output)
+                            self.assertIn("Mine.mint compiled replay: 6 accepted, 2 refused", output)
                             self.assertIn("Mine.transfer compiled replay: 2 accepted, 3 refused", output)
                             work = faucet
                         elif "noctium check" in body:
                             count = 2 if name == "calls" else 1
                             self.assertIn(f"checked {count} circuit(s), {count} contract(s)", output)
                         if name == "testing" and index == 1:
+                            self.assertRegex(output, r"Token\.claim rows=\d+ k=\d+")
                             self.assertIn("PASS unit six claims", result.stdout + result.stderr)
                             self.assertIn("PASS compiled circuit replay (6 calls)", output)
                             self.assertIn("Token.claim compiled replay: 2 accepted, 4 refused", output)
@@ -300,7 +315,7 @@ class TokenGuide(unittest.TestCase):
                     self.assertIn("Recovered lost reply", output)
                 if trial and name == "audit":
                     self.assertIn("Verification report matches local evidence.", output)
-                    report = json.loads((work / "report.json").read_text())
+                    report = json.loads((work / "Review/report.json").read_text())
                     self.assertEqual(report["operations"]["Token.claim"]["compiled"], {"accepted": 4, "refused": 4})
                     self.assertEqual(report["operations"]["Token.claim"]["sourceRules"], ["payout for Token.claim.policy"])
                     self.assertIn("Token.claim source rule proved: payout for Token.claim.policy", output)
@@ -309,7 +324,7 @@ class TokenGuide(unittest.TestCase):
                     sample = report["changedValues"]["checked"]["Token.claim"]
                     self.assertEqual(sample["calls"], 4)
                     self.assertGreater(sample["refused"], 0)
-                    self.assertIn(f'{sample["tried"]} changes to 4 accepted calls, {sample["refused"]} refused', output)
+                    self.assertIn(f'{sample["tried"]} different changes to 4 accepted calls, {sample["refused"]} refused', output)
                     self.assertEqual(len(report["localnetReceipt"]["additionalCalls"]), 1)
                     self.assertEqual(report["maintenanceAuthority"]["choice"], "locked")
                     self.assertIn("releaseSha256", report["packages"]["noctium"])
@@ -370,6 +385,12 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("unknown nominal UInt type 'Cois'", output.splitlines()[0])
         self.assertEqual(output.splitlines()[1:], ["help: Did you mean 'Coins'?"])
 
+    def test_offline_replay_and_circuit_size_have_distinct_limits(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        self.assertIn("Offline replay uses the published default ledger parameters", guide)
+        self.assertIn("`noctium cost build/token-guide` reports circuit size in rows and `k`", guide)
+        self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
+
     def test_unguarded_subtraction(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
         with linked_repository("underflow-") as work:
@@ -393,7 +414,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
-            self.assertEqual(failures, ["FAIL unit six claims: input base = 300 exceeds limit 255"], output)
+            self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
             self.assertIn("claim(account=7)", output)
 
 

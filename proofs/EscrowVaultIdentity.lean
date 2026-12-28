@@ -43,7 +43,14 @@ def reference (tailPlan : Json) : Json :=
     "targetProfile":$(toJson TargetProfile.current),
     "contractName":"EscrowVault","entrypoint":"release","nativeCircuitFile":"EscrowVault.release.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
-    "constructor":{"parameters":[],"initializers":[]},
+    "constructor":{"parameters":[
+      {"name":"registry","type":"Bytes<32>"},
+      {"name":"locked","type":"UIntRange<18446744073709551616>"}],
+      "initializers":[
+      {"state":"registry","type":"Bytes<32>",
+       "value":{"kind":"scalarExpression","expression":$(ref "registry")}},
+      {"state":"locked","type":"UIntRange<18446744073709551616>",
+       "value":{"kind":"scalarExpression","expression":$(ref "locked")}}]},
     "state":[{"kind":{"cell":"Bytes<32>"},"name":"registry"},
       {"kind":{"cell":$(amount)},"name":"locked"},{"kind":{"cell":$(amount)},"name":"credited"},
       {"kind":{"cell":"Native"},"name":"payee"}],

@@ -5,19 +5,20 @@ mod input;
 #[path = "common/scalar_matrix_prover.rs"]
 mod scalar_matrix_prover;
 
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context as _, Result, ensure};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
 use input::input_path;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use scalar_matrix_prover::MatrixProver;
@@ -51,7 +52,7 @@ struct Claim {
     control: Value,
     binding_digest: String,
     relation: Value,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     plan: Plan,
     impact: Vec<u8>,
 }
@@ -76,7 +77,7 @@ impl Claim {
         let zkir = read("zkir")?;
         let relation: Value = serde_json::from_slice(&zkir)?;
         assert_eq!(relation, binding["nativeRelation"]);
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         let impact = read("impact.json")?;
         let plan: Plan = serde_json::from_slice(&impact)?;
         assert_eq!(plan.entrypoint, "claim");
@@ -381,9 +382,9 @@ impl<'a> Row<'a> {
                     session.private_trace()["events"] == json!(trace),
                     "cache refusal changed trace"
                 );
-                ensure!(
-                    session.private_completion(&claim.relation).is_err(),
-                    "cache refusal exposed a completion"
+                exact::refused(
+                    session.private_completion(&claim.relation),
+                    "native witness inputs require a completed bound execution",
                 );
                 return Ok(());
             }
@@ -402,10 +403,7 @@ impl<'a> Row<'a> {
             session.advance()? == terminal,
             "host terminal result changed"
         );
-        ensure!(
-            session.private_request().is_err(),
-            "terminal session exposed a private request"
-        );
+        exact::refused(session.private_request(), "invalid control lifecycle state");
         let completion = session.private_completion(&claim.relation);
         if self.status == "completed" {
             trace.push("stage".into());
@@ -424,9 +422,9 @@ impl<'a> Row<'a> {
                 terminal["error"]["code"] == "execution_rejected",
                 "wrong lookup failure: {terminal}"
             );
-            ensure!(
-                completion.is_err(),
-                "failed lookup exposed a completion or writes"
+            exact::refused(
+                completion,
+                "native witness inputs require a completed bound execution",
             );
         }
         ensure!(

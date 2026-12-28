@@ -6,8 +6,8 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Plan, Value, canonical_field, check, create_state, field_value, max_uint, prepare, profile,
-    proof::TrustedParameters, zkir::IrSource,
+    Plan, Value, canonical_field, check, create_state, field_value, load_circuit, max_uint,
+    prepare, profile, proof::TrustedParameters,
 };
 use rand::rngs::OsRng;
 use refusal::refused;
@@ -34,7 +34,7 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
     let plan_bytes = fs::read(directory.join(format!("{ENTRY}.impact.json")))?;
     let relation_bytes = fs::read(directory.join(format!("{ENTRY}.zkir")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     let model = relation.model();
     let maximum = max_uint();
     let maximum_text = maximum.to_str_radix(10);
@@ -127,7 +127,7 @@ fn maximum_uint_by_bit_returns_exact_value_and_binds_both_proofs() -> Result<()>
             [canonical_field(&maximum_text)?, canonical_field(bit)?]
         );
         invalid_bit.private_transcript[1] = Fr::from(2u64);
-        refused(invalid_bit.check(&relation), "Bit bound failed");
+        refused(invalid_bit.check(relation.as_ir()), "Bit bound failed");
 
         let (proof, statement, activity) =
             block_on(relation.prove(OsRng, &parameters, prover_key.clone(), &execution.preimage))?;

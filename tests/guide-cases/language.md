@@ -71,7 +71,8 @@ noctium_contract Settings where
   sealed cell limit : UInt 64
   sealed cell fee : UInt 8
 
-  constructor(limit_ : UInt 64) where
+  constructor(limit_ : UInt 64, fee : UInt 8) where
+    initialize fee := fee
     initialize limit := limit_
   end
 

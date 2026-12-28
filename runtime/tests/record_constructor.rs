@@ -1,19 +1,20 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, artifacts, check,
+    CheckedCircuit, Db, Expr, Instruction, Plan, artifacts, check,
     collection_ffi::noctium_ledger_cell_get,
     construct_state,
     constructor::ConstructorAction,
-    field_value,
+    field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -30,11 +31,11 @@ use transient_crypto::curve::Fr;
 #[ignore = "requires fresh NestedRecordCell artifacts in NOCTIUM_NESTED_RECORD_CELL_DIR"]
 fn nested_record_cell_matches_compact() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_NESTED_RECORD_CELL_DIR")?);
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -80,15 +81,15 @@ fn nested_record_cell_matches_compact() -> anyhow::Result<()> {
         run_inspect(&updated.after.state)?,
         expected("19", "97", false)
     );
-    assert!(
+    exact::refused(
         prepare(
             &replace,
             &record("19", "65536", false),
             &updated.after.state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "invalid input 'countArg': unsigned value outside declared type",
     );
 
     let mut forged = replace;
@@ -130,11 +131,11 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         std::env::var_os("NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR")
             .expect("NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR"),
     );
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedFixedBytesRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -183,7 +184,10 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         params,
         address,
     );
-    assert!(invalid_write.is_err(), "a 39 byte payload must reject");
+    exact::refused(
+        invalid_write,
+        "invalid input 'payloadArg': byte input length mismatch",
+    );
     assert_eq!(run_inspect(&initial)?, expected(&zero_payload, "0", "0"));
 
     let mut written = prepare(&write, &write_inputs(&payload), &initial, params, address)
@@ -200,7 +204,7 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         .context("missing packed write input")?;
     *first_chunk = *first_chunk + Fr::from(1u64);
     refused(
-        written.preimage.check(&write_relation),
+        written.preimage.check(write_relation.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -226,11 +230,11 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_SEALED_RECORD_CELL_DIR").expect("artifact directory"),
     );
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("SealedRecordCell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -287,7 +291,7 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
     before.get(position).unwrap().serialize(&mut before_bytes)?;
     after.get(position).unwrap().serialize(&mut after_bytes)?;
     assert_eq!(after_bytes, before_bytes);
-    let StateValue::Cell(marker) = &*after.get(marker).unwrap() else {
+    let StateValue::Cell(marker) = after.get(marker).unwrap() else {
         panic!("expected a marker Cell");
     };
     assert_eq!(&**marker, &field_value(Fr::from(37u64)));
@@ -443,7 +447,7 @@ fn record_constructor_initializes_cell_and_map_with_guard() -> anyhow::Result<()
     let stem = "GuardedRecordConstructor.inspect";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let actions = &plan
         .constructor
         .as_ref()
@@ -488,7 +492,10 @@ fn record_constructor_initializes_cell_and_map_with_guard() -> anyhow::Result<()
         assert_eq!(execution.after.state, initial);
 
         let missing = BTreeMap::from([("owner".into(), other_json.clone())]);
-        assert!(prepare(&plan, &missing, &initial, parameters, address).is_err());
+        exact::refused(
+            prepare(&plan, &missing, &initial, parameters, address),
+            "missing map path key",
+        );
     }
     Ok(())
 }

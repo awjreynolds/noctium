@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, artifacts, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf, str::FromStr};
@@ -30,7 +30,7 @@ fn field_narrows_to_exact_uint128_boundary() -> Result<()> {
     let plan_json: Json = serde_json::from_slice(&plan_bytes)?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let relation_json: Json = serde_json::from_slice(&relation_bytes)?;
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
     assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
     assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");

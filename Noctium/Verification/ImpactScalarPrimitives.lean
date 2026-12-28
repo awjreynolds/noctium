@@ -52,7 +52,7 @@ def nativeBinary (modulus : Nat) (op : Binary) (left right : Value) : Option Val
   | .add => some (.native ((a + b) % modulus))
   | .mul => some (.native ((a * b) % modulus))
   | .sub => some (.native ((modulus + a - b) % modulus))
-  | .eq => none
+  | .eq | .less => none
 
 /-- Evaluate a Rust-like checked UInt operator. `encodedBound` is the
 inclusive maximum supplied by the serialized operation. -/
@@ -89,6 +89,13 @@ def equal (modulus : Nat) (left right : Value) : Option Value := do
   | .bool a, .bool b => some (.bool (a == b))
   | .uint _ a, .uint _ b => some (.bool (a == b))
   | _, _ => none
+
+def unsignedLess (modulus : Nat) (left right : Value) : Option Value := do
+  guard (canonical modulus left)
+  guard (canonical modulus right)
+  let .uint _ a := left | none
+  let .uint _ b := right | none
+  some (.bool (decide (a < b)))
 
 /-- Select between already evaluated scalar values, preserving Rust's eager
 child evaluation and checking the two result tags before choosing. -/

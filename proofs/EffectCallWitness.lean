@@ -166,8 +166,7 @@ private theorem act_plain {effect : Effect}
     all_goals cases ran
     all_goals rfl
   all_goals
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -180,8 +179,7 @@ private theorem act_absent {name : String} {keyTy : Ty} {key : Expr keyTy}
     {out : EvalEnv × LedgerState}
     (ran : act ctx env state (.requireAbsent name keyTy key) = .ok out) : out.1 = env := by
   revert ran
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
     MonadExceptOf.throw]
   repeat' split

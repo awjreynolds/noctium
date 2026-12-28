@@ -2,7 +2,9 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -17,12 +19,12 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &std::path::Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("SelectedListRecovery.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -49,7 +51,7 @@ fn inputs(plan: &Plan, owner: u8, sibling: u8, value: &[u8]) -> BTreeMap<String,
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     owner: u8,
     sibling: u8,
     value: &[u8],
@@ -76,8 +78,10 @@ fn bytes128(value: &[u8]) -> AlignedValue {
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -214,7 +218,7 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
             read.splice(2..2, head);
         }
         refused(
-            changed.preimage.check(&recover_circuit),
+            changed.preimage.check(recover_circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

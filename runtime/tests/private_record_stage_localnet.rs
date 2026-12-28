@@ -8,7 +8,7 @@ use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
 use ledger::structure::LedgerParameters;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
     check,
     client::{
@@ -19,6 +19,7 @@ use noctium_runtime::{
     create_state, field_decimal,
     funding::{DustMaterial, FeePolicy, UnsealedTransaction},
     host::{self, Capability, Context, Limits, Operation, Provider},
+    load_circuit,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
@@ -29,7 +30,6 @@ use noctium_runtime::{
         GeneratedBinding, WitnessClient, WitnessClientCommand as Command,
         WitnessClientReply as Reply, WitnessExecution,
     },
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use rand::{
@@ -421,16 +421,25 @@ fn disabled_record_refused(error: &Json, reads: &[String]) -> bool {
         && error
             == &json!({
                 "code":"execution_rejected","message":"enabled must hold",
-                "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+                "span":{"file":"tests/PrivateStateMixed.lean","line":35,"column":1}
             })
 }
 
 #[test]
 fn only_the_disabled_record_refusal_after_all_reads_counts() {
     let reads = KEYS.map(String::from);
+    let file = "tests/PrivateStateMixed.lean";
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(file))
+            .unwrap();
+    let line = source
+        .lines()
+        .position(|line| line.starts_with("noctium_witness_circuit consume "))
+        .unwrap()
+        + 1;
     let rejection = json!({
         "code":"execution_rejected","message":"enabled must hold",
-        "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+        "span":{"file":file,"line":line,"column":1}
     });
     assert!(disabled_record_refused(&rejection, &reads));
     assert!(!disabled_record_refused(&rejection, &reads[..5]));
@@ -440,7 +449,7 @@ fn only_the_disabled_record_refusal_after_all_reads_counts() {
     for (pointer, replacement) in [
         ("/code", json!("provider_failed")),
         ("/message", json!("other")),
-        ("/span/line", json!(29)),
+        ("/span/line", json!(line + 1)),
     ] {
         let mut changed = rejection.clone();
         *changed.pointer_mut(pointer).unwrap() = replacement;
@@ -513,11 +522,15 @@ fn run_source(
     bail!("private record source exceeded the request bound")
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Pass each transcript input separately for single-field mutations"
+)]
 fn reject_changed_native_transcript(
     parameters: &LedgerParameters,
     control: &Json,
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     relation: &Json,
     contract_address: &str,
     namespace: &str,
@@ -591,7 +604,7 @@ fn reject_changed_native_transcript(
     let mut refusals = refusal::Refusals::default();
     refusals.add(
         "a changed stored value in the private transcript",
-        native.preimage.check(circuit),
+        native.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     Ok(refusals)
@@ -628,7 +641,7 @@ async fn run() -> Result<Json> {
     let types = witness_types(&control)?;
     let circuit_sha256 = artifacts::digest(bundle.file(Role::Circuit)?);
     let relation: Json = serde_json::from_slice(bundle.file(Role::Circuit)?)?;
-    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
     let cache = ProofCache::new(
         required("NOCTIUM_PRIVATE_RECORD_STAGE_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,

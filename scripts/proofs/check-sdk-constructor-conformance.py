@@ -23,7 +23,7 @@ COUNT = 65536
 MODULE = "proofs.SDKConstructorConformance"
 SOURCE_SHA256 = "4703ebe7ee5f4123089f1b769d255345047278b5cf0e6a971f9e33143caa65f4"
 REPORT = "6310aa895e55d2edfe5cae4f8960e373525d276687335aafd4cc270ac8d22f05"
-PROOFS = "5a266a1f837fcf84acb159b2c0172ad92e3db709cd75073f9aeba8d907d6d832"
+PROOFS = "cab4f4650051a169ef0bc5eda7b3ddf8f761d8ff791948ff401fa187669e6b00"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-constructor-readback"]
 SUPPORT = {
@@ -36,16 +36,16 @@ SUPPORT = {
     "proofs/SDKInitializerOperation.lean": "86d5cf9a6ee0fdafb90bbb6f8102f5c66375a628ec34e50233cb2809ff5ab5f8",
     "proofs/SDKInitializerBridge.lean": "bd711ce97d236dc1ca138708787253d50885b2fb29cd2dd43deac93c8efbcfdc",
     "proofs/SDKConstructorInspectPolicy.lean": "789e6baa4afba326ededaa950f4909ffcea4d6ec489ec82268623abaa906a615",
-    "proofs/SDKConstructorInspectImpact.lean": "88df2072c5b73a15d6df65381bf5096d237819c76dfadd6b0d5d90b9c634684f",
+    "proofs/SDKConstructorInspectImpact.lean": "c4c601b0c56748f837e756d251c886450f6cc002c53058f7bbef800c50f7d144",
     "proofs/SDKConstructorInspectRelation.lean": "b16fc8c7448bb48980fbb138409b91e2a4b203697a1234f23b82f65b83c8ca18",
     "scripts/proofs/sdk-constructor-abi.mjs": "9e9b6c2c593f391939d856ce1e4410cfcc55043442863518a4cb7379a052f25c",
-    "runtime/tests/sdk_constructor_abi.rs": "7564cf916c0a5106db57d0db092399e51c368fefd2e03fbf389125b6330fb6df",
+    "runtime/tests/sdk_constructor_abi.rs": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/constructor.rs": "dec47e73fd43c99a44d605c59d88a843f2719ac10c7847ac3374e82b8cbe66ec",
-    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
-    "runtime/src/lib.rs": "cae72f0b078078e31268d348c1e266c7807050522cc6307587f24a58b09bb6e2",
-    "runtime/src/native_ffi.rs": "91d582ad569174089f30cafddcdba1305ba31b3f884cec5d6ca902c7d0f5bf1b",
-    "runtime/Cargo.lock": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    "runtime/src/constructor.rs": "4fceabcd73ef678a8bdfb7dee3e5a6bc4523f8d13c17b6bcaf4b29cd30b744c4",
+    "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "runtime/src/lib.rs": "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1",
+    "runtime/src/native_ffi.rs": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758",
+    "runtime/Cargo.lock": "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
 }
 CLIENT = {
     **NAMED["CLIENT"],

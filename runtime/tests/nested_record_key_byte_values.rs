@@ -1,14 +1,18 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn load(directory: &Path, contract: &str, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &Path, contract: &str, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -87,7 +91,7 @@ fn outputs(execution: &Execution) -> Json {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<Execution> {
@@ -296,11 +300,20 @@ fn compare_record_key_values(
     );
 
     let wrong_id = [3; 32];
-    assert!(run(&lookup, &lookup_at(1, &wrong_id), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_at(1, &wrong_id), &state),
+        "invalid input 'id': byte input length mismatch",
+    );
     assert_eq!(compact["wrongIdWidthRejected"], true);
-    assert!(run(&store, &store_at(1, &first_id, &[13], &[6; 32]), &state,).is_err());
+    exact::refused(
+        run(&store, &store_at(1, &first_id, &[13], &[6; 32]), &state),
+        "invalid input 'digest': byte input length mismatch",
+    );
     assert_eq!(compact["wrongDigestWidthRejected"], true);
-    assert!(run(&lookup, &lookup_at(1, &first_id), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_at(1, &first_id), &state),
+        "missing map path key",
+    );
     assert_eq!(compact["removedLookupRejected"], true);
     Ok(())
 }

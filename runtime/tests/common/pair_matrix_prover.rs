@@ -4,7 +4,8 @@ use anyhow::{Context, Result, bail, ensure};
 use base_crypto::fab::AlignedValue;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Execution, Value, artifacts::digest, field_value, proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Execution, Value, artifacts::digest, field_value, proof::TrustedParameters,
+    zkir::IrSource,
 };
 use onchain_runtime::communication_commitment;
 use rand::rngs::OsRng;
@@ -30,7 +31,11 @@ pub(super) struct MatrixProver {
 }
 
 impl MatrixProver {
-    pub(super) fn new(circuit: &IrSource, path: &Path, has_call_arguments: bool) -> Result<Self> {
+    pub(super) fn new(
+        circuit: &CheckedCircuit,
+        path: &Path,
+        has_call_arguments: bool,
+    ) -> Result<Self> {
         // Key digests come from the pinned ZKIR compiler for each emitted CALL circuit.
         let (contract, prover_digest, verifier_digest) = if has_call_arguments {
             (
@@ -74,7 +79,7 @@ impl MatrixProver {
 
     pub(super) fn verify(
         &mut self,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         execution: &Execution,
         expected_success: bool,
     ) -> Result<()> {

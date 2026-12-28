@@ -87,7 +87,7 @@ fn call_states(
                 .contract
                 .get(&address)
                 .ok_or(Error::BindingMismatch)?;
-            Ok((address, super::encode(&*state)?))
+            Ok((address, super::encode(state)?))
         })
         .collect()
 }
@@ -239,7 +239,7 @@ impl<'a> PreparedComposition<'a> {
                 return Err(Error::BindingMismatch);
             }
             let activity = preimage
-                .check(&material.circuit)
+                .check(material.circuit.as_ir())
                 .map_err(|_| Error::InvalidIntent)?;
             let preview = preview_call_activity(
                 call,
@@ -250,7 +250,7 @@ impl<'a> PreparedComposition<'a> {
             let mut bound = (**preimage).clone();
             bound.binding_input = preview.statement[0];
             if bound
-                .check(&material.circuit)
+                .check(material.circuit.as_ir())
                 .map_err(|_| Error::BindingMismatch)?
                 != activity
             {
@@ -398,14 +398,14 @@ pub(super) fn material_for_call<P: ProofKind<Db>>(
         .contract
         .get(&call.address)
         .ok_or(Error::BindingMismatch)?;
-    let installed = selected.installed_in(&deployed, &call.entry_point);
+    let installed = selected.installed_in(deployed, &call.entry_point);
     if !installed.map_err(|_| Error::InvalidArtifacts)?
         || call.entry_point.0 != material.entrypoint.as_bytes()
     {
         return Err(Error::BindingMismatch);
     }
     if is_callee {
-        verify_callee_exports(&module, &deployed, entry)?;
+        verify_callee_exports(&module, deployed, entry)?;
     }
     Ok(material)
 }
@@ -589,7 +589,7 @@ impl CompositionDraft {
         let mut preimage = own_call.composition_preimage(&own);
         preimage.binding_input = statement[0];
         if preimage
-            .check(&material.circuit)
+            .check(material.circuit.as_ir())
             .map_err(|_| Error::InvalidIntent)?
             != own.activity
         {

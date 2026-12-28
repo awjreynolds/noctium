@@ -37,6 +37,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `comment` | a comment, a string that stands alone, a second module text | it excuses a gap |
 | `partial-call-reset` | manually clearing only some of the six call effects | uncleared call effects can survive the reset |
 | `positioned-name` | using source positions in generated names | use a fresh binder instead |
+| `call-without-origin` | `proved.native()` passed to a test helper that takes the whole proof | the client refuses a call without the state it was proved from |
 | `plan-input-codec` | decoding initial or deferred inputs outside `plan_input_value` | plan inputs can bypass the declared codec |
 | `stale-impact-plan` | an Impact plan without schema 2 and `circuit.sharedBindings` | stale plans can use an obsolete representation |
 | `finality-height` | a finalized head hash paired with another height | the record can identify the wrong finalized state |
@@ -63,9 +64,21 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
+| `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
 
 The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. They refuse vague Lean and Rust refusal tests. `check-runtime-suites.py` stays a separate check. It asks for a reason and an owner for each Rust test that no job runs, and `unrun-test` counts those tests. A job that a person starts counts as a job.
+
+## Size of a source file
+
+The limit is 50,000 bytes for every code file that the rules read. One read of an agent returns at most 25,000 tokens, and our densest proofs have about 3 bytes for each token. Divide a file by subject, never into numbered parts. Compiler output, known by its whole first line, and data files have no limit.
+
+- A new file over the limit fails.
+- A listed file may only shrink. When it is smaller, run `--update` to lower its entry. When it is under the limit, `--update` removes the entry.
+- With `--base`, no listed file may be larger than at the merge base, and no new file may join the list, even when another file shrank.
+- One exception: a division can leave a part over the limit, because one definition is that large. Name it in `scripts/code_rules/divided-files.json`, as `{"old/file.rs": ["new/part.rs"]}`. What is left of the old file and its listed parts must together be smaller than the old file was. A rename alone is refused.
+
+Never shorten names or join lines to pass. Move one concept to its own file.
 
 ## Undefined names in JavaScript and TypeScript
 

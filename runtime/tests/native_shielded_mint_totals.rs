@@ -4,7 +4,7 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Plan, check, create_state, prepare_with_context, proof::TrustedParameters, zkir::IrSource,
+    Plan, check, create_state, load_circuit, prepare_with_context, proof::TrustedParameters,
 };
 use onchain_runtime::context::QueryContext;
 use rand::rngs::OsRng;
@@ -26,7 +26,7 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("ShieldedMintTotals.accumulate.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ShieldedMintTotals.accumulate.zkir"),
     )?)?;
     assert_eq!(circuit.k(), 9);
@@ -113,7 +113,10 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
     for changed in [&changed_domain, &changed_total] {
         let mut forged = control.preimage.clone();
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&circuit), "Public transcript input mismatch");
+        refused(
+            forged.check(circuit.as_ir()),
+            "Public transcript input mismatch",
+        );
     }
     let parameter_bytes = fs::read(
         std::env::var_os("NOCTIUM_SHIELDED_MINT_TOTALS_SRS")

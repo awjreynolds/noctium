@@ -6,8 +6,8 @@ import {isDeepStrictEqual} from "node:util"
 import {scalarFixture, planSha256} from "./proof/scalar-fixture.mjs"
 
 const operation = "TypedWitness.ScalarWitness.claim"
-const registrySha256 = "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275"
-const metadataSha256 = "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
+const registrySha256 = "be9a2ffdb8ce5c55ea22cc0a69bfccf1aed90e418c28c642a54e33475964afb0"
+const metadataSha256 = "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2"
 const sha = bytes => createHash("sha256").update(bytes).digest("hex")
 function checked(path, digest, role) {
   const bytes = readFileSync(path)
@@ -51,9 +51,13 @@ export function reviewOperation(compiled, bundle, registryPath) {
   if (entries.get("plan").sha256 !== planSha256) throw Error("unexpected claim plan")
   checked("tests/WitnessSource.lean", entries.get("source").sha256, "Lean source")
   checked("profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", entries.get("profile").sha256, "target")
+  const inventory = pinned.contracts.flatMap(contract => [
+    ...(Object.hasOwn(contract, "constructor") ? [["constructor", contract.name + ".constructor"]] : []),
+    ...contract.entrypoints.map(entry => ["entrypoint", contract.name + "." + entry.name])
+  ])
   if (source.manifestSha256 !== metadataSha256 || source.sourceSha256 !== entries.get("source").sha256
       || registry.targetSha256 !== entries.get("profile").sha256
-      || !isDeepStrictEqual(source.operations.map(row => row.operation), operations)
+      || !isDeepStrictEqual(source.operations.map(row => [row.kind, row.operation]), inventory)
       || claim.kind !== "entrypoint" || source.files[claim.binding] !== hashes.get(operation)
       || claim.plan !== entries.get("plan").name || claim.zkir !== entries.get("circuit").name)
     throw Error("Lean inventory disagrees with ScalarWitness operation")

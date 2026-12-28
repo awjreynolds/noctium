@@ -2,12 +2,13 @@ use super::coin_exchange::CoinExchange;
 use super::node_refusals::submit_bytes;
 use super::*;
 use crate::{
-    CallCoins, Execution, Plan, ShieldedAction, WalletCoins,
+    CallCoins, CheckedCircuit, Execution, Plan, ShieldedAction, WalletCoins,
     artifacts::{self, ContractBundleSet, Role},
     assembly::NativeIntent,
     client::{self, ChainAdapter, ShieldedFunding, Submission},
     field_value,
     funding::{DustFunding, FeePolicy, SealedTransaction},
+    load_circuit,
     localnet::shielded_call::{ProvedOffers, prove_offers},
     prepare_with_context,
     proof::{
@@ -15,7 +16,6 @@ use crate::{
         CurrentStateContext, PreparedComposition, ProvedIntent, TrustedParameters,
         WitnessContractTarget,
     },
-    zkir::IrSource,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::fab::AlignedValue;
@@ -234,7 +234,7 @@ impl Call {
 
 struct Operation {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     bundle: artifacts::VerifiedBundle,
     parameters: TrustedParameters,
 }
@@ -245,7 +245,7 @@ struct Contract {
     target: WitnessContractTarget,
     operations: BTreeMap<String, Operation>,
     address: ContractAddress,
-    current: RefCell<Option<CurrentStateContext>>,
+    current: futures::lock::Mutex<Option<CurrentStateContext>>,
 }
 
 struct Live<'a> {
@@ -297,7 +297,7 @@ impl Refusal {
 enum Outcome {
     Applied,
     SecondPartFailed {
-        state: LedgerState<Db>,
+        state: Box<LedgerState<Db>>,
         error: TransactionInvalid<Db>,
         segments: String,
     },
@@ -337,7 +337,7 @@ impl Outcome {
                 let error = results.into_values().find_map(Result::err);
                 let error = error.context("no segment failed")?;
                 Self::SecondPartFailed {
-                    state,
+                    state: Box::new(state),
                     error,
                     segments,
                 }
@@ -436,7 +436,7 @@ fn finds_a_member(error: &TransactionInvalid<Db>) -> bool {
 fn contract_bytes(state: &LedgerState<Db>, contract: &Contract) -> Result<Vec<u8>> {
     let mut bytes = vec![];
     let deployed = state.contract.get(&contract.address).context("contract")?;
-    serialize::tagged_serialize(&*deployed, &mut bytes)?;
+    serialize::tagged_serialize(deployed, &mut bytes)?;
     Ok(bytes)
 }
 
@@ -492,7 +492,7 @@ impl Live<'_> {
                 .with_context(|| format!("{entry}: no manifest"))?;
             let verified = || artifacts::verify(&bundles.join(entry), Some(manifest));
             let bundle = verified()?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let parameters = self.cache.parameters(circuit.k()).await?;
             let plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
             operations.insert(
@@ -523,7 +523,7 @@ impl Live<'_> {
             target,
             operations,
             address: ContractAddress(HashOutput(address)),
-            current: RefCell::new(Some(current)),
+            current: futures::lock::Mutex::new(Some(current)),
         })
     }
 
@@ -590,7 +590,10 @@ impl Live<'_> {
             candidate == policy
         };
         let signer = ExplicitSeal::new(approve, rng());
-        let current = contract.current.borrow();
+        let current = contract
+            .current
+            .try_lock()
+            .context("contract state in use")?;
         let current = current.as_ref().context("current state")?;
         let inputs = serde_json::from_value(inputs.clone())?;
         self.funding()
@@ -676,7 +679,10 @@ impl Live<'_> {
         binding: &ContractStateBinding,
     ) -> Result<()> {
         let receipt = self.finalize(bound).await.context(entry.to_owned())?;
-        *contract.current.borrow_mut() = Some(binding.admit_committed_state(
+        *contract
+            .current
+            .try_lock()
+            .context("contract state in use")? = Some(binding.admit_committed_state(
             &receipt.contract_state,
             bound.expected_state(),
             &receipt.finalized_hash,
@@ -1727,13 +1733,13 @@ fn listed(list: &StateValue<Db>, known: &[Info]) -> Result<Vec<Info>> {
             anyhow::bail!("expected a List")
         };
         let part = |index| node.get(index).context("List node");
-        let StateValue::Cell(left) = &*part(2)? else {
+        let StateValue::Cell(left) = part(2)? else {
             anyhow::bail!("expected a length")
         };
         if **left == AlignedValue::from(0u64) {
             return Ok(coins);
         }
-        let StateValue::Cell(head) = &*part(0)? else {
+        let StateValue::Cell(head) = part(0)? else {
             anyhow::bail!("expected a List element")
         };
         let coin = known
@@ -1750,7 +1756,7 @@ fn stored(state: &ChargedState<Db>, slot: usize, key: u8) -> Result<Option<Align
         anyhow::bail!("expected state slots")
     };
     let slot = slots.get(slot).context("state slot")?;
-    let StateValue::Map(coins) = &*slot else {
+    let StateValue::Map(coins) = slot else {
         anyhow::bail!("expected a Map")
     };
     let Some(value) = coins.get(&AlignedValue::from(HashOutput([key; 32]))) else {
@@ -1797,13 +1803,13 @@ async fn paid_contract(test: &Fixture<'_>, sender: &Contract, inbox: &Contract) 
         .bind_shielded_composition(
             CurrentStateCompositionCall {
                 target: &targets[0],
-                current: &mut sender.current.borrow_mut(),
+                current: &mut *sender.current.try_lock().context("sender state in use")?,
                 parameters: parameters[0],
                 inputs: serde_json::from_value(caller)?,
             },
             CurrentStateCompositionCall {
                 target: &targets[1],
-                current: &mut inbox.current.borrow_mut(),
+                current: &mut *inbox.current.try_lock().context("inbox state in use")?,
                 parameters: parameters[1],
                 inputs: serde_json::from_value(callee)?,
             },
@@ -1821,7 +1827,7 @@ async fn paid_contract(test: &Fixture<'_>, sender: &Contract, inbox: &Contract) 
         anyhow::bail!("expected state slots")
     };
     let slot = slots.get(0).context("state slot")?;
-    let StateValue::Cell(held) = &*slot else {
+    let StateValue::Cell(held) = slot else {
         anyhow::bail!("expected a Cell")
     };
     ensure!(
@@ -1859,13 +1865,7 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
         let empty = br#"{"state":{}}"#;
         let relays = ["passOn", "receiveEach"];
         let contract = live
-            .deploy(
-                "CoinClaims",
-                bundles,
-                &manifests,
-                &ENTRIES,
-                empty,
-            )
+            .deploy("CoinClaims", bundles, &manifests, &ENTRIES, empty)
             .await?;
         let sender = live
             .deploy(
@@ -1880,13 +1880,7 @@ fn a_node_settles_the_coins_of_each_part_once() -> Result<()> {
             .deploy("CoinInbox", bundles, &manifests, &["take"], empty)
             .await?;
         let places = live
-            .deploy(
-                "CoinPlaces",
-                bundles,
-                &manifests,
-                &PLACES_ENTRIES,
-                empty,
-            )
+            .deploy("CoinPlaces", bundles, &manifests, &PLACES_ENTRIES, empty)
             .await?;
         let conditions = live
             .deploy(

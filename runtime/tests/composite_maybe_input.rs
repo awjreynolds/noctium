@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -5,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -91,7 +92,7 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
     let binding: Json = serde_json::from_str(control["binding"].as_str().expect("binding"))?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let echoed_id = view_id(&plan, "echoed");
     assert_eq!(echoed_id, "CompositeMaybeInput.MaybeLimits");
     assert_eq!(control["inputs"].as_array().unwrap().len(), 1);
@@ -153,13 +154,19 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
 
     let mut malformed_tag = maybe("CompositeMaybeInput.MaybeLimits", false, zero.clone());
     malformed_tag["fields"][0]["value"]["value"] = json!("false");
-    assert!(wire_session(&control, "echo", malformed_tag).is_err());
+    exact::refused(
+        wire_session(&control, "echo", malformed_tag),
+        "aggregate Boolean is not a JSON boolean",
+    );
     let malformed_fixed_bytes = maybe(
         "CompositeMaybeInput.MaybeLimits",
         false,
         limits("17", true, &[0, 1, 2]),
     );
-    assert!(wire_session(&control, "echo", malformed_fixed_bytes).is_err());
+    exact::refused(
+        wire_session(&control, "echo", malformed_fixed_bytes),
+        "aggregate byte length mismatch",
+    );
 
     let before = create_state(&plan, &BTreeMap::from([("seen".into(), json!(true))]))?;
     let mut invalid_enabled = boundary.clone();

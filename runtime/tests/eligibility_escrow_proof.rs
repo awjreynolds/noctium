@@ -4,9 +4,7 @@ mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
-};
+use noctium_runtime::{Plan, check, load_circuit, prepare, proof::TrustedParameters};
 use rand::rngs::OsRng;
 use refusal::refused;
 use serde_json::{Value, json};
@@ -19,7 +17,7 @@ use transient_crypto::{
 };
 
 const ZKIR_SHA: &str = "c479d2b7ae27c52dabfd9f8a53a564d94a182f2ef7374e9c47c4d0897377fae3";
-const IMPACT_SHA: &str = "def71612980a1d85c800a75504639077bc8d8f42830e5f02bb9fe0b206dd3f1b";
+const IMPACT_SHA: &str = "605f03bc722c1bfb018d5ad0c4000b4ee4d1898bb358b3cebcbcfebedb00e77f";
 
 fn srs_pin(k: u8) -> &'static str {
     match k {
@@ -35,7 +33,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     let directory = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_ESCROW_DIR")?);
     let circuit_bytes = fs::read(directory.join("EligibilityEscrow.release.zkir"))?;
     assert_eq!(hex::encode(Sha256::digest(&circuit_bytes)), ZKIR_SHA);
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let plan_bytes = fs::read(directory.join("EligibilityEscrow.release.impact.json"))?;
     assert_eq!(hex::encode(Sha256::digest(&plan_bytes)), IMPACT_SHA);
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
@@ -56,7 +54,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
     let beneficiary = 7u64;
     let credential = 9u64;
     let tag = transient_hash(&[17u64, credential, beneficiary].map(Fr::from));
-    let state = create_state(
+    let state = noctium_runtime::constructor::deployment_state(
         &plan,
         &BTreeMap::from([
             (
@@ -64,8 +62,6 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
                 json!(noctium_runtime::field_decimal(tag)),
             ),
             ("locked".into(), json!("42")),
-            ("credited".into(), json!("0")),
-            ("payee".into(), json!("0")),
         ]),
     )?;
     let execution = prepare(
@@ -116,7 +112,7 @@ fn eligibility_escrow_release_proves_and_rejects_substitution() -> anyhow::Resul
         .unwrap();
     assert_eq!(hash["inputs"][0], "0x11");
     hash["inputs"][0] = json!("0x12");
-    let altered = IrSource::load(serde_json::to_vec(&changed_ir)?.as_slice())?;
+    let altered = load_circuit(serde_json::to_vec(&changed_ir)?.as_slice())?;
     assert_eq!(altered.k(), k);
     let (_, wrong_verifier) = block_on(altered.keygen(&parameters))?;
     refused(

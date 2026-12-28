@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "commit": "72107f85ef4ed108da100939581e00144b0381fd",
-  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "commit": "3758aca0240692158794b88e0be4384fae754538",
+  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "target": {
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
     "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
@@ -37,7 +37,7 @@
   "hostPremise": "shared parent public context and communication randomness; real proof-phase binding agrees with the public binding view",
   "issue58Complete": false,
   "kernelReplayed": true,
-  "nativeCheckerSha256": "3626888fb794bf9be34f12aa3093f7ea37554c4d610633f1719724de30787898",
+  "nativeCheckerSha256": "d05331ea2faf22adaac4a4628281208d7c0d75d58b3a00e6cb921324710db24d",
   "nativeImplementationAgreementRequired": true,
   "nativeSamplesChecked": true,
   "observables": [
@@ -52,7 +52,7 @@
     "real bound proof statement under explicit binding agreement"
   ],
   "observer": "successfulClaimPublicTranscriptV1",
-  "planSha256": "e286f4a0b2a25441631102f4823f7fc897fade4ab8a06721bdb7cc78ccd14936",
+  "planSha256": "64651b2ad672763003db2e815e6974d89b58eeee559b8d4906c8b65388f2c176",
   "policy": "Noctium.PrivateClaimNativePrivacy.policy",
   "policyMutantsRejected": [
     "WrongScope",
@@ -61,24 +61,24 @@
   ],
   "privacyProof": "Noctium.PrivateClaimNativePrivacy.privacy",
   "proofByteZeroKnowledgeProved": false,
-  "proofExportSha256": "0dc8cb5a5c9a55e84365ac98044a74e1329ed58b3f167c2cb087a478e3479dda",
+  "proofExportSha256": "c34eda92afa0b0d48c6b3bca3262fc8df99e2f8c3383fe792d934bc68b4bccf1",
   "remainingRequiredLinks": [
     "issue56 exact UTF-8 bytes and authenticated build integration",
     "issue57 deployed key/operation identity"
   ],
   "scope": "successful-valid-executions-only",
   "sourcePolicy": "Noctium.PrivateClaimVerification.policy",
-  "sourceSha256": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+  "sourceSha256": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
   "specificationReviewVerified": false,
   "staleChangedSourceRejected": true,
   "status": "formal-privacy-package-passed-exact-byte-build-integration-pending",
   "symmetricPathDifferentPrivateWitnesses": true,
-  "trustedModelSha256": "70c2ca0b308ba6a760c91f4e63abc3f03ec983ceea56b0254af89c36466157e0",
+  "trustedModelSha256": "7e926f613cbe1d0589827b79665fa435d783dacd9f3ab3393cdf53df1095e317",
   "nativeQualification": {
     "scope": "successful native public-call observation pair under shared host coins and parent binding",
     "nativeVersion": "4.0.0-rc.2",
     "checkerWasmSha256": "cefd2c8505a15b39c4bc6247933c9729e81c8c4b290ea9558abac7e7c7379fb4",
-    "planSha256": "e286f4a0b2a25441631102f4823f7fc897fade4ab8a06721bdb7cc78ccd14936",
+    "planSha256": "64651b2ad672763003db2e815e6974d89b58eeee559b8d4906c8b65388f2c176",
     "callSha256": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
     "publicFixture": {
       "secret": "42",
@@ -118,7 +118,7 @@
     "coupledHostCoins": true,
     "finalProofPhaseBindingOverrideVerified": false,
     "finalBindingImplementationAgreementRequired": true,
-    "publicStatementSha256": "470e9fafe2a9d783cee66a5460114f0670a0b1a5fd597943816eb7b2e5abfc07",
+    "publicStatementSha256": "1c0718875d789bee71b8d7c811484f100acfdc85537f1b92abbe7f07f1ee4975",
     "unpairedCoinsChangeObservation": true,
     "proofBytesZeroKnowledgeProved": false,
     "byteParserCertificate": false,

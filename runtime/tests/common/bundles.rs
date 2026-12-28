@@ -3,8 +3,7 @@
 use futures::executor::block_on;
 use noctium_runtime::{
     artifacts::{self, Manifest, Recipe, Role, Selection, VerifiedBundle},
-    profile,
-    zkir::IrSource,
+    load_circuit, profile,
 };
 use serde_json::{Value, json};
 use std::{
@@ -321,7 +320,7 @@ pub fn circuit_with_hashes(count: usize) -> String {
 }
 
 pub fn verifier_with_conditions(conditions: usize) -> Vec<u8> {
-    let circuit = IrSource::load(circuit_with_conditions(conditions).as_bytes()).unwrap();
+    let circuit = load_circuit(circuit_with_conditions(conditions).as_bytes()).unwrap();
     let (_, verifier) = block_on(circuit.keygen(&TestParameters)).unwrap();
     let mut bytes = Vec::new();
     serialize::tagged_serialize(&verifier, &mut bytes).unwrap();

@@ -19,15 +19,15 @@ SUPPORT = {
     "scripts/proofs/SDKPairABI.lean":
         "9f2d4771ee6f8313166315140bc17e5ed6c3b6c19630d072376035f02ea0181d",
     "sdk/typescript/src/binding.ts":
-        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
+        "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
     "sdk/typescript/test/pair-abi.sh":
         "2d153b065bb22ac9d78cead8466457676314dacad2324a93e160a4334ebb8fb3",
     "sdk/typescript/test/generated/pair-abi.mjs":
-        "177dd769d980916227349a710c735149833108ba789a6e93084fa7a64232cd99",
+        "f4fe4b12f91eee6f0657e0a50f534288a66a2d212085ba729f40dd8ed924b263",
 }
 RETAINED = "docs/development/sdk-pair-abi.json"
 REPORT = "a22812e411315f5fd081283bf7d9468237880fdf136676257d571d4a792edec1"
-PROOFS = "ae2deda8b54ce95c207e3148e104c8917c980d6f77e5023e82ffeeba01602c44"
+PROOFS = "5aab60643d8eadd2ec7f00bca4fe7bd24e742aa01dfc4dfcd4ead574ed169fde"
 
 
 def check_inputs():

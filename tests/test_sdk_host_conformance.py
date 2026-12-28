@@ -920,7 +920,17 @@ class RetainedReportTests(unittest.TestCase):
         if archived:
             rows = {}
             for report in reports:
-                host = CHECK["check_contents"](report)
+                name = report["host"] + ".json"
+                expected = CHECK["OPERATION"]
+                if name in archived and report["operation"] != expected:
+                    historical = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_input"]
+                    self.assertEqual(historical(str(paths[name].relative_to(ROOT))), report)
+                    with self.assertRaisesRegex(CHECK["ConformanceError"], "operation: expected"):
+                        CHECK["check_contents"](report)
+                    expected = {**expected, "manifestSha256":
+                                "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739"}
+                with mock.patch.dict(CHECK["check_contents"].__globals__, OPERATION=expected):
+                    host = CHECK["check_contents"](report)
                 self.assertNotIn(host, rows)
                 rows[host] = report
                 if f"{host}.json" in archived:

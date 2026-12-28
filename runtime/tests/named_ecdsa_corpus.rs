@@ -1,13 +1,14 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    Expr, Plan, check,
+    CheckedCircuit, Expr, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -126,12 +127,12 @@ fn start_readable(
     Ok((session, pending, binding))
 }
 
-fn load(root: &Path, stem: &str) -> Result<(Json, Plan, IrSource)> {
+fn load(root: &Path, stem: &str) -> Result<(Json, Plan, CheckedCircuit)> {
     let control = serde_json::from_reader(fs::File::open(
         root.join(format!("{stem}.witness.control.json")),
     )?)?;
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((control, plan, circuit))
 }
 
@@ -185,10 +186,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
         };
         let mut swapped = signatures.clone();
         swapped.get_mut("k1").unwrap()["id"] = signatures["r1"]["id"].clone();
-        assert!(
-            echo_start(swapped).is_err(),
-            "swapped nominal signature entered echo"
-        );
+        exact::refused(echo_start(swapped), "aggregate nominal type mismatch");
         let mut echo_session = echo_start(signatures.clone())?;
         assert_eq!(echo_session.advance()?["status"], "completed");
         let completion = echo_session.private_completion(&echo_binding["nativeRelation"])?;
@@ -259,10 +257,9 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                     "Noctium.Crypto.{}",
                     other["record"].as_str().unwrap()
                 ));
-                assert!(
-                    session
-                        .resume_typed(response(&pending["request"], &attempt, wrong_nominal))
-                        .is_err()
+                exact::refused(
+                    session.resume_typed(response(&pending["request"], &attempt, wrong_nominal)),
+                    "aggregate nominal type mismatch",
                 );
                 assert_eq!(session.advance()?, pending);
                 let mut wrong_curve = sig.clone();
@@ -270,10 +267,9 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                     other["scalar"].as_str().unwrap(),
                     other["r"].as_str().unwrap(),
                 );
-                assert!(
-                    session
-                        .resume_typed(response(&pending["request"], &attempt, wrong_curve))
-                        .is_err()
+                exact::refused(
+                    session.resume_typed(response(&pending["request"], &attempt, wrong_curve)),
+                    "aggregate curve value type mismatch",
                 );
                 assert_eq!(session.advance()?, pending);
             }
@@ -305,7 +301,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                         coin_structure::contract::ContractAddress::default(),
                     )?
                     .preimage
-                    .check(&circuit),
+                    .check(circuit.as_ir()),
                     "Communications commitment mismatch",
                 );
             }

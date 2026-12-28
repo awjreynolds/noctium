@@ -1,5 +1,7 @@
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
@@ -16,13 +18,13 @@ fn artifacts() -> PathBuf {
         .expect("set NOCTIUM_VECTOR_MAP_RECORD_VALUES_DIR to fresh compiler outputs")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("VectorMapRecordValues.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -36,7 +38,7 @@ fn inputs() -> BTreeMap<String, Json> {
 
 fn run(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> noctium_runtime::Execution {
@@ -83,8 +85,10 @@ fn assert_receipts(state: &ChargedState<Db>, plan: &Plan, expected: &[([u64; 2],
 }
 
 fn snapshot_bytes(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

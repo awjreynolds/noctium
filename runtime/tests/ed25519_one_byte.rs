@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
@@ -5,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -137,7 +138,7 @@ fn check_one_byte(directory: &std::path::Path, r: &str, s: &str, key: &str) -> a
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let inputs = BTreeMap::from([
         ("message".into(), bytes(&[0x72])),
@@ -173,7 +174,7 @@ fn check_one_byte(directory: &std::path::Path, r: &str, s: &str, key: &str) -> a
     execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
     refused_in(
         "altered return was accepted",
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 
@@ -183,14 +184,13 @@ fn check_one_byte(directory: &std::path::Path, r: &str, s: &str, key: &str) -> a
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     );
     let (mut malformed, malformed_pending, malformed_binding) = start(&control, inputs, &attempt)?;
-    assert!(
-        malformed
-            .resume_typed(response(
-                &malformed_pending["request"],
-                &attempt,
-                signature(r, noncanonical_s),
-            ))
-            .is_err()
+    exact::refused(
+        malformed.resume_typed(response(
+            &malformed_pending["request"],
+            &attempt,
+            signature(r, noncanonical_s),
+        )),
+        "foreign bytes are not canonical",
     );
     assert_eq!(malformed.advance()?, malformed_pending);
     refused(

@@ -114,16 +114,24 @@ class CompilerIdentityTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "tests/Tactic.lean"):
             self.identify()
 
+    def test_library_refuses_unused_simp_arguments(self):
+        self.write("Noctium/Unused.lean",
+                   "theorem unused (n : Nat) : n + 0 = n := by simp only [Nat.add_zero, Nat.zero_add]\n")
+        result = subprocess.run(["lake", "build", "Noctium.Unused"], cwd=self.root,
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unusedSimpArgs", result.stdout + result.stderr)
+
     def test_native_inputs_require_review(self):
         config = (self.root / "lakefile.lean").read_text()
         for change, reason in (
-                (config.replace("lean_lib Noctium", "lean_lib Noctium where\n  needs := #[`@/extra]"),
+                (config.replace("lean_lib Noctium where", "lean_lib Noctium where\n  needs := #[`@/extra]"),
                  "unreviewed compiler dependency"),
                 (config.replace("Noctium:shared]", "Noctium:shared, `@/extra]"),
                  "unreviewed compiler dependency"),
                 (config.replace("package noctium where", "package noctium where\n  extraDepTargets := #[`extra]"),
                  "unreviewed compiler dependency"),
-                (config.replace("lean_lib Noctium", "lean_lib Noctium where\n  extraDepTargets := #[`extra]"),
+                (config.replace("lean_lib Noctium where", "lean_lib Noctium where\n  extraDepTargets := #[`extra]"),
                  "unreviewed compiler dependency"),
                 (config.replace("package noctium where", 'package noctium where\n  moreLinkArgs := #["extra.o"]'),
                  "unreviewed compiler link input"),

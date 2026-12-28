@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::refused;
@@ -5,7 +7,7 @@ use refusal::refused;
 mod curve_returns;
 
 use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+    CheckedCircuit, Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,12 +25,12 @@ struct Reference {
     outputs: BTreeMap<String, Value>,
 }
 
-fn artifacts(directory: &Path) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(directory: &Path) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let directory = directory.join("lean");
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("SecpProjections.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(directory.join("SecpProjections.inspect.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("SecpProjections.inspect.zkir"))?)?;
     Ok((plan, circuit))
 }
 
@@ -74,7 +76,10 @@ fn native_secp_points_scalars_and_affine_coordinates_match_compact() -> anyhow::
 
     let mut invalid = reference.inputs;
     invalid.insert("kPoint".into(), invalid["rPoint"].clone());
-    assert!(prepare(&plan, &invalid, &initial, parameters, address).is_err());
+    exact::refused(
+        prepare(&plan, &invalid, &initial, parameters, address),
+        "invalid input 'kPoint': invalid foreign value object",
+    );
     Ok(())
 }
 
@@ -184,7 +189,7 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
         hex::encode(Sha256::digest(&relation_bytes)),
         SECP_PROJECTIONS_RELATION_SHA256
     );
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), SECP_PROJECTIONS_K);
     let parameters = TrustedParameters::from_bytes(
         &parameter_bytes,

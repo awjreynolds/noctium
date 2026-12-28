@@ -1,6 +1,8 @@
 # The ticket pair: one theorem, one ledger receipt
 
-> Current qualification needs evidence from R9d-Ticket-pair. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
+The exercise now checks `count <= available` in `LooseQuota.take`. The circuit changed. Renew the ticket pair record with R9d-Ticket-pair before citing the receipt for this version.
 
 The [exercise for issue 105](../development/exercises/composition.md) certifies a booth
 and a quota separately and proves a joint invariant for them. This page records

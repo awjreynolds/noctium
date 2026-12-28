@@ -237,19 +237,12 @@ open ConfidentialTokenMintRustImpactCompleteness (initial mint_impact_complete)
 open ConfidentialTokenMintTranscript (instantiateTranscript)
 open ConfidentialTokenMintNativeMemo (readOutputs)
 
-/-- One source execution supplies the comparison build's assignment, ledger
-transition and processor tape. Every valid runtime partition of those active
-groups yields the same 300 fields as the modeled Impact processor initialized
-with the recomputed binding and the evaluated caller claim. Native metadata,
-the field encoding of each active operation and the crypto oracles are trusted.
-No execution of the remaining Rust instructions or proof verification is assumed. -/
 theorem source_preview_complete
-    {baseline optimized : Files}
-    (comparison : ConfidentialTokenMintComparison.check baseline optimized = Bool.true)
+    {baseline : Files}
     (verified : ConfidentialTokenMintSoundness.check
       baseline.relation.toList baseline.impact.toList = Bool.true)
     (coverage : ConfidentialTokenMintProcessorTyped.checkCoverage
-      optimized.relation.toList = Bool.true)
+      baseline.relation.toList = Bool.true)
     {ctx : EvalContext} (laws : ConfidentialTokenMintOracles.Laws ctx)
     (hash : Hash) (i : Inputs) (outputs : EvalEnv)
     {state next : LedgerState} {ms : Option (List (List Value))} {old : Option Nat}
@@ -264,8 +257,8 @@ theorem source_preview_complete
     (valid : Valid ctx req intent.token.address digest)
     (same : agrees intent req i = Bool.true) (nonzero : intent.opening ≠ 0) :
     ∃ p plan after w, ∃ result : Result, ∃ ops,
-      decode (ArtifactBytes.tree optimized.relation.toList) = .ok p ∧
-      ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree optimized.impact.toList) =
+      decode (ArtifactBytes.tree baseline.relation.toList) = .ok p ∧
+      ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree baseline.impact.toList) =
         .ok plan ∧
       encode next = some after ∧
       Satisfies ctx hash p w i.arguments (i.streams w) result.groups ∧
@@ -300,8 +293,6 @@ theorem source_preview_complete
   have bounds := ConfidentialTokenMintInputCompleteness.bounds laws.modulus
     (ConfidentialTokenMintInputCompleteness.of_run circuit)
   obtain ⟨committed, claim⟩ := communication_eq_claim bounds valid same nonzero
-  obtain ⟨_, _, _, _, _, _, eq⟩ := ConfidentialTokenMintComparison.check_sound comparison
-  rw [eq] at verified
   have gates := verified
   simp only [ConfidentialTokenMintSoundness.check, Bool.and_eq_true] at gates
   obtain ⟨⟨⟨reads, _⟩, _⟩, guards⟩ := gates

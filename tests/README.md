@@ -1,0 +1,19 @@
+# Tests
+
+Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Python test with `python3 -B tests/test_reader_pages.py`. Build the compiler first with `lake build`. A Lean test passes when Lean reports no error. Tests may import anything in the repository.
+
+| Subject | Files |
+| --- | --- |
+| Contracts, refusals and small theorems | `*.lean` |
+| Scripts, records and pages | `*.py`, `*.txt`, `*.json` |
+| The command line, and programs that compare compiled output | `*.sh`, `*.mjs`, `*.ts` |
+| 1. Elaborate | `modules/`, `helpers/`, `generics/`, `composite-types/`, `composite-values/` |
+| 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
+| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
+| Comparison with Compact | `compact/` |
+| `noctium test` projects | `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
+| Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
+| Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/` |
+| Deployed contracts | `layout-migration/`, `staged-layouts/`, `verifier-maintenance/`, `live-outcomes/`, `deployment57-public/` |
+| Paused hosts | `device/` |
+| Saved inputs that several tests read | `fixtures/` |

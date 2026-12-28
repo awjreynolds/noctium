@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from cargo_target import check_runtime_profile
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
+from evidence_resources import inspect_graph
 from paused_hosts import paused
 from record_pins import validate_producers, verify_products
 from proof_replay import OWNERS
@@ -56,13 +58,18 @@ def validate(graph, commands):
             raise ValueError(f"{name}: invalid dependency")
         if "not_run" in node and not str(node["not_run"]).strip():
             raise ValueError(f"{name}: a step that is not run needs a reason")
-        if set(node.get("overlap", ())) - {"tree", *SHARED} or (
+        if set(node.get("overlap", ())) - {"tree", "lake", *SHARED} or (
                 "overlap" in node and (node.get("exclusive") or node.get("measures"))):
             raise ValueError(f"{name}: invalid overlap")
-        if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
-                                  or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
-                                  or "R11" not in graph["R12"]["after"]):
-            raise ValueError(f"{name}: unapproved preparation")
+        if "prepare" in node:
+            allowed = {"R11": ("R12", "docs/compatibility/native-220.json"),
+                       "R12": ("R16-pending", "docs/compatibility/native-220.md")}
+            owner, path = allowed.get(name, (None, None))
+            if (not owner or node["prepare"] != [path] or path not in graph[owner]["outputs"]
+                    or name not in graph[owner]["after"]):
+                raise ValueError(f"{name}: unapproved preparation")
+        if name == "R16-site" and node["outputs"] != ["site/native-counts.json", "site/reviewed.json"]:
+            raise ValueError("unexpected site output")
         for output in node["outputs"]:
             path = Path(output)
             if (path.is_absolute() or ".." in path.parts or str(path) != output or
@@ -119,6 +126,18 @@ def sources(graph):
     generated = {p for node in graph.values() for p in node["outputs"]}
     names = set(git("ls-files").splitlines()) - generated
     return paths_digest(p for p in names if not paused(p) and (ROOT / p).is_file())
+
+
+def restart_source():
+    files = {}
+    for path in git("ls-files", "-z").split("\0"):
+        if path:
+            source = ROOT / path
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"unqualified restart source: {path}")
+            files[path] = sha(source.read_bytes())
+    inventory = sha((json.dumps(files, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    return ":".join([git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}"), inventory])
 
 
 def fingerprint(node, source, upstream):
@@ -191,12 +210,40 @@ def proof_passes(board):
     return passed
 
 
+def reviewed_rows(board, work):
+    path = Path(os.environ["NATIVE_REVIEWS"])
+    data = path.read_bytes()
+    if path.is_symlink() or board.native_review != (git("rev-parse", "HEAD"), sha(data)):
+        raise ValueError("native review differs from this round's R15")
+    (work / "reviews.tsv").write_bytes(data)
+
+
+def require_deployment(board):
+    deployment = board.writer_passes.get("R9d-deployment")
+    if (not deployment or deployment["open"]
+            or (STATE / "R9d-deployment.current").resolve() != STATE / deployment["work"]
+            or paths_digest(json.loads(GRAPH.read_bytes())["R9d-deployment"]["outputs"]) != deployment["outputs"]):
+        raise ValueError("rerun R9d-deployment before the claim replay")
+
+
 def step_command(name, node, helpers, work, board):
+    if name == "R9d-Private-claim":
+        require_deployment(board)
     outputs = [path for path in node["outputs"] if name != "R9b" or path != LIVE_PIN]
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
+    if name == "R12":
+        reviewed_rows(board, work)
     if name == "R6-j":
         save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    if name == "R6-a":
+        if "R9d-Bounded" not in board.writer_passes:
+            raise ValueError("Foundation requires a passed R9d-Bounded from this round")
+        env["NOCTIUM_BOUNDED_PASS"] = json.dumps(board.writer_passes["R9d-Bounded"], sort_keys=True)
+    if name == "R16-pending":
+        raw = (json.dumps(board.writer_passes, indent=2) + "\n").encode()
+        (work / "writers.json").write_bytes(raw)
+        env["NOCTIUM_PENDING_WRITERS"] = sha(raw)
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
     env.pop("NOCTIUM_R4_ALONE", None)
     if name == "R4" and node.get("exclusive") and not (board.running.keys() - {name}):
@@ -225,6 +272,26 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name == "R15":
+        board.native_review = start_head, (work / "reviews.sha256").read_text().strip()
+    if name == "R12" and board.native_review != (start_head, sha((work / "reviews.tsv").read_bytes())):
+        raise ValueError("native review changed during rebind")
+    if name == "R9d-Private-claim":
+        from review_claim_workload import verify_result as verify_claim
+        require_deployment(board)
+        verify_claim(work, start_head, allowed)
+    if name == "R6-a":
+        from review_foundation_profiles import verify_result as verify_profiles
+        verify_profiles(work, start_head, allowed, board.writer_passes["R9d-Bounded"])
+    if name in ("R8-rebuild", "R8-write"):
+        scalar = runpy.run_path(str(ROOT / "scripts/review_scalar_records.py"))
+        scalar["verify_result"](name, work, start_head, allowed)
+    if name == "R16-site":
+        from review_site_counts import verify_result as verify_site
+        verify_site(work, start_head, allowed)
+    if name == "R16-pending":
+        from reconcile_pending import verify_result
+        verify_result(work, board.writer_passes, board.head)
     if updates := updates.intersection(allowed):
         git("diff", "--check", "HEAD", "--", *sorted(updates))
         git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))
@@ -238,6 +305,12 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
          seconds=seconds, open=list(still_open), proofHead=start_head,
          session=digest(os.getenv("NOCTIUM_REFRESH_SESSION")),
          proofs={p.name: sha(p.read_bytes()) for p in work.glob("*.proof.json")}))
+    if node["outputs"]:
+        board.writer_passes[name] = dict(work=work.name, inputs=key, outputs=paths_digest(node["outputs"]),
+                                         log=sha(log.read_bytes()), open=list(still_open),
+                                         prepared={p: sha((ROOT / p).read_bytes()) for p in node.get("prepare", [])})
+        if name == "R9d-Bounded":
+            board.writer_passes[name]["proofHead"] = start_head
     return "PASS", str(log), seconds
 
 
@@ -272,6 +345,9 @@ def execute(name, node, helpers, key, still_open, board):
         if reviews or result.returncode or not lines or lines[-1] != f"completed {name}".encode():
             with board.lock:
                 quarantine(work, allowed, board.head)
+            if (name == "R15" and result.returncode == 78 and not reviews
+                    and lines[-1:] == [b"R15 timed out waiting for native row review"]):
+                return "REVIEW", f"native review timeout: {log}", seconds
             return ("REVIEW" if reviews or result.returncode == 78 else "FAILED", str(log), seconds)
         with board.lock:
             found = accept(name, node, key, work, seconds, still_open, board, start_head)
@@ -334,12 +410,24 @@ class Refresh:
         failed = [p for p in node["after"] if self.results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
         if node.get("not_run"):
             return self.not_run(name)
-        if failed:
+        if (name == "R16-pending" and failed == ["R12"] and self.results["R12"][:2] == ("BLOCKED", "R15")
+                and self.results["R15"][0] == "REVIEW" and self.results["R15"][1].startswith("native review timeout: ")
+                and self.results["R13"][0] == "NOT_RUN"):
+            self.upstream["R12"] = digest(["blocked by native review", self.upstream["R15"]])
+            for step in ("R16-pending", "R16-site", "R16-review", "R16-quick"):
+                self.still_open[step] = sorted(set(self.still_open[step]) | {"R12", "R15"})
+        elif failed:
             return "BLOCKED", ", ".join(failed), "-"
         key = fingerprint(node, self.source, self.upstream)
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
         same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if name == "R15":
+            why = "review this round of native rows"
+        if name == "R12":
+            why = "rebind this round of reviewed native rows"
+        if name == "R16-pending":
+            why = "review this round of writer results"
         if name == "R6-j":
             why = "revalidate proof reads"
         if not same_session and (node.get("port") or node.get("review")):
@@ -356,6 +444,8 @@ class Refresh:
             return ("PLAN", why + ("; review required" if node.get("review") else ""), node.get("seconds", "-"))
         if missing:
             return "REVIEW", why, "-"
+        if name == "R9d-Private-claim" and "R9d-deployment" not in self.board.writer_passes:
+            return "BLOCKED", "rerun R9d-deployment before the claim replay", "-"
         self.ready[name] = key
         return None
 
@@ -436,17 +526,23 @@ def exclusive():
 def main():
     parser = argparse.ArgumentParser(description="Refresh local evidence in dependency order")
     parser.add_argument("--plan", action="store_true", help="show decisions without writing or running checks")
+    parser.add_argument("--base", default="main", help="compare native inputs with the merge base of this revision")
     args = parser.parse_args()
     check_runtime_profile()
     graph = json.loads(GRAPH.read_bytes())
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
+    inspect_graph(ROOT, graph, DRIVER.read_text())
     helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
     if args.plan:
+        os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
         print(f"Heavy slots available by disk: {heavy_slots(shutil.disk_usage(ROOT).free)}. Times are historical.")
         return schedule(graph, order, sources(graph), helpers, True)
     with exclusive():
         if changed():
             raise ValueError("start or resume from a clean local commit")
+        subprocess.run([sys.executable, str(helpers / "heavy.py"), sys.executable, "-B",
+                        "scripts/native_preflight.py", "--base", args.base], cwd=ROOT, check=True)
+        os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
         return schedule(graph, order, sources(graph), helpers, False, overlap_of(graph))
 
 

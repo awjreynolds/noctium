@@ -3,11 +3,10 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Execution, Plan, Value, check, create_state,
+    CheckedCircuit, Execution, Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
-    zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::ChargedState;
@@ -53,7 +52,7 @@ fn generator_vector() -> (ForeignValue, ForeignValue, ForeignValue) {
 
 fn check_projection(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<noctium_runtime::Db>,
     input: ForeignValue,
     x: ForeignValue,
@@ -79,11 +78,11 @@ fn check_projection(
     Ok(execution)
 }
 
-fn fixture(directory: &Path) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &Path) -> Result<(Plan, CheckedCircuit)> {
     let stem = "Curve25519ProjectionParity.project";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, relation))
 }
 
@@ -136,7 +135,7 @@ fn curve25519_point_projection_matches_compact_coordinates() -> Result<()> {
     );
     for crossed in [of_generator, of_identity] {
         refused(
-            crossed.preimage.check(&relation),
+            crossed.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

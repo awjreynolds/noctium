@@ -12,6 +12,7 @@ end
 
 noctium_contract IndependentCaller where
   cell acceptedCredential : Native
+  constructor(acceptedCredential : Native) where initialize acceptedCredential := acceptedCredential end
   entry claim uses independentCallerInputs where
     read acceptedCredential as expected
     assert eq(expected, credential), "expected does not match credential"
@@ -30,6 +31,10 @@ noctium_contract IndependentCallee where
   cell acceptedCredential : Native
   cell balance : Native
   counter count
+  constructor(acceptedCredential : Native, balance : Native) where
+    initialize acceptedCredential := acceptedCredential
+    initialize balance := balance
+  end
   entry advance uses independentCalleeInputs arguments [amount] where
     read acceptedCredential as expected
     assert eq(expected, credential), "expected does not match credential"
@@ -38,3 +43,6 @@ noctium_contract IndependentCallee where
     increment count by 1
   end
 end
+
+#guard (IndependentCallee.constructor.getD {}).initializers.map (·.state) ==
+  ["acceptedCredential", "balance"]

@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -5,8 +7,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -74,7 +75,7 @@ fn nominal_record_equality_compares_each_field() -> Result<()> {
 
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let id = "NominalRecordEquality.PairedReading";
     let left = reading(id, "9", "17", true);
@@ -105,6 +106,9 @@ fn nominal_record_equality_compares_each_field() -> Result<()> {
     }
 
     let wrong_id = reading("NominalRecordEquality.OtherReading", "9", "17", true);
-    assert!(wire_session(&control, left, wrong_id).is_err());
+    exact::refused(
+        wire_session(&control, left, wrong_id),
+        "aggregate nominal type mismatch",
+    );
     Ok(())
 }

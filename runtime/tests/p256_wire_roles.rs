@@ -1,9 +1,11 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -40,7 +42,7 @@ fn p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs() -> Result<()> {
     let plan_bytes = fs::read(directory.join("P256WireRoles.roundTrip.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit_bytes = fs::read(directory.join("P256WireRoles.roundTrip.zkir"))?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let base_modulus = BigUint::parse_bytes(
         b"ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
@@ -81,14 +83,17 @@ fn p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs() -> Result<()> {
         assert_eq!(expected_scalar.len(), 35);
         assert_eq!(expected_scalar[34], 0);
 
-        assert_eq!(
-            ForeignValue::from_bytes(base_type, &encoding).is_ok(),
-            base_host_accepts
-        );
-        assert_eq!(
-            ForeignValue::from_bytes(scalar_type, &encoding).is_ok(),
-            scalar_host_accepts
-        );
+        for (ty, accepts) in [
+            (base_type, base_host_accepts),
+            (scalar_type, scalar_host_accepts),
+        ] {
+            let decoded = ForeignValue::from_bytes(ty, &encoding);
+            if accepts {
+                decoded?;
+            } else {
+                exact::refused(decoded, "foreign bytes are not canonical");
+            }
+        }
         refused(
             prepare(
                 &plan,
@@ -126,7 +131,7 @@ fn p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs() -> Result<()> {
         for (slot, byte) in preimage.private_transcript.iter_mut().zip(invalid) {
             *slot = transient_crypto::curve::Fr::from(u64::from(byte));
         }
-        refused(preimage.check(&circuit), "Failed direct assertion");
+        refused(preimage.check(circuit.as_ir()), "Failed direct assertion");
         if index == 1 {
             let mut changed = plan.clone();
             let output = &mut changed.returns[0];
@@ -151,7 +156,7 @@ fn p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs() -> Result<()> {
                 execution.preimage.communications_commitment
             );
             refused(
-                altered.preimage.check(&circuit),
+                altered.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }

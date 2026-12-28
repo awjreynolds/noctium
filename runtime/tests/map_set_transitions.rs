@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::{Context, Result};
@@ -6,13 +8,12 @@ use noctium_runtime::{
     collection_ffi::{
         noctium_ledger_collection_page, noctium_ledger_map_lookup, noctium_ledger_set_member,
     },
-    create_state,
+    create_state, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, LIMIT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use refusal::{refused, refused_in};
@@ -35,8 +36,10 @@ fn plan(stem: &str) -> Result<Plan> {
 }
 
 fn bytes(state: &State) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -53,7 +56,7 @@ fn execute(plan: &Plan, inputs: &Inputs, state: &State) -> Result<Execution> {
 }
 
 fn checked(stem: &str, inputs: &Inputs, state: &State) -> Result<Execution> {
-    let circuit = IrSource::load(fs::File::open(artifact(stem, "zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(artifact(stem, "zkir"))?)?;
     let call = execute(&plan(stem)?, inputs, state).with_context(|| stem.to_owned())?;
     assert_eq!(check(&call, &circuit)?, call.activity_schedule, "{stem}");
     Ok(call)
@@ -96,12 +99,9 @@ fn unchanged(state: &State, entry: &str, inputs: &Inputs, expected: Json) -> Res
     Ok(())
 }
 
-fn reject(state: &State, entry: &str, inputs: &Inputs) -> Result<()> {
+fn reject(state: &State, entry: &str, inputs: &Inputs, reason: &str) -> Result<()> {
     let before = bytes(state);
-    assert!(
-        execute(&plan(&edge(entry))?, inputs, state).is_err(),
-        "{entry}"
-    );
+    exact::refused(execute(&plan(&edge(entry))?, inputs, state), reason);
     assert_eq!(bytes(state), before, "{entry}");
     Ok(())
 }
@@ -127,7 +127,18 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
     ];
     for (entry, expected) in &cases {
         unchanged(&state, entry, &disabled, expected.clone()).context("unresolved owner")?;
-        reject(&state, entry, &active)?;
+        let reason = match *entry {
+            "put" => "native state prefix rejected",
+            "hasRoute" | "hasMember" => "native map membership query rejected",
+            "addMember" | "dropMember" | "clearMembers" => {
+                "native state transcript rejected (spent nullifier or state mismatch)"
+            }
+            "follow" | "routesEmpty" | "countRoutes" | "countMembers" | "membersEmpty" => {
+                "missing map path key"
+            }
+            _ => unreachable!(),
+        };
+        reject(&state, entry, &active, reason)?;
     }
     unchanged(&state, "clearRoutes", &disabled, json!({"hasOwner":false}))?;
     assert_eq!(apply(&mut state, "clearRoutes", &active)?["hasOwner"], true);
@@ -141,7 +152,7 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
         unchanged(&state, entry, &active, json!({"selectedCount":"0"}))?;
     }
     unchanged(&state, "hasRoute", &active, json!({"found":false}))?;
-    reject(&state, "follow", &active)?;
+    reject(&state, "follow", &active, "missing map path key")?;
     unchanged(&state, "addMember", &disabled, json!({}))?;
     apply(&mut state, "put", &active)?;
     apply(&mut state, "addMember", &active)?;
@@ -150,7 +161,12 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
     }
     unchanged(&state, "clearRoutes", &disabled, json!({"hasOwner":true}))?;
     for entry in ["put", "hasRoute", "addMember", "dropMember", "hasMember"] {
-        reject(&state, entry, &path(7, 2, 256, true))?;
+        reject(
+            &state,
+            entry,
+            &path(7, 2, 256, true),
+            "invalid input 'item': unsigned value outside declared type",
+        )?;
     }
     for entry in ["routesEmpty", "membersEmpty"] {
         unchanged(&state, entry, &active, json!({"empty":false}))?;
@@ -165,10 +181,10 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
         };
         let wrong = execute(&forged, &active, &state)?;
         assert_eq!(wrong.returns_json()["selectedCount"], "2");
-        let circuit = IrSource::load(fs::File::open(artifact(&stem, "zkir"))?)?;
+        let circuit = load_circuit(fs::File::open(artifact(&stem, "zkir"))?)?;
         refused_in(
             format_args!("{entry}"),
-            wrong.preimage.check(&circuit),
+            wrong.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -480,7 +496,7 @@ fn nested_map_reset_replays_retained_owner_inputs() -> Result<()> {
 fn emitted_map_removal_and_retained_relation_check_the_same_transitions() -> Result<()> {
     let seed = "remove/NativeMapRemove.seed";
     let remove = "remove/NativeMapRemove.remove";
-    let retained = IrSource::load(
+    let retained = load_circuit(
         include_bytes!("fixtures/native-map-remove/321/NativeMapRemove.remove.zkir").as_slice(),
     )?;
     assert_eq!(

@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, Value, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -23,11 +23,11 @@ fn maybe_fields(present: bool, value: Json) -> Json {
     ])
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ForeignScalarListMaybe.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -90,7 +90,7 @@ fn secp256k1_scalar_list_head_returns_a_checked_typed_maybe() -> Result<()> {
         address,
     )?;
     refused(
-        changed_binding.preimage.check(&head_circuit),
+        changed_binding.preimage.check(head_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 

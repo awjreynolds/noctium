@@ -2,7 +2,8 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, ImmediateAmount, Instruction, Plan, check, create_state, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, ImmediateAmount, Instruction, Plan, check, create_state,
+    load_circuit, prepare,
 };
 use onchain_runtime::{
     ops::Op,
@@ -23,13 +24,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_COUNTER_AMOUNTS_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("CounterAmounts.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -183,7 +184,7 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
             )
             .expect("tampered amount still prepares against the same input");
             refused(
-                dishonest.preimage.check(circuit),
+                dishonest.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }
@@ -377,7 +378,7 @@ fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
     .expect("altered nested subtraction still prepares");
     refused_in(
         "native relation accepted an altered selected Subi",
-        dishonest.preimage.check(&reduce_circuit),
+        dishonest.preimage.check(reduce_circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

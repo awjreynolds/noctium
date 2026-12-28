@@ -1,8 +1,13 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, constructor::deployment_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, constructor::deployment_state, load_circuit, prepare,
+};
 use onchain_runtime::state::ContractState;
 use rand::{Rng, rngs::OsRng};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use serialize::{Serializable, Tagged, tagged_serialize};
 use std::{
@@ -76,7 +81,7 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
     let plan_bytes = fs::read(artifacts.join(format!("{stem}.impact.json"))).unwrap();
     let circuit_bytes = fs::read(artifacts.join(format!("{stem}.zkir"))).unwrap();
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
 
     assert_eq!(plan.entrypoint, "inspect");
     assert!(plan.state.iter().any(|slot| slot.name == "initialAmount"));
@@ -135,8 +140,10 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
         .as_slice(),
     );
 
-    let mut initial_contract = ContractState::<Db>::default();
-    initial_contract.data = initial;
+    let initial_contract = ContractState::<Db> {
+        data: initial,
+        ..Default::default()
+    };
     let mut predicted_contract = initial_contract.clone();
     predicted_contract.data = execution.after.state;
     write(&fixture.0, "initial-state.bin", &encoded(&initial_contract));
@@ -207,7 +214,7 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let parse = |state: &str| {
@@ -219,54 +226,78 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         deployment_state(&plan, &config.state)
     };
     // Match the parsed-map refusals in scripts/proofs/SDKInitializerOperation.lean.
-    for state in [
-        r#"null"#,
-        r#"[]"#,
-        // Duplicate names must fail before a BTreeMap loses a member.
-        r#"{"seedValue":"19","seedValue":"20"}"#,
-        r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+    for (state, column, reason) in [
+        (r#"null"#, 25, "invalid type: null"),
+        (r#"[]"#, 21, "invalid type: sequence"),
+        (
+            r#"{"seedValue":"19","seedValue":"20"}"#,
+            50,
+            "duplicate configuration member",
+        ),
+        (
+            r#"{"seedValue":"19","seed\u0056alue":"19"}"#,
+            55,
+            "duplicate configuration member",
+        ),
     ] {
-        assert!(parse(state).is_err(), "parsed invalid raw state {state}");
-    }
-    for state in [
-        r#"{}"#,
-        r#"{"initialAmount":"19"}"#,
-        // The SDK projects this extra field from an object. Rust receives a
-        // raw map and requires an exact set of constructor arguments.
-        r#"{"seedValue":"19","spent":false}"#,
-    ] {
-        assert!(
-            deployment_state(&plan, &parse(state)?.state).is_err(),
-            "accepted invalid constructor argument map {state}"
+        let raw = format!(r#"{{"inputs":{{}},"state":{state}}}"#);
+        refused_in(
+            state,
+            serde_json::from_str::<noctium_runtime::Config>(&raw),
+            reason,
+        );
+        refused_in(
+            state,
+            parse(state),
+            &format!("invalid private configuration (line 1, column {column})"),
         );
     }
-    for value in [
-        Json::Null,
-        json!(true),
-        json!(19),
-        json!([]),
-        json!({}),
-        json!(""),
-        json!("-1"),
-        json!("+1"),
-        json!("01"),
-        json!(" 19"),
-        json!("19 "),
-        json!("19.0"),
-        json!("1e1"),
-        json!("0xff"),
-        json!("65536"),
-        json!("9".repeat(78)),
+    for (state, reason) in [
+        (r#"{}"#, "missing constructor argument"),
+        (r#"{"initialAmount":"19"}"#, "missing constructor argument"),
+        (
+            r#"{"seedValue":"19","spent":false}"#,
+            "constructor argument schema mismatch",
+        ),
     ] {
-        let state = json!({"seedValue": value}).to_string();
-        assert!(
-            deployment_state(&plan, &parse(&state)?.state).is_err(),
-            "accepted invalid constructor argument value {value}"
-        );
+        refused_in(state, deployment_state(&plan, &parse(state)?.state), reason);
+    }
+    for (reason, values) in [
+        (
+            "unsigned input requires decimal string",
+            vec![Json::Null, json!(true), json!(19), json!([]), json!({})],
+        ),
+        (
+            "expected canonical unsigned decimal string",
+            vec![
+                json!(""),
+                json!("-1"),
+                json!("+1"),
+                json!("01"),
+                json!(" 19"),
+                json!("19 "),
+                json!("19.0"),
+                json!("1e1"),
+                json!("0xff"),
+                json!("9".repeat(78)),
+            ],
+        ),
+        ("unsigned value outside declared type", vec![json!("65536")]),
+    ] {
+        for value in values {
+            let state = json!({"seedValue": value}).to_string();
+            refused_in(
+                value,
+                deployment_state(&plan, &parse(&state)?.state),
+                reason,
+            );
+        }
     }
     let bytes = |data| {
-        let mut state = ContractState::<Db>::default();
-        state.data = data;
+        let state = ContractState::<Db> {
+            data,
+            ..Default::default()
+        };
         encoded(&state)
     };
     let reference = |amount: u16, spent: u8| {
@@ -367,7 +398,7 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
 
     fn check_amount(
         plan: &Plan,
-        circuit: &IrSource,
+        circuit: &CheckedCircuit,
         amount: u16,
         raw_config: String,
         frames: Vec<[Record; 4]>,
@@ -431,7 +462,7 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&impact)?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     let mut constructors =
         BufReader::new(fs::File::open(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?);
     let mut inspections =
@@ -512,23 +543,33 @@ fn generated_inspection_checks_all_frames() -> anyhow::Result<()> {
 
 fn inspect_once(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     initial: &onchain_runtime::state::ChargedState<Db>,
 ) -> anyhow::Result<noctium_runtime::Execution> {
     let inspect = |state, allow: bool| {
-        let execution = prepare(
+        prepare(
             plan,
             &BTreeMap::from([("allowCall".into(), json!(allow))]),
             state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )?;
-        assert_eq!(check(&execution, circuit)?, [None; 11]);
-        Ok::<_, anyhow::Error>(execution)
+        )
     };
-    assert!(inspect(initial, false).is_err());
     let execution = inspect(initial, true)?;
-    assert!(inspect(&execution.after.state, true).is_err());
+    assert_eq!(check(&execution, circuit)?, [None; 11]);
+    for rejected in [
+        inspect(initial, false)?,
+        inspect(&execution.after.state, true)?,
+    ] {
+        refused(
+            rejected.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
+        refused(
+            check(&rejected, circuit),
+            "native circuit assertion or preimage check failed",
+        );
+    }
     Ok(execution)
 }
 
@@ -553,7 +594,7 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
     assert_eq!(
         digest(include_bytes!("../../tests/ConstructorPreflight.lean")),
-        "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c"
+        "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
     );
     assert_eq!(
         digest(include_bytes!(
@@ -563,18 +604,18 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(&fs::read(dir.join("noctium.json"))?),
-        "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
+        "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
     );
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     assert_eq!(
         digest(&zkir),
         "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     assert_eq!(circuit.k(), 9);
     let srs = fs::read(env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?;
     let params = TrustedParameters::from_bytes(
@@ -613,8 +654,11 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
             &BTreeMap::from([("seedValue".into(), json!(seed.to_string()))]),
         )
     };
-    assert!(initialize(65536).is_err());
-    assert!(deployment_state(&plan, &BTreeMap::new()).is_err());
+    refused(initialize(65536), "unsigned value outside declared type");
+    refused(
+        deployment_state(&plan, &BTreeMap::new()),
+        "missing constructor argument",
+    );
     // prepare uses a zero binding and opening in its offline diagnostic context.
     let statement = |allow: u64, amount: u64, spent: u64| {
         let commitment =
@@ -661,18 +705,22 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
 
         // Keep each public read and return commitment consistent when exercising
         // native guard and width checks, including a valid alternate amount.
-        for (allow, amount, spent, valid) in [
-            (0, seed, 0, false),
-            (1, seed, 1, false),
-            (1, 65536, 0, false),
-            (1, seed ^ 1, 0, true),
+        for (allow, amount, spent, refusal) in [
+            (0, seed, 0, Some("Failed direct assertion")),
+            (1, seed, 1, Some("Failed direct assertion")),
+            (1, 65536, 0, Some("is not 16-bit")),
+            (1, seed ^ 1, 0, None),
         ] {
             let fields = statement(allow, amount, spent);
             let mut changed = preimage.clone();
             changed.public_transcript_outputs = [allow, amount, spent].map(f).to_vec();
             changed.public_transcript_inputs = fields[2..].to_vec();
             changed.communications_commitment = Some((fields[1], f(0)));
-            assert_eq!(changed.check(&circuit).is_ok(), valid);
+            if let Some(reason) = refusal {
+                refused(changed.check(circuit.as_ir()), reason);
+            } else {
+                changed.check(circuit.as_ir())?;
+            }
         }
 
         let (proof, proved, activity) =
@@ -695,10 +743,10 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
         ] {
             let mut changed = expected;
             changed[slot] = value;
-            assert!(
-                vk.verify(&verifier_params, &proof, changed.into_iter())
-                    .is_err(),
-                "slot {slot}"
+            refused_in(
+                slot,
+                vk.verify(&verifier_params, &proof, changed.into_iter()),
+                "Invalid outer proof",
             );
         }
     }
@@ -718,7 +766,7 @@ fn generated_inspection_reads_native_cells() -> anyhow::Result<()> {
     let dir = PathBuf::from(env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         dir.join("ConstructorPreflight.inspect.zkir"),
     )?)?;
     let corpus = fs::read_to_string(env::var("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
@@ -767,7 +815,7 @@ fn inspection_matches_lean_histories() -> anyhow::Result<()> {
         dir.join("ConstructorPreflight.inspect.impact.json"),
     )?)?;
     let zkir = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     type History = (u64, Vec<bool>, Vec<Option<u64>>, u16, bool);
     let rows: Vec<History> =
         serde_json::from_slice(&fs::read(env::var("NOCTIUM_INSPECTION_HISTORY")?)?)?;

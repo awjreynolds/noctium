@@ -5,7 +5,7 @@ mod refusal;
 use anyhow::Context;
 use constraints::Relation;
 use noctium_runtime::{
-    Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
+    Expr, FabHashInput, Plan, check, create_state, evaluate, load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -39,7 +39,7 @@ fn hash_to_curve_fab_matches_compact_and_native_relation() -> anyhow::Result<()>
         directory.join("MixedFabHashToCurve.hash.impact.json"),
     )?)?;
     let circuit_bytes = std::fs::read(directory.join("MixedFabHashToCurve.hash.zkir"))?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let relation = Relation::new(&circuit_bytes);
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
@@ -100,7 +100,7 @@ fn hash_to_curve_fab_matches_compact_and_native_relation() -> anyhow::Result<()>
         execution.preimage.private_transcript[place] =
             Fr::from(if counter == 257 { 258u64 } else { 257u64 });
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

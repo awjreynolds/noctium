@@ -285,6 +285,7 @@
     "docs/guide/first.md",
     "docs/guide/from-compact.md",
     "docs/guide/from-solidity.md",
+    "docs/guide/limits.md",
     "docs/guide/localnet.md",
     "docs/guide/owner.md",
     "docs/guide/privacy.md",

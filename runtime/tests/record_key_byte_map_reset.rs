@@ -1,14 +1,18 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 fn fixture(name: &str) -> Result<Fixture> {
     let directory = PathBuf::from(
@@ -17,7 +21,7 @@ fn fixture(name: &str) -> Result<Fixture> {
     );
     let stem = format!("RecordKeyByteMapReset.{name}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -98,8 +102,10 @@ fn run(
 }
 
 fn tagged_bytes(state: &ChargedState<Db>) -> Result<Vec<u8>> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes)?;
     Ok(bytes)
@@ -235,7 +241,10 @@ fn record_key_byte_map_reset_matches_compact() -> Result<()> {
     state = run(&clear, &clear_inputs(1, true), &state)?.after.state;
     check_structure(&state, &compact, "cleared", &[], false)?;
     let cleared_bytes = tagged_bytes(&state)?;
-    assert!(run(&lookup, &lookup_inputs(1, 4), &state).is_err());
+    exact::refused(
+        run(&lookup, &lookup_inputs(1, 4), &state),
+        "missing map path key",
+    );
     assert_eq!(tagged_bytes(&state)?, cleared_bytes);
     assert_eq!(compact["clearedStrictReadRejected"], true);
     check_lookup(&lookup, &state, 2, 4, &compact["profiles"]["sibling"])?;

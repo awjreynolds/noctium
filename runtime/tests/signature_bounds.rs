@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::{Context as _, Result, ensure};
@@ -6,8 +8,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused_in;
@@ -56,10 +57,11 @@ fn witness_inputs(
         }),
     )?;
     let completed = session.advance()?;
-    ensure!(
-        completed["status"] == "completed",
-        "incomplete control plan"
-    );
+    if completed["status"] != "completed" {
+        ensure!(completed["status"] == "failed");
+        ensure!(completed["error"]["code"] == "execution_rejected");
+        anyhow::bail!("execution_rejected");
+    }
     assert_eq!(completed["result"], expected);
     let completion = session.private_completion(&binding["nativeRelation"])?;
     Ok(serde_json::from_value(completion["inputs"].clone())?)
@@ -75,7 +77,7 @@ fn run_case(
     let stem = format!("SignatureBounds.{entry}");
     let file = |suffix: &str| directory.join(format!("{stem}.{suffix}"));
     let plan: Plan = serde_json::from_slice(&fs::read(file("impact.json"))?)?;
-    let circuit = IrSource::load(fs::File::open(file("zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(file("zkir"))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let invoke = |plan: &Plan, inputs: &Inputs| {
         prepare(
@@ -109,7 +111,7 @@ fn run_case(
             assert_eq!(forged.returns_json()["signatureValid"], false);
             refused_in(
                 format_args!("{entry} admitted a substituted result"),
-                forged.preimage.check(&circuit),
+                forged.preimage.check(circuit.as_ir()),
                 "Communications commitment mismatch",
             );
         }
@@ -117,15 +119,28 @@ fn run_case(
     for (name, value) in invalid {
         let mut inputs = original.clone();
         inputs.insert((*name).into(), value.clone());
+        let expected = match *name {
+            "message" => "byte input length mismatch",
+            "r" => "Invalid Curve25519Point encoding",
+            "s" => "foreign bytes are not canonical",
+            "announcement" => "invalid JubjubPoint object",
+            "response" => "invalid JubjubScalar object",
+            "key" => "helper assertion failed",
+            _ => anyhow::bail!("unexpected malformed input {name}"),
+        };
         if let Some(control) = &control {
-            assert!(
-                witness_inputs(control.clone(), entry, inputs, true).is_err(),
-                "{entry} admitted invalid {name}"
-            );
+            let reason = if *name == "key" {
+                "execution_rejected"
+            } else {
+                expected
+            };
+            exact::refused(witness_inputs(control.clone(), entry, inputs, true), reason);
+        } else if *name == "key" {
+            exact::refused(invoke(&plan, &inputs), expected);
         } else {
-            assert!(
-                invoke(&plan, &inputs).is_err(),
-                "{entry} admitted invalid {name}"
+            exact::refused(
+                invoke(&plan, &inputs),
+                &format!("invalid input '{name}': {expected}"),
             );
         }
     }

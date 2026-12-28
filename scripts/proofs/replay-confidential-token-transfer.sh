@@ -2,11 +2,7 @@
 # Check the source theorems against freshly emitted token call and burn histories.
 set -euo pipefail
 umask 077
-case "$#:${1:-}" in
-  0:) compare=0 ;;
-  1:--compare) compare=1 ;;
-  *) echo "usage: $0 [--compare]" >&2; exit 2 ;;
-esac
+(( $# == 0 )) || { echo "usage: $0" >&2; exit 2; }
 if [[ ! -f "${NOCTIUM_BURN_FROM_PROOF_SRS:-}" ]]; then
   echo "missing input: set NOCTIUM_BURN_FROM_PROOF_SRS to the K16 parameter file bls_midnight_2p16" >&2
   exit 2
@@ -34,11 +30,6 @@ emit_token() {
     --emit ledger --emit witness --output "$output" "$@"
 }
 emit_token "$scratch/artifacts"
-if [[ $compare == 1 ]]; then
-  emit_token "$scratch/comparison" --dedup-range-checks
-  diff -qr "$scratch/artifacts" "$scratch/comparison"
-  echo "Token comparison reuse matches the complete default emission byte for byte"
-fi
 # The native getter checks the emitted ZKIR and Impact files during elaboration.
 lake build Noctium.Verification Noctium.Verification.GenericStateVM Noctium.Verification.ScalarNormalization \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \

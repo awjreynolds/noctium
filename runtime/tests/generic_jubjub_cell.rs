@@ -1,5 +1,7 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, construct_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -8,11 +10,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn artifacts(directory: &Path, contract: &str, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(
+    directory: &Path,
+    contract: &str,
+    entry: &str,
+) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("{contract}.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -29,6 +35,7 @@ fn check_cell(
     initial: Json,
     replacement: Json,
     invalid: Json,
+    reason: &str,
 ) -> anyhow::Result<()> {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_GENERIC_JUBJUB_CELL_DIR")
@@ -67,7 +74,10 @@ fn check_cell(
     check(&after, &read_relation)?;
     assert_eq!(after.returns_json().get("result"), Some(&replacement));
 
-    assert!(construct_state(&read_plan, &BTreeMap::from([("initial".into(), invalid)])).is_err());
+    exact::refused(
+        construct_state(&read_plan, &BTreeMap::from([("initial".into(), invalid)])),
+        reason,
+    );
     Ok(())
 }
 
@@ -81,6 +91,7 @@ fn generic_jubjub_scalar_cell_keeps_its_typed_value() -> anyhow::Result<()> {
         scalar("5"),
         scalar("17"),
         scalar(JUBJUB_ORDER),
+        "Jubjub scalar out of range",
     )
 }
 
@@ -95,5 +106,6 @@ fn generic_jubjub_point_cell_keeps_its_coordinates() -> anyhow::Result<()> {
             "39385640392217313770878525135509063452020585410343666726093009378539878503883",
         ),
         point("0", "0"),
+        "invalid Jubjub point",
     )
 }

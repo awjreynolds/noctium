@@ -11,16 +11,16 @@ SCOPE = "scalar-compiler-agreement"
 SOURCE = "proofs/SDKScalarCompilerAgreement.lean"
 SOURCE_SHA256 = "4346ebe64c865e654a3c5ad7e647b666154d5697a59622c2b1460c07d35c1de4"
 FRAME = "tests/WitnessSource.lean"
-FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
+FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 SUPPORT = {
     "Noctium/Frontend/Core.lean":
-        "1226c34cdfaa803579c33faaff066a7338b201c842c3ca897b41cb79073c2b08",
+        "49744feb85ae23e1064434572bdc52c57d91f11d2e646df71f1e4fb779e4e36d",
     "Noctium/Helpers.lean":
-        "cb5d5fe423944f11cf54abc07dcea164d08d1f6d76fd84d5264d844a84db7511",
+        "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f",
     "Noctium/Witness.lean":
-        "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
+        "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188",
     "Noctium/Witness/Semantics.lean":
-        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
+        "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47",
     "proofs/SDKScalarElaboration.lean":
         "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d",
     "proofs/SDKScalarElaborationJoin.lean":
@@ -32,11 +32,11 @@ SUPPORT = {
     "scripts/proofs/SDKScalarCompilerAgreementEvidence.lean":
         "26a7932b4467d3ee83bf0d5f78163f587d5095c30d8ff22893d36a70ee80f89d",
     "scripts/proofs/SDKScalarElaborationJoin.lean":
-        "7f85206eba1eba0439e39b862c3782ee62e144d9f2797456b29e14e132bf56f5",
+        "7f7ddd0c0c5c59c042741d9993c82bb6957afa93372040b2b5784777816d2df2",
 }
 RETAINED = "docs/development/sdk-scalar-compiler-agreement.json"
 REPORT = "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
-PROOFS = "7b0033d78b32c85b9031d10aac0468e18c5ad31f666322ff75f567cd208aec73"
+PROOFS = "31a4a591915687c5399b58095f640240a650616468c6023ac8f4b987603ada7f"
 
 
 def check_inputs(root=None):

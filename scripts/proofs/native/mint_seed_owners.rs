@@ -5,7 +5,6 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractCall, INITIAL_PARAMETERS, LedgerState};
 use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer},
-    create_state,
     proof::{CompositionDraft, IndependentComposition},
 };
 use onchain_runtime::{
@@ -140,7 +139,7 @@ fn request_offers(request: [String; 3]) -> anyhow::Result<[String; 2]> {
     Ok(serde_json::from_str(frame)?)
 }
 
-fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSource)> {
+fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let read = |suffix: &str, digest: &str| -> anyhow::Result<Vec<u8>> {
         let file = directory.join(format!(
             "caller/OpenZeppelinPort.TokenMinter.claimMint{suffix}"
@@ -155,9 +154,9 @@ fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSourc
     };
     let plan = serde_json::from_slice(&read(
         ".impact.json",
-        "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
+        "bdc24fbd7908976e7235b4042bd009a4f61c66531cfb407f778f87bce78b1f42",
     )?)?;
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         read(
             ".zkir",
             "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
@@ -176,12 +175,9 @@ fn confidential_token_mint_independent_seed_offers() -> anyhow::Result<()> {
     let (caller_plan, caller_circuit) = caller_material(&directory)?;
     let caller = ContractAddress(HashOutput([0xc2; 32]));
     let mint = ContractAddress(HashOutput([0xaa; 32]));
-    let initial_caller = create_state(
+    let initial_caller = noctium_runtime::constructor::deployment_state(
         &caller_plan,
-        &BTreeMap::from([
-            ("route".into(), bytes(&mint.0.0)),
-            ("issuanceCount".into(), json!("0")),
-        ]),
+        &BTreeMap::from([("route".into(), bytes(&mint.0.0))]),
     )?;
     let execution = prepare(
         &caller_plan,

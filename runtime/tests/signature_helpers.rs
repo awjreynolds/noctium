@@ -1,17 +1,18 @@
 #[path = "common/constraints.rs"]
 mod constraints;
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 
 use constraints::{BYTES, COORDINATES, Classes, Relation, accepts, alias_byte};
 use noctium_runtime::{
-    Execution, Expr, Plan, Value, check,
+    CheckedCircuit, Execution, Expr, Plan, Value, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
     foreign::{ForeignType, ForeignUnaryOp, ForeignValue},
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
@@ -487,7 +488,7 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
             directory.join(format!("{stem}.impact.json")),
         )?)?;
         let circuit_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let base_digest = supplied[digest_name].clone();
         let key = supplied[key_name].clone();
@@ -548,7 +549,7 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
                     *private = *private + Fr::from(1u64);
                     refused_in(
                         format_args!("{stem} accepted changed private input"),
-                        execution.preimage.check(&circuit),
+                        execution.preimage.check(circuit.as_ir()),
                         "Communications commitment mismatch",
                     );
                 }
@@ -705,7 +706,7 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
     let schnorr_plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{schnorr_stem}.impact.json")),
     )?)?;
-    let schnorr_circuit = IrSource::load(fs::File::open(
+    let schnorr_circuit = load_circuit(fs::File::open(
         directory.join(format!("{schnorr_stem}.zkir")),
     )?)?;
     let schnorr_initial = create_state(&schnorr_plan, &BTreeMap::new())?;
@@ -734,23 +735,22 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
     assert_eq!(schnorr_session.advance()?, schnorr_pending);
     let mut malformed = schnorr_signature.clone();
     malformed["fields"].as_array_mut().unwrap().pop();
-    let mut refused = vec![malformed];
+    let mut refused = vec![(malformed, "aggregate field arity mismatch")];
     let encodings = unreduced_encodings(&supplied["jResponse"]);
     assert!(!encodings.is_empty());
     for encoding in encodings {
         let mut unreduced = schnorr_signature.clone();
         unreduced["fields"][1]["value"] = jubjub_scalar(encoding.to_str_radix(10));
-        refused.push(unreduced);
+        refused.push((unreduced, "Jubjub scalar out of range"));
     }
-    for value in refused {
-        assert!(
-            schnorr_session
-                .resume_typed(signature_provider_response(
-                    schnorr_request,
-                    &schnorr_attempt,
-                    value,
-                ))
-                .is_err()
+    for (value, reason) in refused {
+        exact::refused(
+            schnorr_session.resume_typed(signature_provider_response(
+                schnorr_request,
+                &schnorr_attempt,
+                value,
+            )),
+            reason,
         );
         assert_eq!(schnorr_session.advance()?, schnorr_pending);
     }
@@ -812,7 +812,7 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
     let ed_plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{ed_stem}.impact.json")),
     )?)?;
-    let ed_circuit = IrSource::load(fs::File::open(directory.join(format!("{ed_stem}.zkir")))?)?;
+    let ed_circuit = load_circuit(fs::File::open(directory.join(format!("{ed_stem}.zkir")))?)?;
     let ed_initial = create_state(&ed_plan, &BTreeMap::new())?;
     let ed_inputs = BTreeMap::from([
         ("message".into(), supplied["edEmpty"].clone()),
@@ -972,7 +972,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
                     operations: vec![host::CAS.into()],
                 }],
             },
-            Some(&pin),
+            Some(pin),
             Some(InvocationTarget {
                 contract_address: "a".repeat(64),
                 entrypoint: entry.into(),
@@ -987,24 +987,36 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
     ] {
         let mut wrong_identity = signatures.clone();
         wrong_identity.get_mut(name).unwrap()["id"] = signatures[other]["id"].clone();
-        assert!(
-            start(entry, &control, &pin, wrong_identity).is_err(),
-            "{name} admitted another nominal record"
+        exact::refused(
+            start(entry, &control, &pin, wrong_identity),
+            "aggregate nominal type mismatch",
         );
         let mut wrong_curve = signatures.clone();
         wrong_curve.get_mut(name).unwrap()["fields"][0]["value"] = values[wrong_role].clone();
-        assert!(
-            start(entry, &control, &pin, wrong_curve).is_err(),
-            "{name} admitted another curve"
+        exact::refused(
+            start(entry, &control, &pin, wrong_curve),
+            if name == "schnorr" {
+                "unknown or missing aggregate field"
+            } else {
+                "aggregate curve value type mismatch"
+            },
         );
+        if name == "schnorr" {
+            let mut wrong_kind = signatures.clone();
+            wrong_kind.get_mut(name).unwrap()["fields"][0]["value"]["kind"] = json!("foreign");
+            exact::refused(
+                start(entry, &control, &pin, wrong_kind),
+                "aggregate curve value type mismatch",
+            );
+        }
         let mut missing = signatures.clone();
         missing.get_mut(name).unwrap()["fields"]
             .as_array_mut()
             .unwrap()
             .pop();
-        assert!(
-            start(entry, &control, &pin, missing).is_err(),
-            "{name} admitted a missing field"
+        exact::refused(
+            start(entry, &control, &pin, missing),
+            "aggregate field arity mismatch",
         );
     }
     for (name, order) in [
@@ -1017,9 +1029,9 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
     ] {
         let mut invalid = signatures.clone();
         invalid.get_mut(name).unwrap()["fields"][1]["value"]["bytes"] = json!(scalar_le(order));
-        assert!(
-            start(entry, &control, &pin, invalid).is_err(),
-            "{name} admitted a noncanonical scalar"
+        exact::refused(
+            start(entry, &control, &pin, invalid),
+            "foreign bytes are not canonical",
         );
     }
 
@@ -1034,7 +1046,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
         let plan: Plan =
             serde_json::from_reader(fs::File::open(dir.join(format!("{stem}.impact.json")))?)?;
         let circuit_bytes = fs::read(dir.join(format!("{stem}.zkir")))?;
-        let circuit = IrSource::load(circuit_bytes.as_slice())?;
+        let circuit = load_circuit(circuit_bytes.as_slice())?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let mut inputs = records.clone();
         if entry == "frames" {
@@ -1074,7 +1086,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
         Ok(returned)
@@ -1104,7 +1116,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
 #[test]
 fn signature_helpers_match_known_vectors_and_reject_invalid_preconditions() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     check_signature_vectors(&plan, &circuit);
 }
 
@@ -1149,7 +1161,7 @@ fn foreign_zero(ty: &str) -> Vec<Fr> {
 
 #[test]
 fn signature_results_refuse_another_key_message_or_signature() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let mut claim = signature_execution(&inputs());
     assert_eq!(claim.returns_json(), returns(true, true, true));
     check(&claim, &circuit).unwrap();
@@ -1198,7 +1210,7 @@ fn signature_results_refuse_another_key_message_or_signature() {
 /// These signatures replace an operand that ECDSA cannot use. The replacement must not verify.
 #[test]
 fn an_ecdsa_result_refuses_a_zero_scalar_or_an_identity_sum() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     for (name, curve, refused) in [
         ("k", "Secp256k1", returns(false, true, true)),
         ("p", "Secp256r1", returns(true, false, true)),
@@ -1235,7 +1247,7 @@ fn an_ecdsa_result_refuses_a_zero_scalar_or_an_identity_sum() {
 
 #[test]
 fn signature_inputs_refuse_noncanonical_scalars_and_points_off_the_curve() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let relation = Relation::new(CIRCUIT);
     let mut claim = signature_execution(&wrong_signatures());
     check(&claim, &circuit).unwrap();
@@ -1371,7 +1383,7 @@ fn each_signature_constraint_is_noticed_or_repeated_by_another_instruction() {
 #[test]
 fn ethereum_address_binds_the_key_concatenation_and_the_digest_slice() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let state = create_state(&plan, &BTreeMap::new()).unwrap();
     let execute = |plan: &Plan| {
         let address = coin_structure::contract::ContractAddress::default();
@@ -1394,7 +1406,7 @@ fn ethereum_address_binds_the_key_concatenation_and_the_digest_slice() {
         result.unwrap().expression = Expr::BytesLiteral { length: 20, values };
         refused_in(
             format_args!("changed byte {position}"),
-            execute(&forged).preimage.check(&circuit),
+            execute(&forged).preimage.check(circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -1409,10 +1421,10 @@ fn ethereum_address_binds_the_key_concatenation_and_the_digest_slice() {
     let parts = &mut swapped["instructions"][last("concat")]["inputs"];
     parts.as_array_mut().unwrap().reverse();
     for (name, altered) in [("moved slice", moved), ("swapped concatenation", swapped)] {
-        let altered = IrSource::load(altered.to_string().as_bytes()).unwrap();
+        let altered = load_circuit(altered.to_string().as_bytes()).unwrap();
         refused_in(
             format_args!("{name}"),
-            honest.preimage.check(&altered),
+            honest.preimage.check(altered.as_ir()),
             "Communications commitment mismatch",
         );
     }
@@ -1425,12 +1437,12 @@ fn fresh_signature_helpers_bind_known_vectors_and_key_preconditions() -> anyhow:
     let plan: Plan = serde_json::from_reader(fs::File::open(
         dir.join("SignatureChecks.verify.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(dir.join("SignatureChecks.verify.zkir"))?)?;
+    let circuit = load_circuit(fs::File::open(dir.join("SignatureChecks.verify.zkir"))?)?;
     check_signature_vectors(&plan, &circuit);
     Ok(())
 }
 
-fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
+fn check_signature_vectors(plan: &Plan, circuit: &CheckedCircuit) {
     let initial = create_state(plan, &BTreeMap::new()).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -1445,7 +1457,7 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     let original = execution.preimage.private_transcript[0];
     execution.preimage.private_transcript[0] = original + Fr::from(1u64);
     refused(
-        execution.preimage.check(circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 
@@ -1462,11 +1474,18 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     for encoding in encodings {
         let mut unreduced = supplied.clone();
         unreduced.insert("jResponse".into(), jubjub_scalar(encoding.to_str_radix(10)));
-        assert!(prepare(plan, &unreduced, &initial, params, address).is_err());
+        exact::refused(
+            prepare(plan, &unreduced, &initial, params, address),
+            "invalid input 'jResponse': Jubjub scalar out of range",
+        );
         let mut altered = execution.preimage.clone();
         altered.private_transcript[position] =
             noctium_runtime::canonical_field(&encoding.to_str_radix(10)).unwrap();
-        assert!(altered.check(circuit).is_err(), "response {encoding}");
+        refusal::refused_in(
+            format_args!("response {encoding}"),
+            altered.check(circuit.as_ir()),
+            "Equality constraint failed: Native(",
+        );
     }
 
     let mut high_low_s = supplied.clone();
@@ -1503,9 +1522,10 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     assert_eq!(changed.returns_json(), returns(false, false, false));
 
     let rejects = |name: &str, invalid: &BTreeMap<String, Json>| {
-        assert!(
-            prepare(plan, invalid, &initial, params, address).is_err(),
-            "{name} should abort during prepare"
+        exact::refused_in(
+            name,
+            prepare(plan, invalid, &initial, params, address),
+            "helper assertion failed",
         );
     };
     let mut zero_k_r = supplied.clone();
@@ -1585,7 +1605,7 @@ fn ordinary_ethereum_address_matches_pinned_compact_and_checks_typed_boundary() 
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
     );
-    let circuit = IrSource::load(CIRCUIT)?;
+    let circuit = load_circuit(CIRCUIT)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let contract = coin_structure::contract::ContractAddress::default();

@@ -126,7 +126,10 @@ fn check_wallet_requests(
     ] {
         assert!(text.contains(&field), "{field}");
     }
-    assert!(driver.complete(fund.id, ServiceReply::Failure).is_err());
+    assert_eq!(
+        driver.complete(fund.id, ServiceReply::Failure).err(),
+        Some(client::Error::Identity)
+    );
     assert_eq!(driver.status(), signing);
     driver.complete(sign.id, ServiceReply::Failure).unwrap();
     driver.poll().unwrap();
@@ -197,7 +200,7 @@ fn unbound_adapter_refuses_to_request_wallet_service() {
 fn require_plain_state(driver: &mut Driver) {
     let state = signing_snapshot(approval_descriptor().policy).state;
     driver
-        .require_deployed_state(encode(&*state.contract.get(&test_address(0x42)).unwrap()).unwrap())
+        .require_deployed_state(encode(state.contract.get(&test_address(0x42)).unwrap()).unwrap())
         .unwrap();
 }
 

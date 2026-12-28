@@ -59,7 +59,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/settled_release.rs":
         "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
     "scripts/proofs/native/receipts.rs":
-        "74d652c20a65319ba1fd8ac5481f7ef85df950d10aa763ba24b0eaea32bf2137",
+        "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
@@ -71,9 +71,9 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/linked.rs":
         "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
     "scripts/proofs/native/harness.patch":
-        "f21001acf6c0a5eb535e80f4e31eff92f207529a1f0ccb13fb692915c86191b9",
+        "2b762b0b2e997b59e5c734a87922f6a3f0b7d8708215ea3009c9b5eea817d117",
     "runtime/src/assembly.rs":
-        "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
+        "32609cc2ae88385372d9fd48ff2b8014d52667b4ef1d5c24031fda4899c08a52",
     "runtime/src/assembly/mint_parent_replay.rs":
         "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
     "runtime/src/composition_wire.rs":
@@ -111,27 +111,27 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
         "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
     "proofs/ConfidentialTokenMintProcessorCases.lean":
-        "eaca85c199926d060d52f07874c336973137d6ff14915f00a0d06da23a464689",
+        "e59750f5bd93761f8afc2d359b4414b1abd2e0b8d6938edc48334b8323c2c103",
     "runtime/examples/mint_processor_oracle.rs":
         "8585b61859486acfb2454832fe68100a24651fb3b163c0df124060bce3d17316",
     "examples/openzeppelin/ConfidentialToken.lean":
-        "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
+        "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153",
     "scripts/proofs/check-confidential-token-mint.py":
-        "d677653acaf2c505be5152780df196006261bd3af7a24a96d83523b1e3f84d46",
+        "541af135e41195f27d13375582a6937db9ef8b8de657d114b2aba736bf0de6f9",
     "scripts/proofs/replay-confidential-token-mint.sh":
-        "1d5458e34bf7fcb49e7818a1c707f6a9bf38083c9dc134a4c03dd914553916b8",
+        "0e8076bc5290e273faa6ccddea3cac7acbd15319b2af0cc479278a6cb6734307",
     "scripts/proofs/run-native-assurance.py":
-        "2caf307866ab640d77a79b781d3edf952ab57ada78040d1dc39b73a7ff4f9456",
+        "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "runtime/tests/confidential_token.rs":
-        "c5a770780b94f538e4dc253d8319dede5560a90e2042251fa43d8978abd452ec",
+        "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
     "proofs/ConfidentialTokenMintOperation.lean":
         "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
     "proofs/ConfidentialTokenMintSoundness.lean":
         "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "b5e0b4b2a1ae1dd189b03b1bdf9a7e52d95e32a7f758e412f19eff524b34c078",
+        "2af6a68e50c6b1c913accebfa47efbf1387c43a62369a2f664afd29072e344ee",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
-        "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
+        "78c6b2898cd156b8613d9c761163d0ce5f51bdb98aabd5d4adaa3daf0699bf80",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
         "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
     "proofs/ConfidentialTokenMintProcessorReuse.lean":
@@ -139,9 +139,9 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintProcessorChecks.lean":
         "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
     "proofs/BoundedScalarsProcessorReuse.lean":
-        "8681e8d4ccd7417fd7455a7917f2bf5f49237f90a7944ec46dbf290cc1d13695",
+        "7aabc31540640955856241fa1c7d3813aa962c0756bfbb63c1d6b7d223ec50d8",
     "examples/BoundedScalars.lean":
-        "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+        "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
     "Noctium/Backend/RangeDedup.lean":
         "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
     "Noctium/Verification/RangeDedup.lean":
@@ -151,9 +151,9 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/mint-source-closure.sh":
         "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
-        "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
+        "623ce21de4d1c4eec5f83fb1630b8df545fac62732bbaaef81917cf489366168",
     "scripts/proofs/native/history.rs":
-        "39e01a6229ecedb0d7afc5fdc89a925df12a5fe79e92ffa68b5337605818a7c1",
+        "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
     "proofs/ConfidentialTokenMintRustPoint.lean":
         "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
     "proofs/ConfidentialTokenMintRustWrites.lean":
@@ -197,11 +197,11 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintProcessorReplay.lean":
         "4802252eb71510f7e9e4f2a29d4e23e976355a47a54dfc8d72a6112d6ad2afb3",
     "proofs/ConfidentialTokenMintCompilerImpact.lean":
-        "4e2a21331e07b7d46f09688525bcfba87528208187d80ea727953ec31ab09092",
+        "60e3f37838b2849e9a679fb58a2e32dcee82927e9cf375fee97b479e03c228f0",
     "proofs/ConfidentialTokenMintComparison.lean":
-        "9c594ecfb430ae546b3b9900fc8b2e31f0301d1e3be65088adcb5104eac13341",
+        "c8f520c9b89e063a15a6a134748ddde5a923514a701a298f98aeed6920946bec",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "f34412da278cb02174e1b5c43e078f82579f29c19e16aae2104caaa83a895a7b",
+        "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22",
 }
@@ -216,11 +216,11 @@ BASIS_ARTIFACT_SHA256 = {
     "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
 }
 ARTIFACT_SHA256 = {
-    "noctium.json": "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f",
+    "noctium.json": "5aa6870295b3af55100314262991c635aafcb4823b0bac80ad54bff4d93c6223",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "9240e3f9908fcce4ecbc5d375de9bc058af8244658d31e5440c75579a994e804",
-    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5",
 }
 MINT_CHECKER_PINS = {
     "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[

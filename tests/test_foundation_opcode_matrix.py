@@ -22,15 +22,20 @@ def write_json(path: Path, value: object) -> bytes:
 
 
 def operation_report(operation: str, zkir_bytes: bytes) -> dict:
+    contract, entrypoint = operation.split(".")
+    profile = json.loads(JOIN["SOURCE_PROFILE"].read_bytes())
+    circuit = next(row["circuit"] for row in profile["operations"] if row["operation"] == operation)
     return {
-        "schemaVersion": 1,
-        "operation": operation,
-        "files": [
-            {"role": "manifest", "path": "noctium.json", "bytes": 10,
-             "sha256": "1" * 64},
-            {"role": "zkir", "path": JOIN["OPERATION_FILES"][operation],
+        "schemaVersion": 1, "status": "operation-artifacts-associated",
+        "operation": {"contract": contract, "entrypoint": entrypoint, "circuit": circuit,
+                      "circuitFile": operation + ".zkir", "planFile": operation + ".impact.json"},
+        "targetProfile": {"name": JOIN["CURRENT"].name, "sha256": JOIN["PROFILE_SHA256"],
+                          "bytes": JOIN["PROFILE_PATH"].stat().st_size},
+        "manifest": {"file": "noctium.json", "bytes": 10, "sha256": "1" * 64},
+        "artifacts": [
+            {"role": "zkir", "file": JOIN["OPERATION_FILES"][operation],
              "bytes": len(zkir_bytes), "sha256": hashlib.sha256(zkir_bytes).hexdigest()},
-            {"role": "impact", "path": operation + ".impact.json", "bytes": 10,
+            {"role": "impact", "file": operation + ".impact.json", "bytes": 10,
              "sha256": "2" * 64},
         ],
     }
@@ -45,6 +50,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
         profile = json.loads(JOIN["PROFILE_PATH"].read_bytes())
         target = JOIN["target_identity"](profile)
         self.artifacts = {}
+        source = json.loads(JOIN["SOURCE_PROFILE"].read_bytes())
         rows = []
         for operation, opcodes in [
             ("PrivateClaim.claim", ["assert", "impact", "assert"]),
@@ -60,18 +66,30 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
             }
             contents = write_json(directory / JOIN["OPERATION_FILES"][operation], zkir)
             self.artifacts[operation] = directory
-            rows.append({"operation": operation, "operationArtifacts": operation_report(operation, contents)})
+            roles = []
+            for spec in source["assuranceRoles"]:
+                role = spec["name"]
+                item = {"schemaVersion": 1, "role": role, "operation": operation, "profile": JOIN["PROFILE_NAME"],
+                        "profileSha256": JOIN["SOURCE_SHA256"], "criterion": spec["criterion"]}
+                if role in ("source-policy", "privacy", "artifact-bytes"):
+                    item.update(status="checked-within-admitted-fragment" if role == "privacy" else "checked",
+                                dischargeEvidence={"kind": "unit-test"})
+                else:
+                    item.update(status="open", repairAction=spec["repairAction"], dischargeEvidence=None)
+                roles.append(item)
+            rows.append({"operation": operation, "operationArtifacts": operation_report(operation, contents),
+                         "compiledContractVerified": False, "specificationReviewVerified": False, "assuranceRoles": roles})
         self.foundation = {
             "schemaVersion": 1,
-            "profile": JOIN["PROFILE_NAME"],
+            "profile": JOIN["PROFILE_NAME"], "profileSha256": JOIN["SOURCE_SHA256"],
             "status": "source-evidence-checked",
             "targetProfile": target,
             "scope": {"operations": list(JOIN["OPERATIONS"]), "constructors": "not covered"},
             "openRequirements": [
-                {"operation": operation, "profile": JOIN["PROFILE_NAME"],
-                 "requirement": requirement, "status": "open", "requiredEvidence": "still open"}
+                {"operation": operation, **spec, "status": "open",
+                 "origin": f"profiles/foundation-source-v1.json#/openRequirements/{index}"}
                 for operation in JOIN["OPERATIONS"]
-                for requirement in JOIN["OPEN_REQUIREMENTS"]
+                for index, spec in enumerate(source["openRequirements"])
             ],
             "operations": rows,
         }
@@ -181,14 +199,51 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate_matrix_json_opcode: add"):
             JOIN["matrix_opcode_rows"](matrix)
 
+    def test_no_obligation_is_discharged(self):
+        gaps = self.join()["openRequirements"]
+        self.assertEqual(len(gaps), 16)
+        for name in JOIN["OPERATIONS"]:
+            selected = [item for item in gaps if item["operation"] == name]
+            self.assertEqual([item["requirement"] for item in selected], [
+                "source-elaboration", "native-soundness", "native-completeness", "native-observation-correspondence",
+                "abi-witness-conformance", "artifact-certificate", "deployed-identity", "independent-specification-review",
+            ])
+            self.assertEqual([item["relatedRole"] for item in selected], [
+                "elaboration", "native-soundness", "native-completeness", "privacy", "abi-witness", "artifact-bytes",
+                "deployed-identity", None])
+            self.assertEqual([item["name"] for item in selected], [
+                "source-elaboration", "native-semantics", "native-semantics", "native-semantics", "native-semantics",
+                "deployment-identity", "deployment-identity", "independent-review"])
+            self.assertTrue(all(item["status"] == "open" for item in selected))
+
+    def test_crossed_or_extended_source_is_rejected(self):
+        for path, value in [
+            (("profileSha256",), "0" * 64), (("openRequirements", 0, "origin"), "crossed"),
+            (("operations", 0, "compiledContractVerified"), True),
+            (("operations", 0, "assuranceRoles", 1, "status"), "checked"),
+            (("operations", 0, "assuranceRoles", 1, "dischargeEvidence"), {"claim": True}),
+            (("operations", 0, "assuranceRoles", 2, "criterion"), "different"),
+            (("operations", 0, "assuranceRoles", 4, "status"), "checked"),
+            (("operations", 0, "assuranceRoles", 5, "role"), "elaboration"),
+            (("operations", 0, "operationArtifacts", "operation", "contract"), "BoundedScalars"),
+            (("operations", 0, "operationArtifacts", "artifacts", 0, "file"), "../PrivateClaim.claim.zkir"),
+        ]:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "^foundation_"):
+                report = deepcopy(self.foundation)
+                parent = report
+                for key in path[:-1]:
+                    parent = parent[key]
+                parent[path[-1]] = value
+                JOIN["build_evidence"](json.dumps(report).encode(), self.artifacts)
+
     def test_required_open_gap_cannot_be_dropped(self):
         report = deepcopy(self.foundation)
         report["openRequirements"] = [
             item for item in report["openRequirements"]
-            if not (item["operation"] == "PrivateClaim.claim" and item["requirement"] == "native-soundness")
+            if not (item["operation"] == "PrivateClaim.claim" and item["name"] == "native-semantics")
         ]
         contents = json.dumps(report, sort_keys=True, separators=(",", ":")).encode()
-        with self.assertRaisesRegex(ValueError, "foundation_open_requirements_incomplete: PrivateClaim.claim"):
+        with self.assertRaisesRegex(ValueError, "foundation_open_requirements_incomplete"):
             JOIN["build_evidence"](contents, self.artifacts)
 
 

@@ -22,10 +22,10 @@ pub(crate) fn recoverable_operations(
         let Some(prior) = ready.operations.get(&**name) else {
             return false;
         };
-        if &*prior == &**value {
+        if *prior == **value {
             continue;
         }
-        let Ok(operation) = std::str::from_utf8(&**name) else {
+        let Ok(operation) = std::str::from_utf8(name) else {
             return false;
         };
         let Some(circuit) = authenticated_circuit(operation) else {
@@ -121,6 +121,10 @@ impl WitnessContractTarget {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the old and new operation material distinct from the authority inputs"
+)]
 pub(crate) fn build_ir_update(
     ready: &ContractState<Db>,
     current: &ContractState<Db>,
@@ -246,7 +250,7 @@ pub(super) mod tests {
     #[test]
     fn insert_and_remove_one_authenticated_ir() {
         let ir = include_bytes!("../../../tests/zkir321/boolean-deserialization-contract.zkir");
-        assert!(IrSource::load(&ir[..]).is_ok());
+        assert!(crate::load_circuit(&ir[..]).is_ok());
         let mut rng = StdRng::seed_from_u64(1659);
         let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
         let foreign = base_crypto::schnorr::SigningKey::sample(&mut rng);

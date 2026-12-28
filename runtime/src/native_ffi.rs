@@ -175,7 +175,7 @@ struct CompositionOwner {
     bundle: artifacts::VerifiedBundle,
     parameters: TrustedParameters,
     entry_point: EntryPointBuf,
-    circuit: crate::zkir::IrSource,
+    circuit: crate::CheckedCircuit,
     execution: crate::Execution,
     snapshot: LedgerState<crate::Db>,
     address: ContractAddress,
@@ -273,7 +273,7 @@ fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32
 /// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
 /// and refusing it would keep private bytes and slots until the process ends.
 fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
+    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
 }
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {
@@ -1294,6 +1294,7 @@ thread_local! {
 }
 
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+#[doc = "# Safety\nA non-null output must be writable for capacity bytes and must not overlap the reason text."]
 pub unsafe extern "C" fn noctium_native_bundle_reason(out: *mut u8, capacity: usize) -> usize {
     let code = BUNDLE_REASON.get().as_bytes();
     if out.is_null() || capacity < code.len() {

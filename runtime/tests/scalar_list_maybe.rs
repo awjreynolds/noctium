@@ -1,7 +1,7 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -10,11 +10,11 @@ use transient_crypto::curve::Fr;
 #[ignore = "requires fresh NativeScalarListMaybe artifacts in NOCTIUM_SCALAR_LIST_MAYBE_DIR"]
 fn list_head_returns_one_typed_maybe() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_SCALAR_LIST_MAYBE_DIR")?);
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let name = format!("NativeScalarListMaybe.{entry}");
         Ok((
             serde_json::from_slice(&fs::read(directory.join(format!("{name}.impact.json")))?)?,
-            IrSource::load(fs::File::open(directory.join(format!("{name}.zkir")))?)?,
+            load_circuit(fs::File::open(directory.join(format!("{name}.zkir")))?)?,
         ))
     };
     let (head, head_circuit) = load("head")?;

@@ -1,3 +1,5 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -5,9 +7,9 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -103,7 +105,7 @@ fn session_with_budget(control: &Json, attempt_id: &str, requests: usize) -> Res
         .as_str()
         .expect("target entrypoint")
         .to_owned();
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control, attempt_id, requests),
@@ -112,7 +114,7 @@ fn session_with_budget(control: &Json, attempt_id: &str, requests: usize) -> Res
             contract_address: "a".repeat(64),
             entrypoint,
         }),
-    )?)
+    )
 }
 
 fn reply(request: &Json, attempt_id: &str, outcome: &str) -> TypedResponse {
@@ -174,10 +176,13 @@ fn check_range(root: &std::path::Path, entry: &str, count: u32) -> Result<()> {
     assert_eq!(Limits::default().requests, 64);
 
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let attempt = "c".repeat(64);
     let budget = count as usize + 1;
-    assert!(session_with_budget(&control, &attempt, MAX_TYPED_REQUESTS + 1).is_err());
+    refused(
+        session_with_budget(&control, &attempt, MAX_TYPED_REQUESTS + 1),
+        "host limit exceeded",
+    );
     let mut accepted = session_with_budget(&control, &attempt, budget)
         .context("start session with the full request budget")?;
     let mut seen = Vec::with_capacity(count as usize);

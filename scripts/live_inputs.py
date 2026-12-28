@@ -30,13 +30,15 @@ def program_files(root, target):
         folder = "examples" if target == "native_client" else "tests"
         files.add(runtime / folder / f"{target}.rs")
         folders.append(f"{folder}/{target}")
+        if target == "typed_witness_localnet":
+            files.add(runtime / "tests/guarded_witness/impact.rs")
         if target == "deployment_audit":
             folders.append("examples/claim_deployment")
     for folder in folders:
         files.update(p for p in (runtime / folder).rglob("*") if p.is_file())
     found = {str(p.relative_to(root)) for p in files}
     if target == "deployment_audit":
-        found.add("scripts/compiler_identity.py")
+        found.update(("scripts/compiler_identity.py", "scripts/cargo_target.py"))
         for name in SOURCES:
             source = root / name
             if source.is_dir():

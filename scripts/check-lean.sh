@@ -17,9 +17,6 @@ trap 'rm -rf "$artifact_dir"' EXIT
 .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
   --output "$artifact_dir/strict"
-.lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
-  --ledger-read-bound UInt128BoundProbe.readSupply --output "$artifact_dir/optimized"
 NOCTIUM_UINT128_READ_BOUND_ARTIFACT_DIR="$artifact_dir" \
   lake env lean tests/UInt128LedgerReadBoundArtifacts.lean
 
@@ -28,4 +25,5 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch" "$artifact_dir"' EXIT
 lake exe noctium compile examples/PrivateClaim.lean --output "$scratch/claim"
 bash scripts/proofs/check-private-claim.sh
+bash tests/cli-help.sh
 bash tests/component-disclosure-cli.sh

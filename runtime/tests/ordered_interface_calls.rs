@@ -1,11 +1,12 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -27,10 +28,10 @@ fn bytes32(value: HashOutput) -> Json {
     json!({"kind":"bytes","values":value.0})
 }
 
-fn fixture(stem: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn fixture(stem: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let root = artifacts();
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -68,7 +69,7 @@ fn callee_inputs(amount: &str, accepted: bool) -> BTreeMap<String, Json> {
 
 fn checked_call<'a>(
     execution: &'a noctium_runtime::Execution,
-    relation: &'a IrSource,
+    relation: &'a CheckedCircuit,
     state: ChargedState<Db>,
     address: ContractAddress,
     entry: &str,
@@ -195,7 +196,9 @@ fn ordered_typed_claims_match_two_targets_and_reject_swaps() -> anyhow::Result<(
             oracle["active"]["claims"][index]["target"]
         );
     }
-    let assemble = |parent: &noctium_runtime::Execution, second_entry: &str| {
+    let assemble = |parent: &noctium_runtime::Execution,
+                    second_call: &noctium_runtime::Execution,
+                    second_entry: &str| {
         assemble_checked_calls(
             &[
                 checked_call(
@@ -215,7 +218,7 @@ fn ordered_typed_claims_match_two_targets_and_reject_swaps() -> anyhow::Result<(
                     101,
                 ),
                 checked_call(
-                    &second,
+                    second_call,
                     &callee_relation,
                     callee_state.clone(),
                     second_address,
@@ -228,18 +231,40 @@ fn ordered_typed_claims_match_two_targets_and_reject_swaps() -> anyhow::Result<(
             &mut OsRng,
         )
     };
-    let intent = assemble(&active, "readPair")?;
+    let intent = assemble(&active, &second, "readPair")?;
     assert_eq!(intent.calls().count(), 3);
 
     let wrong_target = prepare_caller(caller_inputs(second_address, first_address, true))?;
     check(&wrong_target, &caller_relation)?;
-    assert!(assemble(&wrong_target, "readPair").is_err());
-    assert!(assemble(&active, "wrongSelector").is_err());
+    exact::refused(
+        assemble(&wrong_target, &second, "readPair"),
+        "contract claim has no matching later call in this intent",
+    );
+    exact::refused(
+        assemble(&active, &second, "wrongSelector"),
+        "native entrypoint differs from the checked relation",
+    );
+    let mut renamed = prepare(
+        &callee_plan,
+        &callee_inputs("9", false),
+        &callee_state,
+        &INITIAL_PARAMETERS,
+        second_address,
+    )?;
+    renamed.preimage.key_location.0 = "wrongSelector".into();
+    check(&renamed, &callee_relation)?;
+    exact::refused(
+        assemble(&active, &renamed, "wrongSelector"),
+        "contract claim has no matching later call in this intent",
+    );
     let mut wrong_result = caller_inputs(first_address, second_address, true);
     wrong_result.insert("secondExpectedAmount".into(), json!("10"));
     let wrong_result = prepare_caller(wrong_result)?;
     check(&wrong_result, &caller_relation)?;
-    assert!(assemble(&wrong_result, "readPair").is_err());
+    exact::refused(
+        assemble(&wrong_result, &second, "readPair"),
+        "contract claim has no matching later call in this intent",
+    );
 
     let inactive = prepare_caller(caller_inputs(first_address, second_address, false))?;
     check(&inactive, &caller_relation)?;

@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::{Context as _, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Expr, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -54,7 +54,7 @@ fn snapshot(state: &ChargedState<Db>) -> Json {
 
 fn checked(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Result<(ChargedState<Db>, BTreeMap<String, Json>)> {
@@ -80,11 +80,11 @@ fn selected_record_set_reset_preserves_sibling_and_binds_count() -> Result<()> {
     let compact: Json = serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
     assert_eq!(compact["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
     assert_eq!(compact["runtime"], "0.23.0");
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("NestedRecordSetReset.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (init, init_relation) = load("initOwner")?;
@@ -189,7 +189,7 @@ fn selected_record_set_reset_preserves_sibling_and_binds_count() -> Result<()> {
         ContractAddress::default(),
     )?;
     refused(
-        execution.preimage.check(&reset_relation),
+        execution.preimage.check(reset_relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

@@ -135,10 +135,6 @@
   "count": 1,
   "reason": "docs/development/sdk-scalar-edition-bigbang-19.json pins this file; name the texts when that record is made again"
  },
- "scripts/proofs/BoundedScalarsCost.lean": {
-  "count": 2,
-  "reason": "the certificate returns Bool; the test also checks the missing assertion or changed storage binding"
- },
  "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean": {
   "count": 2,
   "reason": "docs/development/mint-replays-2026-12-26.json pins this file; name the texts when that record is made again"

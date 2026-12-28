@@ -1,9 +1,8 @@
 //! Native execution of the bounded Noctium plan schema. No process or JavaScript API.
 use crate::aggregates::Schema;
 use crate::root_layout::{
-    MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
+    LogicalDepth, MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
 };
-use crate::zkir::IrSource;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use base_crypto::hash::HashOutput;
@@ -4054,31 +4053,26 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                         .and_then(|previous| plan.operations.get(previous))
                     {
                         let (previous, _) = unguarded_operation(previous);
-                        if let Instruction::IndexPath { slot, keys, .. } = previous {
-                            if !keys.is_empty()
-                                && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
-                                    == Some(schema)
-                            {
-                                if let Some((
-                                    Instruction::Push { storage: true, .. },
-                                    value_guard,
-                                )) = plan.operations.get(index + 1).map(unguarded_operation)
-                                {
-                                    let (insert, insert_guard) = plan
-                                        .operations
-                                        .get(index + 2)
-                                        .map(unguarded_operation)
-                                        .ok_or_else(|| {
-                                            anyhow!("nested record Map write has no insertion")
-                                        })?;
-                                    ensure!(
-                                        value_guard == guard
-                                            && insert_guard == guard
-                                            && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
-                                        "nested record Map insertion depth or guard differs from its indexed path"
-                                    );
-                                }
-                            }
+                        if let Instruction::IndexPath { slot, keys, .. } = previous
+                            && !keys.is_empty()
+                            && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
+                                == Some(schema)
+                            && let Some((Instruction::Push { storage: true, .. }, value_guard)) =
+                                plan.operations.get(index + 1).map(unguarded_operation)
+                        {
+                            let (insert, insert_guard) = plan
+                                .operations
+                                .get(index + 2)
+                                .map(unguarded_operation)
+                                .ok_or_else(|| {
+                                    anyhow!("nested record Map write has no insertion")
+                                })?;
+                            ensure!(
+                                value_guard == guard
+                                    && insert_guard == guard
+                                    && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
+                                "nested record Map insertion depth or guard differs from its indexed path"
+                            );
                         }
                     }
                 } else {
@@ -4492,11 +4486,10 @@ fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
 }
 
 fn is_typed_scalar(ty: &ScalarType) -> bool {
-    match ty {
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    }
+    matches!(
+        ty,
+        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
+    )
 }
 
 fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
@@ -4585,7 +4578,7 @@ fn record_component_names(
         let expected_name = checked
             .aggregate
             .as_ref()
-            .and_then(|_| field.name.as_ref())
+            .and(field.name.as_ref())
             .map(|name| format!("{}_{}", read.name, name));
         ensure!(
             component_type == field.ty
@@ -5060,7 +5053,10 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 }
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
-    ensure!(plan.continuations.is_empty(), "typed call requires continuation preparation");
+    ensure!(
+        plan.continuations.is_empty(),
+        "typed call requires continuation preparation"
+    );
     validate_opaque_bytes_codec(plan)?;
     ensure!(plan.schema_version == 2, "unsupported plan schema");
     ensure!(
@@ -5945,11 +5941,10 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
             ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
         }
     };
-    let typed_scalar = match &parsed {
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    };
+    let typed_scalar = matches!(
+        &parsed,
+        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
+    );
     let encoded = if parsed == ScalarType::OpaqueBytes {
         aligned_opaque_bytes(&decoded)?
     } else if parsed == ScalarType::OpaqueString {
@@ -6829,7 +6824,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range does not select byte leaves",
+        );
     }
 
     #[test]
@@ -6843,7 +6841,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
     }
 
     #[test]
@@ -6857,7 +6858,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
 
         let mut view = return_view();
         view.packed_bytes_fields[0].byte_length = usize::MAX;
@@ -6868,7 +6872,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
     }
 
     #[test]
@@ -6962,7 +6969,8 @@ mod packed_return_view_tests {
                     ),
                     ("result_value".into(), value.clone()),
                 ];
-                let reconstructed = reconstruct_return_views(&[view.clone()], &values).unwrap();
+                let reconstructed =
+                    reconstruct_return_views(std::slice::from_ref(&view), &values).unwrap();
                 assert_eq!(
                     reconstructed[0].1,
                     json!({"kind":"tuple", "items":[
@@ -7010,17 +7018,20 @@ mod packed_return_view_tests {
         let view = optional_opaque_view("OpaqueBytes", "O");
         let mut invalid_schema = optional_opaque_schema("OpaqueBytes", "O");
         invalid_schema["layout"]["items"][1]["type"] = json!("OpaqueSecret");
-        assert!(Schema::from_json(&serde_json::to_vec(&invalid_schema).unwrap()).is_err());
+        refused(
+            Schema::from_json(&serde_json::to_vec(&invalid_schema).unwrap()),
+            "unsupported scalar type",
+        );
 
-        assert!(
+        refused(
             validate_return_views_specs(
                 std::slice::from_ref(&view),
                 [
                     ("result_is_some", "Native", "public"),
                     ("result_value", "OpaqueString", "public"),
                 ],
-            )
-            .is_err()
+            ),
+            "composite return field type differs from its qualified schema",
         );
 
         let values = vec![
@@ -7030,7 +7041,10 @@ mod packed_return_view_tests {
             ),
             ("result_value".into(), Value::OpaqueString("wrong".into())),
         ];
-        assert!(reconstruct_return_views(&[view], &values).is_err());
+        refused(
+            reconstruct_return_views(&[view], &values),
+            "opaque return type differs from its qualified schema",
+        );
 
         let schema = Schema::from_json(
             &serde_json::to_vec(&optional_opaque_schema("OpaqueBytes", "O")).unwrap(),
@@ -7050,10 +7064,9 @@ mod packed_return_view_tests {
             {"kind":"bool", "value":false},
             {"kind":"opaqueBytes", "values":[7, 256]}
         ]});
-        assert!(
-            schema
-                .validate_value_json(&serde_json::to_vec(&malformed).unwrap())
-                .is_err()
+        refused(
+            schema.validate_value_json(&serde_json::to_vec(&malformed).unwrap()),
+            "expected canonical opaque byte integer",
         );
     }
 }
@@ -8129,16 +8142,16 @@ impl PreparationCursor {
         } else {
             Some(instruction)
         };
-        if let Some(operation) = operation {
-            if let Some(input) = probe_instruction(
+        if let Some(operation) = operation
+            && let Some(input) = probe_instruction(
                 operation,
                 &self.plan,
                 &self.env,
                 &self.deferred_outputs,
                 self.previous_index.as_ref(),
-            )? {
-                return Ok(PreparationStep::PendingInputs(vec![input]));
-            }
+            )?
+        {
+            return Ok(PreparationStep::PendingInputs(vec![input]));
         }
         self.execute_next()
     }
@@ -8259,7 +8272,7 @@ impl PreparationCursor {
         let instruction = match i {
             Instruction::Guarded { guard, operation } => {
                 validate_guarded_shape(operation)?;
-                let active = evaluate(guard, &env)?.boolean()?;
+                let active = evaluate(guard, env)?.boolean()?;
                 if !active {
                     let counts = match root_write_slot(plan, index) {
                         Some(slot) => {
@@ -8429,7 +8442,7 @@ impl PreparationCursor {
                             env.insert(read.name.clone(), value);
                             let projected = expressions
                                 .iter()
-                                .map(|expression| evaluate(expression, &env)?.field())
+                                .map(|expression| evaluate(expression, env)?.field())
                                 .collect::<Result<Vec<_>>>()?;
                             ensure!(
                                 projected == encoded,
@@ -8597,7 +8610,7 @@ impl PreparationCursor {
         {
             advance_native_state_prefix(
                 prefix_context,
-                &program,
+                program,
                 &mut materialized_prefix,
                 mutation_boundary,
                 cost,
@@ -8623,7 +8636,7 @@ impl PreparationCursor {
                             key.alignment == stored_alignment(&key_type).as_ref(),
                             "map key alignment mismatch"
                         );
-                        aligned_ledger_key(&key.expression, &key_type, &env)
+                        aligned_ledger_key(&key.expression, &key_type, env)
                     })
                     .transpose()?;
                 let values = map_key.into_iter().collect::<Vec<_>>();
@@ -8636,7 +8649,7 @@ impl PreparationCursor {
                 push_path,
                 keys,
             } => {
-                let (op, values) = native_index(plan, *slot, keys, *push_path, &env)?;
+                let (op, values) = native_index(plan, *slot, keys, *push_path, env)?;
                 current_index = Some((*slot, values));
                 op
             }
@@ -8647,9 +8660,9 @@ impl PreparationCursor {
                 keys,
             } => {
                 let record = checked_record_key_schema(schema)?;
-                let fields = record_values_from_expressions(&record, expressions, &env)?;
+                let fields = record_values_from_expressions(&record, expressions, env)?;
                 let key = aligned_record_value(&record, &fields)?;
-                let (_, mut values) = native_index(plan, *slot, keys, false, &env)?;
+                let (_, mut values) = native_index(plan, *slot, keys, false, env)?;
                 values.push(key);
                 let index = path_index(&state_path(plan, *slot, &values)?, false)?;
                 current_index = Some((*slot, values));
@@ -8665,10 +8678,10 @@ impl PreparationCursor {
                     && let Some((slot, parents)) = &previous_index
                     && let Some(ty) = projected_key_type(plan, *slot, parents.len())?
                 {
-                    let key = aligned_ledger_key(expression, &ty, &env)?;
+                    let key = aligned_ledger_key(expression, &ty, env)?;
                     push_native_state(StateValue::Cell(Sp::new(key)), false)?
                 } else {
-                    let value = evaluate(expression, &env)?;
+                    let value = evaluate(expression, env)?;
                     if *storage {
                         validate_storage_scalar_type(&value.scalar_type())?;
                         validate_root_cell_write(plan, index, instruction_guard, alignment)?;
@@ -8715,13 +8728,13 @@ impl PreparationCursor {
                     );
                     let value = {
                         if !*storage && matches!(&ty, ScalarType::Foreign(_)) {
-                            let value = evaluate(foreign_key_projection(expressions, &ty)?, &env)?;
+                            let value = evaluate(foreign_key_projection(expressions, &ty)?, env)?;
                             validate_ledger_key_value(&ty, &value)?;
                             value
                         } else {
                             let fields = expressions
                                 .iter()
-                                .map(|expression| evaluate(expression, &env)?.field())
+                                .map(|expression| evaluate(expression, env)?.field())
                                 .collect::<Result<Vec<_>>>()?;
                             decode_typed_scalar(&ty, &fields)?
                         }
@@ -8738,7 +8751,7 @@ impl PreparationCursor {
                     } else {
                         checked_record_key_schema(schema)?
                     };
-                    let fields = record_values_from_expressions(&schema, expressions, &env)?;
+                    let fields = record_values_from_expressions(&schema, expressions, env)?;
                     Op::Push {
                         storage: *storage,
                         value: StateValue::Cell(Sp::new(aligned_record_value(&schema, &fields)?))
@@ -8770,63 +8783,62 @@ impl PreparationCursor {
                     _ => None,
                 };
                 let mut produced = Vec::new();
-                if let Some(name) = read_reference {
-                    if !env.contains_key(name) {
-                        let member_read = member_result_pending
-                            && read.ty == "Bool"
-                            && alignment == "bit"
-                            && name == &read.name;
-                        if has_written {
-                            advance_native_state_prefix(
-                                prefix_context,
-                                &program,
-                                &mut materialized_prefix,
-                                mutation_boundary,
-                                cost,
-                            )?;
-                        }
-                        let read_context = if has_written {
-                            &prefix_context
-                        } else {
-                            &context
-                        };
-                        let value = if member_read {
-                            Value::Bool(native_member_result(
-                                read_context,
-                                &program[materialized_prefix..],
-                                cost,
-                            )?)
-                        } else {
-                            let (slot, keys) = previous_index
-                                .as_ref()
-                                .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
-                            if alignment == "u64" {
-                                ensure!(
-                                    counter_schema(plan, *slot, keys.len())?,
-                                    "counter read path schema mismatch"
-                                );
-                            }
-                            if read_type.bytes_length().is_some() {
-                                validate_byte_read_projections(read, &read_type)?;
-                            }
-                            if (keys.len() == 1
-                                && ordinary_record_map_schema(plan, *slot).is_some())
-                                || is_typed_scalar(&read_type)
-                                || read_type.bytes_length().is_some()
-                                || matches!(
-                                    read_type,
-                                    ScalarType::OpaqueBytes | ScalarType::OpaqueString
-                                )
-                            {
-                                validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
-                            }
-                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
-                        };
-                        env.insert(name.clone(), value);
-                        produced.push(name.clone());
+                if let Some(name) = read_reference
+                    && !env.contains_key(name)
+                {
+                    let member_read = member_result_pending
+                        && read.ty == "Bool"
+                        && alignment == "bit"
+                        && name == &read.name;
+                    if has_written {
+                        advance_native_state_prefix(
+                            prefix_context,
+                            program,
+                            &mut materialized_prefix,
+                            mutation_boundary,
+                            cost,
+                        )?;
                     }
+                    let read_context = if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    };
+                    let value = if member_read {
+                        Value::Bool(native_member_result(
+                            read_context,
+                            &program[materialized_prefix..],
+                            cost,
+                        )?)
+                    } else {
+                        let (slot, keys) = previous_index
+                            .as_ref()
+                            .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
+                        if alignment == "u64" {
+                            ensure!(
+                                counter_schema(plan, *slot, keys.len())?,
+                                "counter read path schema mismatch"
+                            );
+                        }
+                        if read_type.bytes_length().is_some() {
+                            validate_byte_read_projections(read, &read_type)?;
+                        }
+                        if (keys.len() == 1 && ordinary_record_map_schema(plan, *slot).is_some())
+                            || is_typed_scalar(&read_type)
+                            || read_type.bytes_length().is_some()
+                            || matches!(
+                                read_type,
+                                ScalarType::OpaqueBytes | ScalarType::OpaqueString
+                            )
+                        {
+                            validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
+                        }
+                        read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
+                    };
+                    env.insert(name.clone(), value);
+                    produced.push(name.clone());
                 }
-                let value = evaluate(expression, &env)?;
+                let value = evaluate(expression, env)?;
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign comparisons require a typed field schema"
@@ -8871,7 +8883,7 @@ impl PreparationCursor {
                     if has_written {
                         advance_native_state_prefix(
                             prefix_context,
-                            &program,
+                            program,
                             &mut materialized_prefix,
                             mutation_boundary,
                             cost,
@@ -8893,7 +8905,7 @@ impl PreparationCursor {
                     let produced = vec![read.name.clone()];
                     let projected = expressions
                         .iter()
-                        .map(|expression| evaluate(expression, &env)?.field())
+                        .map(|expression| evaluate(expression, env)?.field())
                         .collect::<Result<Vec<_>>>()?;
                     ensure!(projected == fields, "typed read projections mismatch");
                     event = Some(read_event(read, true, env, produced));
@@ -8915,7 +8927,7 @@ impl PreparationCursor {
                     if has_written {
                         advance_native_state_prefix(
                             prefix_context,
-                            &program,
+                            program,
                             &mut materialized_prefix,
                             mutation_boundary,
                             cost,
@@ -8943,7 +8955,7 @@ impl PreparationCursor {
                 expression,
             } => {
                 let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let read = plan
                     .reads
                     .get(read_index)
@@ -8959,11 +8971,7 @@ impl PreparationCursor {
                 );
                 let (length, _) = native_list_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     schema,
@@ -8993,7 +9001,7 @@ impl PreparationCursor {
                 expression,
             } => {
                 validate_map_size_path(plan, *slot, keys.len())?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let read = plan
                     .reads
                     .get(read_index)
@@ -9043,7 +9051,7 @@ impl PreparationCursor {
                 destination,
             } => {
                 validate_map_size_path(plan, *slot, keys.len())?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let read_context = if has_written {
                     &prefix_context
                 } else {
@@ -9091,14 +9099,10 @@ impl PreparationCursor {
                 destination,
             } => {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let tree_state = read_state_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                 )?;
@@ -9135,7 +9139,7 @@ impl PreparationCursor {
                 destination,
             } => {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let read_context = if has_written {
                     &prefix_context
                 } else {
@@ -9143,7 +9147,7 @@ impl PreparationCursor {
                 };
                 let tree_state = read_state_value(plan, read_context, *slot, &values)?;
                 let (tree, _, history) = merkle_tree_parts(&tree_state, *depth, historic)?;
-                let expected_root = evaluate(expected, &env)?.field()?;
+                let expected_root = evaluate(expected, env)?.field()?;
                 let expected_key = field_value(expected_root);
                 let result = if let Some(history) = history {
                     if let Some(entry) = history.get(&expected_key) {
@@ -9194,21 +9198,17 @@ impl PreparationCursor {
                 hash,
             } => {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
-                let (root_index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
                 let tree_state = read_state_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                 )?;
                 let (_, count, _) = merkle_tree_parts(&tree_state, *depth, historic)?;
                 let capacity = 1u64 << depth;
                 ensure!(count < capacity, "MerkleTree is full");
-                let hash = evaluate(hash, &env)?;
+                let hash = evaluate(hash, env)?;
                 let Value::Bytes(bytes) = &hash else {
                     bail!("MerkleTree inserted hash must be Bytes32")
                 };
@@ -9238,7 +9238,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + 1).try_into()?,
+                    n: LogicalDepth(keys.len() + 2).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeInsertHashIndex {
@@ -9249,7 +9249,7 @@ impl PreparationCursor {
                 index,
             } => {
                 let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
-                let (root_index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
                 let read_context = if has_written {
                     &prefix_context
                 } else {
@@ -9259,7 +9259,7 @@ impl PreparationCursor {
                 merkle_tree_parts(&tree_state, *depth, historic)?;
                 let capacity = 1u64 << depth;
 
-                let index_value = evaluate(index, &env)?;
+                let index_value = evaluate(index, env)?;
                 let Value::UInt { number, maximum } = &index_value else {
                     bail!("MerkleTree insertion index must be UInt64")
                 };
@@ -9274,7 +9274,7 @@ impl PreparationCursor {
                 );
                 let index_value = aligned(&index_value, "u64")?;
 
-                let hash = evaluate(hash, &env)?;
+                let hash = evaluate(hash, env)?;
                 let Value::Bytes(ref bytes) = hash else {
                     bail!("MerkleTree inserted hash must be Bytes32")
                 };
@@ -9314,7 +9314,9 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + usize::from(historic)).try_into()?,
+                    n: LogicalDepth(keys.len() + 1 + usize::from(historic))
+                        .physical(root_depth)?
+                        .0,
                 }
             }
             Instruction::ListHead {
@@ -9324,7 +9326,7 @@ impl PreparationCursor {
                 expressions,
             } => {
                 let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let read = plan
                     .reads
                     .get(read_index)
@@ -9335,11 +9337,7 @@ impl PreparationCursor {
                 );
                 let (_, head) = native_list_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     list_element_schema_at_path(plan, *slot, keys.len())?,
@@ -9384,14 +9382,10 @@ impl PreparationCursor {
                 expressions,
             } => {
                 let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
-                let (index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
                 native_list_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     list_element_schema_at_path(plan, *slot, keys.len())?,
@@ -9401,7 +9395,7 @@ impl PreparationCursor {
                         expressions.len() == 1,
                         "scalar List push requires one expression"
                     );
-                    let value = evaluate(&expressions[0], &env)?;
+                    let value = evaluate(&expressions[0], env)?;
                     ensure!(
                         value.scalar_type() == ty,
                         "scalar List push expression type mismatch"
@@ -9410,7 +9404,7 @@ impl PreparationCursor {
                     aligned_storage_cell(&value)?
                 } else {
                     let checked = checked_list_record_schema(schema)?;
-                    let fields = record_values_from_expressions(&checked, expressions, &env)?;
+                    let fields = record_values_from_expressions(&checked, expressions, env)?;
                     aligned_record_value(&checked, &fields)?
                 };
                 let node = StateValue::Array(
@@ -9441,19 +9435,15 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth + 1).try_into()?,
+                    n: LogicalDepth::list_push(keys.len()).physical(root_depth)?.0,
                 }
             }
             Instruction::ListPopFront { slot, keys } => {
                 let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
-                let (index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
                 native_list_value(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     schema,
@@ -9470,18 +9460,18 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MapRemove { slot, keys } => {
                 ensure!(!keys.is_empty(), "map removal requires a key");
-                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
                 push_last_key(program, &state_path(plan, *slot, &values)?)?;
                 program.push(Op::Rem { cached: false });
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth - 1).try_into()?,
+                    n: LogicalDepth::map_remove(keys.len()).physical(root_depth)?.0,
                 }
             }
             Instruction::MapRemoveRecord {
@@ -9490,9 +9480,9 @@ impl PreparationCursor {
                 schema,
                 expressions,
             } => {
-                let (index, _) = native_index(plan, *slot, keys, true, &env)?;
+                let (index, _) = native_index(plan, *slot, keys, true, env)?;
                 let record = checked_record_key_schema(schema)?;
-                let fields = record_values_from_expressions(&record, expressions, &env)?;
+                let fields = record_values_from_expressions(&record, expressions, env)?;
                 let key = aligned_record_value(&record, &fields)?;
                 program.extend([
                     index,
@@ -9502,18 +9492,18 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::ListReset { slot, keys } => {
                 list_element_schema_at_path(plan, *slot, keys.len())?;
-                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
                 push_last_key(program, &state_path(plan, *slot, &values)?)?;
                 program.push(push_native_state(empty_native_list(), true)?);
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeReset {
@@ -9524,7 +9514,7 @@ impl PreparationCursor {
             } => {
                 let historic =
                     ensure_merkle_tree_reset_mode(plan, *slot, keys, *depth, *empty_history)?;
-                let (_, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
                 push_last_key(program, &state_path(plan, *slot, &values)?)?;
                 program.push(push_native_state(
                     merkle_tree_default_state(*depth, historic, *empty_history),
@@ -9533,7 +9523,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeResetHistory { slot, keys, depth } => {
@@ -9541,7 +9531,7 @@ impl PreparationCursor {
                     ensure_merkle_tree_depth(plan, *slot, keys, *depth)?,
                     "resetHistory requires a historic MerkleTree"
                 );
-                let (root_index, values) = native_index(plan, *slot, keys, true, &env)?;
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
                 let read_context = if has_written {
                     &prefix_context
                 } else {
@@ -9561,7 +9551,9 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + 2).try_into()?,
+                    n: LogicalDepth::tree_reset_history(keys.len())
+                        .physical(root_depth)?
+                        .0,
                 }
             }
             Instruction::ClaimContractCall {
@@ -9569,10 +9561,10 @@ impl PreparationCursor {
                 entry_point_hash,
                 commitment,
             } => {
-                let address = claim_hash_output(evaluate(address, &env)?, "contract address")?;
+                let address = claim_hash_output(evaluate(address, env)?, "contract address")?;
                 let entry_point_hash =
-                    claim_hash_output(evaluate(entry_point_hash, &env)?, "entrypoint hash")?;
-                let commitment = evaluate(commitment, &env)?.field()?;
+                    claim_hash_output(evaluate(entry_point_hash, env)?, "entrypoint hash")?;
+                let commitment = evaluate(commitment, env)?.field()?;
                 let claim_ops = onchain_runtime::program_fragments::kernel_claim_contract_call!(
                     (),
                     (),
@@ -9584,7 +9576,7 @@ impl PreparationCursor {
                 claim_ops[8].clone()
             }
             Instruction::ClaimShielded { kind, digest } => {
-                let digest = claim_hash_output(evaluate(digest, &env)?, "shielded claim digest")?;
+                let digest = claim_hash_output(evaluate(digest, env)?, "shielded claim digest")?;
                 shielded::append_claim(program, *kind, digest)
             }
             Instruction::ReceiveShielded {
@@ -9633,13 +9625,13 @@ impl PreparationCursor {
                 shielded::append_claim(program, ShieldedClaimKind::Nullifier, digest)
             }
             Instruction::MintShielded { domain, amount } => {
-                let domain = claim_hash_output(evaluate(domain, &env)?, "shielded mint domain")?;
-                let amount = mint_amount(amount, &env)?;
+                let domain = claim_hash_output(evaluate(domain, env)?, "shielded mint domain")?;
+                let amount = mint_amount(amount, env)?;
                 append_token_accumulation(program, 4, domain.into(), amount.into())?
             }
             Instruction::MintUnshielded { domain, amount } => {
-                let domain = claim_hash_output(evaluate(domain, &env)?, "unshielded mint domain")?;
-                let amount = mint_amount(amount, &env)?;
+                let domain = claim_hash_output(evaluate(domain, env)?, "unshielded mint domain")?;
+                let amount = mint_amount(amount, env)?;
                 append_token_accumulation(program, 5, domain.into(), amount.into())?
             }
             Instruction::IncUnshieldedOutputs {
@@ -9647,9 +9639,9 @@ impl PreparationCursor {
                 amount,
                 is_unshielded,
             } => {
-                let color = claim_hash_output(evaluate(color, &env)?, "unshielded output color")?;
-                let amount = unshielded_amount(amount, &env)?;
-                let is_unshielded = evaluate(is_unshielded, &env)?.boolean()?;
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded output color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
                 append_token_accumulation(
                     program,
                     7,
@@ -9662,9 +9654,9 @@ impl PreparationCursor {
                 amount,
                 is_unshielded,
             } => {
-                let color = claim_hash_output(evaluate(color, &env)?, "unshielded input color")?;
-                let amount = unshielded_amount(amount, &env)?;
-                let is_unshielded = evaluate(is_unshielded, &env)?.boolean()?;
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded input color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
                 append_token_accumulation(
                     program,
                     6,
@@ -9679,12 +9671,12 @@ impl PreparationCursor {
                 is_contract,
                 recipient,
             } => {
-                let color = claim_hash_output(evaluate(color, &env)?, "unshielded spend color")?;
-                let amount = unshielded_amount(amount, &env)?;
-                let is_unshielded = evaluate(is_unshielded, &env)?.boolean()?;
-                let is_contract = evaluate(is_contract, &env)?.boolean()?;
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded spend color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
+                let is_contract = evaluate(is_contract, env)?.boolean()?;
                 let recipient =
-                    claim_hash_output(evaluate(recipient, &env)?, "unshielded recipient")?;
+                    claim_hash_output(evaluate(recipient, env)?, "unshielded recipient")?;
                 append_unshielded_spend_claim(
                     program,
                     token_type(color, is_unshielded),
@@ -9699,8 +9691,8 @@ impl PreparationCursor {
                 is_unshielded,
                 comparison,
             } => {
-                let color = claim_hash_output(evaluate(color, &env)?, "balance token color")?;
-                let token = token_type(color, evaluate(is_unshielded, &env)?.boolean()?);
+                let color = claim_hash_output(evaluate(color, env)?, "balance token color")?;
+                let token = token_type(color, evaluate(is_unshielded, env)?.boolean()?);
                 let amount = context
                     .call_context
                     .balance
@@ -9710,7 +9702,7 @@ impl PreparationCursor {
                 let (comparison, result, expected) = match comparison {
                     None => (None, balance_amount(amount), AlignedValue::from(amount)),
                     Some(comparison) => {
-                        let limit = balance_limit(comparison.limit(), &env)?;
+                        let limit = balance_limit(comparison.limit(), env)?;
                         ensure!(
                             amount <= u128::from(u64::MAX) && limit <= u128::from(u64::MAX),
                             "native balance comparisons require UInt64 operands"
@@ -9738,7 +9730,7 @@ impl PreparationCursor {
             Instruction::RequireContractCaller { address } => {
                 consume_contract_caller_reads(plan, &mut read_index, instruction_guard)?;
                 let expected = PublicAddress::Contract(ContractAddress(claim_hash_output(
-                    evaluate(address, &env)?,
+                    evaluate(address, env)?,
                     "contract caller",
                 )?));
                 ensure!(
@@ -9786,7 +9778,7 @@ impl PreparationCursor {
                 }
             }
             Instruction::EmitEvent { tag, payload } => {
-                let bytes = evaluated_bytes(payload, event_payload_length(*tag)?, &env)?;
+                let bytes = evaluated_bytes(payload, event_payload_length(*tag)?, env)?;
                 let value = StateValue::Array(
                     vec![
                         StateValue::Cell(Sp::new(1u32.into())),
@@ -9807,7 +9799,7 @@ impl PreparationCursor {
                     *has_block_time,
                     "active time comparison requires explicit block context"
                 );
-                let Value::UInt { number, maximum } = evaluate(deadline, &env)? else {
+                let Value::UInt { number, maximum } = evaluate(deadline, env)? else {
                     bail!("block-time comparison requires a UInt64 deadline")
                 };
                 ensure!(
@@ -9846,9 +9838,9 @@ impl PreparationCursor {
                     key.alignment == stored_alignment(&ty).as_ref(),
                     "NumberedSet key alignment mismatch"
                 );
-                let key = aligned_ledger_key(&key.expression, &ty, &env)?;
+                let key = aligned_ledger_key(&key.expression, &ty, env)?;
                 let push = push_native_state(StateValue::Cell(Sp::new(key)), false)?;
-                let (root, _) = native_index(plan, *slot, &[], true, &env)?;
+                let (root, _) = native_index(plan, *slot, &[], true, env)?;
                 program.extend([
                     root,
                     Op::Dup { n: 0 },
@@ -9878,7 +9870,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: root_depth.try_into()?,
+                    n: LogicalDepth(1).physical(root_depth)?.0,
                 }
             }
             Instruction::CounterRaiseTo {
@@ -9892,17 +9884,12 @@ impl PreparationCursor {
                 threshold,
             } => {
                 counter_path_field_count(plan, *slot, keys)?;
-                let levels = root_depth + keys.len();
-                ensure!(levels < 16, "unsupported insertion depth");
-                let (index, values) = native_index(plan, *slot, keys, true, &env)?;
-                let bound = aligned(&evaluate(threshold, &env)?, "u64")?;
+                let levels = LogicalDepth(keys.len() + 1).physical(root_depth)?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
+                let bound = aligned(&evaluate(threshold, env)?, "u64")?;
                 read_state_cell(
                     plan,
-                    if has_written {
-                        &prefix_context
-                    } else {
-                        &context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     "UIntRange<18446744073709551616>",
@@ -9926,7 +9913,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: levels.try_into()?,
+                    n: levels.0,
                 }
             }
             Instruction::CounterLessThan {
@@ -9936,11 +9923,11 @@ impl PreparationCursor {
                 destination,
             } => {
                 counter_path_field_count(plan, *slot, keys)?;
-                let (index, values) = native_index(plan, *slot, keys, false, &env)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let Value::UInt {
                     number: threshold_number,
                     maximum: threshold_maximum,
-                } = evaluate(threshold, &env)?
+                } = evaluate(threshold, env)?
                 else {
                     bail!("counter comparison threshold must be UInt64")
                 };
@@ -9954,7 +9941,7 @@ impl PreparationCursor {
                 if has_written {
                     advance_native_state_prefix(
                         prefix_context,
-                        &program,
+                        program,
                         &mut materialized_prefix,
                         mutation_boundary,
                         cost,
@@ -10005,11 +9992,11 @@ impl PreparationCursor {
             Instruction::Member => Op::Member,
             Instruction::AddImmediate { amount } | Instruction::SubImmediate { amount } => {
                 let (slot, keys) = validate_counter_adjustment_path(plan, previous_index.as_ref())?;
-                let amount = evaluate_immediate_amount(amount, &env)?;
+                let amount = evaluate_immediate_amount(amount, env)?;
                 if has_written {
                     advance_native_state_prefix(
                         prefix_context,
-                        &program,
+                        program,
                         &mut materialized_prefix,
                         mutation_boundary,
                         cost,
@@ -10040,11 +10027,10 @@ impl PreparationCursor {
                     *n != 1 || inserts_named_field(plan, index),
                     "a root write does not start with its slot"
                 );
-                let levels = usize::from(*n) + root_depth - 1;
-                ensure!(*n > 0 && levels < 16, "unsupported insertion depth");
+                let levels = LogicalDepth(usize::from(*n)).physical(root_depth)?;
                 Op::Ins {
                     cached: false,
-                    n: levels.try_into()?,
+                    n: levels.0,
                 }
             }
         };
@@ -10260,34 +10246,11 @@ mod recorded_receipt;
 #[path = "../tests/common/refusal.rs"]
 mod refusal;
 
-pub fn load_circuit(bytes: &[u8]) -> Result<IrSource> {
-    let circuit = IrSource::load(bytes)?;
-    refuse_inner_proofs(&circuit)?;
-    Ok(circuit)
-}
-
-fn refuse_inner_proofs(circuit: &IrSource) -> Result<()> {
-    use zkir::Instruction;
-    ensure!(
-        circuit.inner_vks.is_empty()
-            && !circuit.instructions.iter().any(|instruction| matches!(
-                instruction,
-                Instruction::PrepareVerification { .. }
-                    | Instruction::InnerProof { .. }
-                    | Instruction::Accumulate { .. }
-                    | Instruction::VerifyAccumulator { .. }
-            )),
-        "this runtime does not support circuits that check other proofs"
-    );
-    Ok(())
-}
-
 /// Check one execution against one circuit and return its activity schedule.
 ///
 /// This does not show that the circuit belongs to the execution's plan. A host obtains
 /// both from [`CompilerRecord::load`] or a verified bundle, which compare them first.
-pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usize>>> {
-    refuse_inner_proofs(circuit)?;
+pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Option<usize>>> {
     let (commitment, randomness) = execution
         .preimage
         .communications_commitment
@@ -10302,7 +10265,7 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
         ) == commitment,
         "call arguments or returns differ from the committed communication"
     );
-    let active = execution.preimage.check(circuit).map_err(|error| {
+    let active = execution.preimage.check(circuit.as_ir()).map_err(|error| {
         let reason = "native circuit assertion or preimage check failed";
         if error
             .chain()
@@ -10330,6 +10293,8 @@ pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
 pub mod foreign;
 
+mod circuit;
+pub use circuit::{CheckedCircuit, load_circuit};
 mod compiler_record;
 pub use compiler_record::{CompilerRecord, load_files};
 pub mod state_layout;
@@ -10584,10 +10549,16 @@ mod shared_binding_tests {
 
         let mut wrong_schema = plan;
         wrong_schema.schema_version = 1;
-        assert!(validate_environment_schema(&wrong_schema).is_err());
+        refused(
+            validate_environment_schema(&wrong_schema),
+            "unsupported plan schema",
+        );
         wrong_schema.schema_version = 2;
         wrong_schema.circuit.shared_bindings.clear();
-        assert!(validate_environment_schema(&wrong_schema).is_err());
+        refused(
+            validate_environment_schema(&wrong_schema),
+            "unbound circuit output reference",
+        );
     }
 
     #[test]

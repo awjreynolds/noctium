@@ -6,7 +6,9 @@ use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::foreign::{
     ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue,
 };
-use noctium_runtime::{Expr, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Expr, Plan, Value, check, create_state, load_circuit, prepare,
+};
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -137,11 +139,11 @@ fn assert_maybe(
     );
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ForeignListMaybe.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -236,7 +238,7 @@ fn foreign_list_heads_return_typed_maybe_for_every_kind() -> Result<()> {
                 "native relation accepted a changed field for {}",
                 case.type_name
             ),
-            changed.preimage.check(&head_circuit),
+            changed.preimage.check(head_circuit.as_ir()),
             "Communications commitment mismatch",
         );
     }

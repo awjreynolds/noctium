@@ -3,8 +3,7 @@ mod refusal;
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::{refused, refused_in};
@@ -41,7 +40,7 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
         "fixtures/foreign-operations/321/ForeignOperations.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/foreign-operations/321/ForeignOperations.inspect.zkir").as_slice(),
     )
     .unwrap();
@@ -165,7 +164,7 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
     assert_eq!(execution.preimage.private_transcript.len(), 87);
     execution.preimage.private_transcript[82] = Fr::from(0u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     execution.preimage.private_transcript[82] = Fr::from(1u64);
@@ -187,7 +186,7 @@ fn source_foreign_operations_match_native_and_preserve_partial_failures() {
         execution.preimage.private_transcript[83 + index] = Fr::from(1u64);
         refused_in(
             format_args!("native {flag}"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
         execution.preimage.private_transcript[83 + index] = Fr::from(0u64);

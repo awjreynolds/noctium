@@ -3,7 +3,9 @@ use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Plan, check, create_state, load_circuit, prepare_with_context,
+};
 use onchain_runtime::context::QueryContext;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -24,7 +26,7 @@ fn inputs(color: &[u8; 32], enabled: bool) -> BTreeMap<String, Json> {
 
 fn expected_input(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     color: HashOutput,
     enabled: bool,
 ) -> anyhow::Result<Option<u128>> {
@@ -69,7 +71,7 @@ fn helper_matches_explicit_unshielded_input_plan_and_runtime() -> anyhow::Result
 
     let helper: Plan = serde_json::from_value(helper_json)?;
     let primitive: Plan = serde_json::from_value(primitive_json)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("ReceiveUnshielded.receive.zkir"),
     )?)?;
     let color = HashOutput(std::array::from_fn(|index| (index + 1) as u8));

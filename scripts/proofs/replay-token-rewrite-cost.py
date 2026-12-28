@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Compare all ConfidentialToken relations before and after the default rewrites.
 
-Emits three builds from one source: no rewrites, the default, and
---dedup-range-checks. Sizes them with the pinned ZKIR mock compiler, then runs
+Sizes raw and default relations with the pinned ZKIR compiler, then runs
 accepted and rejected burns and transfers through the native checker. --keys also
 derives verifier keys for changed relations (several minutes at K16). Row counts
 and K do not measure proving time. Run after sourcing noctium-dev-env.sh.
@@ -71,24 +70,22 @@ def emit(root: Path) -> None:
     module = root / "imports" / Path(SOURCE).with_suffix(".olean")
     module.parent.mkdir(parents=True)
     run("lean", "-D", "Elab.async=false", "-o", module, SOURCE, env=env)
-    for mode, flags in (("default", []), ("reuse", ["--dedup-range-checks"])):
-        run(
-            "lean",
-            "--run",
-            "NoctiumMain.lean",
-            "compile",
-            SOURCE,
-            "--target",
-            PROFILE,
-            "--emit",
-            "ledger",
-            "--emit",
-            "witness",
-            *flags,
-            "--output",
-            root / mode,
-            env=env,
-        )
+    run(
+        "lean",
+        "--run",
+        "NoctiumMain.lean",
+        "compile",
+        SOURCE,
+        "--target",
+        PROFILE,
+        "--emit",
+        "ledger",
+        "--emit",
+        "witness",
+        "--output",
+        root / "default",
+        env=env,
+    )
     (root / "before").mkdir()
     run("lean", "--run", "scripts/proofs/TokenUnoptimized.lean", root / "before", env=env)
 
@@ -251,7 +248,6 @@ def native_checks(root: Path, unoptimized: Path | None = None) -> list[str]:
 def paired(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
     """Return the relations before the rewrites and the default files, after comparing them."""
     default = files(root / "default")
-    require(default == files(root / "reuse"), "comparison reuse changed the token build")
     before = files(root / "before")
     require(
         set(before) == {name for name in default if name.endswith(".zkir")} and len(before) == 16,
@@ -289,7 +285,6 @@ def compare(
             "impactSha256": sha256(default[name.removesuffix(".zkir") + ".impact.json"]),
         }
     return {
-        "reuseMatchesDefault": True,
         "files": len(default),
         "changed": [name for name, pair in operations.items() if pair["before"] != pair["default"]],
         "operations": operations,

@@ -3,8 +3,8 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -61,7 +61,7 @@ fn source_backed_dynamic_map_value_read_is_checked_and_transcript_bound() {
         map_value_decimal(&execution.after.state, 0, &field_value(Fr::from(17u64))),
         "8"
     );
-    let circuit = IrSource::load(MAP_READ_CIRCUIT).expect("source ZKIR parses");
+    let circuit = load_circuit(MAP_READ_CIRCUIT).expect("source ZKIR parses");
     assert_eq!(
         check(&execution, &circuit).unwrap().len(),
         execution.program.len()
@@ -95,8 +95,8 @@ fn source_json() -> Json {
     serde_json::from_str(PLAN).expect("source-generated Impact JSON parses")
 }
 
-fn circuit() -> IrSource {
-    IrSource::load(CIRCUIT).expect("source-generated ZKIR parses")
+fn circuit() -> CheckedCircuit {
+    load_circuit(CIRCUIT).expect("source-generated ZKIR parses")
 }
 
 fn initial_state(plan: &Plan) -> ChargedState<Db> {
@@ -126,7 +126,7 @@ fn cell_decimal(state: &ChargedState<Db>, slot: usize) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected array state")
     };
-    let StateValue::Cell(value) = &*array.get(slot).expect("cell slot exists") else {
+    let StateValue::Cell(value) = array.get(slot).expect("cell slot exists") else {
         panic!("expected cell slot {slot}")
     };
     let mut fields = Vec::new();
@@ -139,7 +139,7 @@ fn map_value_decimal(state: &ChargedState<Db>, slot: usize, key: &AlignedValue) 
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected array state")
     };
-    let StateValue::Map(map) = &*array.get(slot).expect("map slot exists") else {
+    let StateValue::Map(map) = array.get(slot).expect("map slot exists") else {
         panic!("expected map slot {slot}")
     };
     let value = map
@@ -160,7 +160,7 @@ fn assert_checker_rejects_plan_mutation(label: &str, mut changed: Json) {
     let execution = prepare_source(&plan, &initial);
     refused_in(
         format_args!("native checker accepted {label}"),
-        execution.preimage.check(&circuit()),
+        execution.preimage.check(circuit().as_ir()),
         "Public transcript input mismatch",
     );
     println!("native-check rejected {label}; prepare passed");
@@ -215,10 +215,10 @@ fn source_backed_generic_state_passes_native_vm_and_checker() {
     let StateValue::Array(after) = execution.after.state.get_ref() else {
         panic!("expected array")
     };
-    let StateValue::Map(claims) = &*after.get(4).unwrap() else {
+    let StateValue::Map(claims) = after.get(4).unwrap() else {
         panic!("expected claims map")
     };
-    let StateValue::Map(receipts) = &*after.get(5).unwrap() else {
+    let StateValue::Map(receipts) = after.get(5).unwrap() else {
         panic!("expected receipts map")
     };
     assert_eq!(claims.size(), 1);
@@ -250,7 +250,7 @@ fn native_checker_rejects_slot_key_value_order_read_and_guard_mutations() {
     reordered.preimage.public_transcript_inputs.reverse();
     refused_in(
         "native checker accepted reordered operation transcript",
-        reordered.preimage.check(&circuit()),
+        reordered.preimage.check(circuit().as_ir()),
         "Public transcript input mismatch",
     );
     println!("native-check rejected reordered operation transcript");
@@ -259,7 +259,7 @@ fn native_checker_rejects_slot_key_value_order_read_and_guard_mutations() {
     changed_read.preimage.public_transcript_outputs[1] = Fr::from(8u64);
     refused_in(
         "native checker accepted changed after-write read",
-        changed_read.preimage.check(&circuit()),
+        changed_read.preimage.check(circuit().as_ir()),
         "Failed direct assertion",
     );
     println!("native-check rejected after-write read binding");
@@ -268,7 +268,7 @@ fn native_checker_rejects_slot_key_value_order_read_and_guard_mutations() {
     changed_guard.preimage.public_transcript_outputs[5] = Fr::from(1u64);
     refused_in(
         "native checker accepted false map-absence guard",
-        changed_guard.preimage.check(&circuit()),
+        changed_guard.preimage.check(circuit().as_ir()),
         "Failed direct assertion",
     );
     println!("native-check rejected map-absence guard binding");
@@ -301,7 +301,7 @@ fn computed_circuit_output_binds_the_write_and_later_read() {
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    let circuit = IrSource::load(OUTPUT_CIRCUIT).unwrap();
+    let circuit = load_circuit(OUTPUT_CIRCUIT).unwrap();
     check(&execution, &circuit).unwrap();
     assert_eq!(cell_decimal(&execution.after.state, 0), "5");
     assert_eq!(
@@ -319,7 +319,7 @@ fn computed_circuit_output_binds_the_write_and_later_read() {
         execution.preimage.public_transcript_outputs[index] = Fr::from(6u64);
         refused_in(
             format_args!("unchecked output-binding read {index}"),
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         execution.preimage.public_transcript_outputs[index] = honest;
@@ -370,7 +370,7 @@ fn ledger_only_plans_execute_like_plans_that_name_a_relation_file() {
         } else {
             refused_in(
                 quota,
-                outcome.2.check(&circuit()),
+                outcome.2.check(circuit().as_ir()),
                 "Failed direct assertion",
             );
             refused_in(

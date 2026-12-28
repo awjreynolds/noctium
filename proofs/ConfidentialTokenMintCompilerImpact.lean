@@ -16,18 +16,12 @@ open ConfidentialTokenMintRustImpactCompleteness (initial mint_impact_complete)
 open ConfidentialTokenMintTranscript (instantiateTranscript)
 open ConfidentialTokenMintNativeMemo (readOutputs)
 
-/-- The assignment and public groups constructed from the actual source mint
-also run the modeled upstream Impact branch of the comparison-enabled build.
-The externally supplied header is preserved. This theorem projects the
-assignment into field memory, leaving the other Rust instructions outside
-the statement. -/
 theorem source_impact_complete
-    {baseline optimized : Files}
-    (comparison : ConfidentialTokenMintComparison.check baseline optimized = Bool.true)
+    {baseline : Files}
     (verified : ConfidentialTokenMintSoundness.check
       baseline.relation.toList baseline.impact.toList = Bool.true)
     (coverage : ConfidentialTokenMintProcessorTyped.checkCoverage
-      optimized.relation.toList = Bool.true)
+      baseline.relation.toList = Bool.true)
     {ctx : EvalContext} (laws : ConfidentialTokenMintOracles.Laws ctx)
     (hash : Hash) (i : Inputs) (outputs : EvalEnv)
     {state next : LedgerState} {ms : Option (List (List Value))} {old : Option Nat}
@@ -40,9 +34,9 @@ theorem source_impact_complete
     (success : mintEntry.run ctx i.source state = .ok (outputs, next))
     (binding commitment : Scalar) :
     ∃ program plan after w groups ops final,
-      ConfidentialTokenMintRelation.decode (ArtifactBytes.tree optimized.relation.toList) =
+      ConfidentialTokenMintRelation.decode (ArtifactBytes.tree baseline.relation.toList) =
         .ok program ∧
-      ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree optimized.impact.toList) =
+      ConfidentialTokenMintImpactPlan.decode (ArtifactBytes.tree baseline.impact.toList) =
         .ok plan ∧
       encode next = some after ∧
       Satisfies ctx hash program w i.arguments (i.streams w) groups ∧
@@ -56,8 +50,6 @@ theorem source_impact_complete
       final.pis = [binding, commitment] ++ groups.flatten ∧
       final.piSkips = program.rows.flatMap (skipEntry w.native) ∧
       program.rows.length = 317 ∧ final.pis.length = 300 ∧ final.piSkips.length = 75 := by
-  obtain ⟨_, _, _, _, _, _, same⟩ := ConfidentialTokenMintComparison.check_sound comparison
-  rw [same] at verified
   have gates := verified
   simp only [ConfidentialTokenMintSoundness.check, Bool.and_eq_true] at gates
   obtain ⟨⟨⟨reads, _⟩, _⟩, guards⟩ := gates

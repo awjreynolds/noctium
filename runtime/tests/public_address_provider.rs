@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -7,8 +9,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -93,7 +94,7 @@ fn response(request: &Json, value: Json) -> TypedResponse {
 fn session(control: &Json) -> Result<Session> {
     let binding = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::new(),
         context(control),
@@ -102,7 +103,7 @@ fn session(control: &Json) -> Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "fetch".into(),
         }),
-    )?)
+    )
 }
 
 #[test]
@@ -130,7 +131,7 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
     assert_eq!(control["witnesses"][0]["resultType"], "Aggregate:t0");
     assert_eq!(binding["target"]["entrypoint"], "fetch");
     let plan: Plan = serde_json::from_reader(fs::File::open(artifact("impact.json"))?)?;
-    let relation = IrSource::load(fs::File::open(artifact("zkir"))?)?;
+    let relation = load_circuit(fs::File::open(artifact("zkir"))?)?;
     assert_eq!(plan.return_views.len(), 1);
     assert_eq!(plan.return_views[0].name, "returned");
     assert_eq!(
@@ -161,11 +162,13 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
                 .as_array_mut()
                 .unwrap()
                 .pop();
-            for invalid in [wrong_nominal, short] {
-                assert!(
-                    session
-                        .resume_typed(response(&pending["request"], invalid))
-                        .is_err()
+            for (invalid, reason) in [
+                (wrong_nominal, "aggregate nominal type mismatch"),
+                (short, "aggregate byte length mismatch"),
+            ] {
+                exact::refused(
+                    session.resume_typed(response(&pending["request"], invalid)),
+                    reason,
                 );
                 assert_eq!(session.advance()?, pending);
             }
@@ -190,7 +193,7 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
         );
         execution.preimage.private_transcript[0] = Fr::from(u64::from(!is_left));
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

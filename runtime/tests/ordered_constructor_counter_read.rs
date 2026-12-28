@@ -1,9 +1,8 @@
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, check, construct_state,
+    CheckedCircuit, Db, Expr, Plan, check, construct_state,
     constructor::{ConstructorAction, CounterIncrement},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
@@ -37,7 +36,7 @@ fn increment_mut(plan: &mut Plan) -> &mut Expr {
 
 fn read_and_check(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<Db>,
     total: u64,
     before: u64,
@@ -70,7 +69,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
     let stem = "OrderedConstructorCounterRead.readBack";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let constructor = plan.constructor.as_ref().expect("constructor metadata");
     assert_eq!(constructor.actions.len(), 3);
     assert!(matches!(
@@ -122,8 +121,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
         value: "7".into(),
     };
     let error = construct_state(&wrong_width, &constructor_arguments(true, 7))
-        .err()
-        .expect("wrong-width Counter amount must reject");
+        .expect_err("wrong-width Counter amount must reject");
     assert!(
         error
             .to_string()
@@ -141,8 +139,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
         .actions
         .insert(1, before);
     let error = construct_state(&duplicate, &constructor_arguments(true, 7))
-        .err()
-        .expect("duplicate Counter snapshot initializer must reject");
+        .expect_err("duplicate Counter snapshot initializer must reject");
     assert!(
         error
             .to_string()
@@ -165,8 +162,7 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
             guard: None,
         });
     let error = construct_state(&mixed_counter_paths, &constructor_arguments(true, 7))
-        .err()
-        .expect("ordered and batched Counter actions must reject together");
+        .expect_err("ordered and batched Counter actions must reject together");
     assert!(
         error
             .to_string()

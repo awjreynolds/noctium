@@ -1,6 +1,6 @@
 # Native call-claim references
 
-> Current qualification needs evidence from R4, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
@@ -89,6 +89,7 @@ whose claim fails to match the callee. Bundle selection still needs a trusted
 manifest and the deployed verifier. The ledger commitment authenticates the
 result fields, with schema selection supplied by the source interface and trusted
 callee bundle.
+For the payment frame, the two trailing bytes must be zero. Noctium refuses a frame with nonzero padding. Compact accepts it.
 [Payment example](../../examples/AggregateSerialization.lean) · [Native test](../../runtime/tests/aggregate_serialization.rs)
 
 ### Claims from native circuit helpers
@@ -107,6 +108,8 @@ selector, address or expected return makes assembly reject. The disabled
 branch records no claim. [Lean fixture](../../tests/ContractCaller.lean) ·
 [Native test](../../runtime/tests/native_composition.rs) ·
 [Compact source](../../tests/compact/HelperContractCall.compact)
+
+The plain pair driver supplies marker 9, balance 10 and count 0 directly. The registry driver initializes its caller from the route and admin commitment but supplies stored 1 directly for each callee. Neither run proves a constructor produces those supplied states.
 
 The [single-transaction run](native-composition-receipt.json) finalized at block 391. The caller stayed unchanged. The callee recorded balance 13 and count 1. Swapping proofs failed.
 
@@ -151,18 +154,17 @@ The payment caller and callee emit byte-identical ZKIR and Impact plans to the
 direct-call version. Finalized calls need evidence on Ledger 10.
 
 The [stateful pair fixture](../../tests/ContractInterfaceComposition.lean)
-passed a grouped `UInt 8` and `Bool` through a named interface. The caller read
-the callee address from a ledger cell. One localnet transaction finalized both
-proofs and advanced both counters from zero to one. The native assembly step
-rejected a caller that expected amount `8` from a callee returning `7`.
-The [stateful pair receipt](named-interface-stateful-composition-receipt.json) uses ZKIR 4.0.0-rc.2 with `--emit ledger --emit witness`
-and `--dedup-range-checks`.
-[Stateful composition receipt](named-interface-stateful-composition-receipt.json)
+passes a grouped `UInt 8` and `Bool` through a named interface. The caller
+reads the callee address from a ledger cell. The [recorded settlement](named-interface-stateful-composition-receipt.json)
+does not establish finality for the default build. Both ZKIR hashes match,
+but the caller and callee Impact plans differ from the receipt. Their
+SHA-256 prefixes are `50eb3f28` and `8aa6a354`, versus `f055208e` and
+`1edf602f` in the receipt. The finality claim is withdrawn pending a new
+settlement with the default artifacts.
+The native rows for the call, interface and kernel claim still need evidence.
 
 With Compact 0.38.0 and runtime 0.23.0, the grouped `readPair` comparator
-returned `[7n, true]` and stored `saved = 7n` in memory. This checks the grouped
-argument and return behavior. The Noctium receipt covers atomic state updates
-across two deployed contracts.
+returned `[7n, true]` and stored `saved = 7n` in memory.
 
 ### Route a call through a typed contract reference
 

@@ -461,6 +461,24 @@ theorem normalize_sound (ctx : EvalContext) (hash : Hash)
   | disclose span expression supported ih =>
     simp only [Expr.validate, Expr.eval, normalize] at valid normal ⊢
     exact ih types aliases values environment normalized valid normal requirements
+  | @ult m n a b leftSupported rightSupported ia ib =>
+    simp only [Expr.validate] at valid
+    change Except.bind (Ty.bool.validate Capabilities.scalarFragment)
+      (fun _ => Except.bind (a.validate Capabilities.scalarFragment types)
+        (fun _ => b.validate Capabilities.scalarFragment types)) = .ok () at valid
+    rw [except_unit_bind, except_unit_bind] at valid
+    simp only [normalize, bind, except_bind_ok] at normal
+    rcases normal with ⟨an, na, bn, nb, equal⟩
+    cases equal
+    simp only [arithmetic_eq, requireSourceType_eq] at requirements
+    obtain ⟨ar, br⟩ := requirements_children hash inputs an bn _ _ requirements
+    obtain ⟨av, ea, _⟩ := ia types aliases values environment an valid.2.1 na ar
+    obtain ⟨bv, eb, _⟩ := ib types aliases values environment bn valid.2.2 nb br
+    apply normalized_success (ty := .bool) ctx hash implementation inputs aliases values
+      environment.aliases _ (ScalarExpression.ult a b leftSupported rightSupported) _
+      (by simp only [normalize, na, nb]; rfl) (decide (av < bv))
+    simp only [Expr.eval, ea, eb, bind, Except.bind]
+    rfl
   | @eq ty a b scalarType leftSupported rightSupported ia ib =>
     simp only [Expr.validate] at valid
     have scalarKinds : ty.isBytes = false ∧ ty.isJubjub = false ∧ ty.isForeign = false := by

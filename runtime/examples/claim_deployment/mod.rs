@@ -5,10 +5,9 @@ use noctium_runtime::{
     client::{BoundTransaction, Error as ClientError, ObservedReceipt, SubmissionAttempt},
     deployment_audit::{self as audit, DeploymentRecord, ObservedTransaction, Specification},
     funding::FeePolicy,
-    host,
+    host, load_circuit,
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache, journal::DirectoryJournal},
     proof::{LocalProver, PreparedProof, TrustedParameters},
-    zkir::IrSource,
 };
 use rand::{
     RngCore, SeedableRng,
@@ -72,10 +71,8 @@ pub fn read(path: &Path, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     ensure!(bytes.len() <= limit, "input_limit");
     Ok(bytes)
 }
-fn path<'a>(value: &'a Option<PathBuf>) -> Result<&'a Path> {
-    Ok(value
-        .as_deref()
-        .ok_or_else(|| anyhow!("missing_host_path"))?)
+fn path(value: &Option<PathBuf>) -> Result<&Path> {
+    value.as_deref().ok_or_else(|| anyhow!("missing_host_path"))
 }
 fn make_runtime(id: &str, address: &str, base: &str) -> Result<host::Runtime> {
     let ns = format!("deployment-audit-{}", &address[..16]);
@@ -267,7 +264,7 @@ pub async fn run(request: Request) -> Result<Json> {
             },
         ];
         let circuit = read(&dir.join("PrivateClaim.claim.zkir"), 65_536)?;
-        let circuit = IrSource::load(circuit.as_slice())?;
+        let circuit = load_circuit(circuit.as_slice())?;
         let parameters = TrustedParameters::from_bytes(&srs, circuit.k(), &spec.srs_sha256)?;
         let manifest = artifacts::assemble(
             Recipe {

@@ -5,10 +5,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::TokenType, contract::ContractAddress};
 use ledger::structure::{INITIAL_PARAMETERS, StandardTransaction};
 use noctium_runtime::{
-    Db, Execution, Expr, Plan,
+    CheckedCircuit, Db, Execution, Expr, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare_with_context,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare_with_context,
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
@@ -17,10 +16,10 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn artifacts(fixture: &str, stem: &str) -> Result<(Plan, IrSource)> {
+fn artifacts(fixture: &str, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let dir = PathBuf::from(std::env::var("NOCTIUM_SHIELDED_CLAIMS_DIR")?).join(fixture);
     let plan = serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json")))?)?;
-    let source = IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
+    let source = load_circuit(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
     Ok((plan, source))
 }
 
@@ -30,7 +29,7 @@ fn bytes(value: HashOutput) -> Json {
 
 fn call<'a>(
     execution: &'a Execution,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     initial: QueryContext<Db>,
     opening: u64,
 ) -> CheckedNativeCall<'a> {
@@ -127,7 +126,10 @@ fn grouped_mint_rejects_crossed_amount_and_recipient_arm() -> Result<()> {
         assert_ne!(original.after.effects, changed.after.effects);
         let mut forged = original.preimage.clone();
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&relation), "Public transcript input mismatch");
+        refused(
+            forged.check(relation.as_ir()),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }
@@ -156,7 +158,7 @@ fn indexed_nonce_rejects_an_altered_bound_return() -> Result<()> {
     let altered = prepare_with_context(&plan, &inputs, initial, &INITIAL_PARAMETERS)?;
     assert_ne!(altered.returns_json(), original.returns_json());
     refused(
-        altered.preimage.check(&relation),
+        altered.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
@@ -220,7 +222,7 @@ fn ledger_matches_each_shielded_claim_role_across_calls() -> Result<()> {
 
     // Check actual assembled calls against the ledger's effect multisets.
     // Each native relation is checked above. No signing, proving or fees.
-    let verify = |calls: &[&(Execution, IrSource, QueryContext<Db>)], with_offer: bool| {
+    let verify = |calls: &[&(Execution, CheckedCircuit, QueryContext<Db>)], with_offer: bool| {
         let checked: Vec<_> = calls
             .iter()
             .enumerate()
@@ -246,12 +248,13 @@ fn ledger_matches_each_shielded_claim_role_across_calls() -> Result<()> {
             .map(|_| ())
     };
     verify(&[&input, &spend, &receive], true)?;
-    let rejected = |calls: &[&(Execution, IrSource, QueryContext<Db>)], with_offer| match verify(
-        calls, with_offer,
-    ) {
-        Err(MalformedTransaction::EffectsCheckFailure(error)) => error,
-        other => panic!("expected shielded effects rejection, got {other:?}"),
-    };
+    let rejected =
+        |calls: &[&(Execution, CheckedCircuit, QueryContext<Db>)], with_offer| match verify(
+            calls, with_offer,
+        ) {
+            Err(MalformedTransaction::EffectsCheckFailure(error)) => error,
+            other => panic!("expected shielded effects rejection, got {other:?}"),
+        };
     for calls in [
         vec![&input, &spend],
         vec![&input, &spend, &changed_receive],

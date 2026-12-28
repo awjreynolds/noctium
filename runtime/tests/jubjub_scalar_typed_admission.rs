@@ -1,6 +1,8 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -51,7 +53,7 @@ fn direct_typed_scalar_admission_matches_compact_and_binds_native_relation() -> 
     assert_eq!(sha256(&impact), receipt["selectedArtifact"]["impactSha256"]);
     assert_eq!(sha256(&zkir), receipt["selectedArtifact"]["zkirSha256"]);
     let plan: Plan = serde_json::from_slice(&impact)?;
-    let circuit = IrSource::load(zkir.as_slice())?;
+    let circuit = load_circuit(zkir.as_slice())?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -121,9 +123,9 @@ fn direct_typed_scalar_admission_matches_compact_and_binds_native_relation() -> 
         .expect("selected scalar result binding");
     assert_eq!(*output, Fr::from(37u64));
     *output = *output + Fr::from(1u64);
-    assert!(
-        check(&admitted, &circuit).is_err(),
-        "altered result binding must fail"
+    exact::refused(
+        check(&admitted, &circuit),
+        "native circuit assertion or preimage check failed",
     );
     Ok(())
 }

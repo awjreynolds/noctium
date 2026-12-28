@@ -20,7 +20,40 @@ def inputs():
 
 
 class NativeWorkloadEvidenceTests(unittest.TestCase):
+    def use_claim_test_inputs(self):
+        workload = CHECK["WORKLOAD"]
+        report_path = ROOT / workload["REPORT"]
+        raw = report_path.read_bytes()
+        if workload["digest"](raw) != "c19ba952b386b65fea31fa248082c468254625822cfe75fdf49269e548b31014":
+            return
+        inventory = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_bytes())
+        held = {row["record"]: row["digest"] for row in inventory["pending"]
+                if row["step"] == "R9d-Private-claim"}
+        for key in ("REPORT", "MATRIX", "HOLDER"):
+            name = workload[key]
+            self.assertEqual(held[name], workload["digest"]((ROOT / name).read_bytes()))
+        self.assertEqual(workload["pins"](), {"report": workload["digest"](raw), "matrix": workload["BASE"]})
+        with self.assertRaisesRegex(ValueError, "claim_matrix_mismatch"):
+            CHECK["build_report"]()
+        with self.assertRaisesRegex(ValueError, "claim_citation_mismatch"):
+            CHECK["validate_claim"](inputs()[0])
+        history = (ROOT / "docs/compatibility" / workload["HISTORY"]).read_bytes()
+        self.assertEqual(workload["digest"](history), "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895")
+        report = json.loads(history)
+        report["hosts"] = {"rust": report["hosts"]["rust"]}
+        record = (ROOT / workload["RECORD"]).read_bytes()
+        heights = workload["validate"](report, json.loads(record), workload["digest"](record))
+        matrix = CHECK["MATRIX_PATH"]
+        fixtures = {report_path: workload["encoded"](report),
+                    matrix: workload["matrix_bytes"](matrix.read_bytes(), heights)}
+        read = Path.read_bytes
+        self.enterContext(patch.object(Path, "read_bytes", lambda path: fixtures.get(path.resolve()) or read(path)))
+        self.enterContext(patch.dict(workload, pins=lambda root: {
+            "report": workload["digest"](fixtures[report_path]), "matrix": workload["digest"](fixtures[matrix])}))
+        print("R9d-Private-claim pending. Testing refusals with the historical Rust host only.")
+
     def test_pinned_inventory_and_fixtures(self):
+        self.use_claim_test_inputs()
         report = CHECK["build_report"]()
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["inventory"]["sourceEntityRows"], 67)
@@ -32,13 +65,62 @@ class NativeWorkloadEvidenceTests(unittest.TestCase):
         self.assertFalse(report["fixtures"]["jubjub"]["ledger"])
         self.assertIn("does not qualify current source", report["scope"])
 
+    def test_matrix_has_both_receipt_producers(self):
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        self.assertTrue({"R9d-deployment", "R9b"} <= set(graph["R9d-Private-claim"]["after"]))
+
+    def test_helper_heights_follow_the_pinned_live_receipt(self):
+        workload = CHECK["WORKLOAD"]
+        raw = CHECK["MATRIX_PATH"].read_bytes()
+        altered = json.loads(raw)
+        altered["evidenceRegister"][HELPER_EVENT_ID]["ledgerHeights"] = [11, 12, 13]
+        receipt = json.loads((ROOT / "tests/standard-helper-event-localnet-evidence.json").read_bytes())
+        expected = [receipt["receipts"][k]["height"] for k in ("deployment", "active", "inactive")]
+        result = json.loads(workload["matrix_bytes"](workload["encoded"](altered), [71, 92]))
+        self.assertEqual(result["evidenceRegister"][HELPER_EVENT_ID]["ledgerHeights"], expected)
+        with patch.dict(workload["matrix_bytes"].__globals__, regular=lambda path: b"{}"):
+            with self.assertRaisesRegex(ValueError, "wrong helper event receipt digest"):
+                workload["matrix_bytes"](raw, [71, 92])
+
+    def test_only_the_rust_claim_reference_and_heights_change(self):
+        workload = CHECK["WORKLOAD"]
+        raw = CHECK["MATRIX_PATH"].read_bytes()
+        updated = workload["matrix_bytes"](raw, [71, 92])
+        matrix = json.loads(updated)
+        claim = matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]
+        self.assertEqual(claim["ledgerHeights"], [71, 92])
+        self.assertEqual(claim["refs"][-1], workload["CURRENT"])
+        claim["proof"] = False
+        with self.assertRaisesRegex(ValueError, "changed matrix outside"):
+            workload["matrix_bytes"](workload["encoded"](matrix), [71, 92])
+
+    def test_rust_replay_is_bound_to_the_audited_deployment(self):
+        self.use_claim_test_inputs()
+        workload = CHECK["WORKLOAD"]
+        record = (ROOT / workload["RECORD"]).read_bytes()
+        report = json.loads((ROOT / workload["REPORT"]).read_bytes())
+
+        def validate():
+            return workload["validate"](report, json.loads(record), workload["digest"](record))
+
+        self.assertEqual(validate(), [row["height"] for row in json.loads(record)["audit"]["observations"]])
+        with patch.dict(report, deploymentSha256="0" * 64):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim evidence", validate)
+        with patch.dict(report["hosts"], other={}):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim evidence", validate)
+        with patch.dict(report["stateReplay"], finalStateSha256="0" * 64):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim state replay", validate)
+        with patch.dict(report["stateReplay"], nodeInvoked=True):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim state replay", validate)
+
     def test_claim_record_circuit_and_obligations_are_bound(self):
+        self.use_claim_test_inputs()
         matrix, _ = inputs()
         CHECK["validate_claim"](matrix)
         claim = matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]
         for field, value, error in (("zkirPin", "0" * 40, "claim_deployment_mismatch"),
                                     ("negativeEvidence", "The checker rejected the claim.", "claim_rejection_mismatch"),
-                                    ("ledgerHeights", [25, 29], "claim_deployment_mismatch"),
+                                    ("ledgerHeights", [claim["ledgerHeights"][0], claim["ledgerHeights"][1] + 1], "claim_deployment_mismatch"),
                                     ("opcodeCounts", {**claim["opcodeCounts"], "impact": 20}, "claim_opcode_mismatch"),
                                     ("refs", claim["refs"][:-1], "claim_citation_mismatch")):
             with self.subTest(field=field), patch.dict(claim, {field: value}):
@@ -143,6 +225,16 @@ class NativeWorkloadEvidenceTests(unittest.TestCase):
                 row[field] = value
                 with self.assertRaisesRegex(ValueError, error):
                     CHECK["validate_citations"](matrix, ROOT)
+
+    def test_copy_rejection_checks_the_loaded_ir(self):
+        matrix, profile = inputs()
+        source = ROOT / "runtime/tests/native_copy.rs"
+        altered = source.read_text().replace("execute(true, \"8\").preimage.check(ir.as_ir())",
+                                             "execute(true, \"8\").preimage.check(other.as_ir())")
+        read = Path.read_text
+        with patch.object(Path, "read_text", lambda path: altered if path.resolve() == source else read(path)):
+            with self.assertRaisesRegex(ValueError, "copy_checker_test_scope_mismatch"):
+                CHECK["validate_copy_evidence"](matrix, ROOT, profile)
 
     def test_copy_observation_count_and_scope_are_checked(self):
         matrix, profile = inputs()

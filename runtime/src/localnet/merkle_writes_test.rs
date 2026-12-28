@@ -77,8 +77,7 @@ fn ensure_trees(
 #[ignore = "requires authenticated NativeTypedMerkleLeaves bundles and the funded node"]
 fn each_merkle_write_finalizes_the_compact_root() -> anyhow::Result<()> {
     block_on(async {
-        let empty = json!({"ordinary":[], "archives":[]});
-        let mut contract = LiveContract::deploy("NOCTIUM_MERKLE_WRITES", &empty).await?;
+        let mut contract = LiveContract::deploy("NOCTIUM_MERKLE_WRITES", &json!({})).await?;
         contract.call("setup", leaf(false, 0)).await?;
         ensure_trees(&contract, (EMPTY_ROOT, 0), &[EMPTY_ROOT])?;
 

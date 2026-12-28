@@ -32,7 +32,7 @@ def sample_report():
                          "recoveredSha256": call["transactionId"], "submittedSha256": call["transactionId"]}}
 
 
-class PairWitnessCallTest(unittest.TestCase):
+class RetainedWitnessCall(unittest.TestCase):
     def test_retained_claim(self):
         path = Path(DRIVER["RETAINED"])
         data = (ROOT / path).read_bytes()
@@ -58,6 +58,8 @@ class PairWitnessCallTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unexpected funded"):
                 DRIVER["check_retained"](source, root=root)
 
+
+class PairWitnessCallTest(unittest.TestCase):
     def test_rejects_crossed_private_effects_and_artifacts(self):
         report = sample_report()
         DRIVER["validate_report"](report, INPUTS)

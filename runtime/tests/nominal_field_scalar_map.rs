@@ -2,7 +2,7 @@
 mod refusal;
 use futures::executor::block_on;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+    Db, Execution, Plan, check, create_state, load_circuit, prepare, proof::TrustedParameters,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -52,7 +52,7 @@ fn prepare_lifecycle() -> Execution {
 
 #[test]
 fn root_map_with_nominal_field_key_replays_insert_default_remove_lifecycle() {
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let execution = prepare_lifecycle();
     assert_eq!(
         check(&execution, &circuit).unwrap(),
@@ -76,7 +76,7 @@ fn root_map_lifecycle_proves_and_binds_the_statement() {
     let parameters = TrustedParameters::from_bytes(&srs, K, SRS_SHA256).unwrap();
     let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
 
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     assert_eq!(circuit.k(), K);
     let execution = prepare_lifecycle();
     assert_eq!(

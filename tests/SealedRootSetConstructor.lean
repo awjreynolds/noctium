@@ -126,11 +126,8 @@ private def tooManyConstructorActions : Noctium.Constructor := {
     state := "unused",
     amount := .uint (2 ^ 32 - 1) 1
   },
-  listPushes := List.replicate 16 {
-    state := "unused",
-    valueType := .native,
-    value := .native 0
-  },
+  actions := List.replicate 16
+    (.step (.listPushFront "unused" [] (.scalar .native) [.mk .native (.native 0)]) none),
   setInserts := List.replicate 17 {
     name := "unused",
     key := .mk .native (.native 0)

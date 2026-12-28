@@ -82,7 +82,7 @@ fn burn_rewrites_reject_at_the_kept_range_check() -> anyhow::Result<()> {
         ] {
             let mut changed = execution.preimage.clone();
             changed.private_transcript[0] = amount;
-            let error = format!("{:?}", changed.check(&circuit).unwrap_err());
+            let error = format!("{:?}", changed.check(circuit.as_ir()).unwrap_err());
             assert_eq!(error.contains(range_error), checked, "{mode}: {error}");
             println!("{mode} rejected: {error}");
         }

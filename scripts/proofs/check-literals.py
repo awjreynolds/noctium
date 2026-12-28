@@ -52,7 +52,6 @@ EMISSIONS = {
     "escrow": ("examples/EligibilityEscrow.lean", *LEDGER),
     "claim-standalone": ("examples/PrivateClaim.lean", "--emit", "standalone"),
     "claim": ("examples/PrivateClaim.lean", *LEDGER),
-    "bounded-dedup": ("examples/BoundedScalars.lean", *LEDGER, "--dedup-range-checks"),
     "bounded-standalone": ("examples/BoundedScalars.lean", "--emit", "standalone"),
     "bounded": ("examples/BoundedScalars.lean", *LEDGER),
     "guarded-cell": ("tests/GuardedScalarCellAdmission.lean", *LEDGER),
@@ -60,19 +59,18 @@ EMISSIONS = {
     "helpers": ("tests/HelperLowering.lean", *WITNESS),
     "opaque": ("tests/OpaqueByteWitnessCell.lean",),
     "guarded/baseline": ("tests/GuardedWitness.lean", *WITNESS),
-    "guarded/optimized": ("tests/GuardedWitness.lean", *WITNESS, "--dedup-range-checks"),
     "token": (TOKEN, *WITNESS),
-    "token-dedup": (TOKEN, *WITNESS, "--dedup-range-checks"),
 }
 MINT = "OpenZeppelinPort.ConfidentialToken.mint"
 CHECKERS = {
     "BoundedScalarsABI": ("{bounded}", "/dev/null"),
     "BoundedScalarsHistoryReplay": ("{bounded}", "/dev/null"),
     "BoundedScalarsReconstruction": ("{bounded}",),
+    "BurnPlanHistories": ("{token}",),
     "CacheArtifactReaders": (),
     "ConfidentialTokenMintFreshSupply": (f"{{token}}/{MINT}.impact.json",),
     "ConfidentialTokenMintNativeObservers": (),
-    "ConfidentialTokenMintReplay": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
+    "ConfidentialTokenMintReplay": (f"{{token}}/{MINT}",),
     "ConfidentialTokenMintSuccessor": (),
     "ConfidentialTokenRewriteChecks": (),
     "CounterArtifactReaders": ("{counter}",),
@@ -88,19 +86,21 @@ CHECKERS = {
     "GuardedArtifactReaders": ("{guarded-cell}",),
     "GuardedWitnessComparison": ("{guarded}",),
     "HelperArtifactReaders": ("{helpers}",),
-    "MintInitialMemory": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
+    "MintInitialMemory": (f"{{token}}/{MINT}",),
     "MintCommittedReleaseControls": (),
     "OpaqueByteWitnessReplay": ("{opaque}",),
     "PrivateClaimArtifactReaders": ("{claim-standalone}", "{claim}", TARGET),
+    "PrivateClaimConstructor": ("{claim}",),
     "PrivateClaimImpactLowering": ("{claim}",),
     "PrivateClaimNativeHistory": ("{claim}",),
-    "ScalarArtifactReaders": ("{bounded}", "{bounded-dedup}", "{bounded-standalone}"),
+    "ScalarArtifactReaders": ("{bounded}", "{bounded-standalone}"),
     "SDKArtifactReaders": ("{constructor}", "{scalar}"),
     "SDKCallerObservers": ("{scalar}",),
     "SDKCommitRecovery": ("{scalar}",),
     "SDKConstructorInspectOperation": ("{constructor}",),
     "SDKConstructorInspectReconstruction": ("{constructor}",),
     "SDKConstructorInspectVerification": ("{constructor}",),
+    "SDKDeploymentReplies": ("{scalar}",),
     "SDKInitializerOperation": ("{constructor}",),
     "SDKInitializerVerification": ("{constructor}",),
     "SDKPairArgumentsOperation": ("{scalar}",),
@@ -133,20 +133,24 @@ CHECKERS = {
 }
 PLAN_CONTROLS = {
     **{name: ("scalar/TypedWitness.ScalarWitness.claim",) for name in (
-        "SDKCommitRecovery", "SDKScalarControl", "SDKScalarControlElaboration",
+        "SDKCommitRecovery", "SDKDeploymentReplies", "SDKScalarControl",
+        "SDKScalarControlElaboration",
         "SDKScalarElaborationJoin", "SDKScalarFinality", "SDKScalarRefusal",
         "SDKScalarSecondRecovery", "SDKScalarStagedRefusal")},
     "SDKConstructorInspectVerification": ("constructor/ConstructorPreflight.inspect",),
     "SDKPairArgumentsVerification": ("scalar/TypedWitness.PairCallArguments.claim",),
     "SDKPairCallerVerification": ("scalar/TypedWitness.PairCaller.forward",),
     "SDKPairWitnessVerification": ("scalar/TypedWitness.PairWitness.claim",),
+    "BurnPlanHistories": tuple(f"token/OpenZeppelinPort.ConfidentialToken.{entry}"
+                               for entry in ("burn", "burnFrom")),
     "CounterArtifactReaders": ("counter/NoctiumExamples.PrivateStateCounter.advance",),
     "GuardedArtifactReaders": ("guarded-cell/GuardedScalarCellAdmission.update",),
     "HelperArtifactReaders": tuple(f"helpers/HelperLowering.Vault.{entry}"
                                    for entry in ("transfer", "batch", "settle")),
     "MintInitialMemory": (f"token/{MINT}",),
     "PrivateClaimArtifactReaders": ("claim/PrivateClaim.claim",),
-    "ScalarArtifactReaders": ("bounded/BoundedScalars.apply", "bounded-dedup/BoundedScalars.apply"),
+    "PrivateClaimConstructor": ("claim/PrivateClaim.claim",),
+    "ScalarArtifactReaders": ("bounded/BoundedScalars.apply",),
     "TokenArtifactReaders": tuple(f"token/OpenZeppelinPort.ConfidentialToken.{entry}" for entry in (
         "approve", "transfer", "registerWithKey", "sweep", "transferFrom", "_move", "clearMemos",
         "burn", "burnFrom")),
@@ -160,7 +164,6 @@ REPLAYED = {
     "BurnFromNative": "replay-confidential-token-transfer.sh",
     "DirectBurnNative": "replay-confidential-token-transfer.sh",
     "EffectCallReplay": "replay-effect-calls.sh",
-    "SDKComparisonCost": "replay-sdk-rewrites.sh",
     "ShippedOperations": "replay-shipped-operations.sh",
     "TokenCallNative": "replay-confidential-token-transfer.sh",
 }
@@ -367,12 +370,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=4, help="programs to run at once")
     parser.add_argument("checkers", nargs="*", help="run only these and skip the coverage check")
+    parser.add_argument("--before-host-recovery", action="store_true",
+                        help="defer SDKDeploymentReplies until the mandatory full run after R14")
     args = parser.parse_args()
+    if args.before_host_recovery and args.checkers:
+        parser.error("the pre-recovery pass requires the full checker inventory")
     os.chdir(ROOT)
     lean_files = load_lean_runner()
     files = lean_files.repository_files(ROOT)
     graph = lean_files.imports(ROOT, {name for name in files if name.endswith(".lean")})
     names = args.checkers or sorted(CHECKERS)
+    running_names = names.copy()
+    if args.before_host_recovery:
+        running_names.remove("SDKDeploymentReplies")
+        print("SDKDeploymentReplies waits for R14. The full run follows host recovery.")
     readers = {f"scripts/proofs/{name}.lean" for name in names}
     if not args.checkers:
         readers |= {name for name in graph if name.startswith("proofs/")
@@ -394,7 +405,7 @@ def main() -> int:
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             running = [pool.submit(run_checker, lean, name,
                                    [argument.format_map(emitted) for argument in CHECKERS[name]])
-                       for name in names]
+                       for name in running_names]
             for future in running:
                 name, code, output, seconds = future.result()
                 print(f"{'FAIL' if code else 'ok'} {seconds:.1f}s {name}: {output[-300:]}",
@@ -405,7 +416,7 @@ def main() -> int:
             faults = coverage_faults(graph, jobs, readers, literals, scratch)
             faults += assumption_faults(lean, graph, cited, words, names, emitted, scratch, args.jobs)
     print("\n".join(faults), file=sys.stderr)
-    print(f"{len(names)} checkers, {failures} failed. {len(literals)} files with literals, "
+    print(f"{len(running_names)} checkers, {failures} failed. {len(literals)} files with literals, "
           f"{len(faults)} differences from {UNCHECKED.name} and {UNSUPPORTED.name}.")
     return 1 if failures or faults else 0
 

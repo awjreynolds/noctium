@@ -10,6 +10,7 @@ inductive Binary where
   | mul
   | sub
   | eq
+  | less
   deriving Inhabited, DecidableEq
 
 /-- Bounded unsigned operators in the emitted expression fragment. -/
@@ -121,6 +122,7 @@ def decode (raw : Json) : Except String Node := do
   | "mul" => decodeBinary raw .mul
   | "sub" => decodeBinary raw .sub
   | "eq" => decodeBinary raw .eq
+  | "ult" => decodeBinary raw .less
   | "uadd" => decodeUnsigned raw .add
   | "usub" => decodeUnsigned raw .sub
   | "umul" => decodeUnsigned raw .mul

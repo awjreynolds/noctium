@@ -1,6 +1,6 @@
 # Foreign-field implementation plan
 
-> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Noctium implements the Secp256k1 and Secp256r1 Base, Scalar and Point types with typed transport, field and group operations, byte conversions, affine literals and scalar storage. Curve25519 uses the same interface with its own Edwards validation. Remaining storage shapes and wider qualification are tracked by the full native capability goal. [Secp implementation](https://github.com/awjreynolds/noctium/issues/75) · [Full native capability goal](../compatibility/GOAL.md)
 

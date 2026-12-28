@@ -30,6 +30,33 @@ def sort_checks(inventory):
 NOTE = {"reason": "Needs a funded node.", "issue": 25}
 
 
+class SnapshotCollections(unittest.TestCase):
+    def test_every_collection_module_runs_in_plain(self):
+        suite = "snapshot_collections"
+        path = ROOT / "runtime/tests" / (suite + ".rs")
+        tests = CHECK["rust"].inventory({suite: path})[suite]
+        expected = {
+            "adjacent_field_keys_preserve_false_and_absence_in_c_lookup",
+            "bytes33_point_lookup_preserves_overwrite_and_final_octet",
+            "checked_record_list_head_rejects_malformed_tail",
+            "generic_receipt_point_lookup_validates_selected_record",
+            "memo_membership_distinguishes_removed_record_and_retained_fields",
+            "selected_nested_set_sizes_match_compact_across_removal",
+            "selected_opaque_bytes_list_size_counts_present_empty_item",
+        }
+        self.assertCountEqual([test.name.split("::")[-1] for test in tests], expected)
+        replay = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
+        locations = replay["test_locations"]()
+        for name in expected:
+            self.assertEqual(locations[name], [(suite, False, False)])
+        lines = path.read_text().splitlines()
+        for test in tests:
+            self.assertEqual(lines[test.line].strip(), "let _guard = super::reserve_snapshot_work();")
+        self.assertTrue(all(test.exists(set()) and not test.ignored for test in tests))
+        registry = json.loads((ROOT / CHECK["REGISTRY"]).read_text())
+        self.assertEqual(registry["suites"][suite], {"group": "plain"})
+
+
 class Repository:
     """A small repository with a runtime crate, workflows and a suite list."""
 

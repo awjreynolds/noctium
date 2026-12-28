@@ -3,7 +3,9 @@ mod refusal;
 use anyhow::{Context, Result, bail};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Execution, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Execution, Plan, check, create_state, load_circuit, prepare,
+};
 use num_bigint::BigUint;
 use refusal::refused_in;
 use serde_json::{Map, Value as Json, json};
@@ -97,16 +99,16 @@ fn notation(ty: &Json, value: &Json) -> Result<Json> {
 
 struct Codec {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
 }
 
 impl Codec {
-    fn load(root: &PathBuf, entry: &str) -> Result<Self> {
+    fn load(root: &std::path::Path, entry: &str) -> Result<Self> {
         let name = format!("SerializationConformance.Codec.{entry}");
         let plan = fs::read(root.join(format!("{name}.impact.json"))).context(name.clone())?;
         Ok(Self {
             plan: serde_json::from_slice(&plan)?,
-            circuit: IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?,
+            circuit: load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?,
         })
     }
 
@@ -129,7 +131,7 @@ impl Codec {
         for (slot, byte) in transcript.iter_mut().zip(frame) {
             *slot = Fr::from(u64::from(*byte));
         }
-        let Err(error) = execution.preimage.check(&self.circuit) else {
+        let Err(error) = execution.preimage.check(self.circuit.as_ir()) else {
             panic!("{id}: the circuit accepted the frame");
         };
         let error = format!("{error:#}");

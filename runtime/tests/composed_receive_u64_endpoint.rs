@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::QueryContext;
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -82,7 +82,7 @@ fn same_color_receives_preserve_u64_endpoint_and_retry_after_overflow() -> anyho
     assert_eq!(second["guard"]["name"], "secondEnabled");
     assert_eq!(second["operation"]["op"], "incUnshieldedInputs");
     let plan: Plan = serde_json::from_value(plan_json)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let state = create_state(&plan, &BTreeMap::new())?;
 
@@ -115,7 +115,7 @@ fn same_color_receives_preserve_u64_endpoint_and_retry_after_overflow() -> anyho
             execution.preimage.public_transcript_inputs[slot] = Fr::from(u64::MAX - 1);
             refused_in(
                 "changed first bound amount",
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

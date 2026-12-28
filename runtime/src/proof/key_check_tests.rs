@@ -4,7 +4,7 @@ use super::{
     maintenance_proposal::KeyUpdate, parameter_bytes, refuse_oversized_request,
 };
 use crate::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     artifacts::{self, ContractBundleSet, Role, VerifiedBundle},
     assembly::{CheckedNativeCall, assemble_checked_calls},
     bundles::{Fixture, circuit_with_hashes, parameters::TestParameters, verifier_with_conditions},
@@ -20,7 +20,6 @@ use crate::{
         tests::turn_with_the_work_slots,
     },
     profile,
-    zkir::IrSource,
 };
 use base_crypto::schnorr::SigningKey;
 use coin_structure::contract::ContractAddress;
@@ -91,8 +90,10 @@ fn contract(
     bundle: &VerifiedBundle,
     operations: &[(&str, &ContractOperation)],
 ) -> ContractState<Db> {
-    let mut state = ContractState::<Db>::default();
-    state.data = crate::create_state(&plan(bundle), &BTreeMap::new()).unwrap();
+    let mut state = ContractState::<Db> {
+        data: crate::create_state(&plan(bundle), &BTreeMap::new()).unwrap(),
+        ..Default::default()
+    };
     for (name, operation) in operations {
         let entry = EntryPointBuf(name.as_bytes().to_vec());
         state.operations = state.operations.insert(entry, (*operation).clone());
@@ -109,7 +110,7 @@ fn replacement_target(
         module(fixture, operations),
         prior,
         br#"{"state":{}}"#,
-        SigningKey::sample(&mut OsRng).verifying_key(),
+        SigningKey::sample(OsRng).verifying_key(),
         TTL,
         &mut OsRng,
     )
@@ -195,7 +196,7 @@ fn one_wrong_key_refuses_every_replacement_of_the_contract() {
 fn an_installation_needs_checked_keys() {
     let fixture = Fixture::new();
     fixture.assemble_with_conditions(&[("call", 2), ("other", 3)]);
-    let owner = SigningKey::sample(&mut OsRng);
+    let owner = SigningKey::sample(OsRng);
     for conditions in [3, 1] {
         fixture.use_verifier_of("other", conditions);
         let target = WitnessContractTarget::from_staged_state_config(
@@ -321,7 +322,7 @@ fn a_layout_upgrade_needs_the_checked_keys_of_both_new_versions() {
             module(&step, &["migrate"]),
             module(&next, &["increase", "total"]),
             br#"{"state":{}}"#,
-            SigningKey::sample(&mut OsRng).verifying_key(),
+            SigningKey::sample(OsRng).verifying_key(),
             TTL,
             &mut OsRng,
         )
@@ -394,7 +395,7 @@ fn a_composed_call_needs_the_key_of_its_bundle_on_the_chain() {
             bundle: &module,
             parameters: &parameters,
         };
-        composition::material_for_call(&call, &snapshot, &selection, is_callee).err()
+        composition::material_for_call(call, &snapshot, &selection, is_callee).err()
     };
     let refused = Some(Error::BindingMismatch);
     for is_callee in [false, true] {
@@ -537,7 +538,12 @@ fn a_private_proof_request_has_its_exact_size_or_is_a_limit() {
     let mut preimage = prepared.preimage().unwrap().clone();
     preimage.binding_input = prepared.statement[0];
     let mut material = prepared.material.native.clone();
-    material.ir_source = super::encode(&crate::load_circuit(&material.ir_source).unwrap()).unwrap();
+    material.ir_source = super::encode(
+        crate::load_circuit(material.ir_source.as_slice())
+            .unwrap()
+            .as_ir(),
+    )
+    .unwrap();
     let original = super::encode(&(
         super::ProofPreimageVersioned::V2(std::sync::Arc::new(preimage)),
         Some(material),
@@ -549,7 +555,7 @@ fn a_private_proof_request_has_its_exact_size_or_is_a_limit() {
     assert_eq!(too_large.err(), Some(LIMIT));
 }
 
-fn open_and_check_target(fixture: &Fixture, too_large: Option<&IrSource>) -> [i32; 2] {
+fn open_and_check_target(fixture: &Fixture, too_large: Option<&CheckedCircuit>) -> [i32; 2] {
     let _turn = turn_with_the_work_slots();
     let bundle = fixture.verified("call");
     let (srs, parameters) = k9();

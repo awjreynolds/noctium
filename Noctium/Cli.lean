@@ -18,12 +18,11 @@ Usage: noctium --version\n\
        noctium profiles\n\
        noctium check <file> [--target <manifest>]\n\
        noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
-                       [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
+                       [--output <new-or-empty-directory>]\n\
 Artifact roles: ledger, standalone, witness, control, specialization, observations.\n\
 Omit --emit to generate all applicable roles.\n\
 Default target: " ++ manifest ++ "\n\
 Ordinary builds deduplicate range checks and repeated assertions.\n\
-Use --dedup-range-checks to also reuse identical comparisons.\n\
 The target is a release candidate and unqualified.\n\
        noctium report <project> (--output <new-file> | --check <file>)\n\
        noctium authority <project> [locked | <threshold> <public-key>...]\n\
@@ -36,15 +35,13 @@ Options:\n\
   -h, --help           Show check help"
 
 def compileUsage : String := "Usage: noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust|typescript]\n\
-                       [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
+                       [--output <new-or-empty-directory>]\n\
 Options:\n\
   --target <manifest>             Target profile\n\
                                   (default: " ++ manifest ++ ")\n\
   --emit <role>                   Emit ledger, standalone, witness, control, specialization, or observations\n\
   --bindings typescript           Generate TypeScript bindings\n\
   --bindings rust                 Generate Rust bindings\n\
-  --dedup-range-checks            Reuse identical comparisons\n\
-  --ledger-read-bound <entrypoint> Select one Contract.entrypoint ledger read bound\n\
   --output <directory>            New or empty output directory (default: build/noctium)\n\
   -h, --help                      Show compile help"
 
@@ -54,8 +51,6 @@ structure Options where
   output : String := "build/noctium"
   emit : List ArtifactRole := []
   bindings : String := ""
-  dedupRangeChecks : Bool := false
-  ledgerReadBound : Option String := none
   deriving Repr
 
 private def parseOptions (input : String) (args : List String) (compiling : Bool) :
@@ -87,16 +82,6 @@ where
       if opts.bindings == value then throw s!"duplicate binding target '{value}'"
       unless opts.bindings.isEmpty do throw "select one binding target"
       go { opts with bindings := value } rest hasTarget hasOutput
-    | "--dedup-range-checks" :: rest => do
-      unless compiling do throw "--dedup-range-checks is only supported by compile"
-      if opts.dedupRangeChecks then throw "duplicate --dedup-range-checks option"
-      go { opts with dedupRangeChecks := true } rest hasTarget hasOutput
-    | "--ledger-read-bound" :: value :: rest => do
-      unless compiling do throw "--ledger-read-bound is only supported by compile"
-      if opts.ledgerReadBound.isSome then throw "duplicate --ledger-read-bound option"
-      if value.isEmpty || value.startsWith "--" then throw "--ledger-read-bound requires Contract.entrypoint"
-      go { opts with ledgerReadBound := some value } rest hasTarget hasOutput
-    | ["--ledger-read-bound"] => .error "--ledger-read-bound requires Contract.entrypoint"
     | ["--target"] => .error "--target requires a manifest path"
     | ["--output"] => .error "--output requires a directory"
     | ["--emit"] => .error "--emit requires an artifact role"
@@ -146,10 +131,8 @@ private def compile (install : Option Installation) (opts : Options) (source pro
     let display := (Lean.toJson opts.output).compress
     let roles := (Lean.toJson (Lean.toJson (opts.emit.map ArtifactRole.label)).compress).compress
     let bindings := reprStr opts.bindings
-    let optimization := if opts.dedupRangeChecks then "\"dedup-range-checks\"" else "\"\""
-    let ledgerReadBound := (Lean.toJson (opts.ledgerReadBound.getD "")).compress
     let result ← runFrontend install opts.input source
-      s!"#noctium_compile_target {directory} {profileLiteral} {display} {roles} {bindings} {optimization} {ledgerReadBound}" extra
+      s!"#noctium_compile_target {directory} {profileLiteral} {display} {roles} {bindings}" extra
     if result.exitCode == 0 then
       unless ← (stage / "noctium.json").pathExists do
         throw (IO.userError "Lean exited before producing Noctium artifacts")
@@ -172,6 +155,12 @@ private def authorHelp (message line : String) : Option String := do
     return "Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration."
   if message == "unsigned width exceeds target maximum" then
     return "Use UInt 248 or fewer bits for numbers. Use Bytes32 for 32 bytes of data."
+  if message == "unsigned type exceeds target maximum" then
+    return "Use an exclusive UIntRange bound of at most 2^248."
+  if message == "ledger iteration budget exceeded" then
+    return "Use at most 16384 ledger loop iterations in total. Count nested loops once per outer iteration."
+  if message == "constructor collection action limit exceeded" then
+    return "Use at most 64 collection actions in a constructor. Count repeated inserts separately."
   if message == "unsigned constant exceeds its type" then
     return "Lower the literal or widen its type. For example, 256 needs at least UInt 9."
   if message == "write requires a declared state cell" then

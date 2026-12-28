@@ -532,7 +532,7 @@ def run_live(work, output):
     with disposable_node() as endpoint:
         head = rpc(endpoint, "chain_getFinalizedHead")
         start = {"blockHash": head[2:], "height": int(rpc(endpoint, "chain_getHeader", [head])["number"], 16)}
-        print(cargo_test("live", dict(env, NOCTIUM_PAIR_NODE=endpoint)))
+        print(cargo_test("live", dict(env, NOCTIUM_PAIR_NODE=endpoint)), file=sys.stderr)
         live = json.loads((work / "live.json").read_text())
         scanned = read_chain(endpoint, live, start)
     report = {"schemaVersion": 1, "releaseCredit": False, "independentAuthors": False, "genesis": GENESIS,
@@ -545,6 +545,13 @@ def run_live(work, output):
     output.write_text(json.dumps(report, sort_keys=True, indent=1) + "\n")
     return {"liveLedgerRun": True, "recordSha256": digest(output), "auditedSteps": audited,
             "alteredRecordsRefused": refused, **validate(report)}
+
+
+def check_live_summary(output, summary):
+    report = json.loads(output.read_bytes())
+    expected = {"liveLedgerRun": True, "recordSha256": digest(output), "auditedSteps": 10,
+                "alteredRecordsRefused": 5, **validate(report)}
+    require(same(summary, expected), "live summary differs from the audited ticket record")
 
 
 def check_record(content, pin):
@@ -584,6 +591,8 @@ def main():
         with tempfile.TemporaryDirectory(dir=scratch, prefix="ticket-pair.") as directory:
             work = Path(directory)
             result = run_live(work, args.live.resolve()) if args.live else run_audit(work)
+    if args.live:
+        check_live_summary(args.live, result)
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

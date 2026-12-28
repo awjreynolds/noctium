@@ -84,6 +84,34 @@ class HandoffTest(unittest.TestCase):
         work.mkdir(exist_ok=True)
         return handoff.stage(host, work, self.fixture, self.funding)
 
+    def test_receipt_step_resolves_only_the_deployment_directory(self):
+        script = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R9d-receipts)\n", 1)[1]
+        command = script.split("    capture recovery", 1)[0]
+        work = self.root / "receipts"
+        work.mkdir()
+        deployment = self.root / "R9d-deployment.fresh"
+        deployment.mkdir()
+        alias = self.root / "R9d-deployment.current"
+
+        def path_for(target):
+            alias.symlink_to(target, target_is_directory=True)
+            try:
+                return subprocess.run(["bash", "-ec", 'work=$1; require_input() { :; }\n' + command
+                                       + 'printf "%s" "${args[1]}"', "bash", work],
+                                      capture_output=True, text=True)
+            finally:
+                alias.unlink()
+
+        for target in (work, self.root.parent):
+            refused = path_for(target)
+            self.assertEqual(refused.returncode, 1)
+            self.assertEqual(refused.stderr, "expected a sibling deployment run\n")
+            self.assertEqual(refused.stdout, "")
+        (deployment / "run").symlink_to(self.fixture, target_is_directory=True)
+        result = path_for(deployment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, str(deployment / "run"))
+
     def test_host_layout_and_dev_chain_settings(self):
         for host, localnet, target, claim in (
             ("swift", ".", "proof.json", "runtime-config.json"),
@@ -632,6 +660,19 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(caught.exception.errno, reason)
                 self.assertEqual(bind.call_count, len(delays) + 1)
                 self.assertEqual([call.args[0] for call in sleep.call_args_list], delays)
+
+    def test_genesis_adapter_only_accepts_the_pinned_loopback(self):
+        calls = []
+
+        def rpc(method, params):
+            calls.append((method, params))
+            return "0x" + replay.CHAIN.GENESIS
+
+        with patch.dict(handoff.K7, rpc=rpc):
+            replay.CHAIN.wait_for_genesis(handoff.K7["ENDPOINT"])
+            with self.assertRaisesRegex(handoff.HandoffError, "^K9 development handoff rejected: endpoint$"):
+                replay.CHAIN.rpc("chain_getBlockHash", [0], endpoint="http://127.0.0.1:39945")
+        self.assertEqual(calls, [("chain_getBlockHash", [0])])
 
     def test_genesis_startup_waits_for_null_and_transport_errors(self):
         chain = replay.CHAIN

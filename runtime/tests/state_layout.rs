@@ -9,11 +9,10 @@ use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, check,
+    CheckedCircuit, Db, Execution, Plan, Value, check,
     constructor::construct_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare, prepare_with_context,
-    zkir::IrSource,
+    load_circuit, prepare, prepare_with_context,
 };
 use num_bigint::BigUint;
 use onchain_runtime::{
@@ -29,7 +28,7 @@ fn recorded() -> Json {
     serde_json::from_str(include_str!("fixtures/state-layout/compact.json")).unwrap()
 }
 
-fn entry(name: &str) -> (Plan, IrSource) {
+fn entry(name: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&[u8], &[u8]) = match name {
         "put" => (
             include_bytes!("fixtures/state-layout/321/StateLayout.put.impact.json"),
@@ -47,7 +46,7 @@ fn entry(name: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_slice(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 
@@ -137,7 +136,7 @@ fn arguments(recorded: &Json) -> BTreeMap<String, Json> {
     ])
 }
 
-fn compiled(directory: &str, contract: &str, name: &str) -> (Plan, IrSource) {
+fn compiled(directory: &str, contract: &str, name: &str) -> (Plan, CheckedCircuit) {
     let read = |suffix: &str| {
         let path = format!(
             "{}/tests/fixtures/state-layout/{directory}/{contract}.{name}.{suffix}",
@@ -145,7 +144,7 @@ fn compiled(directory: &str, contract: &str, name: &str) -> (Plan, IrSource) {
         );
         std::fs::read(path).unwrap()
     };
-    let circuit = IrSource::load(read("zkir").as_slice()).unwrap();
+    let circuit = load_circuit(read("zkir").as_slice()).unwrap();
     (
         serde_json::from_slice(&read("impact.json")).unwrap(),
         circuit,
@@ -157,7 +156,7 @@ fn run(name: &str, inputs: &BTreeMap<String, Json>, state: &ChargedState<Db>) ->
 }
 
 fn call(
-    (plan, circuit): &(Plan, IrSource),
+    (plan, circuit): &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> Execution {

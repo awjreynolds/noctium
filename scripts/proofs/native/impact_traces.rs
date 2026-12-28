@@ -4,7 +4,7 @@ struct TracedCall<'a> {
     contract: &'a str,
     entrypoint: &'a str,
     plan: &'a Plan,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     address: coin_structure::contract::ContractAddress,
 }
 

@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod guard_tests;
+
 use super::{
     prepared_callee::{CallSite, PreparedCallee, claims},
     *,

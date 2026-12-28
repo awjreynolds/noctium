@@ -1,6 +1,6 @@
 # PrivateClaim native state and public transcript proofs
 
-> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The actual `examples/PrivateClaim.lean` claim now has kernel-checked state preservation against an independent native stack machine. The security direction quantifies over arbitrary satisfying assignments for the actual 55-instruction call and arbitrary checked VM traces for the actual 21-operation plan. The VM does not invoke source `run`, compiler lowering, runtime `prepare`, or an assumed honest read provider.
 

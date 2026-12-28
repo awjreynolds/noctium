@@ -359,7 +359,9 @@
     "seconds": "270+240",
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "cargo",
+      "lake"
     ]
   },
   "R2": {
@@ -489,7 +491,9 @@
     "review_inputs": [
       "BOUNDED_POLICY_SHA256"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-a4": {
     "after": [
@@ -498,7 +502,10 @@
     "outputs": [
       "tests/bounded-scalars-audit-evidence.json"
     ],
-    "overlap": []
+    "overlap": [
+      "tree",
+      "lake"
+    ]
   },
   "R6-a3": {
     "after": [
@@ -514,7 +521,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-a1": {
@@ -531,7 +539,8 @@
       "BOUNDED_OPERATION_SHA256"
     ],
     "overlap": [
-      "tree"
+      "tree",
+      "lake"
     ]
   },
   "R6-a5": {
@@ -549,7 +558,9 @@
       "CLAIM_CANDIDATE",
       "CLAIM_SOURCE_REPORT"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-a2": {
@@ -561,7 +572,8 @@
       "tests/fixtures/private-claim-replay.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -574,7 +586,9 @@
       "docs/development/foundation-source-execution.json",
       "docs/development/foundation-supplement.json"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-c1": {
@@ -585,7 +599,9 @@
     "products": [
       "escrow/artifacts"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-d2": {
     "after": [
@@ -603,7 +619,9 @@
       "docs/development/mint-dust-evidence.json",
       "docs/development/mint-membership-evidence.json"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-g": {
@@ -615,7 +633,9 @@
     "review_inputs": [
       "MINT_MODEL_SHA256"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-h": {
     "after": [
@@ -623,7 +643,8 @@
     ],
     "outputs": [],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-k": {
@@ -632,7 +653,8 @@
     ],
     "outputs": [],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-processor": {
@@ -650,7 +672,9 @@
     "outputs": [
       "docs/compatibility/zkir-compositions.json"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R7-b": {
     "after": [
@@ -662,7 +686,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R7-c": {
@@ -679,7 +704,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R7-c2": {
@@ -723,7 +749,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9a": {
@@ -739,7 +766,8 @@
     ],
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9b": {
@@ -822,7 +850,8 @@
     "port": 41944,
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9c": {
@@ -839,7 +868,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9c-local": {
@@ -854,7 +884,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Ticket-pair": {
@@ -867,7 +898,9 @@
     ],
     "port": 39944,
     "overlap": [
-      "cargo"
+      "tree",
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Bounded": {
@@ -881,7 +914,9 @@
     ],
     "port": 39944,
     "overlap": [
-      "cargo"
+      "tree",
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Confidential": {
@@ -892,7 +927,8 @@
     "port": 29944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Standard": {
@@ -903,7 +939,9 @@
     "outputs": [
       "tests/standard-helper-event-delivery.json"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R9d-Outcomes": {
     "after": [
@@ -912,7 +950,9 @@
     "outputs": [],
     "port": 39944,
     "overlap": [
-      "cargo"
+      "tree",
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Layout": {
@@ -926,7 +966,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-c2": {
@@ -941,7 +982,9 @@
     "review_inputs": [
       "ESCROW_POLICY_SHA256"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-c": {
@@ -953,7 +996,8 @@
       "docs/development/escrow-linked-evidence.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -978,7 +1022,8 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-records": {
@@ -1049,7 +1094,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Initializer": {
@@ -1064,7 +1110,9 @@
     ],
     "port": 39944,
     "overlap": [
-      "cargo"
+      "tree",
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Pairs": {
@@ -1085,7 +1133,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-i5": {
@@ -1095,15 +1144,30 @@
       "R9d-Bounded"
     ],
     "outputs": [],
-    "overlap": []
+    "overlap": [
+      "cargo",
+      "lake"
+    ]
   },
   "R8-rebuild": {
     "after": [
       "R6-i5",
       "R5"
     ],
-    "outputs": [],
-    "overlap": []
+    "requires": [
+      "NOCTIUM_SDK_RESTART"
+    ],
+    "products": [
+      "rebuild",
+      "quotation"
+    ],
+    "outputs": [
+      "docs/development/sdk-module-rebuild-current.json",
+      "docs/development/sdk-scalar-bundle-manifest.json",
+      "scripts/record-pins/sdk-rebuild.json"
+    ],
+    "review": true,
+    "exclusive": true
   },
   "R6-i4": {
     "after": [
@@ -1127,19 +1191,38 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
+    ]
+  },
+  "R8-write": {
+    "after": [
+      "R6-i-first-pass",
+      "R6-a",
+      "R6-f",
+      "R8-rebuild"
+    ],
+    "outputs": [
+      "docs/development/sdk-scalar-edition-bigbang-19.json",
+      "scripts/record-pins/sdk-edition.json"
+    ],
+    "review": true,
+    "exclusive": true,
+    "products": [
+      "edition",
+      "measurement",
+      "report"
     ]
   },
   "R8": {
     "after": [
       "R6-i-first-pass",
       "R6-a",
-      "R6-f"
+      "R6-f",
+      "R8-write"
     ],
     "outputs": [
       "docs/development/sdk-module-rebuild-2026-12-18.json",
-      "docs/development/sdk-scalar-bundle-manifest.json",
-      "docs/development/sdk-scalar-edition-bigbang-19.json",
       "docs/development/sdk-scalar-policy-review.json",
       "docs/development/sdk-scalar-run-review.json"
     ],
@@ -1153,7 +1236,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-ScalarWitness": {
@@ -1250,8 +1334,8 @@
     "review": true,
     "requires": [
       "CLAIM_AUTHORITY_DIR",
-      "CLAIM_CANDIDATE",
-      "CLAIM_HELPER"
+      "CLAIM_AUTHORITY_SHA256",
+      "CLAIM_CANDIDATE"
     ],
     "products": [
       "run/records"
@@ -1259,10 +1343,19 @@
   },
   "R9d-Private-claim": {
     "after": [
-      "R9d-deployment"
+      "R9d-deployment",
+      "R9b"
     ],
-    "outputs": [],
-    "overlap": []
+    "outputs": [
+      "docs/development/private-claim-rust-offline.json",
+      "docs/compatibility/zkir-feature-matrix.json",
+      "scripts/record-pins/claim-workload.json"
+    ],
+    "exclusive": true,
+    "review": true,
+    "products": [
+      "offline"
+    ]
   },
   "R9d-receipts": {
     "after": [
@@ -1292,20 +1385,27 @@
     ],
     "outputs": [],
     "light": true,
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-a": {
     "after": [
       "R6-i5",
       "R6-a5",
-      "R9d-Bounded"
+      "R9d-Bounded",
+      "R9d-Private-claim"
     ],
-    "outputs": [],
+    "outputs": [
+      "scripts/record-pins/foundation-profiles.json"
+    ],
     "seconds": "709 repeat",
-    "overlap": [
-      "tree"
-    ],
-    "compares": true
+    "review": true,
+    "exclusive": true,
+    "products": [
+      "profiles",
+      "completeness"
+    ]
   },
   "R6-R6d-mint": {
     "after": [
@@ -1321,7 +1421,8 @@
     "port": 29944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-d": {
@@ -1333,7 +1434,8 @@
       "docs/development/mint-certified-evidence.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -1375,7 +1477,8 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R10": {
@@ -1396,6 +1499,9 @@
     "not_run": "no second builder; short GitHub runs only"
   },
   "R11": {
+    "prepare": [
+      "docs/compatibility/native-220.json"
+    ],
     "after": [
       "R7-c2",
       "R9a",
@@ -1414,8 +1520,7 @@
     ],
     "outputs": [
       "docs/compatibility/compact-feature-matrix.json",
-      "scripts/record-pins/compact-register.json",
-      "docs/compatibility/zkir-feature-matrix.json"
+      "scripts/record-pins/compact-register.json"
     ],
     "light": true,
     "review": true
@@ -1489,6 +1594,9 @@
     "review": true
   },
   "R15": {
+    "products": [
+      "reviews.sha256"
+    ],
     "after": [
       "R8-run-review",
       "R6-j",
@@ -1501,6 +1609,9 @@
     ]
   },
   "R12": {
+    "products": [
+      "blockers.json"
+    ],
     "after": [
       "R11-pins",
       "R15",
@@ -1515,13 +1626,15 @@
       "docs/compatibility/native-observations.json",
       "docs/compatibility/native-sums.json",
       "docs/compatibility/native-values.json",
-      "docs/compatibility/native-220.md",
       "scripts/code_rules/withdrawn-rows.json"
     ],
     "seconds": "2100 readbacks",
     "review": true,
     "requires": [
       "NATIVE_REVIEWS"
+    ],
+    "prepare": [
+      "docs/compatibility/native-220.md"
     ]
   },
   "R13": {
@@ -1548,9 +1661,83 @@
       "docs/compatibility/native-row-checks.txt"
     ]
   },
+  "R16-pending": {
+    "after": [
+      "R13",
+      "R12"
+    ],
+    "outputs": [
+      "docs/compatibility/pending-evidence.json",
+      "docs/compatibility/GOAL.md",
+      "docs/compatibility/compact-regression-evidence.md",
+      "docs/compatibility/comparison.md",
+      "docs/compatibility/native-220.md",
+      "docs/development/bounded-scalars-cold-proof-replay.md",
+      "docs/development/bounded-scalars-finality.md",
+      "docs/development/bounded-scalars-policy.md",
+      "docs/development/bounded-scalars-proof-binding.md",
+      "docs/development/caller-artifact-comparison.md",
+      "docs/development/checkpoint-artifact-comparison.md",
+      "docs/development/composite-types.md",
+      "docs/development/confidential-token.md",
+      "docs/development/constructors.md",
+      "docs/development/direct-impact.md",
+      "docs/development/directed-disclosure.md",
+      "docs/development/eligibility-escrow-funded-audit.md",
+      "docs/development/eligibility-escrow.md",
+      "docs/development/layout-migration.md",
+      "docs/development/mint-caller-native-boundary.md",
+      "docs/development/mint-proof.md",
+      "docs/development/modules.md",
+      "docs/development/native-call-claims.md",
+      "docs/development/native-client.md",
+      "docs/development/native-contract.md",
+      "docs/development/native-counter.md",
+      "docs/development/native-k7-audit.md",
+      "docs/development/native-lists.md",
+      "docs/development/native-map-remove.md",
+      "docs/development/native-map-reset.md",
+      "docs/development/observer-policy.md",
+      "docs/development/opaque-byte-map.md",
+      "docs/development/private-claim-artifact-certificates.md",
+      "docs/development/private-claim-deployment-audit.md",
+      "docs/development/private-claim-hosts.md",
+      "docs/development/private-claim-ledger-review.md",
+      "docs/development/private-claim-lowering-proofs.md",
+      "docs/development/private-claim-native-privacy-proofs.md",
+      "docs/development/private-claim-native-state-proofs.md",
+      "docs/development/private-claim-receipt-replay.md",
+      "docs/development/proof-profiles.md",
+      "docs/development/second-authority-rotation.md",
+      "docs/development/standard-events.md",
+      "docs/development/structured-cells.md",
+      "docs/development/ticket-pair-evidence.md",
+      "docs/development/typed-witness-qualification.md",
+      "docs/development/typed-witnesses.md",
+      "docs/development/typescript-sdk-replay.md",
+      "docs/research/zkir-v3-full-coverage.md",
+      "docs/review/evidence-index.md",
+      "docs/review/runbook.md"
+    ],
+    "light": true,
+    "exclusive": true,
+    "review": true
+  },
+  "R16-site": {
+    "after": [
+      "R16-pending"
+    ],
+    "outputs": [
+      "site/native-counts.json",
+      "site/reviewed.json"
+    ],
+    "light": true,
+    "exclusive": true,
+    "review": true
+  },
   "R16-review": {
     "after": [
-      "R13"
+      "R16-site"
     ],
     "outputs": [],
     "review": true,
@@ -1561,7 +1748,7 @@
   },
   "R16-quick": {
     "after": [
-      "R13"
+      "R16-site"
     ],
     "outputs": [],
     "exclusive": true,

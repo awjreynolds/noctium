@@ -105,8 +105,9 @@ noctium_contract WrongRecordConstructorMapRawValue where
   end
 end
 
-/-- error: duplicate constructor initializer for 'position' -/
-#guard_msgs (substring := true) in
+/-- error: The constructor sets 'position' twice.
+help: Combine both initial values in one 'initialize position' statement. -/
+#guard_msgs in
 noctium_contract DuplicateRecordConstructorCell where
   cell position : struct Position { active : Bool }
   constructor() where

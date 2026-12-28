@@ -13,6 +13,10 @@ end
 noctium_contract Voucher where
   cell voucherTag : Native
   cell remaining : UInt 32
+  constructor(voucherTag : Native, remaining : UInt 32) where
+    initialize voucherTag := voucherTag
+    initialize remaining := remaining
+  end
   entry redeem uses redeemInputs where
     read voucherTag as registered
     assert eq(registered, tag), "registered does not match tag"
@@ -20,3 +24,6 @@ noctium_contract Voucher where
     write remaining := sub(available, amount)
   end
 end
+
+#guard (Voucher.constructor.getD {}).initializers.map (·.state) ==
+  ["voucherTag", "remaining"]

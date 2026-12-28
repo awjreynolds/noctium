@@ -608,11 +608,6 @@ private def callbackStep (step : TSyntax `noctium_callback_step) :
   | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
   | _ => none
 
-private def expressionIdentifierName (stx : TSyntax `nlexpr) : Option String :=
-  match stx with
-  | `(nlexpr| $id:ident) => some id.getId.toString
-  | _ => none
-
 private def isMapExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
   match stx with
   | `(nlexpr| map([$_,*], fun $_:ident* => $_)) => _root_.Bool.true
@@ -3318,64 +3313,6 @@ where
       generatedValidity := (left.generatedValidity ++ right.generatedValidity ++ underflow).eraseDups
     }
 
-private def authoringForeignCurveTerm : Foreign.Curve → CommandElabM (TSyntax `term)
-  | .secp256k1 => `(Noctium.Foreign.Curve.secp256k1)
-  | .secp256r1 => `(Noctium.Foreign.Curve.secp256r1)
-  | .curve25519 => `(Noctium.Foreign.Curve.curve25519)
-
-private def authoringForeignKindTerm : Foreign.Kind → CommandElabM (TSyntax `term)
-  | .base curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.Kind.base $curve)
-  | .scalar curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.Kind.scalar $curve)
-  | .point curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.Kind.point $curve)
-
-private def authoringForeignFieldKindTerm : Foreign.FieldKind → CommandElabM (TSyntax `term)
-  | .base curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.FieldKind.base $curve)
-  | .scalar curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.FieldKind.scalar $curve)
-
-private def authoringForeignUnaryTerm : Foreign.UnaryOp → CommandElabM (TSyntax `term)
-  | .neg kind => do
-    let kind ← authoringForeignKindTerm kind
-    `(Noctium.Foreign.UnaryOp.neg $kind)
-  | .inv kind => do
-    let kind ← authoringForeignFieldKindTerm kind
-    `(Noctium.Foreign.UnaryOp.inv $kind)
-  | .mulGenerator curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.UnaryOp.mulGenerator $curve)
-  | .x curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.UnaryOp.x $curve)
-  | .y curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.UnaryOp.y $curve)
-
-private def authoringForeignBinaryTerm : Foreign.BinaryOp → CommandElabM (TSyntax `term)
-  | .add kind => do
-    let kind ← authoringForeignKindTerm kind
-    `(Noctium.Foreign.BinaryOp.add $kind)
-  | .sub kind => do
-    let kind ← authoringForeignKindTerm kind
-    `(Noctium.Foreign.BinaryOp.sub $kind)
-  | .mul kind => do
-    let kind ← authoringForeignFieldKindTerm kind
-    `(Noctium.Foreign.BinaryOp.mul $kind)
-  | .ecMul curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.BinaryOp.ecMul $curve)
-  | .fromCoordinates curve => do
-    let curve ← authoringForeignCurveTerm curve
-    `(Noctium.Foreign.BinaryOp.fromCoordinates $curve)
-
 private def nominalUIntTypeTerm (target : NominalUIntType) : CommandElabM (TSyntax `term) := do
   `(Noctium.NominalUIntType.mk $(stringTerm target.name) $(natTerm target.maximum))
 
@@ -3455,13 +3392,13 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
       | .fromCoordinates => `(Noctium.Helpers.CurveOp.fromCoordinates)
       | .hashToCurve arity => `(Noctium.Helpers.CurveOp.hashToCurve $(natTerm arity))
       | .foreignUnary foreignOperation => do
-        let operation ← authoringForeignUnaryTerm foreignOperation
+        let operation ← foreignUnaryOpTerm foreignOperation
         `(Noctium.Helpers.CurveOp.foreignUnary $operation)
       | .foreignBinary foreignOperation => do
-        let operation ← authoringForeignBinaryTerm foreignOperation
+        let operation ← foreignBinaryOpTerm foreignOperation
         `(Noctium.Helpers.CurveOp.foreignBinary $operation)
       | .foreignEncodedField kind index => do
-        let kind ← authoringForeignKindTerm kind
+        let kind ← foreignKindTerm kind
         `(Noctium.Helpers.CurveOp.foreignEncodedField $kind $(natTerm index))
     let arguments ← arguments.mapM termTerm
     let arguments := arguments.toArray
@@ -3496,7 +3433,7 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
       | .concatBytes leftLength rightLength =>
         `(Noctium.Helpers.BytesOp.concatBytes $(natTerm leftLength) $(natTerm rightLength))
       | .foreignToBytes kind => do
-        let kind ← authoringForeignKindTerm kind
+        let kind ← foreignKindTerm kind
         `(Noctium.Helpers.BytesOp.foreignToBytes $kind)
       | .degradeToNative => `(Noctium.Helpers.BytesOp.degradeToNative)
       | .toBytes32 source => `(Noctium.Helpers.BytesOp.toBytes32 $(← tyTerm source))

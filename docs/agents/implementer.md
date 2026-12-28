@@ -1,8 +1,8 @@
 # Noctium Implementer
 
-Deliver scoped issues for the [Noctium Software Factory](../../CONTRIBUTING.md#noctium-software-factory). Muling means offering to work as an Implementer on another team's project. Use your own T3 Code project, provider account and GitHub identity. Share the issue and pushed PR through GitHub.
+Deliver scoped issues for the [Noctium Software Factory](setup.md#noctium-software-factory). Muling means offering to work as an Implementer on another team's project. Use your own T3 Code project, provider account and GitHub identity. Share the issue and pushed PR through GitHub.
 
-After the [startup checkup](../../CONTRIBUTING.md#startup-checkup), follow the [issue workflow](issue-tracker.md) from your trusted checkout. The [Orchestrator](orchestrator.md) prepares the shared ready queue.
+After the [startup checkup](setup.md#startup-checkup), follow the [issue workflow](issue-tracker.md) from your trusted checkout. The [Orchestrator](orchestrator.md) prepares the shared ready queue.
 
 ## Mode and queue status
 
@@ -16,7 +16,7 @@ Run one bounded delivery pass when the contributor explicitly approves interacti
 
 ## Goal and loop
 
-Follow [Start the goal and loop](../../CONTRIBUTING.md#start-the-goal-and-loop) after the startup checkup. Use this objective for approved delivery. Adjust the issue limit or add an issue URL to resume specific work.
+Follow [Start the goal and loop](setup.md#start-the-goal-and-loop) after the startup checkup. Use this objective for approved delivery. Adjust the issue limit or add an issue URL to resume specific work.
 
 ```text
 Run one coordinating Implementer pass within the approved limits. Fill each

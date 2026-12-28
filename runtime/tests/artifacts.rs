@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use futures::executor::block_on;
 use midnight_proofs::utils::SerdeFormat;
 use noctium_runtime::{
@@ -58,7 +60,7 @@ fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
     );
     let assembled: Value = serde_json::from_slice(&assembled.stdout).unwrap();
     assert_eq!(assembled["status"], "assembled");
-    let circuit = load_circuit(&fs::read(fixture.path("entry.zkir")).unwrap()).unwrap();
+    let circuit = load_circuit(fs::read(fixture.path("entry.zkir")).unwrap().as_slice()).unwrap();
     assert_eq!(assembled["rows"], circuit.model().rows());
     let key_size =
         |report: &Value| ["entry", "k", "proverKeyBytes"].map(|name| report[name].clone());
@@ -1871,7 +1873,7 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
 #[test]
 #[ignore = "requires ConstructorBytePattern artifacts and the output of constructor-byte-bundle.mjs"]
 fn byte_constructor_metadata_binds_inspect_bundle() {
-    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
     use std::collections::BTreeMap;
 
     let directory = PathBuf::from(
@@ -1933,7 +1935,7 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     assert_eq!(entry["returns"][1]["type"], "UIntRange<256>");
 
     let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let arguments = BTreeMap::from([(
         "source".into(),
         json!({"kind":"bytes", "values":[1,128,255]}),
@@ -1956,7 +1958,10 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     assert_eq!(execution.returns_json()["lastResult"], "255");
     let mut wrong_width = arguments.clone();
     wrong_width.insert("source".into(), json!({"kind":"bytes", "values":[1,128]}));
-    assert!(construct_state(&plan, &wrong_width).is_err());
+    exact::refused(
+        construct_state(&plan, &wrong_width),
+        "byte input length mismatch",
+    );
 
     let fixture = Fixture::new();
     let profile_bytes =
@@ -2031,7 +2036,7 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
 #[test]
 #[ignore = "requires NamedCompositeConstructor artifacts and the output of named-composite-constructor.mjs"]
 fn named_constructor_projections_bind_inspect_bundle() {
-    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+    use noctium_runtime::{Plan, check, construct_state, load_circuit, prepare};
     use std::collections::BTreeMap;
 
     let directory = PathBuf::from(
@@ -2153,7 +2158,7 @@ fn named_constructor_projections_bind_inspect_bundle() {
     );
 
     let plan: Plan = serde_json::from_slice(verified.file(Role::Plan).unwrap()).unwrap();
-    let circuit = IrSource::load(verified.file(Role::Circuit).unwrap()).unwrap();
+    let circuit = load_circuit(verified.file(Role::Circuit).unwrap()).unwrap();
     let arguments = BTreeMap::from([(
         "seed".into(),
         json!({
@@ -2194,7 +2199,10 @@ fn named_constructor_projections_bind_inspect_bundle() {
         .pointer_mut("/fields/0/value/fields/2/value/value")
         .unwrap()
         .clone_from(&json!("240.0"));
-    assert!(construct_state(&plan, &malformed_unused).is_err());
+    exact::refused(
+        construct_state(&plan, &malformed_unused),
+        "expected canonical aggregate scalar decimal",
+    );
 
     let mut changed_plan = plan_json.clone();
     changed_plan["constructor"]["parameters"][0]["projections"][2]["index"] = json!(4);
@@ -2518,7 +2526,7 @@ fn nested_either_interface_matches_authenticated_bundle() {
 fn opaque_generic_selected_exports_bind_separate_bundles() {
     use coin_structure::contract::ContractAddress;
     use noctium_runtime::{
-        Plan, Value as RuntimeValue, check, create_state, prepare, zkir::IrSource,
+        Plan, Value as RuntimeValue, check, create_state, load_circuit, prepare,
     };
     use std::collections::BTreeMap;
 
@@ -2643,7 +2651,7 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
         assert_eq!(verified.file(Role::Circuit).unwrap(), circuit_bytes);
         assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
         let plan: Plan = serde_json::from_slice(verified.file(Role::Plan).unwrap()).unwrap();
-        let circuit = IrSource::load(verified.file(Role::Circuit).unwrap()).unwrap();
+        let circuit = load_circuit(verified.file(Role::Circuit).unwrap()).unwrap();
         let expected = if entrypoint == "echoString" {
             RuntimeValue::OpaqueString("A\0B".into())
         } else {

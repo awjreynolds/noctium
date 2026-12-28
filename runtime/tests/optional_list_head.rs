@@ -1,4 +1,6 @@
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+#[path = "common/exact.rs"]
+mod exact;
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{
@@ -13,13 +15,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_OPTIONAL_LIST_HEAD_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("OptionalListHead.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -135,16 +137,15 @@ fn optional_list_head_defaults_only_empty_or_inactive_reads() {
     check(&inactive_missing, &guarded_circuit).unwrap();
     assert_head(&inactive_missing, false, "0", "0");
 
-    assert!(
+    exact::refused(
         prepare(
             &inspect_path,
             &inputs(8, 9, 0, 0, true),
             &state,
             parameters,
             address,
-        )
-        .is_err(),
-        "active reads of absent nested map paths must fail"
+        ),
+        "missing map path key",
     );
 
     let StateValue::Array(root) = initial.get_ref() else {
@@ -160,15 +161,14 @@ fn optional_list_head_defaults_only_empty_or_inactive_reads() {
     );
     let malformed_state =
         ChargedState::new(StateValue::Array(root.insert(0, malformed_inbox).unwrap()));
-    assert!(
+    exact::refused(
         prepare(
             &inspect_inbox,
             &inputs(1, 2, 0, 0, true),
             &malformed_state,
             parameters,
             address,
-        )
-        .is_err(),
-        "a non-null empty List sentinel must be rejected"
+        ),
+        "invalid empty List sentinel",
     );
 }

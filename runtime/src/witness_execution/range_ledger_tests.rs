@@ -129,7 +129,7 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
         let (inputs, plan, circuit) = if calls.is_empty() {
             assert!(!control.try_exists()?);
             assert!(!binding.try_exists()?);
-            let circuit = crate::zkir::IrSource::load(circuit_bytes.as_slice())?;
+            let circuit = crate::load_circuit(circuit_bytes.as_slice())?;
             (source_inputs, plan, circuit)
         } else {
             let attempt = "1".repeat(64);
@@ -180,8 +180,7 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
     let stem = "FiniteRangeBoundaryControls.checkRange";
     let plan: Plan =
         serde_json::from_slice(&std::fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let circuit =
-        crate::zkir::IrSource::load(std::fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let circuit = crate::load_circuit(std::fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
     let input = |value: u64| BTreeMap::from([("forbidden".into(), json!(value.to_string()))]);
     let accepted = advance_native(&plan, &circuit, &initial, &input(1026));
@@ -197,6 +196,9 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
         &ledger::structure::INITIAL_PARAMETERS,
         Default::default(),
     )?;
-    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        rejected.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     Ok(())
 }

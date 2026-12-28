@@ -3,10 +3,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare, prepare_with_context,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare, prepare_with_context,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -17,9 +16,9 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn load(root: &PathBuf, stem: &str) -> Result<(Plan, IrSource)> {
+fn load(root: &std::path::Path, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }
 
@@ -52,7 +51,7 @@ fn child_context(
 
 fn call<'a>(
     execution: &'a Execution,
-    relation: &'a IrSource,
+    relation: &'a CheckedCircuit,
     context: QueryContext<Db>,
     entry: &str,
     opening: u64,
@@ -138,8 +137,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
     ];
     let swapped_error =
         assemble_checked_calls(&swapped, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("swapped parent commitment must reject");
+            .expect_err("swapped parent commitment must reject");
     assert_eq!(
         swapped_error.to_string(),
         "contract claim has no matching later call in this intent"
@@ -184,8 +182,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("incorrect child parent context must reject");
+    .expect_err("incorrect child parent context must reject");
     assert_eq!(
         wrong_parent_error.to_string(),
         "supplied caller context does not match the contract call forest"
@@ -224,8 +221,7 @@ fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("incorrect child target context must reject");
+    .expect_err("incorrect child target context must reject");
     assert_eq!(
         wrong_target_error.to_string(),
         "contract claim has no matching later call in this intent"

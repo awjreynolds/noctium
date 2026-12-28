@@ -2,8 +2,8 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, MODULUS, Plan, ScalarType, Value, check, create_state, environment, evaluate,
-    field_decimal, field_value, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, MODULUS, Plan, ScalarType, Value, check, create_state, environment,
+    evaluate, field_decimal, field_value, load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -74,7 +74,7 @@ fn assert_ciphertext(
 }
 fn rejects(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     initial: &ChargedState<Db>,
     inputs: &BTreeMap<String, Json>,
 ) {
@@ -86,12 +86,15 @@ fn rejects(
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    refused(execution.preimage.check(circuit), "Failed direct assertion");
+    refused(
+        execution.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
 }
 #[test]
 fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial =
         create_state(&plan, &BTreeMap::from([("ciphertexts".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -126,7 +129,10 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     assert_ciphertext(&upper.after.state, &upper_account, 79, 3);
 
     second.preimage.private_transcript[2] = Fr::from(6u64);
-    refused(second.preimage.check(&circuit), "Failed direct assertion");
+    refused(
+        second.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     second.preimage.private_transcript[2] = Fr::from(5u64);
 
     let mut wrong_key = inputs(&account, 3);
@@ -162,8 +168,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
         })
         .unwrap();
     ops.remove(nonzero + 2);
-    let allow_zero_secret =
-        IrSource::load(serde_json::to_vec(&source).unwrap().as_slice()).unwrap();
+    let allow_zero_secret = load_circuit(serde_json::to_vec(&source).unwrap().as_slice()).unwrap();
     check(&first, &allow_zero_secret).unwrap();
     identity_key.insert("sk".into(), scalar("0"));
     rejects(&plan, &allow_zero_secret, &initial, &identity_key);
@@ -173,7 +178,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     let aliased = BigUint::parse_bytes(ORDER.as_bytes(), 10).unwrap() + BigUint::from(7u8);
     second.preimage.private_transcript[0] = Fr::from_le_bytes(&aliased.to_bytes_le()).unwrap();
     refused(
-        second.preimage.check(&circuit),
+        second.preimage.check(circuit.as_ir()),
         "Equality constraint failed",
     );
 

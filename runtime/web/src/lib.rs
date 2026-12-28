@@ -151,3 +151,9 @@ impl Drop for WitnessSession {
         let _ = self.close();
     }
 }
+
+#[wasm_bindgen(js_name = contractValueWire)]
+pub fn contract_value_wire(request: &str) -> Result<String, JsValue> {
+    noctium_runtime::control::contract_value_wire(request)
+        .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))
+}

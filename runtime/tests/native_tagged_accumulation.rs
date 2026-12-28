@@ -7,8 +7,8 @@ use coin_structure::{
 };
 use futures::executor::block_on;
 use noctium_runtime::{
-    Execution, Plan, check, create_state, prepare_with_context, proof::TrustedParameters,
-    zkir::IrSource,
+    Execution, Plan, check, create_state, load_circuit, prepare_with_context,
+    proof::TrustedParameters,
 };
 use onchain_runtime::context::QueryContext;
 use rand::rngs::OsRng;
@@ -43,7 +43,7 @@ fn tagged_input_and_output_totals_bind_to_the_native_proof() -> anyhow::Result<(
         let plan: Plan = serde_json::from_reader(fs::File::open(
             directory.join(format!("NativeTaggedAccumulation.{entry}.impact.json")),
         )?)?;
-        let circuit = IrSource::load(fs::File::open(
+        let circuit = load_circuit(fs::File::open(
             directory.join(format!("NativeTaggedAccumulation.{entry}.zkir")),
         )?)?;
         assert_eq!(circuit.k(), 9);
@@ -66,12 +66,12 @@ fn tagged_input_and_output_totals_bind_to_the_native_proof() -> anyhow::Result<(
                 ("addSecond".into(), json!(add_second)),
                 ("addOther".into(), json!(add_other)),
             ]);
-            Ok(prepare_with_context(
+            prepare_with_context(
                 &plan,
                 &inputs,
                 context.clone(),
                 &ledger::structure::INITIAL_PARAMETERS,
-            )?)
+            )
         };
         let checked = |execution: Execution| -> anyhow::Result<Execution> {
             assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
@@ -131,7 +131,10 @@ fn tagged_input_and_output_totals_bind_to_the_native_proof() -> anyhow::Result<(
         let changed_total = checked(prepare(17, 4, 3, true, true)?)?;
         let mut forged = execution.preimage.clone();
         forged.public_transcript_inputs = changed_total.preimage.public_transcript_inputs.clone();
-        refused(forged.check(&circuit), "Public transcript input mismatch");
+        refused(
+            forged.check(circuit.as_ir()),
+            "Public transcript input mismatch",
+        );
         let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
         let (proof, statement, activity) =
             block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;

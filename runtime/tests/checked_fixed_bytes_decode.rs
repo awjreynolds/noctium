@@ -1,14 +1,15 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    MODULUS, Plan, check,
+    CheckedCircuit, MODULUS, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use num_bigint::BigUint;
 use refusal::refused;
@@ -32,7 +33,7 @@ fn little_endian(value: &BigUint, width: usize) -> Vec<u8> {
 
 fn execute(
     plan: &Plan,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     native: &[u8],
     uint: [u8; 3],
 ) -> Result<noctium_runtime::Execution> {
@@ -59,10 +60,10 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn load(stem: &str) -> Result<(Plan, IrSource)> {
+fn load(stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let directory = artifacts();
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
 
@@ -144,7 +145,7 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let (credit_plan, credit_circuit) = load("UsedNotes.credit")?;
     let (pay_plan, pay_circuit) = load("UsedNotes.pay")?;
     let modulus = BigUint::parse_bytes(MODULUS.as_bytes(), 10).expect("valid field modulus");
-    let run = |plan: &Plan, circuit: &IrSource, inputs, state: &_| -> Result<_> {
+    let run = |plan: &Plan, circuit: &CheckedCircuit, inputs, state: &_| -> Result<_> {
         let execution = prepare(
             plan,
             &inputs,
@@ -166,7 +167,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let seven = BigUint::from(7u8);
     let paid = run(&pay_plan, &pay_circuit, note(&seven), &credited.after.state)?;
     assert_eq!(paid.returns_json()["paid"], json!("50"));
-    assert!(run(&pay_plan, &pay_circuit, note(&seven), &paid.after.state).is_err());
+    exact::refused(
+        run(&pay_plan, &pay_circuit, note(&seven), &paid.after.state),
+        "native circuit assertion or preimage check failed",
+    );
 
     // A witness from a decoder that reduces pays the same credit again. Only the constraints stand
     // between such a witness and the ledger.
@@ -178,7 +182,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
     let mut encoding = &seven + &modulus;
     let mut refused = 0;
     while encoding.bits() <= 256 {
-        assert!(run(&pay_plan, &pay_circuit, note(&encoding), &paid.after.state).is_err());
+        exact::refused(
+            run(&pay_plan, &pay_circuit, note(&encoding), &paid.after.state),
+            "helper assertion failed",
+        );
         let second = prepare(
             &reducing,
             &note(&encoding),
@@ -187,7 +194,10 @@ fn a_note_is_paid_once_for_every_encoding() -> Result<()> {
             ContractAddress::default(),
         )?;
         assert_eq!(second.returns_json()["paid"], json!("50"));
-        assert!(check(&second, &pay_circuit).is_err(), "note {encoding}");
+        exact::refused(
+            check(&second, &pay_circuit),
+            "native circuit assertion or preimage check failed",
+        );
         encoding += &modulus;
         refused += 1;
     }

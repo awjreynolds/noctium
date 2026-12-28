@@ -6,7 +6,7 @@ mod constraints;
 
 use base_crypto::{fab::AlignedValue, hash::persistent_hash};
 use constraints::{ASSERTION, Classes, HASH, Relation, alias_byte};
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -55,7 +55,7 @@ fn assert_registered(state: &ChargedState<Db>, expected: &[u8; 32], count: usize
 #[test]
 fn source_persistent_hash_matches_known_account_vectors_and_binds_ledger_keys() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = create_state(&plan, &BTreeMap::from([("registered".into(), json!([]))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -112,14 +112,14 @@ fn source_persistent_hash_matches_known_account_vectors_and_binds_ledger_keys() 
     )
     .unwrap();
     refused(
-        wrong_expected.preimage.check(&circuit),
+        wrong_expected.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
 
     // Keep the published key and native transcript fixed while changing the private secret.
     second.preimage.private_transcript[0] = Fr::from(255u64);
     refused(
-        second.preimage.check(&circuit),
+        second.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
 }

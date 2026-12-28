@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
-    CompilerRecord, Plan, check, construct_state, environment, prepare, replay_state,
-    zkir::IrSource,
+    CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
+    replay_state,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -16,7 +16,14 @@ use transient_crypto::proofs::Zkir;
 mod dishonest;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
-type Operations = BTreeMap<String, (Plan, IrSource, Option<hosted::Hosted>)>;
+struct Operation {
+    plan: Plan,
+    circuit: CheckedCircuit,
+    circuit_sha256: String,
+    witness: Option<hosted::Hosted>,
+}
+
+type Operations = BTreeMap<String, Operation>;
 type Fields = BTreeMap<String, Json>;
 
 impl hosted::Hosted {
@@ -115,6 +122,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
+        if kind == "step" && matches!(name, "pushFront" | "insert") {
+            continue;
+        }
         if !matches!(
             kind,
             "mapInsert"
@@ -131,6 +141,19 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
         limits.insert("constructor witness".into());
     }
     limits
+}
+
+#[test]
+fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() {
+    let plan = serde_json::json!({"constructor":{"actions":[
+        {"kind":"step","effect":{"op":"pushFront"}},
+        {"kind":"step","effect":{"op":"insert"}},
+        {"kind":"step","effect":{"op":"unknown"}}
+    ]}});
+    assert_eq!(
+        replay_limits(&plan),
+        BTreeSet::from(["constructor unknown".into()])
+    );
 }
 
 fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
@@ -169,14 +192,20 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
             );
             let circuit = read("nativeCircuitFile")?;
             let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
-            let (plan, circuit) =
-                CompilerRecord::from_metadata(&bytes, name, op)?.load(&plan, &circuit)?;
+            let record = CompilerRecord::from_metadata(&bytes, name, op)?;
+            let (plan, circuit) = record.load(&plan, &circuit)?;
+            let operation = Operation {
+                plan,
+                circuit,
+                circuit_sha256: record.native_circuit_sha256,
+                witness,
+            };
             for limit in replay_limits(&identity) {
                 limits.insert(format!("{name}.{op}: {limit}"));
             }
             ensure!(
                 operations
-                    .insert(format!("{name}.{op}"), (plan, circuit, witness))
+                    .insert(format!("{name}.{op}"), operation)
                     .is_none(),
                 "duplicate operation"
             );
@@ -198,7 +227,7 @@ struct Size {
 fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     println!("Circuit size is not a ledger fee.");
     let mut sizes = Vec::new();
-    for (name, (_, circuit, _)) in ops {
+    for (name, Operation { circuit, .. }) in ops {
         let rows = circuit.model().rows();
         let k = circuit.k();
         println!("{name} rows={rows} k={k}");
@@ -260,7 +289,47 @@ struct Call {
     changes: Option<Vec<dishonest::Change>>,
 }
 
-fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
+fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
+    &ledger::structure::INITIAL_PARAMETERS
+}
+
+fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -> Result<()> {
+    use futures::executor::block_on;
+    use transient_crypto::{curve::Fr, proofs::PARAMS_VERIFIER};
+
+    ensure!(
+        execution.activity_schedule.iter().all(Option::is_none),
+        "offline proof needs an unguarded call"
+    );
+    let preimage = &execution.preimage;
+    let (commitment, _) = preimage
+        .communications_commitment
+        .context("missing commitment")?;
+    let mut expected: Vec<_> = [preimage.binding_input, commitment]
+        .into_iter()
+        .chain(preimage.public_transcript_inputs.iter().copied())
+        .collect();
+    let parameters = noctium_runtime::circuit_keys::local_parameters()?;
+    let (pk, vk) = block_on(circuit.keygen(&parameters))?;
+    let (proof, statement, activity) =
+        block_on(circuit.prove(rand::rngs::OsRng, &parameters, pk, preimage))?;
+    ensure!(activity == execution.activity_schedule, "proof activity");
+    ensure!(statement == expected, "proof statement");
+    vk.verify(&PARAMS_VERIFIER, &proof, expected.iter().copied())?;
+    expected[1] = expected[1] + Fr::from(1u64);
+    match vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter()) {
+        Ok(()) => bail!("accepted changed commitment"),
+        Err(error) if error.to_string() == "Invalid outer proof" => (),
+        Err(error) => return Err(error).context("unexpected changed commitment refusal"),
+    }
+    Ok(())
+}
+
+fn replay(
+    call: &Call,
+    plan: &Plan,
+    circuit: &CheckedCircuit,
+) -> Result<Option<noctium_runtime::Execution>> {
     let before = replay_state(plan, &call.before).context("starting state")?;
     if let Some(args) = &call.constructor {
         let deployed = construct_state(plan, args).context("constructor arguments")?;
@@ -271,7 +340,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
         plan,
         &call.inputs,
         &before,
-        &ledger::structure::INITIAL_PARAMETERS,
+        offline_parameters(),
         Default::default(),
     )
     .map_err(|error| {
@@ -283,7 +352,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
             error.context("preparation")
         }
     })?;
-    if let Err(error) = execution.preimage.check(circuit) {
+    if let Err(error) = execution.preimage.check(circuit.as_ir()) {
         ensure!(
             error
                 .chain()
@@ -293,7 +362,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
         ensure!(call.refused, "refusal");
         ensure!(call.outputs.is_empty(), "outputs");
         ensure!(call.before == call.after, "state after refusal");
-        return Ok(());
+        return Ok(None);
     }
     check(&execution, circuit).context("preimage")?;
     ensure!(!call.refused, "refusal");
@@ -310,7 +379,7 @@ fn replay(call: &Call, plan: &Plan, circuit: &IrSource) -> Result<()> {
         execution.after.state.get_ref() == after.get_ref(),
         "state after call"
     );
-    Ok(())
+    Ok(Some(execution))
 }
 
 fn run() -> Result<()> {
@@ -332,20 +401,22 @@ fn run() -> Result<()> {
     if command == "check-replay" && rest.is_empty() {
         return Ok(());
     }
+    let prove = command == "prove-one" && rest.is_empty();
     let summary = rest == ["--summary"];
     ensure!(
-        command == "replay" && (rest.is_empty() || summary),
-        "expected replay or cost"
+        prove || (command == "replay" && (rest.is_empty() || summary)),
+        "expected replay, prove-one or cost"
     );
     let calls: Vec<Call> =
         serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
     ensure!(!calls.is_empty(), "empty replay");
+    ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
     for (index, call) in calls.iter().enumerate() {
         let mut matches = ops
             .iter()
-            .filter(|(_, (plan, _, _))| plan.entrypoint == call.operation);
-        let Some((name, (plan, circuit, witness))) = matches.next() else {
+            .filter(|(_, op)| op.plan.entrypoint == call.operation);
+        let Some((name, operation)) = matches.next() else {
             bail!("call {} unknown operation", index + 1)
         };
         ensure!(
@@ -353,6 +424,12 @@ fn run() -> Result<()> {
             "call {} ambiguous operation",
             index + 1
         );
+        let Operation {
+            plan,
+            circuit,
+            circuit_sha256,
+            witness,
+        } = operation;
         if let Some(host) = witness {
             host.check(call, index + 1, &"0".repeat(64))
                 .with_context(|| format!("call {} {name}: private state", index + 1))?;
@@ -362,8 +439,16 @@ fn run() -> Result<()> {
                 "unexpected private state change"
             );
         }
-        if let Err(error) = replay(call, plan, circuit) {
-            bail!("call {} {name}: {error}", index + 1);
+        let execution = replay(call, plan, circuit)
+            .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
+        if prove {
+            ensure!(call.changes.is_none(), "prove-one takes no changes");
+            prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
+            println!(
+                "PASS offline proof {name} k={} verified, changed commitment rejected, circuit sha256={circuit_sha256}",
+                circuit.k()
+            );
+            return Ok(());
         }
         if let Some(changes) = &call.changes {
             let tally = tallies.entry(name.clone()).or_default();

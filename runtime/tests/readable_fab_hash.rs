@@ -4,8 +4,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -44,7 +43,7 @@ fn session(control: &Json, attempt_id: &str) -> anyhow::Result<Session> {
         .as_str()
         .expect("embedded witness binding");
     let digest = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("payload".into(), payload())]),
         Context {
@@ -68,7 +67,7 @@ fn session(control: &Json, attempt_id: &str) -> anyhow::Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "digest".into(),
         }),
-    )?)
+    )
 }
 
 #[test]
@@ -109,7 +108,7 @@ fn readable_fab_hash_accepts_one_typed_payload_and_matches_compact() -> anyhow::
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let attempt = "8".repeat(64);
     let mut session = session(&control, &attempt)?;
     assert_eq!(session.advance()?["status"], "completed");

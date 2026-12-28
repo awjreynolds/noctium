@@ -3,7 +3,7 @@ mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, construct_state, constructor::decode_opaque_string,
-    prepare, zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -31,7 +31,7 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
         "fixtures/constructor-metadata/321/ConstructorMetadata.inspect.impact.json"
     ))
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/constructor-metadata/321/ConstructorMetadata.inspect.zkir")
             .as_slice(),
     )
@@ -46,8 +46,7 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
     let mut noncanonical = arguments.clone();
     noncanonical.insert("name_".into(), json!("Token 夜\0"));
     let error = construct_state(&plan, &noncanonical)
-        .err()
-        .expect("state construction must reject a trailing NUL");
+        .expect_err("state construction must reject a trailing NUL");
     assert!(format!("{error:#}").contains("opaque string has trailing zero bytes"));
     noncanonical.insert("name_".into(), json!(""));
     let empty_name = construct_state(&plan, &noncanonical).unwrap();

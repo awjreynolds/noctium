@@ -120,6 +120,7 @@ end
 
 noctium_contract PaymentCaller where
   cell route : Bytes32
+  constructor(route : Bytes32) where initialize route := route end
   entry claim uses paymentClaim where
     read route as target
     claimContractCall(target,

@@ -1,7 +1,8 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Expr, Instruction, Plan, check, create_state, field_decimal, load_circuit,
+    prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -26,7 +27,7 @@ const ARTIFACT_STEM: &str = "Issue43EffectBlocks.update";
 
 struct Fixture {
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     range_checks: usize,
 }
 
@@ -52,7 +53,7 @@ fn fixture(directory: Option<&Path>) -> Fixture {
     };
     Fixture {
         plan: serde_json::from_slice(&plan_bytes).expect("effect-block plan parses"),
-        circuit: IrSource::load(circuit_bytes.as_slice()).expect("source ZKIR parses"),
+        circuit: load_circuit(circuit_bytes.as_slice()).expect("source ZKIR parses"),
         range_checks: range_check_count(&circuit_bytes),
     }
 }
@@ -75,7 +76,7 @@ fn cell(state: &ChargedState<Db>, slot: usize) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Cell(cell) = &*array.get(slot).expect("cell slot exists") else {
+    let StateValue::Cell(cell) = array.get(slot).expect("cell slot exists") else {
         panic!("expected state cell")
     };
     let mut fields = Vec::new();
@@ -110,21 +111,14 @@ fn execute(
 #[test]
 fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
     let generated_root = env::var_os(ARTIFACTS_ENV).map(PathBuf::from);
-    let fixtures = match generated_root.as_deref() {
-        Some(root) => {
-            let default = fixture(Some(&root.join("default")));
-            let dedup = fixture(Some(&root.join("dedup")));
-            assert_eq!(
-                default.range_checks, dedup.range_checks,
-                "both build modes deduplicate range checks"
-            );
-            vec![default, dedup]
-        }
-        None => vec![fixture(None)],
-    };
-
-    for fixture in fixtures {
-        let Fixture { plan, circuit, .. } = fixture;
+    let directory = generated_root.map(|root| root.join("default"));
+    let Fixture {
+        plan,
+        circuit,
+        range_checks,
+    } = fixture(directory.as_deref());
+    assert_eq!(range_checks, range_check_count(CIRCUIT));
+    {
         let initial = state(&plan);
 
         let then_branch = execute(&plan, true, 3, &initial);
@@ -192,7 +186,7 @@ fn nested_effect_blocks_bind_branch_locals_and_preserve_order() {
             .expect("active branch reads bind transcript fields");
         *last = Fr::from(9999u64);
         refused(
-            altered_transcript.preimage.check(&circuit),
+            altered_transcript.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }

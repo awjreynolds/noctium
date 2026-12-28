@@ -383,7 +383,14 @@ private def sameHeader (raw : Json) : _root_.Bool :=
     "contractName":"EligibilityEscrow","entrypoint":"release",
     "nativeCircuitFile":"EligibilityEscrow.release.zkir",
     "stateLayout":$(NativeRelationJson.checkedLayout),
-    "constructor":{"parameters":[],"initializers":[]},
+    "constructor":{"parameters":[
+      {"name":"eligibilityTag","type":"Native"},
+      {"name":"locked","type":"UIntRange<18446744073709551616>"}],
+      "initializers":[
+      {"state":"eligibilityTag","type":"Native",
+       "value":{"kind":"scalarExpression","expression":$(reference "eligibilityTag")}},
+      {"state":"locked","type":"UIntRange<18446744073709551616>",
+       "value":{"kind":"scalarExpression","expression":$(reference "locked")}}]},
     "circuit":{"sharedBindings":[],"name":"proveEligibility","inputs":[
       {"name":"beneficiary","type":"Native","visibility":"public"},
       {"name":"tag","type":"Native","visibility":"public"},

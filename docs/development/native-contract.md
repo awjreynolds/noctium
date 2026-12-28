@@ -1,6 +1,6 @@
 # Source-driven native contract workflow
 
-> Current qualification needs evidence from R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -240,27 +240,10 @@ disabled and enabled zero writes, typed two-UInt128 returns, unchanged sibling
 state, and rejection of 2^128 before the retained maximum changes.
 [Lean fixture](../../tests/ByteAlignedUInt128Cell.lean) · [Native fixture](../../runtime/tests/uint128_fab_read.rs) · [Compact fixture](../../tests/compact/ByteAlignedUInt128Cell.compact) · [Compact replay](../../tests/compact/byte-aligned-uint128-cell.mjs)
 
-The opt-in `--ledger-read-bound Contract.entrypoint` build accepts an
-unguarded read from a UInt128 cell or a fixed-byte record Map on
-the ZKIR 4.0.0-rc.2 profile. The two cases derive bounds from the exact
-ledger read. [Fixed-byte record lookups](byte-storage.md#opt-in-bounds-for-fixed-byte-record-lookups)
-
-For a UInt128 cell, choose the operation by its fully qualified name and emit
-ledger artifacts.
-The selected operation must satisfy the checked scalar relation decoder.
-
-```sh
-lake exe noctium compile tests/UInt128BoundProbe.lean \
-  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger \
-  --ledger-read-bound UInt128BoundProbe.readSupply --output build/uint128-bound
-```
-
-The compiler removes the corresponding range instruction after matching the
-exact public input and Bytes(16) Popeq group. The metadata records the cell,
-input and encoding for the verifier premise. The Lean theorem compares both
-exact decoded relations under the premise supplied by the typed Ledger read.
-Key generation must use the optimized ZKIR for that operation.
-[Optimization fixture](../../tests/UInt128LedgerReadBound.lean) · [Ledger acceptance evidence](https://github.com/awjreynolds/noctium/issues/408)
+The [native supply observation](../../runtime/tests/confidential_token.rs)
+checks the default getter against a Bytes(16) cell before and after minting
+10. The test checks rejection of 2^128 without changing state. The release
+compiler emits no verifier premise for removing the getter’s range check.
 
 ## Reset a ledger cell
 

@@ -1,13 +1,14 @@
 #[path = "common/call_relation.rs"]
 mod call_relation;
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Context;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -24,11 +25,11 @@ use ledger::structure::INITIAL_PARAMETERS;
 #[ignore = "requires fresh TypedContractReference artifacts"]
 fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR")?);
-    let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |stem: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let plan = call_relation::load(File::open(
             directory.join(format!("TypedRef{stem}.impact.json")),
         )?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("TypedRef{stem}.zkir")))?)?;
+        let circuit = load_circuit(File::open(directory.join(format!("TypedRef{stem}.zkir")))?)?;
         Ok((plan, circuit))
     };
     let (target_plan, target_circuit) = load("Target.update")?;
@@ -74,7 +75,7 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         ("noctium_result_1".into(), json!("7")),
     ]);
     let assemble = |source: &noctium_runtime::Execution,
-                    circuit: &IrSource,
+                    circuit: &CheckedCircuit,
                     route: &ChargedState<Db>,
                     routed_to: ContractAddress,
                     child: &noctium_runtime::Execution,
@@ -111,8 +112,17 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         &INITIAL_PARAMETERS,
         other_target,
     )?;
+    let mut renamed = prepare(
+        &target_plan,
+        &target_inputs,
+        &initial_target,
+        &INITIAL_PARAMETERS,
+        target,
+    )?;
+    renamed.preimage.key_location.0 = "other".into();
+    check(&renamed, &target_circuit)?;
     let assert_route = |forward: &Plan,
-                        circuit: &IrSource,
+                        circuit: &CheckedCircuit,
                         stored: &ChargedState<Db>,
                         inputs: &BTreeMap<String, serde_json::Value>|
      -> anyhow::Result<()> {
@@ -130,7 +140,7 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         assert_eq!(calls.len(), 2);
         assert!(calls[0].calls(calls[1]));
         assert_eq!(calls[1].address, target);
-        assert!(
+        exact::refused(
             assemble(
                 &execution,
                 circuit,
@@ -139,10 +149,10 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
                 &other_execution,
                 &forward.entrypoint,
                 update.clone(),
-            )
-            .is_err()
+            ),
+            "contract claim has no matching later call in this intent",
         );
-        assert!(
+        exact::refused(
             assemble(
                 &execution,
                 circuit,
@@ -151,8 +161,20 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
                 &target_execution,
                 &forward.entrypoint,
                 EntryPointBuf(b"other".to_vec()),
-            )
-            .is_err()
+            ),
+            "native entrypoint differs from the checked relation",
+        );
+        exact::refused(
+            assemble(
+                &execution,
+                circuit,
+                stored,
+                target,
+                &renamed,
+                &forward.entrypoint,
+                EntryPointBuf(b"other".to_vec()),
+            ),
+            "contract claim has no matching later call in this intent",
         );
         Ok(())
     };
@@ -283,32 +305,30 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
             &call_inputs,
         )
         .with_context(|| format!("{forward} call assembly"))?;
-        assert!(
+        exact::refused(
             prepare(
                 &forward_plan,
                 &absent_owner,
                 &written.after.state,
                 &INITIAL_PARAMETERS,
                 caller,
-            )
-            .is_err(),
-            "{forward} accepted a missing owner"
+            ),
+            "missing map path key",
         );
         if two_keys {
             call_inputs.insert(
                 "bucket".into(),
                 json!({"kind": "bytes", "values": ([4u8; 32])}),
             );
-            assert!(
+            exact::refused(
                 prepare(
                     &forward_plan,
                     &call_inputs,
                     &written.after.state,
                     &INITIAL_PARAMETERS,
-                    caller
-                )
-                .is_err(),
-                "{forward} accepted a missing bucket"
+                    caller,
+                ),
+                "missing map path key",
             );
         }
     }
@@ -337,16 +357,15 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
         assert_route(&plan, &circuit, &inserted.after.state, &keyed_inputs)?;
         let mut missing = keyed_inputs.clone();
         missing.insert("keyTarget".into(), bytes_value(target));
-        assert!(
+        exact::refused(
             prepare(
                 &plan,
                 &missing,
                 &inserted.after.state,
                 &INITIAL_PARAMETERS,
-                caller
-            )
-            .is_err(),
-            "{operation} accepted an absent record key"
+                caller,
+            ),
+            "missing map path key",
         );
     }
 
@@ -462,11 +481,17 @@ fn typed_contract_reference_routes_to_the_stored_target_and_selector() -> anyhow
     let mut wrong_expected = echo_inputs.clone();
     wrong_expected.insert("noctium_result_1".into(), bytes_value(substitute));
     let wrong_expected_execution = prepare_echo_caller(&wrong_expected)?;
-    assert!(assemble_echo(&wrong_expected_execution, &echo_target_execution).is_err());
+    exact::refused(
+        assemble_echo(&wrong_expected_execution, &echo_target_execution),
+        "contract claim has no matching later call in this intent",
+    );
 
     let mut wrong_argument = echo_inputs;
     wrong_argument.insert("argument".into(), bytes_value(substitute));
     let wrong_argument_execution = prepare_echo_caller(&wrong_argument)?;
-    assert!(assemble_echo(&wrong_argument_execution, &echo_target_execution).is_err());
+    exact::refused(
+        assemble_echo(&wrong_argument_execution, &echo_target_execution),
+        "contract claim has no matching later call in this intent",
+    );
     Ok(())
 }

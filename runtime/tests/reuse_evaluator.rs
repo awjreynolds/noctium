@@ -4,7 +4,7 @@
 
 use std::{borrow::Cow, collections::BTreeMap, env, fs};
 
-use noctium_runtime::zkir::IrSource;
+use noctium_runtime::load_circuit;
 use serde_json::{Value, json};
 use transient_crypto::{
     curve::Fr,
@@ -55,7 +55,7 @@ fn read(line: &str) -> Case {
 fn run(rows: &[Value], public: &[Fr], private: &[Fr], shown: &[Fr]) -> Result<(), String> {
     let source = json!({"version": {"major":4,"minor":0}, "inputs": [], "outputs": [],
         "do_communications_commitment": false, "instructions": rows});
-    let program = IrSource::load(source.to_string().as_bytes()).expect("the program loads");
+    let program = load_circuit(source.to_string().as_bytes()).expect("the program loads");
     let preimage = ProofPreimage {
         inputs: vec![],
         private_transcript: private.to_vec(),
@@ -66,7 +66,7 @@ fn run(rows: &[Value], public: &[Fr], private: &[Fr], shown: &[Fr]) -> Result<()
         key_location: KeyLocation(Cow::Borrowed("noctium/reuse-evaluator")),
         inner_proofs: vec![],
     };
-    match preimage.check(&program) {
+    match preimage.check(program.as_ir()) {
         Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),
     }

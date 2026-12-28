@@ -5,7 +5,9 @@ use anyhow::{Context as _, Result, ensure};
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use cell_snapshot::Snapshot;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Db, Plan, check, create_state, field_value, load_circuit, prepare,
+};
 use onchain_runtime::{
     communication_commitment,
     state::{ChargedState, EntryPointBuf, StateValue},
@@ -36,7 +38,7 @@ type Record = BTreeMap<String, Value>;
 struct Caller {
     impact: Vec<u8>,
     plan: Plan,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     initial: ChargedState<Db>,
     selector: HashOutput,
     route: Value,
@@ -70,7 +72,7 @@ impl Caller {
             ]
         );
         let zkir = fs::read(dir.join(format!("{STEM}.zkir")))?;
-        let circuit = IrSource::load(zkir.as_slice())?;
+        let circuit = load_circuit(zkir.as_slice())?;
         let route = json!({"kind":"bytes","values":ROUTE});
         let initial = create_state(&plan, &Record::from([("route".into(), route.clone())]))?;
         let selector = EntryPointBuf(b"claim".to_vec()).ep_hash();

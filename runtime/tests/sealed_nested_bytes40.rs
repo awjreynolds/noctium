@@ -1,8 +1,8 @@
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, Instruction, Plan, check, construct_state, constructor::ConstructorAction, field_value,
-    prepare, zkir::IrSource,
+    CheckedCircuit, Expr, Instruction, Plan, check, construct_state,
+    constructor::ConstructorAction, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::StateValue;
 use serde_json::json;
@@ -17,11 +17,11 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
         std::env::var_os("NOCTIUM_SEALED_NESTED_BYTES40_DIR")
             .context("NOCTIUM_SEALED_NESTED_BYTES40_DIR")?,
     );
-    let artifacts = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let artifacts = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("SealedNestedBytes40Cell.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (inspect, inspect_relation) = artifacts("inspect")?;
@@ -80,7 +80,7 @@ fn sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery() -> an
         after_bytes, before_bytes,
         "sealed nested slot bytes changed"
     );
-    let StateValue::Cell(neighbor_cell) = &*after.get(neighbor).unwrap() else {
+    let StateValue::Cell(neighbor_cell) = after.get(neighbor).unwrap() else {
         panic!("expected neighboring Cell");
     };
     assert_eq!(&**neighbor_cell, &field_value(Fr::from(37u64)));

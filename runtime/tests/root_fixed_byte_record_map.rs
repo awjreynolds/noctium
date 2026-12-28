@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -30,7 +30,7 @@ fn root_fixed_byte_record_map_keys_match_compact_and_keep_the_other_entry() -> a
     let plan: Plan = serde_json::from_str(include_str!(
         "fixtures/root-fixed-byte-record-map/321/RootFixedByteRecordMap.update.impact.json"
     ))?;
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!(
             "fixtures/root-fixed-byte-record-map/321/RootFixedByteRecordMap.update.zkir"
         )

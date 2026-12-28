@@ -4,10 +4,9 @@ use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, prepare, prepare_with_context,
-    zkir::IrSource,
+    check, create_state, load_circuit, prepare, prepare_with_context,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -19,11 +18,11 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn load(directory: &PathBuf, stem: &str) -> (Plan, IrSource) {
+fn load(directory: &std::path::Path, stem: &str) -> (Plan, CheckedCircuit) {
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -82,7 +81,7 @@ fn caller_context(
 
 fn call<'a>(
     execution: &'a Execution,
-    circuit: &'a IrSource,
+    circuit: &'a CheckedCircuit,
     context: QueryContext<Db>,
     entry: &str,
     randomness: u64,
@@ -256,8 +255,7 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
     );
     let swapped_error =
         assemble_checked_calls(&swapped, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .err()
-            .expect("swapped child commitments must reject");
+            .expect_err("swapped child commitments must reject");
     assert_eq!(
         swapped_error.to_string(),
         "contract claim has no matching later call in this intent"
@@ -351,8 +349,7 @@ fn two_level_caller_forest_binds_immediate_parents_results_and_effects() {
         1_800_000_000,
         &mut OsRng,
     )
-    .err()
-    .expect("C must observe its immediate parent B");
+    .expect_err("C must observe its immediate parent B");
     assert_eq!(
         grandparent_error.to_string(),
         "supplied caller context does not match the contract call forest"

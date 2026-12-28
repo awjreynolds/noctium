@@ -3,12 +3,14 @@ use coin_structure::{
     coin::{PublicAddress, ShieldedTokenType, TokenType, UnshieldedTokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Plan, check, create_state, load_circuit, prepare_with_context,
+};
 use onchain_runtime::context::QueryContext;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
-fn fresh_artifacts() -> (Plan, IrSource) {
+fn fresh_artifacts() -> (Plan, CheckedCircuit) {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_KERNEL_CONTEXT_DIR")
             .expect("set NOCTIUM_KERNEL_CONTEXT_DIR to the fresh Lean emission directory"),
@@ -18,7 +20,7 @@ fn fresh_artifacts() -> (Plan, IrSource) {
             .expect("fresh kernel context Impact plan exists"),
     )
     .expect("kernel context Impact plan parses");
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         fs::File::open(directory.join("NativeKernelContext.inspect.zkir"))
             .expect("fresh kernel context ZKIR exists"),
     )

@@ -1,20 +1,21 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/saved_files.rs"]
 mod saved_files;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan,
+    CheckedCircuit, Db, Plan,
     aggregates::Schema,
     artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
-    create_state, field_decimal,
+    create_state, field_decimal, load_circuit,
     merkle::merkle_tree_at,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
 use saved_files::{export_or_compare, swift_fixture};
@@ -27,7 +28,7 @@ use std::{
     path::PathBuf,
 };
 
-type Fixture = (Plan, IrSource);
+type Fixture = (Plan, CheckedCircuit);
 
 #[test]
 #[ignore = "requires fresh EnumHistoricMerkleLeaf outputs in NOCTIUM_ENUM_HISTORIC_MERKLE_DIR"]
@@ -83,15 +84,15 @@ fn enum_historic_merkle_leaves_match_compact() -> anyhow::Result<()> {
         assert_eq!(execution.returns_json()["knownRoot"], json!(known));
         assert_eq!(execution.after.state, state);
     }
-    assert!(
+    exact::refused(
         prepare(
             &append_plan,
             &args("2"),
             &state,
             &INITIAL_PARAMETERS,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'marker': unsigned value outside declared type",
     );
     Ok(())
 }
@@ -134,7 +135,7 @@ fn fixture_from_env(variable: &str, prefix: &str, entry: &str) -> Fixture {
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -263,8 +264,10 @@ fn c_append_snapshot_path(
     let directory = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
     let plan =
         std::fs::read(directory.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot).unwrap();
     let request = serde_json::to_vec(&json!({
@@ -391,7 +394,7 @@ fn record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(rejected.is_err());
+    exact::refused(rejected, "MerkleTree insertion index exceeds its capacity");
 
     let skipped = run(&set_index, 4, false, &defaulted);
     assert_eq!(skipped.after.state, defaulted);
@@ -454,8 +457,10 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
     let source = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
     let plan =
         std::fs::read(source.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
-    let mut contract = ContractState::<Db>::default();
-    contract.data = appended.clone();
+    let contract = ContractState::<Db> {
+        data: appended.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot).unwrap();
     export_or_compare(
@@ -574,7 +579,7 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         &INITIAL_PARAMETERS,
         ContractAddress::default(),
     );
-    assert!(rejected.is_err());
+    exact::refused(rejected, "MerkleTree insertion index exceeds its capacity");
 
     let skipped = run(&set_index, 4, false, &replaced);
     assert_eq!(skipped.after.state, replaced);

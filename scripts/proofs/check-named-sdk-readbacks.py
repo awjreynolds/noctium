@@ -22,8 +22,14 @@ def summarize(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--first-pass", action="store_true")
     args = parser.parse_args()
     try:
+        if args.first_pass:
+            if args.directory.name != "readbacks":
+                raise ValueError("expected the readbacks of the fresh run")
+            runpy.run_path(str(HERE / "write-sdk-readbacks.py"))["measured"](args.directory.parent)
+            return
         summary = summarize(args.directory)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")

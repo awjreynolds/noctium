@@ -68,7 +68,7 @@ def main (args : List String) : IO Unit := do
   let (dir, fixture) ← match args with
     | [dir] => pure (dir, none)
     | [dir, "--fixture", file] => do
-      let data ← load file "651db2e2df0796904a759b81e855c133811b3a34d34f49923d536e2889258097"
+      let data ← load file "ffcde7b66608f35f70522daa52abf0930be0da4ad3b3dd32ff5ae8279b44a710"
       pure (dir, some data)
     | _ => throw (IO.userError "expected SDK artifact directory [--fixture PATH]")
   let path := fun suffix => System.FilePath.mk dir / ("TypedWitness.ScalarWitness.claim." ++ suffix)

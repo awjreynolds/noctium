@@ -84,15 +84,10 @@ private theorem memo_map_success {α β : Type} (mapper : α → β)
 
 private theorem memoGuardedActive_success (ctx : EvalContext) (frame : MemoFrame)
     (effect : Effect) (next : MemoFrame)
-    (supported : memoKinds effect = _root_.Bool.true)
+    (_supported : memoKinds effect = _root_.Bool.true)
     (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
       effect = .ok next) :
-    runEffectWithEnv ctx effect frame.1 frame.2 = .ok next := by
-  cases effect <;> simp only [memoKinds, _root_.Bool.false_eq_true] at supported
-  all_goals
-    mint_unfold_semantics runGuardedActiveEffect
-    dsimp only [runEffectWithEnv] at ⊢ success
-    exact success
+    runEffectWithEnv ctx effect frame.1 frame.2 = .ok next := success
 
 private theorem memoSourceStep_done_impossible {ctx : EvalContext} {item : Indexed}
     {frame stopped : MemoFrame}

@@ -13,25 +13,25 @@ PROFILES["constructor-agreement"] = {
     "SOURCE": "proofs/SDKConstructorElaborationAgreement.lean",
     "SOURCE_SHA256": "140e219e2ac18b759ce91c6cee347367b169df336a5571a7e00a597445474667",
     "FRAME": "tests/ConstructorPreflight.lean",
-    "FRAME_SHA256": "79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c",
+    "FRAME_SHA256": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
     "DRIVER": "scripts/proofs/SDKConstructorSource.lean",
     "SUPPORT": {
-        "scripts/proofs/SDKConstructorSource.lean": "fbdad29271095f1316cd2a7730cbe7d2a863e54671290e4b2e0f03b278b98636",
-        "proofs/SDKConstructorSource.lean": "ac9c4051332b009229f08719a6408a953e1f5a20de8b8b17a47c72cc14b98b0c",
+        "scripts/proofs/SDKConstructorSource.lean": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81",
+        "proofs/SDKConstructorSource.lean": "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb718",
         "proofs/SDKInitializerElaboration.lean": "ec1fca8dcd3d3968936bdb6de3cd8d901f320dee6a27059d3ac411e93a4da370",
-        "proofs/SDKConstructorInspectVerification.lean": "f9ab940249adc499759d1495123e8681f78fa869e66f32073119039ca08322c4"
+        "proofs/SDKConstructorInspectVerification.lean": "a1ee5268b623873f717ff468eb58d8ca28ecd3ea476bf06f43329d2d77afc653"
     },
     "RETAINED": "docs/development/sdk-constructor-agreement.json",
     "REPORT": "330f698e05351c4402c33a85e684bba7b0678fc5c40af86db6e965bd5456892f",
     "MODEL": VERIFY["MODEL"],
-    "PROOFS": "2f9c1ad7297ad99d28ba854f68963b867e31cfd108c1d0c1162e606de1fd2d39",
+    "PROOFS": "e6b8d86a49c385cb6e5f3568b7544648572dd60101cfc2e7d59b816baee50ca4",
 }
 
 PROFILES["pair-source"] = {
     "SOURCE": "proofs/SDKPairSource.lean",
-    "SOURCE_SHA256": "2579a954e3220982619adee5ff613b744ac0eed926709ca1ce07a02956672a9b",
+    "SOURCE_SHA256": "7dd282aaa44f8efeb9e992447a04c9b1f84f52593bee852c612c6f51452eb2ea",
     "FRAME": "tests/WitnessSource.lean",
-    "FRAME_SHA256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    "FRAME_SHA256": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
     "DRIVER": "scripts/proofs/SDKPairSource.lean",
     "SUPPORT": {
         "scripts/proofs/SDKPairSource.lean": "1e269b26ccbea8ccb9c4bb13903d6b05b10f3a69678b5e17ffc7be55e0f0c0e8",
@@ -41,23 +41,23 @@ PROFILES["pair-source"] = {
     "RETAINED": "docs/development/sdk-pair-source.json",
     "REPORT": "e1ff4081341a3adb37fa729453e6c57bd638f5ebe79d8560986dec6a3b4ad0cf",
     "MODEL": VERIFY["MODEL"],
-    "PROOFS": "3e4ddd1e48d76353d5f37d4b219bbd94b65118b754e6fe50e46523de65c401d0",
+    "PROOFS": "b4df87d92994e58c970ad215174122626b53cfa68810345d55bc071c88ffe43f",
 }
 
 PROFILES["caller-source"] = {
     "SOURCE": "proofs/SDKCallerSource.lean",
-    "SOURCE_SHA256": "f177497b4735e7022b957ebd24eb7e0bf3cbc16a28ea8e671f29afb05d546a6b",
+    "SOURCE_SHA256": "74e9bb68c468f8cbdd05479c3ac5603d700057a9ee0a9330e43b6b965eb11aa0",
     "FRAME": "tests/WitnessSource.lean",
-    "FRAME_SHA256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+    "FRAME_SHA256": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
     "DRIVER": "scripts/proofs/SDKCallerSource.lean",
     "SUPPORT": {
-        "scripts/proofs/SDKCallerSource.lean": "5b02210fcae5a41fde4429ad596d3983deb362061949542adde0ba4ecc0d9f9d",
+        "scripts/proofs/SDKCallerSource.lean": "1b112097eeaa50d56ebcacdf81d7123d2de83a2d905ac9b0c4e963a1ca412ce9",
         "proofs/SDKPairCallerVerification.lean": "a0a8f8211ac64df1d9df3da2a10574d2e3b128e3dface3b3eedc7011daf039ba"
     },
     "RETAINED": "docs/development/sdk-caller-source.json",
     "REPORT": "ccb0eafcfd2c45931e4c3c3ef97ef74545dfa592701564e91554b8b81e97fc05",
     "MODEL": VERIFY["MODEL"],
-    "PROOFS": "3d59ebce2787b7e1edba7b32ad558681457f4a093719c700b3c0297f882c68f7",
+    "PROOFS": "a0645f25b25457a3a7ad61c0f7b98a74a2be3c2c2ad9d68cf7a7fc6ebf4dab38",
 }
 
 def check_inputs(profile):

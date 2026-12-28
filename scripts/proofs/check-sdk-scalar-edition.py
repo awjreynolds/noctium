@@ -29,7 +29,9 @@ checked = COVERAGE["VERIFY"]["checked"]
 DEPLOYED = COVERAGE["SCALAR_FINALIZED"]
 NAMED = COVERAGE["CONFORMANCE"]["NAMED"]
 CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-bigbang-19.json"
-CURRENT_RECORD_PIN = "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
+RECORDS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))
+CURRENT_RECORD_PIN = RECORDS["load"]("sdk-edition", (CURRENT_RECORD.relative_to(ROOT).as_posix(),))[
+    CURRENT_RECORD.relative_to(ROOT).as_posix()]
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
 # production encoders separate from the proposition and proof export pins.

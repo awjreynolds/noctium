@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    Db, Plan, check, constructor::construct_state, field_value, prepare, zkir::IrSource,
+    Db, Plan, check, constructor::construct_state, field_value, load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -146,7 +146,7 @@ fn assert_prepare_refuses(
 #[test]
 fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let initial = construct_state(&plan, &BTreeMap::new()).unwrap();
     assert_cell(&state_at(&initial, slot(&plan, "emptyCell")), &[]);
     let defaults: Vec<Vec<u8>> = LENGTHS.iter().map(|length| vec![0; *length]).collect();
@@ -199,7 +199,7 @@ fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
         let original = execution.preimage.public_transcript_outputs[0];
         execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
         refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
         if owner == 7 && !exists {
@@ -220,7 +220,7 @@ fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
             execution.preimage.public_transcript_outputs[0] = original;
             execution.preimage.private_transcript[enabled] = Fr::from(0u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
         }
@@ -258,7 +258,7 @@ fn byte_cells_maps_and_nested_leaves_preserve_exact_lengths() {
         );
     }
     for (bad, reason) in [
-        (aligned(&vec![0; 30]), "byte state cell alignment mismatch"),
+        (aligned(&[0; 30]), "byte state cell alignment mismatch"),
         (
             field_value(Fr::from(0u64)),
             "byte state cell alignment mismatch",

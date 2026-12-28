@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -13,13 +13,13 @@ const GENERATOR_X: &str =
 const GENERATOR_Y: &str =
     "39385640392217313770878525135509063452020585410343666726093009378539878503883";
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("JubjubListMaybe.{entry}");
     Ok((
         serde_json::from_reader(fs::File::open(
             directory.join(format!("{stem}.impact.json")),
         )?)?,
-        IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -123,7 +123,7 @@ fn bare_jubjub_list_heads_return_typed_maybes() -> Result<()> {
         address,
     )?;
     refused(
-        changed_coordinate.preimage.check(&append_circuit),
+        changed_coordinate.preimage.check(append_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

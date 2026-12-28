@@ -1,11 +1,14 @@
 #[path = "common/refusal.rs"]
 mod refusal;
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused_in;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
+use wire_frames::wire_frames;
 
 #[test]
 #[ignore = "requires fresh ZeroOnlyUintCodec artifacts in NOCTIUM_ZERO_ONLY_UINT_CODEC_DIR"]
@@ -45,11 +48,11 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["name"], "inspect");
     assert_eq!(entries[1]["name"], "decodePadded");
-    let load = |entry: &str| -> Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> Result<(Plan, CheckedCircuit)> {
         let stem = format!("ZeroOnlyUintCodec.{entry}");
         Ok((
             serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
-            IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
+            load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?,
         ))
     };
     let (plan, relation) = load("inspect")?;
@@ -100,7 +103,7 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
     assert_eq!(decode_plan.circuit.inputs[0].ty, "Bytes<4>");
     assert_eq!(decode_plan.returns[0].ty, "UIntRange<1>");
     let decode_state = create_state(&decode_plan, &BTreeMap::new())?;
-    let decode = |frame: [u8; 4]| {
+    let decode = |frame: &[u8]| {
         prepare(
             &decode_plan,
             &BTreeMap::from([("frame".into(), json!({"kind":"bytes","values":frame}))]),
@@ -109,15 +112,27 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
             ContractAddress::default(),
         )
     };
-    let decoded = decode([0, 0, 9, 7])?;
+    let (accepted, padded_frames) = wire_frames("zeroUInt")?;
+    let decoded = decode(&accepted)?;
     assert_eq!(
         check(&decoded, &decode_relation)?,
         decoded.activity_schedule
     );
     assert_eq!(decoded.returns_json()["result"], "0");
+    for padded in padded_frames
+        .iter()
+        .map(Vec::as_slice)
+        .chain([&[0, 0, 9, 7][..]])
+    {
+        refused_in(
+            "nonzero padding was decoded",
+            decode(padded),
+            "helper assertion failed",
+        );
+    }
     refused_in(
         "another version was decoded",
-        decode([0, 1, 0, 0]),
+        decode(&[0, 1, 0, 0]),
         "helper assertion failed",
     );
     Ok(())

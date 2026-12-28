@@ -47,6 +47,7 @@ noctium_contract PairInterfaceCaller where
   cell route : Bytes32
   cell calls : UInt 8
 
+  constructor(route : Bytes32) where initialize route := route end
   entry claim uses pairClaimInputs where
     read route as target
     claimContractCall(target, disclose(callCommitment(PairInterfaceTarget,

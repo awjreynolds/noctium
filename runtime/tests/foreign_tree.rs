@@ -10,8 +10,7 @@ use noctium_runtime::{
     constructor::construct_state,
     field_value,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
@@ -143,7 +142,7 @@ fn assert_tree_leaf(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     let parent = outer.get(outer_key).expect("outer tree key exists");
@@ -167,7 +166,7 @@ fn assert_tree_sizes(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     assert_eq!(outer.size(), outer_size);
@@ -188,7 +187,7 @@ fn replace_nested_cell(
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let StateValue::Map(outer) = &*array.get(slot).unwrap() else {
+    let StateValue::Map(outer) = array.get(slot).unwrap() else {
         panic!("expected outer tree map")
     };
     let parent = outer.get(outer_key).expect("outer tree key exists");
@@ -205,7 +204,7 @@ fn replace_nested_cell(
 #[test]
 fn foreign_tree_leaves_roundtrip_on_nested_native_maps() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let circuit = load_circuit(CIRCUIT).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
     let initial = construct_state(&plan, &BTreeMap::new()).unwrap();
@@ -235,7 +234,7 @@ fn foreign_tree_leaves_roundtrip_on_nested_native_maps() {
     let original = first.preimage.public_transcript_outputs[0];
     first.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
     refused(
-        first.preimage.check(&circuit),
+        first.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     let state_a = first.after.state.clone();

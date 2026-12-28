@@ -1,6 +1,6 @@
 # Shared proof profile reports
 
-> Current qualification needs evidence from R16-review, R4, R5, R6-a1, R6-a5, R6-b, R6-deployment, R6-i, R6-j, R8, R9d-Bounded. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -62,7 +62,7 @@ bash scripts/proofs/replay-mint-proof-profile.sh --export-model build/experiment
 ```
 
 The reviewed mint model has SHA-256
-`16c741aa80c2396b3df84b3f421fd9249e20997e967a1dca18c96657b91c2829`.
+`ff260ecafda66bad1db58b94482538c76b2a046ce7954f9a0e214af85737a801`.
 
 Supply the approved digest separately as `trusted_sha256`. The replay rebuilds
 the model, checks its digest, exports the four proofs and compares
@@ -97,6 +97,13 @@ source scripts/noctium-dev-env.sh
 python3 scripts/proofs/report-bounded-scalars.py \
   --output-dir build/experiments/bounded-scalars-report
 ```
+
+The current replay checks two Lean exports by SHA-256.
+
+| BoundedScalars input | Required SHA-256 |
+| --- | --- |
+| Source model | `9c0e6bf794db788025e38709e3e5841e645302c15065cb367d0e45ae15fcad79` |
+| Compiled operation model | `57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f` |
 
 The 26 December 2026 replay used these SHA-256 digests for the Lean exports.
 
@@ -157,7 +164,7 @@ Using the same directories, run the local policy check from the repository root.
 python3 -B scripts/proofs/review-foundation-records.py --policy source-v1 \
   --record "PrivateClaim.claim=$private" --record "BoundedScalars.apply=$bounded" \
   --private-claim-ledger-record docs/development/private-claim-ledger-review-2026-12-18.json \
-  --private-claim-ledger-sha256 b58c2af9cf4bdd98d340fafbbb4b1e4afc4eb84393f2580335b6a399c348b3bc
+  --private-claim-ledger-sha256 02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885
 ```
 
 The [PrivateClaim ledger review](private-claim-ledger-review-2026-12-18.json)
@@ -1255,11 +1262,10 @@ declarations. Both cell orders pass and all nine emitted files match.
 These source results leave the general specializer and native execution
 unproved. They add no roles to the Foundation or SDK profiles.
 
-### Rebuild and compiler mode comparisons
+### Rebuild and check the default emission
 
 The [clean build](sdk-clean-build.md) reconstructs the compiler from
 a pinned Git tree, compares all 27 SDK files and reruns the four
-ScalarWitness proofs. A separate [compiler comparison](sdk-rewrite-measurements.md)
-checks both production modes and rejects 30 truncated products across
-five entrypoints. The transport theorem relies on byte equality. The
-separate BoundedScalars control has different bytes and its own proof.
+ScalarWitness proofs. The [artifact replay](sdk-rewrite-measurements.md)
+checks five default entrypoints and rejects a truncated plan and relation
+for each.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review every operation in the pinned SDK fixture inventory offline."""
+"""Review the pinned SDK operations offline."""
 import argparse
 import json
 from pathlib import Path
@@ -71,8 +71,8 @@ REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
 EXPORTS = {
     **{op: (spec["PROOFS"], spec["NATIVE_PROOFS"]) for op, spec in DEDICATED["CHECKERS"].items()},
     INSPECT_OP: (INSPECT["PROOFS"], INSPECT["NATIVE_PROOFS"]),
-    OP: ("568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344",
-         "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465"),
+    OP: ("fb9c1c13c97115cf1f0b2d41896ec940064ecd132ddfc40d04f31de9deeafd3b",
+         "673b02435660b4409d898fa4153ef3a7a0dd6bb16bbba605b5cd6a4f580d6e3e"),
     PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
     ARGUMENT_OP: (ARGUMENTS["PROOFS"], ARGUMENTS["NATIVE_PROOFS"]),
 }
@@ -630,7 +630,7 @@ def apply_finality(index, target, operation, record):
 
 
 POLICY_REVIEWS = "docs/development/sdk-policy-reviews.json"
-POLICY_PIN = "c1ff4a7a0b19c7a6ff68feffe0841c8889176db62abec5178fc92eea3c5ebe73"
+POLICY_PIN = "a8fc36677ddfa00a8acf4d4b7267e03cac088511cbc1d797f701cfe6d3139bb7"
 
 
 def check_policy_reviews(root, reports):
@@ -701,9 +701,17 @@ def gate_subjects(index, reports):
     return subjects
 
 
-def review(directory, inventory=None, *, live=False):
+def review(directory, inventory=None, *, live=False, source_only=False, records_only=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
-    check_readbacks(directory, live=live)
+    if records_only:
+        require(inventory is not None and not live and not source_only, "record review needs fresh compiler output")
+    if source_only:
+        require(inventory is not None and not live, "source review needs fresh compiler output")
+        runpy.run_path(str(HERE / "write-sdk-readbacks.py"))["check_records"](
+            {path.name: path for path in directory.glob("sdk-*.json")
+             if path.name.endswith(("-readback.json", "-registration-replay.json"))})
+    else:
+        check_readbacks(directory, live=live)
     if inventory is not None:
         # Re-read both manifests and their files. Never accept a second copy of
         # sdk-registry.json as evidence for the bytes still on disk.
@@ -713,7 +721,7 @@ def review(directory, inventory=None, *, live=False):
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
     require(CIRCUITS.keys() == CHECKERS.keys() - {INIT_OP}, "incomplete SDK circuit inventory")
-    reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
+    reports = {op: VERIFY["verify"](op, directory / path, report_dir=path) for op, path in REPORT_DIRS.items()}
     check_policy_reviews(SDK["ROOT"], reports)
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.
@@ -745,6 +753,8 @@ def review(directory, inventory=None, *, live=False):
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
+    if source_only:
+        return {"sourceReviewOnly": True, "releaseApproved": False, "operations": sorted(reports)}
     identity = constructor_identity(index, target, directory)
     conformance = constructor_conformance(index, SDK["ROOT"])
     inspection = inspection_conformance(index, SDK["ROOT"])
@@ -761,15 +771,6 @@ def review(directory, inventory=None, *, live=False):
         if role["role"] == "artifact-bytes":
             role.pop("repairAction")
             role.update(status="fixture-identity", evidence=identity)
-    deployed = FINALIZED["check"](index, target, SDK["registry_pin"])
-    shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
-    for op in (INIT_OP, INSPECT_OP):
-        apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
-    reviews = scalar_reviews(reports[OP], raw)
-    apply_scalar_finality(index, target, reviews)
-    pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
-    for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
-        apply_finality(index, target, op, pair_identities[op])
     sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
     pair_registration = pair_registration_trace(index, SDK["ROOT"])
@@ -780,6 +781,17 @@ def review(directory, inventory=None, *, live=False):
     apply_elaboration(index, sources["caller-source"], CALLER_OP)
     for op in (INIT_OP, INSPECT_OP):
         apply_elaboration(index, sources["constructor-agreement"], op)
+    if records_only:
+        return {"recordReviewOnly": True, "releaseApproved": False, "operations": sorted(reports)}
+    deployed = FINALIZED["check"](index, target, SDK["registry_pin"])
+    shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
+    for op in (INIT_OP, INSPECT_OP):
+        apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
+    reviews = scalar_reviews(reports[OP], raw)
+    apply_scalar_finality(index, target, reviews)
+    pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
+    for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
+        apply_finality(index, target, op, pair_identities[op])
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
             "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"], "reviews": reviews,
@@ -1000,9 +1012,14 @@ def main():
     parser.add_argument("--scalar-registration", action="store_true",
                         help=argparse.SUPPRESS)
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument("--source-only", action="store_true")
+    phase.add_argument("--records-only", action="store_true")
     args = parser.parse_args()
+    if (args.source_only or args.records_only) and (args.policy != "sdk-development-v1" or args.format != "json"):
+        parser.error("source review requires the development policy and JSON")
     try:
-        result = review(args.directory, args.inventory)
+        result = review(args.directory, args.inventory, source_only=args.source_only, records_only=args.records_only)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]

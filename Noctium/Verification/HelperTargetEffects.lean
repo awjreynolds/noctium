@@ -143,7 +143,7 @@ theorem activeReadCell_sim (field : ctx.modulus = Field.modulus)
   change Agrees _ ((orFail (cellValue state name ty) "missing or malformed cell" >>= fun value =>
     pure ((destination, encode ty value) :: environment model env) : Run EvalEnv) state)
   rw [orFail_bind, cellValue]
-  simp only [ofStep, runGuardedActiveEffect]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv]
   cases state.cells.lookup name with
   | none => exact .failed
   | some raw =>
@@ -171,7 +171,7 @@ theorem activeReadMap_sim (field : ctx.modulus = Field.modulus)
       pure ((destination, encode valueTy value) :: environment model env)) (fun state => ?_)
     (Sim.bind (expression_sim field hash holds declared env key) fun key =>
       Sim.bind (readMap_sim holds name keyTy valueTy key) fun value => Sim.pure rfl)
-  simp only [ofStep, runGuardedActiveEffect, evaluated]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv, evaluated]
   cases key.eval ctx (environment model env) with
   | error => exact .failed
   | ok key =>
@@ -228,7 +228,7 @@ theorem activeRequire_sim (field : ctx.modulus = Field.modulus)
       pure (environment model env)) (fun state => ?_)
     (Sim.bind (expression_sim field hash holds declared env condition) fun answer =>
       Sim.bind (require_sim holds answer _) fun _ => Sim.pure rfl)
-  simp only [ofStep, runGuardedActiveEffect, evaluated]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv, evaluated]
   cases condition.eval ctx (environment model env) with
   | error => exact .failed
   | ok answer => cases answer <;> exact .inl rfl
@@ -251,7 +251,7 @@ theorem activeWriteCell_sim (field : ctx.modulus = Field.modulus)
       if cellWritable (← get) name ty then modify (setCell · name ty number)
       else throw (.failed "missing or mistyped cell")) >>= fun _ =>
         pure (environment model env) : Run EvalEnv) : Run EvalEnv) state)
-  simp only [ofStep, runGuardedActiveEffect]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv]
   have writable (raw : Value) := hasType_as scalar raw
   cases value.eval ctx (environment model env) with
   | error =>
@@ -285,7 +285,7 @@ theorem activeReadMember_sim (field : ctx.modulus = Field.modulus)
       pure ((destination, encode .bool value) :: environment model env)) (fun state => ?_)
     (Sim.bind (expression_sim field hash holds declared env key) fun key =>
       Sim.bind (readMember_sim holds name keyTy valueTy key) fun value => Sim.pure rfl)
-  simp only [ofStep, runGuardedActiveEffect, evaluated]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv, evaluated]
   cases key.eval ctx (environment model env) with
   | error => exact .failed
   | ok key =>
@@ -338,7 +338,7 @@ theorem activeWriteMap_sim (field : ctx.modulus = Field.modulus)
     (fun state => ?_) (Sim.bind (expression_sim field hash holds declared env key) fun key =>
       Sim.bind (expression_sim field hash holds declared env value) fun value =>
         Sim.bind (writeMap_sim holds name keyTy valueTy key value) fun _ => Sim.pure rfl)
-  simp only [ofStep, runGuardedActiveEffect, evaluated]
+  simp only [ofStep, runGuardedActiveEffect, runEffectWithEnv, evaluated]
   cases key.eval ctx (environment model env) with
   | error => exact .failed
   | ok key =>
@@ -509,12 +509,9 @@ theorem effects_sim (field : ctx.modulus = Field.modulus)
 
 /-- Without a guard, one step is the ordinary effect. -/
 theorem unguarded_step
-    (env : EvalEnv) (state : LedgerState) (effect : Effect) (known : supported effect = true) :
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) (_known : supported effect = true) :
     runGuardedEffectStep ctx env state effect none = runEffectWithEnv ctx effect env state := by
-  rw [runGuardedEffectStep_unguarded]
-  cases effect <;> first | (cases known; done) | skip
-  all_goals
-    simp only [runGuardedActiveEffect, runEffectWithEnv]
+  exact runGuardedEffectStep_unguarded ctx env state effect
 
 theorem productionSteps_unguarded
     (guards : List (Option (Expr .bool)))

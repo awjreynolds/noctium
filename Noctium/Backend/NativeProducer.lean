@@ -379,9 +379,6 @@ private def checkedFixedByteHashTerm (opcode : String) (alignment : Json)
       "byte hash operand lacks its exact chunk range bound"
   pure (fixedByteHashTerm opcode length (values.map (·.term)))
 
-private def bytes32FromChunksTerm (low31 highByte : Term) : Term :=
-  .unary "bytes32_from_chunks" (.hash [low31, highByte])
-
 private def toBytes32Term (valueType : NativeValueType) (value : Term) : Except String Term := do
   match valueType with
   | .native => pure (.unary "to_bytes32_native" value)

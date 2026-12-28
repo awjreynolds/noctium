@@ -14,34 +14,38 @@ For this exercise, replace the empty brief with these example answers after page
   "privacy": "Public totals reveal part of the private split",
   "knownRisks": "Account numbers prove no ownership",
   "outOfScope": "Real funds and registry integration",
-  "securityContact": "Local exercise author"
+  "securityContact": "Local exercise author",
+  "ruleDescriptions": {
+    "Contract.payout": "A successful claim credits a fresh account with a positive payout and deducts exactly the same amount from the reserve.",
+    "Contract.allClaims": "Across any finite history of claim calls from the initial state, total paid plus the remaining reserve equals 100.",
+    "Contract.payoutCap": "Across the same histories, total paid never exceeds 100."
+  }
 }
 ```
 
-The report reads every top-level Lean module. Move the two separate examples out of its input first. Run these commands once from `Faucet`.
+Use the installed release. Review every brief field and every source file before marking the files public. Replace any real private inputs in tests with synthetic examples. The pack copies the named source bytes, including comments and literals. Add imported project modules by relative path after `Tests.lean`. Run once from `Faucet`.
 
 ```sh
-mkdir review
-mv TokenForReview.lean Registered.lean review/
-noctium report . --output report.json
+noctium report . --pack Review --public Contract.lean Tests.lean
+cd Review
 noctium report . --check report.json
 ```
 
-Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. A match gives no audit or approval. Read four results separately.
+Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. The line `pack files:` counts the files listed in the report. The check refuses any added, changed, missing or linked file before running code. A match gives no audit or approval. A failed step ends the report with its output and writes nothing. Lean runs the project files and their calls. A separate check replays those calls and counts the results. A third process reads theorem facts from the compiled files. The project still chooses its calls and reports its own source tests. Read four results separately.
 
 - **Source rule.** Look for `Token.claim source rule proved: payout for Token.claim.policy`. For each successful source call, the requested key was absent and now holds the positive published amount. The amount fits the old reserve. The new reserve plus the payout equals the old reserve. The [page 6 proof](proof.md) supports only the contract shape on page 4. Lean checks one successful example. The proof covers neither the emitted circuit nor the ledger.
 - **Compiled replay.** Expect `Token.claim compiled replay: 4 accepted, 4 refused`. The eight calls include the extra test on page 5.
-- **Changed values.** Read the number of changes tried and refused by the circuit across four accepted calls. The report lists operations without samples under `changedValues.notChecked` and prints `NOT CHECKED` for each. An empty list means every operation had a sample. The sample leaves other values untested.
+- **Changed values.** Read the number of different changes tried and refused by the circuit across four accepted calls. The number of trials is separate. The report lists operations without samples under `changedValues.notChecked` and prints `NOT CHECKED` for each. An empty list means every operation had a sample. The report also names each changed value the circuit did not refuse, with the reason and counts under `notRefused`. An accepted change is often another valid call or a read the ledger itself checks. [Page 5](testing.md#values-that-a-dishonest-prover-changes) explains each reason. `NOT CHANGED` and `NOT JUDGED` give no evidence for the named value. The sample leaves other values untested.
 - **Local run.** The saved receipt lists one deployment and two calls from the six-claim sequence. Four other calls stopped locally. The report hashes the verifier and receipt. The check does not repeat deployment, derive the key or establish chain finality or deployment identity.
 
-Include the files recording your tool versions and verifier replacement choice alongside the report, brief and saved evidence.
+## Repeat offline
 
-Give the reviewer `review/TokenForReview.lean` from [page 4](checks.md) and the matching `build/token-guide/` directory including `noctium.json`. Include `lean-toolchain`, the [target](README.md#the-target-profile) and the [build commands](checks.md). For a fresh build, copy the review file to `Contract.lean` in a separate project and use an empty output directory.
+Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking. The installed command regenerates the link. The check allows this link and refuses anything else the report does not list, including editor and Finder files. The directory contains:
 
-Include `Contract.lean` with both theorems and `Tests.lean`. For every finite source history of `claim` calls from the initial state, `allClaims` proves total published payouts plus remaining reserve equals 100. Refusals keep the previous state. This total counts successful payouts over time, not the sum of current balances.
+- `Contract.lean`, `Tests.lean`, any other named Lean sources and `Brief.json` with the template fields and optional `ruleDescriptions`. Every report leaves out other fields. These author descriptions refer to theorem names. Compare each sentence with the Lean statement. Policy descriptions come from the registered policies. Lean checks the proofs, not the prose.
+- `lean-toolchain`, `lakefile.toml` and `lake-manifest.json` generated for the same release. `report.json` records the release manifest digest, Lean version, [target](README.md#the-target-profile), compiler and runner hashes, theorem assumptions, public disclosures and replay counts. Zero calls print `NOT TESTED` even when the suite passes. Calls without an accepted one print `REFUSED ONLY`.
+- If saved, `authority.txt`, `keys/Token.claim.verifier` and `localnet.txt`. Only finalized deployment and call heights and transaction IDs survive receipt filtering. Missing evidence reads `missing`. Keep wallets, openings, prover files, raw logs, page 4 builds and separate examples outside the pack.
 
-Include the [test sequence](testing.md) with expected and observed results in separate columns. Mark unrun cases as unrun. Identify `review/Registered.lean` as a separate, source-checked extension.
+Compare the report digest with an independent copy from the author. Review Lean code before running any command. Compilation executes project code. Use a clean writable directory without credentials. From inside the copy, run `noctium report . --check report.json` offline with the same installed release. The command rebuilds the circuits and replays the tests. A mismatch names the first differing field. Someone replacing both evidence and report together needs an independent reference to detect the substitution.
 
-Name the open risks. Account numbers prove no ownership. Anyone chooses the payout. Public totals reveal part of a private split. The registry accepts standalone registrations.
-
-Share synthetic inputs. Keep wallet secrets, private inputs and call openings out of the handover.
+Checkout reports depend on the same built checkout. For release review, repeat the [independent model pin and export replay](../development/proof-registration.md#independent-model-pin-and-fresh-replay). Account numbers still prove no ownership. Anyone chooses the payout and public totals reveal part of the private split.

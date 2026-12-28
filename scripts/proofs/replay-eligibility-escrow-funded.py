@@ -29,10 +29,10 @@ DUST = PARAMETERS["DUST"]
 RELATIONS = {
     "registry": ("EligibilityRegistry.authorize", 9,
                  "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
-                 "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca"),
+                 "29166ffcbd19ee24561d7366f30aeaf86a243df375bbc4a5f1e617ffbfa68fc9"),
     "vault": ("EscrowVault.release", 9,
               "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
-              "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac"),
+              "daabe77389e8c7dd176623d5ed89623ac39d07d6614375b45cf14a44ba84e62b"),
 }
 
 

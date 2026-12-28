@@ -30,13 +30,9 @@ def coordinateChecks : List Effect := [
   .require (checkCoord "previousOwnerC2" "previousEscrow_ownerCtC2Y" 1)]
 
 theorem active_read (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
-    (state : LedgerState) (kind : readCheck effect = Bool.true) :
+    (state : LedgerState) (_kind : readCheck effect = Bool.true) :
     (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
-      runEffectWithEnv ctx effect env state := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases effect <;> simp only [readCheck, Bool.false_eq_true] at kind
-  all_goals
-    simp [runEffectWithEnv, Bind.bind, Except.bind]
+      runEffectWithEnv ctx effect env state := rfl
 
 private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {owner spender : List Nat}

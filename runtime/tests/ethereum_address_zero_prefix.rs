@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -7,8 +9,7 @@ use noctium_runtime::{
     create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -130,7 +131,7 @@ fn fixed_width_keccak_differs_from_truncation_and_sha3() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         stem.join("EthereumAddressZeroPrefix.derive.impact.json"),
     )?)?;
-    let relation = IrSource::load(fs::File::open(
+    let relation = load_circuit(fs::File::open(
         stem.join("EthereumAddressZeroPrefix.derive.zkir"),
     )?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -154,7 +155,7 @@ fn fixed_width_keccak_differs_from_truncation_and_sha3() -> Result<()> {
         generator.returns_json()["address"],
         json!({"kind":"bytes","values":hex::decode("7e5f4552091a69125d5dfcb7b8c2659029395bdf")?})
     );
-    assert!(run(vec![0; 33]).is_err());
+    exact::refused(run(vec![0; 33]), "helper assertion failed");
     Ok(())
 }
 
@@ -181,7 +182,7 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     let ordinary_plan: Plan = serde_json::from_reader(fs::File::open(
         ordinary.join(format!("{ordinary_stem}.impact.json")),
     )?)?;
-    let ordinary_circuit = IrSource::load(fs::File::open(
+    let ordinary_circuit = load_circuit(fs::File::open(
         ordinary.join(format!("{ordinary_stem}.zkir")),
     )?)?;
     assert_eq!(
@@ -222,7 +223,7 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     other.preimage.communications_commitment =
         ordinary_execution.preimage.communications_commitment;
     refused(
-        other.preimage.check(&ordinary_circuit),
+        other.preimage.check(ordinary_circuit.as_ir()),
         "Communications commitment mismatch",
     );
     // A compressed SEC1 x coordinate equal to the field modulus is not canonical.
@@ -248,7 +249,7 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     let readable_plan: Plan = serde_json::from_reader(fs::File::open(
         readable.join(format!("{readable_stem}.impact.json")),
     )?)?;
-    let readable_circuit = IrSource::load(fs::File::open(
+    let readable_circuit = load_circuit(fs::File::open(
         readable.join(format!("{readable_stem}.zkir")),
     )?)?;
     assert_eq!(
@@ -262,16 +263,14 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
 
     let mut malformed = case["point"].clone();
     malformed["bytes"][0] = json!(4);
-    assert!(
-        session
-            .resume_typed(response(&pending["request"], &attempt, malformed))
-            .is_err()
+    exact::refused(
+        session.resume_typed(response(&pending["request"], &attempt, malformed)),
+        "Invalid Secp256k1Point encoding",
     );
     assert_eq!(session.advance()?, pending);
-    assert!(
-        session
-            .resume_typed(response(&pending["request"], &attempt, noncanonical))
-            .is_err()
+    exact::refused(
+        session.resume_typed(response(&pending["request"], &attempt, noncanonical)),
+        "Invalid Secp256k1Point encoding",
     );
     assert_eq!(session.advance()?, pending);
     session.resume_typed(response(
@@ -301,7 +300,7 @@ fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     readable_execution.preimage.private_transcript =
         ForeignValue::from_bytes(point.foreign_type(), &generator)?.encode()?;
     refused(
-        readable_execution.preimage.check(&readable_circuit),
+        readable_execution.preimage.check(readable_circuit.as_ir()),
         "Communications commitment mismatch",
     );
 

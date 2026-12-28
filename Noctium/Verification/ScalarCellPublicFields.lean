@@ -109,7 +109,7 @@ private theorem evalFields_member (ctx : EvalContext) (env : EvalEnv)
 private theorem scalarOperation_groups_singleton {operation : Impact.Op}
     (supported : GenericStateOps.ScalarOperation operation) :
     operation.fieldGroups = [operation.fields] := by
-  cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups]
+  cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups, Impact.Op.fields]
 
 private theorem scalarOperation_group_fields_eval (ctx : EvalContext) (env : EvalEnv)
     (operation : Impact.Op) (supported : GenericStateOps.ScalarOperation operation)

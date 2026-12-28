@@ -29,7 +29,7 @@ pub struct Witness<'a> {
     pub carried: Option<DeferredAccumulator>,
 }
 
-fn source(base: &IrSource, name: &str) -> Result<Source> {
+fn source(base: &crate::CheckedCircuit, name: &str) -> Result<Source> {
     let mut offset = 0;
     for input in &base.inputs {
         let field = serde_json::to_value(input)?;
@@ -63,12 +63,11 @@ fn source(base: &IrSource, name: &str) -> Result<Source> {
 impl InnerCircuit {
     pub fn load(
         bytes: &[u8],
-        base: &IrSource,
+        base: &crate::CheckedCircuit,
         digest: [u8; 32],
         statements: &[&[&str]],
         carry: bool,
     ) -> Result<Self> {
-        crate::refuse_inner_proofs(base)?;
         let ir = IrSource::load(bytes)?;
         let [key] = ir.inner_vks.as_slice() else {
             anyhow::bail!("expected one inner key")
@@ -81,7 +80,7 @@ impl InnerCircuit {
         let vk = MidnightVK::<KZG>::read(&mut reader, SerdeFormat::Processed)?;
         ensure!(reader.is_empty(), "trailing inner key bytes");
         ensure!(!statements.is_empty(), "empty proof batch");
-        let mut expected = base.clone();
+        let mut expected = base.as_ir().clone();
         expected.inner_vks = ir.inner_vks.clone();
         let rows = std::sync::Arc::make_mut(&mut expected.instructions);
         let Some(output @ Instruction::Output { .. }) = rows.pop() else {

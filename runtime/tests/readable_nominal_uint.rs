@@ -1,6 +1,6 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, Value, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -14,7 +14,7 @@ fn readable_nominal_uint_echo_keeps_legacy_uint_encoding() -> Result<()> {
     let stem = "ReadableNominalUInt.echo";
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
 
     assert_eq!(plan.entrypoint, "echo");
     assert_eq!(plan.call_inputs, ["echoed"]);

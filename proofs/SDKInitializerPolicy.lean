@@ -21,18 +21,13 @@ def Declared : Prop :=
         .scalar (.disclose span (.ref (ty := .uint 65535) "seedValue"))⟩,
       ⟨"spent", .scalar .bool, .scalar (.bool Bool.false)⟩] }
 
-private def initializeCell (ctx : EvalContext) (env : EvalEnv) (before : LedgerState)
-    (item : ConstructorInitializer) : Except String LedgerState := do
-  let .scalar (ty := ty) expression := item.value | throw "expected scalar initializer"
-  let value ← expression.eval ctx env
-  pure {before with cells := (item.state, Value.pack ty value) :: before.cells}
+def initializeContract (contract : Contract) (ctx : EvalContext) (env : EvalEnv) :
+    Except String LedgerState := do
+  let some ctor := contract.constructor | throw "missing constructor"
+  ctor.run ctx env contract.state
 
-/-- Evaluate the selected scalar initializer list in declaration order from
-an empty ledger. The source association list prepends each initialized cell. -/
-def evaluate (ctx : EvalContext) (seed : Nat) : Except String LedgerState := do
-  let some ctor := ConstructorPreflight.constructor | throw "missing constructor"
-  let env : EvalEnv := [("seedValue", .uint 65535 seed)]
-  ctor.initializers.foldlM (initializeCell ctx env) {}
+def evaluate (ctx : EvalContext) (seed : Nat) : Except String LedgerState :=
+  initializeContract ConstructorPreflight ctx [("seedValue", .uint 65535 seed)]
 
 /-- Successful initialization discloses the whole seed. An out-of-range
 input releases a common rejection outcome and no amount. -/

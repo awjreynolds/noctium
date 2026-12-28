@@ -30,6 +30,61 @@ def index(declarations, usages):
     return {"decls": declarations, "references": references}
 
 
+class ReleaseLowering(unittest.TestCase):
+    def test_release_inputs_use_only_the_default_lowering(self):
+        paths = subprocess.check_output([
+            "git", "ls-files", "-z", "--", ".github/workflows", "scripts/proofs", "runtime/tests",
+            "docs/development", "docs/compatibility", "README.md",
+        ], cwd=ROOT).decode().split("\0")
+        removed = ("--dedup-range-checks", "--ledger-read-bound")
+        offenders = []
+        for path in paths:
+            if Path(path).suffix in {".py", ".sh", ".yml", ".rs", ".json", ".md"}:
+                for number, line in enumerate((ROOT / path).read_text().splitlines(), 1):
+                    if any(option in line for option in removed):
+                        offenders.append(f"{path}:{number}")
+        self.assertEqual(offenders, [])
+
+    def test_read_research_is_outside_the_compiler(self):
+        for source in ("Noctium.lean", "NoctiumMain.lean", "Noctium/Compiler.lean", "Noctium/Cli.lean"):
+            with self.subTest(source=source):
+                self.assertNotRegex((ROOT / source).read_text(), r"LedgerRead(Bound|Optimization)|UInt128ReadBound|LedgerByteReadBounds")
+
+    def test_default_runtime_inputs(self):
+        suites = json.loads((ROOT / "docs/compatibility/runtime-suites.json").read_text())["suites"]
+        for suite, key, directory, source in (
+            ("--lib", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
+            ("guarded_witness", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
+            ("aggregate_serialization", "AGGREGATE_WIRE_ARTIFACTS", "", "examples/AggregateSerialization"),
+            ("bounded_scalars_cost", "BOUNDED_SCALARS_COST_DIR", "bs-baseline", "examples/BoundedScalars"),
+            ("bounded_scalars_proof_binding", "BOUNDED_SCALARS_PROOF_DIR", "", "examples/BoundedScalars"),
+            ("confidential_token", "TOTAL_SUPPLY_ARTIFACTS", "", "examples/openzeppelin/ConfidentialToken"),
+            ("confidential_token", "SWEEP_ARTIFACTS", "", "examples/openzeppelin/ConfidentialToken"),
+        ):
+            with self.subTest(suite=suite, key=key):
+                rows = suites[suite]
+                rows = rows if isinstance(rows, list) else [rows]
+                trees = [row["env"]["NOCTIUM_" + key]["tree"] for row in rows if "NOCTIUM_" + key in row.get("env", {})]
+                roles = ["ledger"] if suite.startswith("bounded_scalars") else ["ledger", "witness"]
+                self.assertEqual(trees, [{directory: {"emit": source + ".lean", "roles": roles}}])
+        lookup = suites["fixed_byte_record_read_bound"]["env"]
+        bundle = lookup["NOCTIUM_FIXED_BYTE_RECORD_LOOKUP_BUNDLE"]["tree"][""]
+        self.assertEqual(bundle, lookup["NOCTIUM_FIXED_BYTE_RECORD_LOOKUP_BUNDLE_SHA256"]["manifestOf"])
+        self.assertEqual(bundle, {"source": "tests/NestedRecordKeyByteValues.lean",
+                                  "assemble": "NestedRecordKeyByteValues.lookup", "roles": ["ledger"]})
+
+    def test_bounded_scalar_binding_uses_only_the_baseline(self):
+        reader = (ROOT / "runtime/tests/bounded_scalars_proof_binding.rs").read_text()
+        self.assertNotRegex(reader, r"\bCOMPARISON(?:_\w+)?\b")
+        self.assertIn("prove_bound_call(dir, &BASELINE)", reader)
+
+    def test_default_artifact_readers(self):
+        self.assertEqual(CHECK["CHECKERS"]["ScalarArtifactReaders"], ("{bounded}", "{bounded-standalone}"))
+        for name in ("MintInitialMemory", "ConfidentialTokenMintReplay"):
+            self.assertEqual(CHECK["CHECKERS"][name], (f"{{token}}/{CHECK['MINT']}",))
+        self.assertEqual([key for key in CHECK["EMISSIONS"] if key.startswith("guarded/")], ["guarded/baseline"])
+
+
 class Literals(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -204,6 +259,36 @@ class Program(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["check-literals.py", *words]), \
                 redirect_stdout(output), redirect_stderr(output):
             return CHECK["main"](), output.getvalue()
+
+    def test_before_recovery_defers_only_the_positive_deployment_replay(self):
+        driver = (ROOT / "scripts/evidence-steps.sh").read_text()
+        early = driver.split("  R6-i3)\n", 1)[1].split(";;", 1)[0]
+        final = driver.split("  R8-run-review)\n", 1)[1].split(";;", 1)[0]
+        self.assertEqual(early.strip(), "proof check-literals --before-host-recovery")
+        self.assertEqual(final.strip().splitlines()[0], "proof check-literals")
+        self.assertIn("R14", json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())["R8-run-review"]["after"])
+        name = "SDKDeploymentReplies"
+        self.assertIn(name, CHECK["CHECKERS"])
+        names = set(CHECK["CHECKERS"])
+        with mock.patch.dict(CHECK["main"].__globals__, CHECKERS=dict.fromkeys(names, ())):
+            self.codes[name] = 1
+            code, output = self.run_program("--before-host-recovery")
+            self.assertEqual(code, 0)
+            self.assertIn(name + " waits for R14", output)
+            self.assertEqual({n for n in names if "s " + n + ":" in output}, names - {name})
+            self.coverage.assert_called_once()
+            self.assumed.assert_called_once()
+            code, output = self.run_program()
+            self.assertEqual(code, 1)
+            self.assertEqual({n for n in names if "s " + n + ":" in output}, names)
+            self.codes["SDKScalarControl"] = 1
+            self.assertEqual(self.run_program("--before-host-recovery")[0], 1)
+            error = io.StringIO()
+            with mock.patch.object(sys, "argv", ["check-literals.py", "--before-host-recovery", name]), redirect_stderr(error):
+                with self.assertRaises(SystemExit) as stopped:
+                    CHECK["main"]()
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("the pre-recovery pass requires the full checker inventory", error.getvalue())
 
     def test_it_passes_when_every_checker_passes_and_nothing_is_uncovered(self):
         code, output = self.run_program()

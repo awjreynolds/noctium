@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::QueryContext;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -23,7 +23,7 @@ fn native_token_and_contract_colors_match_compact() {
     )
     .unwrap();
     let circuit_bytes = fs::read(directory.join("NativeTokenColors.derive.zkir")).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let initial = create_state(&plan, &BTreeMap::new()).unwrap();
     let domain: [u8; 32] = std::array::from_fn(|index| (index + 1) as u8);
     let inputs = BTreeMap::<String, Json>::from([("domain".into(), bytes(&domain))]);
@@ -66,7 +66,7 @@ fn explicit_token_color_arguments_and_results_match_compact() {
     )
     .unwrap();
     let circuit =
-        IrSource::load(fs::File::open(directory.join("NativeTokenColors.deriveFor.zkir")).unwrap())
+        load_circuit(fs::File::open(directory.join("NativeTokenColors.deriveFor.zkir")).unwrap())
             .unwrap();
     assert_eq!(
         plan.circuit
@@ -204,10 +204,11 @@ fn token_color_proof_binds_the_exact_public_arguments() -> anyhow::Result<()> {
         block_on(prepared.local_response(&params, max_response, StdRng::from_seed([22; 32])))?;
     prepared.verify_response(&params, &proof, max_response)?;
     for (domain, address) in [(1, 255), (0, 254)] {
-        assert!(
+        assert_eq!(
             prepare(domain, address)?
                 .verify_response(&params, &proof, max_response)
-                .is_err()
+                .err(),
+            Some(noctium_runtime::proof::Error::InvalidProof)
         );
     }
     Ok(())

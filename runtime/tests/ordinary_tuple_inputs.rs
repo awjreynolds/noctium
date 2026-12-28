@@ -2,7 +2,7 @@
 mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, field_value, load_circuit, prepare};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
@@ -29,8 +29,7 @@ fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
     ))
     .unwrap();
     let circuit =
-        IrSource::load(artifact(&directory, "OrdinaryTupleInputs.project.zkir").as_slice())
-            .unwrap();
+        load_circuit(artifact(&directory, "OrdinaryTupleInputs.project.zkir").as_slice()).unwrap();
     let metadata: Json = serde_json::from_slice(&artifact(&directory, "noctium.json")).unwrap();
     let public_plan: Json = serde_json::from_slice(&artifact(
         &directory,
@@ -143,7 +142,7 @@ fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
     )
     .unwrap();
     refused(
-        changed_result.preimage.check(&circuit),
+        changed_result.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
 

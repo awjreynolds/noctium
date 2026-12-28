@@ -1,5 +1,5 @@
 use anyhow::Context;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -33,7 +33,7 @@ fn flat_fab_tuple_matches_compact_and_native_relation() -> anyhow::Result<()> {
     let directory = artifacts();
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join("FlatFabTuple.hash.impact.json"))?)?;
-    let circuit = IrSource::load(File::open(directory.join("FlatFabTuple.hash.zkir"))?)?;
+    let circuit = load_circuit(File::open(directory.join("FlatFabTuple.hash.zkir"))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();

@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, field_value, load_circuit, prepare};
 use onchain_runtime::state::StateValue;
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -34,7 +34,7 @@ fn root_fixed_byte_record_values_match_compact_for_scalar_and_record_keys() -> a
     let plan: Plan = serde_json::from_str(include_str!(
         "fixtures/root-fixed-byte-record-valued-map/321/RootFixedByteRecordValuedMap.update.impact.json"
     ))?;
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         include_bytes!("fixtures/root-fixed-byte-record-valued-map/321/RootFixedByteRecordValuedMap.update.zkir")
             .as_slice(),
     )?;
@@ -255,7 +255,7 @@ fn nominal_field_record_map_aliases_match_compact_and_reject_wrong_aliases() -> 
     let stem = "NominalFieldRecordMap.RecordMap.roundTrip";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Json = serde_json::from_str(include_str!(
         "fixtures/nominal-field-record-map/compact.json"
     ))?;

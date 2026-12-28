@@ -3,7 +3,7 @@
 <h1>Prove what your<br><em>contracts do.</em></h1>
 <p>Noctium is a compiler for Midnight smart contracts. You write a contract in Lean 4, test it and prove rules about it in one project.</p>
 <p>Why bother? A test checks the calls you thought of. A proof checks a rule for every successful call to your source code.</p>
-<p class="status"><strong>Research preview.</strong> Local net only, with test tokens. No audit. There is no public download yet.</p>
+<p class="status"><strong>Research preview.</strong> Local net only, with test tokens. No audit. There is no public download yet. The planned installer uses a signed archive for Apple silicon Macs.</p>
 <div class="actions"><a class="primary" href="start/">Get started $arrow</a><a class="secondary" href="examples/">$code View examples</a></div>
 </div></div></section>
 <section class="wrap demo" id="demo"><div>
@@ -30,9 +30,9 @@
 <a href="proof/"><small>03 / Prove</small><h3>Account for every token $arrow</h3>Show that all payouts plus the reserve still make 100, for any number of claims.</a>
 </div><div class="also"><a class="inline" href="from-solidity/">Coming from Solidity $arrow</a><a class="inline" href="compact/">Coming from Compact $arrow</a></div></div></section>
 <section class="more"><div class="wrap"><div class="eyebrow">Evidence</div><h2>What is shown, and what is open?</h2>
-<p>0 of 220 native capability rows have current evidence. An evidence refresh comes next. There is no proof for the whole compiler, and nobody outside the project has reviewed it.</p>
+<p>Noctium lists 220 things that a contract or its host can do on Midnight. <a class="text" href="guarantees/#current-evidence">$accepted of 220 count today</a>$qualification There is no proof for the whole compiler, and nobody outside the project has reviewed it.</p>
 <div class="paths">
 <a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers your source. Tests try the compiled circuit with changed values.</a>
 <a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>You approve each release $arrow</h3>The checker refuses an output from a private input until you allow it.</a>
 <a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and runs older development rules.</a>
-</div><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></section>
+</div><div class="also"><a href="how-it-works/" class="inline">See how the compiler works $arrow</a><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></div></section>

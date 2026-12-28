@@ -455,10 +455,7 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
           rw [source_unguarded.2.2]
         first | rw [sender_shape] | rw [recipient_shape] | rw [memo_shape]
         rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-        mint_unfold_semantics runGuardedActiveEffect
-        dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
-          Functor.map, Except.map, Bind.bind, Except.bind]
-        repeat' first | rfl | contradiction | split
+        rfl
   obtain ⟨senderEnv, senderState, first, rest⟩ := ordinary_cons ctx
     senderWrite [recipientWrite, memoPush] preEnv preState (finalEnv, next) ordinary
   obtain ⟨recipientEnv, recipientState, second, rest⟩ := ordinary_cons ctx
@@ -555,10 +552,7 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
         rw [epoch_check_shape] | rw [sender_shape] | rw [recipient_shape] |
         rw [memo_shape]
       rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-      mint_unfold_semantics runGuardedActiveEffect
-      dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
-        Functor.map, Except.map, Bind.bind, Except.bind]
-      repeat' first | rfl | contradiction | split
+      rfl
   exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved,
     sourcePrefix, ordinary⟩
 

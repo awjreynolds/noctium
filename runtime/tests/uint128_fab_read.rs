@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 
@@ -7,7 +9,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, Program, check, constructor::construct_state, create_state,
-    field_value, prepare, zkir::IrSource,
+    field_value, load_circuit, prepare,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -24,6 +26,10 @@ use storage::arena::Sp;
 use transient_crypto::{curve::Fr, fab::AlignmentExt};
 
 #[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "Match the exact upstream transcript rejection in the test"
+)]
 fn ledger_popeq_binds_the_full_uint128_atom() {
     let max_uint = Fr::from(u128::MAX);
     let oversized_uint = max_uint + Fr::from(1u64);
@@ -72,7 +78,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
     let stem = "ByteAlignedUInt128Cell.update";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     assert_eq!(plan.state[0].name, "totalSupply");
     assert_eq!(plan.state[1].name, "ordinary");
     assert_eq!(plan.state[0].kind, plan.state[1].kind);
@@ -244,7 +250,10 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     );
-    assert!(overflow.is_err(), "2^128 must reject before a state change");
+    exact::refused(
+        overflow,
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     assert_cells(&explicit, u128::MAX, 9);
 
     let enabled_zero = prepare(

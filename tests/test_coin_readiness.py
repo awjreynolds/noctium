@@ -21,7 +21,8 @@ PAYLOAD = identity.PAYLOAD
 
 class CoinReadinessTests(unittest.TestCase):
     def setUp(self):
-        self.record = json.loads((ROOT / readiness.RECORD).read_bytes())
+        self.retained = json.loads((ROOT / readiness.RECORD).read_bytes())
+        self.record = deepcopy(self.retained)
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.compiled = Path(self.directory.name) / "compiled"
@@ -80,9 +81,9 @@ class CoinReadinessTests(unittest.TestCase):
             self.assertEqual(check()["state"], "missing or stale coin execution inputs")
 
     def test_current_v2_receipt_has_required_coverage_and_valid_identity_if_present(self):
-        readiness.validate_coverage(self.record)
-        if "execution" in self.record:
-            readiness.verify_seal(self.record)
+        readiness.validate_coverage(self.retained)
+        if "execution" in self.retained:
+            readiness.verify_seal(self.retained)
 
     def test_exact_emissions_match_all_24_operations(self):
         self.assertEqual(readiness.check_emitted_files(self.record, self.compiled), 24)

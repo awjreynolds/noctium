@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, MODULUS, Plan, check, create_state, load_circuit, prepare};
 use num_bigint::BigUint;
 use refusal::refused;
 use serde_json::json;
@@ -17,7 +17,7 @@ fn hash_domain_conversions_match_compact_boundaries() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_reader(File::open(
         artifacts.join("HashDomainConversions.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
+    let circuit = load_circuit(File::open(
         artifacts.join("HashDomainConversions.inspect.zkir"),
     )?)?;
     assert_eq!(
@@ -126,7 +126,7 @@ fn hash_domain_conversions_match_compact_boundaries() -> anyhow::Result<()> {
         changed.returns_json()["encoded"]
     );
     refused(
-        altered.preimage.check(&circuit),
+        altered.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     for length in [31, 33] {
@@ -214,15 +214,17 @@ fn hash_conversion_proof_binds_disclosed_results() -> anyhow::Result<()> {
 
     let mut changed_result = digest;
     changed_result[0] = 0;
-    assert!(
+    assert_eq!(
         prepare(changed_result, &field)?
             .verify_response(&parameters, &proof, 1_048_576)
-            .is_err()
+            .err(),
+        Some(noctium_runtime::proof::Error::InvalidProof)
     );
-    assert!(
+    assert_eq!(
         prepare(digest, "0")?
             .verify_response(&parameters, &proof, 1_048_576)
-            .is_err()
+            .err(),
+        Some(noctium_runtime::proof::Error::InvalidProof)
     );
     Ok(())
 }

@@ -530,11 +530,7 @@ impl ContractBundleSet {
             "contract bundle set must contain every exported operation exactly once",
         )?;
 
-        let operations: BTreeMap<_, _> = operation_names
-            .into_iter()
-            .zip(bundles)
-            .map(|(name, bundle)| (name, bundle))
-            .collect();
+        let operations: BTreeMap<_, _> = operation_names.into_iter().zip(bundles).collect();
         let first = operations.values().next().expect("nonempty bundle set");
         let identity = digest(&canonical(&ContractBundleSetIdentity {
             schema_version: 1,
@@ -588,6 +584,10 @@ impl ContractBundleSet {
         self.operations
             .iter()
             .map(|(name, bundle)| (name.as_str(), bundle))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.operations.is_empty()
     }
 
     pub fn len(&self) -> usize {
@@ -1615,7 +1615,8 @@ mod witness_source_tests {
     // Both recorded binding sets were compiled for the 3.2 profiles.
     #[test]
     fn actual_lean_generated_witness_bindings_match_call_relations() {
-        let fixtures: [(&[u8], &[u8], &[u8], &[u8], &str); 2] = [
+        type Fixture<'a> = (&'a [u8], &'a [u8], &'a [u8], &'a [u8], &'a str);
+        let fixtures: [Fixture<'_>; 2] = [
             (
                 include_bytes!(
                     "../tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
@@ -1783,7 +1784,7 @@ fn derive_keys(
     CircuitKeys::derive(entry, &circuit, parameters).map_err(key_error)
 }
 
-fn load_circuit(circuit: &[u8]) -> Result<crate::zkir::IrSource> {
+fn load_circuit(circuit: &[u8]) -> Result<crate::CheckedCircuit> {
     crate::load_circuit(circuit)
         .map_err(|_| error("invalid_circuit", "cannot load the native circuit"))
 }
@@ -2232,7 +2233,12 @@ mod plan_profile_tests {
         ] {
             let mut bad = row.clone();
             bad[key] = value;
-            assert!(check(json!([bad])).is_err());
+            let expected = if key == "file" {
+                "invalid or duplicate compiler artifact inventory entry"
+            } else {
+                "TypeScript binding requires ABI 1 and lowercase SHA-256"
+            };
+            refused(check(json!([bad])), expected);
         }
     }
 

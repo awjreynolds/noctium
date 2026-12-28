@@ -5,15 +5,14 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, check,
+    CheckedCircuit, Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_size,
-    create_state, field_value,
+    create_state, field_value, load_circuit,
     native_ffi::{
         INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
     prepare,
-    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused;
@@ -23,11 +22,11 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::curve::Fr;
 
-fn fixture(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("SelectedRecordListReset.{entrypoint}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
+        load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
     ))
 }
 
@@ -49,7 +48,7 @@ fn inputs(owner: u8, sibling: u8, missing: u8, enabled: bool) -> BTreeMap<String
     ])
 }
 
-fn run(operation: &(Plan, IrSource), state: &ChargedState<Db>) -> Result<Execution> {
+fn run(operation: &(Plan, CheckedCircuit), state: &ChargedState<Db>) -> Result<Execution> {
     let execution = prepare(
         &operation.0,
         &inputs(1, 2, 3, false),
@@ -65,8 +64,10 @@ fn run(operation: &(Plan, IrSource), state: &ChargedState<Db>) -> Result<Executi
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -251,7 +252,7 @@ fn selected_record_list_reset_matches_compact_and_rejects_missing_owner() -> Res
     assert_eq!(altered_count.public_transcript_outputs[7], Fr::from(2u64));
     altered_count.public_transcript_outputs[7] = Fr::from(3u64);
     refused(
-        altered_count.check(&inspect.1),
+        altered_count.check(inspect.1.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

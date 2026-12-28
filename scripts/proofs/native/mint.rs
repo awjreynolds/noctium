@@ -10,7 +10,7 @@ fn mint_artifacts() -> std::path::PathBuf {
     )
 }
 
-fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSource, Json)> {
+fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, CheckedCircuit, Json)> {
     // Parse the same buffers we hash, even if another build replaces files.
     let checked = |suffix: &str, pin: &str| -> anyhow::Result<Vec<u8>> {
         let bytes = std::fs::read(generated_artifact(directory, "mint", suffix))?;
@@ -25,7 +25,7 @@ fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSour
         ".impact.json",
         "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
     )?)?;
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         checked(
             ".zkir",
             "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
@@ -52,14 +52,14 @@ struct ObservedMint<'a> {
 impl<'a> ObservedMint<'a> {
     fn register(
         directory: &'a std::path::Path,
-    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
+    ) -> anyhow::Result<(Self, CheckedCircuit, ChargedState<Db>)> {
         Self::register_with(directory, load_pinned_mint(directory)?)
     }
 
     fn register_with(
         directory: &'a std::path::Path,
-        (plan, circuit, control): (Plan, IrSource, Json),
-    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
+        (plan, circuit, control): (Plan, CheckedCircuit, Json),
+    ) -> anyhow::Result<(Self, CheckedCircuit, ChargedState<Db>)> {
         let account_secret = [17u8; 32];
         let encryption_secret = [7u8; 32];
         let account = account_id(&account_secret);
@@ -217,7 +217,7 @@ fn confidential_token_mint_public_sequence() -> anyhow::Result<()> {
 
 fn prepare_observed_mint(
     directory: &std::path::Path,
-) -> anyhow::Result<(IrSource, noctium_runtime::Execution)> {
+) -> anyhow::Result<(CheckedCircuit, noctium_runtime::Execution)> {
     let (fixture, circuit, registered) = ObservedMint::register(directory)?;
     let account = fixture.account;
     let secret = encryption_scalar(&fixture.encryption_secret);
@@ -371,11 +371,13 @@ fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result
     ] {
         let mut altered = statement.clone();
         altered[index] = altered[index] + Fr::from(1u64);
-        assert!(
+        assert_eq!(
             verifier_key
                 .verify(&verifier_parameters, &proof, altered.into_iter())
-                .is_err(),
-            "proof accepted a changed {label}"
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+            "proof accepted a changed {label}",
         );
     }
     println!(

@@ -1,6 +1,8 @@
 use anyhow::{Result, bail, ensure};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, construct_state, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    CheckedCircuit, Plan, check, construct_state, create_state, load_circuit, prepare,
+};
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -13,10 +15,10 @@ const TEXT_DIGEST: &str =
 const ENCODED_BYTES_DIGEST: &str =
     "37463475219758322246677059297871594796070440064064329547993867733481710844423";
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("OpaqueModuleCells.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, relation))
 }
 
@@ -77,7 +79,7 @@ fn concrete_state_values(plan: &Plan) -> Result<BTreeMap<String, Json>> {
 
 fn check_digest(
     plan: &Plan,
-    relation: &IrSource,
+    relation: &CheckedCircuit,
     state: &ChargedState<noctium_runtime::Db>,
     entrypoint: &str,
     expected: &str,

@@ -204,7 +204,7 @@ const ONE_CELL_CONFLICT: &str = "error_if_known_and";
 struct Keys {
     parameters: ParamsProver,
     verifier_parameters: ParamsVerifier,
-    circuit: IrSource,
+    circuit: noctium_runtime::CheckedCircuit,
     prover: ProverKey<IrSource>,
     verifier: transient_crypto::proofs::VerifierKey,
 }
@@ -242,7 +242,7 @@ impl Keys {
         let proof = midnight_zk_stdlib::prove::<_, TranscriptHash, midnight_zk_stdlib::KZG>(
             self.parameters.as_ref(),
             &*self.prover.init().unwrap(),
-            &self.circuit,
+            self.circuit.as_ir(),
             &instance,
             witness,
             OsRng,
@@ -606,7 +606,11 @@ fn proves(honest: &Case, supplied: &Case) -> bool {
 
 fn looser_than_the_executor(name: &str, case: &Looser) {
     let relation = load(&case.honest.relation());
-    let refused = case.supplied.preimage().check(&relation).unwrap_err();
+    let refused = case
+        .supplied
+        .preimage()
+        .check(relation.as_ir())
+        .unwrap_err();
     let refused = format!("{refused:#}");
     assert!(refused.contains(case.executor), "{name}: {refused}");
     assert!(proves(&case.honest, &case.supplied), "{name}: no proof");

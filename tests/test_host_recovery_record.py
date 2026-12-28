@@ -79,6 +79,15 @@ class Node:
             return self.height
         return "0x" + self.states[self.blocks[parameters[1]][1]].hex()
 
+    def observe(self, _endpoint, after):
+        rows = [receipt(host, event) for host, event in self.blocks.values()]
+        return {"transactions": [
+            {"event": f"Contract{row['event']}", "outcome": "TxApplied", "height": int(row["height"]),
+             "stateBytes": row["contractStateBytes"], "stateSha256": row["contractStateSha256"],
+             **{name: row[name] for name in ("transactionId", "contractAddress", "blockHash",
+                                             "extrinsicHash", "extrinsicIndex")}}
+            for row in rows if int(row["height"]) > after]}
+
 
 class HostRecovery(unittest.TestCase):
     def setUp(self):
@@ -110,6 +119,7 @@ class HostRecovery(unittest.TestCase):
             "circuitSha256": sha256(b"circuit"), "impactSha256": sha256(b"plan"),
             "witnessControlSha256": sha256(b"control"),
             "sourceResult": "14", "privateValue": "14",
+            "approvalRequest": {"attemptId": "5" * 64, "contractAddress": sha256(b"rust")},
             "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
         self.browser = page_report(shared)
         self.raced, self.races = subprocess.CompletedProcess([], 0, ""), []
@@ -139,7 +149,7 @@ class HostRecovery(unittest.TestCase):
                  for word in (f"--{name}", str(self.root / name))]
         words += ["--chrome", sys.executable, "--output", str(self.output)]
         tools = {**live["replay"], "committed_revision": lambda: next(revisions)}
-        with patch.dict(live, replay=tools, rpc=self.node.rpc,
+        with patch.dict(live, replay=tools, rpc=self.node.rpc, observe=self.node.observe,
                         disposable_ledger=lambda *_: nullcontext(("http://n", "container"))), \
                 patch.dict(record["indexed"], browser_call=lambda *_: self.browser), \
                 patch.dict(recovery["check"].__globals__, STATES=self.states), \
@@ -233,6 +243,29 @@ class HostRecovery(unittest.TestCase):
                         self.refuse(message)
                     setattr(self, host, report)
 
+    def test_a_transaction_missing_from_the_finalized_events_is_refused(self):
+        observe = self.node.observe
+        for change in (lambda rows: rows[1:], lambda rows: [*rows, rows[0]]):
+            self.node.observe = lambda endpoint, after, change=change: {
+                "transactions": change(observe(endpoint, after)["transactions"])}
+            self.refuse("finalized rows for the deployment")
+
+    def test_an_approval_request_with_other_values_is_refused(self):
+        attempt, address = "5" * 64, sha256(b"rust")
+        for request, message in (
+                (None, "another Rust approval request"),
+                ({"contractAddress": address}, "another Rust approval request"),
+                ({"attemptId": attempt, "contractAddress": address, "intentSha256": attempt},
+                 "another Rust approval request"),
+                ({"attemptId": "5" * 40, "contractAddress": address},
+                 "no digest for the Rust approval request"),
+                ({"attemptId": address, "contractAddress": attempt},
+                 "another Rust approval contract"),
+                ({"attemptId": address, "contractAddress": address}, "one value for both")):
+            with self.subTest(request=request):
+                self.rust["approvalRequest"] = request
+                self.refuse(message)
+
     def test_an_altered_or_foreign_bundle_is_refused(self):
         (self.bundle / "circuit").write_bytes(b"altered")
         self.refuse("circuit differs from its manifest")
@@ -264,7 +297,7 @@ class HostRecovery(unittest.TestCase):
 
         def paths(item, path=()):
             for name, inner in item.items():
-                if name not in unread:
+                if name not in unread or path[:1] == ("nodeTransactions",):
                     yield (*path, name)
                     if type(inner) is dict:
                         yield from paths(inner, (*path, name))
@@ -286,12 +319,19 @@ class HostRecovery(unittest.TestCase):
             key = path[-1]
             if path[:2] == ("rust", "exactState") and len(path) == 3:
                 return "another Rust exact state"
+            if path[:2] == ("rust", "approvalRequest") and len(path) == 3:
+                return ("another" if change == "absent" else "no digest for the") + \
+                    " Rust approval request"
             if change == "absent":
                 return f"no {key}"
             if key in ("browserWasmSha256", "providerSha256"):
                 return "no digest for the measured files"
             if key == "submittedSha256":
                 return "no digest for the submitted Rust transaction"
+            if path[0] == "nodeTransactions":
+                field = {"event": "event", "outcome": "outcome", "height": "height",
+                         "stateSha256": "state", "stateBytes": "state size"}.get(key, key)
+                return f"another {'Rust' if path[1] == 'rust' else 'browser'} {path[2]} finalized {field}"
             if path[0] == "nodeStates":
                 return f"another Rust {path[2]} state" + (" size" if key == "bytes" else "")
             host = "Rust" if path[0] == "rust" else "browser"
@@ -362,11 +402,18 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex(recovery["RecoveryError"], "submitted Rust transaction"):
             recovery["check"](changed, RECORDED)
 
-    def test_the_recorded_ledger_10_run_is_accepted_and_alterations_are_refused(self):
+    def test_ledger_10_recovery_requires_node_transactions_and_refuses_alterations(self):
         value = json.loads(recovery["RECORD"].read_bytes())
         self.assertEqual(recovery["PROFILE"], "midnight-ledger-10-zkir-4.0.0-rc.2")
         self.assertEqual(value["rust"]["profile"], recovery["PROFILE"])
-        recovery["check"](value)
+        historical = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_receipt"]
+        previous = historical(recovery["RECORD"].stem)
+        if previous is not None and "nodeTransactions" not in previous:
+            self.assertEqual(value, previous)
+            with self.assertRaisesRegex(recovery["RecoveryError"], "^the record has no nodeTransactions$"):
+                recovery["check"](value)
+        else:
+            recovery["check"](value)
 
         foreign = copy.deepcopy(value)
         foreign_profile = "midnight-ledger-9-zkir-3.2.1"

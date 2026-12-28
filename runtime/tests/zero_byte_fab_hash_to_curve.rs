@@ -1,6 +1,8 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
-use noctium_runtime::{Expr, FabHashInput, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, FabHashInput, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -39,7 +41,7 @@ fn zero_width_byte_fab_hash_matches_compact_and_rejects_changes() -> anyhow::Res
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("lean/ZeroByteFabHashToCurve.hash.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(
+    let relation = load_circuit(File::open(
         directory.join("lean/ZeroByteFabHashToCurve.hash.zkir"),
     )?)?;
     assert_eq!(
@@ -98,7 +100,10 @@ fn zero_width_byte_fab_hash_matches_compact_and_rejects_changes() -> anyhow::Res
         );
         let mut malformed = supplied;
         malformed.insert("empty".into(), json!({"kind":"bytes", "values":[7]}));
-        assert!(prepare(&plan, &malformed, &initial, parameters, address).is_err());
+        exact::refused(
+            prepare(&plan, &malformed, &initial, parameters, address),
+            "invalid input 'empty': byte input length mismatch",
+        );
 
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =
@@ -112,7 +117,7 @@ fn zero_width_byte_fab_hash_matches_compact_and_rejects_changes() -> anyhow::Res
         execution.preimage.private_transcript[0] =
             execution.preimage.private_transcript[0] + Fr::from(1u64);
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Communications commitment mismatch",
         );
     }

@@ -11,7 +11,7 @@ open Verification.NativeRelation
 /-- One active effect of the source interpreter. -/
 abbrev act (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (effect : Effect) :
     Except String (EvalEnv × LedgerState) :=
-  (evaluator% runGuardedActiveEffect) ctx env state effect
+  runEffectWithEnv ctx effect env state
 
 /-- An effect result without its error text. -/
 def result {α : Type} : Except String α → Option α
@@ -272,8 +272,7 @@ theorem act_readCell {ty : Ty} {t : ty.Denote}
     (good : (evaluator% canonical) ctx ty t = Bool.true) :
     act ctx env state (.readCell name dst ty) =
       .ok ((dst, Value.pack ty t) :: env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp [at_, typed, good, pure, Except.pure]
 
 theorem act_writeCell {ty : Ty} {e : Expr ty} {t : ty.Denote} {v : Value}
@@ -281,8 +280,7 @@ theorem act_writeCell {ty : Ty} {e : Expr ty} {t : ty.Denote} {v : Value}
     (typed : (v.as ty).isNone = Bool.false) :
     act ctx env state (.writeCell name ty e) =
       .ok (env, { state with cells := updateAssoc name (Value.pack ty t) state.cells }) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp [at_, typed, value, bind, Except.bind, pure, Except.pure]
 
 theorem act_readMap {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
@@ -292,8 +290,7 @@ theorem act_readMap {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
       ((entries.lookup (Value.pack keyTy k)).bind (·.as ty)).bind fun t =>
         if (evaluator% canonical) ctx ty t then some ((dst, Value.pack ty t) :: env, state)
         else none := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, key, bind, Except.bind, pure, Except.pure]
   cases entries.lookup (Value.pack keyTy k) with
   | none => rfl
@@ -313,8 +310,7 @@ theorem act_readMember {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
       (evaluator% canonical) ctx ty b = Bool.true) :
     act ctx env state (.readMember name dst keyTy ty e) =
       .ok ((dst, .bool (entries.lookup (Value.pack keyTy k)).isSome) :: env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, key, bind, Except.bind, pure, Except.pure]
   rw [forIn_unit]
   intro e inside
@@ -326,8 +322,7 @@ theorem act_requireAbsent {keyTy : Ty} {e : Expr keyTy} {k : keyTy.Denote}
     (at_ : state.maps.lookup name = some entries) :
     result (act ctx env state (.requireAbsent name keyTy e)) =
       if (entries.lookup (Value.pack keyTy k)).isSome then none else some (env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, key, bind, Except.bind, pure, Except.pure]
   cases (entries.lookup (Value.pack keyTy k)).isSome <;> rfl
 
@@ -339,8 +334,7 @@ theorem act_writeMap {keyTy ty : Ty} {e : Expr keyTy} {value : Expr ty}
     act ctx env state (.writeMap name keyTy ty e value) = .ok (env, { state with
       maps := updateAssoc name (updateAssoc (Value.pack keyTy k) (Value.pack ty t) entries)
         state.maps }) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, key, item, bind, Except.bind, pure, Except.pure]
   rw [forIn_unit]
   intro e inside
@@ -350,8 +344,7 @@ theorem act_writeMap {keyTy ty : Ty} {e : Expr keyTy} {value : Expr ty}
 theorem act_require {e : Expr .bool} {b : _root_.Bool}
     (value : e.eval ctx env = .ok b) :
     result (act ctx env state (.require e)) = if b then some (env, state) else none := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [value, bind, Except.bind, pure, Except.pure]
   cases b <;> rfl
 
@@ -359,8 +352,7 @@ theorem act_emitEvent {kind : EventKind}
     {e : Expr (.bytes kind.payloadSize)} {bs : List Nat} (value : e.eval ctx env = .ok bs) :
     act ctx env state (.emitEvent kind e) =
       .ok (env, { state with events := state.events ++ [(kind, bs)] }) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [value, bind, Except.bind, pure, Except.pure]
 
 /-- The evaluator reads the keys before it reads or changes a tree. -/
@@ -489,8 +481,7 @@ theorem act_readPath {ty : Ty} (path : Keys ctx env keys ks)
         if (evaluator% canonical) ctx ty t then some ((dst, Value.pack ty t) :: env, state)
         else none
       | _ => none := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeLookup) root ks with
@@ -509,8 +500,7 @@ theorem act_memberPath (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.memberPath name dst keys)) =
       (result ((evaluator% treeMember) root ks)).map fun b => ((dst, .bool b) :: env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeMember) root ks <;> rfl
@@ -520,8 +510,7 @@ theorem act_counterRead (path : Keys ctx env keys ks)
     result (act ctx env state (.counterRead name dst keys)) =
       (result ((evaluator% counterValueAt) ctx root ks)).map fun n =>
         ((dst, .uint (2 ^ 64 - 1) n) :: env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% counterValueAt) ctx root ks <;> rfl
@@ -536,8 +525,7 @@ theorem act_putPath {ty : Ty} {e : Expr ty} {t : ty.Denote}
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.insertPath name keys ty e)) = written env state name
       ((evaluator% treeSet) root ks (.scalar (Value.pack ty t))) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeSet) root ks (.scalar (Value.pack ty t)) <;> rfl
@@ -545,8 +533,7 @@ theorem act_putPath {ty : Ty} {e : Expr ty} {t : ty.Denote}
 theorem act_writePath {ty : Ty} {e : Expr ty} :
     act ctx env state (.writePath name keys ty e) =
       act ctx env state (.insertPath name keys ty e) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only
 
 theorem act_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))} {limit : Nat}
@@ -556,8 +543,7 @@ theorem act_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))} {limit : Nat}
     result (act ctx env state (.counterLessThan name dst keys e)) =
       (result ((evaluator% counterValueAt) ctx root ks)).map fun n =>
         ((dst, .bool (decide (n < limit))) :: env, state) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator counterLessThanValue
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
     good, ite_true, bind, Except.bind, pure, Except.pure]
@@ -590,8 +576,7 @@ theorem act_counterBound {bound : CounterBound}
     result (act ctx env state (.counterBound name keys bound e)) =
       written env state name (treeChange (boundTree ctx bound limit) root ks) := by
   rw [treeChange_set]
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
     good, ite_true, bind, Except.bind, pure, Except.pure]
   have current := counter_at (ctx := ctx) (root := root) (ks := ks)
@@ -620,8 +605,7 @@ theorem act_counterAdjust {subtract : _root_.Bool}
     result (act ctx env state (.counterAdjust name keys subtract e)) =
       written env state name (treeChange (bumpTree ctx subtract amount) root ks) := by
   rw [treeChange_set]
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
     bind, Except.bind, pure, Except.pure]
   have current := counter_at (ctx := ctx) (root := root) (ks := ks)
@@ -652,8 +636,7 @@ theorem act_counterReset (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.counterReset name keys)) = written env state name
       ((evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) 0))) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) 0)) <;> rfl
@@ -669,7 +652,7 @@ theorem act_listLength (path : Keys ctx env keys ks)
     result (act ctx env state (.listLength name dst keys)) =
       (lengthAt root ks).map fun n => ((dst, .uint (2 ^ 64 - 1) n) :: env, state) := by
   unfold act lengthAt
-  unfold_evaluator runGuardedActiveEffect
+  unfold runEffectWithEnv
   unfold_evaluator listPayloadAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -694,8 +677,7 @@ theorem act_listPopFront (path : Keys ctx env keys ks)
     result (act ctx env state (.listPopFront name keys)) =
       written env state name (treeChange popTree root ks) := by
   rw [treeChange_set]
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator listPayloadAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -720,8 +702,7 @@ theorem act_listPushFront {type : Types.CompositeType}
       written env state name (treeChange (pushTree vs) root ks) := by
   rw [treeChange_set]
   have full : vs.isEmpty = Bool.false := by cases vs <;> first | contradiction | rfl
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator listPayloadAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     show items.mapM _ = _ from fields, full, bind, Except.bind, pure, Except.pure]
@@ -742,8 +723,7 @@ theorem act_listReset (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.listReset name keys)) =
       written env state name ((evaluator% treeSet) root ks (.list [])) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeSet) root ks (.list []) <;> rfl
@@ -754,7 +734,7 @@ theorem act_blockTimeCompare {before : _root_.Bool}
       (timeAt ctx).map fun n =>
         ((dst, .bool (if before then decide (n < t) else decide (t < n))) :: env, state) := by
   unfold act timeAt
-  unfold_evaluator runGuardedActiveEffect
+  unfold runEffectWithEnv
   unfold_evaluator blockTimeResult
   simp only [bind, Except.bind, pure, Except.pure]
   cases ctx.blockTimeSeconds with
@@ -769,7 +749,7 @@ theorem act_readContractAddress :
     result (act ctx env state (.readContractAddress dst)) =
       (addressAt ctx).map fun bytes => ((dst, .bytes 32 bytes) :: env, state) := by
   unfold act addressAt
-  unfold_evaluator runGuardedActiveEffect
+  unfold runEffectWithEnv
   unfold_evaluator contractAddressValue
   simp only [bind, Except.bind, pure, Except.pure]
   cases ctx.ownContractAddress with
@@ -790,8 +770,7 @@ theorem act_setInsert (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.setInsert name keys)) =
       written env state name ((evaluator% treeSet) root ks .null) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator insertSetAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -801,8 +780,7 @@ theorem act_emptyMapPath (path : Keys ctx env keys ks)
     (missing : state.maps.lookup name = none) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.emptyMapPath name keys)) =
       written env state name ((evaluator% treeSet) root ks (.map [])) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator resetMapAt
   simp only [at_, missing, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure, Option.isSome_none, Bool.and_false, Bool.false_eq_true,
@@ -813,8 +791,7 @@ theorem act_emptyMap {entries : List (Value × Value)}
     (at_ : state.maps.lookup name = some entries) :
     act ctx env state (.emptyMapPath name []) =
       .ok (env, { state with maps := updateAssoc name [] state.maps }) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator resetMapAt
   unfold_evaluator evaluatePath
   simp [at_, bind, Except.bind, pure, Except.pure]
@@ -823,8 +800,7 @@ theorem act_removePath (path : Keys ctx env keys ks)
     (missing : state.maps.lookup name = none) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.removePath name keys)) =
       written env state name ((evaluator% treeRemove) root ks) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator removeMapAt
   simp only [at_, missing, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -834,8 +810,7 @@ theorem act_removeKey {k : Value} {entries : List (Value × Value)}
     (path : Keys ctx env keys [k]) (at_ : state.maps.lookup name = some entries) :
     act ctx env state (.removePath name keys) = .ok (env, { state with
       maps := updateAssoc name (entries.filter fun e => !(e.1 == k)) state.maps }) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator removeMapAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -894,8 +869,7 @@ theorem act_mapSize (path : Keys ctx env keys ks)
     rcases rooted with ⟨missing, at_⟩ | ⟨entries, at_, rfl, rfl⟩
     · exact size_at missing at_
     · exact size_map at_
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases found : (evaluator% mapSizeAt) state name ks <;> rw [found] at size <;>
@@ -910,8 +884,7 @@ theorem act_mapIsEmpty (path : Keys ctx env keys ks)
     rcases rooted with ⟨missing, at_⟩ | ⟨entries, at_, rfl, rfl⟩
     · exact size_at missing at_
     · exact size_map at_
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   unfold_evaluator mapIsEmptyAt
   simp only [show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -939,17 +912,8 @@ def entryOf : Effect → Option (List PathKey × List LedgerFieldExpr)
 
 /-- The evaluator runs these effects through its ungated entry point. -/
 theorem act_entry {effect : Effect}
-    (has : entryOf effect = some (keys, values)) :
-    act ctx env state effect = runEffectWithEnv ctx effect env state := by
-  unfold entryOf at has
-  split at has <;> try contradiction
-  all_goals
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind,
-      Except.bind, pure, Except.pure]
-    generalize runEffectWithEnv ctx _ env state = r
-    cases r <;> rfl
+    (_has : entryOf effect = some (keys, values)) :
+    act ctx env state effect = runEffectWithEnv ctx effect env state := rfl
 
 theorem act_readRecordMap {ty : Ty}
     (path : Entry ctx env keys values parents last) (at_ : state.trees.lookup name = some root) :
@@ -1040,8 +1004,7 @@ theorem act_writeCompositePath {type : Types.CompositeType}
     (fields : Fields ctx env items vs) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.writeCompositePath name keys type items)) =
       written env state name ((evaluator% treeSet) root ks (.composite type vs)) := by
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     show items.mapM _ = _ from fields, bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeSet) root ks (.composite type vs) <;> rfl
@@ -1081,8 +1044,7 @@ theorem act_removeRecordSet :
 
 set_option hygiene false in
 local macro "refuses " value:ident : tactic => `(tactic| (
-  unfold act
-  unfold_evaluator runGuardedActiveEffect
+  unfold act runEffectWithEnv
   try unfold_evaluator counterLessThanValue
   simp only [$value:ident, bind, Except.bind]
   repeat' first | rfl | split))
@@ -1133,8 +1095,7 @@ theorem ran_writeMap {keyTy ty : Ty} {e : Expr keyTy} {item : Expr ty}
     (∃ v, e.eval ctx env = .ok v) ∧ ∃ v, item.eval ctx env = .ok v := by
   obtain ⟨k, key⟩ := eval_ran (r := e.eval ctx env) ran fun _ value => by refuses value
   exact ⟨⟨k, key⟩, eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [key, value, bind, Except.bind]
     repeat' first | rfl | split⟩
 
@@ -1209,8 +1170,7 @@ theorem ran_writeCompositePath {type : Types.CompositeType}
     (ran : act ctx env state (.writeCompositePath name keys type items) = .ok out) :
     ∃ vs, Fields ctx env items vs :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
@@ -1220,8 +1180,7 @@ theorem ran_listPushFront {type : Types.CompositeType}
     (ran : act ctx env state (.listPushFront name keys type items) = .ok out) :
     ∃ vs, Fields ctx env items vs :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
@@ -1231,8 +1190,7 @@ theorem ran_blockTimeCompare {before : _root_.Bool}
     (ran : act ctx env state (.blockTimeCompare dst before deadline) = .ok out) :
     ∃ v, deadline.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator blockTimeResult
     simp only [value, bind, Except.bind]
     cases ctx.blockTimeSeconds with
@@ -1244,8 +1202,7 @@ theorem ran_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))}
     (ran : act ctx env state (.counterLessThan name dst keys e) = .ok out) :
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator counterLessThanValue
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
@@ -1256,8 +1213,7 @@ theorem ran_counterBound {bound : CounterBound}
     (ran : act ctx env state (.counterBound name keys bound e) = .ok out) :
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
@@ -1267,8 +1223,7 @@ theorem ran_counterAdjust {subtract : _root_.Bool}
     (ran : act ctx env state (.counterAdjust name keys subtract e) = .ok out) :
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
@@ -1277,8 +1232,7 @@ theorem ran_insertPath {ty : Ty} {e : Expr ty} (path : Keys ctx env keys ks)
     (ran : act ctx env state (.insertPath name keys ty e) = .ok out) :
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split

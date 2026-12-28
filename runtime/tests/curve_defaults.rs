@@ -2,8 +2,7 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use serde_json::json;
 use std::{
@@ -18,7 +17,7 @@ fn checked_returns(
 ) -> anyhow::Result<BTreeMap<String, serde_json::Value>> {
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{entry}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{entry}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{entry}.zkir")))?)?;
     let inputs = BTreeMap::new();
     let initial = create_state(&plan, &inputs)?;
     let execution = prepare(

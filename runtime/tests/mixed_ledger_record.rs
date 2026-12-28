@@ -1,7 +1,9 @@
+#[path = "common/exact.rs"]
+mod exact;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Plan, canonical_field, check, create_state, field_decimal, field_value, prepare,
-    zkir::IrSource,
+    CheckedCircuit, Db, Plan, canonical_field, check, create_state, field_decimal, field_value,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -26,13 +28,13 @@ fn artifacts() -> PathBuf {
         .expect("set fresh outputs in NOCTIUM_MIXED_LEDGER_RECORD_DIR")
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("MixedLedgerRecord.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
-    let circuit = IrSource::load(
+    let circuit = load_circuit(
         std::fs::read(directory.join(format!("{stem}.zkir")))
             .unwrap()
             .as_slice(),
@@ -45,13 +47,13 @@ fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
 #[ignore = "requires fresh artifacts in NOCTIUM_TYPED_RECORD_MAP_DIR"]
 fn typed_map_record_insert_lookup_and_remove() -> anyhow::Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_TYPED_RECORD_MAP_DIR")?);
-    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+    let load = |entry: &str| -> anyhow::Result<(Plan, CheckedCircuit)> {
         let stem = format!("TypedRecordMap.{entry}");
         Ok((
             serde_json::from_slice(&std::fs::read(
                 directory.join(format!("{stem}.impact.json")),
             )?)?,
-            IrSource::load(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
+            load_circuit(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?,
         ))
     };
     let (store, store_relation) = load("storeMemo")?;
@@ -84,10 +86,16 @@ fn typed_map_record_insert_lookup_and_remove() -> anyhow::Result<()> {
     check(&removed, &remove_relation)?;
     assert_eq!(removed.returns_json()["presentAfterRemove"], json!(false));
     assert_eq!(removed.after.state.get_ref(), initial.get_ref());
-    assert!(prepare(&read, &key, &removed.after.state, params, address).is_err());
+    exact::refused(
+        prepare(&read, &key, &removed.after.state, params, address),
+        "missing map path key",
+    );
 
     inputs.insert("amount".into(), json!("65536"));
-    assert!(prepare(&store, &inputs, &initial, params, address).is_err());
+    exact::refused(
+        prepare(&store, &inputs, &initial, params, address),
+        "invalid input 'amount': unsigned value outside declared type",
+    );
     Ok(())
 }
 
@@ -446,15 +454,14 @@ fn mixed_ledger_records_preserve_types_alignment_order_and_guarded_defaults() {
     };
     let malformed_point =
         replace_nested_record(&second.after.state, 4, 7, record_alignment(&invalid_point));
-    assert!(
+    exact::refused(
         prepare(
             &guarded,
             &inputs(4, 7, &newest, true),
             &malformed_point,
             parameters,
             address,
-        )
-        .is_err(),
-        "an invalid stored Jubjub point must be rejected"
+        ),
+        "invalid Jubjub point",
     );
 }

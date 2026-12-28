@@ -1,6 +1,9 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, artifacts, check, create_state, load_circuit, prepare};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -43,14 +46,14 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let relation_bytes = fs::read(directory.join("FixedBytesCodecPadding.normalize.zkir"))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "f0105dc82b9a4987078b84d839adc0adbc8227b25a026412990d20b7558243a6"
+        "0d1176ebde1d64cee32a206fe7f7ed739554c775dda51b48af265c73cb0f04ce"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),
-        "ad6f56b98ad93c471894f3b3b0f3941bd07e852573b81744c8b818ba83052243"
+        "390c20d22106d47094a41aa55710ca99dad11db6106b7b1b4d45888d801bc772"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let relation = load_circuit(relation_bytes.as_slice())?;
     assert_eq!(
         plan.target.as_deref(),
         Some("midnight-ledger-10-zkir-4.0.0-rc.2")
@@ -94,17 +97,18 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
         assert_eq!(accepted["frame"], json!(frame));
         assert_eq!(accepted["decoded"], json!(prefix));
         assert_eq!(accepted["canonical"], json!(canonical));
-        let execution = execute(&frame)?;
-        assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
-        assert_eq!(
-            execution.returns_json()["decodedValue"],
-            json!({"kind":"bytes", "values":prefix})
-        );
-        assert_eq!(
-            execution.returns_json()["canonicalFrame"],
-            json!({"kind":"bytes", "values":canonical})
-        );
+        refused(execute(&frame), "helper assertion failed");
     }
+    let execution = execute(&canonical)?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    assert_eq!(
+        execution.returns_json()["decodedValue"],
+        json!({"kind":"bytes", "values":prefix})
+    );
+    assert_eq!(
+        execution.returns_json()["canonicalFrame"],
+        json!({"kind":"bytes", "values":canonical})
+    );
     for version in [[1, 0], [0, 1]] {
         let error = execute(&serialized(version, 0))
             .err()

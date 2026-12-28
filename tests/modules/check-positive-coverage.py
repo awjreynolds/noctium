@@ -65,6 +65,20 @@ def reject_mutations(full, required):
 def check(directory, original, updates, complete, comparison):
     inventory = MODULE["review"](directory, original)
     generated, = reports(original)
+    manifest = strict_json((directory / "noctium.json").read_bytes(), "manifest")
+    for field in ("parameters", "initializers", None):
+        changed = copy.deepcopy(manifest)
+        contract, = changed["contracts"]
+        if field is None:
+            del contract["constructor"]
+        else:
+            contract["constructor"][field].append({"name": "extra"})
+        try:
+            MODULE["check_rows"](changed, generated)
+        except ValueError as error:
+            require(str(error) == "unexpected contract or operation kind", "unexpected constructor refusal")
+        else:
+            raise AssertionError("accepted a changed module constructor")
     partial, = reports(updates)
     full, = reports(complete)
     model, scoped = reports(comparison)

@@ -1,6 +1,6 @@
 # Exact PrivateClaim artifact certificates
 
-> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 This package joins the actual PrivateClaim source/specification proofs, native scalar/state/privacy proofs and exact public artifact bytes. It uses a total Lean byte decoder and a proof-producing translation validator. Python never supplies an authoritative parsed JSON tree. A separate data checker reads the retained files, constructs their byte literals and compares those literals with the exported certificate constants through the Lean kernel.
 

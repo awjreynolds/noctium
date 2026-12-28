@@ -453,10 +453,10 @@ private def nominalAmountListsAppendEntry : Entrypoint :=
 #guard NominalAmountLists.entrypoints.all fun operation =>
   (Backend.Zkir.lowerEntrypoint NominalAmountLists.state operation).isOk
 #guard match NominalAmountLists.constructor with
-  | some {listPushes := pushes, ..} =>
-      pushes.map (·.state) == ["amounts", "seededAmounts"] &&
-        pushes.all (fun push => push.valueType == .uint 255 &&
-          (match push.value with | .ref "initial" => Bool.true | _ => Bool.false))
+  | some {actions := [
+      .step (.listPushFront "amounts" [] (.scalar (.uint 255)) [.mk _ (.ref "initial")]) none,
+      .step (.listPushFront "seededAmounts" [] (.scalar (.uint 255)) [.mk _ (.ref "initial")]) none], ..} =>
+    Bool.true
   | _ => Bool.false
 
 /-- error: use 'entry from' to bind a structured nominal UInt circuit to its contract -/

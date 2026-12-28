@@ -1,4 +1,4 @@
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, create_state, field_value, load_circuit, prepare};
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -38,7 +38,7 @@ fn native_explicit_field_reduction_matches_compact_generator_multiplication() {
     )
     .unwrap();
     let circuit_bytes = fs::read(directory.join("JubjubScalarBoundary.multiply.zkir")).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let circuit = load_circuit(circuit_bytes.as_slice()).unwrap();
     let initial = create_state(
         &plan,
         &BTreeMap::from([

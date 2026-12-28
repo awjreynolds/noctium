@@ -252,6 +252,10 @@ pub struct PartialReceipt {
     pub segments: BTreeMap<u16, bool>,
     pub entrypoint: Vec<u8>,
 }
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the public payload types unchanged for callers matching replies by value"
+)]
 pub enum ObservedReceipt<T = FinalizedReceipt> {
     Full(T),
     Partial(PartialReceipt),
@@ -402,10 +406,11 @@ fn check_before_signing(
         .apply_guaranteed_only(verified, &context)
         .map_err(|_| invalid("unsigned_guaranteed"))?;
     let (_, outcome) = guaranteed.apply_fallible(&context);
-    require(
-        matches!(outcome, TransactionResult::Success(_)),
-        invalid("unsigned_fallible"),
-    )
+    if matches!(outcome, TransactionResult::Success(_)) {
+        Ok(())
+    } else {
+        Err(invalid("unsigned_fallible"))
+    }
 }
 
 fn public_intent<B: storage::Storable<Db> + PedersenDowngradeable<Db>>(
@@ -508,7 +513,7 @@ impl<'a> CallOrigin<'a> {
         let mut states = BTreeMap::new();
         for call in intent.calls() {
             let current = state.contract.get(&call.address).ok_or(Error::StaleState)?;
-            states.insert(call.address, encode(&*current)?);
+            states.insert(call.address, encode(current)?);
         }
         Ok(Self {
             states,
@@ -566,7 +571,7 @@ enum ContractFunding<'a> {
     /// Like `Offerless`, for a call whose origin must still describe the chain.
     ProvedCall(CallOrigin<'a>),
     #[cfg(feature = "localnet")]
-    Shielded(ShieldedFunding),
+    Shielded(Box<ShieldedFunding>),
     UnshieldedCaller(CallOrigin<'a>),
     UnshieldedMint(CallOrigin<'a>),
     #[cfg(all(test, feature = "localnet"))]
@@ -694,7 +699,7 @@ impl BoundTransaction {
         funding: &impl FundingAdapter,
         signer: &impl SigningAdapter,
     ) -> Result<Self> {
-        let offer = ContractFunding::Shielded(shielded);
+        let offer = ContractFunding::Shielded(Box::new(shielded));
         Self::prepare_inner(contract, policy, chain, funding, signer, offer).await
     }
 
@@ -734,17 +739,19 @@ impl BoundTransaction {
         };
         let proved_from = |address: &_, proved: &[u8]| {
             let current = snapshot.state.contract.get(address);
-            let current = current.map(|state| encode(&*state)).transpose()?;
+            let current = current.map(encode).transpose()?;
             require(current.as_deref() == Some(proved), Error::StaleState)
         };
         match &offer {
             ContractFunding::Offerless => {
-                require(event != ContractEvent::Call, Error::InvalidTransaction)?
+                require(event != ContractEvent::Call, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "call_without_origin"))?
             }
             ContractFunding::ProvedCall(origin)
             | ContractFunding::UnshieldedCaller(origin)
             | ContractFunding::UnshieldedMint(origin) => {
-                require(event == ContractEvent::Call, Error::InvalidTransaction)?;
+                require(event == ContractEvent::Call, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "origin_without_call"))?;
                 alike(origin.chain_parameters)?;
                 for call in contract.calls() {
                     let proved = origin.states.get(&call.address).ok_or(Error::StaleState)?;
@@ -920,7 +927,7 @@ impl BoundTransaction {
                 let state = guaranteed.contract.get(&address).ok_or_else(|| {
                     prepare_gate_error(Error::InvalidTransaction, "checkpoint_state_missing")
                 })?;
-                let state = encode(&*state)
+                let state = encode(state)
                     .map_err(|error| prepare_gate_error(error, "checkpoint_state_encode"))?;
                 require(state.len() <= MAX_STATE, Error::InvalidTransaction)
                     .map_err(|error| prepare_gate_error(error, "checkpoint_state_limit"))?;
@@ -940,7 +947,7 @@ impl BoundTransaction {
         let predicted_state = predicted.contract.get(&address).ok_or_else(|| {
             prepare_gate_error(Error::InvalidTransaction, "predicted_state_missing")
         })?;
-        let expected_state = encode(&*predicted_state)
+        let expected_state = encode(predicted_state)
             .map_err(|error| prepare_gate_error(error, "predicted_state_encode"))?;
         let mut call_counts = BTreeMap::new();
         let mut secondary_states = BTreeMap::new();
@@ -954,7 +961,7 @@ impl BoundTransaction {
                     let state = predicted.contract.get(&call.address).ok_or_else(|| {
                         prepare_gate_error(Error::InvalidTransaction, "secondary_state_missing")
                     })?;
-                    let bytes = encode(&*state)
+                    let bytes = encode(state)
                         .map_err(|error| prepare_gate_error(error, "secondary_state_encode"))?;
                     state_bytes = state_bytes.checked_add(bytes.len()).ok_or_else(|| {
                         prepare_gate_error(
@@ -2444,6 +2451,9 @@ pub(crate) mod tests {
     #[cfg(all(feature = "localnet", unix))]
     include!("client/competing_attempts.rs");
 
+    #[cfg(all(feature = "localnet", unix))]
+    mod journal_copy;
+
     mod recorded_composition;
 
     #[cfg(feature = "localnet")]
@@ -2893,10 +2903,10 @@ pub(crate) mod tests {
                 return Err(HostFailure);
             }
             let mut bodies = self.bodies.borrow_mut();
-            if let Some(old) = bodies.get(&record.identity.attempt_id) {
-                if old != &digest {
-                    return Err(HostFailure);
-                }
+            if let Some(old) = bodies.get(&record.identity.attempt_id)
+                && old != &digest
+            {
+                return Err(HostFailure);
             }
             bodies.insert(record.identity.attempt_id.clone(), digest);
             let unchanged =
@@ -3153,13 +3163,19 @@ pub(crate) mod tests {
                     entrypoint: observed.entrypoint.clone(),
                     after_transaction: after.clone(),
                 }));
-                assert_eq!(tx.check_outcome(&replayed).is_ok(), diverged);
+                if diverged {
+                    tx.check_outcome(&replayed).unwrap();
+                } else {
+                    assert_eq!(tx.check_outcome(&replayed).err(), Some(Error::Receipt));
+                }
                 // The receipt alone cannot tell a failure from an accepted checkpoint.
-                assert!(tx.check_outcome(&evidence(None)).is_err());
+                assert_eq!(
+                    tx.check_outcome(&evidence(None)).err(),
+                    Some(Error::Receipt)
+                );
             }
             for alter in [
                 |p: &mut PartialReceipt| p.receipt.transaction_id = "f".repeat(64),
-                |p: &mut PartialReceipt| p.receipt.height = 20,
                 |p: &mut PartialReceipt| p.entrypoint.push(0),
                 |p: &mut PartialReceipt| {
                     p.segments.insert(CONTRACT_SEGMENT, true);
@@ -3167,8 +3183,17 @@ pub(crate) mod tests {
             ] {
                 let mut wrong = changed.clone();
                 alter(&mut wrong);
-                assert!(tx.classify_partial(wrong, &predicted).is_err());
+                assert_eq!(
+                    tx.classify_partial(wrong, &predicted).err(),
+                    Some(Error::Receipt)
+                );
             }
+            let mut stale = changed.clone();
+            stale.receipt.height = 20;
+            assert_eq!(
+                tx.classify_partial(stale, &predicted).err(),
+                Some(Error::StaleReceipt)
+            );
             let address = tx.contract_address().to_owned();
             let id = "a".repeat(64);
             let mut staged = runtime('a', &address, "42");
@@ -4444,7 +4469,8 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             let submitted = store.saved.borrow().clone();
-            let landed: [(fn() -> Observation, &str); 3] = [
+            type Landed = (fn() -> Observation, &'static str);
+            let landed: [Landed; 3] = [
                 (|| Observation::Superseded, "noctium_client_StateSuperseded"),
                 (|| Observation::FailedInPart, "noctium_client_FailedInPart"),
                 (|| Observation::Merged, "noctium_client_IncludedElsewhere"),
@@ -4793,30 +4819,39 @@ pub(crate) mod tests {
             .secondary_states
             .insert(hex::encode(&callee), receipt.contract_state.clone());
         assert_eq!(reference.check_receipt(&crossed_state), Err(Error::Receipt));
-        let rejects = |bytes: &[u8], after_height, expected_calls| {
+        let refusal = |bytes: &[u8], after_height, expected_calls| {
             PublicTransactionReference::from_composed_calls(
                 recorded.policy(),
                 bytes,
                 after_height,
                 expected_calls,
             )
-            .is_err()
+            .err()
         };
-        assert!(rejects(transaction, after, [expected[1], expected[0]]));
+        assert_eq!(
+            refusal(transaction, after, [expected[1], expected[0]]),
+            Some(Error::Identity)
+        );
         let wrong_address = [0; 32];
-        assert!(rejects(
-            transaction,
-            after,
-            [
-                (wrong_address.as_slice(), expected[0].1, expected[0].2),
-                expected[1],
-            ]
-        ));
-        assert!(rejects(
-            transaction,
-            after,
-            [(expected[0].0, &b"wrong"[..], expected[0].2), expected[1]]
-        ));
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [
+                    (wrong_address.as_slice(), expected[0].1, expected[0].2),
+                    expected[1],
+                ]
+            ),
+            Some(Error::Identity)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [(expected[0].0, &b"wrong"[..], expected[0].2), expected[1]]
+            ),
+            Some(Error::Identity)
+        );
         let mut wrong_action: SealedTransaction = tagged_deserialize(transaction).unwrap();
         let Transaction::Standard(stx) = &mut wrong_action else {
             panic!("standard transaction")
@@ -4829,17 +4864,26 @@ pub(crate) mod tests {
         }));
         intent.actions = actions.into();
         stx.intents = stx.intents.insert(CONTRACT_SEGMENT, intent);
-        assert!(rejects(&encode(&wrong_action).unwrap(), after, expected));
-        assert!(rejects(
-            transaction,
-            after,
-            [expected[0], (expected[0].0, expected[1].1, expected[1].2),]
-        ));
-        assert!(rejects(
-            transaction,
-            after,
-            [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
-        ));
+        assert_eq!(
+            refusal(&encode(&wrong_action).unwrap(), after, expected),
+            Some(Error::InvalidTransaction)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [expected[0], (expected[0].0, expected[1].1, expected[1].2),]
+            ),
+            Some(Error::Identity)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
+            ),
+            Some(Error::Identity)
+        );
         let state_above_generic_limit = vec![0; crate::native_ffi::MAX_BYTES + 1];
         let expanded_calls = [
             (
@@ -4858,16 +4902,22 @@ pub(crate) mod tests {
             ),
             "InvalidTransaction",
         );
-        assert!(rejects(bound().bytes(), 20, expected));
+        assert_eq!(
+            refusal(bound().bytes(), 20, expected),
+            Some(Error::InvalidTransaction)
+        );
         let oversized_state = vec![0; MAX_STATE + 1];
-        assert!(rejects(
-            transaction,
-            after,
-            [
-                (expected[0].0, expected[0].1, &oversized_state),
-                expected[1],
-            ]
-        ));
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [
+                    (expected[0].0, expected[0].1, &oversized_state),
+                    expected[1],
+                ]
+            ),
+            Some(Error::InvalidTransaction)
+        );
         refused(
             PublicTransactionReference::from_bytes(
                 recorded.policy(),

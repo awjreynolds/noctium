@@ -7,7 +7,8 @@ use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom}
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts, assembly, check, create_state, prepare, zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, artifacts, assembly, check, create_state, load_circuit,
+    prepare,
 };
 use onchain_runtime::{
     ops::{LogEventType, Op},
@@ -26,11 +27,11 @@ fn root() -> Result<PathBuf> {
     Ok(PathBuf::from(env::var("NOCTIUM_EVENT_BOUNDARIES_DIR")?))
 }
 
-fn load(folder: &str, stem: &str) -> Result<(Plan, IrSource)> {
+fn load(folder: &str, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let dir = root()?.join(folder);
     Ok((
         serde_json::from_reader(fs::File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(fs::File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -97,7 +98,7 @@ fn log_fields(tag: u8, payload: &[u8]) -> Vec<Fr> {
 
 fn reject_replacement(
     execution: &mut Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     original: &[Fr],
     replacement: &[Fr],
 ) {
@@ -115,7 +116,7 @@ fn reject_replacement(
     tape.splice(*start..*start + original.len(), replacement.iter().copied());
     refused_in(
         "accepted altered event",
-        execution.preimage.check(circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     execution.preimage.public_transcript_inputs = saved;
@@ -123,7 +124,7 @@ fn reject_replacement(
 
 fn challenge(
     execution: &mut Execution,
-    circuit: &IrSource,
+    circuit: &CheckedCircuit,
     tag: u8,
     payload: &[u8],
     change: impl FnOnce(&mut [u8]),
@@ -327,7 +328,7 @@ fn inactive_spend_cannot_replace_an_active_send() -> Result<()> {
         active.preimage.public_transcript_inputs =
             inactive.preimage.public_transcript_inputs.clone();
         refused(
-            active.preimage.check(&circuit),
+            active.preimage.check(circuit.as_ir()),
             "Public transcript input mismatch",
         );
     }
@@ -339,9 +340,8 @@ fn inactive_spend_cannot_replace_an_active_send() -> Result<()> {
 fn rejected_assertion_produces_no_call_intent_or_state_files() -> Result<()> {
     let digest = env::var("NOCTIUM_EVENT_ROLLBACK_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(&root()?.join("bundle"), Some(&digest))?;
-    let config = |allowed: bool| {
-        serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{}}))
-    };
+    let config =
+        |allowed: bool| serde_json::to_vec(&json!({"inputs":{"allowed":allowed},"state":{}}));
     let parameters = noctium_runtime::circuit_keys::local_parameters()?;
     let mut chain_parameters = Vec::new();
     serialize::tagged_serialize(&INITIAL_PARAMETERS, &mut chain_parameters)?;

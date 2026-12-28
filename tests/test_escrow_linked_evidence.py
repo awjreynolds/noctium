@@ -5,6 +5,7 @@ from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -47,7 +48,9 @@ def mutations(report, source, committed):
 def refuse_before_export(work, candidate, invoke, label):
     trial = work / "report.json"
     trial.write_bytes(candidate)
-    with patch("subprocess.run", side_effect=AssertionError(f"{label} reached the exporter")):
+    with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=""), patch(
+        "subprocess.run", side_effect=AssertionError(f"{label} reached the exporter")
+    ):
         try:
             invoke()
         except ValueError as error:
@@ -67,10 +70,10 @@ def run_mode(work, flags):
 def routing_controls(work):
     routes = (
         ((), "EscrowLinkedEvidence", "escrow-linked-evidence", REPORT_PIN,
-         "5d646bc1db55d6f720b935be9c0125047a1ef8f710bd264f80207dabe720ffdc"),
+         "e3fc8c3a0d24c103a60ef5bf7ad677e8792479b41f2f5f77452fdf590001421a"),
         (("--atomic-pair",), "EscrowAtomicPairEvidence", "escrow-atomic-pair-evidence-candidate",
          "342c7d3a6104e16a7e87064e82dc00eef551bce17f7137d908f6c2d5a7c590e6",
-         "8138e3750db79900011964dec23217646a934aff5a900382f30c48af7c4d787f"),
+         "ca05308f49f15c8efff9ec42c274a082afc8201a7ae7f6b8ce61d3822047afdb"),
     )
     retained = [ROOT / "docs/development" / (route[2] + ".json") for route in routes]
     for index, (flags, module, stem, report_pin, proofs_pin) in enumerate(routes):

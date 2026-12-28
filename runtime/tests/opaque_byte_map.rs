@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Db, Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -19,14 +19,14 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
+fn fixture(directory: &Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("OpaqueByteMap.{entry}");
     let plan = serde_json::from_slice(
         &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
     )
     .unwrap();
     let circuit =
-        IrSource::load(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
+        load_circuit(File::open(directory.join(format!("{stem}.zkir"))).unwrap()).unwrap();
     (plan, circuit)
 }
 
@@ -65,7 +65,7 @@ fn assert_stored(state: &ChargedState<Db>, plan: &Plan, key: &[u8; 32], expected
         .iter()
         .position(|declaration| declaration.name == "payloads")
         .expect("payload map declaration");
-    let StateValue::Map(payloads) = &*slots.get(slot).expect("payload map state") else {
+    let StateValue::Map(payloads) = slots.get(slot).expect("payload map state") else {
         panic!("expected OpaqueBytes map");
     };
     let key: AlignedValue = (*key).into();
@@ -156,7 +156,7 @@ fn opaque_bytes_map_round_trips_and_binds_one_compress_field() {
             altered.preimage.public_transcript_outputs[output_index] =
                 original_output + Fr::from(1u64);
             refused(
-                altered.preimage.check(&read_circuit),
+                altered.preimage.check(read_circuit.as_ir()),
                 "Public transcript input mismatch",
             );
         }

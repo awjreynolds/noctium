@@ -9,9 +9,8 @@ use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
     host::{self, Capability, Context, Limits, Operation, Provider},
-    prepare,
+    load_circuit, prepare,
     witness::{Parameter, WitnessSignature},
-    zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
 use serde_json::{Value as Json, json};
@@ -167,7 +166,7 @@ fn session_for_plan(plan: Json, expected: &str, attempt_id: &str) -> Session {
         Some(&digest),
         Some(InvocationTarget {
             contract_address: "a".repeat(64),
-            entrypoint: entrypoint.into(),
+            entrypoint,
         }),
     )
     .unwrap()
@@ -177,7 +176,7 @@ fn state_native(state: &onchain_runtime::state::ChargedState<noctium_runtime::Db
     let StateValue::Array(slots) = state.get_ref() else {
         panic!("expected contract state array")
     };
-    let StateValue::Cell(total) = &*slots.get(0).expect("total slot exists") else {
+    let StateValue::Cell(total) = slots.get(0).expect("total slot exists") else {
         panic!("expected Native total cell")
     };
     let mut fields = Vec::new();
@@ -258,7 +257,7 @@ fn check_selected_providers(
     mut on_checked: impl FnMut(Fr, bool, &noctium_runtime::Execution),
 ) {
     let native_plan: Plan = serde_json::from_str(plan).unwrap();
-    let circuit = IrSource::load(relation).unwrap();
+    let circuit = load_circuit(relation).unwrap();
     let plan_json: Json = serde_json::from_str(source).unwrap();
     let control = binding(&plan_json);
     // The request exposes the provider name. The binding distinguishes the
@@ -369,7 +368,7 @@ fn check_selected_providers(
                 .unwrap();
             execution.preimage.private_transcript[position] = Fr::from(9u64);
             refused(
-                execution.preimage.check(&circuit),
+                execution.preimage.check(circuit.as_ir()),
                 "Failed direct assertion",
             );
         }
@@ -550,15 +549,10 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
     const PIN: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-    let root = PathBuf::from(env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
+    let root = PathBuf::from(env::var("NOCTIUM_GUARDED_DIR")?);
     let read = |suffix: &str| -> std::io::Result<String> {
         let name = format!("GuardedWitness.claim.{suffix}");
-        let baseline = fs::read_to_string(root.join("baseline").join(&name))?;
-        assert_eq!(
-            baseline,
-            fs::read_to_string(root.join("optimized").join(name))?
-        );
-        Ok(baseline)
+        fs::read_to_string(root.join("baseline").join(name))
     };
     let source = read("witness.control.json")?;
     let plan = read("impact.json")?;
@@ -569,7 +563,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
         binding(&control)["nativeRelation"],
         serde_json::from_str::<Json>(&relation)?
     );
-    let circuit = IrSource::load(relation.as_bytes())?;
+    let circuit = load_circuit(relation.as_bytes())?;
     assert_eq!(circuit.k(), 9);
     let bytes = fs::read(env::var("NOCTIUM_GUARDED_SRS")?)?;
     let params = TrustedParameters::from_bytes(&bytes, 9, PIN)?;
@@ -628,7 +622,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
         },
     );
     assert_eq!(statements.len(), 8);
-    for pair in statements.chunks_exact(2) {
+    for pair in statements.as_chunks::<2>().0 {
         assert_eq!(pair[0], pair[1]);
     }
     // Replacing a different prior total leaves the same public statement.
@@ -663,10 +657,11 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
 }
 
 #[test]
-#[ignore = "requires freshly compiled GuardedWitness comparison artifacts"]
-fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
-    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
-    for mode in ["baseline", "optimized"] {
+#[ignore = "requires freshly compiled GuardedWitness default artifacts"]
+fn guarded_witness_replays_default_artifacts() -> anyhow::Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_DIR")?);
+    {
+        let mode = "baseline";
         let dir = root.join(mode);
         let read = |suffix: &str| {
             std::fs::read_to_string(dir.join(format!("GuardedWitness.claim.{suffix}")))

@@ -3,7 +3,7 @@ mod refusal;
 use anyhow::{Result, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, StateValue};
 use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
@@ -108,7 +108,7 @@ fn assert_cell(state: &ChargedState<noctium_runtime::Db>, plan: &Plan, expected:
         .iter()
         .position(|declaration| declaration.name == "label")
         .expect("label Cell declaration");
-    let StateValue::Cell(value) = &*slots.get(slot).expect("label Cell slot") else {
+    let StateValue::Cell(value) = slots.get(slot).expect("label Cell slot") else {
         panic!("expected one Cell value")
     };
     assert_eq!(**value, compressed(expected));
@@ -136,7 +136,7 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         directory.join(format!("{}.impact.json", stem())),
     )?)?;
     let circuit_bytes = fs::read(directory.join(format!("{}.zkir", stem())))?;
-    let circuit = IrSource::load(circuit_bytes.as_slice())?;
+    let circuit = load_circuit(circuit_bytes.as_slice())?;
     let original_binding_text = control["binding"].as_str().unwrap();
     let expected_binding_hash = hex::encode(Sha256::digest(original_binding_text.as_bytes()));
     let native_binding = binding(&control);
@@ -179,14 +179,19 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         pending["request"]["schema"] == "OpaqueString",
         "wrong provider schema: {pending}"
     );
-    for invalid_value in [
-        json!({"kind":"opaqueBytes", "values":[1]}),
-        json!({"kind":"opaqueString", "value":"trailing\0"}),
+    for (invalid_value, reason) in [
+        (
+            json!({"kind":"opaqueBytes", "values":[1]}),
+            "invalid opaque string object",
+        ),
+        (
+            json!({"kind":"opaqueString", "value":"trailing\0"}),
+            "opaque string has trailing zero bytes",
+        ),
     ] {
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], invalid_value))
-                .is_err()
+        refused(
+            session.resume_typed(response(&pending["request"], invalid_value)),
+            reason,
         );
         assert_eq!(
             session.advance()?,
@@ -231,7 +236,7 @@ fn opaque_string_provider_is_disclosed_into_a_root_cell_and_bindings_reject_tamp
         .expect("disclosed Cell write binds the Compress projection");
     *released = *released + Fr::from(1u64);
     refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

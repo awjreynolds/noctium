@@ -2,13 +2,18 @@
 import argparse
 import io
 import json
+import os
 from contextlib import redirect_stdout
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import native_preflight as preflight
 
 ROOT = Path(__file__).resolve().parents[1]
 runner = runpy.run_path(str(ROOT / "scripts/run-native-checks.py"))
@@ -22,6 +27,75 @@ def inventory(tests, targets=None, **locations):
     return SimpleNamespace(rows=rows, recipes=recipes,
                            locations={k: v if isinstance(v, list) else [v]
                                       for k, v in locations.items()})
+
+
+class NativePreflight(unittest.TestCase):
+    def test_preflight_keeps_a_separate_checkout_target(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, CARGO_TARGET_DIR="other"):
+            with patch.object(runpy, "run_path", side_effect=RuntimeError("before native checks")), \
+                    self.assertRaisesRegex(RuntimeError, "before native checks"):
+                preflight.run(Path(folder), set())
+            self.assertEqual(Path(os.environ["CARGO_TARGET_DIR"]), ROOT / "runtime/target/native-preflight")
+
+    def test_source_and_program_select_only_their_dependencies(self):
+        rows = runner["replay"]["Inventory"]()
+        for change in ("tests/BooleanGates.lean", "runtime/tests/native_boolean_gates.rs"):
+            outputs, checks, groups = preflight.select(runner, rows, {ROOT / change})
+            self.assertEqual(set(checks), {"native_boolean_gates"})
+            self.assertEqual({o["source"] for o in outputs.values()}, {"tests/BooleanGates.lean"})
+            self.assertIn("typed_boolean_gates_bind_truth_tables_and_eager_assertions", checks["native_boolean_gates"])
+            self.assertFalse(groups)
+        outputs, checks, groups = preflight.select(runner, rows, {ROOT / "tests/ReadableNominalFieldWitness.lean"})
+        self.assertEqual(list(groups.get("emitted", {})), ["nominal_field_witness"])
+        self.assertFalse(checks)
+        self.assertFalse(outputs)
+
+    def test_live_test_source_selects_offline_witness_consumers(self):
+        rows = runner["replay"]["Inventory"]()
+        outputs, checks, groups = preflight.select(runner, rows, {ROOT / preflight.PAIR})
+        self.assertIn("TypedWitness.PairWitness.claim.zkir", {p.name for p in outputs})
+        self.assertIn("witness_control", checks)
+        self.assertIn("witness_host", groups["plain"])
+        self.assertNotIn("typed_witness_localnet", checks)
+
+    def test_stale_fixture_is_replaced_before_rust_compilation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target, fresh = root / "BooleanGates.truthTable.zkir", root / "fresh"
+            target.write_bytes(b"old")
+            fresh.write_bytes(b"current")
+            replay = runner["replay"] | {"ROOT": root}
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(preflight.replace_stale(replay, {target: fresh}), 1)
+            self.assertEqual(target.read_bytes(), fresh.read_bytes())
+            self.assertIn(f"{target.name} expected {replay['sha256'](b'current')}, "
+                          f"found {replay['sha256'](b'old')}", output.getvalue())
+            self.assertIn("scripts/replay-native-220.py committed --update", output.getvalue())
+
+    def test_pair_pin_names_contract_both_digests_and_builder(self):
+        preflight.check_pair(ROOT)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in (preflight.PAIR, preflight.PINS):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes((ROOT / name).read_bytes())
+            source = root / preflight.PAIR
+            expected = source.read_text().split('const MANIFEST: &str = "')[1].split('"')[0]
+            source.write_text(source.read_text().replace(expected, "0" * 64))
+            with self.assertRaisesRegex(ValueError, f"TypedWitness.PairWitness.claim manifest expected {expected}, "
+                                        f"found {'0' * 64}.*build-sdk-pair-deployments.py"):
+                preflight.check_pair(root)
+
+    def test_live_program_must_list_shared_path_module(self):
+        original = preflight.live_inputs.program_files
+        missing = "runtime/tests/guarded_witness/impact.rs"
+
+        def omit(root, program):
+            return original(root, program) - {missing}
+
+        with patch.object(preflight.live_inputs, "program_files", omit):
+            with self.assertRaisesRegex(ValueError, f"typed_witness_localnet: .*{missing}"):
+                preflight.check_live(ROOT)
 
 
 class Selection(unittest.TestCase):

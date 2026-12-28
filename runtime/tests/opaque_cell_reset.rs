@@ -1,7 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, evaluate, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, evaluate, load_circuit, prepare};
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -16,7 +16,7 @@ fn guarded_opaque_reset_clears_canonical_cells_and_binds_returns() -> anyhow::Re
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("OpaqueCellReset.clear.impact.json"),
     )?)?;
-    let relation = IrSource::load(File::open(directory.join("OpaqueCellReset.clear.zkir"))?)?;
+    let relation = load_circuit(File::open(directory.join("OpaqueCellReset.clear.zkir"))?)?;
     let text = json!({"kind":"opaqueString","value":"é\0λ"});
     let bytes = json!({"kind":"opaqueBytes","values":[0,1,255]});
     let empty_text = json!({"kind":"opaqueString","value":""});
@@ -58,7 +58,7 @@ fn guarded_opaque_reset_clears_canonical_cells_and_binds_returns() -> anyhow::Re
         }
         *text_output = *text_output + Fr::from(1u64);
         refused(
-            execution.preimage.check(&relation),
+            execution.preimage.check(relation.as_ir()),
             "Public transcript input mismatch",
         );
     }

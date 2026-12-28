@@ -1,9 +1,9 @@
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{CheckedCircuit, Plan, check, create_state, load_circuit, prepare};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-fn fixture(name: &str) -> (Plan, IrSource) {
+fn fixture(name: &str) -> (Plan, CheckedCircuit) {
     let (plan, circuit): (&str, &[u8]) = match name {
         "direct" => (
             include_str!(
@@ -41,7 +41,7 @@ fn fixture(name: &str) -> (Plan, IrSource) {
     };
     (
         serde_json::from_str(plan).unwrap(),
-        IrSource::load(circuit).unwrap(),
+        load_circuit(circuit).unwrap(),
     )
 }
 

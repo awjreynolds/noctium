@@ -1,8 +1,10 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Plan, check, load_circuit, prepare};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use refusal::refused_in;
 use serde_json::{Value as Json, json};
@@ -53,8 +55,10 @@ fn value(state: &ChargedState<Db>, path: &[u8]) -> AlignedValue {
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes
@@ -83,7 +87,7 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("CounterResetIncrement.resetThenIncrease.impact.json"),
     )?)?;
-    let relation = IrSource::load(
+    let relation = load_circuit(
         fs::read(directory.join("CounterResetIncrement.resetThenIncrease.zkir"))?.as_slice(),
     )?;
     let compact: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
@@ -114,27 +118,26 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     assert_eq!(value(&initial, &[9]), AlignedValue::from(9u64));
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(&plan, 4, false),
             &initial,
             parameters,
             address,
-        )
-        .is_err(),
-        "incrementing maximum without reset must reject"
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(tagged(initial.clone()), before);
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(&plan, 8, true),
             &initial,
             parameters,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "native state prefix rejected",
     );
     assert_eq!(tagged(initial.clone()), before);
 
@@ -171,7 +174,7 @@ fn reset_then_increment_selected_maximum_counter() -> Result<()> {
     changed.preimage.public_transcript_outputs[1] = 2u64.into();
     refused_in(
         "changed bound public output must reject",
-        changed.preimage.check(&relation),
+        changed.preimage.check(relation.as_ir()),
         "Public transcript input mismatch",
     );
     Ok(())

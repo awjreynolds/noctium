@@ -2,8 +2,9 @@
 
 use base_crypto::hash::{HashOutput, persistent_hash};
 use noctium_runtime::{
+    CheckedCircuit,
     foreign::{ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    zkir::IrSource,
+    load_circuit,
 };
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha512};
@@ -127,12 +128,12 @@ impl Case {
 
     pub fn executes(&self) -> bool {
         let relation = load(&self.relation());
-        self.preimage().check(&relation).is_ok()
+        self.preimage().check(relation.as_ir()).is_ok()
     }
 }
 
-pub fn load(relation: &Json) -> IrSource {
-    IrSource::load(serde_json::to_vec(relation).unwrap().as_slice()).unwrap()
+pub fn load(relation: &Json) -> CheckedCircuit {
+    load_circuit(serde_json::to_vec(relation).unwrap().as_slice()).unwrap()
 }
 
 pub fn hex_field(value: Fr) -> String {

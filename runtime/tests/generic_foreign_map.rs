@@ -1,20 +1,21 @@
+#[path = "common/exact.rs"]
+mod exact;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, Value, check, create_state,
+    CheckedCircuit, Db, Execution, Plan, Value, check, create_state,
     foreign::{ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
-fn artifacts(dir: &Path, entry: &str) -> anyhow::Result<(Plan, IrSource)> {
+fn artifacts(dir: &Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("GenericForeignMap.{entry}");
     Ok((
         serde_json::from_reader(File::open(dir.join(format!("{stem}.impact.json")))?)?,
-        IrSource::load(File::open(dir.join(format!("{stem}.zkir")))?)?,
+        load_circuit(File::open(dir.join(format!("{stem}.zkir")))?)?,
     ))
 }
 
@@ -32,7 +33,7 @@ fn foreign_value(name: &str, byte: u8) -> anyhow::Result<Json> {
 }
 
 fn run(
-    operation: &(Plan, IrSource),
+    operation: &(Plan, CheckedCircuit),
     inputs: &BTreeMap<String, Json>,
     state: &ChargedState<Db>,
 ) -> anyhow::Result<Execution> {
@@ -56,7 +57,7 @@ fn map_state(plan: &Plan) -> anyhow::Result<ChargedState<Db>> {
         .iter()
         .map(|state| (state.name.clone(), json!([])))
         .collect();
-    Ok(create_state(plan, &config)?)
+    create_state(plan, &config)
 }
 
 fn insert_inputs(key: Json, next: Json) -> BTreeMap<String, Json> {
@@ -67,6 +68,10 @@ fn read_inputs(key: Json) -> BTreeMap<String, Json> {
     BTreeMap::from([("key".into(), key)])
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Exercise independent map operations and key and value types"
+)]
 fn check_map(
     directory: &Path,
     insert_entry: &str,
@@ -127,31 +132,29 @@ fn check_map(
     let sibling = put(&first, keys[1].clone(), values[1].clone())?;
     lookup(&sibling, keys[0].clone(), &values[0])?;
     lookup(&sibling, keys[1].clone(), &values[1])?;
-    assert!(
+    exact::refused(
         prepare(
             &read.0,
             &read_inputs(keys[2].clone()),
             &sibling,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err(),
-        "lookup of a missing foreign Map key must reject"
+        ),
+        "missing map path key",
     );
 
     if let Some(wrong_type) = wrong_family_key_type {
         let mut wrong_key = keys[0].clone();
         wrong_key["type"] = json!(wrong_type);
-        assert!(
+        exact::refused(
             prepare(
                 &insert.0,
                 &insert_inputs(wrong_key, values[0].clone()),
                 &sibling,
                 &INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "wrong-family foreign Map key must reject"
+            ),
+            "invalid input 'key': invalid foreign value object",
         );
         lookup(&sibling, keys[0].clone(), &values[0])?;
         lookup(&sibling, keys[1].clone(), &values[1])?;

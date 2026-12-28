@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use coin_structure::contract::ContractAddress;
@@ -6,8 +8,7 @@ use noctium_runtime::{
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
-    zkir::IrSource,
+    load_circuit, prepare,
 };
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -40,7 +41,7 @@ fn session(control: &Json, value: Json) -> anyhow::Result<Session> {
         .as_str()
         .expect("embedded witness binding");
     let pin = hex::encode(Sha256::digest(binding.as_bytes()));
-    Ok(Session::from_json_with_invocation_target(
+    Session::from_json_with_invocation_target(
         control.clone(),
         BTreeMap::from([("pair".into(), value)]),
         Context {
@@ -64,7 +65,7 @@ fn session(control: &Json, value: Json) -> anyhow::Result<Session> {
             contract_address: "a".repeat(64),
             entrypoint: "compare".into(),
         }),
-    )?)
+    )
 }
 
 #[test]
@@ -82,7 +83,7 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
     let metadata: Json = serde_json::from_slice(&fs::read(directory.join("noctium.json"))?)?;
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let circuit = load_circuit(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let fields = [
         "pair.0.enabled",
         "pair.0.values.0",
@@ -140,7 +141,10 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
     }
 
     let short_tuple = json!({"kind":"tuple","items":[baseline.clone()]});
-    assert!(session(&control, short_tuple).is_err());
+    exact::refused(
+        session(&control, short_tuple),
+        "aggregate tuple arity mismatch",
+    );
     let short_vector = pair(
         json!({
             "kind":"struct", "id":"GroupedRecordTupleInput.Packet", "fields":[
@@ -152,7 +156,10 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
         }),
         "7",
     );
-    assert!(session(&control, short_vector).is_err());
+    exact::refused(
+        session(&control, short_vector),
+        "aggregate vector length mismatch",
+    );
 
     let mut invocation = session(&control, pair(packet(true, "0", "255"), "7"))?;
     assert_eq!(invocation.advance()?["status"], "completed");
@@ -176,7 +183,7 @@ fn grouped_record_tuple_keeps_declaration_order_and_native_outputs() -> anyhow::
         ContractAddress::default(),
     )?;
     refused(
-        changed.preimage.check(&circuit),
+        changed.preimage.check(circuit.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())

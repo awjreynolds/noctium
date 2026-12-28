@@ -86,11 +86,15 @@ def ledgerPlan : Lean.Json :=
 
 theorem production_plan_json_arguments :
     ledgerPlan = Compiler.nativePlanJson TargetProfile.current `OpenZeppelinPort.TokenMinter
-      TokenMinter.state (some {}) compilerEntry compilerPlan Bool.false := by
+      TokenMinter.state (some {
+        parameters := [⟨"route", .scalar (.bytes 32)⟩]
+        initializers := [⟨"route", .scalar (.bytes 32), .scalar (.ref (ty := .bytes 32) "route")⟩] }) compilerEntry compilerPlan Bool.false := by
   with_unfolding_all rfl
 
 #guard ledgerPlan.getObjValD "constructor" ==
-  Lean.Json.mkObj [("parameters", .arr #[]), ("initializers", .arr #[])]
+  (json% {"parameters":[{"name":"route","type":"Bytes<32>"}],
+    "initializers":[{"state":"route","type":"Bytes<32>","value":{"kind":"scalarExpression",
+      "expression":{"tag":"reference","name":"route"}}}]})
 
 #guard ((ledgerPlan.getObjValD "circuit").getObjVal? "file").toOption.isNone
 

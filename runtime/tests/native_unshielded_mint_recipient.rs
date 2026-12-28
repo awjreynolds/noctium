@@ -5,7 +5,7 @@ use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType, UserAddress},
     contract::ContractAddress,
 };
-use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
 use refusal::refused;
 use serde_json::{Value as Json, json};
@@ -25,13 +25,13 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeUnshieldedMintRecipient.mint.impact.json"),
     )?)?;
-    let circuit = IrSource::load(fs::File::open(
+    let circuit = load_circuit(fs::File::open(
         directory.join("NativeUnshieldedMintRecipient.mint.zkir"),
     )?)?;
     let receive_plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("NativeUnshieldedMintRecipient.acceptMint.impact.json"),
     )?)?;
-    let receive_circuit = IrSource::load(fs::File::open(
+    let receive_circuit = load_circuit(fs::File::open(
         directory.join("NativeUnshieldedMintRecipient.acceptMint.zkir"),
     )?)?;
 
@@ -244,6 +244,9 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
             .preimage
             .public_transcript_inputs
             .clone();
-    refused(forged.check(&circuit), "Public transcript input mismatch");
+    refused(
+        forged.check(circuit.as_ir()),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

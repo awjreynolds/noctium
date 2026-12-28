@@ -228,8 +228,8 @@ impl Rivals {
         let step = self.migration.migration().operation("migrate", &host.k9, ttl)?;
         let (own, _) = host.proved(&self.migration, &step, &mut Some(mine), &[]).await?;
         let (theirs, _) = host.proved(&self.migration, &step, &mut Some(theirs), &[]).await?;
-        let own = prepare_staged_transaction(&host.funded, own.native()).await?;
-        let theirs = prepare_staged_transaction(&self.stranger, theirs.native()).await?;
+        let own = prepare_staged_transaction(&host.funded, &own).await?;
+        let theirs = prepare_staged_transaction(&self.stranger, &theirs).await?;
         let after = self.height()?;
         self.stranger_sends(&theirs).await?;
         let id = self.start(&own, "migrate").await?;
@@ -266,7 +266,7 @@ impl Rivals {
         let target = self.migration.next().operation("increase", &host.k9, ttl)?;
         let amount = &[("amount", "50")];
         let (own, _) = host.proved(&self.migration, &target, &mut Some(current), amount).await?;
-        let own = prepare_staged_transaction(&host.funded, own.native()).await?;
+        let own = prepare_staged_transaction(&host.funded, &own).await?;
         let merged = self.merged(&own, ttl).await?;
         let after = self.height()?;
         let node = &self.stranger.node;

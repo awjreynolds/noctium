@@ -95,9 +95,7 @@ private theorem composite_action (ctx : EvalContext) (env : EvalEnv) (state : Le
       env state (.writeCompositePath name keys ty fields) none =
       runEffectWithEnv ctx (.writeCompositePath name keys ty fields)
         env state := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-  mint_unfold_semantics runGuardedActiveEffect
-  simp only [runEffectWithEnv, bind_pure_comp]
+  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
 
 private theorem last_writes (ctx : EvalContext) (env finalEnv : EvalEnv)
     (state next : LedgerState)

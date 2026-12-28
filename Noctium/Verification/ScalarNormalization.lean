@@ -63,7 +63,7 @@ theorem eval_cast_scalar (ctx : EvalContext) (env : EvalEnv)
 
 /-- The exact fragment covered by scalar normalization soundness. It includes
 Native, Bool and UInt literals and references, their established arithmetic,
-casts, lets, assertions, disclosures, copies, equality and selection, plus
+casts, lets, assertions, disclosures, copies, equality, unsigned order and selection, plus
 Poseidon2 over Native values. Byte, Jubjub, foreign and unsupported gate
 expressions receive no admission. -/
 inductive ScalarExpression : Expr ty → Prop where
@@ -100,6 +100,9 @@ inductive ScalarExpression : Expr ty → Prop where
       ScalarExpression (.copyValue value)
   | disclose {ty : Ty} (span : SourceSpan) (value : Expr ty)
       (supported : ScalarExpression value) : ScalarExpression (.disclose span value)
+  | ult {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n))
+      (leftSupported : ScalarExpression left) (rightSupported : ScalarExpression right) :
+      ScalarExpression (.ult left right)
   | eq {ty : Ty} (left right : Expr ty) (scalarType : ScalarType ty)
       (leftSupported : ScalarExpression left) (rightSupported : ScalarExpression right) :
       ScalarExpression (.eq left right)
@@ -293,6 +296,26 @@ private theorem scalar_eq_zero (value : Nat) (bound : value < Field.modulus) :
         (interpret hash inputs right).bind fun rightValue =>
           bit (decide (leftValue = rightValue)) := by
   simp [interpret, ScalarTermMeaning.interpret?]
+
+theorem lessThan_opcode (width : Nat) :
+    (s!"less_than:{width}").startsWith "less_than:" = true := by
+  apply String.startsWith_string_iff.mpr
+  change "less_than:".toList <+: ("less_than:" ++ width.repr).toList
+  rw [String.toList_append]
+  exact List.prefix_append _ _
+
+theorem interpret_lessThan (hash : Hash) (inputs : Assignment) (width : Nat)
+    (left right : Term) :
+    interpret hash inputs (.binary s!"less_than:{width}" left right) =
+      (interpret hash inputs left).bind fun leftValue =>
+        (interpret hash inputs right).bind fun rightValue =>
+          bit (decide (leftValue.val < rightValue.val)) := by
+  have starts := lessThan_opcode width
+  generalize s!"less_than:{width}" = opcode at starts
+  have notAdd : opcode ≠ "add" := by rintro rfl; contradiction
+  have notMul : opcode ≠ "mul" := by rintro rfl; contradiction
+  have notEq : opcode ≠ "test_eq" := by rintro rfl; contradiction
+  simp [interpret, ScalarTermMeaning.interpret?, notAdd, notMul, notEq, starts]
 
 @[simp] theorem interpret_not (hash : Hash) (inputs : Assignment) (value : Term) :
     interpret hash inputs (.unary "not" value) =
@@ -792,6 +815,31 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
     simp only [Expr.eval] at success
     simp only [normalize] at ⊢
     exact ih aliases values agreement value success
+  | @ult m n a b leftSupported rightSupported ia ib =>
+    cases ea : a.eval ctx values with
+    | error message => simp [Expr.eval, ea, bind, Except.bind] at success
+    | ok av =>
+      cases eb : b.eval ctx values with
+      | error message => simp [Expr.eval, ea, eb, bind, Except.bind] at success
+      | ok bv =>
+        obtain ⟨an, na, ac, ar, am⟩ := ia aliases values agreement av ea
+        obtain ⟨bn, nb, bc, br, bm⟩ := ib aliases values agreement bv eb
+        simp only [Expr.eval, ea, eb, bind, Except.bind] at success
+        have same : value = decide (av < bv) := by
+          cases success
+          rfl
+        subst value
+        refine ⟨_, by simp only [normalize, na, nb]; rfl, ?_⟩
+        simp only [arithmetic_eq, requireSourceType_eq]
+        apply represent_with_bound _ _ _ _ _ _ _ (bool_canonical _)
+          (requirements_join _ _ _ _ _ ar br)
+        rw [sourceScalar_number (.uint m) av] at am
+        rw [sourceScalar_number (.uint n) bv] at bm
+        have outputMeaning := interpret_lessThan hash inputs ((max m n).log2 + 1) an.term bn.term
+        simp only [am, bm, Option.bind_some, number, scalar,
+          Nat.mod_eq_of_lt (show av < Field.modulus from ac.1),
+          Nat.mod_eq_of_lt (show bv < Field.modulus from bc.1)] at outputMeaning
+        exact outputMeaning.trans (bit_sourceScalar (decide (av < bv)))
   | @eq ty a b scalarType leftSupported rightSupported ia ib =>
     cases ea : a.eval ctx values with
     | error message => simp [Expr.eval, ea, bind, Except.bind] at success

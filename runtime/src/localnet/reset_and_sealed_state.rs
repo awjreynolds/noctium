@@ -4,7 +4,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -30,8 +30,8 @@
             };
             let seed_bundle = bundle("seedNested")?;
             let clear_bundle = bundle("clearInner")?;
-            let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
-            let clear_degree = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
+            let seed_degree = load_circuit(seed_bundle.file(Role::Circuit)?)?.k();
+            let clear_degree = load_circuit(clear_bundle.file(Role::Circuit)?)?.k();
             let cache = ProofCache::new(
                 setting("NOCTIUM_NESTED_MAP_RESET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -167,7 +167,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use onchain_runtime::state::ContractState;
@@ -185,7 +185,7 @@
                 plan.entrypoint == "inspect",
                 "expected sealed Set inspect bundle"
             );
-            let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+            let k = load_circuit(bundle.file(Role::Circuit)?)?.k();
             let arguments = BTreeMap::from([("key".into(), json!("17"))]);
             let expected = crate::constructor::construct_state(&plan, &arguments)?;
 
@@ -252,7 +252,7 @@
         use crate::{
             artifacts::{self, ContractBundleSet, Role},
             proof::WitnessContractTarget,
-            zkir::IrSource,
+            load_circuit,
         };
         use anyhow::{Context, ensure};
         use futures::executor::block_on;
@@ -273,7 +273,7 @@
                 .to_owned();
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
             ensure!(plan.entrypoint == "inspect", "expected inspect bundle");
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+            let circuit = load_circuit(bundle.file(Role::Circuit)?)?;
             let degree = circuit.k();
             let constructor_arguments =
                 BTreeMap::from([("amount".into(), json!("5")), ("first".into(), json!("17"))]);

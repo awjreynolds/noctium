@@ -2,7 +2,7 @@
 mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, load_circuit, prepare};
 use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -28,7 +28,7 @@ fn selected_map_elements_bind_ordered_native_results() -> Result<()> {
     let stem = "NamedMapOverloads.compare";
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
     let control: Json = serde_json::from_reader(File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -93,7 +93,7 @@ fn selected_map_elements_bind_ordered_native_results() -> Result<()> {
         value: "334".into(),
     };
     refused(
-        execute(&changed)?.preimage.check(&relation),
+        execute(&changed)?.preimage.check(relation.as_ir()),
         "Communications commitment mismatch",
     );
     Ok(())
