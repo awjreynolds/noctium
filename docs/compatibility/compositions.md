@@ -91,7 +91,7 @@ The pinned VM tests more than the constraint of some rows. The statement that th
 | `constrain_bits` | The width is 255 or more | The decoder allows at most 248 |
 | Any row | An operand has another kind or no earlier definition | The decoder tracks kinds and definitions |
 
-[`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) inserts rows of the first three kinds, `less_than`, `assert` and conditional `public_input`, into an accepted private claim and confirms that the pinned VM refuses them. It does not cover the last two rows of the table. The replay below inserts the same three kinds and requires the Lean check to refuse them.
+[`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) inserts rows of the first three kinds, `less_than`, `assert` and conditional `public_input`, into an accepted private claim and confirms that the pinned VM refuses them. The [rc.2 differential replay](effect-machine.md) exercises the last two rows of the table. The replay below inserts the same three kinds and requires the Lean check to refuse them.
 
 The `effect-call-context` claim covers a call that compares the block time or reads the contract address. `check` refuses such a call, and the weaker `checkIn` accepts it. `iff_source_in` and `decides_in` then prove the same equivalence with one more premise: the machine stack below the contract state holds the block time and the address of the source context, at the positions where `onchain-runtime` puts them. Null stands for a missing value, and a call that reads it is refused. The premise is about the ledger, so these rows are `conditional`. The caller, the token balances and the checkpoint are not covered.
 

@@ -62,3 +62,60 @@ The raw VM discrepancy alone shows no failure of a compiled entrypoint.
 Gas above the supplied compute or read budget gives OutOfGas (vm.rs 392–412).
 The post-step height check rejects more than 65,536 entries (163, 1127–1129).
 Neither is part of Lean execution.
+
+## Replay on 28 December 2026
+
+The strict comparison fails. [The Rust driver](../../runtime/examples/effect_machine.rs)
+uses seed 197, runs Verify mode on an empty stack with pushes to construct the
+entering values, and writes each instruction through the pinned FieldRepr.
+[Lean](../../scripts/proofs/CompareEffectMachine.lean) calls decode and step via execute.
+Both sides compare refusal or the complete top-first stack, strength flags and ordered
+events. Maps compare by sorted entries. The driver reconstructs versioned events
+from the VM result. It compares no gas totals, cache trace or error strings.
+The VM never returns a partial stack on refusal.
+
+The 20,000 rounds contain 18 programs each, including invalid stacks, nested
+map and array updates, random instruction sequences, counter overflow and underflow.
+All 360,000 agreed. A version 1 event with 578 nonzero payload bytes also agreed.
+The full 360,006 cases took 36 seconds for Rust including incremental compilation and
+12 seconds for Lean. The VM accepted 273,221 and refused 86,785.
+
+| Extra probe | Ledger | Lean |
+| --- | --- | --- |
+| size on an array containing null | Strong u64 1 | Refusal |
+| new with byte 0 | Strong empty cell | Refusal |
+| branch 0 on a cell with no atoms | Empty stack | Refusal |
+| eq on two identical 80-byte cells | TooLongForEqual | Strong true |
+| log with 2,048 bytes of event data | Empty stack, no event | Empty stack, one event |
+
+Separate native probes observed OutOfGas at zero budget, StackOverflow on duplicating
+the top of a full stack and LogBoundExceeded on a pair of distinct 300,000 and 300,001
+byte cells. The FAB serializer limits one atom to 524,287 bytes before VM entry
+(base-crypto/src/fab/serialize.rs 20–46). The log bound counts each distinct stored
+node's hash and data (storage-core/src/arena.rs 1897–1924).
+
+A repair for arbitrary programs needs more than extra opcode arms. It requires a
+canonical cell representation, serialization bounds and event projection. A narrower
+alternative needs an explicit operand and resource premise for checked calls, with a
+proof for every effect. For example, [fresh](../../proofs/EffectCallEffects.lean#L59)
+uses only selected tags, and the empty-map test at line 102 compares counts.
+The five counterexamples concern the model as a VM specification. No compiled
+source counterexample was established.
+
+## ZKIR 4.0.0-rc.2
+
+[Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
+agreed on 2,048 seeded cases, with 246 successes and 1,802 refusals.
+These exercise the two gaps in the [existing probes](../../scripts/proofs/native/row_checks.rs).
+The native preimage checker reads a private u64 and runs constrain_bits on the
+field, an undefined wire or a Jubjub scalar. The width is 1–64, 248, 255 or 256.
+Lean runs decodeStep and evaluates Holds and Tested for decoded bit constraints.
+Wrong kinds, missing wires and excessive widths fail during Lean decoding.
+See midnight-zkir commit 57039d9, zkir/src/ir_vm.rs 297–307, 340–360 and 498–500.
+Lean caps widths at 248. The VM's excessive-width check starts at 255.
+The interval 249–254 lies outside the Lean decoder. No claim covers all ZKIR rows,
+preprocessing equivalence for arbitrary files, or proof verification.
+
+Run `bash scripts/proofs/replay-effect-calls.sh` for the R7-a check. The strict VM
+comparison reports all five differences and exits unsuccessfully. Do not use this
+branch as passing evidence.

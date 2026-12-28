@@ -1,0 +1,327 @@
+use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
+use noctium_runtime::{field_decimal, field_value};
+use onchain_runtime::{
+    cost_model::INITIAL_COST_MODEL,
+    ops::{Key, Op},
+    result_mode::ResultModeVerify,
+    state::StateValue,
+    vm::{MAX_STACK_HEIGHT, run_program},
+    vm_error::OnchainProgramError,
+    vm_value::{ValueStrength, VmValue},
+};
+use rand::{Rng, SeedableRng, rngs::StdRng};
+use storage::{arena::Sp, db::InMemoryDB};
+use transient_crypto::{curve::Fr, repr::FieldRepr};
+
+type Instruction = Op<ResultModeVerify, InMemoryDB>;
+type Node = StateValue<InMemoryDB>;
+
+fn fields(value: &impl FieldRepr) -> String {
+    let mut words = Vec::new();
+    value.field_repr(&mut words);
+    words
+        .into_iter()
+        .map(field_decimal)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn show(node: &Node) -> String {
+    match node {
+        Node::Null => "n".into(),
+        Node::Cell(c) => format!("c({})", fields(&**c)),
+        Node::Array(a) => format!(
+            "a[{}]",
+            a.iter().map(|x| show(&x)).collect::<Vec<_>>().join("|")
+        ),
+        Node::Map(m) => {
+            let mut entries = m
+                .iter()
+                .map(|e| format!("{}={}", fields(&*e.0), show(&e.1)))
+                .collect::<Vec<_>>();
+            entries.sort();
+            format!("m[{}]", entries.join("|"))
+        }
+        _ => panic!("outside the machine"),
+    }
+}
+
+fn cell(x: impl Into<AlignedValue>) -> Node {
+    Node::Cell(Sp::new(x.into()))
+}
+
+fn bytes(length: u32) -> Node {
+    cell(AlignedValue {
+        value: Value(vec![ValueAtom::from(vec![7u8; length as usize].as_slice())]),
+        alignment: Alignment::singleton(AlignmentAtom::Bytes { length }),
+    })
+}
+
+fn push(value: Node, storage: bool) -> Instruction {
+    Op::Push {
+        storage,
+        value: value.try_into_checked().unwrap(),
+    }
+}
+
+fn record(data: Node) -> Node {
+    Node::Array(vec![cell(1u32), cell(1u8), data].into())
+}
+
+fn limits() {
+    let value = |value| VmValue {
+        strength: ValueStrength::Strong,
+        value,
+    };
+    let run = |stack: &[VmValue], op: Instruction, gas| {
+        run_program(stack, &[op], gas, &INITIAL_COST_MODEL)
+    };
+    assert!(matches!(
+        run(&[value(Node::Null)], Op::Pop, Some(Default::default())),
+        Err(OnchainProgramError::OutOfGas)
+    ));
+    assert!(matches!(
+        run(
+            &vec![value(Node::Null); MAX_STACK_HEIGHT as usize],
+            Op::Dup { n: 0 },
+            None
+        ),
+        Err(OnchainProgramError::StackOverflow)
+    ));
+    assert!(matches!(run(&[value(bytes(80))], Op::Log, None), Ok(r) if r.events.len() == 1));
+    assert!(matches!(
+        run(
+            &[value(Node::Array(
+                vec![bytes(300000), bytes(300001)].into()
+            ))],
+            Op::Log,
+            None
+        ),
+        Err(OnchainProgramError::LogBoundExceeded)
+    ));
+    assert!(matches!(
+        run(&[value(bytes(80)), value(bytes(80))], Op::Eq, None),
+        Err(OnchainProgramError::TooLongForEqual)
+    ));
+    for size in [578, 2048] {
+        let r = run(&[value(record(bytes(size)))], Op::Log, None).unwrap();
+        assert!(r.stack.is_empty());
+        assert_eq!(r.events.len(), usize::from(size == 578));
+        eprintln!(
+            "log payload={size} stack={} events={}",
+            r.stack.len(),
+            r.events.len()
+        );
+    }
+    eprintln!("refused: gas, height, log input, two large equality operands");
+}
+
+fn emit(label: &str, ops: Vec<Instruction>) {
+    let program = ops.iter().map(fields).collect::<Vec<_>>().join(";");
+    let result = match run_program(&[], &ops, None, &INITIAL_COST_MODEL) {
+        Err(_) => "refused".into(),
+        Ok(r) => {
+            let stack = r
+                .stack
+                .iter()
+                .rev()
+                .map(|v| {
+                    format!(
+                        "{}{}",
+                        u8::from(v.strength == ValueStrength::Strong),
+                        show(&v.value)
+                    )
+                })
+                .collect::<Vec<_>>();
+            let events = r
+                .events
+                .iter()
+                .map(|e| {
+                    show(&Node::Array(
+                        vec![cell(e.version), cell(e.event_type as u8), e.data.clone()].into(),
+                    ))
+                })
+                .collect::<Vec<_>>();
+            format!("{}#{}", stack.join("/"), events.join("/"))
+        }
+    };
+    println!("{label}\t{program}\t{result}");
+}
+
+fn main() {
+    limits();
+    let mut rng = StdRng::seed_from_u64(197);
+    for _ in 0..20000 {
+        let a = rng.r#gen::<u64>();
+        let b = rng.r#gen::<u64>();
+        let k = rng.gen_range(0..3u8);
+        let strong = rng.r#gen();
+        let p = |x| push(cell(x), strong);
+        let key = |x: u8| push(cell(x), false);
+        let index = |path: &[u8], push_path| Op::Idx {
+            cached: false,
+            push_path,
+            path: path
+                .iter()
+                .map(|x| Key::Value((*x).into()))
+                .collect::<Vec<_>>()
+                .into(),
+        };
+        let tag = |x: u64| push(cell(field_value(Fr::from(x))), false);
+        let array = || push(Node::Array(vec![cell(a), Node::Null].into()), strong);
+        let ins = |n| Op::Ins { cached: false, n };
+        let map = || vec![tag(2), Op::New, key(k), array(), ins(1)];
+        let amount = rng.r#gen::<u32>();
+        emit(
+            "stack",
+            vec![p(a), p(b), Op::Dup { n: k }, Op::Swap { n: 0 }, Op::Pop],
+        );
+        emit("lt", vec![p(a), p(b), Op::Lt]);
+        emit("eq", vec![p(a), p(if strong { a } else { b }), Op::Eq]);
+        emit(
+            "popeq",
+            vec![
+                p(a),
+                Op::Popeq {
+                    cached: strong,
+                    result: if k == 0 { b } else { a }.into(),
+                },
+            ],
+        );
+        emit(
+            "add",
+            vec![
+                p(if k == 0 { u64::MAX } else { a }),
+                Op::Addi { immediate: amount },
+            ],
+        );
+        emit(
+            "sub",
+            vec![
+                p(if k == 0 { 0 } else { b }),
+                Op::Subi { immediate: amount },
+            ],
+        );
+        emit(
+            "branch",
+            vec![
+                key(k),
+                Op::Branch {
+                    skip: rng.gen_range(0..3),
+                },
+                p(a),
+            ],
+        );
+        emit(
+            "log",
+            vec![
+                push(record(cell(a)), false),
+                Op::Log,
+                push(record(cell(b)), true),
+                Op::Log,
+            ],
+        );
+        emit("type", vec![array(), Op::Type]);
+        emit("null", vec![tag(1), Op::New, Op::Type]);
+        emit(
+            "member",
+            [map(), vec![key(if strong { k } else { 3 }), Op::Member]].concat(),
+        );
+        emit(
+            "remove",
+            [
+                map(),
+                vec![
+                    key(if strong { k } else { 3 }),
+                    Op::Rem { cached: false },
+                    Op::Size,
+                ],
+            ]
+            .concat(),
+        );
+        emit("single", vec![array(), index(&[k], false)]);
+        emit("read", [map(), vec![index(&[k, k], false)]].concat());
+        emit(
+            "write",
+            [map(), vec![index(&[k, k], true), Op::Pop, p(b), ins(2)]].concat(),
+        );
+        let ops = [
+            Op::Pop,
+            Op::Type,
+            Op::Member,
+            Op::Rem { cached: false },
+            Op::Lt,
+            Op::Eq,
+            Op::Dup { n: k },
+            Op::Swap { n: 0 },
+            ins(k),
+            index(&[k], strong),
+            Op::Addi { immediate: amount },
+            Op::Subi { immediate: amount },
+            Op::Popeq {
+                cached: strong,
+                result: a.into(),
+            },
+            Op::Branch { skip: 1 },
+        ];
+        let mut bad = if strong {
+            vec![push(Node::Null, false)]
+        } else {
+            vec![]
+        };
+        bad.push(ops[rng.gen_range(0..ops.len())].clone());
+        emit("invalid", bad);
+        let mut program = match rng.gen_range(0..4) {
+            0 => map(),
+            1 => vec![array()],
+            2 => vec![p(a), p(b)],
+            _ => vec![],
+        };
+        for _ in 0..rng.gen_range(1..=12) {
+            program.push(match rng.gen_range(0..10) {
+                0 => p(rng.r#gen()),
+                1 => array(),
+                2 => key(k),
+                3 => Op::Dup {
+                    n: rng.gen_range(0..16),
+                },
+                4 => Op::Pop,
+                5 => Op::Swap { n: 0 },
+                _ => ops[rng.gen_range(0..ops.len())].clone(),
+            });
+        }
+        emit("random", program);
+        let word = cell([k; 32]);
+        emit(
+            "bytes32",
+            vec![
+                push(word, strong),
+                Op::Popeq {
+                    cached: strong,
+                    result: [k; 32].into(),
+                },
+            ],
+        );
+    }
+    emit(
+        "largest-event",
+        vec![push(record(bytes(578)), false), Op::Log],
+    );
+    emit(
+        "size-array",
+        vec![push(Node::Array(vec![Node::Null].into()), true), Op::Size],
+    );
+    emit("new-cell", vec![push(cell(0u8), false), Op::New]);
+    emit(
+        "branch-unit",
+        vec![push(cell(()), false), Op::Branch { skip: 0 }],
+    );
+    emit(
+        "long-eq",
+        vec![push(bytes(80), true), Op::Dup { n: 0 }, Op::Eq],
+    );
+    emit(
+        "dropped-event",
+        vec![push(record(bytes(2048)), false), Op::Log],
+    );
+}
