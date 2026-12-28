@@ -539,6 +539,9 @@ class Release(unittest.TestCase):
         sdk = self.folder / "sdk/node/project.mjs"
         sdk.parent.mkdir(parents=True, exist_ok=True)
         original = held("sdk/node/project.mjs")
+        self.addCleanup(sdk.write_bytes, original)
+        manifest = self.folder / "SHA256SUMS"
+        self.addCleanup(manifest.write_bytes, manifest.read_bytes())
         sdk.write_bytes(original + b" ")
         self.pack_refused(self.folder, "sdk/node/project.mjs is not the file sdk/node/project.mjs")
         sdk.write_bytes(original)
