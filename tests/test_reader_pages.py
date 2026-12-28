@@ -24,7 +24,8 @@ class ReaderPages(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name).resolve()
-        for folder in ("Noctium", "examples"):
+        for folder in ("Noctium", "examples", "docs/guide", "tests/exercises", "tests/guide-cases"):
+            (self.root / folder).parent.mkdir(parents=True, exist_ok=True)
             (self.root / folder).symlink_to(ROOT / folder)
         (self.root / "proofs").mkdir()
         for path in (ROOT / "proofs").glob("*.lean"):
@@ -77,6 +78,30 @@ class ReaderPages(unittest.TestCase):
             with self.subTest(name=name, text=text[start:end], new=new):
                 changed = self.refused(name, text[:start] + new + text[end:])
                 self.assertRegex("\n".join(changed), message)
+
+    def test_the_one_import_for_authors(self):
+        def message(name):
+            return f"{name}: write 'import Noctium', the one import for authors"
+
+        for name in (
+            "examples/SharedPrice/Contract.lean",
+            "docs/guide/first.md",
+            "tests/exercises/start/Voucher.lean",
+            "tests/guide-cases/language.md",
+        ):
+            folder = next(path for path in (self.root / name).parents if path.is_symlink())
+            original = folder.readlink()
+            folder.unlink()
+            shutil.copytree(original, folder)
+            text = (self.root / name).read_text()
+            changed = self.refused(name, text.replace("import Noctium\n", "import Noctium.Frontend\n"))
+            self.assertEqual(changed, [message(name)])
+        recorded = "examples/PrivateClaim.lean"
+        text = (self.root / recorded).read_text()
+        self.assertEqual(
+            self.refused(recorded, text.replace("import Noctium.Frontend\n", "import Noctium\n")),
+            [f"{recorded}: remove it from RECORDED_SOURCES, it has no old import"],
+        )
 
     def test_every_stage_name_and_status(self):
         row = r"^\| ((?:\d\. |Rust|Midnight p)[^|]+) \| [^|]+ \| ([^|]+) \|"

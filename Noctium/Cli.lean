@@ -153,7 +153,7 @@ private def authorHelp (message line : String) : Option String := do
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
-    return "Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration."
+    return "Put 'import Noctium' at the top and 'open scoped Noctium' before this declaration."
   if message == "unsigned width exceeds target maximum" then
     return "Use UInt 248 or fewer bits for numbers. Use Bytes32 for 32 bytes of data."
   if message == "unsigned type exceeds target maximum" then

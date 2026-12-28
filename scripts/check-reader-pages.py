@@ -2,6 +2,7 @@
 
 import fnmatch
 from functools import cache
+import glob
 import json
 from pathlib import Path
 import posixpath
@@ -72,6 +73,29 @@ WITHOUT_RULE = {
 }
 LONG_PAGES = {"docs", "examples"}
 PARTS = "## What is in this directory\n"
+AUTHOR_SOURCES = (
+    "docs/guide/*.md",
+    "examples/**/*.lean",
+    "tests/exercises/**/*.lean",
+    "tests/guide-cases/*",
+)
+FRONTEND_ALONE = re.compile(r"^import Noctium\.Frontend[ \t]*$", re.MULTILINE)
+RECORDED_SOURCES = {
+    "examples/AggregateSerialization.lean",
+    "examples/BoundedScalars.lean",
+    "examples/EligibilityEscrow.lean",
+    "examples/EligibilityEscrowComposition.lean",
+    "examples/PrivateClaim.lean",
+    "examples/PrivateStateCounter.lean",
+    "examples/ScalarCellTranscript.lean",
+    "examples/ScalarSerialization.lean",
+    "examples/StandardEvents.lean",
+    "examples/midnight/Counter.lean",
+    "examples/openzeppelin/ConfidentialToken.lean",
+    "examples/openzeppelin/ConfidentialTokenComposition.lean",
+    "examples/openzeppelin/PublicSupply.lean",
+    "tests/exercises/start/Terms.lean",
+}
 INDEX_LINES = 25
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 NAMED = re.compile(r"\[`([\w.]+)`\]\(([^)#\s]+\.lean)\)")
@@ -515,6 +539,22 @@ def axiom_policy_errors(root):
     return errors
 
 
+def author_import_errors(root):
+    """Require 'import Noctium' in every source that an author copies."""
+    found = {
+        name
+        for pattern in AUTHOR_SOURCES
+        for name in glob.glob(pattern, root_dir=root, recursive=True)
+        if (root / name).is_file() and FRONTEND_ALONE.search((root / name).read_text())
+    }
+    return [
+        *(f"{name}: write 'import Noctium', the one import for authors"
+          for name in sorted(found - RECORDED_SOURCES)),
+        *(f"{name}: remove it from RECORDED_SOURCES, it has no old import"
+          for name in sorted(RECORDED_SOURCES - found)),
+    ]
+
+
 def errors(root=ROOT):
     return [
         *(error for page in PAGES for error in declaration_errors(root, page)),
@@ -529,6 +569,7 @@ def errors(root=ROOT):
         *contribution_errors(root),
         *compiler_errors(root),
         *axiom_policy_errors(root),
+        *author_import_errors(root),
     ]
 
 

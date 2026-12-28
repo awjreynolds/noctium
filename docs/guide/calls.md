@@ -9,7 +9,7 @@ Then follow account 7 through the faucet. `Bytes32` stores the registry address 
 Keep `Contract.lean` unchanged. Save this extension as `Registered.lean` beside it. Check the new file on its own.
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit registration where

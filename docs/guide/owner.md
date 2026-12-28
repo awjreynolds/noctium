@@ -19,7 +19,7 @@ An account is the SHA-256 hash of a private 32-byte secret. The owner sets the m
 Replace `Owned/Contract.lean` with the [contract](../../examples/Owned/Contract.lean).
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit mintInputs where
