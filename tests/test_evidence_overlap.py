@@ -369,6 +369,23 @@ class Order(unittest.TestCase):
         for module in ("BoundedScalarsRelation", "BoundedScalarsImpact"):
             self.assertIn("Noctium.Verification." + module, policy)
 
+    def test_rotation_fixture_belongs_only_to_the_offline_replacement_test(self):
+        inputs = importlib.import_module("live_inputs")
+        fixture = "tests/native-second-authority-rotation-state-fixture.json"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / fixture).parent.mkdir()
+            (root / fixture).touch()
+            source = root / "runtime/src/proof/maintenance_proposal/tests/replacement.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text(f'let path = "{fixture}";')
+            self.assertNotIn(fixture, inputs.program_files(root, "--lib"))
+            source.write_text(f'include_str!("../../../../../{fixture}");')
+            self.assertIn(fixture, inputs.program_files(root, "--lib"))
+            source.unlink()
+            (root / "runtime/src/lib.rs").write_text(f'let path = "{fixture}";')
+            self.assertIn(fixture, inputs.program_files(root, "--lib"))
+
     def test_the_real_graph(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         plan = RUN["overlap_of"](graph)
