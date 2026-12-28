@@ -1,5 +1,8 @@
 use super::*;
+#[cfg(feature = "localnet")]
+use crate::CompilerRecord;
 use crate::client::{ContractEvent, SubmissionAttempt};
+#[cfg(feature = "localnet")]
 use onchain_runtime::context::QueryContext;
 
 fn saved_deployment(attempt: &SubmissionAttempt) -> Result<ledger::structure::ContractDeploy<Db>> {
@@ -115,6 +118,14 @@ impl WitnessContractTarget {
 }
 
 #[cfg(feature = "localnet")]
+fn name_ledger_assertions(plan: &mut Plan, record: &CompilerRecord) {
+    let messages = &record.assertion_diagnostics;
+    if plan.circuit.diagnostics.is_empty() && plan.guards.len() == messages.len() {
+        plan.circuit.diagnostics = plan.guards.iter().cloned().zip(messages.clone()).collect();
+    }
+}
+
+#[cfg(feature = "localnet")]
 impl ContractOperationTarget {
     pub(crate) fn refused_assertion(
         &self,
@@ -123,12 +134,21 @@ impl ContractOperationTarget {
         snapshot: &Snapshot,
     ) -> Option<String> {
         let bundle = self.bundle().ok()?;
-        let (plan, circuit) = crate::load_files(
+        let record = CompilerRecord::from_metadata(
             bundle.file(Role::Metadata).ok()?,
-            bundle.file(Role::Plan).ok()?,
-            bundle.file(Role::Circuit).ok()?,
+            self.inner.bundles.contract_name(),
+            &self.operation,
         )
         .ok()?;
+        let (mut plan, circuit) = record
+            .load(
+                bundle.file(Role::Plan).ok()?,
+                bundle.file(Role::Circuit).ok()?,
+            )
+            .ok()?;
+        if bundle.file(Role::WitnessControl).is_ok() {
+            name_ledger_assertions(&mut plan, &record);
+        }
         let address = parse_contract_address(self.contract_address()).ok()?;
         let mut context = QueryContext::new(current.state.data.clone(), address);
         context.call_context.balance = current.state.balance.clone();

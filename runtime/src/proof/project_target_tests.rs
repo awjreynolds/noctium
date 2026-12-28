@@ -47,3 +47,34 @@ fn a_saved_deployment_restores_its_authority_and_refuses_another_bundle() {
     let expired = WitnessContractTarget::from_saved_deployment(bundles(1), &attempt, 0, &mut rng);
     assert_eq!(expired.err(), Some(Error::InvalidIntent));
 }
+
+#[cfg(feature = "localnet")]
+#[test]
+fn ledger_assertions_get_their_messages_only_when_the_counts_agree() {
+    let check = json!({"tag": "bool", "value": true});
+    let plan = json!({
+        "schemaVersion": 2, "entrypoint": "call", "operations": [], "reads": [], "state": [],
+        "guards": [check, check],
+        "circuit": {"inputs": [], "outputs": [], "sharedBindings": [], "constraints": [check]}
+    });
+    let named = |count: usize| {
+        let messages: Vec<_> = (0..count)
+            .map(|line| {
+                json!({"message": format!("message {line}"),
+                    "span": {"file": "Contract.lean", "line": line, "column": 1}})
+            })
+            .collect();
+        let record = serde_json::from_value(json!({
+            "nativePlanSha256": "", "nativeCircuitSha256": "",
+            "stateLayout": crate::state_layout::supported_json(), "assertionDiagnostics": messages
+        }))
+        .unwrap();
+        let mut plan: Plan = serde_json::from_value(plan.clone()).unwrap();
+        name_ledger_assertions(&mut plan, &record);
+        let named = plan.circuit.diagnostics.into_iter();
+        named.map(|(_, row)| row.message).collect::<Vec<_>>()
+    };
+    assert_eq!(named(2), ["message 0", "message 1"]);
+    assert!(named(1).is_empty());
+    assert!(named(3).is_empty());
+}
