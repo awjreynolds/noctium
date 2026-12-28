@@ -55,6 +55,7 @@ class ConstructorConformance(unittest.TestCase):
     def test_native_ffi_modules_await_review(self):
         pending = CHECK["PENDING_R6_I0"]
         modules = {str(path.relative_to(ROOT)) for path in (ROOT / "runtime/src/native_ffi").rglob("*.rs")}
+        modules.add("runtime/src/abi_guard.rs")
         self.assertEqual(set(pending), modules)
         reviewed = json.loads((ROOT / "scripts/proofs/reviewed-inputs.json").read_text())
         self.assertTrue(modules.isdisjoint(row[1] for row in reviewed))

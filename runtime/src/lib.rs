@@ -88,6 +88,8 @@ pub mod funding;
 pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
+#[cfg(feature = "localnet")]
+mod observed;
 mod transaction_shape;
 mod transaction_types;
 mod unshielded_caller;

@@ -79,7 +79,7 @@ pub(crate) mod key_check_tests;
 
 const MAX_RESPONSE: usize = 1_048_576;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
-const MAX_NATIVE_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
+const MAX_NATIVE_STATE: usize = crate::primitives::MAX_CONTRACT_STATE_BYTES;
 
 struct CallPreview<P: ProofKind<Db>> {
     call: ContractCall<P, Db>,
@@ -286,7 +286,7 @@ pub struct ContractOperationTarget {
 /// The token is moved into one source invocation and cannot be cloned or reconstructed publicly.
 pub struct CurrentStateContext {
     #[cfg(feature = "localnet")]
-    pub(crate) inclusion: Option<crate::localnet::ObservedInclusion>,
+    pub(crate) inclusion: Option<crate::observed::ObservedInclusion>,
     chain_identity: Option<ChainIdentity>,
     contract_set_identity: String,
     deployment_identity: String,
@@ -1131,7 +1131,7 @@ impl ContractOperationTarget {
     pub fn finalized_data<'a>(
         &self,
         current: &'a CurrentStateContext,
-        snapshot: &crate::localnet::ObservedSnapshot,
+        snapshot: &crate::observed::ObservedSnapshot,
     ) -> Result<&'a onchain_runtime::state::ChargedState<Db>> {
         if !current
             .inclusion

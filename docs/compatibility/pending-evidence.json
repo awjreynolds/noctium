@@ -2404,10 +2404,10 @@
       "digest": "af9b360beaf984091cee599ae0d72903998aefc23dec69cffc4585dfb8d686ec"
     },
     {
-      "record": "runtime/src/localnet/observed.rs",
+      "record": "runtime/src/observed.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e8fef30d582228061a4be4d2a7f3493f96541b61d1c6c08610baa6119448fe2e"
+      "digest": "b6010c77b48324a7a6211151972f2788ce20f998da0c171b39dfefa9b96c999b"
     },
     {
       "record": "runtime/src/localnet/proof_cache.rs",

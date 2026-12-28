@@ -1,27 +1,10 @@
 use crate::{abi_guard::guard, artifacts};
 
-pub const OK: i32 = 0;
-pub const INVALID_ARGUMENT: i32 = 1;
-pub const INVALID_HANDLE: i32 = 2;
-pub const INVALID_STATE: i32 = 3;
-pub const INVALID_RESPONSE: i32 = 4;
-pub const LIMIT: i32 = 5;
-pub const INTERNAL: i32 = 6;
-pub const BUFFER_TOO_SMALL: i32 = 7;
-
-/// The bytes given as the chain's current ledger parameters are empty or malformed.
-pub const INVALID_CHAIN_PARAMETERS: i32 = 8;
-
-pub const MISSING_INTENT_SHA256: i32 = 9;
-pub const INTENT_SHA256_MISMATCH: i32 = 10;
-
-// Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
-pub const MAX_BYTES: usize = 1_048_576;
-
-/// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
-/// The admission test measures 1 MiB of raw OpaqueBytes across FAB map chunks plus
-/// tagged state metadata at 1,053,037 bytes. Plan schema has a separate 1 MiB limit.
-pub const MAX_CONTRACT_STATE_BYTES: usize = 2 * 1_048_576;
+pub use crate::abi_guard::{
+    BUFFER_TOO_SMALL, INTENT_SHA256_MISMATCH, INTERNAL, INVALID_ARGUMENT, INVALID_CHAIN_PARAMETERS,
+    INVALID_HANDLE, INVALID_RESPONSE, INVALID_STATE, LIMIT, MISSING_INTENT_SHA256, OK,
+};
+pub use crate::primitives::{MAX_BYTES, MAX_CONTRACT_STATE_BYTES};
 
 pub(super) const MAX_DESCRIPTOR: usize = 65_536;
 pub(super) const MAX_RECOVERY_CONTEXT: usize = 1_200_000;

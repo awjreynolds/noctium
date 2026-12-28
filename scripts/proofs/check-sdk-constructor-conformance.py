@@ -27,6 +27,7 @@ PROOFS = "cab4f4650051a169ef0bc5eda7b3ddf8f761d8ff791948ff401fa187669e6b00"
 FRAMES = "b4cb4a90bbb1750cba76ad173e9e46309bfc3101cfcfa0652cce5999c3acfbec"
 READBACK = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-readbacks")["sdk-constructor-readback"]
 PENDING_R6_I0 = {
+    "runtime/src/abi_guard.rs": "88d3bc23bb1d4e04147f54f7c3dfd14131918712da282211d94ccf348e135f72",
     "runtime/src/native_ffi/buffers.rs": "31a957b8dcd559810cdcf6a2e5526488d4df82a7baf9030df57e8128784f108a",
     "runtime/src/native_ffi/client.rs": "6651b5d62053de47c8160314d7072c4353d175ad7fabc019c5d570d031e8913d",
     "runtime/src/native_ffi/composition_owner.rs": "856879da21c327e78875fab364614e3b5db7bd3b3b8c16f1f854dc0ae9ba8369",
@@ -38,7 +39,7 @@ PENDING_R6_I0 = {
     "runtime/src/native_ffi/registry.rs": "10f5c472c4c322924cedb9349544376e71cc6f063404f98d41c772f8cf0d0734",
     "runtime/src/native_ffi/session.rs": "7f8064ed6b6d12297a91ce87144576294e8bb5e4d5d50cd48c8500541d1aa53f",
     "runtime/src/native_ffi/slots.rs": "afd2665e1c311a0c4f0fd80981ffdfcc0342f90cfcfffcbb7ebb79e6658538b5",
-    "runtime/src/native_ffi/status.rs": "e3a61b130617ab1a641fc8e04625256b0245433e420974a5eb7f7ac922902233",
+    "runtime/src/native_ffi/status.rs": "4f72aaf7c96fa05b593f9f12c8371e5541446f727106f57c913c44e3df808ddc",
     "runtime/src/native_ffi/tests.rs": "6dbde99927ad41b6b4f54dbeb11642494c889fd17588de1395be7a39df339777",
     "runtime/src/native_ffi/typed_call.rs": "8738d444ba95f46bc188f3944cedb29499f07041622508e6a76e26415de0b0ee",
     "runtime/src/native_ffi/witness_status_tests.rs": "fe4bf4d7039b8eae11be4b99ef3a2d9399b051af9fc4cf34b0c3a8e784e4fab1",

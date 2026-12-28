@@ -3,7 +3,7 @@ use crate::{
     Db, StateDecl, Value,
     aggregates::Schema,
     ledger_schema::paths::ledger_key_type,
-    native_ffi,
+    primitives,
     root_layout::{MAX_FIELDS, split_root},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -572,7 +572,7 @@ fn merkle_fab_width(alignment: &Alignment, depth: usize) -> Result<usize> {
             .checked_add(width)
             .context("Merkle FAB width overflow")?;
         ensure!(
-            total <= native_ffi::MAX_BYTES,
+            total <= primitives::MAX_BYTES,
             "Merkle FAB leaf exceeds the byte limit"
         );
         Ok(total)

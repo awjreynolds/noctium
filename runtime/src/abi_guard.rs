@@ -1,4 +1,17 @@
-use crate::native_ffi::{INTERNAL, INVALID_ARGUMENT, LIMIT, OK};
+pub const OK: i32 = 0;
+pub const INVALID_ARGUMENT: i32 = 1;
+pub const INVALID_HANDLE: i32 = 2;
+pub const INVALID_STATE: i32 = 3;
+pub const INVALID_RESPONSE: i32 = 4;
+pub const LIMIT: i32 = 5;
+pub const INTERNAL: i32 = 6;
+pub const BUFFER_TOO_SMALL: i32 = 7;
+
+/// The bytes given as the chain's current ledger parameters are empty or malformed.
+pub const INVALID_CHAIN_PARAMETERS: i32 = 8;
+
+pub const MISSING_INTENT_SHA256: i32 = 9;
+pub const INTENT_SHA256_MISMATCH: i32 = 10;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub(crate) fn guard_on_caller_stack(operation: impl FnOnce() -> Result<(), i32>) -> i32 {

@@ -11,7 +11,6 @@ mod metadata;
 mod node;
 #[cfg(test)]
 mod observation_tests;
-mod observed;
 #[path = "localnet_store/config.rs"]
 mod project_config;
 #[path = "localnet_store/project_session.rs"]
@@ -29,13 +28,13 @@ mod submission;
 #[cfg(test)]
 mod tests;
 
+pub use crate::observed::{ObservedInclusion, ObservedSnapshot};
 pub use contract_state::FinalizedContractState;
 pub use error::{Error, WitnessPreparationError};
 pub use funding::DevelopmentFunding;
 pub use image::DEVELOPMENT_GENESIS;
 pub use metadata::Metadata;
 pub use node::Node;
-pub use observed::{ObservedInclusion, ObservedSnapshot};
 pub use proof_cache::ProofCache;
 pub use rpc::Rpc;
 pub use seal::ExplicitSeal;

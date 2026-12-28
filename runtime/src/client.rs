@@ -39,7 +39,7 @@ use transient_crypto::commitment::Pedersen;
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
-const MAX_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
+const MAX_STATE: usize = crate::primitives::MAX_CONTRACT_STATE_BYTES;
 const MAX_REFERENCE_STATE: usize = 1_048_576;
 
 /// Safe classification for a rejected finalized receipt.
@@ -1496,7 +1496,7 @@ pub struct SubmissionAttempt {
     last_persisted: Option<PersistedVersion>,
     observed: bool,
     #[cfg(feature = "localnet")]
-    pub(crate) saved_inclusion: Option<crate::localnet::ObservedInclusion>,
+    pub(crate) saved_inclusion: Option<crate::observed::ObservedInclusion>,
     /// The intent landed without an acceptable receipt, so the same bytes can never land again.
     landed: bool,
 }
@@ -2031,7 +2031,7 @@ impl SubmissionAttempt {
     #[cfg(feature = "localnet")]
     pub(crate) fn check_observed_inclusion(
         &self,
-        receipt: &crate::localnet::ObservedInclusion,
+        receipt: &crate::observed::ObservedInclusion,
     ) -> Result<()> {
         self.transaction().check_receipt(receipt)?;
         require(
@@ -2046,7 +2046,7 @@ impl SubmissionAttempt {
     pub fn committed_contract_state(
         &self,
         target: &crate::proof::WitnessContractTarget,
-        receipt: &crate::localnet::ObservedInclusion,
+        receipt: &crate::observed::ObservedInclusion,
     ) -> Result<crate::proof::CurrentStateContext> {
         self.check_observed_inclusion(receipt)?;
         let cas = self.record().cas_receipt().ok_or(Error::State)?;
@@ -4800,7 +4800,7 @@ pub(crate) mod tests {
             ),
             Some(Error::Identity)
         );
-        let state_above_generic_limit = vec![0; crate::native_ffi::MAX_BYTES + 1];
+        let state_above_generic_limit = vec![0; crate::primitives::MAX_BYTES + 1];
         let expanded_calls = [
             (
                 expected[0].0,

@@ -41,3 +41,11 @@ pub fn field_value(n: Fr) -> AlignedValue {
 pub const CONTRACT_SEGMENT: u16 = 1;
 
 pub const MAX_BYTE_OPERATION_LENGTH: usize = 1024;
+
+// Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
+pub const MAX_BYTES: usize = 1_048_576;
+
+/// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
+/// The admission test measures 1 MiB of raw OpaqueBytes across FAB map chunks plus
+/// tagged state metadata at 1,053,037 bytes. Plan schema has a separate 1 MiB limit.
+pub const MAX_CONTRACT_STATE_BYTES: usize = 2 * 1_048_576;

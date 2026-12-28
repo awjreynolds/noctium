@@ -1,7 +1,4 @@
 {
- "abi_guard": [
-  "native_ffi::status"
- ],
  "client": [
   "proof"
  ],
@@ -30,9 +27,6 @@
   "native_client",
   "proof",
   "witness_execution"
- ],
- "native_ffi::status": [
-  "abi_guard"
  ],
  "preparation": [
   "preparation::advance",

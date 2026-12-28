@@ -1,11 +1,11 @@
 //! Observation of one bound attempt through the loopback adapter's own RPC, metadata and scan.
 use super::{
+    ObservedSnapshot,
     error::Error,
     image::DEVELOPMENT_RUNTIME,
     inclusion::applied_report,
     journal,
     node::Node,
-    observed::ObservedSnapshot,
     stub_node::{AFTER, Block, Chain, Outcome, serve},
     submission::pool_submission,
 };
