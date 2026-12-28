@@ -377,7 +377,6 @@
 "proofs/EligibilityRegistryVerification.lean": {"proof-budget": 1000},
 "proofs/EscrowVaultCompleteness.lean": {"proof-budget": 1500},
 "proofs/EscrowVaultPayout.lean": {"private-doc": 1},
-"proofs/FoundationSourceBridge.lean": {"proof-imports-test": 1},
 "proofs/FoundationSourceExecution.lean": {"proof-budget": 1000},
 "proofs/GuardedWitnessRelation.lean": {"private-doc": 1},
 "proofs/HelperCalls.lean": {"private-doc": 1},
