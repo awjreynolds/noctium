@@ -163,6 +163,8 @@ def run_lean(names, jobs):
         print(f"NOT RUN {name}, job {job} runs it")
     if unknown := sorted(set(names) & graph.keys() - every - separate.keys()):
         raise SystemExit(f"no job compiles {unknown}")
+    if silent := sorted(set(names) & graph.keys() - sweep["RESULTS"] - separate.keys()):
+        raise SystemExit("\n".join(f"NO RESULT {name}, and no other job runs it" for name in silent))
     return 1 if wrong else 3 if separate else 0
 
 
