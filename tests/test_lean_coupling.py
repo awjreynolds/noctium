@@ -167,6 +167,14 @@ class LeanCoupling(unittest.TestCase):
         found = CHECK["coupling_hits"](self.root, sorted(sources))
         return [(hit.rule, hit.path, hit.line, hit.text) for hit in found]
 
+    def test_bare_test_import_and_proof_sibling(self):
+        proof = "proofs/A.lean"
+        hits = self.hits({proof: "import Bridge\n", "tests/Bridge.lean": "import tests.B\n",
+                          "tests/B.lean": ""})
+        self.assertEqual([hit[:3] for hit in hits], [(TEST_IMPORT, proof, 1)])
+        self.assertIn("import Bridge", hits[0][3])
+        self.assertEqual(self.hits({proof: "import Local\n", "proofs/Local.lean": ""}), [])
+
     def test_each_direction_refuses_its_imports(self):
         for direction, pairs in REFUSED.items():
             for source, target in pairs:

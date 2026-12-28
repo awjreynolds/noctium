@@ -33,6 +33,7 @@ from tempfile import TemporaryDirectory
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+local_source = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))["local_source"]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
 EXPECTED = Path("tests/lean-expected-failures.json")
 CHECKED = ("contracts/", "tests/", "proofs/", "examples/", "scripts/", "sdk/")
@@ -136,11 +137,9 @@ def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
     for source in lean:
         local = {}
         for module in IMPORT.findall((root / source).read_text()):
-            path = module.replace(".", "/") + ".lean"
-            for candidate in (path, "tests/" + path, str(Path(source).parent / path)):
-                if candidate in lean and not candidate.startswith("Noctium"):
-                    local[module] = candidate
-                    break
+            candidate = local_source(source, module, lean)
+            if candidate and not candidate.startswith("Noctium"):
+                local[module] = candidate
         found[source] = local
     return found
 

@@ -13,6 +13,7 @@ from code_rules.hits import Hit
 from code_rules.lean import DECLARATION, blanked, spans
 from code_rules.source_size import DIVIDED
 from code_rules.sources import ToolError
+from lean_imports import local_source
 
 IMPORT = "wrong-import"
 STALE = "stale-import-exception"
@@ -180,21 +181,25 @@ def import_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """Report each import against the direction, each proof on a test and each stale exception."""
     listed = import_exceptions(root).items()
     excused = {(path, module) for path, modules in listed for module in modules}
-    graph: dict[str, list[tuple[int, str]]] = {}
+    paths = set(files)
+    graph: dict[str, list[tuple[int, str, str]]] = {}
     for path in files:
         source = module_name(path)
         if source.startswith(f"{LIBRARY}.") and area(source) is None:
             yield Hit(UNPLACED, path, 1, f"{source} has no area")
         graph[source] = []
         for line, target in imports(path, (root / path).read_text()):
+            original = target
+            if resolved := local_source(path, target, paths):
+                target = module_name(resolved)
             if (path, target) in excused and forbidden(source, target):
                 excused.remove((path, target))
             else:
-                graph[source].append((line, target))
+                graph[source].append((line, original, target))
     for path in files:
         source = module_name(path)
         seen = {source}
-        pending = [(line, target, target) for line, target in graph[source]]
+        pending = graph[source].copy()
         for line, first, target in pending:
             if target in seen:
                 continue
@@ -205,7 +210,7 @@ def import_hits(root: Path, files: list[str]) -> Iterator[Hit]:
                 reason = "" if rule == TEST_IMPORT else f": {area(source)} cannot depend on {area(target)}"
                 yield Hit(rule, path, line, f"import {first}{via}{reason}")
             else:
-                pending.extend((line, first, child) for _, child in graph.get(target, ()))
+                pending.extend((line, first, child) for _, _, child in graph.get(target, ()))
     for path, target in sorted(excused):
         yield Hit(STALE, EXCEPTIONS, 1, f"{path} -> {target}")
 
