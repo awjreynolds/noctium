@@ -46,6 +46,18 @@ def feature_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """Report each feature that a workflow or a script passes and no crate has."""
     known = crate_features(root, files)
     for name in files:
+        if name == "runtime/Cargo.toml":
+            text = (root / name).read_text()
+            dependencies = tomllib.loads(text).get("dependencies", {})
+            if "scale-value" in dependencies:
+                spec = dependencies["scale-value"]
+                if not isinstance(spec, dict) or spec.get("default-features") is not False or spec.get("features"):
+                    line = text[:text.rindex("scale-value")].count("\n") + 1
+                    yield Hit("scale-parser", name, line, "scale-value")
+        if name == "runtime/Cargo.lock":
+            text = (root / name).read_text()
+            if any(package["name"] == "base58" for package in tomllib.loads(text)["package"]):
+                yield Hit("scale-parser", name, text[:text.index("base58")].count("\n") + 1, "base58")
         if name.startswith(PLACES) and name.endswith(COMMANDS):
             for line, names in named_features(name, (root / name).read_text()):
                 for feature in sorted(set(names.split(",")) - known):

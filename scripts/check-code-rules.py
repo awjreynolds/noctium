@@ -56,6 +56,7 @@ RULES = {
     "plan-input-codec": "Decode initial and deferred inputs with plan_input_value.",
     "call-without-origin": "Pass the whole proof. A call without its origin is always refused.",
     "stale-impact-plan": "Use Impact schema 2 and supply circuit.sharedBindings.",
+    "scale-parser": "Keep base58 out of the runtime. Disable scale-value defaults and use no optional features.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
     "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
     "vague-refusal": "Any error passes this test. Name the expected error.",

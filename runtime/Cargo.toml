@@ -34,7 +34,7 @@ bip32 = { version = "0.5.3", optional = true }
 frame-metadata = { version = "23", optional = true }
 scale-info = { version = "2.11", optional = true }
 parity-scale-codec = { version = "3.7", optional = true }
-scale-value = { version = "0.18", optional = true }
+scale-value = { version = "0.18", default-features = false, optional = true }
 blake2 = { version = "0.10.6", optional = true }
 libc = { version = "0.2", optional = true }
 ledger = { package = "midnight-ledger-v10", git = "https://github.com/midnightntwrk/midnight-ledger", tag = "ledger-10.1.0.0-rc.2" }
