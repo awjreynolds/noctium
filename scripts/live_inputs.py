@@ -38,7 +38,7 @@ def program_files(root, target):
         files.update(p for p in (runtime / folder).rglob("*") if p.is_file())
     found = {str(p.relative_to(root)) for p in files}
     if target == "deployment_audit":
-        found.add("scripts/compiler_identity.py")
+        found.update(("scripts/compiler_identity.py", "scripts/cargo_target.py"))
         for name in SOURCES:
             source = root / name
             if source.is_dir():
