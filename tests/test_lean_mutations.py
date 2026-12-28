@@ -1,4 +1,9 @@
+import json
 import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -10,6 +15,86 @@ mutate = catalog["mutate"]
 
 
 class LeanMutationTests(unittest.TestCase):
+    def test_real_field_fault_requires_its_own_refusal(self):
+        source = Path("tests/Field.lean").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "lean-toolchain").write_text(Path("lean-toolchain").read_text())
+            shutil.copytree("Noctium", root / "Noctium")
+            (root / "tests").mkdir()
+            test = root / "tests/Field.lean"
+            for reason, status in (("modulus accepted", 0), ("different refusal", 1), ("pass", 1)):
+                with self.subTest(reason=reason):
+                    if reason == "pass":
+                        test.write_text(source.replace("failed (encode modulus)", "failed (encode (modulus + 1))"))
+                    else:
+                        test.write_text(source.replace("modulus accepted", reason))
+                    result = subprocess.run(
+                        [sys.executable, "-B", SCRIPT, "field1"], cwd=root,
+                        capture_output=True, text=True,
+                    )
+                    output = result.stdout + result.stderr
+                    self.assertEqual(result.returncode, status, output)
+                    self.assertIn("control Field pass", output)
+                    self.assertIn("restored Field pass", output)
+                    self.assertIn(reason, output)
+                    if reason == "pass":
+                        self.assertIn("field1 | Field:", output)
+                        self.assertIn("| pass | -", output)
+                    if status:
+                        self.assertIn("Uncaught or invalid: field1", output)
+                    else:
+                        self.assertIn("field1 | Field:", output)
+
+    def test_each_fault_names_one_check(self):
+        suites = catalog["suites"] | catalog["frontend_suites"]
+        for key, (anchor, reason) in catalog["checks"].items():
+            with self.subTest(key=key):
+                source = Path(f"tests/{suites[key]}.lean").read_text()
+                catalog["location"](source, anchor)
+                self.assertTrue(reason)
+        for anchor, _ in catalog["proof_checks"].values():
+            catalog["location"](Path("proofs/ByteTotalMigration.lean").read_text(), anchor)
+
+    def test_ambiguous_or_missing_guard(self):
+        for source in ("#guard other", "#guard firstOther", "#guard first\n#guard first"):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                catalog["location"](source, "#guard first")
+
+    def test_wrong_guard_and_unrelated_errors_are_not_catches(self):
+        source = "#guard first\n#guard second\n"
+        failure = "Expression\n  first\ndid not evaluate to `true`"
+        for errors in ([(1, failure)], [(2, "unknown identifier")],
+                       [(2, failure), (1, "unknown identifier")]):
+            with self.subTest(errors=errors), self.assertRaises(RuntimeError):
+                self.classify(source, ("#guard second", "false"), errors)
+
+    def test_proof_requires_the_named_theorem_and_reason(self):
+        source = "theorem entrypoint_effects : A := by\n  rfl\ntheorem impact_operations : B := by\n  rfl"
+        expected = catalog["proof_checks"]["order3"]
+        refusal = expected[1] + ": not definitionally equal"
+        self.classify(source, expected, [(2, refusal)])
+        for errors in ([(4, refusal)], [(2, "timeout")], [(2, refusal), (4, "unknown identifier")]):
+            with self.subTest(errors=errors), self.assertRaises(RuntimeError):
+                self.classify(source, expected, errors)
+
+    def test_guard_messages_require_the_actual_refusal(self):
+        source = "#guard_msgs in\nnoctium_circuit Duplicate where\nend\n"
+        expected = ("#guard_msgs in noctium_circuit Duplicate", "error: invalid declaration")
+        mismatch = catalog["MISMATCH"] + "\n\n"
+        self.classify(source, expected, [(1, mismatch + expected[1]), (2, "invalid declaration")])
+        for wrong in ("", "error: timeout", "error: invalid declaration extra"):
+            with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
+                self.classify(source, expected, [(1, mismatch + wrong)])
+
+    def classify(self, source, expected, errors):
+        path = "tests/Example.lean"
+        stdout = "\n".join(json.dumps({
+            "severity": "error", "fileName": path, "pos": {"line": line}, "data": message,
+        }) for line, message in errors)
+        result = subprocess.CompletedProcess([], 1, stdout, "")
+        return catalog["classify"](result, path, source, expected)
+
     def test_every_catalog_entry_changes_its_source(self):
         for key, case in catalog["faults"].items():
             with self.subTest(key=key):
