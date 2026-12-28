@@ -26,7 +26,8 @@ const value = amount.deserialize(frame)
 
 In a browser, serve the packaged JS and Wasm files side by side. Replace
 the Node host import with `import * as runtime from "@noctium/sdk/noctium_witness.js"`
-and the call to `openValueRuntime()` with `await runtime.default()`.
+and the call to `openValueRuntime()` with `await runtime.default()`. Include
+`DOM` and `ESNext.Disposable` in the TypeScript `lib` list for Wasm declarations.
 The same Rust control operations run locally on both hosts. No witness,
 wallet, proof or network connection enters the conversion.
 

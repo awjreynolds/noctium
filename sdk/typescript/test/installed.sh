@@ -27,10 +27,12 @@ for host in node browser; do
   cp "$scratch/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
     "$sdk/test/proof/app.ts" "$sdk/test/proof/scalar-fixture.mjs" "$sdk/test/installed/consumer.ts" \
     "$sdk/test/installed/call-host.ts" "$sdk/test/installed/$host.mjs" "$dir/"
-  if [[ "$host" == node ]]; then cp "$sdk/test/installed/value-wire.ts" "$dir/"; fi
-  opts=(--module NodeNext --lib ES2022)
-  if [[ "$host" == browser ]]; then
-    opts=(--module ESNext --moduleResolution Bundler --customConditions browser --lib ES2022,DOM)
+  if [[ "$host" == node ]]; then
+    cp "$sdk/test/installed/value-wire.ts" "$dir/"
+    opts=(--module NodeNext --lib ES2022)
+  else
+    cp "$sdk/test/installed/browser-value-wire.ts" "$dir/"
+    opts=(--module ESNext --moduleResolution Bundler --customConditions browser --lib "ES2022,DOM,ESNext.Disposable")
   fi
   "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
     --target ES2022 "${opts[@]}" "$dir"/*.ts
