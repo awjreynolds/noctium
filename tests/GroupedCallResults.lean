@@ -173,3 +173,43 @@ noctium_contract WrongReceiptType where
     return observed : PaymentCount := disclose(result.amount)
   end
 end
+
+noctium_interface OneFieldPayment where
+  entry pay accepts [] yields [receipt := fields(amount : UInt 8)]
+end
+
+noctium_circuit oneFieldInput where
+  public target : ContractRef OneFieldPayment
+end
+
+noctium_contract SingleProjection where
+  entry forward uses oneFieldInput where
+    let reply := call target.pay()
+    return seen : UInt 8 := disclose(reply.amount)
+  end
+end
+
+/-- error: duplicate Noctium value 'reply' -/
+#guard_msgs (substring := true) in
+noctium_contract ReboundReceipt where
+  entry forward uses oneFieldInput where
+    let reply := call target.pay()
+    let reply := call target.pay()
+  end
+end
+
+noctium_interface GroupedRequest where
+  entry pay accepts [request := fields(amount : UInt 8)] yields [receipt := fields(amount : UInt 8)]
+end
+
+noctium_circuit groupedRequestInput where
+  public target : ContractRef GroupedRequest
+end
+
+/-- error: call requires scalar arguments. Use callCommitment for grouped arguments -/
+#guard_msgs (substring := true) in
+noctium_contract NoGroupedArguments where
+  entry forward uses groupedRequestInput where
+    let reply := call target.pay(7)
+  end
+end
