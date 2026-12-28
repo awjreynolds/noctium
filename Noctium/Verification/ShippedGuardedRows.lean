@@ -459,7 +459,7 @@ theorem Continues.lowerLedgerOperations {ctx : EvalContext} {types : TypeEnv}
       guard.validate Capabilities.crypto types = .ok () ∧
       ∃ active, guard.eval ctx values = .ok active) :
     Continues hash inputs normalAliases values (Zkir.lowerLedgerOperations plan) := by
-  rw [Zkir.lowerLedgerOperations, if_pos aligned]
+  rw [Zkir.lowerLedgerOperations, ite_eq_left aligned]
   refine .forIn (fun item listed _ => .bind (.forIn (fun group inside _ => ?_) ()) fun _ =>
     .of_pure _) ()
   refine .bind (.mapM fun field present => ?_) fun operands =>

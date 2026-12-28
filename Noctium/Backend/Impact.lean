@@ -977,9 +977,9 @@ theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
     rename_i count
     cases ok
     by_cases empty : plan.activityGuards.isEmpty = Bool.true
-    · exact Or.inl (by simp only [if_pos empty, List.isEmpty_nil])
+    · exact Or.inl (by simp only [ite_eq_left empty, List.isEmpty_nil])
     · right
-      simp only [if_neg empty]
+      simp only [ite_eq_right empty]
       exact expandGuards_length operations plan.activityGuards
         (count.trans (aligned.resolve_left empty).symm)
 

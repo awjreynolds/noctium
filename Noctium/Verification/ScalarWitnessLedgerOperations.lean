@@ -428,7 +428,7 @@ private theorem lowerLedgerOperations_aliasComplete_unGuarded (ctx : EvalContext
           for fields in item.1.fieldGroups do
             Zkir.bindPublicGuarded guard (← fields.mapM Zkir.lowerExpr)
           pure (ForInStep.yield ())) := by
-    simp only [Zkir.lowerLedgerOperations, if_pos aligned]
+    simp only [Zkir.lowerLedgerOperations, ite_eq_left aligned]
     rfl
   rw [exactStage]
   have bodyEq : (fun (item : Impact.Op × Nat) (_ : Unit) => do
