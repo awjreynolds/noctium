@@ -50,6 +50,25 @@ class RuntimeDependencies(unittest.TestCase):
             "ObservedInclusion", "ObservedSnapshot", "ProofCache", "Rpc", "ExplicitSeal",
         })
 
+    def test_runtime_layers(self):
+        root = Path(__file__).resolve().parents[1]
+        table = (root / "docs/designs/runtime-layers.md").read_text()
+        levels = {}
+        for level, row in re.findall(r"^\| (\d+) \| [^|]+ \| ([^|]+) \|$", table, re.M):
+            for name in re.findall(r"`([^`]+)`", row):
+                self.assertNotIn(name, levels)
+                levels[name] = int(level)
+        graph = DEPENDENCIES.dependencies(DEPENDENCIES.production(root / "runtime/src"))
+        layers = {}
+        for name in graph.keys() - {"lib"}:
+            group = name.partition("::")[0] + "::*"
+            layers[name] = levels.get(name, levels.get(group) if "::" in name else None)
+            self.assertIsNotNone(layers[name], name)
+        self.assertEqual({
+            (user, target) for user in layers for target in graph[user] - {"lib"}
+            if layers[user] < layers[target]
+        }, set())
+
     def test_preparation_dispatch_dependencies(self):
         sources = DEPENDENCIES.production(Path(__file__).resolve().parents[1] / "runtime/src")
         prefix = "preparation::cursor::"

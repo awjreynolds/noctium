@@ -1,6 +1,6 @@
 # Layers of the Rust runtime
 
-The runtime has 144 modules without tests. A module may use its own layer and the layers below it. This page puts each module in one layer and names every edge that lay on a cycle, its cause and the move that removes it. Counts are of 28 December 2026, on the branch of Night 224. Delete the lists of edges when the last one is gone.
+The table covers every production module except the crate root. A module may use its own layer and the layers below it. This page puts each module in one layer and names every edge that lay on a cycle, its cause and the move that removes it. Counts are of 28 December 2026, on the branch of Night 224. Delete the lists of edges when the last one is gone.
 
 `tests/test_code_rules.py` rejects every cycle in the production module graph. Nights 222 and 223 removed the last four edges on cycles. The counts below describe the earlier analysis.
 
@@ -24,14 +24,14 @@ From bottom to top. `x::*` means the modules below `x` that no other row names.
 | Layer | Name | Modules |
 | --- | --- | --- |
 | 1 | Base | `profile`, `primitives`, `sha256`, `wipe`, `jubjub`, `foreign`, `aggregates::limits`, `scalars`, `root_layout`, `state_layout`, `lifecycle`, `private_config`, `inner_proofs`, `circuit`, `circuit_keys`, `host::private_json` |
-| 2 | Shared chain types | `client_error`, `transaction_types`, `chain_view`, `proof_error`, `proof_parameters`, `chain_parameters`, `transaction_shape`, `unshielded_caller`, `unshielded_mint` |
+| 2 | Shared chain types | `client_error`, `transaction_types`, `chain_view`, `observed`, `proof_error`, `proof_parameters`, `chain_parameters`, `transaction_shape`, `unshielded_caller`, `unshielded_mint` |
 | 3 | Values, plans and state layout | `value`, `value::*`, `aggregates`, `aggregates::*`, `expression`, `expression::*`, `plan`, `plan::*`, `ledger_schema`, `ledger_schema::*`, `amounts`, `call_inputs`, `return_views`, `witness`, `compiler_record`, `merkle` |
-| 4 | Execution | `host`, `control`, `control::*`, `native_state`, `native_state::*`, `impact_widths`, `environment`, `preparation`, `preparation::*`, `constructor`, `replay`, `shielded` |
-| 5 | Artifacts | `artifacts`, `certified_pair` |
-| 6 | Native calls | `assembly`, `assembly::prepared_callee`, `composition_wire`, `funding` |
-| 7 | Proofs | `proof`, `proof::composition`, `proof::ir_maintenance`, `proof::maintenance_proposal`, `proof::staged_calls` |
-| 8 | Client | `client`, `client::*`, `assembly::continuation` |
-| 9 | Hosts | `native_client`, `witness_execution`, `localnet`, `localnet::*`, `proof::layout_migration`, `deployment_audit` |
+| 4 | Execution | `host`, `control`, `control::*`, `native_state`, `native_state::*`, `impact_widths`, `environment`, `preparation`, `preparation::*`, `constructor`, `constructor::*`, `replay`, `shielded` |
+| 5 | Artifacts | `artifacts`, `artifacts::*`, `certified_pair` |
+| 6 | Native calls | `assembly`, `assembly::*`, `assembly::prepared_callee`, `composition_wire`, `funding` |
+| 7 | Proofs | `proof`, `proof::*`, `proof::composition`, `proof::ir_maintenance`, `proof::maintenance_proposal`, `proof::staged_calls` |
+| 8 | Client | `client`, `client::*`, `proof::restore`, `assembly::continuation` |
+| 9 | Hosts | `native_client`, `native_client::*`, `witness_execution`, `witness_execution::*`, `localnet`, `localnet::*`, `proof::layout_migration`, `deployment_audit` |
 | 10 | Host interfaces | `abi_guard`, `native_ffi`, `native_ffi::*`, `control_ffi`, `collection_ffi`, `localnet_ffi`, `browser_transport` |
 
 `lib` is the front of the crate and stands outside the layers. `assembly::continuation` proves the calls that it builds, and `proof::layout_migration` drives a client. Both therefore stand above the folder that holds them. `aggregates::limits` has only constants, and `scalars` needs one of them.
