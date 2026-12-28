@@ -17,7 +17,7 @@ For this exercise, replace the empty brief with these example answers after page
   "securityContact": "Local exercise author",
   "ruleDescriptions": {
     "Contract.payout": "A successful claim credits a fresh account with a positive payout and deducts exactly the same amount from the reserve.",
-    "Contract.allClaims": "Across any finite history of claims from deployment, total paid plus the remaining reserve equals 100.",
+    "Contract.allClaims": "Across any finite history of claim calls from the initial state, total paid plus the remaining reserve equals 100.",
     "Contract.payoutCap": "Across the same histories, total paid never exceeds 100."
   }
 }
