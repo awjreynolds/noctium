@@ -779,7 +779,7 @@ theorem step_operations {plan : Impact.Plan} (aligned : plan.Aligned)
     Step layout before after context (plan.operations.zipIdx.flatMap (operationParts plan))
       (lowerLedgerOperations plan) (ReuseFree.lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations ReuseFree.lowerLedgerOperations
-  rw [ite_eq_left aligned]
+  simp only [ite_eq_left aligned]
   refine Step.done (Step.each (fun item _ before after run => ?_) (fun _ =>
     ⟨Yields.bind fun _ => .pure, Yields.bind fun _ => .pure⟩) run)
   obtain ⟨operation, index⟩ := item
