@@ -35,7 +35,7 @@ Only run trusted Lean projects. The local build uses checksums for consistency a
 
 ## Prepare the Owned sequence
 
-Run `python3 -B tests/owned-candidate.py` after the rehearsal build to install a fresh TEST copy, exercise the [Owned guide](../../docs/guide/owner.md) offline and check the review pack after removing the original. The test uses public example keys and two empty caches. Only the first explicit fetch has network access. The second walk imports the first cache offline. Set `NOCTIUM_PARAMETER_SOURCE` to an existing cache for two offline imports. Both walks deny checkout access. It starts no node.
+Run `python3 -B tests/owned-candidate.py` after the rehearsal build to install a fresh TEST copy, exercise the [Owned guide](../../docs/guide/owner.md) offline and check the review pack after removing the original. The test uses public example keys and two empty caches. Only the first explicit fetch has network access. The second walk imports the first cache offline. Set `NOCTIUM_SAVE_PARAMETERS` to a new directory to preserve the checked first fetch. For a retry without network, set `NOCTIUM_PARAMETER_SOURCE` to this directory. The first walk restores the saved cache, and the second imports from it. Both walks deny checkout access. It starts no node.
 
 For a separate local run, put the matching installation on PATH. Start in the repository root. Choose a new directory. The first command creates a project, runs seven tests with 16 replay calls and locks circuit replacement. Stop here to prepare without Docker.
 
