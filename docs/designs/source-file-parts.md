@@ -4,23 +4,7 @@ Line numbers at `2f8b76694`, 28 December 2026. The reasons and the graph are in 
 
 A number is the first line of a piece. The piece ends before the next number, whatever part that belongs to. A part with several numbers collects them in this order. An attribute, a doc text and a `set_option … in` go with the declaration below them.
 
-**`Noctium/IR.lean`** → `Noctium/IR/`, by concept. "←" means "imports"; an import that another one brings along is left out.
-
-- What a contract is made of. `Expression`: the typed expression. `HashLayout` ← Expression: fields and widths of a hashed value. `LedgerValue` ← Expression: nested ledger values, paths into them, record fields
-- `Circuit` ← Expression: inputs, outputs, call and return views. `Effect` ← LedgerValue: events, claims, one state or token effect. `Contract` ← Circuit, Effect: state, constructor, entrypoint, contract
-- What makes it valid. `ValidationBasis`: capabilities, diagnostic, types. `ExpressionValidation` ← HashLayout, ValidationBasis. `LedgerValidation` ← ExpressionValidation, LedgerValue. `CircuitValidation` ← Circuit, ExpressionValidation
-- `ConstructorValidation`, `EffectValidation` ← Contract, LedgerValidation. `ReturnValidation` ← Contract, ExpressionValidation. `EntrypointValidation` ← CircuitValidation, EffectValidation, ReturnValidation
-- `IR.lean` ← ConstructorValidation, EntrypointValidation: `Contract.validate`, the check of the whole contract
-- Exposed, with the prefix `Noctium.IR.`: `validateStateScalar`, `validateCellOrKeyScalar`, `Constructor.validate`. The first plan exposed 9 names. The record-map lookups stay with the effect check, their only user
-
-**`Noctium/Modules.lean`** → `Noctium/Modules/`, internal. Shared helpers are in `Noctium.Modules.Internal`; the front end and the module authors import `Noctium.Modules`.
-
-- `Definition`: what an author registers. `Limits`: size limits and refusals. `DefinitionValidation` ← both: a registered module is well formed
-- `Arguments` ← Definition, Limits: types and numbers put in for parameters. `Instance` ← Definition, Limits: an expanded module and the lookup of its members. `InstanceKey` ← Arguments, Instance: its canonical bytes and digest
-- `Expansion` ← DefinitionValidation, InstanceKey: from a root to all instances
-- `Operation` ← Instance: one entrypoint with its state effects and returns. `ContractPlan` ← Operation: state, constructor and entrypoints of a root, and the finished contract
-- `Specialization` ← Arguments, ContractPlan: the generic circuits of a plan. `Modules.lean` ← Expansion, Specialization: answers one request
-- 32 names are exposed, at most 8 by one part. The script proposed three parts with 22 names, but its parts mix concepts
+**`Noctium/IR.lean`** → [14 parts](../../Noctium/IR/README.md) and **`Noctium/Modules.lean`** → [10 internal parts](../../Noctium/Modules/README.md). Done. The first plan of `IR` had 7 parts and exposed 9 names. The code allowed 3: the record-map lookups stay with the effect check, their only user, and the bind lemma with the entrypoint check. For `Modules` the script proposed 3 parts with 22 names, but they mixed concepts. The 10 parts share 32 names, at most 8 from one part, behind a namespace that the code rules guard.
 
 **`Noctium/Backend/Impact.lean`** → `Noctium/Backend/Impact/`
 

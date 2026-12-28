@@ -40,8 +40,8 @@ Many small files that all reach into each other are no better than one large fil
 | File | Private names | Exposed: first plan → best found | Verdict |
 | --- | --- | --- | --- |
 | `Backend/Impact.lean`, 187 KB | 146 | 71 → **6**, no circle | Divide: 6 parts |
-| `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divide: 14 parts and the root, see [the list](source-file-parts.md) |
-| `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divide: 10 internal parts and the root. More names, but each part has one concept |
+| `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divided: 14 parts and the root, see [its page](../../Noctium/IR/README.md) |
+| `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
 | `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
 | `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Both ends leave (3 names). 308 KB wait |
 | `Helpers.lean`, 267 KB | 195 | 102 → 80 | `Program` leaves (0 names). 242 KB wait |
