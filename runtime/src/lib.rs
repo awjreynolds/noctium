@@ -73,6 +73,8 @@ pub mod merkle;
 pub mod native_ffi;
 pub mod profile;
 pub mod proof;
+mod proof_error;
+mod proof_parameters;
 // Reply constructors live in explicitly selected native host adapters.
 pub mod client;
 pub mod control;

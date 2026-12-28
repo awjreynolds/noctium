@@ -2,16 +2,10 @@
  "abi_guard": [
   "native_ffi"
  ],
- "artifacts": [
-  "proof"
- ],
  "assembly": [
-  "artifacts",
-  "chain_parameters",
   "unshielded_caller"
  ],
  "assembly::continuation": [
-  "artifacts",
   "assembly",
   "assembly::prepared_callee",
   "client",
@@ -19,16 +13,11 @@
   "proof::composition"
  ],
  "assembly::prepared_callee": [
-  "artifacts",
   "assembly",
   "client"
  ],
- "chain_parameters": [
-  "proof"
- ],
  "client": [
   "assembly",
-  "chain_parameters",
   "client::outcome",
   "funding",
   "localnet",
@@ -43,7 +32,6 @@
  ],
  "collection_ffi": [
   "abi_guard",
-  "artifacts",
   "merkle",
   "native_ffi"
  ],
@@ -90,9 +78,7 @@
  ],
  "native_ffi": [
   "abi_guard",
-  "artifacts",
   "assembly",
-  "chain_parameters",
   "client",
   "composition_wire",
   "control_ffi",
@@ -106,7 +92,6 @@
  ],
  "native_ffi::typed_call": [
   "abi_guard",
-  "artifacts",
   "assembly::continuation",
   "client",
   "localnet",
@@ -124,7 +109,6 @@
   "preparation"
  ],
  "proof": [
-  "artifacts",
   "assembly",
   "client",
   "funding",
@@ -137,13 +121,11 @@
   "unshielded_caller"
  ],
  "proof::composition": [
-  "artifacts",
   "assembly",
   "composition_wire",
   "proof"
  ],
  "proof::ir_maintenance": [
-  "artifacts",
   "assembly",
   "proof",
   "proof::maintenance_proposal"
@@ -153,7 +135,6 @@
   "proof"
  ],
  "proof::staged_calls": [
-  "artifacts",
   "collection_ffi",
   "proof"
  ],
@@ -165,9 +146,7 @@
   "proof"
  ],
  "witness_execution": [
-  "artifacts",
   "assembly",
-  "chain_parameters",
   "client",
   "client::outcome",
   "funding",
