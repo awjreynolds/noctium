@@ -1,7 +1,11 @@
 //! Contract calls that receive, send, merge or mint shielded coins.
 //!
 //! The calls run first. What they staged, and nothing else, decides the shielded offer.
-use super::{DEVELOPMENT_GENESIS, DevelopmentFunding, Error, ProofCache, Result, check};
+use super::{
+    DevelopmentFunding, ProofCache,
+    error::{Error, Result, check},
+    image::DEVELOPMENT_GENESIS,
+};
 use crate::{
     client::{BoundTransaction, ShieldedFunding, SigningAdapter, Snapshot},
     funding::CONTRACT_SEGMENT,

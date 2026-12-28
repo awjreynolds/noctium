@@ -1,13 +1,21 @@
 //! A loopback JSON-RPC node with scripted finalized blocks and synthetic runtime metadata.
-use super::*;
-use frame_metadata::v16::{
-    CustomMetadata, EnumDeprecationInfo, ExtrinsicMetadata, ItemDeprecationInfo, OuterEnums,
-    PalletCallMetadata, PalletEventMetadata, PalletMetadata, PalletStorageMetadata,
-    StorageEntryMetadata, StorageEntryModifier, StorageEntryType,
+use crate::client::BoundTransaction;
+use base_crypto::hash::HashOutput;
+use coin_structure::contract::ContractAddress;
+use frame_metadata::{
+    RuntimeMetadata, RuntimeMetadataPrefixed,
+    v16::{
+        CustomMetadata, EnumDeprecationInfo, ExtrinsicMetadata, ItemDeprecationInfo, OuterEnums,
+        PalletCallMetadata, PalletEventMetadata, PalletMetadata, PalletStorageMetadata,
+        RuntimeMetadataV16, StorageEntryMetadata, StorageEntryModifier, StorageEntryType,
+    },
 };
+use parity_scale_codec::Encode;
 use scale_info::{TypeInfo, meta_type};
+use serde_json::{Value as Json, json};
 use std::{
-    io::{BufRead, BufReader, Write},
+    collections::BTreeMap,
+    io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     sync::{Arc, Mutex},
 };

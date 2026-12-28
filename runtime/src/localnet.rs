@@ -1,4 +1,8 @@
 //! Opt-in host adapter. Every endpoint, network policy, deadline and wallet seed is explicit.
+mod codec;
+mod error;
+mod headers;
+mod image;
 #[path = "localnet_store.rs"]
 pub mod journal;
 #[cfg(test)]
@@ -8,6 +12,7 @@ mod shielded_call;
 pub(crate) mod stub_node;
 #[cfg(test)]
 mod tests;
+
 use crate::{
     Db,
     client::{
@@ -21,8 +26,14 @@ use base_crypto::{
     hash::HashOutput,
     time::Timestamp,
 };
+use codec::{hash_text, hex_bytes, native_bytes, native_decode};
 use coin_structure::contract::ContractAddress;
+pub use error::{Error, WitnessPreparationError};
+use error::{Result, check};
 use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed, v16::RuntimeMetadataV16};
+use headers::{block_number, check_observed_head, validate_finalized_tip, validate_parent};
+pub use image::DEVELOPMENT_GENESIS;
+use image::DEVELOPMENT_RUNTIME;
 #[cfg(test)]
 use ledger::events::EventDetails;
 use ledger::{
@@ -37,85 +48,7 @@ use reqwest::blocking::Client;
 use scale_info::{PortableRegistry, TypeDef, TypeDefPrimitive};
 use scale_value::{Composite, Value as ScaleValue, ValueDef};
 use serde_json::{Value as Json, json};
-use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize};
-use std::{cell::RefCell, collections::BTreeMap, io::Read, sync::LazyLock, time::Duration};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Error {
-    Policy,
-    Transport,
-    Limit,
-    Response,
-    Network,
-    Metadata,
-    State,
-    Replay,
-    ReceiptRejected(ReceiptCheckReason),
-    Proof,
-    Storage,
-}
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::ReceiptRejected(reason) => write!(f, "noctium_localnet_receipt_{reason:?}"),
-            _ => write!(f, "noctium_localnet_{self:?}"),
-        }
-    }
-}
-impl std::error::Error for Error {}
-
-#[derive(Debug)]
-pub enum WitnessPreparationError {
-    Node(Error),
-    Witness(crate::witness_execution::Error),
-}
-impl std::fmt::Display for WitnessPreparationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Node(error) => error.fmt(f),
-            Self::Witness(error) => error.fmt(f),
-        }
-    }
-}
-impl std::error::Error for WitnessPreparationError {}
-type Result<T> = std::result::Result<T, Error>;
-fn check(value: bool, error: Error) -> Result<()> {
-    if value { Ok(()) } else { Err(error) }
-}
-fn hex_bytes(value: &Json) -> Result<Vec<u8>> {
-    hex::decode(
-        value
-            .as_str()
-            .ok_or(Error::Response)?
-            .strip_prefix("0x")
-            .unwrap_or(value.as_str().ok_or(Error::Response)?),
-    )
-    .map_err(|_| Error::Response)
-}
-fn hash_text(value: &Json) -> Result<String> {
-    let bytes = hex_bytes(value)?;
-    check(bytes.len() == 32, Error::Response)?;
-    Ok(hex::encode(bytes))
-}
-
-pub const DEVELOPMENT_GENESIS: &str =
-    "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
-
-#[derive(serde::Deserialize)]
-struct DevelopmentRuntime {
-    code: String,
-    metadata: String,
-}
-static DEVELOPMENT_RUNTIME: LazyLock<DevelopmentRuntime> = LazyLock::new(|| {
-    let list: Json = serde_json::from_str(include_str!("../../midnight-releases.json"))
-        .expect("the release list is JSON");
-    let node = list["releases"]
-        .as_array()
-        .and_then(|releases| releases.iter().find(|release| release["name"] == "node"))
-        .expect("the release list names the node");
-    serde_json::from_value(node["developmentRuntime"].clone())
-        .expect("the node release has a development runtime")
-});
+use std::{cell::RefCell, collections::BTreeMap, io::Read, time::Duration};
 
 pub struct Rpc {
     client: Client,
@@ -535,14 +468,6 @@ fn phase(value: &ScaleValue<u32>) -> Result<u32> {
         "Finalization" => Ok(u32::MAX),
         _ => Err(Error::Metadata),
     }
-}
-fn native_decode<T: Deserializable + Tagged>(bytes: &[u8]) -> Result<T> {
-    tagged_deserialize(bytes).map_err(|_| Error::State)
-}
-fn native_bytes<T: Serializable>(value: &T) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    Serializable::serialize(value, &mut bytes).map_err(|_| Error::State)?;
-    Ok(bytes)
 }
 
 enum ReplayTransaction {
@@ -1649,23 +1574,6 @@ impl IntentSearch {
     }
 }
 
-fn block_number(header: &Json) -> Result<u64> {
-    let number = header["number"].as_str().ok_or(Error::Response)?;
-    u64::from_str_radix(number.trim_start_matches("0x"), 16).map_err(|_| Error::Response)
-}
-
-/// Refuse a finalized head that contradicts the snapshot this node already replayed. A node that
-/// moved behind it could hide an inclusion and make a landed attempt look pending.
-fn check_observed_head(known: Option<(u64, String)>, height: u64, hash: &str) -> Result<()> {
-    let Some((known_height, known_hash)) = known else {
-        return Ok(());
-    };
-    check(
-        height > known_height || (height == known_height && hash == known_hash),
-        Error::Replay,
-    )
-}
-
 fn exact_copies(extrinsics: &[Json], expected: &[u8]) -> Vec<usize> {
     let mut copies = Vec::new();
     for (index, encoded) in extrinsics.iter().enumerate() {
@@ -1799,12 +1707,6 @@ fn midnight_events(events: &ScaleValue<u32>, index: usize) -> Result<Vec<&ScaleV
     Ok(found)
 }
 
-fn validate_parent(previous: Option<&str>, parent: &str) -> Result<()> {
-    check(previous.is_none_or(|hash| hash == parent), Error::Replay)
-}
-fn validate_finalized_tip(last: Option<&str>, finalized: &str) -> Result<()> {
-    check(last.is_none_or(|hash| hash == finalized), Error::Replay)
-}
 fn cache_matches(cache: &ReplayCache, snapshot: &Snapshot) -> bool {
     cache.hash == snapshot.finalized_hash
         && cache.height == snapshot.height
