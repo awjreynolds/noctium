@@ -165,12 +165,16 @@ mod tests {
         for atoms in [
             vec![LONGEST_TEXT - 1],
             vec![LONGEST_TEXT],
-            vec![LONGEST_TEXT + 1],
             vec![16_380, 16_378],
-            vec![16_380, 16_379],
         ] {
-            let accepted = joined_cell(&[unchecked(&atoms)]).is_ok();
-            assert_eq!(read_back(unchecked(&atoms)).is_ok(), accepted, "{atoms:?}");
+            read_back(joined_cell(&[unchecked(&atoms)]).unwrap()).unwrap();
+        }
+        for atoms in [vec![LONGEST_TEXT + 1], vec![16_380, 16_379]] {
+            refused(joined_cell(&[unchecked(&atoms)]), "the limit is");
+            refused(
+                read_back(unchecked(&atoms)),
+                "Cell exceeded maximum bound of 32768",
+            );
         }
     }
 

@@ -31,7 +31,6 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
-/-- The most logical OpaqueBytes that fit one ledger cell together with their terminator byte. -/
 def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes - 1
 
 /-- Logical OpaqueBytes are distinct from the canonical FAB atom. The marker

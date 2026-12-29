@@ -31,7 +31,6 @@ def bytesChunkWidth (length index : Nat) : Nat := min 31 (length - index * 31)
 
 def maxCellBytes : Nat := 32_768
 
-/-- The longest UTF-8 text that fits one ledger cell. -/
 def maxOpaqueStringBytes : Nat :=
   let lengthHeader := 3
   let alignment := 1
