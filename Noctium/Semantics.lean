@@ -686,6 +686,36 @@ def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
   let returned ← Entrypoint.evalReturns ctx entry finalEnv
   pure (outputs ++ returned, next)
 
+structure PendingLedgerCall where
+  outputs : EvalEnv
+  candidate : LedgerState
+  claims : Array PendingCallClaim
+
+def Entrypoint.hasCallClaims (entry : Entrypoint) : Bool :=
+  entry.effects.any fun effect => effect matches .claimContractCall ..
+
+def Entrypoint.runPendingLedger (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
+    (state : LedgerState) : Except String PendingLedgerCall := do
+  unless entry.hasCallClaims do
+    let (outputs, next) ← entry.run ctx env state
+    return ⟨outputs, next, #[]⟩
+  match Disclosure.entrypoint entry with
+  | .error diagnostic => throw diagnostic.message
+  | .ok _ => pure ()
+  let outputs ← entry.circuit.run ctx env
+  let (finalEnv, next, claims) ← runEffectsPendingLedger ctx entry.effects entry.effectGuards
+    (outputs ++ env) state.resetCallEffects
+  let returned ← Entrypoint.evalReturns ctx entry finalEnv
+  return ⟨outputs ++ returned, next, claims⟩
+
+theorem Entrypoint.runPendingLedger_without_claims (ctx : EvalContext) (entry : Entrypoint)
+    (env : EvalEnv) (state : LedgerState) (absent : entry.hasCallClaims = false) :
+    entry.runPendingLedger ctx env state =
+      (entry.run ctx env state).map fun (outputs, next) => ⟨outputs, next, #[]⟩ := by
+  unfold Entrypoint.runPendingLedger
+  rw [absent]
+  cases entry.run ctx env state <;> rfl
+
 /-- A small optimization whose correctness does not depend on the backend or hash. -/
 def pruneTrue : List (Expr .bool) → List (Expr .bool)
   | [] => []
