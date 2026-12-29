@@ -119,7 +119,8 @@ def tidy (fact : Name) (stored : Bool) : OpenM Unit := do
   let target := mkIdent fact
   evalTactic (← `(tactic| try simp only [entry_fact, Value.pack, defaultDenote, List.nil_append,
     List.cons_append, List.append_nil,
-    ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, Option.some.injEq,
+    ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceMul,
+    Option.some.injEq,
     Nat.zero_add, Value.native.injEq, Value.bool.injEq, Value.uint.injEq,
     Value.bytes.injEq, Value.jubjubScalar.injEq, $[$known:term],*] at $target:ident))
 
@@ -534,7 +535,7 @@ def openEntry (source : Ident) : TacticM Unit := withMainContext do
     evalTactic (← `(tactic| dsimp only [List.nil_append, List.cons_append] at $run:ident))
     if guards.isAppOf ``List.nil then
       evalTactic (← `(tactic| rw [run_unguarded] at $run:ident))
-      evalTactic (← `(tactic| dsimp only [List.map_cons, List.map_nil] at $run:ident))
+      evalTactic (← `(tactic| simp only [List.map_cons, List.map_nil] at $run:ident))
     let total := listLength effects
     openEffects (part `run) 1 total 0
     allGoals do
@@ -576,7 +577,7 @@ def openEvaluated (source : Ident) : TacticM Unit := withMainContext do
     openValue depth fact source.getId.toString : OpenM Unit).run context
 
 def checkedOpening (act : TacticM Unit) : TacticM Unit :=
-  Term.withoutErrToSorry <| Tactic.withoutRecover do
+  Term.withoutErrToSorry <| Tactic.withoutRecover <| Tactic.focus do
     let goal ← getMainGoal
     act
     if (← instantiateMVars (.mvar goal)).hasSorry then throwError "a step is left unproved"

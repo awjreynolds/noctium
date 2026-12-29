@@ -1,6 +1,7 @@
 import Noctium.Verification.EntrySteps
 
 namespace Noctium.Verification.Entry
+open Outcomes (bind_ok)
 open SourceEffects (runEffectsWithEnv_cons_step)
 
 variable {ctx : EvalContext} {env next : EvalEnv} {state after : LedgerState}

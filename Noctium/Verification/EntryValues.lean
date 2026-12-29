@@ -1,7 +1,9 @@
 import Noctium.Verification.EntryRules
+import Noctium.Verification.Outcomes
 
 namespace Noctium.Verification.Entry
 open SourceEffects (canonicalValue)
+open Outcomes (bind_ok)
 
 attribute [entry_fact] decide_eq_true_eq decide_eq_false_iff_not beq_iff_eq bne_iff_ne
   Bool.not_eq_true Bool.not_eq_false Bool.not_eq_true' Bool.not_eq_false' Bool.and_eq_true
@@ -16,10 +18,6 @@ deriving instance ReflBEq, LawfulBEq for Foreign.Point
 deriving instance ReflBEq, LawfulBEq for Foreign.Kind
 deriving instance ReflBEq, LawfulBEq for Ty
 deriving instance ReflBEq, LawfulBEq for Value
-
-theorem bind_ok {α β : Type} {first : Except String α} {next : α → Except String β} {result : β} :
-    (first >>= next) = .ok result ↔ ∃ value, first = .ok value ∧ next value = .ok result := by
-  cases first <;> simp [Bind.bind, Except.bind]
 
 theorem pure_ok {α : Type} {value result : α} :
     (pure value : Except String α) = .ok result ↔ value = result := by
@@ -202,19 +200,21 @@ private theorem ranged {maximum number value : Nat} {bound : Prop} [Decidable bo
 
 @[entry_rule] theorem value_uadd {m n value : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
     (evaluated : (Expr.uadd left right).eval ctx env = .ok value) :
-    ∃ x y : Nat, left.eval ctx env = .ok x ∧ right.eval ctx env = .ok y ∧ x + y = value := by
+    ∃ x y : Nat, left.eval ctx env = .ok x ∧ right.eval ctx env = .ok y ∧
+      Fits ctx (.uint (m + n)) (x + y) ∧ x + y = value := by
   rw [Expr.eval, bind_ok] at evaluated
   obtain ⟨x, first, evaluated⟩ := evaluated
   obtain ⟨y, second, evaluated⟩ := bind_ok.mp evaluated
-  exact ⟨x, y, first, second, (ranged evaluated).2⟩
+  exact ⟨x, y, first, second, fits_uint.mpr (ranged evaluated).1, (ranged evaluated).2⟩
 
 @[entry_rule] theorem value_umul {m n value : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
     (evaluated : (Expr.umul left right).eval ctx env = .ok value) :
-    ∃ x y : Nat, left.eval ctx env = .ok x ∧ right.eval ctx env = .ok y ∧ x * y = value := by
+    ∃ x y : Nat, left.eval ctx env = .ok x ∧ right.eval ctx env = .ok y ∧
+      Fits ctx (.uint (m * n)) (x * y) ∧ x * y = value := by
   rw [Expr.eval, bind_ok] at evaluated
   obtain ⟨x, first, evaluated⟩ := evaluated
   obtain ⟨y, second, evaluated⟩ := bind_ok.mp evaluated
-  exact ⟨x, y, first, second, (ranged evaluated).2⟩
+  exact ⟨x, y, first, second, fits_uint.mpr (ranged evaluated).1, (ranged evaluated).2⟩
 
 @[entry_rule] theorem value_usub {m n value : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
     (evaluated : (Expr.usub left right).eval ctx env = .ok value) :
@@ -230,19 +230,19 @@ private theorem ranged {maximum number value : Nat} {bound : Prop} [Decidable bo
 
 @[entry_rule] theorem value_cast_uint {m n value : Nat} {source : Expr (.uint m)}
     (evaluated : (Expr.cast (.uint n) source).eval ctx env = .ok value) :
-    source.eval ctx env = .ok value ∧ Fits ctx (.uint n) value := by
+    Fits ctx (.uint n) value ∧ source.eval ctx env = .ok value := by
   rw [Expr.eval] at evaluated
   obtain ⟨x, first, evaluated⟩ := bind_ok.mp evaluated
   obtain ⟨small, rfl⟩ := ranged evaluated
-  exact ⟨first, fits_uint.mpr small⟩
+  exact ⟨fits_uint.mpr small, first⟩
 
 @[entry_rule] theorem value_cast_native {n value : Nat} {source : Expr .native}
     (evaluated : (Expr.cast (.uint n) source).eval ctx env = .ok value) :
-    source.eval ctx env = .ok value ∧ Fits ctx (.uint n) value := by
+    Fits ctx (.uint n) value ∧ source.eval ctx env = .ok value := by
   rw [Expr.eval] at evaluated
   obtain ⟨x, first, evaluated⟩ := bind_ok.mp evaluated
   obtain ⟨small, rfl⟩ := ranged evaluated
-  exact ⟨first, fits_uint.mpr small⟩
+  exact ⟨fits_uint.mpr small, first⟩
 
 @[entry_rule] theorem value_cast_field {m value : Nat} {source : Expr (.uint m)}
     (evaluated : (Expr.cast .native source).eval ctx env = .ok value) :

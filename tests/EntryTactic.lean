@@ -148,6 +148,72 @@ example (h : spendUnchecked.run ctx inputs before = .ok (outputs, after)) :
   open_entry h
   case left_active => exact ⟨_, _, before_stored, (ref_ok amount_given).1, left_active⟩
 
+elab "expect_goals " expected:num : tactic => do
+  let found := (← Lean.Elab.Tactic.getGoals).length
+  unless found == expected.getNat do throwError "expected {expected.getNat} goals, found {found}"
+
+theorem siblings_stay_apart (h : spend.run ctx inputs before = .ok (outputs, after)) :
+    True ∧ inputs = inputs := by
+  constructor
+  open_entry h
+  expect_goals 2
+  · trivial
+  guard_target =ₛ inputs = inputs
+  rfl
+
+theorem cases_keep_the_sibling
+    (h : spendUnchecked.run ctx inputs before = .ok (outputs, after)) :
+    True ∧ inputs = inputs := by
+  constructor
+  open_entry h
+  expect_goals 3
+  · trivial
+  · trivial
+  guard_target =ₛ inputs = inputs
+  rfl
+
+/--
+error: unsolved goals
+-/
+#guard_msgs (error, substring := true) in
+example (h : spendUnchecked.run ctx inputs before = .ok (outputs, after)) : True ∧ False := by
+  constructor
+  open_entry h
+  · trivial
+  · trivial
+
+theorem sum_below_modulus {x y value : Nat} {env : EvalEnv}
+    (first : (Expr.ref (ty := .uint limit) "x").eval ctx env = .ok x)
+    (second : (Expr.ref (ty := .uint limit) "y").eval ctx env = .ok y)
+    (sum : (Expr.uadd (m := limit) (n := limit) (.ref "x") (.ref "y")).eval ctx env =
+      .ok value) : x + y < ctx.modulus := by
+  open_value sum
+  exact sum_fits.2
+
+theorem product_below_modulus {x y value : Nat} {env : EvalEnv}
+    (first : (Expr.ref (ty := .uint limit) "x").eval ctx env = .ok x)
+    (second : (Expr.ref (ty := .uint limit) "y").eval ctx env = .ok y)
+    (product : (Expr.umul (m := limit) (n := limit) (.ref "x") (.ref "y")).eval ctx env =
+      .ok value) : x * y < ctx.modulus := by
+  open_value product
+  exact product_fits.2
+
+def bare (effects : List Effect) : Entrypoint where
+  name := "bare"
+  circuit := {name := "bare"}
+  effects := effects
+
+theorem no_guard_list
+    (h : (bare [.readCell "left" "before" (.uint limit)]).run ctx inputs before =
+      .ok (outputs, after)) : ∃ held, before.cells.lookup "left" = some (.uint limit held) := by
+  open_entry h
+  exact ⟨_, before_stored⟩
+
+theorem no_effects (h : (bare []).run ctx inputs before = .ok (outputs, after)) :
+    after = before.resetCallEffects := by
+  open_entry h
+  exact after_is
+
 def reading (effect : Effect) (guard : Option (Expr .bool)) : Entrypoint where
   name := "reading"
   circuit := {name := "reading", inputs := [⟨"key", .bytes 32, .«public», {}⟩]}
@@ -410,7 +476,8 @@ run_cmd do
 
 run_cmd do
   for root in [``spend_takes, ``spendTwice_takes, ``unlock_needs_ticket,
-      ``unchecked_has_two_cases, ``unchecked_does_not_need_enough] do
+      ``unchecked_has_two_cases, ``unchecked_does_not_need_enough, ``siblings_stay_apart,
+      ``cases_keep_the_sibling, ``sum_below_modulus, ``product_below_modulus] do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"

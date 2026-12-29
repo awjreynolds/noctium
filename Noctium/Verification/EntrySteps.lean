@@ -1,6 +1,7 @@
 import Noctium.Verification.EntryKeys
 
 namespace Noctium.Verification.Entry
+open Outcomes (bind_ok)
 
 def setCell (state : LedgerState) (name : String) (value : Value) : LedgerState :=
   {state with cells := updateAssoc name value state.cells}

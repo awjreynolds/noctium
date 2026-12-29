@@ -1,6 +1,7 @@
 import Noctium.Verification.EntryValues
 
 namespace Noctium.Verification.Entry
+open Outcomes (bind_ok)
 
 variable {ctx : EvalContext} {env : EvalEnv}
 

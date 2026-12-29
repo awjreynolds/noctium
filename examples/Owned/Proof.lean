@@ -2,7 +2,7 @@ import Contract
 import Noctium.Verification.EntryTactic
 
 namespace Mine.Accounting
-open Noctium Noctium.Verification.Entry
+open Noctium Noctium.Verification.Entry Noctium.Verification.Outcomes
 
 abbrev Account := List Nat
 abbrev Book := List (Account × Nat)

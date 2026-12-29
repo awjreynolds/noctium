@@ -43,6 +43,9 @@ initialize registerBuiltinAttribute {
       let some premise := premises.back? | throwError "{rule} has no premise"
       let some key := ruleKey? (← inferType premise) |
         throwError "the last premise of {rule} must say that one effect or expression succeeded"
+      for assumed in ← collectAxioms rule do
+        unless [``propext, ``Classical.choice, ``Quot.sound].contains assumed do
+          throwError "{.ofConstName rule} cannot be an entry rule: its proof depends on {assumed}"
       modifyEnv (entryRules.addEntry · (key, rule)) }
 
 def rulesFor (key : RuleKey) : CoreM (List Name) :=
