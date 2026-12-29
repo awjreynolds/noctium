@@ -213,6 +213,19 @@ end
             self.assertIn("register: duplicate rule not judged for taken (check 2)", output)
             self.assertNotIn("not judged for taken (check 1)", output)
 
+    def test_raw_duplicate(self):
+        with linked_repository("raw-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("    let a ←")[0] + """
+    for _ in [:2] do
+      discard ((Registry.register 7).request.check context s.ledger fun result => result.map fun _ => ())
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertEqual(output.count("register: duplicate rule not judged for taken (check 1)"), 2, output)
+
     def test_prior_assertion_does_not_match_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(
             "taken[id]", "taken[disclose(id)]").replace(

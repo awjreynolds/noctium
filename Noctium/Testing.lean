@@ -123,7 +123,7 @@ private def stateJson (state : LedgerState) : Except String Lean.Json := do
 
 
 private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : LedgerState)
-    (fields : List StateDecl) : List (Nat × String × LedgerState) := Id.run do
+    (fields : List StateDecl) : List (Nat × Option (String × LedgerState)) := Id.run do
   unless call.entry.effects.any (fun effect => effect matches .requireAbsent ..) do return []
   let .ok outputs := call.entry.circuit.run ctx call.inputs | return []
   let mut env := outputs ++ call.inputs
@@ -131,6 +131,10 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
   let mut trials := []
   for effect in call.entry.effects, i in [:call.entry.effects.length] do
     if let .requireAbsent name keyTy key := effect then
+      if let some guard := call.entry.effectGuards[i]?.join then
+        if let .ok Bool.false := guard.eval ctx env then
+          trials := (i, none) :: trials
+          continue
       let some field := fields.find? (·.name == name) | continue
       let .map _ valueTy := field.kind | continue
       let .ok value := defaultValue valueTy | continue
@@ -141,7 +145,7 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
         let maps := updateAssoc name ((k, value) :: entries) before.maps
         let start := { before with maps }
         if (call.failureSite ctx start).2 == some i then
-          trials := (i, name, start) :: trials
+          trials := (i, some (name, start)) :: trials
     let guards := call.entry.effectGuards[i]?.toList
     let .ok (nextEnv, nextState) := runEffectsWithGuardsAndEnv ctx [effect] guards env current | break
     env := nextEnv
@@ -149,7 +153,15 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
   return trials.reverse
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (refusals : List LedgerState) (session : Hash.Session) : IO (List Lean.Json) := do
+    (sample : Option (List LedgerState)) (session : Hash.Session) : IO (List Lean.Json) := do
+  let isolated := call.duplicateStates ctx before (if sample.isSome then fields else [])
+  let mut number := 0
+  for (effect, i) in call.entry.effects.zipIdx do
+    if let .requireAbsent field .. := effect then
+      number := number + 1
+      unless isolated.any (·.1 == i) do
+        IO.println s!"{call.entry.name}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
+  let some refusals := sample | return []
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
   let states := (changedStates before).filter (·.2 != before)
@@ -160,14 +172,7 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     starts.map fun (names, inputs) => (names, inputs, state, some field)
   let probe := fun (field : String) (state : LedgerState) =>
     (([] : List String), call.inputs, state, some field)
-  let isolated := call.duplicateStates ctx before fields
-  let mut number := 0
-  for (effect, i) in call.entry.effects.zipIdx do
-    if let .requireAbsent field .. := effect then
-      number := number + 1
-      unless isolated.any (·.1 == i) do
-        IO.println s!"{call.entry.name}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
-  let duplicates := isolated.map fun (_, field, state) => probe field state
+  let duplicates := (isolated.filterMap Prod.snd).map fun (field, state) => probe field state
   let refusedStarts := refusals.map fun state => probe (changedFields before state) state
   let trials := duplicates ++ refusedStarts ++ given ++ stored
   trials.zipIdx.mapM fun (trial, i) => do
