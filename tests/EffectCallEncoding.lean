@@ -11,7 +11,7 @@ end
 
 noctium_contract Tally where
   cell total : UInt 64
-  map marks : Bytes 33 => Native
+  map marks : Native => Bytes 33
   entry raise uses deposit where
     write total := amount
   end
@@ -41,11 +41,15 @@ def admits (decls : List StateDecl) (entries : List Entrypoint) : Flag :=
 
 def marked : LedgerState where
   cells := [("total", .uint (2 ^ 64 - 1) 0)]
-  maps := [("marks", [(.bytes 33 (List.replicate 33 1), .native 5)])]
+  maps := [("marks", [(.native 5, .bytes 33 (List.replicate 33 1))])]
 
 def context : EvalContext where
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => .error "unused"
+
+theorem marks_declaration :
+    Tally.state.map (fun d => (d.name, d.kind)) =
+      [("total", .cell (.uint (2 ^ 64 - 1))), ("marks", .map .native (.bytes 33))] := rfl
 
 theorem marked_has_no_encoding : encodeState Tally.state marked = none := by
   decide +kernel
@@ -56,9 +60,12 @@ theorem marked_is_typed : TypedState context Tally.state marked := by
   · exact ⟨_, _, rfl, rfl, 0, rfl, rfl⟩
   · cases List.mem_singleton.mp inside
     exact ⟨_, _, rfl, rfl, List.forall_mem_singleton.mpr
-      ⟨⟨List.replicate 33 1, rfl, rfl⟩, 5, rfl, by decide⟩⟩
+      ⟨⟨5, rfl, by decide⟩, List.replicate 33 1, rfl, rfl⟩⟩
 
 #guard admits Plain.state Plain.entrypoints
+#guard !(bytes Tally.state (raise Tally.entrypoints)).isEmpty
+#guard check (Tally.state.take 1) (raise Tally.entrypoints)
+  (bytes Tally.state (raise Tally.entrypoints))
 #guard !admits Tally.state Tally.entrypoints
 
 example {decls : List StateDecl} {call : Entrypoint} {circuit : List UInt8} {state : LedgerState}
