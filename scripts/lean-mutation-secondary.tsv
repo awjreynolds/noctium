@@ -399,10 +399,20 @@ frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1 [.a
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 0 [	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 16_777_216 [.evaluate (.native 1)]) with	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1024 [.forRange "inner" 0 1024 [.assert varyingCondition]]) with	false
-vmops1,vmops2,vmops3,vmops4,vmops5,vmops6,vmops8,vmwire1,vmwire10,vmwire2,vmwire3,vmwire5,vmwire6	run_meta do let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"	replay fixture differs from the groups written by Op.fieldGroups
+vmops1,vmops2,vmops3,vmops4,vmops5,vmops6,vmops8,vmwire1,vmwire10,vmwire2,vmwire3,vmwire5,vmwire6,vmops10	run_meta do let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"	replay fixture differs from the groups written by Op.fieldGroups
 vmops6	run_meta do let written ← writable ``Op.fieldGroups	30 opcode families, expected 31
 vmops9	#guard evaluatedGroups [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup] ==	false
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.dup]})	false
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.insert 15]})	false
 frontCoreMsg56	#guard_msgs (substring := true) in noctium_contract WrongShieldedPublicAddress where	error: invalid declaration
 frontAuthorMsg44	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract MixedRecordCaller where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract DottedCaller where	error: invalid declaration
+frontCallArgs1	#guard_msgs (substring := true) in noctium_contract MixedListCaller where	error: argument 'order' is one record. Write 'call target.pay({amount := value, tip := value})'
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements NestedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements TupleOrderTarget implements Checkout	error: entry 'pay' does not match interface 'Checkout'. Return 'receipt' with direct scalar or opaque fields
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements MarkedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements WrappedOrderTarget implements Checkout	accepted
+vmroot1	#guard Impact.rootPath 3375 3374 == [14, 14, 14]	false
+vmroot1,vmroot6,vmroot13	#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot6	#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,	false
