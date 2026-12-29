@@ -238,7 +238,7 @@ function registeredRules(facts) {
 }
 
 type Operations = Record<string, {
-  sourceRules: string[], verifierKeySha256: string, coverage: string,
+  planSha256: string, circuitSha256: string, sourceRules: string[], verifierKeySha256: string, coverage: string,
   policyDescriptions: Record<string, string>, compiled: Counts
 }>
 
@@ -493,6 +493,23 @@ export function recordedDeployment(project: string, checking: boolean, local = l
   return local ?? null
 }
 
+export function checkRebuild(evidence: Pick<ReturnType<typeof inspect>, "source" | "target" | "operations">,
+    compiled: Awaited<ReturnType<typeof import("./project-build.ts").compile>>) {
+  const operations = evidence.operations
+  if (operations === missing || digest(compiled.source) !== evidence.source["Contract.lean"])
+    fail("Source changed during recheck. Restore the reported source and retry.")
+  const metadata = read(compiled.metadata)
+  if (difference(metadata.targetProfile, evidence.target)) fail("Rebuilt target differs from report.")
+  const names = new Set(Object.keys(operations))
+  for (const { entry, label } of compiled.operations) {
+    if (!names.delete(label)) fail("Unexpected rebuilt operation " + label)
+    if (digest(compiled.artifact(entry.nativePlanFile)) !== operations[label].planSha256 ||
+        digest(compiled.artifact(entry.nativeCircuitFile)) !== operations[label].circuitSha256)
+      fail("Rebuilt plan or circuit differs from report for " + label)
+  }
+  if (names.size) fail("Missing rebuilt operation " + names.values().next().value)
+}
+
 async function main([project, action, file, ...rest]: string[]) {
   const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean Tests.lean [other.lean ...])"
   if (project === "--help" || project === "-h") return console.log(usage)
@@ -586,8 +603,7 @@ async function main([project, action, file, ...rest]: string[]) {
         const { assemble, client, compile, installedParameters } = await import("./project-build.ts")
         const stage = mkdtempSync(join(work, "revision-"))
         const compiled = await compile(project, stage)
-        if (sha256(readFileSync(compiled.source)) !== evidence.source["Contract.lean"])
-          fail("Source changed during recheck. Restore the reported source and retry.")
+        checkRebuild(evidence, compiled)
         const bundles = assemble(stage, compiled)
         const session = openProject({ project, client, parameters: await installedParameters() })
         const head = await session.verifyReport(deployment.address, deployment.revisions.at(-1).authority, bundles)

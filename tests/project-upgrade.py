@@ -51,6 +51,18 @@ noctium_contract Treasury where
     incUnshieldedInputs(persistentHashVector32([
       bytes32("midnight:derive_token"), domain, own]), 17, true)
   end
+  entry spend uses coinInputs where
+    readSelf as own
+    tokenBalance(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), true) as before
+    assert eq(before, 17), "spend requires the existing 17 coins"
+    incUnshieldedOutputs(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), 7, true)
+    claimUnshieldedCoinSpend(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), 7, true, true, own)
+    incUnshieldedInputs(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), 7, true)
+  end
   entry inspect uses coinInputs where
     readSelf as own
     tokenBalance(persistentHashVector32([
@@ -73,6 +85,7 @@ def coin_movement(work):
     run(project, "call", "inspect", inputs=domain, expect=['recorded "17"'])
     source.write_text(NEXT_COIN)
     run(project, "upgrade", *OWNER, expect=["inspect ", "at counter 1", 'recorded "17"'])
+    run(project, "call", "spend", inputs=domain, expect=['recorded "17"'])
     run(project, "call", "inspect", inputs=domain, expect=['recorded "17"'])
 
 
@@ -107,7 +120,13 @@ def exercise(work):
     run(project, "upgrade", *OWNER, expect=["Nothing to change"], refusal=True)
 
 
+def scratch(root):
+    parent = root / "build/experiments"
+    parent.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=parent)
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as directory:
+    with scratch(ROOT) as directory:
         coin_movement(Path(directory))
         exercise(Path(directory))
