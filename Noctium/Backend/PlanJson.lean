@@ -90,7 +90,8 @@ private def continuationJson (site : CallContinuation) : Json :=
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) :
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
+    (declaration : Name := ep.circuit.name.toName) :
     Json := Id.run do
   let publicReadCount := Backend.Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.zipIdx.map fun (indexedRead : Backend.Impact.Read × Nat) =>
@@ -126,6 +127,7 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     | none => []
     | some value => [("constructor", constructorJson value)]
   let circuit := circuitSchemaJson ep.circuit.name.toName ep.circuit standaloneFile inputViews
+    declaration
   let schemaVersion : Nat := 2
   let opaqueBytesUsed :=
     (state.map stateJson).any (fun declaration =>
@@ -181,7 +183,8 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
     (standaloneFile : _root_.Bool := Bool.true)
-    (inputViews : List CallInputView := []) : Except String Json := do
+    (inputViews : List CallInputView := [])
+    (declaration : Name := ep.circuit.name.toName) : Except String Json := do
   checkContinuations ep
   match ctor with
   | none => pure ()
@@ -193,13 +196,14 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     if needsMarkerCheck && (encoded.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes then
       throw s!"a contract storing OpaqueBytes has at most {limit} ledger fields"
   discard (returnViewsJsonChecked ep.returnViews)
-  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
+  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews declaration)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan) (standaloneFile : _root_.Bool)
-    (inputViews : List CallInputView := []) :
-    (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews).getObjVal?
+    (inputViews : List CallInputView := []) {declaration : Name} :
+    (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews
+      declaration).getObjVal?
       "operations" = .ok (nativeOperationsJson plan) := by
   unfold nativePlanJson
   change (Json.mkObj _).getObjVal? _ = _

@@ -25,7 +25,9 @@ private def specializationFile? (item : ResolvedCircuit) : Option File :=
   item.specialization?.map fun artifact =>
     ⟨.specialization, artifactName item.name ++ ".specialization.json", (toJson artifact).pretty⟩
 
-private def witnessOutput (name : Name) (compiled : Witness.Compiled) : StandaloneOutput :=
+private def witnessOutput (name : Name) (compiled : Witness.Compiled) :
+    Except Refusal StandaloneOutput := do
+  let compiled ← located <| Witness.nameCircuit compiled name.toString
   let binding := artifactName name ++ ".witness.json"
   let control := artifactName name ++ ".witness.control.json"
   let row := Json.mkObj [("circuit", toJson name.toString), ("bindingFile", toJson binding),
@@ -33,12 +35,12 @@ private def witnessOutput (name : Name) (compiled : Witness.Compiled) : Standalo
     ("nativeWitnessQualified", toJson false)]
   let files := #[⟨.witness, binding, compiled.binding.compress⟩,
     ⟨.witness, control, compiled.plan.pretty⟩]
-  {files, witnessRows := #[row]}
+  return {files, witnessRows := #[row]}
 
 private def observationFile? (item : SourceWitness) : Except Refusal (Option File) :=
   item.observation?.mapM fun text => do
     let observation ← orRefuse "invalid source observation artifact: " (Json.parse text)
-    return ⟨.observations, artifactName item.circuit ++ ".observations.json", observation.pretty⟩
+    return ⟨.observations, artifactName item.declaration ++ ".observations.json", observation.pretty⟩
 
 def compileStandalone (request : Request) (resolved : Resolved) :
     Except Refusal StandaloneOutput := do
@@ -53,7 +55,7 @@ def compileStandalone (request : Request) (resolved : Resolved) :
     files := files ++ resolved.circuits.filterMap specializationFile?
   for (item, compiled) in resolved.witnesses do
     if request.emits .witness && request.emits .standalone then
-      let output := witnessOutput item.circuit compiled
+      let output ← witnessOutput item.declaration compiled
       files := files ++ output.files
       witnessRows := witnessRows ++ output.witnessRows
     if request.emits .observations then

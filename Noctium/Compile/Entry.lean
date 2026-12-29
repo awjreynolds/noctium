@@ -14,6 +14,7 @@ open Compiler (artifactName nativeCircuitFile nativePlanFile nativePlanJsonCheck
 
 structure EntrySource where
   owner : Name
+  declaration : Name
   state : List StateDecl
   constructor : Option Constructor
   entrypoint : Entrypoint
@@ -39,9 +40,8 @@ def Resolved.selectedOwners (resolved : Resolved) (request : Request) : Array Ow
   if request.emits .ledger then resolved.owners else #[]
 
 private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint)
-    (declaration : String) :
-    Option Witness.Compiled :=
-  let standalone := resolved.witnesses.find? (·.1.declaration.toString == declaration)
+    (declaration : Name) : Option Witness.Compiled :=
+  let standalone := resolved.witnesses.find? (·.1.declaration == declaration)
   let hosted := resolved.hosted.find? fun item =>
     item.contract == owner && item.entrypoint == entry.name
   (standalone.map (·.2)).orElse fun _ => hosted.map (·.witness)
@@ -49,16 +49,16 @@ private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoi
 def entrySource (request : Request) (source : Source) (resolved : Resolved) (owner : Owner)
     (stored : Entrypoint) : Except Refusal EntrySource := do
   let entrypoint := Passes.pruneEntrypoint stored
-  let declaration := source.declarationOf owner.name entrypoint.circuit.name
+  let declaration := (source.declarationOf owner.name entrypoint.circuit.name).toName
   let witness? := entryWitness? resolved owner.name entrypoint declaration
   if witness?.isSome && !request.emits .witness then
     throw <| .plain s!"ledger entrypoint '{owner.name}.{entrypoint.name}' requires --emit witness"
-  let isWitness := resolved.witnesses.any (·.1.declaration.toString == declaration)
-  let circuit? := resolved.circuits.find? (·.name.toString == declaration)
+  let isWitness := resolved.witnesses.any (·.1.declaration == declaration)
+  let circuit? := resolved.circuits.find? (·.name == declaration)
   let inputViews := if isWitness then [] else (circuit?.map (·.inputViews)).getD []
   let {state, constructor, ..} := owner.contract
-  return {owner := owner.name, state, constructor, entrypoint, migration? := owner.migration?
-          witness?, inputViews}
+  return {owner := owner.name, declaration, state, constructor, entrypoint
+          migration? := owner.migration?, witness?, inputViews}
 
 structure EntryOutput where
   files : Array File
@@ -102,7 +102,7 @@ private def planDocument (request : Request) (source : EntrySource)
   let entry := source.entrypoint
   let document ← orRefuse "invalid native plan metadata: " <|
     nativePlanJsonChecked request.profile source.owner source.state source.constructor entry plan
-      (request.emits .standalone) source.inputViews
+      (request.emits .standalone) source.inputViews source.declaration
   let document := match source.migration? with
     | some migration => withPriorState migration document
     | none => document

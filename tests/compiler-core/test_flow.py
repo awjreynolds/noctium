@@ -16,6 +16,26 @@ TARGET = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LIMIT = "native producer invariant: native producer resource limit exceeded"
 ROLES = [[], *(["--emit", role] for role in ("control", "ledger", "observations", "specialization", "standalone"))]
 
+MODULE = """def moduleSource : Specialization.Program := {
+  base := {witnesses := oversized.witnesses}
+  declarations := [{
+    id := ⟨0, 0⟩, name := "pick"
+    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
+    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
+  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
+    {name := "first", type := .bytes (.literal 1024), visibility := .private},
+    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
+def moduleRoot : Modules.Definition := {
+  members := [
+    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
+      program := `moduleSource, exportName := "pick"}},
+    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
+  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
+  exports := [{name := "pick", target := .localMember 1}]}
+noctium_module from moduleRoot
+def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
+"""
+
 
 class CompilerFlow(unittest.TestCase):
     @classmethod
@@ -257,25 +277,7 @@ end
 end''')
 
     def test_module_witness_limit(self):
-        self.witness_limit("""def moduleSource : Specialization.Program := {
-  base := {witnesses := oversized.witnesses}
-  declarations := [{
-    id := ⟨0, 0⟩, name := "pick"
-    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
-    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
-  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
-    {name := "first", type := .bytes (.literal 1024), visibility := .private},
-    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
-def moduleRoot : Modules.Definition := {
-  members := [
-    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
-      program := `moduleSource, exportName := "pick"}},
-    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
-  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
-  exports := [{name := "pick", target := .localMember 1}]}
-noctium_module from moduleRoot
-def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
-noctium_module_contract ModuleLimit from moduleRequest""")
+        self.witness_limit(f"{MODULE}noctium_module_contract ModuleLimit from moduleRequest")
 
     def test_lean_guards(self):
         for name in ("Accepted", "HostedEntry", "Resolve", "AsciiNames"):
@@ -356,6 +358,56 @@ noctium_module_contract ModuleLimit from moduleRequest""")
                 self.assertEqual(both[path], alone[path])
         self.assertIn("Inner.run.witness.json", both)
         self.assertNotIn("Outer.put.witness.json", both)
+        for files in written.values():
+            self.names_its_own_file(files, "Inner.run", "Inner.__moduleCircuit.pick.zkir")
+        self.names_its_own_file(written["pick"], "Outer.put", "pick.zkir")
+        output = self.work / "declared-ledger"
+        result = self.run_command(CLI, "compile", source, "--output", output,
+                                  "--emit", "ledger", "--emit", "witness")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for entry in ("Inner.run", "Outer.put"):
+            plan = json.loads((output / f"{entry}.impact.json").read_text())
+            self.assertNotIn("file", plan["circuit"])
+
+    def names_its_own_file(self, files, entry, circuit):
+        plan = json.loads(files[f"{entry}.impact.json"])["circuit"]
+        self.assertEqual(plan["file"], circuit)
+        self.assertIn(circuit, files)
+        rows = [row for row in json.loads(files["noctium.json"])["circuits"] if row["file"] == circuit]
+        self.assertEqual(len(rows), 1)
+        schema = {key: value for key, value in rows[0].items() if key != "assertionDiagnostics"}
+        self.assertEqual(schema | {"name": plan["name"]}, plan)
+
+    def test_two_contracts_from_one_module(self):
+        body = (HERE / "WitnessLimit.lean").read_text()
+        owners = ("First", "Second")
+        source = self.work / "TwoOwners.lean"
+        source.write_text((body + MODULE).replace("1024", "1") + "".join(
+            f"noctium_module_contract {owner} from moduleRequest\n" for owner in owners))
+        output = self.work / "two-owners"
+        result = self.run_command(CLI, "compile", source, "--output", output, "--bindings", "rust")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        files = {path.relative_to(output).as_posix(): path.read_text()
+                 for path in output.rglob("*") if path.is_file()}
+        metadata = json.loads(files["noctium.json"])
+        circuits = {row["name"]: row for row in metadata["circuits"]}
+        alone = [row for row in metadata["hostWitnessPlans"] if row["target"] == "standalone"]
+        self.assertEqual(sorted(row["circuit"] for row in alone), sorted(circuits))
+        self.assertEqual(len({row["bindingFile"] for row in alone}), len(owners))
+        for row in alone:
+            name = row["circuit"]
+            self.assertEqual(row["bindingFile"], f"{name}.witness.json")
+            self.assertEqual(row["controlFile"], f"{name}.witness.control.json")
+            binding = json.loads(files[row["bindingFile"]])
+            self.assertEqual(binding["circuitName"], name)
+            self.assertEqual(binding["nativeRelation"], json.loads(files[circuits[name]["file"]]))
+            self.assertEqual(json.loads(json.loads(files[row["controlFile"]])["binding"]), binding)
+        for owner in owners:
+            own = [name for name in circuits if name.startswith(f"{owner}.")]
+            self.assertEqual(len(own), 1, circuits)
+            self.names_its_own_file(files, f"{owner}.pick", f"{own[0]}.zkir")
+            target = json.loads(files[f"{owner}.pick.witness.json"])["target"]
+            self.assertEqual((target["contractName"], target["entrypoint"]), (owner, "pick"))
 
     def test_rows(self):
         output = self.work / "rows"

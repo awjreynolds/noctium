@@ -231,13 +231,14 @@ tree. This result leaves expression interpretation to the runtime semantics. -/
 theorem decode_nativePlanJson_operations
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool) (projected : Nat → Operation)
+    (standaloneFile : _root_.Bool) {file : Lean.Name} (projected : Nat → Operation)
     (supported : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       Projects op (projected index))
     (guardValid : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       ∀ g, guardAt plan index = some g → (NativeExpression.toJson g).isNull = Bool.false) :
     decodePlanOperations
-        (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) =
+        (Compiler.nativePlanJson profile contractName state ctor ep plan
+          standaloneFile (declaration := file)) =
       .ok (projectedSchedule plan projected) := by
   unfold decodePlanOperations
   rw [Compiler.nativePlanJson_operations]

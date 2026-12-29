@@ -135,7 +135,7 @@ theorem nativePlanJsonCheckedOrder : nativePlanJsonChecked = [
     "| some value => discard (constructorJsonChecked value)",
     "let encoded ← stateJsonChecked declaration",
     "discard (returnViewsJsonChecked ep.returnViews)",
-    "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)"] := rfl
+    "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews declaration)"] := rfl
 
 theorem compileArtifactsOrder : compileArtifacts = [
     "checkRequiredTarget profile",

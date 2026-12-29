@@ -166,7 +166,7 @@
       "admittedState : Noctium.Verification.GenericStateEncoding.AdmittedState state initial slots",
       "checked : Noctium.Verification.GuardedScalarCandidateState.runCheckedCandidates ctx sourceEntry plan values assignment slots = some final",
       "statementAdmitted : Noctium.Verification.ImpactPlanStatementAgreement.admitsScalarPlan keyWidth plan = true",
-      "statementMatched : Noctium.Verification.ImpactPlanStatementAgreement.matchesBytes budget impactBytes (Noctium.Compiler.nativePlanJson profile contractName state ctor (Noctium.Passes.pruneEntrypoint sourceEntry) plan standaloneFile) = true"
+      "statementMatched : Noctium.Verification.ImpactPlanStatementAgreement.matchesBytes budget impactBytes (Noctium.Compiler.nativePlanJson profile contractName state ctor (Noctium.Passes.pruneEntrypoint sourceEntry) plan standaloneFile [] file) = true"
      ]
     }
    ]

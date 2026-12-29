@@ -392,7 +392,7 @@ bytes must parse to the full emitted plan tree and pass the operation schedule
 check. The result concerns Lean's byte and VM models. -/
 theorem lowerEntrypoint_checked_artifact_execution
     (profile : TargetProfile) (contractName : Name) (ctor : Option Constructor)
-    (standaloneFile : _root_.Bool)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (declarations : List StateDecl) (ep : Entrypoint) (plan : Impact.Plan)
     (values result : EvalEnv) (initial next : LedgerState)
@@ -406,10 +406,10 @@ theorem lowerEntrypoint_checked_artifact_execution
     (planAccepted : Impact.lower declarations (Passes.pruneEntrypoint ep) = .ok plan)
     (planParsed : ArtifactBytes.parse planBytes =
       .ok (Compiler.nativePlanJson profile contractName declarations ctor
-        (Passes.pruneEntrypoint ep) plan standaloneFile))
+        (Passes.pruneEntrypoint ep) plan standaloneFile (declaration := file)))
     (planMatched : ImpactPlanStatementAgreement.matchesBytes budget planBytes
       (Compiler.nativePlanJson profile contractName declarations ctor
-        (Passes.pruneEntrypoint ep) plan standaloneFile) = Bool.true)
+        (Passes.pruneEntrypoint ep) plan standaloneFile (declaration := file)) = Bool.true)
     (planAdmitted : ImpactPlanStatementAgreement.admitsScalarPlan keyWidth plan = Bool.true)
     (opcodeProfile : checkedScalarOpcodeProfile
       (defaultEntrypointRows ep plan).toList.zipIdx call.body.instructions = Bool.true)
@@ -423,7 +423,7 @@ theorem lowerEntrypoint_checked_artifact_execution
     (admittedState : GenericStateEncoding.AdmittedState declarations initial initialSlots)
     (success : ep.run ctx values initial = .ok (result, next)) :
     let planTree := Compiler.nativePlanJson profile contractName declarations ctor
-      (Passes.pruneEntrypoint ep) plan standaloneFile
+      (Passes.pruneEntrypoint ep) plan standaloneFile (declaration := file)
     ExactArtifactBinding ArtifactBytes.Bytes ArtifactCertificate.BuildIdentity sourceIdentity planBytes callBytes
       planTree (ArtifactBytes.tree callBytes) build ArtifactBytes.parse (ArtifactCertificate.Authenticated authority) ∧
     ∃ expected outputs finalEnv entries assignment readValues operations finalSlots returned,
