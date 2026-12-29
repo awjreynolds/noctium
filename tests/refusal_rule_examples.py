@@ -4,8 +4,10 @@ REFUSALS = {
     "Noctium/Testing.lean": (
         'def verdict r := match r with\n  | .error "failed" => true\n'
         '  | .error reason => reason.startsWith "unsupported" || reason == "guard failed"\n'
-        '  | .ok _ => false\n',
-        {"runner-prose": 3},
+        '  | .ok _ => false\n'
+        'def matchRules conditions action := conditions.length == action.constraints.length\n'
+        'def byIndex conditions := conditions.zipIdx\n',
+        {"runner-prose": 3, "rule-count": 1},
     ),
     "Noctium/Compile/SecondWrite.lean": (
         "def save := IO.FS.writeFile path text\n",
