@@ -89,7 +89,7 @@ After steps 1 to 6:
 
 The circuit alone is not enough: its rows can hold for a read that the ledger then refuses. The curve and the modulus of the source context must be Midnight's. That the new state has an encoding is [proved](../../proofs/EffectCallDecides.lean#L232), not assumed.
 
-For Owned we can already say this for the `transfer` and `mint` files that the replay checked. From a state that is also [`Sound`](../../examples/Owned/Proof.lean#L291), with one row per account and a total equal to the supply, we can add: no accepted transfer changes the total or spends without the matching secret hash. An encoding does not give `Sound`. [A state with two rows for one account](../../scripts/proofs/OwnedCalls.lean#L107) encodes, and a transfer from it loses money. No sequence of calls after a deployment reaches such a state.
+For Owned we can already say this for the `transfer` and `mint` files that the replay checked. From a state that is also [`Sound`](../../examples/Owned/Proof.lean#L291), with one row per account and a total equal to the supply, we can add: no accepted transfer changes the total or spends without the matching secret hash. An encoding does not give `Sound`. [A state with two rows for one account](../../scripts/proofs/OwnedCalls.lean#L104) encodes, and a transfer from it loses money. No sequence of calls after a deployment reaches such a state.
 
 We could still not say:
 

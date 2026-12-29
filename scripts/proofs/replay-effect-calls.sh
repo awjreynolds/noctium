@@ -51,6 +51,8 @@ isolated_lean -D warningAsError=true --root=examples/Owned -o "$scratch/oleans/C
   examples/Owned/Contract.lean >&2
 isolated_lean -D warningAsError=true -o "$scratch/oleans/Proof.olean" \
   examples/Owned/Proof.lean >&2
+isolated_lean -D warningAsError=true -o "$scratch/oleans/OwnedAccounting.olean" \
+  scripts/proofs/OwnedAccounting.lean >&2
 # No rewrite option appears here, so the files are what a user gets.
 for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract; do
   emit "$module.lean" "$(basename "$module")"

@@ -1,4 +1,4 @@
-import Proof
+import OwnedAccounting
 import proofs.EffectCallKernel
 
 namespace Noctium.OwnedKernel
@@ -54,10 +54,8 @@ theorem mint_file (sound : Sound state book issued)
       Sound next book' (issued + n) := by
   refine ⟨accepted_followed mint_checked mint_agreed encoded native, ?_⟩
   obtain ⟨env, called⟩ := to_called mint_checked encoded native
-  obtain ⟨made, final, results, next, log, ran, _, _, _, _, after, _⟩ := id called
-  obtain ⟨s, owner, given, hashed, stored⟩ := mintAuthorized ran
-  obtain ⟨book', n, asked, kept⟩ := mintSound sound ran
-  exact ⟨env, next, s, owner, n, book', called, after, given, hashed, stored, asked, kept⟩
+  obtain ⟨next, s, owner, n, book', minted⟩ := OwnedAccounting.mint_called sound called
+  exact ⟨env, next, s, owner, n, book', called, minted⟩
 
 theorem transfer_file (sound : Sound state book issued)
     (encoded : encodeState Mine.state state = some xs)
@@ -71,9 +69,8 @@ theorem transfer_file (sound : Sound state book issued)
       ∀ who, who ≠ a → who ≠ b → balance book' who = balance book who := by
   refine ⟨accepted_followed transfer_checked transfer_agreed encoded native, ?_⟩
   obtain ⟨env, called⟩ := to_called transfer_checked encoded native
-  obtain ⟨made, final, results, next, log, ran, _, _, _, _, after, _⟩ := id called
-  obtain ⟨a, b, n, book', moves⟩ := transferMoves sound ran
-  exact ⟨env, next, a, b, n, book', called, after, moves⟩
+  obtain ⟨next, a, b, n, book', moved⟩ := OwnedAccounting.transfer_called sound called
+  exact ⟨env, next, a, b, n, book', called, moved⟩
 
 run_cmd do
   for root in [``mint_file_iff, ``transfer_file_iff, ``mint_file, ``transfer_file] do

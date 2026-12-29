@@ -63,6 +63,8 @@ PREPARED = {
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/EffectCallPlanReplay.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/OwnedAccounting.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/OwnedCalls.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/HelperLowering.lean": (
