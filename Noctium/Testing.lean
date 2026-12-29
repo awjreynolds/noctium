@@ -165,25 +165,26 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
       (name, if name == changed then least value else value))).filter (·.2 != call.inputs)
   let stored := states.flatMap fun (field, state) =>
     starts.map fun (names, inputs) => (names, inputs, state, some field)
-  let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) =>
-    ([], call.inputs, state, some field)
-  let starts := refusals.map fun state => ([], call.inputs, state, some (changedFields before state))
-  let trials ← (duplicates ++ starts ++ given ++ stored).zipIdx.mapM fun ((names, inputs, start, state), i) => do
+  let probe := fun (field : String) (state : LedgerState) =>
+    (([] : List String), call.inputs, state, some field)
+  let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) => probe field state
+  let refusedStarts := refusals.map fun state => probe (changedFields before state) state
+  let trials := duplicates ++ refusedStarts ++ given ++ stored
+  trials.zipIdx.mapM fun (trial, i) => do
+    let (names, inputs, start, state) := trial
     let result ← Hash.resolve session fun table =>
       Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
-    return (names, inputs, start, state, result, i)
-  return trials.filterMap fun (names, inputs, start, state, result, i) => (Except.toOption <| show Except String Lean.Json from do
     let (outputs, after) := result.toOption.getD ([], start)
     let refused : Lean.Json := match result with
       | .ok _ => .bool Bool.false
       | .error reason => if reason.startsWith "unsupported" || reason == "missing execution block time" then .null else .bool Bool.true
     let row := Lean.Json.mkObj [
-      ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
-      ("before", ← stateJson start), ("after", ← stateJson after),
-      ("outputs", ← valuesJson outputs), ("refused", refused)]
+      ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← IO.ofExcept (valuesJson inputs)),
+      ("before", ← IO.ofExcept (stateJson start)), ("after", ← IO.ofExcept (stateJson after)),
+      ("outputs", ← IO.ofExcept (valuesJson outputs)), ("refused", refused)]
     return if i < duplicates.length then row.setObjVal! "duplicate" (.bool Bool.true)
-      else if i < duplicates.length + starts.length then row.setObjVal! "refusalStart" (.bool Bool.true)
-      else row)
+      else if i < duplicates.length + refusedStarts.length then row.setObjVal! "refusalStart" (.bool Bool.true)
+      else row
 
 private inductive CallFailure where
   | evaluator (reason : String)
