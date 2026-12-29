@@ -20,7 +20,7 @@ open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
 theorem shape {rows : List Step} (found : unsharedRows control = .ok rows) :
     rows.filterMap impactRow =
-        before.map (always, ·) ++ (again.map (guarded, ·) ++ after.map (always, ·)) ∧
+        before.map (always, ·) ++ (again.map (guarded, ·) ++ (after "%v84").map (always, ·)) ∧
       inputNames .public rows = reads ∧ (∀ row ∈ guardRows, row ∈ rows) ∧
       returnRow rows = [.immediate one] := by
   have facts := decoded
@@ -139,7 +139,7 @@ theorem fixed {H : CodeHash} {hash : Hash} {s : Switch} {rows : List Step} {w : 
   obtain ⟨impacts, names, listed, _⟩ := shape found
   obtain ⟨written, chosen⟩ := guard_value fun row inside => holds row (listed row inside)
   have front := active_rows (w := w) (g := always) rfl before
-  have back := active_rows (w := w) (g := always) rfl after
+  have back := active_rows (w := w) (g := always) rfl (after "%v84")
   have same : (w.native "%input__noctium_bytes_a_0" = scalar (high s.A.bytes) ∧
       w.native "%input__noctium_bytes_a_1" = scalar (low s.A.bytes)) →
       (w.native "%v5" = one ↔ (H phrase).bytes = s.A.bytes) := by

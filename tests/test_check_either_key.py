@@ -1,7 +1,11 @@
 import copy
 from hashlib import sha256
+import os
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +45,7 @@ def changes(value):
 
 
 WRITER = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
+LOCAL = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))["LOCAL"]
 REPORTED_ONLY = ("skipped.changed", "k.changed")
 REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the proof)"
 
@@ -137,6 +142,77 @@ class SampledCalls(unittest.TestCase):
             with self.subTest(path=path):
                 with self.assertRaisesRegex(SystemExit, "^EitherKey: "):
                     sampled("EitherKey", changed)
+
+
+class ReplaySchedule(unittest.TestCase):
+    REPLAY = "scripts/proofs/replay-either-key.sh"
+    WORK = """#!/usr/bin/env bash
+echo "+ $1 ${*:2}" >> "$ROOT/log"
+sleep 0.02
+echo "- $1 ${*:2}" >> "$ROOT/log"
+[[ -z ${EITHER_KEY_PRINT:-} && ( -z ${FAIL:-} || "$*" != *"$FAIL"* ) ]]
+"""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        (self.root / self.REPLAY).parent.mkdir(parents=True)
+        shutil.copy(ROOT / self.REPLAY, self.root / self.REPLAY)
+        for name, text in {
+            "bin/work": self.WORK,
+            "bin/lake": '#!/usr/bin/env bash\n[[ $1 == build ]] || work "$LEAN_NUM_THREADS" "$@"\n',
+            "bin/cargo": '#!/usr/bin/env bash\nwork "$CARGO_BUILD_JOBS" cargo\n',
+            "bin/python3": '#!/usr/bin/env bash\nwork "$((3 * RAYON_NUM_THREADS))" "$@"\n',
+            "scripts/noctium-dev-env.sh": 'PATH="$ROOT/bin:$PATH"\nCARGO_TARGET_DIR=$ROOT\n',
+            "scripts/proofs/mint-source-closure.sh": (
+                'work "$((NOCTIUM_PROOF_JOBS * LEAN_NUM_THREADS))" closure\n'
+                'isolated_lean() { work "$LEAN_NUM_THREADS" "$@"; }\n'),
+        }.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            path.chmod(0o755)
+
+    def replay(self, *options, **settings):
+        (self.root / "log").unlink(missing_ok=True)
+        result = subprocess.run(
+            ["bash", str(self.root / self.REPLAY), *options], capture_output=True, text=True,
+            check=False, env=os.environ | {"ROOT": str(self.root), "LEAN_NUM_THREADS": "3"} | settings)
+        log = (self.root / "log").read_text().splitlines()
+        self.assertEqual(list((self.root / "build/experiments").iterdir()), [])
+        return result, [line.split(" ", 2) for line in log]
+
+    def test_no_more_than_four_threads_run(self):
+        for options in ((), ("--kernel",)):
+            result, log = self.replay(*options, EITHER_KEY_PRINT="0")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            used, peak = 0, 0
+            for sign, threads, _ in log:
+                used += int(threads) if sign == "+" else -int(threads)
+                peak = max(peak, used)
+            self.assertEqual((used, peak), (0, 4))
+
+    def test_only_the_kernel_option_runs_the_kernel_files(self):
+        local = [name for name, (script, _) in LOCAL.items() if script == self.REPLAY]
+        self.assertEqual(len(local), 9)
+        for options, runs in (((), False), (("--kernel",), True)):
+            result, log = self.replay(*options)
+            text = "\n".join(what for sign, _, what in log if sign == "+")
+            for name in [*local, "check-either-key-disjunction.py"]:
+                self.assertEqual(name in text, runs, name)
+            self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
+
+    def test_each_failed_worker_fails_the_replay(self):
+        _, log = self.replay("--kernel")
+        workers = [what for sign, _, what in log if sign == "+"]
+        names = {word for what in workers for word in what.split()
+                 if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
+        self.assertEqual(len(names), 26)
+        for name in sorted(names | {"closure", "cargo"}):
+            with self.subTest(name=name):
+                result, _ = self.replay("--kernel", FAIL=name)
+                self.assertEqual(result.returncode, 1)
 
 
 if __name__ == "__main__":

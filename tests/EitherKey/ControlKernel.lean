@@ -22,8 +22,8 @@ def before : List (List Operand) := [
 def again : List (List Operand) :=
   [fields [0x30], fields [0x50, 1, 1, 2], fields [0x0c, 1, 1] ["%input_again"]]
 
-def after : List (List Operand) :=
-  [fields [0x10, 1, 1, 1, 2], fields [0x11, 1, 1, 1] ["%v84"], fields [0x91]]
+def after (written : String) : List (List Operand) :=
+  [fields [0x10, 1, 1, 1, 2], fields [0x11, 1, 1, 1] [written], fields [0x91]]
 
 def always : Operand := .immediate one
 def guarded : Operand := .reference "%v5"
@@ -44,7 +44,7 @@ def reads : List (Option String × String) :=
 
 theorem decoded : (match unsharedRows control with
     | .ok rows => decide (rows.filterMap impactRow =
-        before.map (always, ·) ++ (again.map (guarded, ·) ++ after.map (always, ·)) ∧
+        before.map (always, ·) ++ (again.map (guarded, ·) ++ (after "%v84").map (always, ·)) ∧
         inputNames .public rows = reads ∧ (∀ row ∈ guardRows, row ∈ rows) ∧
         returnRow rows = [.immediate one])
     | .error _ => false) = true := by decide +kernel

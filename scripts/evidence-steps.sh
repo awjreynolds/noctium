@@ -190,7 +190,8 @@ case "$step" in
     bash "$P/replay-mint-processor-histories.sh" ;;
   R7-a)
     python3 -B scripts/check-compositions.py --emit
-    bash "$P/replay-effect-calls.sh" "$work/effects"
+    bash "$P/replay-effect-calls.sh" --kernel "$work/effects"
+    bash "$P/replay-either-key.sh" --kernel
     python3 -B scripts/check-compositions.py --effect-calls "$work/effects" ;;
   R7-b)
     RECORD_FIXED_BYTE_INDEX_DIAGNOSTIC=1 python3 -B scripts/run-compact-comparisons.py fixed-byte-index-diagnostic.mjs ;;

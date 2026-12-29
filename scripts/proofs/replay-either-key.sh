@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
+kernel=0
+if [[ ${1:-} == --kernel ]]; then
+  kernel=1
+  shift
+fi
+if [[ $# != 0 ]]; then
+  echo "usage: $0 [--kernel]" >&2
+  exit 2
+fi
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/noctium-dev-env.sh
-unset LEAN_PATH LEAN_SRC_PATH
+unset LEAN_PATH LEAN_SRC_PATH EITHER_KEY_PRINT
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/either-key.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
@@ -10,37 +19,68 @@ profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.HelperShipped \
   Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic >&2
+export LEAN_NUM_THREADS=1 RAYON_NUM_THREADS=1 NOCTIUM_PROOF_JOBS=4 CARGO_BUILD_JOBS=4
+
+finished() {
+  local job failed=0
+  for job in "$@"; do wait "$job" || failed=1; done
+  return "$failed"
+}
+four_at_a_time() {
+  local action=$1 item
+  local jobs=()
+  shift
+  for item in "$@"; do
+    "$action" "$item" &
+    jobs+=("$!")
+    if [[ ${#jobs[@]} == 4 ]]; then
+      finished "${jobs[@]}" || return 1
+      jobs=()
+    fi
+  done
+  if [[ ${#jobs[@]} != 0 ]]; then finished "${jobs[@]}" || return 1; fi
+}
 emit() {
   lake env lean --run NoctiumMain.lean compile "$1" --target "$profile" \
-    --emit ledger --emit witness --output "$scratch/$2" >&2
+    --emit ledger --emit witness --output "$scratch/$(basename "$1" .lean)" >&2
 }
-emit examples/openzeppelin/ConfidentialToken.lean token &
-emit examples/EitherKey/Contract.lean Contract &
-emit tests/EitherKey/Leak.lean Leak &
-emit tests/EitherKey/Control.lean Control &
-for job in $(jobs -p); do wait "$job"; done
+module() {
+  mkdir -p "$scratch/oleans/$(dirname "$1")"
+  isolated_lean -D warningAsError=true -o "$scratch/oleans/${1%.lean}.olean" "$1"
+}
+check() { isolated_lean -D warningAsError=true "$1"; }
 
-export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
-export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
+four_at_a_time emit examples/openzeppelin/ConfidentialToken.lean examples/EitherKey/Contract.lean \
+  tests/EitherKey/Leak.lean tests/EitherKey/Control.lean
+export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/ConfidentialToken"
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyProof >&2
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyBytes \
+  proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat >&2
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
-mkdir -p "$scratch/oleans/tests/EitherKey"
-for module in Leak Control Attempt OnlyA Repeat SourcePairs Literals EachHash ControlKernel; do
-  isolated_lean -D warningAsError=true -o "$scratch/oleans/tests/EitherKey/$module.olean" \
-    "tests/EitherKey/$module.lean" >&2
-done
+four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
+  tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
+module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
-jobs=()
-for file in tests/EitherKeyRules.lean tests/EitherKey/{SourceRule,SourceCheats,ControlRules}.lean \
-  tests/EitherKey/{Fields,Refusals}.lean; do
-  LEAN_NUM_THREADS=1 isolated_lean -D warningAsError=true "$file" &
-  jobs+=("$!")
-done
-for job in "${jobs[@]}"; do wait "$job"; done
+four_at_a_time module tests/EitherKey/SourcePairs.lean tests/EitherKey/EachHash.lean
+four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
+  tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
+if [[ $kernel == 1 ]]; then
+  module proofs/EitherKeyKernel.lean
+  module proofs/EitherKeyView.lean
+  four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
+  check proofs/EitherKeyProof.lean
+  module tests/EitherKey/Refusals.lean
+  module tests/EitherKey/ControlKernel.lean
+  module tests/EitherKey/ControlRules.lean
+  check tests/EitherKey/LeakRules.lean
+else
+  echo "NOT RUN: the kernel proofs of the EitherKey file. Pass --kernel to run them." >&2
+fi
 unset LEAN_PATH
 cargo build --locked --manifest-path runtime/Cargo.toml --example public_fields >&2
-python3 -B scripts/proofs/check-either-key.py "$scratch" "$scratch/fields.json" \
-  "$CARGO_TARGET_DIR/debug/examples/public_fields"
-python3 -B scripts/proofs/check-either-key-disjunction.py "$scratch" "$scratch/both.zkir" \
-  "$scratch/fields.json" "$CARGO_TARGET_DIR/debug/examples/public_fields"
+program="$CARGO_TARGET_DIR/debug/examples/public_fields"
+python3 -B scripts/proofs/check-either-key.py "$scratch" "$scratch/fields.json" "$program"
+if [[ $kernel == 1 ]]; then
+  python3 -B scripts/proofs/check-either-key-disjunction.py "$scratch" "$scratch/both.zkir" \
+    "$scratch/fields.json" "$program"
+fi
