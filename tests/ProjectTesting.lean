@@ -7,6 +7,9 @@ private def failure (test : Test) : String :=
   | .ok _ => "unexpected success"
   | .error reason => reason
 
+#guard failure (unit "only time" (warp 0)) == "no typed calls recorded"
+#guard failure (unit "rewind" do warp 9; warp 8) == "block time cannot go backwards from 9 to 8 seconds"
+#guard failure (unit "overflow" (warp (2 ^ 64))) == "block time must fit UInt 64 seconds"
 #guard failure (unit "empty" (pure ())) == "no typed calls recorded"
 #guard failure (property "noop" [1] fun _ => pure ()) == "no typed calls recorded"
 #guard failure (property "empty" ([] : List Nat) fun _ => pure ()) == "no cases"
@@ -98,8 +101,7 @@ private def missingFunction (ctx : Noctium.EvalContext) : String :=
   ("qualified Jubjub byte-serialization oracle is unavailable", "jubjubToBytes32"),
   ("qualified Jubjub byte-decoding oracle is unavailable", "jubjubFromBytes32"),
   ("unsupported test oracle: poseidon2", "poseidon2"),
-  ("missing execution contract address", "readSelf"),
-  ("missing execution block time", "blockTime")].all fun (reason, name) =>
+  ("missing execution contract address", "readSelf")].all fun (reason, name) =>
     missingFunction {ctx with poseidon2 := fun _ _ _ => .error reason} ==
       s!"source tests do not provide {name}\n  pay(amount=7) at Contract.lean:12:5"
 
