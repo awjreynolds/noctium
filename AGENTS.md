@@ -26,9 +26,9 @@
 
 ## Roadmap delegation
 
-- Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.
-- Choose each worker's model explicitly. Use Luna for routine checks, evidence collection and documentation. Use Sol for engineering, debugging and integration. Reserve Astra for difficult proofs or difficult reviews.
-- Start workers with a focused handoff when model selection requires a fresh context. Avoid inheriting Astra High by default. Reassess the model when an assignment ends or changes scope.
+- Make each delivery one outcome that somebody can use or check, with its own pull request. Put the critical path of the current milestone first.
+- Give each worker files that no other worker owns, and coordinate shared builds. When a worker ends, give it the next unblocked work at once.
+- Choose each worker's model explicitly, start it with a focused handoff, and choose again when the assignment changes.
 
 ## Shift left
 
