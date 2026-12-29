@@ -143,21 +143,30 @@ import Noctium.Testing
   if tests.isEmpty then throw (IO.userError "empty test suite")
   let mut rows := #[]
   let mut calls := #[]
+  let mut pairs := #[]
   for test in tests do
     let label := test.kind ++ " " ++ test.name
-    match test.check.run calls with
+    let (outcome, recorded) := test.records
+    match outcome with
     | .error reason => throw (IO.userError ("suite did not pass, " ++ label ++ ": " ++ reason))
-    | .ok (_, next) =>
-      unless next.size > calls.size do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
-      calls := next
+    | .ok () =>
+      if recorded.any Noctium.Testing.Record.isPair then
+        pairs := pairs.push (Lean.Json.mkObj [("test", .str test.name), ("trace", .arr (Noctium.Testing.pairTrace recorded))])
+      else calls := calls ++ recorded
       let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name), ("result", .str "pass")]
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
-    ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
+    ("pairs", .arr pairs), ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
 `
 
-function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
+type PairTrace = { test: string, trace: object[] }
+type PairCounts = { accepted: number, refusedByCircuit: number, refusedBeforeCircuit: number, refusedByLedger: number }
+type PairChanges = { pairs: number, refusedByCircuit: number, refusedByLedger: number, agreeWithSource: number, notTried: number,
+  otherValidPairs: string[], notTriedNames: string[] }
+type PairResult = { test: string, operations: Record<string, PairCounts & { changed: PairChanges }> }
+
+function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[], pairs: PairTrace[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
@@ -179,7 +188,17 @@ export function replayCounts(calls: Call[], operation: string): Counts {
   return { accepted: selected.length - refused, refused: refused - refusedBeforeCircuit, refusedBeforeCircuit }
 }
 
-function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string): Record<string, Sample> {
+export function pairCounts(results: PairResult[], operation: string): PairCounts | undefined {
+  const rows = results.flatMap(result => Object.entries(result.operations))
+    .filter(([name]) => name.split(" + ").includes(operation)).map(([, row]) => row)
+  if (!rows.length) return
+  const total = (key: keyof PairCounts) => rows.reduce((sum, row) => sum + row[key], 0)
+  return { accepted: total("accepted"), refusedByCircuit: total("refusedByCircuit"),
+    refusedBeforeCircuit: total("refusedBeforeCircuit"), refusedByLedger: total("refusedByLedger") }
+}
+
+function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string, traces: PairTrace[]):
+    { checked: Record<string, Sample>, pairs: PairResult[] } {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
     const runner = join(directory, "noctium-replay")
@@ -187,14 +206,17 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
     if (digest(runner) !== runnerSha256) fail("replay runner changed")
     const compiled = join(directory, "compiled")
     writePack(compiled, artifacts)
-    run(runner, ["check-replay", compiled])
+    run(runner, ["check-tests", compiled])
+    const pairs = traces.map(({ test, trace }) => ({ test,
+      ...exact(execute(runner, ["replay-pairs", compiled], process.env, JSON.stringify(trace)).stderr, "pair summary") }))
+    if (!records.length && pairs.length) return { checked: {}, pairs }
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
     const deployments = records.length - callCount
     const early = records.filter(row => "operation" in row && row.preparationRefusal).length
     const prefix = deployments ? `PASS native constructor replay (${deployments} refused)\n` : ""
     if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + (callCount - early) + " calls)."))
       fail("replay call total differs from the suite")
-    return exact(stderr, "replay summary")
+    return { checked: exact(stderr, "replay summary"), pairs }
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -212,20 +234,21 @@ function inspect(project: string, work: string) {
   const replayRunnerSha256 = tested ? digest(runnerPath) : missing
   const search = library()
   const { source, artifacts } = compileModules(project, work, deps, search)
-  const { tests, calls: records } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
+  const { tests, calls: records, pairs: traces } = tested ? sourceTests(work, search) : { tests: [], calls: [], pairs: [] }
   const facts = moduleFacts(Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
   for (const [file, sha256] of Object.entries(source))
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
   if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
   const calls = records.filter((record): record is Call => "operation" in record)
-  const checked = tested ? replay(artifacts, records, calls.length, replayRunnerSha256) : {}
+  const { checked, pairs } = tested ? replay(artifacts, records, calls.length, replayRunnerSha256, traces) : { checked: {}, pairs: [] }
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
-  const { target, operations } = operationRows(project, artifacts, facts, calls)
+  const { target, operations } = operationRows(project, artifacts, facts, calls, pairs)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
-  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length } : missing
+  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length,
+    ...(pairs.length ? { pairs } : {}) } : missing
   return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -246,10 +269,10 @@ function registeredRules(facts) {
 
 type Operations = Record<string, {
   sourceRules: string[], verifierKeySha256: string, coverage: string,
-  policyDescriptions: Record<string, string>, compiled: Counts
+  policyDescriptions: Record<string, string>, compiled: Counts, pairs?: PairCounts
 }>
 
-function operationRows(project: string, artifacts: Files, facts, calls: Call[]) {
+function operationRows(project: string, artifacts: Files, facts, calls: Call[], pairs: PairResult[]) {
   const entries = new Map()
   for (const { name, ...row } of facts.find(row => row.name === "Contract").operations) {
     if (entries.has(name)) fail("duplicate operation " + name)
@@ -263,7 +286,8 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
     const key = join(project, "keys", name + ".verifier")
     const counts = replayCounts(calls, entry.name)
-    const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
+    const paired = pairCounts(pairs, name)
+    const row = { ...entries.get(name), compiled: counts, ...(paired ? { pairs: paired } : {}), theoremRegistered: registered.has(name),
       coverage: coverage(counts, name),
       policyDescriptions: Object.fromEntries(rules.get(name) ?? []),
       sourceRules: [...(registered.get(name) ?? [])].sort(),
@@ -554,12 +578,21 @@ function main([project, action, file, ...rest]: string[]) {
     if (report.suite !== missing) {
       console.log("Refused deployments: " + report.suite.refusedDeployments)
       console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
+      for (const { test, operations } of report.suite.pairs ?? []) for (const [name, row] of Object.entries(operations)) {
+        console.log("pair test " + test + ", " + name + ": " + row.accepted + " accepted, " + row.refusedByCircuit +
+          " refused by a circuit, " + row.refusedBeforeCircuit + " refused before a circuit, " + row.refusedByLedger + " refused by the offline ledger")
+        if (!row.accepted) console.log("pair changes: NOT CHECKED, no accepted pair")
+        else console.log("pair changes: " + row.changed.refusedByCircuit + " refused by a circuit, " + row.changed.refusedByLedger +
+          " refused by the offline ledger, " + row.changed.agreeWithSource + " agree with the source, " + row.changed.notTried + " not tried")
+        for (const other of row.changed.otherValidPairs) console.log("another valid pair: " + other)
+        for (const skipped of row.changed.notTriedNames) console.log("pair changes NOT TRIED: " + skipped)
+      }
     }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
         console.log(name + " policy description " + rule + ": " + sentence)
-      if (row.coverage !== "replayed") console.log(name + " compiled replay: " + row.coverage)
+      if (row.coverage !== "replayed") console.log(name + " compiled replay: " + row.coverage + (row.pairs ? " alone, see its pairs" : ""))
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
       console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
         " refused by the circuit, " + row.compiled.refusedBeforeCircuit + " refused before the circuit")
