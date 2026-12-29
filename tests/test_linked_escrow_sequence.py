@@ -53,6 +53,14 @@ class LinkedEscrowSequenceTest(unittest.TestCase):
             "reducedFirstStep": 2, "reducedExpectedPrefix": self.rows[1:],
         })
 
+        decoded = deepcopy(self.rows)
+        decoded[2]["credited"] = 84
+        self.write("decoded", decoded)
+        self.assertEqual(self.failure(), {
+            "status": "failed", "classification": "observation", "boundary": "decoded",
+            "step": 3, "field": "credited", "expectedPrefix": self.rows,
+        })
+
     def test_earlier_mismatch_takes_precedence_over_later_missing_row(self):
         self.write("source", self.rows[:2])
         decoded = deepcopy(self.rows)

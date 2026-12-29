@@ -1,5 +1,6 @@
 """Exercise the private-pair replay without Cargo, wallet data, or a node."""
 from contextlib import contextmanager
+import hashlib
 from pathlib import Path
 import runpy
 import subprocess
@@ -62,6 +63,9 @@ class PrivatePairReplay(unittest.TestCase):
         self.enterContext(patch.dict(PAIR, PINS=pins))
         self.enterContext(patch.dict(DRIVER["run"].__globals__, CALLER_MANIFEST=private["manifestSha256"]))
         self.deployments = DRIVER["deployment_evidence"](self.config, self.private, self.source)
+        for fields, root in zip(self.deployments, (old_root, self.root / "private"), strict=True):
+            key = (root / "keys/entrypoint.verifier").read_bytes()
+            self.assertEqual(fields["installedVerifierSha256"], hashlib.sha256(key).hexdigest())
         self.report, _ = OLD["sample"]()
         self.report["registrySha256"] = SDK["registry_pin"]
         self.report["deployments"].pop(0)
