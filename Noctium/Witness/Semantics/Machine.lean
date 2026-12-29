@@ -1,4 +1,5 @@
 import Noctium.Witness
+import Noctium.Semantics
 
 namespace Noctium.Witness.Semantics
 open Helpers

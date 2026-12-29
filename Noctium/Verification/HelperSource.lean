@@ -1,4 +1,5 @@
 import Noctium.Helpers
+import Noctium.Semantics
 
 /-!
 Reference semantics for helper programs over Native, Bool and UInt values and
