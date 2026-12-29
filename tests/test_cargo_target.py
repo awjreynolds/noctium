@@ -262,6 +262,7 @@ class ScriptTests(unittest.TestCase):
         "scripts/cargo-target.sh": 1,
         "scripts/cargo_target.py": 1,
         "scripts/release/release_manifest.py": 1,  # The commit that it unpacked.
+        "scripts/proofs/replay-either-key-localnet.sh": 2,  # Refuses another target.
         "scripts/proofs/replay-sdk-host-conformance.py": 1,  # Refuses these targets.
         "scripts/replay-native-220.py": 1,  # Looks for retained input files.
         "scripts/run-c-programs.py": 1,  # Its own checkout.

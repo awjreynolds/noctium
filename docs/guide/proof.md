@@ -109,6 +109,6 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, asserts and a guarded cell read, and names the fact or the rule that is missing.
 
-The idea comes from [clean](https://github.com/Verified-zkEVM/clean), a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
+The idea comes from clean, a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 
 [Next, require registration](calls.md)

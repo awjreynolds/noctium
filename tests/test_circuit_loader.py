@@ -41,6 +41,8 @@ LOADS = {
     "runtime/examples/claim_deployment/mod.rs": (2, "only its size; the assembler checks it"),
     "runtime/examples/effect_rows.rs": (2, "the import and call for generated rows in the Rust and Lean comparison"),
     "runtime/examples/confidential_token_localnet.rs": (2, "a verified bundle"),
+    "runtime/examples/hostile_wires/planting.rs": (2, "only the type; load_files checks the circuit in report.rs"),
+    "runtime/examples/native_client/race.rs": (1, "a verified bundle, after the check of its keys"),
     "runtime/examples/native_client.rs": (3, "verified standalone and sequence bundles for parameters and cost"),
     "runtime/examples/opaque_byte_map_localnet.rs": (3, "verified bundles"),
     "scripts/localnet10/counter/src/main.rs": (1, "the counter tool, which makes its own keys"),
