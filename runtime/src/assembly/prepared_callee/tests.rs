@@ -456,10 +456,13 @@ fn callee_admission_and_unlinked_caller_effects() -> Result<()> {
         target,
         method: "call",
         parameters: &[],
+        argument_group: None,
         returns: &[],
         group: None,
     };
-    let prepare = |caller| PreparedCallee::prepare(site(caller), &snapshot, &state, &bundle, &[]);
+    let arguments = Arguments::Ordered(vec![]);
+    let prepare =
+        |caller| PreparedCallee::prepare(site(caller), &snapshot, &state, &bundle, &arguments);
     assert_eq!(
         prepare(target).err().unwrap().to_string(),
         "recursive contract call"

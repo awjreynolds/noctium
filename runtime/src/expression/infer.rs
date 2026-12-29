@@ -193,6 +193,19 @@ pub(crate) fn infer(expr: &Expr, types: &Types) -> Result<ScalarType> {
             );
             ty
         }
+        _ => infer_conversion(expr, types)?,
+    })
+}
+
+fn foreign(expr: &Expr, types: &Types) -> Result<ForeignType> {
+    let ScalarType::Foreign(ty) = infer(expr, types)? else {
+        bail!("foreign operation requires a foreign value")
+    };
+    Ok(ty)
+}
+
+fn infer_conversion(expr: &Expr, types: &Types) -> Result<ScalarType> {
+    Ok(match expr {
         Expr::ByteAt { value, .. } => {
             ensure!(
                 infer(value, types)?.bytes_length().is_some(),
@@ -217,19 +230,6 @@ pub(crate) fn infer(expr: &Expr, types: &Types) -> Result<ScalarType> {
                 ScalarType::Native
             }
         }
-        _ => infer_wide(expr, types)?,
-    })
-}
-
-fn foreign(expr: &Expr, types: &Types) -> Result<ForeignType> {
-    let ScalarType::Foreign(ty) = infer(expr, types)? else {
-        bail!("foreign operation requires a foreign value")
-    };
-    Ok(ty)
-}
-
-fn infer_wide(expr: &Expr, types: &Types) -> Result<ScalarType> {
-    Ok(match expr {
         Expr::ForeignUnary { operation, value } => ScalarType::Foreign(
             foreign(value, types)?.unary_result(ForeignUnaryOp::parse(operation)?)?,
         ),
@@ -259,6 +259,12 @@ fn infer_wide(expr: &Expr, types: &Types) -> Result<ScalarType> {
             );
             ScalarType::Bytes32
         }
+        _ => infer_byte_string(expr, types)?,
+    })
+}
+
+fn infer_byte_string(expr: &Expr, types: &Types) -> Result<ScalarType> {
+    Ok(match expr {
         Expr::ReverseBytes32 { value } | Expr::PersistentHash32 { value } => {
             bytes_operand(value, types, 32)?;
             ScalarType::Bytes32
@@ -306,6 +312,12 @@ fn infer_wide(expr: &Expr, types: &Types) -> Result<ScalarType> {
                     .context("byte length overflows")?,
             )
         }
+        _ => infer_field_hash(expr, types)?,
+    })
+}
+
+fn infer_field_hash(expr: &Expr, types: &Types) -> Result<ScalarType> {
+    Ok(match expr {
         Expr::PersistentHashVector32 { values } => {
             each(values, types, &ScalarType::Bytes32)?;
             ScalarType::Bytes32
@@ -371,6 +383,12 @@ fn infer_wide(expr: &Expr, types: &Types) -> Result<ScalarType> {
             fab(values, types)?;
             ScalarType::JubjubPoint
         }
+        _ => infer_jubjub(expr, types)?,
+    })
+}
+
+fn infer_jubjub(expr: &Expr, types: &Types) -> Result<ScalarType> {
+    Ok(match expr {
         Expr::JubjubScalarFromNative { value } => {
             expect(value, types, &ScalarType::Native)?;
             ScalarType::JubjubScalar
