@@ -46,8 +46,8 @@ impl PrivateState<'_> {
     }
 }
 
-pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
-    let (_guard, store) = open_session(directory)?;
+pub(super) fn recorded_bundle(directory: &Path, preview: bool) -> Result<Option<String>> {
+    let (_guard, store) = open_session_mode(directory, preview)?;
     store
         .with_state(false, |state| {
             let deployment = state
@@ -439,6 +439,10 @@ fn recover_swap(parent: &Path, name: &str) -> Result<()> {
 }
 
 fn open_session(directory: &Path) -> Result<(fs::File, DirectoryJournal)> {
+    open_session_mode(directory, false)
+}
+
+fn open_session_mode(directory: &Path, preview: bool) -> Result<(fs::File, DirectoryJournal)> {
     if !directory.is_absolute() {
         return Err(STORE);
     }
@@ -447,11 +451,24 @@ fn open_session(directory: &Path) -> Result<(fs::File, DirectoryJournal)> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(STORE)?;
+    if preview && !directory.join("state.json").is_file() {
+        return Err(EMPTY);
+    }
     super::store::provision_directory(parent).map_err(|_| STORE)?;
     let guard = DirectoryJournal::open_private(&parent.join(format!(".{name}.writer")), false)
         .map_err(|_| STORE)?;
     guard.try_lock().map_err(|_| "Project writer busy.")?;
-    recover_swap(parent, name)?;
+    if preview {
+        if parent
+            .join(format!(".{name}.swap"))
+            .try_exists()
+            .map_err(|_| STORE)?
+        {
+            return Err("Interrupted deployment. Run read first.");
+        }
+    } else {
+        recover_swap(parent, name)?;
+    }
     Ok((guard, open_writer(directory)?))
 }
 
@@ -790,6 +807,59 @@ async fn finish_session<'a>(
     })
 }
 
+async fn checked_record(
+    store: &mut DirectoryJournal,
+    network: &Network,
+    command: &Command,
+    chain: &impl ProjectAdapter,
+) -> Result<(Record, Anchor, Option<Staged>)> {
+    let mut record = read_record(store, network)?;
+    if record.network != *network || record.account != ACCOUNT {
+        return Err(MISMATCH);
+    }
+    let before = check_network(chain, network).await?;
+    let mut staged = None;
+    if matches!(command, Command::Deploy { new: true, .. }) {
+        let name = store
+            .root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or(STORE)?
+            .to_owned();
+        let parent = store.root.parent().ok_or(STORE)?.to_owned();
+        check_archivable(store, &record, chain)?;
+        staged = Some(Staged::new(store, &parent, &name)?);
+        record = fresh(network);
+    }
+    record.check(chain, store).await?;
+    if let Some(terminal) = record.outcomes.iter().find(|t| t.unchanged.is_none()) {
+        return Err(terminal.outcome.reason());
+    }
+    Ok((record, before, staged))
+}
+
+pub(crate) async fn preview<T>(
+    project: &Path,
+    directory: &Path,
+    bundle: &str,
+    operation: &str,
+    chain: &impl ProjectAdapter,
+    prepare: impl AsyncFnOnce(&Deployment, PrivateState<'_>) -> T,
+) -> Result<T> {
+    let (command, network) = request(project, bundle, &["call", operation])?;
+    let (_guard, mut store) = open_session_mode(directory, true)?;
+    let (record, before, _) = checked_record(&mut store, &network, &command, chain).await?;
+    if record.pending.is_some() {
+        return Err(PENDING);
+    }
+    authorize_session_command(project, bundle, &command, &record, &store, chain)?;
+    let deployment = record.deployment.as_ref().ok_or(EMPTY)?;
+    if before.height < deployment.finalized.height {
+        return Err(RESET);
+    }
+    Ok(prepare(deployment, PrivateState(&store)).await)
+}
+
 pub async fn run<'a>(
     project: &Path,
     directory: &Path,
@@ -806,21 +876,8 @@ pub async fn run<'a>(
         .ok_or(STORE)?
         .to_owned();
     let parent = store.root.parent().ok_or(STORE)?.to_owned();
-    let mut record = read_record(&store, &network)?;
-    if record.network != network || record.account != ACCOUNT {
-        return Err(MISMATCH);
-    }
-    let before = check_network(chain, &network).await?;
-    let mut staged = None;
-    if matches!(command, Command::Deploy { new: true, .. }) {
-        check_archivable(&store, &record, chain)?;
-        staged = Some(Staged::new(&mut store, &parent, &name)?);
-        record = fresh(&network);
-    }
-    record.check(chain, &store).await?;
-    if let Some(terminal) = record.outcomes.iter().find(|t| t.unchanged.is_none()) {
-        return Err(terminal.outcome.reason());
-    }
+    let (mut record, before, mut staged) =
+        checked_record(&mut store, &network, &command, chain).await?;
     if record.pending.is_some() {
         if command != Command::Read {
             return Err(PENDING);

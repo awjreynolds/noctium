@@ -26,3 +26,9 @@ impl WitnessProvedCall {
         Ok((self.proved, self.runtime.ok_or(Error::State)?))
     }
 }
+
+impl WitnessProof {
+    pub(crate) fn public_transition(&self) -> Option<(&[u8], &[u8])> {
+        self.prepared.as_ref()?.public_transition()
+    }
+}

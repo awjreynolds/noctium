@@ -28,10 +28,10 @@ use crate::{
     private_config::deserialize_unique_config_map,
     proof::{
         ContractOperationTarget, CurrentStateContext, Error as ProofError, LocalProver,
-        ProvedIntent, TrustedParameters, WitnessContractTarget,
+        PreparedProof, ProvedIntent, TrustedParameters, WitnessContractTarget,
     },
     value::input_value,
-    witness_execution::WitnessExecution,
+    witness_execution::{WitnessExecution, WitnessProof},
 };
 use rand::{SeedableRng, rngs::StdRng};
 use serde::Deserialize;
@@ -398,7 +398,7 @@ impl Prepared {
         let mut inputs = parse_inputs(&request.inputs)?;
         let mut initial = Vec::new();
         let needed: Vec<u8> = match command {
-            Command::Call(name) => {
+            Command::Call(name) | Command::Preview(name) => {
                 check_inputs(&inputs, &contract.call_inputs(name)?)?;
                 vec![contract.operation(name)?.k]
             }
@@ -655,7 +655,50 @@ impl<Host> LiveProject<Host> {
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
         let snapshot = self.node.sync().map_err(internal)?;
-        let ttl = Self::expires(&snapshot);
+        let (attempt, frozen) = self
+            .prepare_call(prepared, name, deployment, journal, &snapshot)
+            .await?;
+        let parameters = prepared
+            .proving
+            .circuit(prepared.contract.operation(name).map_err(internal)?.k)?;
+        let (proved, runtime) = frozen.prove(parameters).await?;
+        let bound = self
+            .bind(TransactionSource::Call(&proved), &prepared.proving)
+            .await?;
+        finish(bound, &attempt, runtime)
+    }
+
+    async fn preview(
+        &self,
+        name: &str,
+        deployment: &Deployment,
+        journal: &PrivateState<'_>,
+    ) -> Result<Json, String> {
+        let prepared = self.prepared.as_ref().ok_or("No deployment.")?;
+        let snapshot = self.node.sync().map_err(node_message)?;
+        let height = snapshot.height;
+        let (_, frozen) = self
+            .prepare_call(prepared, name, deployment, journal, &snapshot)
+            .await
+            .map_err(|error| preview_refusal(height, error))?;
+        let (before, after) = frozen
+            .public_transition()
+            .ok_or("Missing public transition.")?;
+        let fields = |bytes| {
+            public_fields(&prepared.contract, bytes).map_err(|_| "Cannot read the public state.")
+        };
+        Ok(public_changes(height, fields(before)?, fields(after)?))
+    }
+
+    async fn prepare_call(
+        &self,
+        prepared: &Prepared,
+        name: &str,
+        deployment: &Deployment,
+        journal: &PrivateState<'_>,
+        snapshot: &Snapshot,
+    ) -> Result<(String, Frozen), Refusal> {
+        let ttl = Self::expires(snapshot);
         let mut rng = StdRng::from_entropy();
         let bundles = retained_bundles::load(&self.session, prepared.contract.bundles.identity())
             .map_err(internal)?;
@@ -679,35 +722,32 @@ impl<Host> LiveProject<Host> {
             &mut rng,
         )
         .map_err(internal)?;
-        let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
+        let current = committed_state(&target, &latest, &deployment.latest, snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
         let call = Call {
             target: target.operation(name, parameters, ttl).map_err(internal)?,
             parameters,
-            snapshot: &snapshot,
+            snapshot,
             current: Some(current),
             attempt: attempt_id(),
             namespace: namespace(&deployment.address),
         };
         let attempt = call.attempt.clone();
-        let (proved, runtime) = match &operation.control {
-            Some(control) => self.hosted(call, prepared, control, journal).await?,
-            None => call.direct(&prepared.inputs, journal).await?,
+        let frozen = match &operation.control {
+            Some(control) => self.hosted(call, prepared, control, journal)?,
+            None => call.direct(&prepared.inputs, journal)?,
         };
-        let bound = self
-            .bind(TransactionSource::Call(&proved), &prepared.proving)
-            .await?;
-        finish(bound, &attempt, runtime)
+        Ok((attempt, frozen))
     }
 
-    async fn hosted(
+    fn hosted(
         &self,
         mut call: Call<'_>,
         prepared: &Prepared,
         control: &Json,
         journal: &PrivateState<'_>,
-    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+    ) -> Result<Frozen, Refusal> {
         let base = journal.revision(&call.namespace).map_err(internal)?;
         let context = Context::for_control_plan(control, &call.namespace, &base, &call.attempt)
             .map_err(internal)?;
@@ -721,23 +761,17 @@ impl<Host> LiveProject<Host> {
         )
         .map_err(internal)?;
         answer_private_reads(&mut execution, &call, journal)?;
-        let mut proof = self
-            .node
-            .prepare_contract_witness_proof(&mut execution, &mut StdRng::from_entropy())
+        let proof = execution
+            .prepare_contract_proof_with_snapshot(
+                call.snapshot,
+                &policy(&self.network),
+                &mut StdRng::from_entropy(),
+            )
             .map_err(|_| match execution.refused_assertion(call.snapshot) {
                 Some(message) => Refusal::Assertion(message),
                 None => Refusal::Internal,
             })?;
-        proof
-            .prove(
-                &LocalProver::new(StdRng::from_entropy()),
-                call.parameters,
-                MAX_PROOF_RESPONSE,
-                futures::future::pending(),
-            )
-            .await
-            .and_then(crate::witness_execution::WitnessProvedCall::into_session_parts)
-            .map_err(internal)
+        Ok(Frozen::Hosted(Box::new(proof)))
     }
 
     async fn bind(
@@ -778,11 +812,7 @@ struct Call<'a> {
 }
 
 impl Call<'_> {
-    async fn direct(
-        mut self,
-        inputs: &Fields,
-        journal: &PrivateState<'_>,
-    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+    fn direct(mut self, inputs: &Fields, journal: &PrivateState<'_>) -> Result<Frozen, Refusal> {
         let current = self.current.as_ref().ok_or(Refusal::Internal)?;
         crate::proof::ensure_current_state_matches_verified_snapshot(
             &self.target,
@@ -806,15 +836,6 @@ impl Call<'_> {
                     .and_then(|state| self.target.refused_assertion(state, inputs, self.snapshot))
                     .map_or(Refusal::Internal, Refusal::Assertion)
             })?;
-        let proved = prepared
-            .prove(
-                &LocalProver::new(StdRng::from_entropy()),
-                self.parameters,
-                MAX_PROOF_RESPONSE,
-                futures::future::pending(),
-            )
-            .await
-            .map_err(internal)?;
         let base = journal.revision(&self.namespace).map_err(internal)?;
         let runtime = host::Runtime::new(
             Context::for_initial_writes(&self.namespace, &base, &self.attempt),
@@ -823,8 +844,73 @@ impl Call<'_> {
             self.target.operation().into(),
         )
         .map_err(internal)?;
-        Ok((proved, runtime))
+        Ok(Frozen::Direct(Box::new((prepared, runtime))))
     }
+}
+
+enum Frozen {
+    Hosted(Box<WitnessProof>),
+    Direct(Box<(PreparedProof, host::Runtime)>),
+}
+
+impl Frozen {
+    fn public_transition(&self) -> Option<(&[u8], &[u8])> {
+        match self {
+            Self::Hosted(proof) => proof.public_transition(),
+            Self::Direct(pair) => pair.0.public_transition(),
+        }
+    }
+
+    async fn prove(
+        self,
+        parameters: &TrustedParameters,
+    ) -> Result<(ProvedIntent, host::Runtime), Refusal> {
+        let prover = LocalProver::new(StdRng::from_entropy());
+        match self {
+            Self::Hosted(mut proof) => proof
+                .prove(
+                    &prover,
+                    parameters,
+                    MAX_PROOF_RESPONSE,
+                    futures::future::pending(),
+                )
+                .await
+                .and_then(crate::witness_execution::WitnessProvedCall::into_session_parts)
+                .map_err(internal),
+            Self::Direct(pair) => {
+                let (proof, runtime) = *pair;
+                let proved = proof
+                    .prove(
+                        &prover,
+                        parameters,
+                        MAX_PROOF_RESPONSE,
+                        futures::future::pending(),
+                    )
+                    .await
+                    .map_err(internal)?;
+                Ok((proved, runtime))
+            }
+        }
+    }
+}
+
+fn preview_refusal(height: u64, error: Refusal) -> String {
+    let reason = match error {
+        Refusal::Assertion(message) => message,
+        Refusal::Internal => "Preparation refused.".into(),
+    };
+    format!("finalized height {height}: {reason}")
+}
+
+fn public_changes(height: u64, before: Fields, after: Fields) -> Json {
+    let changes: Fields = after
+        .into_iter()
+        .filter_map(|(field, value)| {
+            let previous = before.get(&field);
+            (previous != Some(&value)).then(|| (field, json!({"before": previous, "after": value})))
+        })
+        .collect();
+    json!({"height": height.to_string(), "changes": changes})
 }
 
 fn finish(
@@ -999,7 +1085,10 @@ async fn select(
 ) -> Result<(String, Option<Prepared>), String> {
     let (contract, sources) = match command {
         Command::Deploy { .. } => built_contract(&request.bundles)?,
-        Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
+        Command::Call(_) | Command::Preview(_) => match project_session::recorded_bundle(
+            &request.session,
+            matches!(command, Command::Preview(_)),
+        )? {
             Some(identity) => {
                 let bundles = retained_bundles::load(&request.session, &identity)?;
                 (Contract::new(bundles)?, Vec::new())
@@ -1035,7 +1124,7 @@ async fn run_on(
         .as_ref()
         .map(|prepared| prepared.contract.source())
         .transpose()?;
-    if prepared.is_some() {
+    if prepared.is_some() && !matches!(command, Command::Preview(_)) {
         let mut seed = [0; 32];
         seed[31] = 1;
         node.attach_dust_seed(&seed).map_err(node_message)?;
@@ -1054,6 +1143,17 @@ async fn run_on(
         assertion: OnceCell::new(),
         host,
     };
+    if let Command::Preview(operation) = command {
+        return project_session::preview(
+            &request.project,
+            &request.session,
+            &identity,
+            &operation,
+            &live,
+            async |deployment, journal| live.preview(&operation, deployment, &journal).await,
+        )
+        .await?;
+    }
     let view = project_session::run(
         &request.project,
         &request.session,

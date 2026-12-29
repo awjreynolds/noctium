@@ -221,7 +221,7 @@ fn commands_are_refused_before_a_connection() {
         r#"{"networks":{"public":{}}}"#,
     )
     .unwrap();
-    for command in ["read", "call"] {
+    for command in ["read", "call", "preview"] {
         let arguments = &[command, "mint"][..if command == "read" { 1 } else { 2 }];
         let refused = attempt(&project, arguments, managed());
         assert_eq!(refused, ("Only local is enabled.".into(), 0));
@@ -420,4 +420,67 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
     assert_eq!(waits(&[(8_941, 9_000)], 9), (true, 0));
     assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
     assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
+}
+
+#[test]
+fn preview_rejects_missing_deployment_unknown_operation_and_wrong_inputs() {
+    let fixture = Fixture::new();
+    assert_eq!(
+        attempt(
+            &fixture.path(""),
+            &["preview", "call"],
+            Err("unmanaged".into())
+        ),
+        ("No deployment.".into(), 0)
+    );
+    fixture.assemble("built");
+    let refused = |name: &str, inputs: &str| {
+        let contract =
+            Contract::new(ContractBundleSet::new(vec![fixture.verified("built")]).unwrap())
+                .unwrap();
+        let command = Command::parse(&["preview", name]).unwrap();
+        let request: Request = serde_json::from_value(json!({
+            "project": fixture.path(""), "session": fixture.path("session"),
+            "arguments": ["preview", name], "inputs": inputs, "bundles": [], "parameters": "/absent",
+        })).unwrap();
+        block_on(Prepared::new(contract, &command, &request, vec![]))
+            .err()
+            .unwrap()
+    };
+    let inputs = r#"{"secret":"8716203"}"#;
+    assert_eq!(
+        refused("missing", inputs),
+        "Unknown operation missing. This contract has call."
+    );
+    assert_eq!(refused("call", inputs), "Unknown input secret.");
+    assert_eq!(
+        refused("call", "8716203"),
+        "Inputs must be one JSON object with unique names."
+    );
+}
+
+#[test]
+fn preview_reports_only_changed_public_fields_or_the_assertion() {
+    let fields = |value| {
+        BTreeMap::from([
+            ("supply".into(), json!(value)),
+            ("cap".into(), json!("100")),
+        ])
+    };
+    assert_eq!(
+        public_changes(32, fields("0"), fields("7")),
+        json!({"height":"32","changes":{"supply":{"before":"0","after":"7"}}})
+    );
+    assert_eq!(
+        public_changes(32, fields("7"), fields("7")),
+        json!({"height":"32","changes":{}})
+    );
+    assert_eq!(
+        preview_refusal(32, Refusal::Assertion("mint exceeds cap".into())),
+        "finalized height 32: mint exceeds cap"
+    );
+    assert_eq!(
+        preview_refusal(32, Refusal::Internal),
+        "finalized height 32: Preparation refused."
+    );
 }

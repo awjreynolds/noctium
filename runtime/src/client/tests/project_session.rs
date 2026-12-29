@@ -11,8 +11,7 @@ use std::{
 const INVALID_NETWORK: &str =
     "Invalid noctium.networks.json. Expected only the pinned local network.";
 const BAD_JOURNAL: &str = "Project journal unavailable or inconsistent.";
-const USAGE: &str =
-    "Expected node start|stop|status, deploy [--new] --authority ..., call <operation> or read.";
+const USAGE: &str = "Expected node start|stop|status, deploy [--new] --authority ..., preview <operation>, call <operation> or read.";
 const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
 const CALL: &[&str] = &["call", "claim"];
 const READ: &[&str] = &["read"];
@@ -73,6 +72,8 @@ impl Drop for Project {
 struct Fixture {
     inner: FakeChain,
     network: Network,
+    initial_value: &'static str,
+    submissions: Cell<usize>,
     approvals: Cell<usize>,
     preparations: Cell<usize>,
     approve: bool,
@@ -94,6 +95,8 @@ impl Fixture {
         Self {
             inner,
             network,
+            initial_value: "11",
+            submissions: Cell::new(0),
             approvals: Cell::new(0),
             preparations: Cell::new(0),
             approve: true,
@@ -120,7 +123,11 @@ impl ChainAdapter for Fixture {
         Ok(snapshot)
     }
     async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
-        assert!(self.approvals.get() > self.inner.sent.borrow().len());
+        self.submissions.set(self.submissions.get() + 1);
+        assert!(
+            self.approvals.get() > self.inner.sent.borrow().len(),
+            "submission without fresh approval"
+        );
         let result = self.inner.submit(tx).await;
         if self.lose_reply {
             unsafe { libc::raise(libc::SIGKILL) };
@@ -264,7 +271,7 @@ impl ProjectAdapter for Fixture {
                 } else {
                     'c'
                 },
-                "11",
+                self.initial_value,
             )
         };
         tx.data.policy.genesis = self.network.genesis.clone();
@@ -315,6 +322,9 @@ fn commands_and_network_file_are_closed() {
         &["deploy", "--authority", "committee"],
         &["call"],
         &["call", "../x"],
+        &["preview"],
+        &["preview", "../x"],
+        &["preview", "claim", "sensitive"],
         &["read", "--account", "dev-genesis"],
         &["call", "x", "--account", "owner"],
         &["read", "--network", "local", "--network", "local"],
@@ -650,6 +660,17 @@ fn failed_rejection_persist_keeps_the_same_call_pending() {
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     assert_eq!(session::FAIL_PHASE.get(), None);
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    let before = p.listing();
+    let refused = block_on(session::preview(
+        &p.0,
+        &p.0.join("journal"),
+        &"d".repeat(64),
+        "claim",
+        &chain,
+        async |_, _| panic!("prepared during settlement"),
+    ));
+    assert_eq!(refused.err(), Some(PENDING));
+    assert!(p.listing() == before);
     let phase = || {
         block_on(SubmissionAttempt::recover(&p.journal(), &"b".repeat(64)))
             .unwrap()
@@ -1252,4 +1273,74 @@ fn a_declined_or_malformed_new_deployment_leaves_the_session_in_place() {
     p.run(NEW, &chain).unwrap();
     assert_eq!(p.listing().len(), before.len() + 1);
     assert!(p.0.join("journal/retained").exists());
+}
+
+#[test]
+fn preview_reads_private_state_without_settling_approving_or_sending() {
+    let p = Project::new();
+    let mut chain = Fixture::new();
+    chain.initial_value = "8716201";
+    let directory = p.0.join("journal");
+    let preview = || {
+        block_on(session::preview(
+            &p.0,
+            &directory,
+            &"d".repeat(64),
+            "claim",
+            &chain,
+            async |deployment, journal| {
+                assert_eq!(
+                    journal.value("test", "claims/used").unwrap().unwrap()["value"],
+                    "8716201"
+                );
+                let base = journal.revision("test").unwrap();
+                let _staged = runtime_at('b', &deployment.address, "8716203", &base);
+                base
+            },
+        ))
+    };
+    assert_eq!(preview(), Err("No deployment."));
+    assert!(!directory.exists());
+    let deployment = p.run(DEPLOY, &chain).unwrap().deployment;
+    let before = p.listing();
+    chain.height.set(30);
+    assert_eq!(preview().as_deref(), Ok("r1"));
+    assert!(p.listing() == before, "preview changed private state");
+    chain.altered.set(Some(deployment.latest.height));
+    assert_eq!(preview(), Err(RESET));
+    chain.altered.set(None);
+    fs::write(p.0.join("Contract.lean"), "edited").unwrap();
+    assert!(
+        preview()
+            .unwrap_err()
+            .starts_with("Locked deployment differs")
+    );
+    assert!(p.listing() == before);
+    assert_eq!(chain.submissions.get(), 1);
+    assert_eq!(chain.approvals.get(), 1);
+    assert_eq!(chain.preparations.get(), 1);
+}
+
+#[test]
+fn preview_leaves_an_unsettled_session_alone() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let directory = p.0.join("journal");
+    let swap = p.0.join(".journal.swap");
+    fs::create_dir(&swap).unwrap();
+    let before = p.listing();
+    let refused = block_on(session::preview(
+        &p.0,
+        &directory,
+        &"d".repeat(64),
+        "claim",
+        &chain,
+        async |_, _| panic!("prepared during replacement"),
+    ));
+    assert_eq!(
+        refused.err(),
+        Some("Interrupted deployment. Run read first.")
+    );
+    assert!(p.listing() == before);
 }
