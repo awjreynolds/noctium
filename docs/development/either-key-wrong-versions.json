@@ -1,0 +1,79 @@
+{
+  "claimFile": "examples/EitherKey/CLAIM.md",
+  "claimSha256": "e637ed662abf14170b98ad0c2488c8fe301d7766e9f420e7c39bf12622623208",
+  "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
+  "writtenAfterContract": true,
+  "provenance": "This comparison record was written after the contract. It does not name an author of the accepted rules. Expected output was supplied by the orchestrator and checked against replay source; Dot did not run Lean.",
+  "versions": [
+    {
+      "id": "only-a",
+      "rule": 2,
+      "ruleText": "There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.",
+      "reason": "Either code stops fails: B may stop, but no accepted run exists.",
+      "proof": "tests/EitherKey/SourceCheats.lean",
+      "checks": [
+        {
+          "source": "SourceCheats",
+          "kind": "exact",
+          "key": "EitherKeySourceCheats.only_a_breaks_accepts:",
+          "line": "EitherKeySourceCheats.only_a_breaks_accepts: [propext, Classical.choice, Quot.sound]"
+        }
+      ]
+    },
+    {
+      "id": "repeat",
+      "rule": 3,
+      "ruleText": "A successful stop stops the contract, answers \"true\" and changes nothing else. A second stop is refused. A refused call changes nothing in the contract.",
+      "reason": "A stop happens once fails: B runs after A.",
+      "proof": "tests/EitherKey/SourceCheats.lean",
+      "checks": [
+        {
+          "source": "SourceCheats",
+          "kind": "exact",
+          "key": "EitherKeySourceCheats.repeat_breaks_accepts:",
+          "line": "EitherKeySourceCheats.repeat_breaks_accepts: [propext, Classical.choice, Quot.sound]"
+        }
+      ]
+    },
+    {
+      "id": "extra-read",
+      "rule": 4,
+      "ruleText": "What the contract reads and writes in public during a successful stop does not depend on which of the two codes was used.",
+      "reason": "Only the public-reads rule fails: fields 29 to 36 differ; the result and end state stay equal.",
+      "proof": "tests/EitherKey/LeakRules.lean",
+      "checks": [
+        {
+          "source": "Fields",
+          "kind": "exact",
+          "key": "EitherKeyLeak, published digest:",
+          "line": "EitherKeyLeak, published digest: 49 fields, 6 public reads with code A, codes differ in fields [29, 30, 31, 32, 33, 34, 35, 36]"
+        },
+        {
+          "source": "LeakRules",
+          "kind": "axioms",
+          "key": "only_the_view_rule_fails:"
+        }
+      ]
+    },
+    {
+      "id": "and-instead-of-or",
+      "rule": 2,
+      "ruleText": "There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.",
+      "reason": "The comparison refuses the file at row 148 before a key is made. This refuses the file; it does not prove that a rule breaks.",
+      "proof": "tests/EitherKey/Refusals.lean",
+      "checks": [
+        {
+          "source": "Refusals",
+          "kind": "exact",
+          "key": "decoded row ",
+          "line": "decoded row 148, the disjunction, no longer matches effect 4, the code assertion"
+        },
+        {
+          "source": "Refusals",
+          "kind": "axioms",
+          "key": "EitherKeyRefusals.conjunction_refused:"
+        }
+      ]
+    }
+  ]
+}
