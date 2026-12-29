@@ -395,10 +395,57 @@
         {"type": "Bool", "name": "request.approved"}]}]}],
    "constructor": {"parameters": [], "initializers": []}},
   {"state": [],
+   "name": "WrappedOrderTarget",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_0",
+       "expression": {"tag": "reference", "name": "result.paid"}},
+      {"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_1",
+       "expression": {"tag": "reference", "name": "result.approved"}}],
+     "returnViews":
+     [{"schema":
+       {"typeFingerprint":
+        "NoctiumCompositeTypeV1;r16:Checkout.ReceiptNoctiumCompositeLayoutV1;1;R16:Checkout.Receipt2;f4:paidsU255;f8:approvedsB0;",
+        "schemaVersion": 1,
+        "layout":
+        {"kind": "struct",
+         "id": "Checkout.Receipt",
+         "fields":
+         [{"name": "paid",
+           "layout":
+           {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}},
+          {"name": "approved",
+           "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]},
+        "counts": {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}},
+       "name": "receipt",
+       "fields": ["noctium_if_local_0", "noctium_if_local_1"]}],
+     "nativePlanSha256":
+     "7225e2a84db5d7854f9020d63d1f2207eedfedb0b4b83143745e9b2a13b62e44",
+     "nativePlanFile": "WrappedOrderTarget.pay.impact.json",
+     "nativeCircuitSha256":
+     "bd84383bda0ef43c57a6e68e593c69a0e7689a22c7c8e82d29d4e6aafae971f9",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "WrappedOrderTarget.pay.zkir",
+     "name": "pay",
+     "effects": [],
+     "circuit": "wrappedInput",
+     "callInputs": ["request.amount.units", "request.fee", "request.approved"],
+     "callInputViews":
+     [{"name": "request",
+       "fields":
+       [{"type": "UIntRange<256>", "name": "request.amount.units"},
+        {"type": "UIntRange<256>", "name": "request.fee"},
+        {"type": "Bool", "name": "request.approved"}]}]}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
    "name": "PingCaller",
    "entrypoints":
    [{"nativePlanSha256":
-     "767b1031d1e2b86d3a8e615be2ef6fca5ac65d396ebc90718072330e0f1a281d",
+     "c4964ad42e55c5a5d4597efb9c0574060dabebe72e965815380734acf996c950",
      "nativePlanFile": "PingCaller.forward.impact.json",
      "nativeCircuitSha256":
      "1d0b91783c7037411a5678c60383bebc3d50dcdf9cddf3050085aa547e168123",
@@ -461,5 +508,7 @@
   {"role": "ledger", "file": "TupleOrderTarget.pay.impact.json"},
   {"role": "ledger", "file": "MarkedOrderTarget.pay.zkir"},
   {"role": "ledger", "file": "MarkedOrderTarget.pay.impact.json"},
+  {"role": "ledger", "file": "WrappedOrderTarget.pay.zkir"},
+  {"role": "ledger", "file": "WrappedOrderTarget.pay.impact.json"},
   {"role": "ledger", "file": "PingCaller.forward.zkir"},
   {"role": "ledger", "file": "PingCaller.forward.impact.json"}]}

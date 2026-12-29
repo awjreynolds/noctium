@@ -327,6 +327,34 @@ end
 #guard_msgs (substring := true) in
 noctium_implements MarkedOrderTarget implements Checkout
 
+private def wrappedOrderWire : Helpers.Wire.Codec := {
+  payload := .structure "Checkout.Wrapped"
+  frameBytes := 3
+  composites := {structures := [
+    {id := "Checkout.Units", fields := [{name := "units", type := .scalar (.uint 255)}]},
+    {id := "Checkout.Wrapped", fields := [
+      {name := "amount", type := .structure "Checkout.Units"},
+      {name := "fee", type := .scalar (.uint 255)},
+      {name := "approved", type := .scalar .bool}
+    ]}]}
+}
+
+noctium_witness_circuit wrappedInput using wrappedOrderWire, receiptWire where
+  private request : Payload wrappedOrderWire
+  output receipt := disclose(record(Payload receiptWire, {
+    paid := field(request, fee), approved := field(request, approved)}))
+end
+
+noctium_contract WrappedOrderTarget where
+  entry pay uses wrappedInput arguments [request] where
+    return receipt
+  end
+end
+
+/-- error: entry 'pay' does not match interface 'Checkout'. Take 'order' as one record with scalar fields in order: amount, fee, approved -/
+#guard_msgs (substring := true) in
+noctium_implements WrappedOrderTarget implements Checkout
+
 noctium_interface Ping where
   entry ping accepts [] yields []
 end

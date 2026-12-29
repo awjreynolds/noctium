@@ -340,6 +340,8 @@ fn argument_record_types_are_checked_before_the_caller_runs_for_both_guards() {
         json!({"tag": "reference", "name": "target"}),
         json!({"tag": "reference", "name": "noctium_opening_0"}),
         json!({"tag": "reference", "name": "absent"}),
+        json!({"tag": "reference", "name": "noctium_result_1"}),
+        json!({"tag": "reference", "name": "noctium_result_2"}),
         json!({"tag": "uint", "maximum": "7", "value": "1"}),
     ];
     let flags = [
