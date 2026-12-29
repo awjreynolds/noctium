@@ -81,9 +81,27 @@ theorem Joined.code_has_run (joined : Joined state call bytes) : EveryOpeningCod
   exact ⟨⟨_, _, _, viewOf rows w⟩, ⟨rows, w, found, holds, rfl, moved, rfl, rfl⟩,
     secrets.symm.trans (passes.1.trans (joined.secret code))⟩
 
-theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit :=
-  let joined : Joined EitherKey.state stop circuit :=
-    ⟨checked, state_encoded rfl, secret_taped rfl, accepts⟩
-  ⟨joined.run_has_code c, joined.code_has_run, c, d⟩
+theorem Joined.circuit_rules (joined : Joined state call bytes)
+    (stops : EveryRunOnlyStops bytes) (fixed : ViewDependsOnStateForEachHash bytes) :
+    CircuitRules bytes :=
+  ⟨joined.run_has_code stops, joined.code_has_run, stops, fixed⟩
+
+macro "join_stop_rules " contract:ident " against " bytes:ident " from " kernel:ident
+    " , " view:ident " using " accepts:term : tactic => do
+  let entry := Lean.mkIdent (kernel.getId ++ `stop)
+  let check := Lean.mkIdent (kernel.getId ++ `checked)
+  let stops := Lean.mkIdent (view.getId ++ `c)
+  let fixed := Lean.mkIdent (view.getId ++ `d)
+  `(tactic| (
+    first
+    | guard_target =ₛ CircuitRules $bytes
+    | fail "join_stop_rules expects the circuit bytes named in the goal"
+    exact Joined.circuit_rules
+      (state := ($contract).state) (call := $entry) (bytes := $bytes)
+      ⟨$check, state_encoded rfl, secret_taped rfl, $accepts⟩ $stops $fixed))
+
+theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit := by
+  join_stop_rules EitherKey against EitherKeyBytes.circuit from EitherKeyKernel,
+    EitherKeyView using accepts
 
 end EitherKeyCircuit

@@ -2,8 +2,8 @@
 """Write the emitted EitherKey circuit as a Lean literal, or compare the literal with the file.
 
   write-either-key-bytes.py ZKIR_FILE            write proofs/EitherKeyBytes*.lean
-  write-either-key-bytes.py ZKIR_FILE --check [--blind]  fail unless each byte of the literal is the file's
-Without --blind the file must also be the one that the signed claim names.
+  write-either-key-bytes.py ZKIR_FILE --check [--blind | --counter]
+The reference check also requires the file named by the signed claim.
 """
 import hashlib
 from pathlib import Path
@@ -30,14 +30,26 @@ def lines(values):
     yield line.rstrip()
 
 
-def literal(data, blind=False):
+def declarations(data):
     parts = [data[i:i + PART] for i in range(0, len(data), PART)]
     names = [f"part{i}" for i in range(len(parts))]
     bodies = [f"def {name} : ArtifactBytes.Bytes := [\n  " + "\n  ".join(lines(part)) + "\n"
               for name, part in zip(names, parts, strict=True)]
-    half = (len(parts) + 1) // 2
     rows = [" ++ ".join(names[i:i + 8]) for i in range(0, len(names), 8)]
     joined = ["def circuit : ArtifactBytes.Bytes :=\n  " + " ++\n  ".join(rows) + "\n"]
+    return bodies, joined
+
+
+def counter_literal(data):
+    bodies, joined = declarations(data)
+    return ("import Noctium.Verification.ArtifactBytes\n\nnamespace ParcelBytes\n\n"
+            "open Noctium.Verification\n\n" + "\n".join(bodies + joined) +
+            "\nend ParcelBytes\n").encode()
+
+
+def literal(data, blind=False):
+    bodies, joined = declarations(data)
+    half = (len(bodies) + 1) // 2
     content = {FRONT: bodies[:half], BACK: bodies[half:], WHOLE: joined}
     texts = {name: "".join(f"import {module}\n" for module in IMPORTED[name])
             + "\nnamespace EitherKeyBytes\n\nopen Noctium.Verification\n\n" + "\n".join(items)
@@ -83,7 +95,12 @@ def require_signed(data):
 def main():
     source, *mode = sys.argv[1:]
     data = Path(source).read_bytes()
-    if mode in (["--check"], ["--check", "--blind"]):
+    if mode == ["--check", "--counter"]:
+        target = PROOFS.parent / "tests/SlotTrace/Bytes.lean"
+        if target.read_bytes() != counter_literal(data):
+            raise SystemExit("counter literal differs from emitted bytes")
+        print(f"PASS {len(data)} bytes of tests/SlotTrace/Bytes.lean equal {source}")
+    elif mode in (["--check"], ["--check", "--blind"]):
         blind = "--blind" in mode
         folder = PROOFS.parent / "tests/EitherKeyBlind" if blind else PROOFS
         paths = {name: folder / (name.removeprefix("EitherKey") if blind else name)
