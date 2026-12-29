@@ -399,3 +399,9 @@ frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1 [.a
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 0 [	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 16_777_216 [.evaluate (.native 1)]) with	false
 frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1024 [.forRange "inner" 0 1024 [.assert varyingCondition]]) with	false
+vmops1,vmops2,vmops3,vmops4,vmops5,vmops6,vmops8,vmwire1,vmwire10,vmwire2,vmwire3,vmwire5,vmwire6	run_meta do let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"	replay fixture differs from the groups written by Op.fieldGroups
+vmops6	run_meta do let written ← writable ``Op.fieldGroups	30 opcode families, expected 31
+vmops9	#guard evaluatedGroups [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup] ==	false
+zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.dup]})	false
+zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.insert 15]})	false
+frontCoreMsg56	#guard_msgs (substring := true) in noctium_contract WrongShieldedPublicAddress where	error: invalid declaration
