@@ -28,6 +28,9 @@ private def unsigned (maximum : Nat) : TSyntax `nltype := Unhygienic.run do
   if maximum + 1 == 2 ^ bits then `(nltype| UInt $(numeral bits))
   else `(nltype| UIntRange $(numeral (maximum + 1)))
 
+def namedSyntax (name : String) : TSyntax `nltype :=
+  Unhygienic.run `(nltype| $(identifier name):ident)
+
 def typeSyntax : Noctium.Ty → TSyntax `nltype
   | .native => Unhygienic.run `(nltype| Native)
   | .bool => Unhygienic.run `(nltype| Bool)

@@ -81,22 +81,27 @@ def summary(results, forms):
     reached = Counter(short_name(kind) for result in judged for kind in set(result["forms"]))
     own = {f"{category} {short_name(kind)}": reached[short_name(kind)] for category, kind in forms}
     instructions = total(judged, "instructions")
+    direct = Counter(total(judged, "direct"))
+    at_circuit = [result["atCircuit"].get(entry["name"], 0) for result, entry in entries]
     report = {
         "contracts": len(results),
         "compiled": len(judged),
         "entries": len(entries),
-        "entriesReplayed": sum(
+        "entriesSubmitted": sum(
             result["replayed"].get(entry["name"], 0) > 0 for result, entry in entries
         ),
+        "entriesAtCircuit": sum(count > 0 for count in at_circuit),
         "entriesWithAcceptedCall": sum(entry["accepted"] > 0 for _, entry in entries),
         "recordingErrors": sum(len(entry["recording"]) for _, entry in entries),
         "acceptedCalls": sum(entry["accepted"] for _, entry in entries),
         "refusedCalls": sum(len(entry["refused"]) for _, entry in entries),
+        "refusedByHost": direct["host"],
+        "refusedByCircuit": direct["circuit"],
+        "callsAtCircuitPerEntry": {str(n): c for n, c in sorted(Counter(at_circuit).items())},
         "callsInLean": sum(result["attempts"] for result in judged),
         "decidedByText": sum(result["decided"] for result in judged),
         "refusalReasons": reasons,
         "changes": total(judged, "changes"),
-        "directRefusals": total(judged, "direct"),
         "compilerRefusals": refusals,
         "failures": failures,
         "instructions": {name: instructions[name] for name in random.INSTRUCTIONS},
@@ -109,7 +114,7 @@ def summary(results, forms):
     for name, value in report.items():
         if isinstance(value, int):
             print(f"{name}: {value}")
-    for name in ("changes", "directRefusals", "compilerRefusals", "refusalReasons", "failures"):
+    for name in ("changes", "callsAtCircuitPerEntry", "compilerRefusals", "refusalReasons", "failures"):
         listed(name, report[name])
     for name in ("instructions", "operations", "forms"):
         listed(name, {key: count for key, count in report[name].items() if count})

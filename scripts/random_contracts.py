@@ -23,6 +23,7 @@ LAYERS = (
     ("Choices", "Leaves", "Tree", "Meaning", "Inventory"),
     ("Edges", "World"),
     ("Typed", "State", "Values"),
+    ("Named",),
     ("Expression",),
     ("Statement",),
     ("Contract",),
@@ -90,6 +91,7 @@ HOST_REFUSAL = re.compile(r"^call 1 \S+: (inputs|preparation|private state)")
 
 OWN_FILES = re.compile(r": private state$")
 INTERNAL = ("native producer invariant", "Application type mismatch", "sorry", "Invalid match")
+COMPILER_NAME = re.compile(r"(?<![\w$%])(?:[$%][A-Za-z]|__\w|_noctium_|noctium_[a-z_]+_\d)")
 ORDINARY = (
     "native producer resource limit exceeded",
     "constant violates native range/equality constraint",
@@ -238,13 +240,14 @@ def judge(result, directory):
     refused = json.loads((directory / "refused.json").read_text())
     result["replay"], result["stopped"] = [], []
     result["changes"], result["direct"] = {}, {"circuit": 0, "host": 0}
-    result["replayed"] = Counter()
+    result["replayed"], result["atCircuit"] = Counter(), Counter()
     if accepted:
         answer = replay(artifacts, accepted)
         result["changes"] = answer["changes"]
         result["replay"] += answer["complaints"]
         result["stopped"] += answer["stopped"]
         result["replayed"].update(call["operation"] for call in accepted)
+        result["atCircuit"].update(call["operation"] for call in accepted)
     for call in refused:
         answer = replay(artifacts, [call])
         found = answer["complaints"]
@@ -254,6 +257,7 @@ def judge(result, directory):
             result["direct"]["host"] += 1
             continue
         result["direct"]["circuit"] += not answer["stopped"]
+        result["atCircuit"][call["operation"]] += not answer["stopped"]
         result["replay"] += found
     return result
 
@@ -384,7 +388,7 @@ def failures(result):
     if stage in ("harness", "crash"):
         return [f"{stage}: {kind_of(messages[0])}"]
     if stage in ("frontend", "backend"):
-        internal = any(mark in messages[0] for mark in INTERNAL)
+        internal = any(mark in messages[0] for mark in INTERNAL) or COMPILER_NAME.search(messages[0])
         label = "own check" if internal and not messages[0].endswith(ORDINARY) else "refusal"
         return [f"{label}: {kind_of(messages[0])}"]
     found = [f"stopped: {kind_of(line)}" for line in result["stopped"]]

@@ -30,10 +30,14 @@ private def functionText : Gen (Function × Lines) := do
   return ({name := "helper", parameters := types, result, meaning},
     [header, s!"  return {value.tree.text}", "end", ""])
 
-private def inputs : Gen (List Variable) := do
+private def inputs (kinds : List NamedUInt) : Gen (List Variable) := do
   let count := 1 + (← below 4)
-  (List.range count).mapM fun index =>
-    return {name := s!"a{index}", type := ← scalarType, secret := ← oneIn 3}
+  (List.range count).mapM fun index => do
+    let kind ← if ← oneIn 2 then pick (kinds.map some) else pure none
+    let type ← match kind with
+      | some kind => pure (.uint kind.maximum)
+      | none => scalarType
+    return {name := s!"a{index}", type, secret := ← oneIn 3, kind}
 
 private structure Arguments where
   lines : Lines
@@ -66,17 +70,24 @@ private def branches (scope : Scope) : Gen Arm := do
   return ⟨[s!"if {test.published.tree.text} then"] ++ yes.lines ++ otherwise ++ ["end"],
     fun names => (scope.meaning test names).either (yes.meaning names) (no.meaning names)⟩
 
-private def arguments (name : String) (functions : List Function) : Gen Arguments := do
-  let values ← inputs
+private def arguments (name : String) (functions : List Function) (kinds : List NamedUInt) :
+    Gen Arguments := do
+  let values ← inputs kinds
   let readable ← if functions.isEmpty then oneIn 3 else pure true
-  let mut scope : Scope := {variables := values, functions, readable}
+  let mut scope : Scope := {variables := values, functions, kinds, readable}
   let mut lines := values.map fun item =>
-    s!"{if item.secret then "private" else "public"} {item.name} : {typeText item.type}"
+    s!"{if item.secret then "private" else "public"} {item.name} : {item.typeText}"
   let mut promise : Promise := {}
   for _ in [0:← below 3] do
+    let bound ← fresh "v"
+    if let some kind ← (if ← oneIn 3 then pick (kinds.map some) else pure none) then
+      let value ← namedValue scope kind 2
+      lines := lines ++ [s!"let {bound} : {kind.name} := {value.tree.text}"]
+      promise := {promise with steps := scope.meaning value :: promise.steps}
+      scope := scope.bind bound value kind
+      continue
     let type ← scalarType
     let value ← exact scope type 2
-    let bound ← fresh "v"
     lines := lines ++ [s!"let {bound} : {typeText type} := {value.tree.text}"]
     promise := {promise with steps := scope.meaning value :: promise.steps}
     scope := scope.bind bound value
@@ -103,7 +114,7 @@ private def arguments (name : String) (functions : List Function) : Gen Argument
   let libraries := if functions.isEmpty then "" else
     s!" with {String.intercalate ", " (functions.map (·.name))}"
   return {lines := [s!"{keyword} {name}{libraries} where"] ++ indent 1 lines ++ ["end", ""]
-          scope := {variables := results ++ values}
+          scope := {variables := results ++ values, kinds}
           promise := {promise with start}}
 
 private def entryText (name circuit : String) (item : Arguments) (fields : List Field)
@@ -150,14 +161,16 @@ def contract : Gen (String × List Promise) := do
   let functions := functions.toList
   let fields ← (List.range (1 + (← below 4))).mapM field
   let entries := List.range (1 + (← below 2))
-  let argumentSets ← entries.mapM fun index => arguments s!"Inputs{index}" (functions.map (·.1))
+  let kinds ← if functions.isEmpty then namedTypes else pure []
+  let argumentSets ← entries.mapM fun index =>
+    arguments s!"Inputs{index}" (functions.map (·.1)) kinds
   let procedures ← if ← oneIn 4 then some <$> procedureText fields else pure none
   let procedures := procedures.toList
   let bodies ← (argumentSets.zip entries).mapM fun (item, index) =>
     entryText s!"e{index}" s!"Inputs{index}" item fields (procedures.map (·.1))
   let records := fields.any fun item => item.shape matches .record ..
   let constructed ← if !records && (← oneIn 3) then constructorText fields else pure []
-  let lines := functions.flatMap (·.2) ++ argumentSets.flatMap (·.lines) ++
+  let lines := kinds.map (·.text) ++ functions.flatMap (·.2) ++ argumentSets.flatMap (·.lines) ++
     ["noctium_contract Subject where"] ++
     indent 1 (fields.map Field.text ++ constructed ++ procedures.flatMap (·.2) ++ bodies.flatMap
         (·.1)) ++

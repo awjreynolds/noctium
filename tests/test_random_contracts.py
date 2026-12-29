@@ -31,6 +31,7 @@ def contract(name="r1", **changed):
         "changes": {},
         "entries": [entry],
         "replayed": {"e0": 3},
+        "atCircuit": {"e0": 3},
         "attempts": 24,
         "decided": 24,
         "forms": [],
@@ -80,6 +81,24 @@ class FailureKinds(unittest.TestCase):
                 self.assertTrue(random.failures(result)[0].startswith(start))
                 self.assertEqual(random.failure(result) is not None, fails)
         self.assertEqual(random.failures(contract()), [])
+
+    def test_a_name_that_only_the_compiler_makes_is_internal(self):
+        names = [
+            "__noctium:order:0",
+            "__noctium_let_0_v",
+            "_noctium_fold_acc_2",
+            "$evaluated",
+            "%input_a0",
+            "noctium_if_local_3",
+        ]
+        for name in names:
+            with self.subTest(name=name):
+                result = {"stage": "frontend", "messages": [f"unknown helper value '{name}'"]}
+                self.assertTrue(random.failure(result).startswith("own check: "))
+        for name in ("a0", "noctium_uint_type", "noctium_witness_circuit", "o_1", "v__2"):
+            with self.subTest(name=name):
+                result = {"stage": "frontend", "messages": [f"unknown helper value '{name}'"]}
+                self.assertIsNone(random.failure(result))
 
     def test_a_text_complaint_hides_no_other_failure(self):
         found = random.failures(
@@ -186,10 +205,12 @@ class Judge(unittest.TestCase):
         for stop in ("preparation failed: underflow.", "inputs", "private state"):
             result = self.judged([good, self.answers(f"call 1 Subject.e0: {stop}")], 1, 1)
             self.assertEqual((result["replay"], result["direct"]["host"]), ([], 1))
+            self.assertEqual(result["atCircuit"], {"e0": 1})
         result = self.judged([good, self.answers("call 1 Subject.e0: refusal")], 1, 1)
         self.assertEqual(len(result["replay"]), 1)
         result = self.judged([good, good], 1, 1)
         self.assertEqual(result["direct"], {"circuit": 1, "host": 0})
+        self.assertEqual(result["atCircuit"], {"e0": 2})
 
     def test_a_host_stop_of_an_accepted_call_differs(self):
         result = self.judged([self.answers("call 1 Subject.e0: inputs")], 1, 0)

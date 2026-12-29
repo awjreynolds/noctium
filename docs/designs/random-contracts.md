@@ -17,7 +17,7 @@ Each random decision is a number below a bound. The seed fixes the numbers, and 
 
 A value carries its Noctium type in its Lean type, and tuples, vectors, folds, Maybe and Either take only the element types that the readable syntax supports. So Lean refuses a construction in the generator that breaks these rules. This is no proof that every generated text is valid: ranges, disclosure and conditions that can never hold are left to the compiler. A value also knows whether it holds a private input. It is disclosed before it reaches state, control or a result. When the compiler refuses a generated contract, the run counts the refusal with its message, and the short run expects exactly the refusals that are recorded for its seeds.
 
-A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur, the readable one also with an `if` statement.
+A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur, the readable one also with an `if` statement. Half of the contracts without an ordinary function declare one or two named UInt types. Their inputs, locals and conditions use them where the language allows a named type: in casts, arithmetic, comparisons, `select` and `let`.
 
 The generator also writes down what its text means: values, guards, branches, loops and state, in [Meaning.lean](../../tests/RandomContracts/Meaning.lean) and [World.lean](../../tests/RandomContracts/World.lean). This meaning shares no code with the front end. It is needed because the Lean meaning of a contract starts after the front end. A front end that reads `<=` as `<` gives a wrong contract, and its circuit agrees with it.
 
@@ -35,6 +35,10 @@ For each call these results must agree on acceptance, outputs and new state:
 The host builds the witness and the instructions from the plan file. That part is our code. So `noctium-replay` also reads the instructions back from the public fields that the circuit computed and runs those.
 
 Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
+
+Submitted is not the same as judged by the circuit. The host stops many refused calls before a circuit runs. So the report counts refusals in the host and at the circuit apart, and for each entry how many calls reached the circuit.
+
+A refusal with a name that only the compiler makes, such as `$evaluated`, counts as an internal failure.
 
 Agreement does not show that a circuit is constrained. For accepted calls the judge also changes each public field, each ledger read and each input, also to one above the maximum. It accepts such a change only when the Lean meaning has a call with the same public result. A call that Lean refuses is offered to the circuit from an accepted call of the same entry, with the values that the ledger holds.
 

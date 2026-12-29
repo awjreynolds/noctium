@@ -28,7 +28,7 @@ structure Shown where
 private def Shown.of (value : Typed type) : Shown := ⟨value.published.tree.text, value.meaning⟩
 
 private def Body.shown (body : Body) (type : Ty) : Gen Shown :=
-  return .of (← assignable body.scope type body.fuel)
+  return .of (← assignable body.scope.plain type body.fuel)
 
 private def Body.test (body : Body) : Gen Shown := return .of (← exact body.scope .bool body.fuel)
 
@@ -43,8 +43,8 @@ private def Body.claim (body : Body) : Gen Shown := do
   | 0 => body.test
   | 1 => return .of (← comparison body.scope)
   | _ => do
-    let first ← comparison body.scope
-    let second ← exact body.scope .bool body.fuel
+    let first ← comparison body.scope.plain
+    let second ← exact body.scope.plain .bool body.fuel
     return .of (Typed.gate .disjunction first second)
 
 abbrev Results := List (String × Ty)
@@ -309,12 +309,17 @@ private def stateStep (body : Body) : Step := do
   | .sequence first second => listStep body field.name first second
   | .record first second => recordStep body field.name first second
 
-private def bindLocal (body : Body) (name : String) (value : Typed type) : Body :=
+private def bindLocal (body : Body) (name : String) (value : Typed type)
+    (kind : Option NamedUInt := none) : Body :=
   {body with
-    scope := body.scope.with name type value.secret
+    scope := body.scope.with name type value.secret kind
     act := body.act.after (.given value.meaning (.bind name))}
 
 private def localStep (body : Body) : Step := do
+  if let some kind ← (if ← oneIn 3 then pick (body.scope.kinds.map some) else pure none) then
+    let value ← namedValue body.scope kind body.fuel
+    let name ← fresh "v"
+    return ([s!"let {name} := {value.tree.text}"], bindLocal body name value kind)
   let type ← scalarType
   let value ← exact body.scope type body.fuel
   let name ← fresh "v"
