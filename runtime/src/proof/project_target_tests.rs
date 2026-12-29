@@ -4,6 +4,9 @@ use rand::{SeedableRng, rngs::StdRng};
 use serde_json::json;
 
 const TTL: u64 = 2_000_000_000;
+const REVISION: &str = "Invalid revision. Rebuild the project and check the deployment record.";
+const OPERATIONS: &str =
+    "Operations changed outside this revision. Check the address and restore the recorded session.";
 
 fn bundles(conditions: usize) -> ContractBundleSet {
     let fixture = Fixture::new();
@@ -35,17 +38,26 @@ fn a_saved_deployment_restores_its_authority_and_refuses_another_bundle() {
         .unwrap();
     let attempt = deployed(&target);
     let original = target.inner.bundles.identity();
-    let wrong_pin = WitnessContractTarget::from_saved_deployment(
+    let wrong_pin = WitnessContractTarget::project_revision(
         bundles(1),
         &"f".repeat(64),
         &attempt,
+        &attempt,
+        owner.clone(),
         TTL,
         &mut rng,
     );
-    assert_eq!(wrong_pin.err(), Some(Error::BindingMismatch));
-    let saved =
-        WitnessContractTarget::from_saved_deployment(bundles(1), original, &attempt, TTL, &mut rng)
-            .unwrap();
+    assert_eq!(wrong_pin.err(), Some(REVISION));
+    let saved = WitnessContractTarget::project_revision(
+        bundles(1),
+        original,
+        &attempt,
+        &attempt,
+        owner.clone(),
+        TTL,
+        &mut rng,
+    )
+    .unwrap();
     assert_eq!(saved.contract_address(), target.contract_address());
     assert_eq!(saved.inner.ready_state, target.inner.ready_state);
     assert_eq!(saved.inner.ready_state.maintenance_authority, owner);
@@ -60,9 +72,16 @@ fn a_saved_deployment_restores_its_authority_and_refuses_another_bundle() {
     fixture.assemble_with_conditions(&[("call", 1)]);
     let extra = ContractBundleSet::new(vec![fixture.verified("call")]).unwrap();
     let extra_pin = extra.identity().to_owned();
-    let wrong_root =
-        WitnessContractTarget::from_saved_deployment(extra, &extra_pin, &attempt, TTL, &mut rng);
-    assert_eq!(wrong_root.err(), Some(Error::BindingMismatch));
+    let wrong_root = WitnessContractTarget::project_revision(
+        extra,
+        &extra_pin,
+        &attempt,
+        &attempt,
+        owner.clone(),
+        TTL,
+        &mut rng,
+    );
+    assert_eq!(wrong_root.err(), Some(REVISION));
     let fixture = Fixture::new();
     let mut plan = fixture.json("entry.impact.json");
     plan["state"] = json!([{"name":"bytes","kind":{"cell":"OpaqueBytes"}}]);
@@ -89,26 +108,41 @@ fn a_saved_deployment_restores_its_authority_and_refuses_another_bundle() {
         let saved = prepared_deployment_fixture(deployment).0;
         let bytes = ContractBundleSet::new(vec![fixture.verified("call")]).unwrap();
         let pin = bytes.identity().to_owned();
-        let restored =
-            WitnessContractTarget::from_saved_deployment(bytes, &pin, &saved, TTL, &mut rng);
-        assert_eq!(restored.err(), damaged.map(|_| Error::BindingMismatch));
+        let restored = WitnessContractTarget::project_revision(
+            bytes,
+            &pin,
+            &saved,
+            &saved,
+            owner.clone(),
+            TTL,
+            &mut rng,
+        );
+        assert_eq!(restored.err(), damaged.map(|_| REVISION));
     }
     let different = bundles(2);
     let different_pin = different.identity().to_owned();
-    let other = WitnessContractTarget::from_saved_deployment(
+    let other = WitnessContractTarget::project_revision(
         different,
         &different_pin,
         &attempt,
+        &attempt,
+        owner.clone(),
         TTL,
         &mut rng,
     );
-    assert_eq!(other.err(), Some(Error::BindingMismatch));
-    let expired =
-        WitnessContractTarget::from_saved_deployment(bundles(1), original, &attempt, 0, &mut rng);
-    assert_eq!(expired.err(), Some(Error::InvalidIntent));
+    assert_eq!(other.err(), Some(OPERATIONS));
+    let expired = WitnessContractTarget::project_revision(
+        bundles(1),
+        original,
+        &attempt,
+        &attempt,
+        owner.clone(),
+        0,
+        &mut rng,
+    );
+    assert_eq!(expired.err(), Some(REVISION));
 }
 
-#[cfg(feature = "localnet")]
 #[test]
 fn ledger_assertions_get_their_messages_only_when_the_counts_agree() {
     let check = json!({"tag": "bool", "value": true});

@@ -11,18 +11,21 @@ import { nodeStatus, startNode, stopNode } from "./project-local-node.mjs"
 const INPUTS = 3
 const usage = "Usage: noctium node start | stop | status\n" +
   "       noctium deploy [--new] --authority locked | <threshold> <key>...\n" +
+  "       noctium upgrade --authority 1 dev-owner\n" +
   "       noctium call <operation>\n" +
   "       noctium read\n" +
-  "Run deploy, call and read in the project directory. Pass inputs as one JSON object on descriptor 3, " +
+  "Run deploy, upgrade, call and read in the project directory. Pass inputs as one JSON object on descriptor 3, " +
   "for example: printf '%s' '{\"amount\":\"1\"}' | noctium call mint 3<&0 </dev/tty"
 
 function authorityText({ threshold, committee, counter }: Authority) {
-  return (committee.length ? threshold + " of " + committee.join(" ") : "locked") + " at counter " + counter
+  return (committee.length ? threshold + " of " + committee.join(" ") : "locked (nobody can change this contract)") + " at counter " + counter
 }
 
 async function approve(quote: Quote) {
   if (!process.stdin.isTTY) throw Error("Approval needs a terminal on standard input. Nothing sent.")
   process.stderr.write(["LOCAL DEVELOPMENT ONLY", "fee account " + quote.account,
+    ...(quote.changes ?? []).map(row => row.operation + " " + row.priorVerifierSha256 + " -> " + row.nextVerifierSha256),
+    ...(quote.changes ? ["Check the meaning of stored values. An expired signature stays valid until the counter changes."] : []),
     "replacement authority " + authorityText(quote.authority), "transaction " + quote.transaction,
     "DUST cost " + quote.dust + ", cap " + quote.cap].join("\n") + "\n")
   const terminal = createInterface({ input: process.stdin, output: process.stderr })
@@ -46,7 +49,8 @@ async function node(action: string | undefined) {
   console.log("node " + state + (height === undefined ? "" : ", finalized height " + height))
 }
 
-async function deploy(words: string[], project: string, session: ReturnType<typeof openProject>) {
+async function change(command: string, words: string[], project: string, session: ReturnType<typeof openProject>) {
+  if (command === "upgrade" && words.join(" ") !== "--authority 1 dev-owner") throw Error(usage)
   const archive = words[0] === "--new"
   const [flag, ...authority] = archive ? words.slice(1) : words
   if (flag !== "--authority" || !authority.length) throw Error(usage)
@@ -54,6 +58,7 @@ async function deploy(words: string[], project: string, session: ReturnType<type
   const work = mkdtempSync(join(scratch, "deploy-"))
   try {
     const bundles = assemble(work, await compile(project, work))
+    if (command === "upgrade") return await session.upgrade({ authority: authority.join(" "), bundles, approve })
     return await session.deploy({ archive, authority: authority.join(" "), bundles, approve, inputs: readFileSync(INPUTS) })
   } finally { rmSync(work, { recursive: true, force: true }) }
 }
@@ -71,7 +76,7 @@ export async function session([command, ...words]: string[]) {
   const project = process.cwd()
   if (command !== "read") checkNetwork(project)
   const open = openProject({ project, client, parameters: command === "read" ? cache : await installedParameters() })
-  if (command === "deploy") print(await deploy(words, project, open))
+  if (command === "deploy" || command === "upgrade") print(await change(command, words, project, open))
   else if (command === "call") print(await open.call(words[0]!, { approve, inputs: readFileSync(INPUTS) }))
   else print(await open.read())
 }

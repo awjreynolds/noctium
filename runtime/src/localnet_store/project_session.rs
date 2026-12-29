@@ -141,6 +141,18 @@ async fn check_network(chain: &impl ProjectAdapter, network: &Network) -> Result
     Ok(before)
 }
 
+impl Pending {
+    fn revision(&self, block: &Anchor) -> Revision {
+        Revision {
+            source: self.source.clone(),
+            bundle: self.bundle.clone(),
+            authority: self.authority.clone(),
+            transaction: self.transaction.clone(),
+            block: block.clone(),
+        }
+    }
+}
+
 impl Record {
     async fn check(&self, chain: &impl ProjectAdapter, store: &DirectoryJournal) -> Result<()> {
         for terminal in &self.outcomes {
@@ -174,6 +186,8 @@ impl Record {
                 if !canonical_hash(&revision.source)
                     || !canonical_hash(&revision.bundle)
                     || revision.authority.counter as usize != index
+                    || (index > 0
+                        && revision.authority != d.revisions[index - 1].authority.successor()?)
                 {
                     return Err(STORE);
                 }
@@ -344,18 +358,20 @@ impl Record {
                     return self.terminal(store, chain, Outcome::Conflict);
                 }
                 if let Some(d) = &mut self.deployment {
+                    if pending.event == ContractEvent::Maintain {
+                        if pending.authority
+                            != d.revisions.last().ok_or(STORE)?.authority.successor()?
+                        {
+                            return Err(MISMATCH);
+                        }
+                        d.revisions.push(pending.revision(&latest));
+                    }
                     d.latest = latest;
                     d.finalized = finalized;
                     d.last_attempt = pending.attempt.clone();
                 } else {
                     self.deployment = Some(Deployment {
-                        revisions: vec![Revision {
-                            source: pending.source.clone(),
-                            bundle: pending.bundle.clone(),
-                            authority: pending.authority.clone(),
-                            transaction: pending.transaction.clone(),
-                            block: latest.clone(),
-                        }],
+                        revisions: vec![pending.revision(&latest)],
                         address: pending.address.clone(),
                         transaction: pending.transaction.clone(),
                         attempt: pending.attempt.clone(),
@@ -514,7 +530,7 @@ fn request(project: &Path, bundle: &str, args: &[&str]) -> Result<(Command, Netw
     let command = Command::parse(args)?;
     if !matches!(
         command,
-        Command::Deploy { .. } | Command::Call(_) | Command::Read
+        Command::Deploy { .. } | Command::Upgrade | Command::Call(_) | Command::Read
     ) {
         return Err("Node management requires the local supervisor.");
     }
@@ -585,7 +601,7 @@ fn authorize_session_command(
 ) -> Result<(String, Authority, ContractEvent)> {
     let source =
         hash(&fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?);
-    let authority = match command {
+    let mut authority = match command {
         Command::Deploy { authority, .. } => authority.clone(),
         _ => record
             .deployment
@@ -599,7 +615,9 @@ fn authorize_session_command(
     };
     if let Some(deployment) = &record.deployment {
         let revision = deployment.revisions.last().ok_or(STORE)?;
-        if revision.bundle != bundle || revision.source != source {
+        if *command == Command::Upgrade {
+            authority = revision.authority.successor()?;
+        } else if revision.bundle != bundle || revision.source != source {
             return Err(if revision.authority.committee.is_empty() {
                 "Locked deployment differs from source. Use deploy --new to archive and redeploy."
             } else {
@@ -609,6 +627,7 @@ fn authorize_session_command(
     }
     let event = match (command, &record.deployment) {
         (Command::Deploy { .. }, None) => ContractEvent::Deploy,
+        (Command::Upgrade, Some(_)) => ContractEvent::Maintain,
         (Command::Call(_), Some(_)) => ContractEvent::Call,
         (_, Some(_)) => return Err("Already deployed."),
         _ => return Err(EMPTY),
@@ -660,6 +679,15 @@ async fn prepare_session_attempt<'a>(
         transaction
             .check_deployment_authority(&authority.native()?)
             .map_err(|_| MISMATCH)?;
+    }
+    if event == ContractEvent::Maintain {
+        let expected: onchain_runtime::state::ContractState<crate::Db> =
+            serialize::tagged_deserialize(transaction.expected_state()).map_err(|_| MISMATCH)?;
+        if expected.maintenance_authority != authority.native()?
+            || journal["entrypoint"] != "__noctium_maintenance"
+        {
+            return Err(MISMATCH);
+        }
     }
     if transaction.policy().genesis != record.network.genesis
         || transaction.after_height() < before.height
@@ -835,7 +863,7 @@ pub async fn run<'a>(
         .await?;
         record.pending = Some(prepared.pending);
         reserve_session_settlement(&record, &store, &prepared.attempt)?;
-        if event == ContractEvent::Deploy {
+        if matches!(event, ContractEvent::Deploy | ContractEvent::Maintain) {
             chain.retain(&store.root)?;
         }
         store.checkpoint = Some(record.clone());

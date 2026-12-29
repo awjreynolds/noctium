@@ -34,6 +34,8 @@ use crate::{
     witness_execution::WitnessExecution,
 };
 use rand::{SeedableRng, rngs::StdRng};
+#[cfg(all(test, unix))]
+pub(crate) use retained_bundles::{load as load_retained, save as save_retained};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{
@@ -140,6 +142,7 @@ struct LiveProject<Host> {
     managed: Option<NodeIdentity>,
     source: Option<String>,
     fields: OnceCell<Fields>,
+    changes: OnceCell<Json>,
     node: Node,
     network: Network,
     session: PathBuf,
@@ -402,6 +405,10 @@ impl Prepared {
                 check_inputs(&inputs, &contract.call_inputs(name)?)?;
                 vec![contract.operation(name)?.k]
             }
+            Command::Upgrade => {
+                check_inputs(&inputs, &BTreeMap::new())?;
+                contract.operations.values().map(|op| op.k).collect()
+            }
             Command::Deploy { .. } => {
                 let mut expected = contract.constructor_inputs()?;
                 let cells = contract.private_cells()?;
@@ -523,6 +530,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             .map_err(|_| "The local node has no state of this contract.")?;
         let revision = deployment.revisions.last().ok_or("No revision.")?;
         let bundles = retained_bundles::load(&self.session, &revision.bundle)?;
+        WitnessContractTarget::check_revision(&bundles, &bytes, &revision.authority.native()?)?;
         let fields = Contract::new(bundles)
             .and_then(|contract| public_fields(&contract, &bytes))
             .map_err(|_| "Cannot read the contract state.")?;
@@ -550,6 +558,9 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             (Command::Deploy { authority, .. }, None) => {
                 self.deploy(prepared, authority, &journal).await
             }
+            (Command::Upgrade, Some(deployment)) => {
+                self.upgrade(prepared, deployment, &journal).await
+            }
             (Command::Call(operation), Some(deployment)) => {
                 self.call(prepared, operation, deployment, &journal).await
             }
@@ -566,6 +577,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
         let quote = json!({
             "account": quote.account,
             "authority": quote.authority,
+            "changes": self.changes.get(),
             "transaction": quote.transaction,
             "dust": quote.dust.to_string(),
             "cap": quote.cap.to_string(),
@@ -585,13 +597,7 @@ impl<Host> LiveProject<Host> {
         authority: &project_session::Authority,
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
-        let bundles = prepared.contract.reload(&prepared.sources)?;
-        for (name, bundle) in bundles.iter() {
-            let k = prepared.contract.operation(name).map_err(internal)?.k;
-            bundle
-                .check_keys(prepared.proving.circuit(k)?)
-                .map_err(internal)?;
-        }
+        let bundles = upgrade::checked_bundles(prepared)?;
         let snapshot = self.node.sync().map_err(internal)?;
         let ttl = Self::expires(&snapshot);
         let mut rng = StdRng::from_entropy();
@@ -667,18 +673,17 @@ impl<Host> LiveProject<Host> {
             .attempt(&deployment.last_attempt)
             .await
             .map_err(internal)?;
-        let target = WitnessContractTarget::from_saved_deployment(
+        let revision = deployment.revisions.last().ok_or(Refusal::Internal)?;
+        let target = WitnessContractTarget::project_revision(
             bundles,
-            &deployment
-                .revisions
-                .first()
-                .ok_or(Refusal::Internal)?
-                .bundle,
+            &revision.bundle,
             &original,
+            &latest,
+            revision.authority.native().map_err(internal)?,
             ttl,
             &mut rng,
         )
-        .map_err(internal)?;
+        .map_err(upgrade::refusal)?;
         let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
@@ -998,7 +1003,7 @@ async fn select(
     request: &Request,
 ) -> Result<(String, Option<Prepared>), String> {
     let (contract, sources) = match command {
-        Command::Deploy { .. } => built_contract(&request.bundles)?,
+        Command::Upgrade | Command::Deploy { .. } => built_contract(&request.bundles)?,
         Command::Call(_) => match project_session::recorded_bundle(&request.session)? {
             Some(identity) => {
                 let bundles = retained_bundles::load(&request.session, &identity)?;
@@ -1021,8 +1026,11 @@ async fn run_on(
     connect: impl FnOnce(&Network) -> Result<Node, String>,
 ) -> Result<Json, String> {
     let arguments: Vec<_> = request.arguments.iter().map(String::as_str).collect();
-    let command = Command::parse(&arguments)?;
     let network = Network::load(&request.project)?;
+    if let ["verify-report", address, owner] = arguments.as_slice() {
+        return upgrade::verify_report(&request, &host, &network, address, owner, connect).await;
+    }
+    let command = Command::parse(&arguments)?;
     let (identity, prepared) = select(&command, &request).await?;
     let managed = host.node().and_then(|node| node.check(&network));
     let managed = if command == Command::Read {
@@ -1047,6 +1055,7 @@ async fn run_on(
         managed,
         source,
         fields: OnceCell::new(),
+        changes: OnceCell::new(),
         node,
         network,
         session: request.session.clone(),
@@ -1069,3 +1078,6 @@ async fn run_on(
 #[cfg(test)]
 #[path = "live_project_tests.rs"]
 mod tests;
+
+#[path = "project_upgrade.rs"]
+mod upgrade;

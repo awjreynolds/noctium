@@ -14,7 +14,7 @@ test("only deployment chooses replacement authority", () => {
   }
   const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /expected localnet, report, node, deploy, call or read/)
+  assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, call or read/)
 })
 
 test("smoke inputs go through a pipe with an independent prompt", () => {
@@ -194,4 +194,61 @@ for (const [name, body, expected] of [
 ]) test("project client terminal response, " + name, async () => {
   const { folder, open } = scriptedClient("await next();" + body)
   try { await assert.rejects(open().read(), expected) } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("upgrade requires one explicit development owner and never forwards deployment options", async () => {
+  const { folder, open } = scriptedClient("const request=JSON.parse(await next());say({view:request})")
+  try {
+    const bundles = [{bundle:"public",manifestSha256:"1".repeat(64)}]
+    const options = { bundles, approve: () => true, archive: true, inputs: {unexpected:1} }
+    for (const authority of [undefined, "", "locked", "1 dev-owner --new", "2 dev-owner", "1 dev-owner dev-owner"])
+      await assert.rejects(open().upgrade({ ...options, authority }), /upgrade --authority 1 dev-owner/)
+    const request = await open().upgrade({ ...options, authority:"1 dev-owner" })
+    assert.deepEqual(request.arguments, ["upgrade","--authority","1","dev-owner"])
+    assert.deepEqual(request.bundles, bundles)
+    assert.equal(request.inputs, "")
+    const authority = {counter:2,threshold:1,committee:[]}
+    const check = await open().verifyReport("a".repeat(64), authority, bundles)
+    assert.deepEqual(check.arguments, ["verify-report","a".repeat(64), JSON.stringify(authority)])
+    assert.deepEqual(check.bundles, bundles)
+  } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("the chain recheck refuses different assembly inputs for the same source", async () => {
+  const { checkAssemblyInputs } = await import("../scripts/project-report.ts")
+  const { createHash } = await import("node:crypto")
+  const hash = data => createHash("sha256").update(data).digest("hex")
+  const folder = mkdtempSync("build/experiments/rebuilt-")
+  try {
+    const artifact = name => join(folder, name)
+    const target = { ledger:"local", proof:{version:4} }
+    const operations = ["first","second"].map(name => ({label:"Test."+name,
+      entry:{nativePlanFile:name+".plan",nativeCircuitFile:name+".circuit"}}))
+    const compiled = {source:artifact("Contract.lean"), metadata:artifact("noctium.json"), operations, artifact}
+    writeFileSync(compiled.source, "same")
+    writeFileSync(compiled.metadata, JSON.stringify({targetProfile:target}))
+    const rows = {}
+    for (const {entry,label} of operations) {
+      writeFileSync(artifact(entry.nativePlanFile),label+" plan")
+      writeFileSync(artifact(entry.nativeCircuitFile),label+" circuit")
+      rows[label]={planSha256:hash(label+" plan"), circuitSha256:hash(label+" circuit")}
+    }
+    const evidence = {source:{"Contract.lean":hash("same")},target,operations:rows}
+    checkAssemblyInputs(evidence, compiled)
+    for (const [path, changed] of faults(target))
+      assert.throws(() => checkAssemblyInputs({...evidence,target:changed},compiled), /target/, path)
+    for (const row of operations) {
+      for (const file of Object.values(row.entry)) {
+        const original = readFileSync(artifact(file))
+        writeFileSync(artifact(file),"other")
+        assert.throws(() => checkAssemblyInputs(evidence,compiled), /plan or circuit/)
+        writeFileSync(artifact(file),original)
+      }
+      for (const altered of [operations.filter(other => other !== row), [...operations,row],
+          [...operations,{...row,label:"Test.extra"}]])
+        assert.throws(() => checkAssemblyInputs(evidence,{...compiled,operations:altered}), /operation/)
+    }
+    writeFileSync(compiled.source,"different")
+    assert.throws(() => checkAssemblyInputs(evidence,compiled), /Source changed/)
+  } finally { rmSync(folder,{recursive:true,force:true}) }
 })
