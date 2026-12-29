@@ -10,7 +10,7 @@ noctium localnet . --save-evidence
 
 Disposable tests always lock the verifier. Each run creates a fresh chain. Omit `--save-evidence` on repeat runs.
 
-Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
+Localnet runs the last test in `Tests.lean`. The node supplies block time and ignores `warp`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
 
 Private reads use the test wallet. The client stages writes and commits them after full acceptance. A refusal leaves both the wallet and ledger unchanged. The saved transcript omits private values. Keep secrets out of assertion messages, which appear in the transcript.
 

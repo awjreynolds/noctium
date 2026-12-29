@@ -4,7 +4,7 @@ Replace `Tests.lean` with this file. The test interface reads the names and type
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
-Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
+Each test must record at least one typed call, refusal or refused deployment. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
 - A `Snapshot Token` holds the current test state of `Token`. A call or a reader of another contract does not compile with it. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
@@ -84,7 +84,7 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | no statement that the ledger can read | The number does not fit the stored type. |
 | skipped ledger read with no public effect | The call skips this read. |
 | not part of the circuit | The compiler removed an unused value. |
-| NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
+| NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. A changed input reaching a time comparison without a clock is NOT JUDGED. |
 
 In this part, `FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
@@ -146,7 +146,7 @@ noctium_contract Deadline where
 end
 ```
 
-Save the following as `Tests.lean` and run `noctium test`. Use `warp` before the first call which reads time. Both the clock and cutoff use whole seconds since the Unix epoch, from 0 through 18446744073709551615. Time holds until the next `warp` and must never go backwards. Each test starts without a time.
+Save the following as `Tests.lean` and run `noctium test`. Use `warp` before the first call which reads time. Both the clock and cutoff use whole seconds since the Unix epoch, from 0 through 18446744073709551615. Time holds until the next `warp` and must never go backwards. Each test and each property case starts without a time. A call reaching a time comparison needs `warp`. A skipped comparison needs no clock and tells you nothing about the deadline. For `sequences`, set the clock before deployment. The whole campaign runs at one second.
 
 ```lean deadline tests
 import Contract
@@ -157,7 +157,8 @@ test_interface Deadline
 
 def tests : List Test := [
   unit "reject zero" do
-    Deadline.refuseDeploy 0,
+    Deadline.refuseDeploy 0
+    discard (Deadline.deploy 1),
   unit "deadline" do
     let s ← Deadline.deploy 100
     warp 99
@@ -167,6 +168,6 @@ def tests : List Test := [
 ]
 ```
 
-Expect two passing tests. `Deadline.refuseDeploy` checks a constructor assertion with the same arguments as `Deadline.deploy` and returns no snapshot. Invalid argument types or out-of-range values fail the test.
+Expect two passing tests. `Deadline.refuseDeploy` takes the same arguments as `Deadline.deploy` and returns no snapshot. Any failed constructor assertion passes this check. The runner does not compare messages or identify which assertion failed. Choose inputs breaking one rule at a time, then deploy with the nearest allowed value, here 1. Wrong types, out-of-range arguments and other errors fail the test.
 
 [Next, try an owner and a transfer](owner.md)

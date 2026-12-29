@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
-import { finalizedRows } from "./project-receipts.mjs"
+import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { sessionDirectory } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
@@ -161,7 +161,7 @@ function sourceTests(work: string, search: string): { tests: object[], calls: Re
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
-  return JSON.parse(readFileSync(output, "utf8"))
+  return parseReplay(readFileSync(output, "utf8"))
 }
 
 function moduleFacts(modules: string[], work: string, search: string) {
@@ -222,7 +222,7 @@ function inspect(project: string, work: string) {
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations } = operationRows(project, artifacts, facts, calls)
-  const suite = tested ? { tests, replay: "pass", calls: calls.length } : missing
+  const suite = tested ? { tests, replay: "pass", calls: calls.length, refusedDeployments: records.length - calls.length } : missing
   return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -548,6 +548,7 @@ function main([project, action, file, ...rest]: string[]) {
     console.log("Recorded replacement authority", maintenanceAuthority.choice)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
+    if (report.suite !== missing) console.log("Refused deployments: " + report.suite.refusedDeployments)
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))

@@ -45,6 +45,13 @@ private def sample : Call := {
   inputs := [("secret", .native 73), ("amount", .native 7)]
 }
 
+private def suppliedClock (second : Nat) := unit "supplied clock" do
+  warp 100
+  discard (sample.check {ctx with blockTimeSeconds := some second} {} fun _ => pure ())
+
+#guard (suppliedClock 100).result.isOk
+#guard failure (suppliedClock 99) == "warp and call context specify different block times"
+
 private def expectSuccess (call : Call) : Test :=
   unit "trace" (discard (call.check ctx {} fun result => discard result))
 

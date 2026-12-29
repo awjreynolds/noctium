@@ -456,6 +456,7 @@ CAPTURE = """
 
 class ReplayTime(unittest.TestCase):
     def test_deadline_report(self):
+        (ROOT / "build/experiments").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as folder:
             project = Path(folder)
             (project / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
@@ -467,7 +468,88 @@ class ReplayTime(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             data = json.loads(report.read_text())
             self.assertEqual(data["suite"]["calls"], 2)
+            self.assertEqual(data["suite"]["refusedDeployments"], 1)
+            self.assertIn("Refused deployments: 1", result.stdout)
             self.assertEqual(data["operations"]["Deadline.claim"]["compiled"], {"accepted": 1, "refused": 1})
+
+    def test_exact_report_time(self):
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as folder:
+            project = Path(folder)
+            (project / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            fields = json.loads((ROOT / "scripts/Brief.json").read_text())
+            (project / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Clock")))
+            for second in (2**53 + 1, 2**64 - 1):
+                with self.subTest(second=second):
+                    tests = DEADLINE_TESTS.split("def tests")[0] + f"""def tests : List Test := [
+  unit "exact" do
+    warp {second}
+    discard (call (← Deadline.deploy {second}) Deadline.claim)
+]
+"""
+                    (project / "Tests.lean").write_text(tests)
+                    report = project / f"report-{second}.json"
+                    result = noctium("report", project, "--output", report)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(json.loads(report.read_text())["suite"]["calls"], 1)
+
+    def clock_case(self, body, message, success=True, contract=DEADLINE_BLOCKS["lean deadline"]):
+        with linked_repository("clock-case-") as work:
+            (work / "Contract.lean").write_text(contract)
+            (work / "Tests.lean").write_text(DEADLINE_TESTS.split("def tests")[0] +
+                                             "def tests : List Test := [\n" + body + "\n]\n")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(result.returncode == 0 if success else REFUSED(result), output)
+            self.assertIn(message, output)
+            return output
+
+    def test_property_clocks(self):
+        self.clock_case("""  property "times" [101, 100] fun t => do
+    warp t
+    discard (call (← Deadline.deploy 100) Deadline.claim)""", "PASS compiled circuit replay (2 calls)")
+        self.clock_case("""  property "times" [some 100, none] fun t => do
+    if let some t := t then warp t
+    discard (call (← Deadline.deploy 100) Deadline.claim)""", "case 2: missing block time", False)
+
+    def test_sequence_clocks(self):
+        sequence = """  sequences "claims" (do warp 100; Deadline.deploy 100) {
+    seed := 1
+    runs := 2
+    depth := 2
+    calls := [fun _ => Deadline.claim]
+    invariants := [("cutoff", fun s => Deadline.cutoff s == some 100)]
+  }"""
+        self.clock_case(sequence, "4 accepted, 0 refused")
+        output = self.clock_case(sequence.replace("some 100", "some 101"), "shortened to 1 calls", False)
+        self.assertIn("PASS compiled circuit replay (1 calls)", output)
+
+    def test_changed_clock(self):
+        contract = """import Noctium
+open scoped Noctium
+
+noctium_circuit choose where
+  public enabled : Bool
+end
+
+noctium_contract Deadline where
+  entry go uses choose where
+    when enabled blockTimeBefore(100) as early
+    return result : Bool := early
+  end
+end
+"""
+        body = """  unit "branch off" do
+    discard (call (← Deadline.deploy) (Deadline.go false))"""
+        self.clock_case(body, "NOT JUDGED: enabled", contract=contract)
+        self.clock_case(body.replace("    discard", "    warp 50\n    discard"),
+                        "another call that the source accepts", contract=contract)
+
+    def test_second_constructor_assertion(self):
+        contract = DEADLINE_BLOCKS["lean deadline"].replace("    initialize", '    assert second < 50, "late"\n    initialize')
+        self.clock_case('  unit "upper bound" do\n    Deadline.refuseDeploy 60',
+                        "PASS native constructor replay (1 refused)", contract=contract)
 
     def test_boundaries(self):
         contract = (ROOT / "contracts/NativeBlockTime.lean").read_text()
@@ -533,7 +615,7 @@ def tests : List Test := [
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertTrue(REFUSED(result), output)
-            self.assertIn("missing block time: use warp", output)
+            self.assertIn("missing block time: set the time in seconds with warp", output)
 
     def test_record(self):
         with linked_repository("records-") as work:

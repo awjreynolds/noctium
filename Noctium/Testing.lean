@@ -202,7 +202,7 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     let (outputs, after) := result.toOption.getD ([], start)
     let refused : Lean.Json := match result with
       | .ok _ => .bool Bool.false
-      | .error reason => if reason.startsWith "unsupported" then .null else .bool Bool.true
+      | .error reason => if reason.startsWith "unsupported" || reason == "missing execution block time" then .null else .bool Bool.true
     return Lean.Json.mkObj [
       ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
       ("before", ← stateJson start), ("after", ← stateJson after),
@@ -254,7 +254,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     Check (LedgerState × _root_.Bool × EvalEnv) := do
   let result := call.entry.run ctx call.inputs before
   if let .error "missing execution block time" := result then
-    throw s!"missing block time: use warp 100 before {call.publicAction} to set time in seconds"
+    throw s!"missing block time: set the time in seconds with warp before {call.publicAction}"
   match expect result with
   | .ok message =>
     let (outputs, after) := result.toOption.getD ([], before)
@@ -292,7 +292,10 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
 def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except String Unit) :
     Check (LedgerState × _root_.Bool) := do
-  let ctx := { ctx with blockTimeSeconds := (← get).seconds.orElse fun _ => ctx.blockTimeSeconds }
+  let seconds := (← get).seconds
+  if let (some clock, some supplied) := (seconds, ctx.blockTimeSeconds) then
+    unless clock == supplied do throw "warp and call context specify different block times"
+  let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
   let (after, refused, _) ← call.checked ctx before fun result => do
     (expect result).mapError CallFailure.evaluator
     return none
@@ -330,6 +333,7 @@ def property (name : String) (cases : List α) (check : α → Check Unit) : Tes
   ⟨"property", name, do
     if cases.isEmpty then throw "no cases"
     for input in cases, index in [1:cases.length + 1] do
+      modify fun state => { state with seconds := none }
       try check input
       catch reason => throw s!"case {index}: {reason}", none, none⟩
 
@@ -404,7 +408,9 @@ def run (tests : List Test) (artifacts runner : String)
     let coverage ← replayCoverage artifacts calls
     if let some file := evidence then
       IO.FS.writeFile file (Lean.Json.mkObj [("tests", .arr rows), ("replay", .str replay),
-        ("calls", Lean.toJson count), ("compiled", coverage), ("changedValues", checked)]).compress
+        ("calls", Lean.toJson count),
+        ("refusedDeployments", Lean.toJson ((calls.filter fun row => (row.getObjVal? "refusedDeployment").isOk).size)),
+        ("compiled", coverage), ("changedValues", checked)]).compress
   if tests.isEmpty then throw (IO.userError "empty test suite")
   let support ← IO.Process.output {
     cmd := runner, args := #["check-replay", artifacts]
@@ -585,12 +591,12 @@ private structure History where
   refused : Nat := 0
   failure : Option String := none
 
-private def exercise (initial : Snapshot contract) (config : SequenceConfig contract)
+private def exercise (initial : Snapshot contract) (seconds : Option Nat) (config : SequenceConfig contract)
     (calls : List (Action contract)) : Except String History := do
   let mut state := initial
   let mut history : History := {}
   for action in calls do
-    let (after, refused) ← ((perform state action .either).run' #[]).mapError fun reason =>
+    let (after, refused) ← (StateT.run' (perform state action .either) { calls := #[], seconds }).mapError fun reason =>
       s!"evaluation failed at {action.request.publicAction}: {reason}"
     state := after
     if refused then
@@ -601,14 +607,14 @@ private def exercise (initial : Snapshot contract) (config : SequenceConfig cont
         unless holds state do return { history with failure := some label }
   return history
 
-private def shrink (initial : Snapshot contract) (config : SequenceConfig contract)
+private def shrink (initial : Snapshot contract) (seconds : Option Nat) (config : SequenceConfig contract)
     (calls : List (Action contract)) (label : String) : List (Action contract) := Id.run do
   let mut best := calls
   for _ in [:calls.length] do
     let mut changed := Bool.false
     for i in [:best.length] do
       let candidate := best.eraseIdx i
-      let .ok result := exercise initial config candidate | continue
+      let .ok result := exercise initial seconds config candidate | continue
       if result.failure == some label then
         best := candidate.take (result.accepted.length + result.refused)
         changed := Bool.true
@@ -616,7 +622,9 @@ private def shrink (initial : Snapshot contract) (config : SequenceConfig contra
     unless changed do break
   return best
 
-private def recordSequence (initial : Snapshot contract) (calls : List (Action contract)) : Check Unit := do
+private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
+    (calls : List (Action contract)) : Check Unit := do
+  modify fun state => { state with seconds }
   let mut state := initial
   let mut previous : Option Lean.Json := none
   for action in calls do
@@ -633,7 +641,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
     Except String (String × Check Unit × Option String × SequenceResult) := do
   unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
       config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
-  let initial ← deploy.run' #[]
+  let (initial, { seconds, .. }) ← StateT.run deploy { calls := #[] }
   let names := config.calls.map fun gen => (gen (mkStdGen config.seed)).request.entry.name
   let labels := config.invariants.map Prod.fst
   unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&
@@ -657,7 +665,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
       unless action.request.entry.name == name do throw "generator changed operation"
       batch := batch.push action
     let calls := batch.toList
-    let result ← exercise initial config calls
+    let result ← exercise initial seconds config calls
     accepted := accepted + result.accepted.length
     refused := refused + result.refused
     missing := missing.filter (!result.accepted.contains ·)
@@ -666,12 +674,12 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
       attemptedRuns := index + 1, accepted, refused }
     if let some label := result.failure then
       let length := result.accepted.length + result.refused
-      let short := shrink initial config (calls.take length) label
+      let short := shrink initial seconds config (calls.take length) label
       let actions := String.intercalate " -> " (short.map (·.request.publicAction))
       let lengths := if index == 0 then s!"1 sequence of length {length}"
         else s!"{index + 1} sequences (first {index} length {config.depth}, last {length})"
       let stats := s!"{lengths}, {accepted} accepted, {refused} refused"
-      return (stats, recordSequence initial short,
+      return (stats, recordSequence initial seconds short,
         some s!"invariant {label} failed, shortened to {short.length} calls: {actions}",
         { evidence with failure := some label, shortSequence := short.map (·.request.publicAction) })
     if index + 1 == config.replayRun then selected := calls
@@ -683,7 +691,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
   unless missing.isEmpty do
     let reason := s!"{stats}, never accepted: {String.intercalate ", " missing}"
     return ("", pure (), some reason, { evidence with failure := some reason })
-  return (stats ++ s!", replay run {config.replayRun}", recordSequence initial selected, none, evidence)
+  return (stats ++ s!", replay run {config.replayRun}", recordSequence initial seconds selected, none, evidence)
 
 def sequences (name : String) (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Test :=
