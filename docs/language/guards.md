@@ -2,7 +2,11 @@
 
 [Language reference and check labels](../language.md#whole-call-check)
 
-Prefix an action with when and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The check refuses a guard which reduces to a Boolean literal.
+Use `when` with the actions listed below and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The check refuses a guard which reduces to a Boolean literal.
+
+For a nested allowance map, create the inner map only for a new owner. Use `when fresh insertDefault limits[owner]` where `fresh` means the owner key is absent. The special initializer `insert limits[owner] := emptyMap` has no direct `when` form.
+
+For two scalar keys, put the write inside a block, as in `if enabled then { insert limits[owner][spender] := amount } else { }`. The direct `when` forms below with two brackets use a record key in the second bracket.
 
 ## Reads and tests
 

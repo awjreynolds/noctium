@@ -14,7 +14,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`sliceBytes(me, 0, 31)`](../../tests/AddressTypeForms.lean#L48) | Take bytes from start up to but excluding stop. Bounds must fit. | No | <!-- nlexpr nlexprSliceBytes(_,_,_) -->
 | [`concatBytes(key, color)`](../../tests/LanguageExamples.lean#L78) | Join byte strings in order. The result must fit the byte limit. | No | <!-- nlexpr nlexprConcatBytes(_,_) -->
 | [`bytes32("")`](../../examples/openzeppelin/ConfidentialToken.lean#L58) | Zero-pad UTF-8 text to 32 bytes. Longer encodings fail. | Rule | <!-- nlexpr nlexprBytes32(_) -->
-| [`toBytes32(field)`](../../tests/NativeByteReverse.lean#L15) | Encode Native or a Jubjub value in 32 bytes. Other types fail. The check requires a Native wire reference. | Rule | <!-- nlexpr nlexprToBytes32(_) -->
+| [`toBytes32(field)`](../../tests/NativeByteReverse.lean#L15) | Encode Native or a Jubjub value in 32 bytes. Native uses little-endian order, so 513 starts with 01 02 followed by 30 zero bytes. Other types fail. The check requires a Native wire reference. | Rule | <!-- nlexpr nlexprToBytes32(_) -->
 | [`fromBytes(Curve25519Base, baseBytes)`](../../tests/Curve25519.lean#L38) | Decode canonical bytes. Invalid encodings fail. | No | <!-- nlexpr nlexprFromBytes(_,_) -->
 | [`reduceBytes(Secp256k1Base, raw)`](../../tests/ForeignOperations.lean#L54) | Reduce bytes into the destination field. Requires a reducing decoder. | No | <!-- nlexpr nlexprReduceBytes(_,_) -->
 | [`serialize(me, 34)`](../../tests/AddressTypeForms.lean#L28) | Encode in a fixed frame. The frame must fit the type. | No | <!-- nlexpr nlexprSerialize(_,_) -->
@@ -33,7 +33,7 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`sha256(leafPreimage)`](../../examples/openzeppelin/ShieldedRoleGate.lean#L55) | SHA-256 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha256(_) -->
 | [`sha512(payload)`](../../tests/Sha512Fab.lean#L32) | SHA-512 digest of bytes. A field input fails. | No | <!-- nlexpr nlexprSha512(_) -->
 | [`keccak256(payload)`](../../tests/Sha512Fab.lean#L33) | Keccak-256 digest of bytes, Native or a secp256k1 point. Other curves fail. | No | <!-- nlexpr nlexprKeccak256(_) -->
-| [`persistentHashVector32([seed, bytes32("approve_debit")])`](../../examples/openzeppelin/ConfidentialToken.lean#L265) | Hash 1 to 32 blocks. Each block needs 32 bytes. | Rule | <!-- nlexpr nlexprPersistentHashVector32([_]) -->
+| [`persistentHashVector32([seed, bytes32("approve_debit")])`](../../examples/openzeppelin/ConfidentialToken.lean#L265) | Apply SHA-256 to the concatenation of 1 to 32 blocks in order. Each block needs 32 bytes. | Rule | <!-- nlexpr nlexprPersistentHashVector32([_]) -->
 | [`persistentHashNative(cast(Native, epoch))`](../../examples/openzeppelin/ConfidentialToken.lean#L51) | Hash a Native field to 32 bytes. Byte operands fail. | Rule | <!-- nlexpr nlexprPersistentHashNative(_) -->
 | [`persistentHashNativeVector([x, y])`](../../tests/LanguageExamples.lean#L14) | Hash Native fields to 32 bytes. Only pairs have a direct check rule. | Rule | <!-- nlexpr nlexprPersistentHashNativeVector([_]) -->
 | [`persistentHashFab( boundedFabHashEnvironment, boundedFabHashPayloadType, [count])`](../../tests/BoundedFabHashCommit.lean#L21) | Hash to Bytes32. Leaves must match the named environment and type. | No | <!-- nlexpr nlexprPersistentHashFab(_,_,[_]) -->
