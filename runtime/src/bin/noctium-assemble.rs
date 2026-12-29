@@ -182,7 +182,17 @@ fn assembly_arguments_and_file_limits() {
                     .contains("duplicate")
             );
         }
-        assert!(options(&args[..10], bundle).is_err());
+        let missing = if bundle {
+            "missing output directory"
+        } else {
+            "missing value for --ttl-unix"
+        };
+        assert!(
+            options(&args[..10], bundle)
+                .unwrap_err()
+                .to_string()
+                .contains(missing)
+        );
     }
     assert!(
         read("--config", Path::new("."), 1)

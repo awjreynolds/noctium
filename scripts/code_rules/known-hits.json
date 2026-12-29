@@ -423,7 +423,6 @@
 "runtime/src/assembly.rs": {"comment": 7, "panic": 2, "private-doc": 8, "swallowed-error": 1},
 "runtime/src/assembly/mint_parent_replay.rs": {"unrun-test": 1},
 "runtime/src/assembly/tests.rs": {"comment": 7, "private-doc": 1},
-"runtime/src/bin/noctium-assemble.rs": {"comment": 1},
 "runtime/src/browser_transport.rs": {"comment": 3, "private-doc": 2},
 "runtime/src/certified_pair.rs": {"private-doc": 1},
 "runtime/src/chain_parameters.rs": {"private-doc": 1},
