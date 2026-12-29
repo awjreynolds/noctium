@@ -7,6 +7,27 @@ on:
       - '.github/workflows/pages.yml'
       - 'site/**'
       - 'scripts/build-site.py'
+      - 'scripts/pending_evidence.py'
+      - 'scripts/evidence_pins.py'
+      - 'docs/guide/**'
+      - 'docs/ROADMAP.md'
+      - 'docs/compiler.md'
+      - 'docs/assets/compiler.svg'
+      - 'examples/BoundedScalars.lean'
+      - 'LICENSE'
+      - 'docs/compatibility/compact-feature-matrix.json'
+      - 'docs/compatibility/native-220.json'
+      - 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json'
+      - 'tests/guide-cases/*.md'
+      - 'tests/test_guide_examples.py'
+      - 'tests/test_site.py'
+  pull_request:
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'site/**'
+      - 'scripts/build-site.py'
+      - 'scripts/pending_evidence.py'
+      - 'scripts/evidence_pins.py'
       - 'docs/guide/**'
       - 'docs/ROADMAP.md'
       - 'docs/compiler.md'
@@ -25,13 +46,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: noctium-pages
+  group: noctium-pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Check and package the guide
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -56,6 +77,7 @@ jobs:
   deploy:
     name: Publish the Pages artifact
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
