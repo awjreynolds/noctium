@@ -93,7 +93,7 @@ export function coverage({ accepted, refused, refusedBeforeCircuit = 0 }: { acce
 
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
-type Call = { operation: string, refused: boolean, preparationRefusal?: string }
+type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string }
 type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
@@ -173,8 +173,8 @@ function moduleFacts(modules: string[], work: string, search: string) {
   return modules.map(name => ({ name, ...proved[name], ...read[name] }))
 }
 
-export function replayCounts(calls: Call[], operation: string): Counts {
-  const selected = calls.filter(call => call.operation === operation)
+export function replayCounts(calls: Call[], operation: string, contract?: string): Counts {
+  const selected = calls.filter(call => call.operation === operation && (call.contract === undefined || call.contract === contract))
   const refused = selected.filter(call => call.refused).length
   const refusedBeforeCircuit = selected.filter(call => call.preparationRefusal).length
   return { accepted: selected.length - refused, refused: refused - refusedBeforeCircuit, refusedBeforeCircuit }
@@ -263,7 +263,7 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
     const name = contract.name + "." + entry.name
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
     const key = join(project, "keys", name + ".verifier")
-    const counts = replayCounts(calls, entry.name)
+    const counts = replayCounts(calls, entry.name, contract.name)
     const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
       coverage: coverage(counts, name),
       policyDescriptions: Object.fromEntries(rules.get(name) ?? []),

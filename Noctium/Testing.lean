@@ -62,6 +62,12 @@ structure Record where
   json : Lean.Json
   changes : Hash.Fetch → IO (List Lean.Json)
   refusalMessage : Option String := none
+  contractName : Option String := none
+
+def Record.replayJson (row : Record) : Lean.Json :=
+  match row.contractName with
+  | some name => row.json.setObjVal! "contract" (.str name)
+  | none => row.json
 
 def Record.localnetJson (row : Record) : Lean.Json :=
   match row.refusalMessage with
@@ -313,7 +319,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, call.changes ctx before, message⟩)
+    updateCalls (·.push ⟨timed, call.changes ctx before, message, none⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -406,14 +412,14 @@ def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) 
   let mut result := #[]
   for call in calls do
     let field := fun name => ((call.json.getObjVal? name).toOption.getD .null).compress
-    let operation := field "operation"
+    let operation := call.contractName.getD "" ++ "." ++ field "operation"
     let key := field "before" ++ field "inputs" ++ field "blockTimeSeconds"
     let known := sampled.filter (·.1 == operation)
     if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
       sampled := (operation, key) :: sampled
-      result := result.push (call.json.setObjVal! "changes" (.arr (← call.changes (fetchHash runner)).toArray))
+      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes (fetchHash runner)).toArray))
     else
-      result := result.push call.json
+      result := result.push call.replayJson
   return result
 
 private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
@@ -455,7 +461,9 @@ private def replayCoverage (artifacts : String) (calls : Array Lean.Json) : IO L
     let name ← IO.ofExcept (contract.getObjValAs? String "name")
     for op in ← IO.ofExcept (contract.getObjValAs? (Array Lean.Json) "entrypoints") do
       let operation ← IO.ofExcept (op.getObjValAs? String "name")
-      let selected := calls.filter fun row => (row.getObjValAs? String "operation").toOption == some operation
+      let selected := calls.filter fun row =>
+        (row.getObjValAs? String "operation").toOption == some operation &&
+        (row.getObjValAs? String "contract").toOption.getD name == name
       let early := (selected.filter fun row => (row.getObjVal? "preparationRefusal").isOk).size
       let rejected := (selected.filter fun row => (row.getObjValAs? _root_.Bool "refused").toOption == some Bool.true).size
       let accepted := selected.size - rejected
@@ -506,7 +514,7 @@ def run (tests : List Test) (artifacts runner : String)
         match ← record.runNative #[] runner with
         | .ok (_, shortened) =>
           try
-            let trace := shortened.map (·.json)
+            let trace := shortened.map (·.replayJson)
             replayCalls runner artifacts trace #[(test.name, trace.size)]
             counterexamples := counterexamples ++ trace
             row := row.setObjVal! "counterexampleReplay" (.str "pass")
@@ -521,7 +529,7 @@ def run (tests : List Test) (artifacts runner : String)
     throw (IO.userError "source tests failed")
 
   replayCalls runner artifacts (← withChanges calls runner) ends evidence.isSome fun status count checked =>
-    save results (if status == "pass" then calls.map (·.json) else #[]) status count checked
+    save results (if status == "pass" then calls.map (·.replayJson) else #[]) status count checked
 
 
 def context : EvalContext := {
@@ -574,7 +582,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
   | .error "state transition guard failed" =>
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
-    updateCalls (·.push ⟨record, fun _ => pure [], none⟩)
+    updateCalls (·.push ⟨record, fun _ => pure [], none, none⟩)
   | .error reason => throw reason
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
@@ -621,6 +629,8 @@ private def perform (before : Snapshot contract) (action : Action contract)
       let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
+  updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
+    { row with contractName := some contract.name }
   if let some args := before.deployment then
     let encoded ← liftM (valuesJson args)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
@@ -701,7 +711,7 @@ private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
   let mut previous : Option Lean.Json := none
   for action in calls do
     state := (← perform state action .either).1
-    let some ⟨row, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
+    let some ⟨row, _, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
     if let some prior := previous then
       unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption &&
           (prior.getObjVal? "walletAfter").toOption == (row.getObjVal? "wallet").toOption &&

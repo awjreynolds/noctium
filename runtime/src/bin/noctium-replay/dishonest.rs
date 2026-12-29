@@ -28,6 +28,7 @@ impl Change {
     fn source_call(&self, original: &Call) -> Call {
         Call {
             operation: original.operation.clone(),
+            contract: original.contract.clone(),
             block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,

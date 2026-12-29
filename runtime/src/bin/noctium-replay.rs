@@ -378,6 +378,7 @@ struct Call {
     #[serde(rename = "blockTimeSeconds")]
     block_time_seconds: Option<u64>,
     operation: String,
+    contract: Option<String>,
     inputs: Fields,
     constructor: Option<Fields>,
     #[serde(default)]
@@ -684,9 +685,13 @@ fn run() -> Result<()> {
                 continue;
             }
         };
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
+        let mut matches = ops.iter().filter(|(name, op)| {
+            op.plan.entrypoint == call.operation
+                && call.contract.as_ref().is_none_or(|contract| {
+                    name.rsplit_once('.')
+                        .is_some_and(|(owner, _)| owner == contract)
+                })
+        });
         let Some((name, operation)) = matches.next() else {
             bail!("call {} unknown operation", index + 1)
         };
@@ -722,14 +727,14 @@ fn run() -> Result<()> {
             return Ok(());
         }
         if call.preparation_refusal.is_some() {
-            early.entry(&call.operation).or_default().push(call);
+            early.entry(name.as_str()).or_default().push(call);
             before_circuit += 1;
         } else if !call.refused {
             accepted.push((index, name, call, plan, circuit));
         }
     }
     for (index, name, call, plan, circuit) in accepted {
-        let refusals = early.remove(call.operation.as_str());
+        let refusals = early.remove(name.as_str());
         if call.changes.is_some() || refusals.is_some() {
             let tally = tallies.entry(name.clone()).or_default();
             if let Err(error) = dishonest::check(
