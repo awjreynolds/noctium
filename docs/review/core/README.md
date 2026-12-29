@@ -34,9 +34,9 @@ The middle column quotes the [25 promises](../core-promises.txt). A text pin com
 | lowerWithEffectBoundaries | Return a checked plan with the exclusive operation end for each effect or reject the entry. | checkedNames excludes the reserved prefix. No check of effect ends or validation. |
 | lower | Return the validated logical plan for an entry or its diagnostic. | lowerBody checks projection only. A separate theorem, lower_validated, proves validation. |
 | nestPlan | Place logical operations in the contract root or report a layout error. | nestPlanBody copies the call and error location. guardsAligned proves an empty schedule or one slot per nested operation after successful ledger lowering. No guard identity claim. |
-| bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering and ordered inputs. |
+| bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering, ordered inputs and the printed row. |
 | lowerLedgerOperations | Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule and operand checks and the group loop. Empty schedules and explicit absent guards mean true. |
-| lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages. |
+| lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages and the printed output row. |
 | lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
 | validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |
 | expectedEntrypoint | Derive the expected statement from the entry and its physical ledger plan or return a diagnostic. | expectedEntrypointBody copies expectation construction from the physical plan. |

@@ -12,7 +12,7 @@ private theorem lower_eq_scalar {ty : Ty} (sourceType : ScalarType ty)
     Zkir.lowerExpr (.eq left right) = (do
       let leftText ← Zkir.lowerExpr left
       let rightText ← Zkir.lowerExpr right
-      Zkir.binary "test_eq" leftText rightText) := by
+      Zkir.binary .testEq leftText rightText) := by
   cases sourceType <;> simp only [Zkir.lowerExpr]
 
 /-- Equality lowers both operands through the live ZKIR lowerer, then emits
@@ -44,16 +44,15 @@ theorem complete_scalar_eq {ty : Ty} (left right : Expr ty)
   have leftFrame := lowerExpr_admitted_preservesOutputCapacityFrame left leftAdmitted
   have rightFrame := lowerExpr_admitted_preservesOutputCapacityFrame right rightAdmitted
   have testEqFrame (leftText rightText : String) :
-      Zkir.PreservesOutputCapacityFrame (Zkir.binary "test_eq" leftText rightText) :=
-    Zkir.ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftText rightText
-      ⟨by decide, by decide, by decide⟩
+      Zkir.PreservesOutputCapacityFrame (Zkir.binary .testEq leftText rightText) :=
+    Zkir.ordinaryBinary_preservesOutputCapacityFrame .testEq leftText rightText
   rw [lower_eq_scalar sourceType left right] at budget
   have remainingFrame (leftText : String) :
       Zkir.PreservesOutputCapacityFrame (do
         let rightText ← Zkir.lowerExpr right
-        Zkir.binary "test_eq" leftText rightText) :=
+        Zkir.binary .testEq leftText rightText) :=
     Zkir.bind_preservesOutputCapacityFrame (Zkir.lowerExpr right)
-      (fun rightText => Zkir.binary "test_eq" leftText rightText)
+      (fun rightText => Zkir.binary .testEq leftText rightText)
       rightFrame (testEqFrame leftText)
   have leftBudget : ((Zkir.lowerExpr left).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength :=
@@ -63,13 +62,13 @@ theorem complete_scalar_eq {ty : Ty} (left right : Expr ty)
     types leftValue leftValid leftEval aliasAgreement lowerAliasAgreement lowerStateMeaning leftBudget
   have remainingBudget : ((do
       let rightText ← Zkir.lowerExpr right
-      Zkir.binary "test_eq" first.text rightText).run first.finalState).2.next ≤
+      Zkir.binary .testEq first.text rightText).run first.finalState).2.next ≤
         Native.maxInstructions * Native.maxVectorLength := by
     rw [StateT.run_bind, first.run] at budget
     exact budget
   have rightBudget : ((Zkir.lowerExpr right).run first.finalState).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
-    have suffixBudget : ((Zkir.binary "test_eq" first.text
+    have suffixBudget : ((Zkir.binary .testEq first.text
         ((Zkir.lowerExpr right).run first.finalState).1).run
         ((Zkir.lowerExpr right).run first.finalState).2).2.next ≤
         Native.maxInstructions * Native.maxVectorLength := by
@@ -87,7 +86,7 @@ theorem complete_scalar_eq {ty : Ty} (left right : Expr ty)
     simpa only [second.run] using (rightFrame first.finalState).next
   have leftMeaning := OperandMeaning.of_frame hash inputs first.finalWitness second.finalWitness
     first.finalState.next first.text first.normalized.term first.operandMeaning first.textScope second.frame
-  have testEqBudget : ((Zkir.binary "test_eq" first.text second.text).run second.finalState).2.next ≤
+  have testEqBudget : ((Zkir.binary .testEq first.text second.text).run second.finalState).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     rw [StateT.run_bind, second.run] at remainingBudget
     exact remainingBudget
@@ -151,7 +150,7 @@ theorem complete_scalar_eq {ty : Ty} (left right : Expr ty)
     rw [StateT.run_bind, first.run]
     change ((do
       let rightText ← Zkir.lowerExpr right
-      Zkir.binary "test_eq" first.text rightText).run first.finalState) = _
+      Zkir.binary .testEq first.text rightText).run first.finalState) = _
     rw [StateT.run_bind, second.run]
     exact emitted.run
   · simpa only [normalized] using emitted.operandMeaning

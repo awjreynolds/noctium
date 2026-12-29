@@ -214,7 +214,7 @@ theorem completes_scalar_constraint (hash : Hash)
       cases value <;> simp [number, scalar_zero, scalar_one]
     have newMeaning : LowerStateMeaning hash witness
         ((Zkir.constrainType .bool text).run state).2 := by
-      change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+      change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
       exact LowerStateMeaning.append hash witness state meaning _ _
         (ScalarInstructionEncoding.decode_boolean_instruction operandDecoded) boolean
         (by
@@ -236,8 +236,8 @@ theorem completes_scalar_constraint (hash : Hash)
 
 private def scalarInputOperation (input : Input) : StateM Zkir.LowerState Unit := do
   let output := "%input_" ++ input.name
-  Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-    [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)), ("output", toJson output)]
+  Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" output)
   Zkir.constrainType input.ty output
   if input.visibility == .«public» then Zkir.bindPublic [output]
 
@@ -270,9 +270,8 @@ private theorem completes_scalar_input (hash : Hash)
     (valid : validIdentifier ("%input_" ++ input.name) = true) :
     Completes hash inputs (Zkir.lowerCircuitInput input) := by
   have inputComplete : Completes hash inputs
-      (Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-        [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-          ("output", toJson ("%input_" ++ input.name))]) :=
+      (Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))) :=
     completes_emit_input hash inputs input valid
   have typeComplete : Completes hash inputs
       (Zkir.constrainType input.ty ("%input_" ++ input.name)) :=
@@ -305,15 +304,14 @@ private theorem completes_scalar_input (hash : Hash)
   have semantic : Completes hash inputs (scalarInputOperation input) := by
     unfold scalarInputOperation
     apply completes_bind hash inputs _ _
-      (Zkir.emit_preservesOutputCapacityFrame _ _)
+      (Zkir.emit_preservesOutputCapacityFrame _)
     · intro _
       exact Zkir.bind_preservesOutputCapacityFrame _ _
         (Zkir.constrainType_preservesOutputCapacityFrame _ _)
         (fun _ => by
           split
           · simpa only [Zkir.bindPublic] using
-              Zkir.emit_preservesOutputCapacityFrame "impact"
-                [("guard", toJson ("0x01" : String)), ("inputs", toJson ["%input_" ++ input.name])]
+              Zkir.emit_preservesOutputCapacityFrame _
           · exact Zkir.pure_preservesOutputCapacityFrame ())
     · exact inputComplete
     · intro _
@@ -322,8 +320,7 @@ private theorem completes_scalar_input (hash : Hash)
       · intro _
         split
         · simpa only [Zkir.bindPublic] using
-            Zkir.emit_preservesOutputCapacityFrame "impact"
-              [("guard", toJson ("0x01" : String)), ("inputs", toJson ["%input_" ++ input.name])]
+            Zkir.emit_preservesOutputCapacityFrame _
         · exact Zkir.pure_preservesOutputCapacityFrame ()
       · exact typeComplete
       · intro _

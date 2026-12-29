@@ -5,6 +5,7 @@ namespace Noctium.Verification.ReuseHelpers
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseTactic
+open Noctium.Zkir (WrittenRow)
 
 open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinatesFresh
   lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
@@ -18,77 +19,65 @@ variable {layout : String → Json} {inputs : List String} {clean : Prop}
 
 /-- One cached row whose operation name has no tag. -/
 theorem keeps_plainRow {name stem : String} {operands : List String} {number : Option Nat}
-    {row : String → Json} (named : family name = stem)
+    {row : String → WrittenRow} (named : family name = stem)
     (ordinary : stem ∉ ["native_to_bool", "typed_bool", "from_coordinates_jubjub",
       "encode_foreign", "encode_bytes32", "encode_bytes"])
-    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = row out)
-    (names : ∀ out, ∀ text ∈ mentions (row out),
-      text = out ∨ text ∈ inputs ∨ ∀ next, Below next text)
-    (built : ∀ out, Built (row out) := by exact fun _ => ⟨_, _, rfl⟩) :
+    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = (row out).write)
+    (names : ∀ out, ∀ text ∈ mentions (row out).write,
+      text = out ∨ text ∈ inputs ∨ ∀ next, Below next text) :
     Keeps clean layout inputs (cachedRow (name, operands, number) row) :=
   have single := single_key (key := (name, operands, number)) named ordinary
-  keeps_keyRow single.1 single.2 reads names built
+  keeps_keyRow single.1 single.2 reads names
 
 /-- Names of a row whose inputs are one list. -/
 macro "list_names" : tactic => `(tactic| (
   intro out name member
   have shown := mentions_instruction member
-  simp [fieldTexts, texts_string, texts_list] at shown
+  simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
   grind))
 
 @[keep_rule] theorem keeps_foreignToBytesRow (kind : Foreign.Kind) (value : String) :
     Keeps clean layout [value] (cachedRow ("foreign_to_bytes:" ++ kind.nativeName, [value], none)
-      fun out => instruction "to_bytes" [("input", toJson value), ("output", toJson out)]) :=
+      fun out => .toBytes value out) :=
   keeps_fixedRow (stem := "foreign_to_bytes") (rest := kind.nativeName) (by rfl) (by decide)
     (by decide) (fun _ out => foreignToBytes_row layout value out _) (by row_names)
 
 @[keep_rule] theorem keeps_foreignFromBytesRow (kind : Foreign.Kind) (length : Nat)
     (bytes : String) :
     Keeps clean layout [bytes] (cachedRow
-      ("foreign_from_bytes:" ++ kind.nativeName, [bytes], some length) fun out =>
-        instruction "from_bytes" [("bytes", toJson bytes), ("type", toJson kind.nativeName),
-          ("output", toJson out)]) :=
+      ("foreign_from_bytes:" ++ kind.nativeName, [bytes], some length) fun out => .fromBytes bytes kind.nativeName out) :=
   keeps_fixedRow (stem := "foreign_from_bytes") (rest := kind.nativeName) (by rfl) (by decide)
     (by decide) (fun _ out => foreignFromBytes_row layout bytes out _ _) (by row_names)
 
 @[keep_rule] theorem keeps_fromBytesRow (type bytes : String) :
-    Keeps clean layout [bytes] (cachedRow ("from_bytes:" ++ type, [bytes], none) fun out =>
-      instruction "from_bytes" [("bytes", toJson bytes), ("type", toJson type),
-        ("output", toJson out)]) :=
+    Keeps clean layout [bytes] (cachedRow ("from_bytes:" ++ type, [bytes], none) fun out => .fromBytes bytes type out) :=
   keeps_fixedRow (stem := "from_bytes") (rest := type) (by rfl) (by decide)
     (by decide) (fun _ out => fromBytes_row layout bytes out _) (by row_names)
 
 @[keep_rule] theorem keeps_reverseRow (bytes : String) :
-    Keeps clean layout [bytes] (cachedRow ("reverse", [bytes], none) fun out =>
-      instruction "reverse" [("bytes", toJson bytes), ("output", toJson out)]) :=
+    Keeps clean layout [bytes] (cachedRow ("reverse", [bytes], none) fun out => .reverse bytes out) :=
   keeps_plainRow (stem := "reverse") (by decide) (by decide)
     (fun _ out => reverse_row layout bytes out) (by row_names)
 
 @[keep_rule] theorem keeps_nthRow (bytes : String) (index : Nat) :
-    Keeps clean layout [bytes] (cachedRow ("nth", [bytes], some index) fun out =>
-      instruction "nth" [("bytes", toJson bytes), ("index", toJson index),
-        ("output", toJson out)]) :=
+    Keeps clean layout [bytes] (cachedRow ("nth", [bytes], some index) fun out => .nth bytes index out) :=
   keeps_plainRow (stem := "nth") (by decide) (by decide)
     (fun _ out => nth_row layout bytes out index) (by row_names)
 
 @[keep_rule] theorem keeps_sliceRow (bytes : String) (start count : Nat) :
     Keeps clean layout [bytes] (cachedRow ("slice:" ++ toString start, [bytes], some count)
-      fun out => instruction "slice" [("bytes", toJson bytes), ("start", toJson start),
-        ("len", toJson count), ("output", toJson out)]) :=
+      fun out => .slice bytes start count out) :=
   keeps_fixedRow (stem := "slice") (rest := toString start) (by rfl) (by decide)
     (by decide) (fun _ out => slice_row layout bytes out start count) (by row_names)
 
 @[keep_rule] theorem keeps_concatRow (left right : String) :
-    Keeps clean layout [left, right] (cachedRow ("concat", [left, right], none) fun out =>
-      instruction "concat" [("inputs", toJson [left, right]), ("output", toJson out)]) :=
+    Keeps clean layout [left, right] (cachedRow ("concat", [left, right], none) fun out => .concat [left, right] out) :=
   keeps_plainRow (stem := "concat") (by decide) (by decide)
     (fun _ out => concat_row layout left right out) (by row_names)
 
 @[keep_rule] theorem keeps_foreignPointRow (curve : Foreign.Curve) (left right : String) :
     Keeps clean layout [left, right] (cachedRow
-      ("from_coordinates:" ++ curve.name, [left, right], none) fun out =>
-        instruction "from_coordinates" [("inputs", toJson [left, right]),
-          ("output", toJson out)]) :=
+      ("from_coordinates:" ++ curve.name, [left, right], none) fun out => .fromCoordinates (left, right) out) :=
   keeps_fixedRow (stem := "from_coordinates") (rest := curve.name) (by rfl) (by decide)
     (by decide) (fun _ out => foreignPoint_row layout left right out _) (by row_names)
 
@@ -104,8 +93,7 @@ macro "list_names" : tactic => `(tactic| (
 
 theorem foreignToBytes_shape (kind : Foreign.Kind) (value : String) :
     lowerForeignToBytes kind value = (do
-      let output ← cachedRow ("foreign_to_bytes:" ++ kind.nativeName, [value], none) fun out =>
-        instruction "to_bytes" [("input", toJson value), ("output", toJson out)]
+      let output ← cachedRow ("foreign_to_bytes:" ++ kind.nativeName, [value], none) fun out => .toBytes value out
       encodeFixedBytes kind.byteLength output) := by
   unfold lowerForeignToBytes
   cached_shape ("foreign_to_bytes:" ++ kind.nativeName, [value], none)
@@ -127,8 +115,7 @@ theorem keeps_roundtrip (chunks encoded : List String) :
 
 theorem byteAt_shape (index : Nat) (bytes : String) :
     lowerByteAtFromBytes index bytes = (do
-      let byte ← cachedRow ("nth", [bytes], some index) fun out =>
-        instruction "nth" [("bytes", toJson bytes), ("index", toJson index), ("output", toJson out)]
+      let byte ← cachedRow ("nth", [bytes], some index) fun out => .nth bytes index out
       encodeByte byte) := by
   unfold lowerByteAtFromBytes
   cached_shape ("nth", [bytes], some index)
@@ -156,8 +143,7 @@ theorem byteAt_shape (index : Nat) (bytes : String) :
 theorem reverse_shape (length : Nat) (value : ByteOperands) (some : length ≠ 0) :
     lowerFixedReverse length value = (do
       let input ← lowerFixedBytesFromChunks length (← byteChunks length value)
-      let output ← cachedRow ("reverse", [input], none) fun out =>
-        instruction "reverse" [("bytes", toJson input), ("output", toJson out)]
+      let output ← cachedRow ("reverse", [input], none) fun out => .reverse input out
       encodeFixedBytes length output) := by
   have nonzero : (length == 0) = false := by simpa using some
   simp only [lowerFixedReverse, nonzero]
@@ -179,9 +165,7 @@ theorem slice_shape (length start end_ : Nat) (value : ByteOperands)
     (inside : start < end_ ∧ end_ ≤ length) (packed : value.packed = true) :
     lowerFixedSlice length start end_ value = (do
       let input ← lowerFixedBytesFromChunks length (← byteChunks length value)
-      let output ← cachedRow ("slice:" ++ toString start, [input], some (end_ - start)) fun out =>
-        instruction "slice" [("bytes", toJson input), ("start", toJson start),
-          ("len", toJson (end_ - start)), ("output", toJson out)]
+      let output ← cachedRow ("slice:" ++ toString start, [input], some (end_ - start)) fun out => .slice input start (end_ - start) out
       encodeFixedBytes (end_ - start) output) := by
   have different : (start == end_) = false := by simp; omega
   have before : decide (start ≤ end_) = true := by simp; omega
@@ -221,8 +205,7 @@ theorem concat_shape (leftLength rightLength : Nat) (left right : ByteOperands)
     lowerFixedConcat leftLength rightLength left right = (do
       let first ← lowerFixedBytesFromChunks leftLength (← byteChunks leftLength left)
       let second ← lowerFixedBytesFromChunks rightLength (← byteChunks rightLength right)
-      let output ← cachedRow ("concat", [first, second], none) fun out =>
-        instruction "concat" [("inputs", toJson [first, second]), ("output", toJson out)]
+      let output ← cachedRow ("concat", [first, second], none) fun out => .concat [first, second] out
       encodeFixedBytes (leftLength + rightLength) output) := by
   have first : (leftLength == 0) = false := by simpa using leftSome
   have second : (rightLength == 0) = false := by simpa using rightSome
@@ -263,8 +246,7 @@ theorem keeps_pointFinish (left right point : String) :
 
 theorem foreignPoint_shape (curve : Foreign.Curve) (left right : String) :
     lowerForeignBinary (.fromCoordinates curve) left right = (do
-      let output ← cachedRow ("from_coordinates:" ++ curve.name, [left, right], none) fun out =>
-        instruction "from_coordinates" [("inputs", toJson [left, right]), ("output", toJson out)]
+      let output ← cachedRow ("from_coordinates:" ++ curve.name, [left, right], none) fun out => .fromCoordinates (left, right) out
       let (x, y) ← lowerPointCoordinates output
       assertEqual left x
       assertEqual right y
@@ -305,15 +287,13 @@ theorem fromBytes32_shape (target : Ty) (values : List String) :
     lowerFromBytes32 target values = (do
       let (low31, highByte) ← bytes32Chunks values
       let bytes ← lowerBytesFromChunks low31 highByte
-      let output ← cachedRow ("from_bytes:" ++ nativeTypeName target, [bytes], none) fun out =>
-        instruction "from_bytes" [("bytes", toJson bytes),
-          ("type", toJson (nativeTypeName target)), ("output", toJson out)]
+      let output ← cachedRow ("from_bytes:" ++ nativeTypeName target, [bytes], none) fun out => .fromBytes bytes (nativeTypeName target) out
       if target == .jubjubPoint then do
         let (roundtripLow, roundtripHigh) ← lowerToBytes32 output
-        let highEq ← binary "test_eq" highByte roundtripHigh
-        emit "assert" [("cond", toJson highEq)]
-        let lowEq ← binary "test_eq" low31 roundtripLow
-        emit "assert" [("cond", toJson lowEq)]
+        let highEq ← binary .testEq highByte roundtripHigh
+        emit (.assert highEq)
+        let lowEq ← binary .testEq low31 roundtripLow
+        emit (.assert lowEq)
       pure output) := by
   unfold lowerFromBytes32
   refine bind_congr fun chunks => bind_congr fun bytes => ?_
@@ -331,13 +311,11 @@ theorem fromBytesRow_shape (type : String) (length : Nat) (chunks : List String)
       | some existing => pure existing
       | none => do
         let output ← fresh
-        emit "from_bytes" [("bytes", toJson bytes), ("type", toJson type),
-          ("output", toJson output)]
+        emit (.fromBytes bytes type output)
         modify fun state => {state with expressions := (key, output) :: state.expressions}
         pure output : StateM LowerState String) = (do
       let bytes ← lowerFixedBytesFromChunks length chunks
-      cachedRow ("from_bytes:" ++ type, [bytes], none) fun out => instruction "from_bytes"
-        [("bytes", toJson bytes), ("type", toJson type), ("output", toJson out)]) := by
+      cachedRow ("from_bytes:" ++ type, [bytes], none) fun out => .fromBytes bytes type out) := by
   refine bind_congr fun bytes => ?_
   cached_shape ("from_bytes:" ++ type, [bytes], none)
 
@@ -360,8 +338,7 @@ theorem foreignFromBytes_shape (kind : Foreign.Kind) (length : Nat) (value : Byt
       let chunks ← byteChunks length value
       let bytes ← lowerFixedBytesFromChunks length chunks
       let output ← cachedRow ("foreign_from_bytes:" ++ kind.nativeName, [bytes], some length)
-        fun out => instruction "from_bytes" [("bytes", toJson bytes),
-          ("type", toJson kind.nativeName), ("output", toJson out)]
+        fun out => .fromBytes bytes kind.nativeName out
       if let .point _ := kind then
         let roundtrip ← lowerForeignToBytes kind output
         for (original, encoded) in chunks.zip roundtrip.values do assertEqual original encoded

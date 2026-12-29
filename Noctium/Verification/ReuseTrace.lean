@@ -7,6 +7,7 @@ emitted so far mentions a name the allocator can still hand out. -/
 namespace Noctium.Verification.ReuseTrace
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
+open Noctium.Zkir (WrittenRow)
 
 open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs)
 
@@ -385,38 +386,49 @@ private theorem mentions_push {state : LowerState} {raw : Json}
     subst new
     exact known name shown
 
-theorem grows_push {before : LowerState} (raw : Json) {next : Nat} (le : before.next ≤ next)
+theorem grows_push {before : LowerState} (row : Emitted) {next : Nat} (le : before.next ≤ next)
     {entries : List (Zkir.ExpressionKey × String)}
     {points : List (String × (String × String))} {aliases : List (String × String)}
     {byteAliases : List (String × ByteOperands)}
     (kept : ∀ entry ∈ before.expressions, entry ∈ entries) :
     Grows before {
       next := next
-      instructions := before.instructions.push raw
+      rows := before.rows.push row
       expressions := entries
       aliases := aliases
       byteAliases := byteAliases
       pointCoordinates := points} :=
-  ⟨le, ⟨[raw], by simp⟩, kept⟩
+  ⟨le, ⟨[row.write], by simp [LowerState.instructions]⟩, kept⟩
+
+theorem _root_.Noctium.Backend.Zkir.Emitted.built (row : Emitted) : Built row.write := by
+  cases row <;> exact ⟨_, _, rfl⟩
 
 /-- Append one row and record any justified outputs of it. -/
-theorem Traced.extend {state : LowerState} (traced : Traced layout state) (raw : Json)
-    (built : Built raw)
-    {next : Nat} (le : state.next ≤ next) (known : ∀ name ∈ mentions raw, Below next name)
+theorem Traced.extend {state : LowerState} (traced : Traced layout state) (row : Emitted)
+    {next : Nat} (le : state.next ≤ next)
+    (known : ∀ name ∈ mentions row.write, Below next name)
     (entries : List (Zkir.ExpressionKey × String))
     (justified : ∀ key out, (key, out) ∈ entries →
       Allocated next out ∧ ∀ after : LowerState,
-        Grows state after → raw ∈ after.instructions.toList → Justified layout after key out) :
+        Grows state after → row.write ∈ after.instructions.toList → Justified layout after key out) :
     Traced layout {state with
-      next, instructions := state.instructions.push raw
+      next, rows := state.rows.push row
       expressions := entries ++ state.expressions} := by
   have grows : Grows state {state with
-      next, instructions := state.instructions.push raw
+      next, rows := state.rows.push row
       expressions := entries ++ state.expressions} :=
-    grows_push raw le fun entry member => List.mem_append_right _ member
-  have here : raw ∈ (state.instructions.push raw).toList := by simp
+    grows_push row le fun entry member => List.mem_append_right _ member
+  have pushed : ∀ {expressions}, ({state with
+      next, rows := state.rows.push row, expressions} : LowerState).instructions =
+      state.instructions.push row.write := Array.map_push
+  have built : Built row.write := row.built
+  have here : row.write ∈ ({state with
+      next, rows := state.rows.push row
+      expressions := entries ++ state.expressions} : LowerState).instructions.toList := by
+    rw [pushed]; simp
   constructor
-  · exact mentions_push traced le known
+  · rw [pushed]
+    exact mentions_push traced le known
   · rcases traced.cache with rejected | cached
     · exact .inl (rejected.grows grows)
     · refine .inr fun key out member => ?_
@@ -435,35 +447,50 @@ theorem Traced.extend {state : LowerState} (traced : Traced layout state) (raw :
   · exact fun name bytes member text shown =>
         (traced.byteAliases name bytes member text shown).mono le
   · intro found member
-    rw [Array.toList_push] at member
+    rw [pushed, Array.toList_push] at member
     rcases List.mem_append.mp member with old | new
     · exact traced.built found old
     · exact List.mem_singleton.mp new ▸ built
 
-theorem keeps_emit (op : String) (fields : List (String × Json))
-    (known : ∀ name ∈ mentions (instruction op fields), name ∈ inputs ∨ ∀ next, Below next name) :
-    Keeps clean layout inputs (emit op fields) := by
+theorem pushed_row {before after : LowerState} {row : Emitted}
+    (same : after.rows = before.rows.push row) : row.write ∈ after.instructions.toList := by
+  simp [LowerState.instructions, same]
+
+theorem last_row {rows : Array Json} {raw : Json} : raw ∈ (rows.push raw).toList := by
+  simp
+
+theorem keeps_push (row : Emitted)
+    (known : ∀ name ∈ mentions row.write, name ∈ inputs ∨ ∀ next, Below next name) :
+    Keeps clean layout inputs (modify fun state : LowerState =>
+      {state with rows := state.rows.push row}) := by
   refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced sound below
-  have named : ∀ name ∈ mentions (instruction op fields), Below state.next name := by
+  have named : ∀ name ∈ mentions row.write, Below state.next name := by
     intro name member
     rcases known name member with given | always
     · exact below name given
     · exact always _
   refine ⟨?_, ?_, by simp [texts]⟩
-  · exact traced.extend (instruction op fields) ⟨_, _, rfl⟩ (Nat.le_refl _) named [] (by simp)
+  · exact traced.extend row (Nat.le_refl _) named [] (by simp)
   · exact grows_push _ (Nat.le_refl _) fun entry member => member
 
+theorem keeps_emit (row : Noctium.Zkir.WrittenRow)
+    (known : ∀ name ∈ mentions row.write, name ∈ inputs ∨ ∀ next, Below next name) :
+    Keeps clean layout inputs (emit row) :=
+  keeps_push (.row row) known
+
 theorem keeps_reject (message : String) : Keeps clean layout inputs (rejectLowering message) := by
-  refine keeps_emit _ _ fun name member => ?_
+  refine keeps_push (.refusal message) fun name member => ?_
   change name ∈ ([] : List String) at member
   simp at member
 
 theorem rejects (message : String) (state : LowerState) :
     Rejected ((rejectLowering message).run state).2 :=
   ⟨message, by
-    change _ ∈ (state.instructions.push _).toList
-    simp⟩
+    have pushed := state.instructions_push (.refusal message)
+    change _ ∈ ({state with rows := state.rows.push (.refusal message)} : LowerState).instructions.toList
+    rw [pushed]
+    exact last_row⟩
 
 /-- After a rejection no later row needs its key to be right. -/
 theorem keeps_rejected [Texts β] {message : String} {next : Unit → StateM LowerState β}
@@ -475,21 +502,21 @@ theorem keeps_rejected [Texts β] {message : String} {next : Unit → StateM Low
 
 /-- Append one row and record its single output under `key`. -/
 theorem Traced.record {state : LowerState} (traced : Traced layout state)
-    {key : Zkir.ExpressionKey} {raw : Json} (built : Built raw)
-    (known : ∀ name ∈ mentions raw, Below (state.next + 1) name)
+    {key : Zkir.ExpressionKey} (row : Emitted)
+    (known : ∀ name ∈ mentions row.write, Below (state.next + 1) name)
     (justified : Rejected state ∨ ∀ after : LowerState, Grows state after →
-      raw ∈ after.instructions.toList → Justified layout after key (freshName state.next)) :
+      row.write ∈ after.instructions.toList → Justified layout after key (freshName state.next)) :
     Traced layout {state with
       next := state.next + 1
-      instructions := state.instructions.push raw
+      rows := state.rows.push row
       expressions := (key, freshName state.next) :: state.expressions} := by
   have le : state.next ≤ state.next + 1 := Nat.le_succ _
   have fresh := Allocated.fresh (Nat.lt_succ_self state.next)
   rcases justified with rejected | justified
-  · have base := traced.extend raw built le known [] (by simp)
+  · have base := traced.extend row le known [] (by simp)
     have grows : Grows state {state with
         next := state.next + 1
-        instructions := state.instructions.push raw
+        rows := state.rows.push row
         expressions := (key, freshName state.next) :: state.expressions} :=
       grows_push _ le fun entry member => List.mem_cons_of_mem _ member
     exact {
@@ -505,23 +532,22 @@ theorem Traced.record {state : LowerState} (traced : Traced layout state)
       coordinateNames := base.coordinateNames
       aliases := base.aliases
       byteAliases := base.byteAliases }
-  · refine traced.extend raw built le known [(key, freshName state.next)] ?_
+  · refine traced.extend row le known [(key, freshName state.next)] ?_
     intro found out member
     cases List.mem_singleton.mp member
     exact ⟨fresh, justified⟩
 
-theorem keeps_cachedRow {key : Zkir.ExpressionKey} {row : String → Json}
-    (names : ∀ out, ∀ name ∈ mentions (row out),
+theorem keeps_cachedRow {key : Zkir.ExpressionKey} {row : String → WrittenRow}
+    (names : ∀ out, ∀ name ∈ mentions (row out).write,
       name = out ∨ name ∈ inputs ∨ ∀ next, Below next name)
     (justified : clean → ∀ (after : LowerState) out, Named out →
-        row out ∈ after.instructions.toList →
-      Justified layout after key out)
-    (built : ∀ out, Built (row out)) :
+        (row out).write ∈ after.instructions.toList →
+      Justified layout after key out) :
     Keeps clean layout inputs (cachedRow key row) := by
   suffices moves : Advances clean layout inputs (cachedRow key row) by
     refine ⟨moves, .cached (key := key) (found := id) (miss := do
       let output ← fresh
-      modify fun state => {state with instructions := state.instructions.push (row output)}
+      modify fun state => {state with rows := state.rows.push (.row (row output))}
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       return output) ?_ (.blind fun _ => rfl) moves⟩
     symm
@@ -535,7 +561,7 @@ theorem keeps_cachedRow {key : Zkir.ExpressionKey} {row : String → Json}
     exact (traced.results key output (ScalarValidationMeaning.lookup_member hit)).below
   | none =>
     rw [cachedRow_miss hit]
-    refine ⟨traced.record (built _) ?_ (sound.imp id fun holds after _ here =>
+    refine ⟨traced.record (.row (row _)) ?_ (sound.imp id fun holds after _ here =>
       justified holds after _ ⟨_, rfl⟩ here),
       grows_push _ (Nat.le_succ _) fun entry member => List.mem_cons_of_mem _ member,
       fun text member => ?_⟩
@@ -548,15 +574,14 @@ theorem keeps_cachedRow {key : Zkir.ExpressionKey} {row : String → Json}
       exact Below.fresh (Nat.lt_succ_self _)
 
 /-- The common case: the key alone gives the row back. -/
-theorem keeps_keyRow {key : Zkir.ExpressionKey} {row : String → Json}
+theorem keeps_keyRow {key : Zkir.ExpressionKey} {row : String → WrittenRow}
     (simple : compound key = false) (first : position key = 0)
-    (reads : clean → ∀ out, keyRow layout key [out] = row out)
-    (names : ∀ out, ∀ name ∈ mentions (row out),
-      name = out ∨ name ∈ inputs ∨ ∀ next, Below next name)
-    (built : ∀ out, Built (row out) := by exact fun _ => ⟨_, _, rfl⟩) :
+    (reads : clean → ∀ out, keyRow layout key [out] = (row out).write)
+    (names : ∀ out, ∀ name ∈ mentions (row out).write,
+      name = out ∨ name ∈ inputs ∨ ∀ next, Below next name) :
     Keeps clean layout inputs (cachedRow key row) :=
-  keeps_cachedRow (built := built) names fun holds _ out named here =>
-    .row simple (outs := [out]) (by rw [reads holds]; exact (built out).real)
+  keeps_cachedRow names fun holds _ out named here =>
+    .row simple (outs := [out]) (by rw [reads holds]; exact (Emitted.row (row out)).built.real)
       (fun _ member => List.mem_singleton.mp member ▸ named) (by simp [first])
       (by rw [reads holds]; exact here)
 

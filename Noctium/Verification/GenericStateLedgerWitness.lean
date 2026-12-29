@@ -21,7 +21,7 @@ theorem lowerEntrypointBody_eq_stages (sourceEntry : Entrypoint) (plan : Impact.
       Zkir.lowerConstraints plan.guards
       Zkir.lowerLedgerOperations plan
       let returned ← Zkir.lowerReturnFields sourceEntry.returns
-      Zkir.emit "output" [("vals", toJson returned)]) := rfl
+      Zkir.emit (.output returned)) := rfl
 
 /-- The admitted producer profile checks the residual constraints on the
 deterministic assignment built from the source lanes. In particular, being

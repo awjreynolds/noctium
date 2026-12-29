@@ -4,21 +4,15 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 theorem Internal.lowerForeignConstant_preservesOutputCapacityFrame
     (kind : Foreign.Kind) (encoding : Except String (List Nat)) :
     PreservesOutputCapacityFrame (lowerForeignConstant kind encoding) := by
   have cachedFrame (operands : List String) :=
     cachedScalarOutput_preservesOutputCapacityFrame
-      ("load_constant:" ++ kind.nativeName, operands, none) "load_constant"
-      (fun output => [("type", toJson kind.nativeName), ("encoding", toJson operands),
-        ("output", toJson output)]) (by
-        intro output
-        apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-        all_goals
-          simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-            Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-          rfl)
+      ("load_constant:" ++ kind.nativeName, operands, none) (fun output => .constant kind.nativeName operands output) (by
+        exact fun _ => rfl)
   cases encoding with
   | ok values =>
     have shown := cachedFrame (values.map fieldImmediate)
@@ -26,20 +20,19 @@ theorem Internal.lowerForeignConstant_preservesOutputCapacityFrame
     exact shown
   | error message =>
     have frame := bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering" [("message", toJson message)])
+      (rejectLowering_preservesOutputCapacityFrame message)
       (fun _ => cachedFrame [])
     have shown := frame
-    simp [lowerForeignConstant, rejectLowering, pure_bind] at shown ⊢
+    simp [lowerForeignConstant, pure_bind] at shown ⊢
     exact shown
 
 private theorem assertEqual_preservesOutputCapacityFrame (left right : String) :
     PreservesOutputCapacityFrame (assertEqual left right) := by
   unfold assertEqual
   apply bind_preservesOutputCapacityFrame _ _
-    (ordinaryBinary_preservesOutputCapacityFrame "test_eq" left right
-      ⟨by decide, by decide, by decide⟩)
+    (ordinaryBinary_preservesOutputCapacityFrame .testEq left right)
   intro equal
-  exact emit_preservesOutputCapacityFrame "assert" [("cond", toJson equal)]
+  exact emit_preservesOutputCapacityFrame _
 
 private theorem assertForeignNonzero_preservesOutputCapacityFrame
     (kind : Foreign.Kind) (value : String) :
@@ -48,36 +41,29 @@ private theorem assertForeignNonzero_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ (lowerForeignConstant_preservesOutputCapacityFrame kind _)
   intro zero
   apply bind_preservesOutputCapacityFrame _ _
-    (ordinaryBinary_preservesOutputCapacityFrame "test_eq" value zero
-      ⟨by decide, by decide, by decide⟩)
+    (ordinaryBinary_preservesOutputCapacityFrame .testEq value zero)
   intro equal
   apply bind_preservesOutputCapacityFrame _ _
-    (ordinaryUnary_preservesOutputCapacityFrame "not" equal
-      ⟨by decide, by decide, by decide⟩)
+    (ordinaryUnary_preservesOutputCapacityFrame .not equal)
   intro nonzero
-  exact emit_preservesOutputCapacityFrame "assert" [("cond", toJson nonzero)]
+  exact emit_preservesOutputCapacityFrame _
 
 theorem Internal.lowerForeignUnary_preservesOutputCapacityFrame
     (op : Foreign.UnaryOp) (value : String) :
     PreservesOutputCapacityFrame (lowerForeignUnary op value) := by
   cases op with
   | neg kind =>
-    exact ordinaryUnary_preservesOutputCapacityFrame "neg" value ⟨by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame .neg value
   | inv field =>
     unfold lowerForeignUnary
     apply bind_preservesOutputCapacityFrame _ _
       (assertForeignNonzero_preservesOutputCapacityFrame field.kind value)
     intro _
-    exact ordinaryUnary_preservesOutputCapacityFrame "inv" value ⟨by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame .inv value
   | mulGenerator curve =>
     unfold lowerForeignUnary
     apply cachedScalarOutput_preservesOutputCapacityFrame
-    intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-    all_goals
-      simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-        Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-      rfl
+    exact fun _ => rfl
   | x curve | y curve =>
     by_cases check : Native.coordinateExtractionRequiresNonidentity curve = true
     · simp only [lowerForeignUnary, check, ite_true]
@@ -97,35 +83,24 @@ theorem Internal.lowerForeignBinary_preservesOutputCapacityFrame
     PreservesOutputCapacityFrame (lowerForeignBinary op left right) := by
   cases op with
   | add kind =>
-    exact ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .add left right
   | sub kind =>
     unfold lowerForeignBinary
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryUnary_preservesOutputCapacityFrame "neg" right ⟨by decide, by decide, by decide⟩)
+      (ordinaryUnary_preservesOutputCapacityFrame .neg right)
     intro negated
-    exact ordinaryBinary_preservesOutputCapacityFrame "add" left negated ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .add left negated
   | mul kind =>
-    exact ordinaryBinary_preservesOutputCapacityFrame "mul" left right ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .mul left right
   | ecMul curve =>
     unfold lowerForeignBinary
     apply cachedScalarOutput_preservesOutputCapacityFrame
-    intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-    all_goals
-      simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-        Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-      rfl
+    exact fun _ => rfl
   | fromCoordinates curve =>
     unfold lowerForeignBinary
     refine cachedScalarOutput_match_bind_preservesOutputCapacityFrame
-      ("from_coordinates:" ++ curve.name, [left, right], none) "from_coordinates"
-      (fun output => [("inputs", toJson [left, right]), ("output", toJson output)]) ?_ _ ?_
-    · intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-      all_goals
-        simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-          Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-        rfl
+      ("from_coordinates:" ++ curve.name, [left, right], none) (fun output => .fromCoordinates (left, right) output) ?_ _ ?_
+    · exact fun _ => rfl
     · intro output
       apply bind_preservesOutputCapacityFrame _ _ (lowerPointCoordinates_preservesOutputCapacityFrame output)
       rintro ⟨x, y⟩
@@ -146,8 +121,7 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
       | some existing => pure existing
       | none => do
         let output ← fresh
-        emit "from_bytes" [("bytes", toJson bytes), ("type", toJson kind.nativeName),
-          ("output", toJson output)]
+        emit (.fromBytes bytes kind.nativeName output)
         modify fun state => {state with expressions := (key, output) :: state.expressions}
         pure output
     if let .point _ := kind then
@@ -168,18 +142,9 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
         intro bytes
         let key : ExpressionKey := ("foreign_from_bytes:" ++ (Foreign.Kind.base curve).nativeName,
           [bytes], some length)
-        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key "from_bytes"
-          (fun output => [("bytes", toJson bytes),
-            ("type", toJson (Foreign.Kind.base curve).nativeName), ("output", toJson output)])
+        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key (fun output => .fromBytes bytes ((Foreign.Kind.base curve).nativeName) output)
         · intro output
-          exact instruction_scalarOutputDefinitions "from_bytes"
-            [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.base curve).nativeName),
-              ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide⟩ (by
-              simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-                Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-                Lean.ToJson.toJson]
-              rfl)
+          rfl
         · intro output
           exact pure_preservesOutputCapacityFrame output
     | scalar curve =>
@@ -192,18 +157,9 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
         intro bytes
         let key : ExpressionKey := ("foreign_from_bytes:" ++ (Foreign.Kind.scalar curve).nativeName,
           [bytes], some length)
-        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key "from_bytes"
-          (fun output => [("bytes", toJson bytes),
-            ("type", toJson (Foreign.Kind.scalar curve).nativeName), ("output", toJson output)])
+        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key (fun output => .fromBytes bytes ((Foreign.Kind.scalar curve).nativeName) output)
         · intro output
-          exact instruction_scalarOutputDefinitions "from_bytes"
-            [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.scalar curve).nativeName),
-              ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide⟩ (by
-              simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-                Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-                Lean.ToJson.toJson]
-              rfl)
+          rfl
         · intro output
           exact pure_preservesOutputCapacityFrame output
     | point curve =>
@@ -216,18 +172,9 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
         intro bytes
         let key : ExpressionKey := ("foreign_from_bytes:" ++ (Foreign.Kind.point curve).nativeName,
           [bytes], some length)
-        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key "from_bytes"
-          (fun output => [("bytes", toJson bytes),
-            ("type", toJson (Foreign.Kind.point curve).nativeName), ("output", toJson output)])
+        apply cachedScalarOutput_match_bind_preservesOutputCapacityFrame key (fun output => .fromBytes bytes ((Foreign.Kind.point curve).nativeName) output)
         · intro output
-          exact instruction_scalarOutputDefinitions "from_bytes"
-            [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.point curve).nativeName),
-              ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide⟩ (by
-              simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-                Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-                Lean.ToJson.toJson]
-              rfl)
+          rfl
         · intro output
           apply bind_preservesOutputCapacityFrame _ _
             (lowerForeignToBytes_preservesOutputCapacityFrame (.point curve) output)
@@ -268,8 +215,8 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
           rejectLowering "foreign point decoding requires the curve's exact byte length"
           let chunks ← byteChunks length value
           afterChunks (.point curve) chunks) := by
-        unfold rejectLowering
-        apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+        apply bind_preservesOutputCapacityFrame _ _
+          (rejectLowering_preservesOutputCapacityFrame _)
         intro _
         exact restFrame (.point curve)
       have shown := rejected
@@ -279,14 +226,8 @@ theorem Internal.lowerForeignFromBytes_preservesOutputCapacityFrame
 theorem Internal.lowerToBytes32Bytes_preservesOutputCapacityFrame (value : String) :
     PreservesOutputCapacityFrame (lowerToBytes32Bytes value) := by
   unfold lowerToBytes32Bytes
-  refine cachedScalarOutput_match_preservesOutputCapacityFrame ("to_bytes", [value], none) "to_bytes"
-    (fun output => [("input", toJson value), ("output", toJson output)]) ?_
-  intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
+  refine cachedScalarOutput_match_preservesOutputCapacityFrame ("to_bytes", [value], none) (fun output => .toBytes value output) ?_
+  exact fun _ => rfl
 
 theorem Internal.lowerToBytes32_preservesOutputCapacityFrame (value : String) :
     PreservesOutputCapacityFrame (lowerToBytes32 value) := by
@@ -308,15 +249,6 @@ private theorem lowerBytesFromChunks_preservesOutputCapacityFrame (low31 highByt
     PreservesOutputCapacityFrame (lowerBytesFromChunks low31 highByte) := by
   exact lowerFixedBytesFromChunks_preservesOutputCapacityFrame 32 [low31, highByte]
 
-private theorem fromBytes_outputDefinitions (typeName bytes output : String) :
-    Native.outputDefinitionsInInstruction (instruction "from_bytes"
-      [("bytes", toJson bytes), ("type", toJson typeName), ("output", toJson output)]) = 1 := by
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-  all_goals
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
-    rfl
-
 theorem Internal.lowerFromBytes32_preservesOutputCapacityFrame (target : Ty) (values : List String) :
     PreservesOutputCapacityFrame (lowerFromBytes32 target values) := by
   unfold lowerFromBytes32
@@ -327,24 +259,20 @@ theorem Internal.lowerFromBytes32_preservesOutputCapacityFrame (target : Ty) (va
   intro bytes
   let typeName := nativeTypeName target
   refine cachedScalarOutput_match_bind_preservesOutputCapacityFrame
-    ("from_bytes:" ++ typeName, [bytes], none) "from_bytes"
-    (fun output => [("bytes", toJson bytes), ("type", toJson typeName),
-      ("output", toJson output)]) (fromBytes_outputDefinitions typeName bytes) _ ?_
+    ("from_bytes:" ++ typeName, [bytes], none) (fun output => .fromBytes bytes typeName output) (fun _ => rfl) _ ?_
   intro output
   split
   · apply bind_preservesOutputCapacityFrame _ _ (lowerToBytes32_preservesOutputCapacityFrame output)
     rintro ⟨roundtripLow, roundtripHigh⟩
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryBinary_preservesOutputCapacityFrame "test_eq" highByte roundtripHigh
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryBinary_preservesOutputCapacityFrame .testEq highByte roundtripHigh)
     intro highEq
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame "assert" _)
+    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryBinary_preservesOutputCapacityFrame "test_eq" low31 roundtripLow
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryBinary_preservesOutputCapacityFrame .testEq low31 roundtripLow)
     intro lowEq
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame "assert" _)
+    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
     intro _
     exact pure_preservesOutputCapacityFrame output
   · exact pure_preservesOutputCapacityFrame output
@@ -354,9 +282,7 @@ theorem Internal.lowerFromBytes_preservesOutputCapacityFrame
     PreservesOutputCapacityFrame (lowerFromBytes target length value) := by
   have parsedFrame (bytes typeName : String) :=
     cachedScalarOutput_match_preservesOutputCapacityFrame
-      ("from_bytes:" ++ typeName, [bytes], none) "from_bytes"
-      (fun output => [("bytes", toJson bytes), ("type", toJson typeName),
-        ("output", toJson output)]) (fromBytes_outputDefinitions typeName bytes)
+      ("from_bytes:" ++ typeName, [bytes], none) (fun output => .fromBytes bytes typeName output) (fun _ => rfl)
   unfold lowerFromBytes
   apply bind_preservesOutputCapacityFrame _ _ (byteChunks_preservesOutputCapacityFrame length value)
   intro chunks

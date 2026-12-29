@@ -36,7 +36,8 @@ example (hash : Hash) (witness : Assignment) (maximum number : Nat)
   obtain ⟨afterWitness, instructions, decoded, holds, stable, frame, extension⟩ :=
     constrainUnsigned_complete hash witness {} maximum (Zkir.fieldImmediate number)
       (.immediate (scalar number)) []
-      (ScalarImmediate.decodeOperand_fieldImmediate_exact number canonical) rfl
+      (ScalarImmediate.decodeOperand_fieldImmediate_exact number canonical)
+      (by rw [Zkir.LowerState.instructions_empty]; rfl)
       (by intro instruction member; cases member) readRange admitted (by decide)
       trivial (by intro instruction member; cases member)
   exact ⟨afterWitness, instructions, decoded, holds, frame⟩

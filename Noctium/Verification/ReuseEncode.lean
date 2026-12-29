@@ -41,7 +41,7 @@ abbrev Operand (first second : ByteOperands) (pairs : Pairs) (_ : LowerState) : 
     refine ⟨group.1, group.2, ?_, fun outs => encodeForeign_row layout value outs _ index⟩
     simp only [width, named.1, named.2, foreignWidth_kind]
   refine Twin.grouped (by cases kind with | base c | scalar c | point c => cases c <;> decide)
-    (grouped a) (grouped a') (keeps_encodeForeign kind a) (fun pairs state held =>
+    (grouped a) (grouped a') (fun _ => rfl) (fun _ => rfl) (keeps_encodeForeign kind a) (fun pairs state held =>
       ⟨by links, fun more subset => by links⟩) ?_
   rw [named.1]
   decide
@@ -57,13 +57,15 @@ theorem bytes32_grouped (value : String) : Grouped layout "encode_bytes32" "byte
 @[twin_rule] theorem twin_encodeBytes32 : Twin layout Anywhere (One a a')
     (encodeBytes32 a) (ReuseFree.encodeBytes32 a') := by
   rw [encodeBytes32_shape, ReuseFree.encodeBytes32_shape]
-  refine Twin.bind (?_ : Twin layout Anywhere _ (encodeCachedOutputs "bytes_into_natives" "bytes"
-      (toJson a) ((List.range 2).map fun index => ("encode_bytes32", [a], some index)))
-    (ReuseFree.encodeCachedOutputs "bytes_into_natives" "bytes" (toJson a')
+  refine Twin.bind (?_ : Twin layout Anywhere _ (encodeCachedOutputs
+      (.bytesIntoNatives a) ((List.range 2).map fun index => ("encode_bytes32", [a], some index)))
+    (ReuseFree.encodeCachedOutputs (.bytesIntoNatives a')
       ((List.range 2).map fun index => ("encode_bytes32", [a'], some index)))) fun _ _ => by twin
-  refine Twin.grouped (by decide) (bytes32_grouped a) (bytes32_grouped a') ?_
+  refine Twin.grouped (by decide) (bytes32_grouped a) (bytes32_grouped a')
+    (fun _ => rfl) (fun _ => rfl) ?_
     (fun pairs state held => ⟨by links, fun more subset => by links⟩) (by decide)
-  refine keeps_group _ _ _ _ (fun index inside => ?_) (by simp [fieldTexts, texts_string])
+  refine keeps_group _ "bytes_into_natives" "bytes" (toJson a) _ (fun _ => rfl)
+    (fun index inside => ?_) (by simp [fieldTexts, texts_string])
   simp only [List.getElem_map, List.getElem_range]
   have facts := bytes32_grouped (layout := layout) a index (by simpa using inside)
   exact ⟨facts.1, facts.2.1, facts.2.2.2⟩
@@ -88,9 +90,10 @@ theorem bytes32_grouped (value : String) : Grouped layout "encode_bytes32" "byte
         (name := "encode_bytes:" ++ toString length) (stem := "encode_bytes") (by rfl) (by decide)
       refine ⟨group.1, group.2, ?_, fun outs => encodeBytes_row layout value outs length index⟩
       simp only [width, named.1, named.2, toNat_toString, Option.getD_some]
-  refine Twin.grouped (by omega) (grouped a) (grouped a') ?_ (fun pairs state held =>
+  refine Twin.grouped (by omega) (grouped a) (grouped a') (fun _ => rfl) (fun _ => rfl) ?_ (fun pairs state held =>
       ⟨by links, fun more subset => by links⟩) (by rw [named.1]; decide)
-  refine keeps_group _ _ _ _ (fun index inside => ?_) fun text member => by
+  refine keeps_group _ "bytes_into_natives" "bytes" (toJson a) _ (fun _ => rfl)
+    (fun index inside => ?_) fun text member => by
     change text ∈ [a] ++ [] at member
     simpa using member
   simp only [List.getElem_map, List.getElem_range]
@@ -110,10 +113,8 @@ theorem second_unique : ∀ {pairs : Pairs}, (pairs.map Prod.snd).Nodup → ∀ 
 
 theorem twin_selectRow (different : b ≠ c) : Twin layout Anywhere
     (fun pairs _ => Linked pairs a a' ∧ Linked pairs b b' ∧ Linked pairs c c')
-    (cachedRow ("cond_select", [a, b, c], none) fun out => instruction "cond_select"
-      [("bit", toJson a), ("a", toJson b), ("b", toJson c), ("output", toJson out)])
-    (ReuseFree.cachedRow ("cond_select", [a', b', c'], none) fun out => instruction "cond_select"
-      [("bit", toJson a'), ("a", toJson b'), ("b", toJson c'), ("output", toJson out)]) := by
+    (cachedRow ("cond_select", [a, b, c], none) fun out => .select a b c out)
+    (ReuseFree.cachedRow ("cond_select", [a', b', c'], none) fun out => .select a' b' c' out) := by
   plain_twin "cond_select"
   · exact select_shape _ _ _ different ▸ keeps_select a b c
   all_goals exact fun _ out => select_row layout _ _ _ out
@@ -148,11 +149,13 @@ or one. -/
       rw [ReuseFree.select_shape _ _ _ equal, freeRow_run]
       have here : (index, two.next) ∈ [(index, two.next)] ++ pairs := by simp
       refine ⟨[(index, two.next)] ++ pairs, List.subset_append_right _ _, traced, .refl _,
-        matched.copied (by simpa using below) (by simp) (Nat.le_succ _) (by simp)
+        matched.copied (row := .row (.select a' b' c' (freshName two.next)))
+          (by simpa using below) (by simp) (Nat.le_succ _) (by simp)
           (fun name shown => ?_) ?_ ?_ (known.imp id fun text evaluate lawful left right accepted
             fits => ?_) _ _, .fresh here⟩
       · have shown := mentions_instruction shown
-        simp only [fieldTexts, List.flatMap_cons, List.flatMap_nil, texts_string] at shown
+        simp only [Noctium.Zkir.Row.fields, fieldTexts, List.flatMap_cons, List.flatMap_nil,
+          texts_string] at shown
         simp at shown
         rcases shown with rfl | rfl | rfl | rfl
         · exact (bit.below matched).2.mono (Nat.le_succ _)
@@ -174,7 +177,8 @@ or one. -/
         rw [show some (List.map (fun pair => left (freshName pair.1)) [(index, two.next)]) =
           some [left (freshName index)] from rfl, ← lawful.pick held _ bits]
         congr 1
-        simp [operands, readField, instruction, field_mkObj, texts_string,
+        simp [Emitted.write, Noctium.Zkir.Row.write, Noctium.Zkir.Row.name,
+          Noctium.Zkir.Row.fields, operands, readField, instruction, field_mkObj, texts_string,
           ReuseRuns.reads_one.mpr read, ReuseRuns.reads_one.mpr value,
           ReuseRuns.reads_one.mpr other]
   · have different : b' ≠ c' := by

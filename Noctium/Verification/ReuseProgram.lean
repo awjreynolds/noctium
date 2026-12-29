@@ -7,6 +7,7 @@ namespace Noctium.Verification.ReuseProgram
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers ReuseTactic ReuseLowering
 
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 open Noctium.Backend.Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
   insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering
   encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative)
@@ -116,19 +117,19 @@ theorem callArgumentRequirements_external (input : Input) :
     exact List.mem_map_of_mem member
   · exact requirements_external input spec member
 
-theorem keeps_inputRead (op : String) (raw : _root_.Bool) (identifier : String) (ty : Json)
+theorem keeps_inputRead (op : Lane) (raw : _root_.Bool) (identifier ty : String)
     (external : External identifier) :
     Keeps clean layout inputs (lowerInputRead op raw identifier ty) := by
   unfold lowerInputRead
   split
   · keep
-  · refine keeps_emit _ _ fun name member => .inr ?_
+  · refine keeps_emit _ fun name member => .inr ?_
     have shown := mentions_instruction member
     have none : ReuseSemantics.texts Json.null = Option.none := rfl
-    simp [fieldTexts, texts_string, none] at shown
+    simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, none] at shown
     exact shown ▸ external.below
 
-theorem keeps_requirements (op : String) (raw : _root_.Bool) (specs : List Native.InputRequirement)
+theorem keeps_requirements (op : Lane) (raw : _root_.Bool) (specs : List Native.InputRequirement)
     (external : ∀ spec ∈ specs, External spec.identifier) :
     Keeps clean layout inputs (lowerInputRequirements op raw specs) := by
   induction specs generalizing inputs with
@@ -143,7 +144,7 @@ theorem keeps_requirements (op : String) (raw : _root_.Bool) (specs : List Nativ
     rw [List.mem_singleton.mp member]
     exact .inr head.below
 
-theorem keeps_inputReads (op : String) (raw : _root_.Bool) (names : List String)
+theorem keeps_inputReads (op : Lane) (raw : _root_.Bool) (names : List String)
     (external : ∀ text ∈ names, External text) :
     Keeps clean layout inputs (lowerInputReads op raw names) := by
   unfold lowerInputReads
@@ -154,16 +155,16 @@ theorem keeps_scalarBridge (native : String) (external : External native) (name 
     Keeps clean layout inputs (do
       let scalar ← lowerJubjubScalarFromNative native
       let encoded ← lowerJubjubScalarToNative scalar
-      emit "constrain_eq" [("a", toJson native), ("b", toJson encoded)]
+      emit (.equal native encoded)
       insertAlias name scalar) := by
   have known : ∀ {names : List String}, ∀ text ∈ [native], text ∈ names ∨
       ∀ next, Below next text := fun text member =>
     .inr (List.mem_singleton.mp member ▸ external.below)
   refine Keeps.bind ((keeps_jubjubFromNative native).weaken known) fun scalar =>
     Keeps.bind (by keep) fun encoded => Keeps.bind ?_ fun _ => by keep
-  refine keeps_emit _ _ fun text member => ?_
+  refine keeps_emit _ fun text member => ?_
   have shown := mentions_instruction member
-  simp [fieldTexts, texts_string] at shown
+  simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string] at shown
   rcases shown with rfl | rfl
   · exact .inr external.below
   · exact .inl (by simp [Texts.texts])
@@ -228,9 +229,9 @@ theorem keeps_byteInput (input : Input) (raw : _root_.Bool) :
 theorem keeps_bindPublic (values : List String) :
     Keeps clean layout values (bindPublic values) := by
   unfold bindPublic
-  refine keeps_emit _ _ fun name member => ?_
+  refine keeps_emit _ fun name member => ?_
   have shown := mentions_instruction member
-  simp [fieldTexts, texts_string, texts_list] at shown
+  simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
   rcases shown with rfl | given
   · exact .inr fun next => Below.one next
   · exact .inl given
@@ -322,19 +323,17 @@ theorem keeps_entrypointAliases (fab : FabLayouts layout) (entry : Entrypoint) :
     exact Keeps.bind ((keeps_insertAlias name text).fewer (by held_names)) fun _ => by keep
 
 /-- A ledger read consumes one transcript value under its optional guard. -/
-theorem keeps_publicRead (activity : Option String) (ty : Json) (name : String) :
-    Keeps clean layout (activity.toList) (emit "public_input"
-      [("guard", (activity.map toJson).getD Json.null), ("type", ty),
-        ("output", toJson ("%input_" ++ name))]) := by
-  refine keeps_emit _ _ fun text member => ?_
+theorem keeps_publicRead (activity : Option String) (ty name : String) :
+    Keeps clean layout (activity.toList) (emit (.input .publicLane activity ty ("%input_" ++ name))) := by
+  refine keeps_emit _ fun text member => ?_
   have shown := mentions_instruction member
   cases activity with
   | none =>
     have none : ReuseSemantics.texts Json.null = Option.none := rfl
-    simp [fieldTexts, texts_string, none] at shown
+    simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, none] at shown
     exact .inr fun next => shown ▸ Below.source next name
   | some guard =>
-    simp [fieldTexts, texts_string] at shown
+    simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string] at shown
     rcases shown with rfl | rfl
     · exact .inl (by simp)
     · exact .inr fun next => Below.source next name
@@ -400,9 +399,9 @@ theorem keeps_ledgerOperations (fab : FabLayouts layout) (plan : Impact.Plan) :
   unfold bindPublicGuarded
   refine Keeps.bind (Keeps.bind ((keeps_lowerExpr fab _).weaken (by simp)) fun guard => ?_)
     fun _ => by keep
-  refine keeps_emit _ _ fun name member => ?_
+  refine keeps_emit _ fun name member => ?_
   have shown := mentions_instruction member
-  simp [fieldTexts, texts_string, texts_list] at shown
+  simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
   simp only [Texts.texts]
   grind
 

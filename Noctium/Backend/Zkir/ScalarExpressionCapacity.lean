@@ -4,6 +4,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 theorem lowerExpr_jubjubScalarFromNative_preservesOutputCapacityFrame
     (value : Expr .native)
@@ -29,16 +30,9 @@ theorem lowerExpr_jubjubMulGenerator_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ scalarFrame
   intro scalar
   exact cachedJubjubOutput_preservesOutputCapacityFrame
-    ("ec_mul_generator", [scalar], none) "ec_mul_generator"
-    (fun output => [("scalar", toJson scalar), ("output", toJson output)])
+    ("ec_mul_generator", [scalar], none) (fun output => .mulGenerator scalar output)
     (by
-      intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-      all_goals
-        simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-          Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-          Lean.ToJson.toJson]
-        rfl)
+      exact fun _ => rfl)
 
 theorem lowerExpr_jubjubMul_preservesOutputCapacityFrame
     (point : Expr .jubjubPoint) (scalar : Expr .jubjubScalar)
@@ -51,17 +45,9 @@ theorem lowerExpr_jubjubMul_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ scalarFrame
   intro loweredScalar
   exact cachedJubjubOutput_preservesOutputCapacityFrame
-    ("ec_mul", [loweredPoint, loweredScalar], none) "ec_mul"
-    (fun output => [("a", toJson loweredPoint), ("scalar", toJson loweredScalar),
-      ("output", toJson output)])
+    ("ec_mul", [loweredPoint, loweredScalar], none) (fun output => .pointMul loweredPoint loweredScalar output)
     (by
-      intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
-      all_goals
-        simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-          Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-          Lean.ToJson.toJson]
-        rfl)
+      exact fun _ => rfl)
 
 theorem lowerExpr_jubjubAdd_preservesOutputCapacityFrame
     (left right : Expr .jubjubPoint)
@@ -73,8 +59,7 @@ theorem lowerExpr_jubjubAdd_preservesOutputCapacityFrame
   intro loweredLeft
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro loweredRight
-  exact ordinaryBinary_preservesOutputCapacityFrame "add" loweredLeft loweredRight
-    ⟨by decide, by decide, by decide⟩
+  exact ordinaryBinary_preservesOutputCapacityFrame .add loweredLeft loweredRight
 
 theorem lowerExpr_jubjubNeg_preservesOutputCapacityFrame
     (point : Expr .jubjubPoint)
@@ -83,8 +68,7 @@ theorem lowerExpr_jubjubNeg_preservesOutputCapacityFrame
   simp only [lowerExpr]
   apply bind_preservesOutputCapacityFrame _ _ pointFrame
   intro loweredPoint
-  exact ordinaryUnary_preservesOutputCapacityFrame "neg" loweredPoint
-    ⟨by decide, by decide, by decide⟩
+  exact ordinaryUnary_preservesOutputCapacityFrame .neg loweredPoint
 
 theorem lowerExpr_jubjubCoordinate_preservesOutputCapacityFrame
     (point : Expr .jubjubPoint) (index : Nat)
@@ -122,7 +106,7 @@ theorem lowerBytes_copyValue_preservesOutputCapacityFrame {length : Nat}
   intro operands
   apply bind_preservesOutputCapacityFrame _ _
     (listMapM_preservesOutputCapacityFrame operands.values
-      (fun value => unary "copy" value "val")
+      (fun value => unary .copy value)
       (by intro value; exact copyVal_preservesOutputCapacityFrame value))
   intro copied
   exact pure_preservesOutputCapacityFrame {operands with values := copied}
@@ -140,11 +124,11 @@ theorem lowerBytes_sha256_preservesOutputCapacityFrame {length : Nat}
     rintro ⟨highByte, low31⟩
     apply bind_preservesOutputCapacityFrame _ _
       (lowerPersistentHash_preservesOutputCapacityFrame
-        "bytes32" bytes32Alignment [highByte, low31])
+        "bytes32" [.bytes 32] [highByte, low31])
     intro outputs
     exact pure_preservesOutputCapacityFrame ({values := outputs, packed := true} : ByteOperands)
   · exact lowerFixedByteHash_preservesOutputCapacityFrame
-      "persistent_hash" length 32 operands ⟨by decide, by decide, by decide⟩
+      .persistent length 32 operands
 
 theorem lowerBytes_keccak256_preservesOutputCapacityFrame {length : Nat}
     (value : Expr (.bytes length))
@@ -154,7 +138,7 @@ theorem lowerBytes_keccak256_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operands
   exact lowerFixedByteHash_preservesOutputCapacityFrame
-    "keccak256" length 32 operands ⟨by decide, by decide, by decide⟩
+    .keccak256 length 32 operands
 
 theorem lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame
     (value : Expr (.foreign (.point .secp256k1)))
@@ -166,9 +150,9 @@ theorem lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _
     (encodeForeign_preservesOutputCapacityFrame (.point .secp256k1) point)
   intro fields
-  exact lowerAlignedDigest_preservesOutputCapacityFrame "keccak256" 32
-    (Json.arr (fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))).toArray)
-    fields ("keccak256", fields, some 96) ⟨by decide, by decide, by decide⟩
+  exact lowerAlignedDigest_preservesOutputCapacityFrame .keccak256 32
+    (fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1))))
+    fields ("keccak256", fields, some 96)
 
 theorem lowerBytes_persistentHashNative_preservesOutputCapacityFrame
     (value : Expr .native)
@@ -179,7 +163,7 @@ theorem lowerBytes_persistentHashNative_preservesOutputCapacityFrame
   intro native
   apply bind_preservesOutputCapacityFrame _ _
     (lowerPersistentHash_preservesOutputCapacityFrame
-      "native-field" nativeFieldAlignment [native])
+      "native-field" [.field] [native])
   intro outputs
   exact pure_preservesOutputCapacityFrame ({values := outputs, packed := true} : ByteOperands)
 
@@ -272,8 +256,7 @@ theorem lowerFabHashField_preservesOutputCapacityFrame
       let lowered ← lowerExpr expression
       encodeForeign actual lowered)
     apply bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
-        [("message", toJson "mixed FAB curve type differs from its checked layout")])
+      (rejectLowering_preservesOutputCapacityFrame "mixed FAB curve type differs from its checked layout")
     intro ignored
     apply bind_preservesOutputCapacityFrame _ _ (exprFrame expression rfl)
     intro lowered

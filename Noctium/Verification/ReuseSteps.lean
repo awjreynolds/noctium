@@ -154,7 +154,7 @@ theorem matched_empty : Matched layout [] {} {} where
   aliases := .nil
   byteAliases := .nil
   sized := by simp
-  behaves := .inr behaves_empty
+  behaves := .inr (by rw [LowerState.instructions_empty]; exact behaves_empty)
 
 theorem LinkedBytes.mono {pairs more : Pairs} {shared apart : ByteOperands}
     (linked : LinkedBytes pairs shared apart) (subset : pairs ⊆ more) :

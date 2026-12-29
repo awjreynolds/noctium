@@ -85,7 +85,7 @@ def lowerPrunedEntrypoint (state : List StateDecl) (entry : Entrypoint)
   let plan ← Impact.lower state entry
   let nested ← Impact.nestPlan state entry plan
   let (_, result) := (lowerEntrypointBody entry nested).run {}
-  let program := ledgerCallProgram entry (optimizedInstructions rewrites result.instructions)
+  let program := ledgerCallProgram entry ((optimizedRows rewrites result.rows).map Emitted.write)
   let expected ← Native.expectedEntrypoint state entry
   let relation ← validateProduced entry.span (optimizedExpected rewrites expected) program
   pure (plan, relation)
@@ -122,7 +122,7 @@ theorem lowerEntrypoint_validation_and_instructions_with_rewrites
       expectedAccepted, ?_, ?_⟩
     · rw [equal]
       exact checked
-    · rw [equal, produced]
+    · rw [equal, produced, LowerState.instructions, ← optimizedRows_write]
       rfl
 
 /-- Accepted ledger-call JSON passes producer validation for the pruned
@@ -199,12 +199,13 @@ theorem lowerPrunedEntrypoint_comparison_fixed
   cases produced : (lowerEntrypointBody (Passes.pruneEntrypoint entry) actual).run {} with
   | mk value result =>
     simp only [produced, optimizedInstructions,
-      RangeDedup.reuseComparisons_removeDuplicateAssertions] at fixed
+      RangeDedup.reuseComparisons_removeDuplicateAssertions, LowerState.instructions] at fixed
     rw [← accepted]
     obtain ⟨sourcePlan, sourceAccepted, nestAccepted⟩ := (Impact.lowerLedger_ok _ _ _).mp lowered
     unfold lowerPrunedEntrypoint
     rw [sourceAccepted]
-    simp only [bind, Except.bind, nestAccepted, produced, optimizedInstructions, fixed]
+    simp only [bind, Except.bind, nestAccepted, produced, optimizedRows_write,
+      optimizedInstructions, fixed]
     rfl
 
 end Noctium.Backend.Zkir

@@ -56,17 +56,15 @@ theorem completes_condition (ctx : EvalContext) (hash : Hash)
     Completes hash inputs
       (do
         let text ← Zkir.lowerExpr condition
-        Zkir.emit "assert" [("cond", toJson text)]) := by
+        Zkir.emit (.assert text)) := by
   intro witness state meaning inputFrame aliases budget
-  change ((Zkir.emit "assert"
-    [("cond", toJson ((Zkir.lowerExpr condition).run state).1)]).run
+  change ((Zkir.emit (.assert (((Zkir.lowerExpr condition).run state).1))).run
       ((Zkir.lowerExpr condition).run state).2).2.next ≤
         Native.maxInstructions * Native.maxVectorLength at budget
   have exprBudget : ((Zkir.lowerExpr condition).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength :=
     Nat.le_trans
-      (Zkir.emit_preservesOutputCapacityFrame "assert"
-        [("cond", toJson ((Zkir.lowerExpr condition).run state).1)]
+      (Zkir.emit_preservesOutputCapacityFrame _
         ((Zkir.lowerExpr condition).run state).2).next budget
   let types : TypeEnv := circuit.inputs.map (fun input => (input.name, input.ty))
   obtain ⟨result⟩ := complete ctx hash implementation inputs witness state
@@ -84,10 +82,9 @@ theorem completes_condition (ctx : EvalContext) (hash : Hash)
   have actualState :
       ((do
         let text ← Zkir.lowerExpr condition
-        Zkir.emit "assert" [("cond", toJson text)]).run state).2 =
-      ((Zkir.emit "assert" [("cond", toJson result.text)]).run result.finalState).2 := by
-    change ((Zkir.emit "assert"
-      [("cond", toJson ((Zkir.lowerExpr condition).run state).1)]).run
+        Zkir.emit (.assert text)).run state).2 =
+      ((Zkir.emit (.assert result.text)).run result.finalState).2 := by
+    change ((Zkir.emit (.assert (((Zkir.lowerExpr condition).run state).1))).run
         ((Zkir.lowerExpr condition).run state).2).2 = _
     rw [result.run]
   refine ⟨{witness := result.finalWitness, meaning := ?_, aliases := ?_, frame := result.frame}⟩
@@ -115,7 +112,7 @@ theorem completes_circuit_constraints (ctx : EvalContext) (hash : Hash)
     Completes hash inputs (Zkir.lowerConstraints circuit.constraints) := by
   let conditionBody : Expr .bool → StateM Zkir.LowerState Unit := fun condition => do
     let text ← Zkir.lowerExpr condition
-    Zkir.emit "assert" [("cond", toJson text)]
+    Zkir.emit (.assert text)
   have frames : ∀ condition ∈ circuit.constraints,
       Zkir.PreservesOutputCapacityFrame (conditionBody condition) := by
     intro condition member
@@ -124,7 +121,7 @@ theorem completes_circuit_constraints (ctx : EvalContext) (hash : Hash)
       (ScalarAllocationOutputFrame.lowerExpr_admitted_preservesOutputCapacityFrame
         condition (scalarAdmission.constraints condition member))
     intro text
-    exact Zkir.emit_preservesOutputCapacityFrame "assert" [("cond", toJson text)]
+    exact Zkir.emit_preservesOutputCapacityFrame _
   have members := constraints_members ctx circuit values valid success
   have construction : ∀ condition ∈ circuit.constraints,
       Completes hash inputs (conditionBody condition) := by

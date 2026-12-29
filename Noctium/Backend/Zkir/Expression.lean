@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 mutual
 def Internal.lowerOpaqueBytes : Expr .opaqueBytes → LowerM String
@@ -13,7 +14,7 @@ def Internal.lowerOpaqueBytes : Expr .opaqueBytes → LowerM String
     pure ((← get).aliases.lookup name |>.getD ("%input_" ++ name))
   | .disclose _ value => Internal.lowerOpaqueBytes value
   | .copyValue value => do
-    unary "copy" (← Internal.lowerOpaqueBytes value) "val"
+    unary .copy (← Internal.lowerOpaqueBytes value)
   | .select condition yes no => do
     let bit ← lowerExpr condition
     let a ← Internal.lowerOpaqueBytes yes
@@ -34,7 +35,7 @@ def Internal.lowerOpaqueBytes : Expr .opaqueBytes → LowerM String
     modify fun state => {state with aliases}
     pure result
   | .assertE condition body => do
-    emit "assert" [("cond", toJson (← lowerExpr condition))]
+    emit (.assert (← lowerExpr condition))
     Internal.lowerOpaqueBytes body
   | _ => do
     rejectLowering "unsupported OpaqueBytes expression in Compress projection"
@@ -49,7 +50,7 @@ def Internal.lowerOpaqueString : Expr .opaqueString → LowerM String
     pure ((← get).aliases.lookup name |>.getD ("%input_" ++ name))
   | .disclose _ value => Internal.lowerOpaqueString value
   | .copyValue value => do
-    unary "copy" (← Internal.lowerOpaqueString value) "val"
+    unary .copy (← Internal.lowerOpaqueString value)
   | .select condition yes no => do
     let bit ← lowerExpr condition
     let a ← Internal.lowerOpaqueString yes
@@ -70,7 +71,7 @@ def Internal.lowerOpaqueString : Expr .opaqueString → LowerM String
     modify fun state => {state with aliases}
     pure result
   | .assertE condition body => do
-    emit "assert" [("cond", toJson (← lowerExpr condition))]
+    emit (.assert (← lowerExpr condition))
     Internal.lowerOpaqueString body
   | _ => do
     rejectLowering "unsupported OpaqueString expression in Compress projection"
@@ -89,7 +90,7 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
   | .disclose _ value => Internal.lowerBytes value
   | .copyValue value => do
     let operand ← Internal.lowerBytes value
-    pure {operand with values := ← operand.values.mapM (fun value => unary "copy" value "val")}
+    pure {operand with values := ← operand.values.mapM (fun value => unary .copy value)}
   | .bytes32Literal values | .bytesLiteral _ values => pure {values := values.map fieldImmediate}
   | .reverseBytes (length := length) value => do
     lowerFixedReverse length (← Internal.lowerBytes value)
@@ -103,11 +104,11 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
     let values ← Internal.lowerBytes value
     if length == 32 then
       let (highByte, low31) ← alignedBytes32Fields values.values
-      pure {values := ← lowerPersistentHash "bytes32" bytes32Alignment [highByte, low31], packed := true}
+      pure {values := ← lowerPersistentHash "bytes32" [.bytes 32] [highByte, low31], packed := true}
     else
-      lowerFixedByteHash "persistent_hash" length 32 values
+      lowerFixedByteHash .persistent length 32 values
   | .sha512 (length := length) value => do
-    lowerFixedByteHash "sha512" length 64 (← Internal.lowerBytes value)
+    lowerFixedByteHash .sha512 length 64 (← Internal.lowerBytes value)
   | .sha512Fab environment type values => do
     match validateFabHashLayout environment type values with
     | .error message =>
@@ -120,8 +121,8 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
           rejectLowering message
           pure []
       let operands ← Internal.lowerFabHashFields fields values
-      let alignment := Json.arr (fields.flatMap (fun field => fabHashAlignmentAtoms field.2)).toArray
-      lowerAlignedDigest "sha512" 64 alignment operands
+      let alignment := fields.flatMap fun field => fabHashAlignmentAtoms field.2
+      lowerAlignedDigest .sha512 64 alignment operands
         ("sha512_fab:" ++ type.fingerprint environment, operands, none)
   | .keccak256Fab environment type values => do
     match validateFabHashLayout environment type values with
@@ -135,38 +136,38 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
           rejectLowering message
           pure []
       let operands ← Internal.lowerFabHashFields fields values
-      let alignment := Json.arr (fields.flatMap (fun field => fabHashAlignmentAtoms field.2)).toArray
-      lowerAlignedDigest "keccak256" 32 alignment operands
+      let alignment := fields.flatMap fun field => fabHashAlignmentAtoms field.2
+      lowerAlignedDigest .keccak256 32 alignment operands
         ("keccak256_fab:" ++ type.fingerprint environment, operands, none)
   | .keccak256 (length := length) value => do
-    lowerFixedByteHash "keccak256" length 32 (← Internal.lowerBytes value)
+    lowerFixedByteHash .keccak256 length 32 (← Internal.lowerBytes value)
   | .keccak256Secp256k1Point value => do
     let point ← lowerExpr value
     let fields ← encodeForeign (.point .secp256k1) point
-    let alignment := Json.arr (fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))).toArray
-    lowerAlignedDigest "keccak256" 32 alignment fields ("keccak256", fields, some 96)
+    let alignment := fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))
+    lowerAlignedDigest .keccak256 32 alignment fields ("keccak256", fields, some 96)
   | .persistentHash32 value => do
     let operands ← Internal.lowerBytes value
     let (highByte, low31) ← alignedBytes32Value value operands.values
-    pure {values := ← lowerPersistentHash "bytes32" bytes32Alignment [highByte, low31], packed := true}
+    pure {values := ← lowerPersistentHash "bytes32" [.bytes 32] [highByte, low31], packed := true}
   | .persistentHashVector32 values => do
     let operands ← Internal.lowerBytes32VectorFields values
     if values.length == 1 then
-      pure {values := ← lowerPersistentHash "bytes32" bytes32Alignment operands, packed := true}
+      pure {values := ← lowerPersistentHash "bytes32" [.bytes 32] operands, packed := true}
     else
       let result ← lowerPersistentHash ("bytes32-vector:" ++ toString values.length)
-        (bytes32VectorAlignment values.length) operands
+        (List.replicate values.length (.bytes 32)) operands
       pure {values := result, packed := true}
   | .persistentHashNative value => do
     let native ← lowerExpr value
-    pure {values := ← lowerPersistentHash "native-field" nativeFieldAlignment [native], packed := true}
+    pure {values := ← lowerPersistentHash "native-field" [.field] [native], packed := true}
   | .persistentHashNativeVector values => do
     let operands ← Internal.lowerNativeVectorFields values
     if values.length == 1 then
-      pure {values := ← lowerPersistentHash "native-field" nativeFieldAlignment operands, packed := true}
+      pure {values := ← lowerPersistentHash "native-field" [.field] operands, packed := true}
     else
       let result ← lowerPersistentHash ("native-field-vector:" ++ toString values.length)
-        (nativeFieldVectorAlignment values.length) operands
+        (List.replicate values.length .field) operands
       pure {values := result, packed := true}
   | .persistentHashFab environment type values => do
     match validateFabHashLayout environment type values with
@@ -180,7 +181,7 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
           rejectLowering message
           pure []
       let operands ← Internal.lowerFabHashFields fields values
-      let alignment := Json.arr (fields.flatMap (fun field => fabHashAlignmentAtoms field.2)).toArray
+      let alignment := fields.flatMap fun field => fabHashAlignmentAtoms field.2
       let result ← lowerPersistentHash ("fab:" ++ type.fingerprint environment) alignment operands
       pure {values := result, packed := true}
   | .persistentCommitFab environment type opening values => do
@@ -199,9 +200,7 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
       let openingBytes ← Internal.lowerBytes opening
       let (openingHighByte, openingLow31) ← alignedBytes32Value opening openingBytes.values
       let payloadOperands ← Internal.lowerFabHashFields fields values
-      let alignment := Json.arr
-        (#[bytesAlignmentAtom 32] ++
-          (fields.flatMap (fun field => fabHashAlignmentAtoms field.2)).toArray)
+      let alignment := .bytes 32 :: fields.flatMap fun field => fabHashAlignmentAtoms field.2
       let result ← lowerPersistentHash
         ("fab-commit:" ++ type.fingerprint environment) alignment
         ([openingHighByte, openingLow31] ++ payloadOperands)
@@ -237,7 +236,7 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
     modify fun state => {state with aliases}
     pure result
   | .assertE condition body => do
-    emit "assert" [("cond", toJson (← lowerExpr condition))]
+    emit (.assert (← lowerExpr condition))
     Internal.lowerBytes body
   | _ => do
     rejectLowering "unsupported Bytes32 expression in native lowering"
@@ -317,7 +316,7 @@ decreasing_by
 
 /-- Source Bool values retain the constrained Native 0/1 ABI. Typed gates bridge locally. -/
 def lowerExpr : Expr ty → LowerM String
-  | .copyValue value => do unary "copy" (← lowerExpr value) "val"
+  | .copyValue value => do unary .copy (← lowerExpr value)
   | .native n => pure (fieldImmediate n)
   | .uint _ n => pure (fieldImmediate n)
   | .bool b => pure (if b then "0x01" else "0x00")
@@ -346,18 +345,18 @@ def lowerExpr : Expr ty → LowerM String
   | .boolAnd left right => do
     let left ← lowerExpr left
     let right ← lowerExpr right
-    lowerBoolGate "and" left right
+    lowerBoolGate .and left right
   | .boolOr left right => do
     let left ← lowerExpr left
     let right ← lowerExpr right
-    lowerBoolGate "or" left right
+    lowerBoolGate .or left right
   | .boolXor left right => do
     let leftValue ← lowerExpr left
     let rightValue ← lowerExpr right
     match left, right with
-    | .bool true, _ => unary "not" rightValue
-    | _, .bool true => unary "not" leftValue
-    | _, _ => lowerBoolGate "xor" leftValue rightValue
+    | .bool true, _ => unary .not rightValue
+    | _, .bool true => unary .not leftValue
+    | _, _ => lowerBoolGate .xor leftValue rightValue
   | .ref name => do
     match ty with
     | .bytes _ | .opaqueBytes | .opaqueString => do
@@ -406,7 +405,7 @@ def lowerExpr : Expr ty → LowerM String
     let key : ExpressionKey := ("hash_to_curve", operands, none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "hash_to_curve" [("inputs", toJson operands), ("output", toJson output)]
+    emit (.hashToCurve operands output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
   | .hashToCurveFab environment type values => do
@@ -426,7 +425,7 @@ def lowerExpr : Expr ty → LowerM String
       let key : ExpressionKey := ("hash_to_curve", operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
       let output ← fresh
-      emit "hash_to_curve" [("inputs", toJson operands), ("output", toJson output)]
+      emit (.hashToCurve operands output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   | .transientHash values => do
@@ -434,7 +433,7 @@ def lowerExpr : Expr ty → LowerM String
     let key : ExpressionKey := ("transient_hash", operands, none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "transient_hash" [("inputs", toJson operands), ("output", toJson output)]
+    emit (.transientHash operands output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
   | .transientHashFab environment type values => do
@@ -447,7 +446,7 @@ def lowerExpr : Expr ty → LowerM String
       let key : ExpressionKey := ("transient_hash", operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
       let output ← fresh
-      emit "transient_hash" [("inputs", toJson operands), ("output", toJson output)]
+      emit (.transientHash operands output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   | .transientCommitFab environment type opening values => do
@@ -469,7 +468,7 @@ def lowerExpr : Expr ty → LowerM String
       let key : ExpressionKey := ("transient_hash", operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
       let output ← fresh
-      emit "transient_hash" [("inputs", toJson operands), ("output", toJson output)]
+      emit (.transientHash operands output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   | .jubjubMulGenerator scalar => do
@@ -477,7 +476,7 @@ def lowerExpr : Expr ty → LowerM String
     let key : ExpressionKey := ("ec_mul_generator", [scalar], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "ec_mul_generator" [("scalar", toJson scalar), ("output", toJson output)]
+    emit (.mulGenerator scalar output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
   | .jubjubMul point scalar => do
@@ -486,12 +485,12 @@ def lowerExpr : Expr ty → LowerM String
     let key : ExpressionKey := ("ec_mul", [point, scalar], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "ec_mul" [("a", toJson point), ("scalar", toJson scalar), ("output", toJson output)]
+    emit (.pointMul point scalar output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
   | .jubjubAdd left right => do
-    binary "add" (← lowerExpr left) (← lowerExpr right)
-  | .jubjubNeg point => do unary "neg" (← lowerExpr point)
+    binary .add (← lowerExpr left) (← lowerExpr right)
+  | .jubjubNeg point => do unary .neg (← lowerExpr point)
   | .jubjubCoordinate point index => do
     let point ← lowerExpr point
     let (x, y) ← lowerPointCoordinates point
@@ -515,8 +514,8 @@ def lowerExpr : Expr ty → LowerM String
     let left ← lowerExpr a
     let right ← lowerExpr b
     nativeAdd leftIsZero rightIsZero left right
-  | .mul a b => do binary "mul" (← lowerExpr a) (← lowerExpr b)
-  | .sub a b => do binary "add" (← lowerExpr a) (← unary "neg" (← lowerExpr b))
+  | .mul a b => do binary .mul (← lowerExpr a) (← lowerExpr b)
+  | .sub a b => do binary .add (← lowerExpr a) (← unary .neg (← lowerExpr b))
   | .uadd (m := m) (n := n) a b => do
     let leftIsZero := Native.isLiteralUIntZero a
     let rightIsZero := Native.isLiteralUIntZero b
@@ -524,7 +523,7 @@ def lowerExpr : Expr ty → LowerM String
     let right ← lowerExpr b
     nativeUIntAdd (m + n) leftIsZero rightIsZero left right
   | .umul (m := m) (n := n) a b => do
-    let output ← binary "mul" (← lowerExpr a) (← lowerExpr b)
+    let output ← binary .mul (← lowerExpr a) (← lowerExpr b)
     constrainUnsigned (m * n) output
     pure output
   | .inv value => do
@@ -535,12 +534,12 @@ def lowerExpr : Expr ty → LowerM String
       | _ => do
         rejectLowering "inv supports only Native and JubjubScalar values"
         pure operand
-    let isZero ← binary "test_eq" nonzeroOperand "0x00"
-    let isNonzero ← unary "not" isZero
-    emit "assert" [("cond", toJson isNonzero)]
-    unary "inv" operand
+    let isZero ← binary .testEq nonzeroOperand "0x00"
+    let isNonzero ← unary .not isZero
+    emit (.assert isNonzero)
+    unary .inv operand
   | .usub (m := m) a b => do
-    let output ← binary "add" (← lowerExpr a) (← unary "neg" (← lowerExpr b))
+    let output ← binary .add (← lowerExpr a) (← unary .neg (← lowerExpr b))
     constrainUnsigned m output
     pure output
   | .cast target value => do
@@ -548,8 +547,8 @@ def lowerExpr : Expr ty → LowerM String
     match target with
     | .native => pure output
     | .bool =>
-      let zero ← binary "test_eq" output "0x00"
-      unary "not" zero
+      let zero ← binary .testEq output "0x00"
+      unary .not zero
     | .uint maximum => do
       constrainUnsigned maximum output
       pure output
@@ -583,12 +582,12 @@ def lowerExpr : Expr ty → LowerM String
     modify fun s => {s with aliases := aliases}
     pure result
   | .assertE condition body => do
-    emit "assert" [("cond", toJson (← lowerExpr condition))]
+    emit (.assert (← lowerExpr condition))
     lowerExpr body
   | .disclose _ value => lowerExpr value
-  | .eq (ty := .opaqueBytes) a b => do binary "test_eq" (← Internal.lowerOpaqueBytes a) (← Internal.lowerOpaqueBytes b)
-  | .eq (ty := .opaqueString) a b => do binary "test_eq" (← Internal.lowerOpaqueString a) (← Internal.lowerOpaqueString b)
-  | .eq a b => do binary "test_eq" (← lowerExpr a) (← lowerExpr b)
+  | .eq (ty := .opaqueBytes) a b => do binary .testEq (← Internal.lowerOpaqueBytes a) (← Internal.lowerOpaqueBytes b)
+  | .eq (ty := .opaqueString) a b => do binary .testEq (← Internal.lowerOpaqueString a) (← Internal.lowerOpaqueString b)
+  | .eq a b => do binary .testEq (← lowerExpr a) (← lowerExpr b)
   | .select condition yes no => do
     let bit ← lowerExpr condition
     let a ← lowerExpr yes
@@ -600,8 +599,7 @@ def lowerExpr : Expr ty → LowerM String
     let key : ExpressionKey := ("transient_hash", [fieldImmediate domain, a, b], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "transient_hash" [("inputs", toJson [fieldImmediate domain, a, b]),
-      ("output", toJson output)]
+    emit (.transientHash [fieldImmediate domain, a, b] output)
     modify fun s => {s with expressions := (key, output) :: s.expressions}
     return output
   | .foreignToBytes _ | .sha256 _ | .sha512 _ | .keccak256 _ | .keccak256Secp256k1Point _
@@ -617,8 +615,7 @@ def lowerExpr : Expr ty → LowerM String
     let left ← lowerExpr a
     let right ← lowerExpr b
     let output ← fresh
-    emit "less_than" [("a", toJson left), ("b", toJson right),
-      ("bits", toJson ((max m n).log2 + 1)), ("output", toJson output)]
+    emit (.lessThan left right ((max m n).log2 + 1) output)
     pure output
 termination_by value => sizeOf value
 decreasing_by

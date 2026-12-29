@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 def Internal.alignedBytes32Fields (values : List String) : LowerM (String × String) := do
   match values.length with
@@ -46,19 +47,19 @@ theorem Internal.alignedBytes32Value_preservesOutputCapacityFrame
     · exact alignedBytes32Fields_preservesOutputCapacityFrame values
   · exact alignedBytes32Fields_preservesOutputCapacityFrame values
 
-def Internal.lowerInputReads (op : String) (raw : Bool)
+def Internal.lowerInputReads (lane : Lane) (raw : Bool)
     (identifiers : List String) : LowerM Unit := do
   for identifier in identifiers do
-    lowerInputRead op raw identifier
+    lowerInputRead lane raw identifier
 
-private theorem lowerInputReads_preservesOutputCapacityFrame (op : String) (raw : Bool)
+private theorem lowerInputReads_preservesOutputCapacityFrame (lane : Lane) (raw : Bool)
     (identifiers : List String) :
-    PreservesOutputCapacityFrame (lowerInputReads op raw identifiers) := by
+    PreservesOutputCapacityFrame (lowerInputReads lane raw identifiers) := by
   unfold lowerInputReads
   apply forIn_preservesOutputCapacityFrame
   intro identifier accumulator
   apply bind_preservesOutputCapacityFrame _ _
-    (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+    (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
   intro ignored
   exact pure_preservesOutputCapacityFrame _
 
@@ -83,24 +84,24 @@ private theorem insertByteAlias_preservesOutputCapacityFrame (name : String)
   exact OutputCapacityFrame.of_sameInstructions rfl rfl
 
 def lowerByteInput (input : Input) (raw : Bool := false) : LowerM Unit := do
-  let op := if input.visibility == .«public» then "public_input" else "private_input"
-  let read (identifier : String) (ty : Json := nativeType) :=
-    lowerInputRead op raw identifier ty
+  let lane := if input.visibility == .«public» then Lane.publicLane else .privateLane
+  let read (identifier : String) (ty : String := "Scalar<BLS12-381>") :=
+    lowerInputRead lane raw identifier ty
   match raw, input.ty with
   | true, .bytes _ => do
       let requirements := Native.Input.callArgumentRequirements input
-      lowerInputRequirements op true requirements
+      lowerInputRequirements lane true requirements
       insertByteAlias input.name
         {values := (requirements.map (·.identifier)).reverse, packed := true}
   | false, .bytes length => do
     let requirements := Native.Input.requirements input
-    lowerInputRequirements op false requirements
+    lowerInputRequirements lane false requirements
     let values := requirements.map (·.identifier)
     let packed := input.packedBytes length
     insertByteAlias input.name {values := if packed then values.reverse else values, packed}
   | _, .foreign kind => do
     let output := "%input_" ++ input.name
-    read output (toJson kind.nativeName)
+    read output kind.nativeName
     insertAlias input.name output
   | _, .opaqueBytes | _, .opaqueString => do
     let output := "%input_" ++ input.name
@@ -111,12 +112,12 @@ def lowerByteInput (input : Input) (raw : Bool := false) : LowerM Unit := do
     read native
     let scalar ← lowerJubjubScalarFromNative native
     let encoded ← lowerJubjubScalarToNative scalar
-    emit "constrain_eq" [("a", toJson native), ("b", toJson encoded)]
+    emit (.equal native encoded)
     insertAlias input.name scalar
   | _, .jubjubPoint => do
     let x := input.nativeIdentifiers[0]!
     let y := input.nativeIdentifiers[1]!
-    lowerInputReads op raw [x, y]
+    lowerInputReads lane raw [x, y]
     let point ← lowerPointFromCoordinates x y
     insertAlias input.name point
   | _, _ =>
@@ -129,32 +130,32 @@ theorem lowerByteInput_preservesOutputCapacityFrame (input : Input) (raw : Bool)
   cases input with
   | mk name ty visibility span =>
     let source : Input := {name, ty, visibility, span}
-    let op := if visibility == .«public» then "public_input" else "private_input"
+    let lane := if visibility == .«public» then Lane.publicLane else .privateLane
     cases ty with
     | native =>
       let identifier := source.nativeIdentifiers.head!
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier)
+        (lowerInputRead lane raw identifier)
         (fun _ => constrainType .native identifier)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
         (fun _ => constrainType_preservesOutputCapacityFrame .native identifier)
-      simpa [lowerByteInput, source, op] using h
+      simpa [lowerByteInput, source, lane] using h
     | bool =>
       let identifier := source.nativeIdentifiers.head!
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier)
+        (lowerInputRead lane raw identifier)
         (fun _ => constrainType .bool identifier)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
         (fun _ => constrainType_preservesOutputCapacityFrame .bool identifier)
-      simpa [lowerByteInput, source, op] using h
+      simpa [lowerByteInput, source, lane] using h
     | uint maximum =>
       let identifier := source.nativeIdentifiers.head!
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier)
+        (lowerInputRead lane raw identifier)
         (fun _ => constrainType (.uint maximum) identifier)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
         (fun _ => constrainType_preservesOutputCapacityFrame (.uint maximum) identifier)
-      simpa [lowerByteInput, source, op] using h
+      simpa [lowerByteInput, source, lane] using h
     | bytes length =>
       cases raw with
       | false =>
@@ -164,43 +165,43 @@ theorem lowerByteInput_preservesOutputCapacityFrame (input : Input) (raw : Bool)
               (requirements.map (·.identifier)).reverse else requirements.map (·.identifier),
             packed := source.packedBytes length}
         have h := bind_preservesOutputCapacityFrame
-          (lowerInputRequirements op false requirements)
+          (lowerInputRequirements lane false requirements)
           (fun _ => insertByteAlias name value)
-          (lowerInputRequirements_preservesOutputCapacityFrame op false requirements)
+          (lowerInputRequirements_preservesOutputCapacityFrame lane false requirements)
           (fun _ => insertByteAlias_preservesOutputCapacityFrame name value)
-        simpa [lowerByteInput, source, op, requirements, value] using h
+        simpa [lowerByteInput, source, lane, requirements, value] using h
       | true =>
         let requirements := Native.Input.callArgumentRequirements source
         let value : ByteOperands :=
           {values := (requirements.map (·.identifier)).reverse, packed := true}
         have h := bind_preservesOutputCapacityFrame
-          (lowerInputRequirements op true requirements)
+          (lowerInputRequirements lane true requirements)
           (fun _ => insertByteAlias name value)
-          (lowerInputRequirements_preservesOutputCapacityFrame op true requirements)
+          (lowerInputRequirements_preservesOutputCapacityFrame lane true requirements)
           (fun _ => insertByteAlias_preservesOutputCapacityFrame name value)
-        simpa [lowerByteInput, source, op, requirements, value] using h
+        simpa [lowerByteInput, source, lane, requirements, value] using h
     | opaqueBytes | opaqueString =>
       let identifier := "%input_" ++ name
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier)
+        (lowerInputRead lane raw identifier)
         (fun _ => insertAlias name identifier)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
         (fun _ => insertAlias_preservesOutputCapacityFrame name identifier)
-      simpa [lowerByteInput, source, op] using h
+      simpa [lowerByteInput, source, lane] using h
     | foreign kind =>
       let identifier := "%input_" ++ name
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier (toJson kind.nativeName))
+        (lowerInputRead lane raw identifier kind.nativeName)
         (fun _ => insertAlias name identifier)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier (toJson kind.nativeName))
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier kind.nativeName)
         (fun _ => insertAlias_preservesOutputCapacityFrame name identifier)
-      simpa [lowerByteInput, source, op] using h
+      simpa [lowerByteInput, source, lane] using h
     | jubjubScalar =>
       let identifier := source.nativeIdentifiers.head!
       have bridge : PreservesOutputCapacityFrame (do
           let scalar ← lowerJubjubScalarFromNative identifier
           let encoded ← lowerJubjubScalarToNative scalar
-          emit "constrain_eq" [("a", toJson identifier), ("b", toJson encoded)]
+          emit (.equal identifier encoded)
           insertAlias name scalar) := by
         apply bind_preservesOutputCapacityFrame _ _
           (lowerJubjubScalarFromNative_preservesOutputCapacityFrame identifier)
@@ -208,19 +209,19 @@ theorem lowerByteInput_preservesOutputCapacityFrame (input : Input) (raw : Bool)
         apply bind_preservesOutputCapacityFrame _ _
           (lowerJubjubScalarToNative_preservesOutputCapacityFrame scalar)
         intro encoded
-        apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+        apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
         intro ignored
         exact insertAlias_preservesOutputCapacityFrame name scalar
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputRead op raw identifier)
+        (lowerInputRead lane raw identifier)
         (fun _ => do
           let scalar ← lowerJubjubScalarFromNative identifier
           let encoded ← lowerJubjubScalarToNative scalar
-          emit "constrain_eq" [("a", toJson identifier), ("b", toJson encoded)]
+          emit (.equal identifier encoded)
           insertAlias name scalar)
-        (lowerInputRead_preservesOutputCapacityFrame op raw identifier)
+        (lowerInputRead_preservesOutputCapacityFrame lane raw identifier)
         (fun _ => bridge)
-      simpa [lowerByteInput, source, op, Input.nativeIdentifiers, identifier] using h
+      simpa [lowerByteInput, source, lane, Input.nativeIdentifiers, identifier] using h
     | jubjubPoint =>
       let identifiers := source.nativeIdentifiers
       have bridge : PreservesOutputCapacityFrame (do
@@ -231,13 +232,13 @@ theorem lowerByteInput_preservesOutputCapacityFrame (input : Input) (raw : Bool)
         intro point
         exact insertAlias_preservesOutputCapacityFrame name point
       have h := bind_preservesOutputCapacityFrame
-        (lowerInputReads op raw identifiers)
+        (lowerInputReads lane raw identifiers)
         (fun _ => do
           let point ← lowerPointFromCoordinates identifiers[0]! identifiers[1]!
           insertAlias name point)
-        (lowerInputReads_preservesOutputCapacityFrame op raw identifiers)
+        (lowerInputReads_preservesOutputCapacityFrame lane raw identifiers)
         (fun _ => bridge)
-      simpa [lowerByteInput, source, op, Input.nativeIdentifiers, identifiers,
+      simpa [lowerByteInput, source, lane, Input.nativeIdentifiers, identifiers,
         List.head!] using h
 
 theorem lowerByteInput_fixedBytes_preservesOutputCapacityFrame (name : String)

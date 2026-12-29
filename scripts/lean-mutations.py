@@ -26,9 +26,9 @@ def group(prefix, module, cases, suite=None):
         faults[key] = fault(module, *case)
 
 
-def divided(module, parts):
+def divided(parts):
     """Name the part of a divided module that holds each case."""
-    return [(old, new, context, f"{module}/{part}") for part, cases in parts
+    return [(old, new, context, part) for part, cases in parts
             for old, new, context in ((*case, None)[:3] for case in cases)]
 
 
@@ -188,8 +188,8 @@ group("field", "Field", [
 ])
 for prefix, (suite, module, cases) in impact_mutation_cases.CASES.items():
     group(prefix, module, cases, suite)
-group("zkops", "Backend/Zkir", divided("Backend/Zkir", zkir_mutation_cases.OPERATIONS), "Zkir")
-group("zkbytes", "Backend/Zkir", divided("Backend/Zkir", zkir_mutation_cases.BYTES), "Zkir")
+group("zkops", "Backend/Zkir", divided(zkir_mutation_cases.OPERATIONS), "Zkir")
+group("zkbytes", "Backend/Zkir", divided(zkir_mutation_cases.BYTES), "Zkir")
 
 
 frontend_suites = {}

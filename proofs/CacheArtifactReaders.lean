@@ -26,11 +26,11 @@ def check : Except String Unit := do
   let flag := Operand.reference "%input_flag"
   let left : Expr .native := .ref "a"
   let right : Expr .native := .ref "b"
-  checkHit (Zkir.binary "add" a b) "add" [a, b] [x, y] (.add x y "%v0")
-  checkHit (Zkir.binary "mul" a b) "mul" [a, b] [x, y] (.mul x y "%v0")
-  checkHit (Zkir.binary "test_eq" a b) "test_eq" [a, b] [x, y] (.testEq x y "%v0")
-  checkHit (Zkir.unary "neg" a) "neg" [a] [x] (.neg x "%v0")
-  checkHit (Zkir.unary "not" "%input_flag") "not" ["%input_flag"] [flag] (.not flag "%v0")
+  checkHit (Zkir.binary .add a b) "add" [a, b] [x, y] (.add x y "%v0")
+  checkHit (Zkir.binary .mul a b) "mul" [a, b] [x, y] (.mul x y "%v0")
+  checkHit (Zkir.binary .testEq a b) "test_eq" [a, b] [x, y] (.testEq x y "%v0")
+  checkHit (Zkir.unary .neg a) "neg" [a] [x] (.neg x "%v0")
+  checkHit (Zkir.unary .not "%input_flag") "not" ["%input_flag"] [flag] (.not flag "%v0")
   checkHit (Zkir.lowerExpr (.select (.ref "flag") left right)) "cond_select"
     ["%input_flag", a, b] [flag, x, y] (.select flag x y "%v0")
   let fields := [Operand.immediate (scalar 257), x, y]

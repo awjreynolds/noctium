@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 set_option maxHeartbeats 700000 in
 /-- Compose the allocation frames using production lowering's mutual recursion. -/
@@ -248,8 +249,7 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
       let lowered ← lowerExpr expression
       encodeForeign actual lowered)
     apply bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
-        [("message", toJson "mixed FAB curve type differs from its checked layout")])
+      (rejectLowering_preservesOutputCapacityFrame "mixed FAB curve type differs from its checked layout")
     intro ignored
     apply bind_preservesOutputCapacityFrame _ _ expressionFrame
     intro lowered
@@ -263,42 +263,41 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ vectorFrame
     intro operands
-    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" .hashToCurve (fun _ _ => rfl)
+      operands
 
   case case42 environment type values compiled layoutAccepted fields fieldsAccepted fieldFrames =>
     simp only [lowerExpr, *, pure_bind]
     apply rejectUnless_preservesOutputCapacityFrame
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames fields)
     intro operands
-    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" .hashToCurve (fun _ _ => rfl)
+      operands
 
   case case43 environment type values compiled layoutAccepted message fieldsFailed fieldFrames =>
     simp only [lowerExpr, *, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
-        [("message", toJson message)])
+      (rejectLowering_preservesOutputCapacityFrame message)
     intro _
     apply rejectUnless_preservesOutputCapacityFrame
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames [])
     intro operands
-    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" .hashToCurve (fun _ _ => rfl)
+      operands
 
   case case44 values vectorFrame =>
     simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ vectorFrame
     intro operands
-    exact hashOperands_preservesOutputCapacityFrame "transient_hash" operands
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "transient_hash" .transientHash (fun _ _ => rfl)
+      operands
 
   case case46 environment type values fields validation fieldFrame =>
     simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ fieldFrame
     intro operands
-    exact hashOperands_preservesOutputCapacityFrame "transient_hash" operands
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "transient_hash" .transientHash (fun _ _ => rfl)
+      operands
 
   case case48 environment type opening values compiled layoutAccepted fields fieldsAccepted openingFrame fieldFrames =>
     simp only [lowerExpr, *, pure_bind]
@@ -307,53 +306,51 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     intro loweredOpening
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames fields)
     intro payload
-    exact hashOperands_preservesOutputCapacityFrame "transient_hash" (loweredOpening :: payload)
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "transient_hash" .transientHash (fun _ _ => rfl)
+      (loweredOpening :: payload)
 
   case case49 environment type opening values compiled layoutAccepted message fieldsFailed openingFrame fieldFrames =>
     simp only [lowerExpr, *, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _
-      (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
-        [("message", toJson message)])
+      (rejectLowering_preservesOutputCapacityFrame message)
     intro _
     apply rejectUnless_preservesOutputCapacityFrame
     apply bind_preservesOutputCapacityFrame _ _ openingFrame
     intro loweredOpening
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames [])
     intro payload
-    exact hashOperands_preservesOutputCapacityFrame "transient_hash" (loweredOpening :: payload)
-      ⟨by decide, by decide, by decide⟩
+    exact hashOperands_preservesOutputCapacityFrame "transient_hash" .transientHash (fun _ _ => rfl)
+      (loweredOpening :: payload)
+
   case case122 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide⟩
 
   case case123 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind]
+    apply bind_preservesOutputCapacityFrame _ _
+      (rejectLowering_preservesOutputCapacityFrame _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide⟩
 
   case case125 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide⟩
 
   case case126 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind]
+    apply bind_preservesOutputCapacityFrame _ _
+      (rejectLowering_preservesOutputCapacityFrame _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide⟩
 
   case case134 environment type values compiled validation fields fieldsAccepted fieldsIH =>
     simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
@@ -365,8 +362,9 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     exact pure_preservesOutputCapacityFrame _
 
   case case135 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind]
+    apply bind_preservesOutputCapacityFrame _ _
+      (rejectLowering_preservesOutputCapacityFrame _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
     intro operands
@@ -383,8 +381,8 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
 
   case case138 environment type opening values compiled validation message fieldsFailed openingIH fieldsIH =>
     simp only [lowerBytes, validation, fieldsFailed, pure_bind]
-    unfold rejectLowering
-    apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+    apply bind_preservesOutputCapacityFrame _ _
+      (rejectLowering_preservesOutputCapacityFrame _)
     intro _
     apply rejectUnless_preservesOutputCapacityFrame
     exact persistentCommitFields_preservesOutputCapacityFrame environment type opening [] values
@@ -397,14 +395,14 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     split
     · apply bind_preservesOutputCapacityFrame _ _
         (lowerPersistentHash_preservesOutputCapacityFrame
-          "bytes32" bytes32Alignment operands)
+          "bytes32" [.bytes 32] operands)
       intro result
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
     · apply bind_preservesOutputCapacityFrame _ _
         (lowerPersistentHash_preservesOutputCapacityFrame
           ("bytes32-vector:" ++ toString values.length)
-          (bytes32VectorAlignment values.length) operands)
+          (List.replicate values.length (.bytes 32)) operands)
       intro result
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
@@ -416,14 +414,14 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     split
     · apply bind_preservesOutputCapacityFrame _ _
         (lowerPersistentHash_preservesOutputCapacityFrame
-          "native-field" nativeFieldAlignment operands)
+          "native-field" [.field] operands)
       intro result
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
     · apply bind_preservesOutputCapacityFrame _ _
         (lowerPersistentHash_preservesOutputCapacityFrame
           ("native-field-vector:" ++ toString values.length)
-          (nativeFieldVectorAlignment values.length) operands)
+          (List.replicate values.length .field) operands)
       intro result
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
@@ -522,8 +520,7 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     intro left
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro right
-    exact ordinaryBinary_preservesOutputCapacityFrame "mul" left right
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .mul left right
 
   case case60 a b leftFrame rightFrame =>
     simp only [lowerExpr]
@@ -532,11 +529,9 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro right
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryUnary_preservesOutputCapacityFrame "neg" right
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryUnary_preservesOutputCapacityFrame .neg right)
     intro negated
-    exact ordinaryBinary_preservesOutputCapacityFrame "add" left negated
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .add left negated
 
   case case61 m n a b leftFrame rightFrame =>
     simp only [lowerExpr]
@@ -554,8 +549,7 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro right
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryBinary_preservesOutputCapacityFrame "mul" left right
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryBinary_preservesOutputCapacityFrame .mul left right)
     intro output
     apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame (m * n) output)
     intro _
@@ -568,12 +562,10 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro right
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryUnary_preservesOutputCapacityFrame "neg" right
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryUnary_preservesOutputCapacityFrame .neg right)
     intro negated
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryBinary_preservesOutputCapacityFrame "add" left negated
-        ⟨by decide, by decide, by decide⟩)
+      (ordinaryBinary_preservesOutputCapacityFrame .add left negated)
     intro output
     apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame m output)
     intro _
@@ -585,8 +577,7 @@ theorem Internal.lowering_preservesOutputCapacityFrame :
     intro leftValue
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
-    exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame .testEq leftValue rightValue
 
   case case148 value rest valueFrame restFrame =>
     simp only [lowerNativeVectorFields]

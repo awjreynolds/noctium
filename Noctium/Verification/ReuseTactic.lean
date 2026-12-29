@@ -44,7 +44,8 @@ theorem getElem!_mem_or (values : List String) (index : Nat) :
 macro "row_names" : tactic => `(tactic| (
   intros
   have shown := mentions_instruction (by assumption)
-  simp only [fieldTexts, List.flatMap_cons, List.flatMap_nil, texts_string, texts_list] at shown
+  simp only [Noctium.Zkir.Row.fields, fieldTexts, List.flatMap_cons, List.flatMap_nil,
+    texts_string, texts_list] at shown
   simp at shown
   try simp only [Texts.texts]
   grind [Below.zero, Below.one, Below.scale, Below.immediate]))
@@ -66,7 +67,7 @@ elab "keep_step" : tactic => withMainContext do
   match operation.getAppFn.constName? with
   | some ``Bind.bind => evalTactic (← `(tactic| refine Keeps.bind ?_ fun _ => ?_))
   | some ``Pure.pure => evalTactic (← `(tactic| (refine Keeps.pure ?_; held_names)))
-  | some ``Zkir.emit => evalTactic (← `(tactic| (refine keeps_emit _ _ ?_; row_names)))
+  | some ``Zkir.emit => evalTactic (← `(tactic| (refine keeps_emit _ ?_; row_names)))
   | some head =>
     for rule in (keepRules.getState (← getEnv)).getD head [] do
       let saved ← saveState

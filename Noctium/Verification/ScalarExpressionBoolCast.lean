@@ -7,18 +7,16 @@ open Lean Backend NativeRelation NativeRelationJson ScalarNormalization ScalarLo
 open ScalarInstructionEncoding ScalarWitness ScalarAllocationOutputFrame
 
 private def boolCastTail (text : String) : StateM Zkir.LowerState String := do
-  let compared ← Zkir.binary "test_eq" text "0x00"
-  Zkir.unary "not" compared
+  let compared ← Zkir.binary .testEq text "0x00"
+  Zkir.unary .not compared
 
 private theorem boolCastTail_preservesOutputCapacityFrame (text : String) :
     Zkir.PreservesOutputCapacityFrame (boolCastTail text) := by
   unfold boolCastTail
   apply Zkir.bind_preservesOutputCapacityFrame _ _
-    (Zkir.ordinaryBinary_preservesOutputCapacityFrame "test_eq" text "0x00"
-      ⟨by decide, by decide, by decide⟩)
+    (Zkir.ordinaryBinary_preservesOutputCapacityFrame .testEq text "0x00")
   intro compared
-  exact Zkir.ordinaryUnary_preservesOutputCapacityFrame "not" compared
-    ⟨by decide, by decide, by decide⟩
+  exact Zkir.ordinaryUnary_preservesOutputCapacityFrame .not compared
 
 private theorem lowerExpr_boolCast (value : Expr sourceTy) :
     Zkir.lowerExpr (.cast .bool value) =
@@ -40,16 +38,15 @@ private theorem boolCast_step (hash : Hash) (inputs witness : NativeRelation.Ass
     Nonempty (NativeStepResult hash inputs witness state (boolCastTail text)
       (.unary "not" (.binary "test_eq" term (.constant 0)))) := by
   have notFrame (compared : String) :
-      Zkir.PreservesOutputCapacityFrame (Zkir.unary "not" compared) :=
-    Zkir.ordinaryUnary_preservesOutputCapacityFrame "not" compared
-      ⟨by decide, by decide, by decide⟩
-  have compareBudget : ((Zkir.binary "test_eq" text "0x00").run state).2.next ≤
+      Zkir.PreservesOutputCapacityFrame (Zkir.unary .not compared) :=
+    Zkir.ordinaryUnary_preservesOutputCapacityFrame .not compared
+  have compareBudget : ((Zkir.binary .testEq text "0x00").run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
-    have frame := (notFrame ((Zkir.binary "test_eq" text "0x00").run state).1
-      ((Zkir.binary "test_eq" text "0x00").run state).2).next
+    have frame := (notFrame ((Zkir.binary .testEq text "0x00").run state).1
+      ((Zkir.binary .testEq text "0x00").run state).2).next
     change ((do
-      let compared ← Zkir.binary "test_eq" text "0x00"
-      Zkir.unary "not" compared).run state).2.next ≤ _ at budget
+      let compared ← Zkir.binary .testEq text "0x00"
+      Zkir.unary .not compared).run state).2.next ≤ _ at budget
     rw [StateT.run_bind] at budget
     exact Nat.le_trans frame budget
   have zeroSpelling : Zkir.fieldImmediate 0 = "0x00" := by decide
@@ -62,25 +59,24 @@ private theorem boolCast_step (hash : Hash) (inputs witness : NativeRelation.Ass
     term (.constant 0) stateMeaning meaning zeroMeaning scope zeroScope compareBudget
   have compareNext : state.next ≤ compared.finalState.next := by
     simpa only [compared.run] using
-      (Zkir.ordinaryBinary_preservesOutputCapacityFrame "test_eq" text "0x00"
-        ⟨by decide, by decide, by decide⟩ state).next
+      (Zkir.ordinaryBinary_preservesOutputCapacityFrame .testEq text "0x00" state).next
   have boolean : interpret hash inputs (.binary "test_eq" term (.constant 0)) = zero ∨
       interpret hash inputs (.binary "test_eq" term (.constant 0)) = one := by
     rcases meaning with ⟨source, _, sourceValue⟩
     rw [interpret_testEq]
     simp only [sourceValue, interpret_constant, Option.bind_some, scalar_zero]
     cases decide (source.read witness = zero) <;> simp [bit]
-  have notBudget : ((Zkir.unary "not" compared.text).run compared.finalState).2.next ≤
+  have notBudget : ((Zkir.unary .not compared.text).run compared.finalState).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     change ((do
-      let comparedText ← Zkir.binary "test_eq" text "0x00"
-      Zkir.unary "not" comparedText).run state).2.next ≤ _ at budget
+      let comparedText ← Zkir.binary .testEq text "0x00"
+      Zkir.unary .not comparedText).run state).2.next ≤ _ at budget
     rw [StateT.run_bind, compared.run] at budget
     exact budget
   obtain ⟨negated⟩ := unary_not_step hash inputs compared.finalWitness compared.finalState
     compared.text (.binary "test_eq" term (.constant 0)) compared.stateMeaning
     compared.operandMeaning compared.textScope boolean notBudget
-  exact ⟨compared.chain (fun comparedText => Zkir.unary "not" comparedText)
+  exact ⟨compared.chain (fun comparedText => Zkir.unary .not comparedText)
     negated compareNext⟩
 
 /-- A checked scalar source cast to Bool lowers through `test_eq` against zero

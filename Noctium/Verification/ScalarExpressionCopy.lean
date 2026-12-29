@@ -8,26 +8,22 @@ open ScalarInstructionEncoding ScalarWitness ScalarAllocationOutputFrame
 
 private theorem unary_copy_cache_hit (state : Zkir.LowerState) (operand output : String)
     (hit : state.expressions.lookup ("copy", [operand], none) = some output) :
-    (Zkir.unary "copy" operand "val").run state = (output, state) := by
-  simp [Zkir.unary, hit]
-  rfl
+    (Zkir.unary .copy operand).run state = (output, state) := by
+  exact unary_cache_hit state .copy operand output hit
 
 private theorem unary_copy_cache_miss (state : Zkir.LowerState) (operand : String)
     (miss : state.expressions.lookup ("copy", [operand], none) = none) :
-    (Zkir.unary "copy" operand "val").run state =
+    (Zkir.unary .copy operand).run state =
       (freshName state.next, appendFreshState state
-        (Zkir.instruction "copy" [
-          ("val", toJson operand), ("output", toJson (freshName state.next))])
+        (.row (.copy operand (freshName state.next)))
         ("copy", [operand], none) (freshName state.next)) := by
-  simp [Zkir.unary, miss, Zkir.fresh, Zkir.emit, Zkir.instruction,
-    appendFreshState, freshName, StateT.run_get]
-  rfl
+  exact unary_cache_miss state .copy operand miss
 
 private theorem lowerExpr_copyValue (value : Expr ty) :
     Zkir.lowerExpr (.copyValue value) =
       (do
         let text ← Zkir.lowerExpr value
-        Zkir.unary "copy" text "val") := by
+        Zkir.unary .copy text) := by
   simp only [Zkir.lowerExpr]
 
 private theorem fresh_copy_scope (next : Nat) (value : Operand)
@@ -99,10 +95,10 @@ theorem unary_copy_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     (stateMeaning : LowerStateMeaning hash witness state)
     (meaning : OperandMeaning hash inputs witness text term)
     (scope : TextScope state.next text)
-    (budget : ((Zkir.unary "copy" text "val").run state).2.next ≤
+    (budget : ((Zkir.unary .copy text).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength) :
     Nonempty (NativeStepResult hash inputs witness state
-      (Zkir.unary "copy" text "val") term) := by
+      (Zkir.unary .copy text) term) := by
   rcases meaning with ⟨source, sourceDecoded, sourceMeaning⟩
   have sourceNames := TextScope.identifiers scope sourceDecoded
   cases hit : state.expressions.lookup ("copy", [text], none) with
@@ -118,9 +114,8 @@ theorem unary_copy_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
       exact budget
     have valid : validIdentifier (freshName state.next) = true :=
       NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
-    apply fresh_step hash inputs witness state (Zkir.unary "copy" text "val") term
-      (Zkir.instruction "copy" [
-        ("val", toJson text), ("output", toJson (freshName state.next))])
+    apply fresh_step hash inputs witness state (Zkir.unary .copy text) term
+      (.row (.copy text (freshName state.next)))
       ("copy", [text], none) (.equal source (.reference (freshName state.next)))
       (source.read witness) stateMeaning run
       (NativeRelationJson.decodeInstruction_copyOperandJson text source
@@ -149,7 +144,7 @@ theorem complete_copyValue (value : Expr ty) (admission : ScalarExpression value
   have childSuccess : value.eval ctx values = .ok result := by
     simpa only [Expr.eval] using success
   have copyFrame (text : String) :
-      Zkir.PreservesOutputCapacityFrame (Zkir.unary "copy" text "val") :=
+      Zkir.PreservesOutputCapacityFrame (Zkir.unary .copy text) :=
     Zkir.copyVal_preservesOutputCapacityFrame text
   have childBudget : ((Zkir.lowerExpr value).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
@@ -159,7 +154,7 @@ theorem complete_copyValue (value : Expr ty) (admission : ScalarExpression value
     exact Nat.le_trans remaining budget
   obtain ⟨child⟩ := complete ctx hash implementation inputs witness state normalAliases values
     types result childValid childSuccess aliases lowerAliases stateMeaning childBudget
-  have copyBudget : ((Zkir.unary "copy" child.text "val").run child.finalState).2.next ≤
+  have copyBudget : ((Zkir.unary .copy child.text).run child.finalState).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     have bound := budget
     rw [lowerExpr_copyValue, StateT.run_bind, child.run] at bound

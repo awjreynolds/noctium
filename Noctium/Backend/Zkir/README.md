@@ -5,6 +5,8 @@ This folder turns an entrypoint into the rows of its circuit. A file imports onl
 | File | Subject |
 | --- | --- |
 | `Checks.lean` | The refusal of a source and the check of a finished program |
+| `Rewrites.lean` | The typed rows, and the removal of repeated ones |
+| `Outputs.lean` | The output slots of each row |
 | `State.lean` | One row, the lowering state, reuse of earlier results, bytes as field elements |
 | `Scalars.lean` | Inputs, scalar and curve operations |
 | `ScalarCapacity.lean` | Each scalar step keeps the bound on output slots |

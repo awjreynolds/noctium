@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 def Internal.lowerFixedBytesFromChunks (length : Nat) (chunks : List String) : LowerM String := do
   if length == 0 then
@@ -13,7 +14,7 @@ def Internal.lowerFixedBytesFromChunks (length : Nat) (chunks : List String) : L
   let key : ExpressionKey := ("bytes_from_natives", chunks, some length)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "bytes_from_natives" [("inputs", toJson chunks), ("len", toJson length), ("output", toJson output)]
+  emit (.bytesFromNatives chunks length output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -23,7 +24,7 @@ def Internal.encodeFixedBytes (length : Nat) (bytes : String) : LowerM ByteOpera
     return {values := [low, high], packed := true}
   let keys := (List.range (Noctium.bytesChunkCount length)).map fun index =>
     (("encode_bytes:" ++ toString length, [bytes], some index) : ExpressionKey)
-  let outputs ← encodeCachedOutputs "bytes_into_natives" "bytes" bytes keys
+  let outputs ← encodeCachedOutputs (.bytesIntoNatives bytes) keys
   pure {values := outputs, packed := true}
 
 theorem Internal.encodeFixedBytes_preservesOutputCapacityFrame (length : Nat) (bytes : String) :
@@ -35,73 +36,33 @@ theorem Internal.encodeFixedBytes_preservesOutputCapacityFrame (length : Nat) (b
     intro result
     exact pure_preservesOutputCapacityFrame _
   · apply bind_preservesOutputCapacityFrame _ _
-      (encodeCachedOutputs_preservesOutputCapacityFrame _ _ _ _
-        (bytesIntoNativesInstruction_outputDefinitions bytes))
+      (encodeCachedOutputs_preservesOutputCapacityFrame _ _ fun _ => rfl)
     intro result
     exact pure_preservesOutputCapacityFrame _
 
-def Internal.lowerAlignedDigestFresh (algorithm : String) (alignment : Json)
+def Internal.lowerAlignedDigestFresh (kind : Digest) (alignment : List Atom)
     (operands : List String) (key : ExpressionKey) : LowerM String := do
   let output ← fresh
-  emit algorithm [
-    ("alignment", alignment),
-    ("inputs", toJson operands),
-    ("output", toJson output)]
+  emit (.digest kind alignment operands output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
-private theorem lowerAlignedDigestFresh_preservesOutputCapacityFrame (algorithm : String)
-    (alignment : Json) (operands : List String) (key : ExpressionKey)
-    (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates") :
-    PreservesOutputCapacityFrame (lowerAlignedDigestFresh algorithm alignment operands key) := by
-  intro state
-  simp [lowerAlignedDigestFresh, fresh, emit, StateT.run_bind, StateT.run_get,
-    StateT.run_modify, StateT.run_set, toJson, List.toJson, Array.toJson]
-  let output := "%v" ++ state.next.repr
-  let fields := [
-    ("alignment", alignment),
-    ("inputs", toJson operands),
-    ("output", toJson output)]
-  let emitted := instruction algorithm
-    [("alignment", alignment), ("inputs", Json.arr (operands.map Json.str).toArray),
-      ("output", Json.str output)]
-  change OutputCapacityFrame state
-    {state with
-      next := state.next + 1
-      instructions := state.instructions.push emitted
-      expressions := (key, output) :: state.expressions}
-  have opcodeOk : Native.stringField (instruction algorithm fields) "op" = .ok algorithm := by
-    simp [fields, Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-      Lean.ToJson.toJson]
-    rfl
-  have outputOk : (Native.stringField (instruction algorithm fields) "output").isOk = true := by
-    simp [fields, Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson]
-    rfl
-  have outputCount := instruction_scalarOutputDefinitions algorithm fields opcodeOk ordinary outputOk
-  have emittedCount : Native.outputDefinitionsInInstruction emitted = 1 := by
-    simpa [emitted, fields, output, toJson, List.toJson, Array.toJson] using outputCount
-  refine OutputCapacityFrame.of_instruction_push emitted ?_ rfl ?_
-  · change state.next ≤ state.next + 1
-    omega
-  rw [emittedCount]
-  change state.next + 1 - state.next ≤ 1
-  omega
+private theorem lowerAlignedDigestFresh_preservesOutputCapacityFrame (kind : Digest)
+    (alignment : List Atom) (operands : List String) (key : ExpressionKey) :
+    PreservesOutputCapacityFrame (lowerAlignedDigestFresh kind alignment operands key) :=
+  freshEmit_bind_preservesOutputCapacityFrame (.digest kind alignment operands) (fun _ => rfl) _
+    fun _ _ => OutputCapacityFrame.of_sameInstructions rfl rfl
 
-def Internal.lowerAlignedDigest (algorithm : String) (outputLength : Nat)
-    (alignment : Json) (operands : List String) (key : ExpressionKey) : LowerM ByteOperands := do
+def Internal.lowerAlignedDigest (kind : Digest) (outputLength : Nat)
+    (alignment : List Atom) (operands : List String) (key : ExpressionKey) : LowerM ByteOperands := do
   let output ← match (← get).expressions.lookup key with
     | some existing => pure existing
-    | none => lowerAlignedDigestFresh algorithm alignment operands key
+    | none => lowerAlignedDigestFresh kind alignment operands key
   encodeFixedBytes outputLength output
 
-theorem Internal.lowerAlignedDigest_preservesOutputCapacityFrame (algorithm : String)
-    (outputLength : Nat) (alignment : Json) (operands : List String) (key : ExpressionKey)
-    (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates") :
-    PreservesOutputCapacityFrame (lowerAlignedDigest algorithm outputLength alignment operands key) := by
+theorem Internal.lowerAlignedDigest_preservesOutputCapacityFrame (kind : Digest)
+    (outputLength : Nat) (alignment : List Atom) (operands : List String) (key : ExpressionKey) :
+    PreservesOutputCapacityFrame (lowerAlignedDigest kind outputLength alignment operands key) := by
   intro state
   cases hit : state.expressions.lookup key with
   | some output =>
@@ -109,33 +70,29 @@ theorem Internal.lowerAlignedDigest_preservesOutputCapacityFrame (algorithm : St
     simpa [lowerAlignedDigest, hit, StateT.run_bind, StateT.run_get] using frame
   | none =>
     have frame : PreservesOutputCapacityFrame (do
-      let output ← lowerAlignedDigestFresh algorithm alignment operands key
+      let output ← lowerAlignedDigestFresh kind alignment operands key
       encodeFixedBytes outputLength output) := by
       apply bind_preservesOutputCapacityFrame _ _
-        (lowerAlignedDigestFresh_preservesOutputCapacityFrame algorithm alignment operands key ordinary)
+        (lowerAlignedDigestFresh_preservesOutputCapacityFrame kind alignment operands key)
       intro output
       exact encodeFixedBytes_preservesOutputCapacityFrame outputLength output
     simpa [lowerAlignedDigest, hit, StateT.run_bind, StateT.run_get] using (frame state)
 
 /-- Hash one fixed byte preimage. FAB consumes chunks in the reverse of Encode
 order. Empty preimages use empty alignment and no operands, never Bytes0. -/
-def Internal.lowerFixedByteHash (algorithm : String) (length outputLength : Nat)
+def Internal.lowerFixedByteHash (kind : Digest) (length outputLength : Nat)
     (value : ByteOperands) : LowerM ByteOperands := do
   let operands := (← byteChunks length value).reverse
-  let alignment := if length == 0 then Json.arr #[] else Json.arr #[Json.mkObj [
-    ("tag", toJson ("atom" : String)),
-    ("value", Json.mkObj [("tag", toJson ("bytes" : String)), ("length", toJson length)])]]
-  lowerAlignedDigest algorithm outputLength alignment operands (algorithm, operands, some length)
+  let alignment := if length == 0 then [] else [.bytes length]
+  lowerAlignedDigest kind outputLength alignment operands (kind.opcode, operands, some length)
 
 theorem Internal.lowerFixedByteHash_preservesOutputCapacityFrame
-    (algorithm : String) (length outputLength : Nat) (value : ByteOperands)
-    (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates") :
-    PreservesOutputCapacityFrame (lowerFixedByteHash algorithm length outputLength value) := by
+    (kind : Digest) (length outputLength : Nat) (value : ByteOperands) :
+    PreservesOutputCapacityFrame (lowerFixedByteHash kind length outputLength value) := by
   unfold lowerFixedByteHash
   apply bind_preservesOutputCapacityFrame _ _ (byteChunks_preservesOutputCapacityFrame length value)
   intro chunks
-  exact lowerAlignedDigest_preservesOutputCapacityFrame algorithm outputLength _ _ _ ordinary
+  exact lowerAlignedDigest_preservesOutputCapacityFrame kind outputLength _ _ _
 
 def Internal.lowerForeignToBytes (kind : Foreign.Kind) (value : String) : LowerM ByteOperands := do
   let key : ExpressionKey := ("foreign_to_bytes:" ++ kind.nativeName, [value], none)
@@ -143,7 +100,7 @@ def Internal.lowerForeignToBytes (kind : Foreign.Kind) (value : String) : LowerM
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "to_bytes" [("input", toJson value), ("output", toJson output)]
+      emit (.toBytes value output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   encodeFixedBytes kind.byteLength output
@@ -160,7 +117,7 @@ def Internal.lowerForeignFromBytes (kind : Foreign.Kind) (length : Nat) (value :
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "from_bytes" [("bytes", toJson bytes), ("type", toJson kind.nativeName), ("output", toJson output)]
+      emit (.fromBytes bytes kind.nativeName output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   if let .point _ := kind then
@@ -176,7 +133,7 @@ def Internal.lowerFixedReverse (length : Nat) (value : ByteOperands) : LowerM By
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "reverse" [("bytes", toJson input), ("output", toJson output)]
+      emit (.reverse input output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   encodeFixedBytes length output
@@ -196,8 +153,7 @@ def Internal.lowerFixedSlice (length start end_ : Nat) (value : ByteOperands) : 
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "slice" [("bytes", toJson input), ("start", toJson start),
-        ("len", toJson (end_ - start)), ("output", toJson output)]
+      emit (.slice input start (end_ - start) output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   encodeFixedBytes (end_ - start) output
@@ -221,7 +177,7 @@ def Internal.lowerFixedConcat (leftLength rightLength : Nat)
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "concat" [("inputs", toJson [left, right]), ("output", toJson output)]
+      emit (.concat [left, right] output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   encodeFixedBytes (leftLength + rightLength) output
@@ -232,7 +188,7 @@ def Internal.lowerByteAtFromBytes (index : Nat) (bytes : String) : LowerM String
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "nth" [("bytes", toJson bytes), ("index", toJson index), ("output", toJson output)]
+      emit (.nth bytes index output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   encodeByte byte
@@ -280,18 +236,15 @@ def Internal.lowerFromBytes32 (target : Ty) (values : List String) : LowerM Stri
     | some existing => pure existing
     | none => do
       let output ← fresh
-      emit "from_bytes" [
-        ("bytes", toJson bytes),
-        ("type", toJson typeName),
-        ("output", toJson output)]
+      emit (.fromBytes bytes typeName output)
       modify fun state => {state with expressions := (key, output) :: state.expressions}
       pure output
   if target == .jubjubPoint then do
     let (roundtripLow, roundtripHigh) ← lowerToBytes32 output
-    let highEq ← binary "test_eq" highByte roundtripHigh
-    emit "assert" [("cond", toJson highEq)]
-    let lowEq ← binary "test_eq" low31 roundtripLow
-    emit "assert" [("cond", toJson lowEq)]
+    let highEq ← binary .testEq highByte roundtripHigh
+    emit (.assert highEq)
+    let lowEq ← binary .testEq low31 roundtripLow
+    emit (.assert lowEq)
   pure output
 
 def Internal.lowerFromBytes (target : Ty) (length : Nat) (value : ByteOperands) : LowerM String := do
@@ -313,10 +266,7 @@ def Internal.lowerFromBytes (target : Ty) (length : Nat) (value : ByteOperands) 
       | some existing => pure existing
       | none => do
         let output ← fresh
-        emit "from_bytes" [
-          ("bytes", toJson bytes),
-          ("type", toJson typeName),
-          ("output", toJson output)]
+        emit (.fromBytes bytes typeName output)
         modify fun state => {state with expressions := (key, output) :: state.expressions}
         pure output
     | _ => do

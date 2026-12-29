@@ -18,13 +18,13 @@ private theorem bind_middle_next (first : StateM Zkir.LowerState α)
 
 private def uintSubAfterNeg (maximum : Nat) (left negated : String) :
     StateM Zkir.LowerState String := do
-  let output ← Zkir.binary "add" left negated
+  let output ← Zkir.binary .add left negated
   Zkir.constrainUnsigned maximum output
   pure output
 
 private def uintSubOperation (maximum : Nat) (left right : String) :
     StateM Zkir.LowerState String := do
-  let negated ← Zkir.unary "neg" right
+  let negated ← Zkir.unary .neg right
   uintSubAfterNeg maximum left negated
 
 private def uintSubTerm (left right : Native.Term) : Native.Term :=
@@ -45,14 +45,12 @@ private theorem uint_sub_step (hash : Hash) (inputs witness : NativeRelation.Ass
     Nonempty (NativeStepResult hash inputs witness state
       (uintSubOperation maximum left right) (uintSubTerm leftTerm rightTerm)) := by
   have unaryFrame : ∀ value, Zkir.PreservesOutputCapacityFrame
-      (Zkir.unary "neg" value) := by
+      (Zkir.unary .neg value) := by
     intro value
-    exact Zkir.ordinaryUnary_preservesOutputCapacityFrame "neg" value
-      ⟨by decide, by decide, by decide⟩
+    exact Zkir.ordinaryUnary_preservesOutputCapacityFrame .neg value
   have binaryFrame (negated : String) : Zkir.PreservesOutputCapacityFrame
-      (Zkir.binary "add" left negated) :=
-    Zkir.ordinaryBinary_preservesOutputCapacityFrame "add" left negated
-      ⟨by decide, by decide, by decide⟩
+      (Zkir.binary .add left negated) :=
+    Zkir.ordinaryBinary_preservesOutputCapacityFrame .add left negated
   have rangeFrame (output : String) : Zkir.PreservesOutputCapacityFrame (do
       Zkir.constrainUnsigned maximum output
       pure output) :=
@@ -62,10 +60,10 @@ private theorem uint_sub_step (hash : Hash) (inputs witness : NativeRelation.Ass
   have afterNegFrame (negated : String) : Zkir.PreservesOutputCapacityFrame
       (uintSubAfterNeg maximum left negated) := by
     exact Zkir.bind_preservesOutputCapacityFrame _ _ (binaryFrame negated) rangeFrame
-  have unaryBudget : ((Zkir.unary "neg" right).run state).2.next ≤
+  have unaryBudget : ((Zkir.unary .neg right).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     exact Nat.le_trans
-      (bind_middle_next (Zkir.unary "neg" right)
+      (bind_middle_next (Zkir.unary .neg right)
         (fun negated => uintSubAfterNeg maximum left negated) state afterNegFrame)
       budget
   obtain ⟨negative⟩ := ScalarWitnessConstruction.unary_neg_step hash inputs witness state
@@ -79,14 +77,14 @@ private theorem uint_sub_step (hash : Hash) (inputs witness : NativeRelation.Ass
       negative.finalState |>.2.next ≤ Native.maxInstructions * Native.maxVectorLength := by
     have bound := budget
     change ((do
-        let negated ← Zkir.unary "neg" right
+        let negated ← Zkir.unary .neg right
         uintSubAfterNeg maximum left negated).run state).2.next ≤ _ at bound
     rw [StateT.run_bind, negative.run] at bound
     exact bound
-  have binaryBudget : ((Zkir.binary "add" left negative.text).run
+  have binaryBudget : ((Zkir.binary .add left negative.text).run
       negative.finalState).2.next ≤ Native.maxInstructions * Native.maxVectorLength :=
     Nat.le_trans
-      (bind_middle_next (Zkir.binary "add" left negative.text)
+      (bind_middle_next (Zkir.binary .add left negative.text)
         (fun output => do
           Zkir.constrainUnsigned maximum output
           pure output) negative.finalState rangeFrame)
@@ -103,7 +101,7 @@ private theorem uint_sub_step (hash : Hash) (inputs witness : NativeRelation.Ass
         Native.maxInstructions * Native.maxVectorLength := by
     have bound := afterNegBudget
     change ((do
-        let output ← Zkir.binary "add" left negative.text
+        let output ← Zkir.binary .add left negative.text
         Zkir.constrainUnsigned maximum output
         pure output).run negative.finalState).2.next ≤ _ at bound
     rw [StateT.run_bind, binary.run] at bound
@@ -164,13 +162,11 @@ theorem complete_usub {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n
   have rightFrame := ScalarAllocationOutputFrame.lowerExpr_admitted_preservesOutputCapacityFrame
     right rightAdmission
   have binaryFrame (a negated : String) : Zkir.PreservesOutputCapacityFrame
-      (Zkir.binary "add" a negated) :=
-    Zkir.ordinaryBinary_preservesOutputCapacityFrame "add" a negated
-      ⟨by decide, by decide, by decide⟩
+      (Zkir.binary .add a negated) :=
+    Zkir.ordinaryBinary_preservesOutputCapacityFrame .add a negated
   have unaryFrame (b : String) : Zkir.PreservesOutputCapacityFrame
-      (Zkir.unary "neg" b) :=
-    Zkir.ordinaryUnary_preservesOutputCapacityFrame "neg" b
-      ⟨by decide, by decide, by decide⟩
+      (Zkir.unary .neg b) :=
+    Zkir.ordinaryUnary_preservesOutputCapacityFrame .neg b
   have rangeFrame (output : String) : Zkir.PreservesOutputCapacityFrame (do
       Zkir.constrainUnsigned m output
       pure output) :=

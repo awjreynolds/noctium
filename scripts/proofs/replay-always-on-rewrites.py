@@ -63,7 +63,7 @@ def LowerState.findPoint (state : LowerState) (point : String) : Option (String 
 """
 PACK_EVERY = """def packEvery : List String → LowerM String
   | [] => pure "0x00"
-  | byte :: rest => do binary "add" byte (← binary "mul" "0x0001" (← packEvery rest))
+  | byte :: rest => do binary .add byte (← binary .mul "0x0001" (← packEvery rest))
 
 def packBytes (bytes : List String) : LowerM String := do
   if !(← get).reuse.zeros then return ← packEvery bytes
@@ -161,10 +161,10 @@ def joined_lowerer() -> str:
     texts = [module_path(module).read_text() for module in lowerer_parts()]
     needed = dict.fromkeys(name for text in texts for name in IMPORT.findall(text))
     imports = "".join(f"import {name}\n" for name in needed if not name.startswith(LOWERER))
-    bodies = [REPEATED_IN_EACH_PART.sub("", IMPORT.sub("", text)).replace("Internal.", "") for text in texts]
-    return (
-        f"{imports}\nnamespace {LOWERER}\n\nopen Lean\n\n{''.join(bodies)}\nend {LOWERER}\n"
-    )
+    bodies = [REPEATED_IN_EACH_PART.sub("", IMPORT.sub("", text)) for text in texts]
+    body = "".join(bodies).replace("Internal.", "")
+    opened = f"open Lean\nopen {LOWERER} (instruction)\n"
+    return f"{imports}\nnamespace {LOWERER}\n\n{opened}\n{body}\nend {LOWERER}\n"
 
 
 def baseline_source() -> str:

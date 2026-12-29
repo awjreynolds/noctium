@@ -42,7 +42,7 @@ theorem constrain_type_complete (hash : Hash) (inputs witness : NativeRelation.A
     cases foundParsed
     refine ⟨ScalarWitnessConstruction.PrefixExtension.mk witness ?_ rfl
       (by intro name _; rfl)⟩
-    change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+    change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
     exact LowerStateMeaning.append hash witness state meaning _ _
       (ScalarInstructionEncoding.decode_boolean_instruction parsed) boolean identifiers
   | uint maximum =>
@@ -102,7 +102,7 @@ theorem completes_condition (ctx : EvalContext) (hash : Hash)
     (success : condition.eval ctx values = .ok true) :
     Completes hash inputs (do
       let text ← Zkir.lowerExpr condition
-      Zkir.emit "assert" [("cond", toJson text)]) := by
+      Zkir.emit (.assert text)) := by
   exact ScalarWitnessConstruction.completes_condition ctx hash implementation circuit values
     inputs admitted identifiers condition (complete _ condition) valid success
 

@@ -11,7 +11,7 @@ private theorem lower_assertE (condition : Expr .bool) (body : Expr ty) :
     Zkir.lowerExpr (.assertE condition body) =
       (do
         let text ← Zkir.lowerExpr condition
-        Zkir.emit "assert" [("cond", toJson text)]
+        Zkir.emit (.assert text)
         Zkir.lowerExpr body) := by
   simp only [Zkir.lowerExpr]
 
@@ -49,16 +49,16 @@ theorem exprComplete_assertE (condition : Expr .bool) (body : Expr ty)
 
   have suffixFrame (text : String) :
       Zkir.PreservesOutputCapacityFrame (do
-        Zkir.emit "assert" [("cond", toJson text)]
+        Zkir.emit (.assert text)
         Zkir.lowerExpr body) := by
     exact Zkir.bind_preservesOutputCapacityFrame _ _
-      (Zkir.emit_preservesOutputCapacityFrame "assert" [("cond", toJson text)])
+      (Zkir.emit_preservesOutputCapacityFrame _)
       (fun _ => lowerExpr_admitted_preservesOutputCapacityFrame body bodyAdmitted)
   have conditionBudget : ((Zkir.lowerExpr condition).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     apply ScalarAllocation.bind_middle_budget (Zkir.lowerExpr condition)
       (fun text => do
-        Zkir.emit "assert" [("cond", toJson text)]
+        Zkir.emit (.assert text)
         Zkir.lowerExpr body) state suffixFrame _
     simpa only [lower_assertE] using budget
   obtain ⟨first⟩ := conditionComplete ctx hash implementation inputs witness state
@@ -73,11 +73,10 @@ theorem exprComplete_assertE (condition : Expr .bool) (body : Expr ty)
   have readOne : operand.read first.finalWitness = one :=
     Option.some.inj interpretationIsOne
   let assertedState : Zkir.LowerState := {first.finalState with
-    instructions := first.finalState.instructions.push
-      (Zkir.instruction "assert" [("cond", toJson first.text)])}
+    rows := first.finalState.rows.push (.row (.assert first.text))}
   have assertionMeaning : LowerStateMeaning hash first.finalWitness assertedState := by
     change LowerStateMeaning hash first.finalWitness
-      ((Zkir.emit "assert" [("cond", toJson first.text)]).run first.finalState).2
+      ((Zkir.emit (.assert first.text)).run first.finalState).2
     exact emit_assert hash first.finalWitness first.finalState
       first.stateMeaning first.text first.textScope ⟨operand, parsed, readOne⟩
 

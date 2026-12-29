@@ -49,7 +49,7 @@ theorem completes_scalar_ledger_suffix (ctx : EvalContext) (hash : Hash)
       Zkir.lowerConstraints plan.guards
       Zkir.lowerLedgerOperations plan
       let returned ← Zkir.lowerReturnFields entry.returns
-      Zkir.emit "output" [("vals", toJson returned)]
+      Zkir.emit (.output returned)
     (suffix.run state).2.next ≤ Native.maxInstructions * Native.maxVectorLength →
       Nonempty (PrefixExtension hash witness state (suffix.run state).2) := by
   intro suffix finalBudget
@@ -58,7 +58,7 @@ theorem completes_scalar_ledger_suffix (ctx : EvalContext) (hash : Hash)
   let afterOperations := ((Zkir.lowerLedgerOperations plan).run afterGuards).2
   let returnStage : StateM Zkir.LowerState Unit := do
     let returned ← Zkir.lowerReturnFields entry.returns
-    Zkir.emit "output" [("vals", toJson returned)]
+    Zkir.emit (.output returned)
   have returnBudget : (returnStage.run afterOperations).2.next ≤
       Native.maxInstructions * Native.maxVectorLength := finalBudget
   have opsBudget := Nat.le_trans (frames.returns afterOperations).next returnBudget

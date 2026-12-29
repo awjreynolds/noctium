@@ -131,19 +131,26 @@ open Lean
 
 theorem bindPublicGuardedBody (guard : Expr .bool) (values : List String) :
     bindPublicGuarded guard values = (do
-      emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]) := rfl
+      emit (.impact (← lowerExpr guard) values)) ∧
+    ∀ wire : String, (Emitted.row (.impact wire values)).write =
+      instruction "impact" [("guard", toJson wire), ("inputs", toJson values)] :=
+  ⟨rfl, fun _ => rfl⟩
 
 theorem ledgerOperationsBody (plan : Impact.Plan) :
-    lowerLedgerOperations plan =
+    (lowerLedgerOperations plan =
       if plan.Aligned then
         match plan.checkOperands with
-        | .error message => emit "noctium_invalid_lowering" [("message", toJson message)]
+        | .error message => modify fun s => {s with rows := s.rows.push (.refusal message)}
         | .ok () => do
             for (op, index) in plan.operations.zipIdx do
               let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
               for fields in op.fieldGroups do
                 bindPublicGuarded guard (← fields.mapM lowerExpr)
-      else emit "noctium_invalid_lowering" [("message", toJson "native activity guard schedule length mismatch")] := rfl
+      else modify fun s =>
+        {s with rows := s.rows.push (.refusal "native activity guard schedule length mismatch")}) ∧
+    ∀ message : String, (Emitted.refusal message).write =
+      instruction "noctium_invalid_lowering" [("message", toJson message)] :=
+  ⟨rfl, fun _ => rfl⟩
 
 theorem entrypointBodyStages (ep : Entrypoint) (plan : Impact.Plan) :
     lowerEntrypointBody ep plan = (do
@@ -154,7 +161,10 @@ theorem entrypointBodyStages (ep : Entrypoint) (plan : Impact.Plan) :
       lowerConstraints plan.guards
       lowerLedgerOperations plan
       let returned ← lowerReturnFields ep.returns
-      emit "output" [("vals", toJson returned)]) := rfl
+      emit (.output returned)) ∧
+    ∀ wires : List String, (Emitted.row (.output wires)).write =
+      instruction "output" [("vals", toJson wires)] :=
+  ⟨rfl, fun _ => rfl⟩
 
 theorem prunedEntrypointBody (state : List StateDecl) (ep : Entrypoint) (rewrites : Rewrites) :
     lowerPrunedEntrypoint state ep rewrites = (do
@@ -164,7 +174,9 @@ theorem prunedEntrypointBody (state : List StateDecl) (ep : Entrypoint) (rewrite
       let program := ledgerCallProgram ep (optimizedInstructions rewrites result.instructions)
       let expected ← Native.expectedEntrypoint state ep
       let relation ← validateProduced ep.span (optimizedExpected rewrites expected) program
-      pure (plan, relation)) := rfl
+      pure (plan, relation)) := by
+  simp only [LowerState.instructions, ← optimizedRows_write]
+  rfl
 
 theorem acceptedOriginal (span : SourceSpan) (expected : Native.Expected) (program result : Json) :
     validateProduced span expected program = .ok result ↔

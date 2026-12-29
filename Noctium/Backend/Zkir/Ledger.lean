@@ -5,6 +5,7 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
 def lowerEntrypointInputs (entry : Entrypoint) : LowerM Unit := do
   for input in entry.circuit.inputs do
@@ -63,26 +64,19 @@ def lowerLedgerRead (read : Impact.Read) : LowerM Unit := do
     let activity ← (match scalarRead.guard with
       | none => pure none
       | some guard => do pure (some (← lowerExpr guard)) : LowerM (Option String))
-    let activityJson := (activity.map toJson).getD Json.null
     for (name, ty) in scalarRead.bindings do
       let output := "%input_" ++ name
       let bindRead : LowerM Unit := match ty with
         | .jubjubScalar => do
-          emit "public_input" [
-            ("guard", activityJson),
-            ("type", nativeType), ("output", toJson output)]
+          emit (.input .publicLane activity "Scalar<BLS12-381>" output)
           let scalar ← lowerJubjubScalarFromNative output
           let encoded ← lowerJubjubScalarToNative scalar
-          emit "constrain_eq" [("a", toJson output), ("b", toJson encoded)]
+          emit (.equal output encoded)
           modify fun state => {state with aliases := (scalarRead.name, scalar) :: state.aliases}
         | .foreign kind =>
-          emit "public_input" [
-            ("guard", activityJson),
-            ("type", toJson kind.nativeName), ("output", toJson output)]
+          emit (.input .publicLane activity kind.nativeName output)
         | _ => do
-          emit "public_input" [
-            ("guard", activityJson),
-            ("type", nativeType), ("output", toJson output)]
+          emit (.input .publicLane activity "Scalar<BLS12-381>" output)
           constrainType ty output
       bindRead
     let maskBytes : LowerM Unit := match scalarRead.ty with
@@ -135,7 +129,7 @@ theorem lowerLedgerRead_preservesOutputCapacityFrame (read : Impact.Read)
         obtain ⟨name, ty⟩ := binding
         apply bind_preservesOutputCapacityFrame
         · split
-          · apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+          · apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
             intro _
             apply bind_preservesOutputCapacityFrame _ _
               (lowerJubjubScalarFromNative_preservesOutputCapacityFrame _)
@@ -143,11 +137,11 @@ theorem lowerLedgerRead_preservesOutputCapacityFrame (read : Impact.Read)
             apply bind_preservesOutputCapacityFrame _ _
               (lowerJubjubScalarToNative_preservesOutputCapacityFrame _)
             intro encoded
-            apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+            apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
             intro _
             exact modify_preservesOutputCapacityFrame _ (fun _ => rfl) (fun _ => rfl)
-          · exact emit_preservesOutputCapacityFrame _ _
-          · apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
+          · exact emit_preservesOutputCapacityFrame _
+          · apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _)
             intro _
             exact constrainType_preservesOutputCapacityFrame _ _
         · intro _
@@ -253,9 +247,9 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
     PreservesOutputCapacityFrame (lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations
   split
-  case isFalse => exact emit_preservesOutputCapacityFrame _ _
+  case isFalse => exact rejectLowering_preservesOutputCapacityFrame _
   split
-  · exact emit_preservesOutputCapacityFrame _ _
+  · exact rejectLowering_preservesOutputCapacityFrame _
   apply forIn_preservesOutputCapacityFrame_of_mem
   intro operationIndex member _
   obtain ⟨operation, index⟩ := operationIndex
@@ -270,7 +264,7 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
       · unfold bindPublicGuarded
         apply bind_preservesOutputCapacityFrame _ _ (guardsFrame (operation, index) member)
         intro _
-        exact emit_preservesOutputCapacityFrame _ _
+        exact emit_preservesOutputCapacityFrame _
       · intro _
         exact pure_preservesOutputCapacityFrame _
   · intro _
@@ -285,7 +279,7 @@ def lowerEntrypointBody (entry : Entrypoint) (plan : Impact.Plan) : LowerM Unit 
   lowerConstraints plan.guards
   lowerLedgerOperations plan
   let returned ← lowerReturnFields entry.returns
-  emit "output" [("vals", toJson returned)]
+  emit (.output returned)
 
 /-- Compose allocation across the actual stages of an entrypoint, requiring
 expression frames only at positions lowered by this source entry and plan. -/
@@ -328,6 +322,6 @@ theorem lowerEntrypointBody_preservesOutputCapacityFrame (entry : Entrypoint) (p
   apply bind_preservesOutputCapacityFrame _ _
     (lowerReturnFields_preservesOutputCapacityFrame _ preflight returns)
   intro _
-  exact emit_preservesOutputCapacityFrame _ _
+  exact emit_preservesOutputCapacityFrame _
 
 end Noctium.Backend.Zkir

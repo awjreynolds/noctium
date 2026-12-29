@@ -1,38 +1,40 @@
 """Faults for each part of the ZKIR lowering, read by lean-mutations.py."""
 
 OPERATIONS = [
-    ("State", [
-        ("(\"a\", toJson a), (\"b\", toJson b)", "(\"a\", toJson b), (\"b\", toJson a)", "emit op [«HERE», (\"output\", toJson output)]"),
-        ("(op, [a, b]", "(\"\", [a, b]"),
+    ("Backend/Zkir/State", [
+        ("a b", "b a", "emit (op.row «HERE» output)"),
+        ("(op.name, [a, b]", "(\"\", [a, b]"),
         ("[a, b]", "[a]"),
     ]),
-    ("Scalars", [
-        ("toJson yes", "toJson no", "emit \"cond_select\" [(\"bit\", toJson bit), (\"a\", «HERE»),"),
-        ("\"cond_select\"", "\"select\"", "emit «HERE» [(\"bit\", toJson bit), (\"a\", toJson yes),"),
+    ("Backend/Zkir/Scalars", [
+        ("yes", "no", "emit (.select bit «HERE» no output)"),
     ]),
-    ("Expression", [
-        ("domain, a, b", "domain, b, a", "emit \"transient_hash\" [(\"inputs\", toJson [fieldImmediate «HERE»]),"),
+    ("Zkir/Row/Print", [
+        ("\"cond_select\"", "\"select\""),
+    ]),
+    ("Backend/Zkir/Expression", [
+        ("domain, a, b", "domain, b, a", "emit (.transientHash [fieldImmediate «HERE»] output)"),
         ("fieldImmediate domain, ", "", "let key : ExpressionKey := (\"transient_hash\", [«HERE»a, b], none)"),
         (", a, b]", ", a]", "let key : ExpressionKey := (\"transient_hash\", [fieldImmediate domain«HERE», none)"),
         ("fieldImmediate n", "fieldImmediate (n % 128)", "| .uint _ n => pure («HERE»)"),
-        ("fieldImmediate domain, ", "", "emit \"transient_hash\" [(\"inputs\", toJson [«HERE»a, b]),"),
+        ("fieldImmediate domain, ", "", "emit (.transientHash [«HERE»a, b] output)"),
     ]),
-    ("Circuit", [
-        ("toJson value", "toJson (\"0x01\" : String)", "emit \"assert\" [(\"cond\", «HERE»)]"),
-        ("toJson values", "toJson values.reverse", "emit \"impact\" [(\"guard\", toJson (← lowerExpr guard)), (\"inputs\", «HERE»)]"),
+    ("Backend/Zkir/Circuit", [
+        ("value", "\"0x01\"", "emit (.assert «HERE»)"),
+        ("values", "values.reverse", "emit (.impact (← lowerExpr guard) «HERE»)"),
     ]),
-    ("Ledger", [
-        ("activityJson", "Json.null", "(\"guard\", «HERE»),\n            (\"type\", nativeType), (\"output\", toJson output)]\n          constrainType ty output"),
+    ("Backend/Zkir/Ledger", [
+        ("activity", "none", "emit (.input .publicLane «HERE» \"Scalar<BLS12-381>\" output)\n          constrainType ty output"),
         ("values.reverse", "values", "(scalarRead.name, {values := «HERE», packed := true}) :: state.byteAliases}"),
     ]),
 ]
 BYTES = [
-    ("State", [
+    ("Backend/Zkir/State", [
         ("% 256", "% 255"),
         ("/ 256", "/ 255"),
         ("byte / 16", "byte % 16"),
     ]),
-    ("Expression", [
+    ("Backend/Zkir/Expression", [
         (".reverse", "", "pure value.values«HERE»[index]!"),
         ("length - 1 - index", "length - 1"),
         ("* 31", "* 30", "packBytes ((value.values.drop ((Noctium.bytesChunkCount length - 1 - index) «HERE»)).take 31)"),

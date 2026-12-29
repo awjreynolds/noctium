@@ -21,8 +21,8 @@ private def NativeOperator.emit (operator : NativeOperator)
     (left right : Expr .native) (a b : String) : StateM Zkir.LowerState String :=
   match operator with
   | .add => Zkir.nativeAdd (Native.isLiteralNativeZero left) (Native.isLiteralNativeZero right) a b
-  | .mul => Zkir.binary "mul" a b
-  | .sub => do Zkir.binary "add" a (← Zkir.unary "neg" b)
+  | .mul => Zkir.binary .mul a b
+  | .sub => do Zkir.binary .add a (← Zkir.unary .neg b)
 
 private def NativeOperator.resultTerm (operator : NativeOperator)
     (left right : Expr .native) (a b : Native.Term) : Native.Term :=
@@ -37,12 +37,11 @@ private theorem NativeOperator.emit_capacity (operator : NativeOperator)
     Zkir.PreservesOutputCapacityFrame (operator.emit left right a b) := by
   cases operator
   · exact Zkir.nativeAdd_preservesOutputCapacityFrame _ _ _ _
-  · exact Zkir.ordinaryBinary_preservesOutputCapacityFrame "mul" a b ⟨by decide, by decide, by decide⟩
+  · exact Zkir.ordinaryBinary_preservesOutputCapacityFrame .mul a b
   · apply Zkir.bind_preservesOutputCapacityFrame _ _
-      (Zkir.ordinaryUnary_preservesOutputCapacityFrame "neg" b ⟨by decide, by decide, by decide⟩)
+      (Zkir.ordinaryUnary_preservesOutputCapacityFrame .neg b)
     intro negated
-    exact Zkir.ordinaryBinary_preservesOutputCapacityFrame "add" a negated
-      ⟨by decide, by decide, by decide⟩
+    exact Zkir.ordinaryBinary_preservesOutputCapacityFrame .add a negated
 
 private theorem NativeOperator.lower (operator : NativeOperator) (left right : Expr .native) :
     Zkir.lowerExpr (operator.expression left right) =
@@ -118,28 +117,27 @@ private theorem NativeOperator.witness_step (operator : NativeOperator)
       leftMeaning rightMeaning leftScope rightScope budget
   | sub =>
     have addFrame := fun negated =>
-      Zkir.ordinaryBinary_preservesOutputCapacityFrame "add" a negated ⟨by decide, by decide, by decide⟩
-    let negated := (Zkir.unary "neg" b).run state
+      Zkir.ordinaryBinary_preservesOutputCapacityFrame .add a negated
+    let negated := (Zkir.unary .neg b).run state
     have remainingNext := (addFrame negated.1 negated.2).next
-    have negBudget : ((Zkir.unary "neg" b).run state).2.next ≤
+    have negBudget : ((Zkir.unary .neg b).run state).2.next ≤
         Native.maxInstructions * Native.maxVectorLength := Nat.le_trans remainingNext budget
     obtain ⟨negative⟩ := unary_neg_step hash inputs witness state b bTerm
       stateMeaning rightMeaning rightScope negBudget
     have negativeNext : state.next ≤ negative.finalState.next := by
       simpa only [negative.run] using
-        (Zkir.ordinaryUnary_preservesOutputCapacityFrame "neg" b
-          ⟨by decide, by decide, by decide⟩ state).next
-    have addBudget : ((Zkir.binary "add" a negative.text).run negative.finalState).2.next ≤
+        (Zkir.ordinaryUnary_preservesOutputCapacityFrame .neg b state).next
+    have addBudget : ((Zkir.binary .add a negative.text).run negative.finalState).2.next ≤
         Native.maxInstructions * Native.maxVectorLength := by
-      change ((Zkir.binary "add" a ((Zkir.unary "neg" b).run state).1).run
-        ((Zkir.unary "neg" b).run state).2).2.next ≤ _ at budget
+      change ((Zkir.binary .add a ((Zkir.unary .neg b).run state).1).run
+        ((Zkir.unary .neg b).run state).2).2.next ≤ _ at budget
       simpa only [negative.run] using budget
     have preservedLeft := OperandMeaning.of_frame hash inputs witness negative.finalWitness
       state.next a aTerm leftMeaning leftScope negative.frame
     obtain ⟨added⟩ := binary_add_step hash inputs negative.finalWitness negative.finalState
       a negative.text aTerm (.unary "neg" bTerm) negative.stateMeaning preservedLeft negative.operandMeaning
       (TextScope.mono negativeNext leftScope) negative.textScope addBudget
-    exact ⟨negative.chain (fun text => Zkir.binary "add" a text) added negativeNext⟩
+    exact ⟨negative.chain (fun text => Zkir.binary .add a text) added negativeNext⟩
 
 private theorem NativeOperator.complete (operator : NativeOperator) (left right : Expr .native)
     (leftAdmitted : ScalarExpression left) (rightAdmitted : ScalarExpression right)

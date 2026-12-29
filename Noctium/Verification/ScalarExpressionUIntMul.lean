@@ -43,7 +43,7 @@ theorem complete_umul {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n
   let admission : ScalarExpression (.umul left right) :=
     .umul left right leftAdmission rightAdmission
   let tail (a b : String) : StateM Zkir.LowerState String := do
-    let output ← Zkir.binary "mul" a b
+    let output ← Zkir.binary .mul a b
     Zkir.constrainUnsigned (m * n) output
     pure output
   have lowerRun : Zkir.lowerExpr (.umul left right) = (do
@@ -55,8 +55,8 @@ theorem complete_umul {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n
     left leftAdmission
   have rightFrame := ScalarAllocationOutputFrame.lowerExpr_admitted_preservesOutputCapacityFrame
     right rightAdmission
-  have binaryFrame (a b : String) : Zkir.PreservesOutputCapacityFrame (Zkir.binary "mul" a b) :=
-    Zkir.ordinaryBinary_preservesOutputCapacityFrame "mul" a b ⟨by decide, by decide, by decide⟩
+  have binaryFrame (a b : String) : Zkir.PreservesOutputCapacityFrame (Zkir.binary .mul a b) :=
+    Zkir.ordinaryBinary_preservesOutputCapacityFrame .mul a b
   have rangeFrame (output : String) : Zkir.PreservesOutputCapacityFrame (do
       Zkir.constrainUnsigned (m * n) output
       pure output) :=
@@ -122,10 +122,10 @@ theorem complete_umul {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n
           Native.maxInstructions * Native.maxVectorLength := by
         rw [StateT.run_bind, second.run] at remainingBudget
         exact remainingBudget
-      have binaryBudget : ((Zkir.binary "mul" first.text second.text).run second.finalState).2.next ≤
+      have binaryBudget : ((Zkir.binary .mul first.text second.text).run second.finalState).2.next ≤
           Native.maxInstructions * Native.maxVectorLength :=
         Nat.le_trans
-          (bind_middle_next (Zkir.binary "mul" first.text second.text)
+          (bind_middle_next (Zkir.binary .mul first.text second.text)
             (fun output => do Zkir.constrainUnsigned (m * n) output; pure output)
             second.finalState rangeFrame)
           tailBudget
@@ -159,7 +159,7 @@ theorem complete_umul {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n
           Native.maxInstructions * Native.maxVectorLength := by
         have bound := tailBudget
         change ((do
-            let output ← Zkir.binary "mul" first.text second.text
+            let output ← Zkir.binary .mul first.text second.text
             Zkir.constrainUnsigned (m * n) output
             pure output).run second.finalState).2.next ≤ _ at bound
         rw [StateT.run_bind, binary.run] at bound

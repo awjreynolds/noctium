@@ -9,6 +9,7 @@ namespace Noctium.Verification.ReuseRuns
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers
 
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
 
 /-- Same value for every name the allocator had already handed out. -/
@@ -286,12 +287,13 @@ theorem Runs.each {items : List α} {step : α → StateM LowerState String} {re
 /-- A row is not the mark of a rejected source. -/
 def Ordinary (raw : Json) : Prop := opcode raw ≠ some "noctium_invalid_lowering"
 
-private theorem clean_push {state : LowerState} (clean : ¬ Rejected state) {raw : Json}
-    (ordinary : Ordinary raw) {next : Nat} {entries : List (Zkir.ExpressionKey × String)} :
+private theorem clean_push {state : LowerState} (clean : ¬ Rejected state) {row : Emitted}
+    (ordinary : Ordinary row.write) {next : Nat} {entries : List (Zkir.ExpressionKey × String)} :
     ¬ Rejected {state with
-      next, instructions := state.instructions.push raw, expressions := entries} := by
+      next, rows := state.rows.push row, expressions := entries} := by
   rintro ⟨message, member⟩
-  rw [Array.toList_push] at member
+  change _ ∈ ((state.rows.push row).map Emitted.write).toList at member
+  rw [Array.map_push, Array.toList_push] at member
   rcases List.mem_append.mp member with old | new
   · exact clean ⟨message, old⟩
   · refine ordinary ?_
@@ -301,10 +303,13 @@ private theorem clean_push {state : LowerState} (clean : ¬ Rejected state) {raw
     simp
     rfl
 
-private theorem quiet_push {rows : Array Json} {raw : Json} (quiet : observed raw = false) :
-    ∃ added, (rows.push raw).toList = rows.toList ++ added ∧
+private theorem quiet_push {state : LowerState} {row : Emitted}
+    (quiet : observed row.write = false) {next : Nat}
+    {expressions : List (Zkir.ExpressionKey × String)} :
+    ∃ added, ({state with next, rows := state.rows.push row, expressions} :
+      LowerState).instructions.toList = state.instructions.toList ++ added ∧
       ∀ found ∈ added, observed found = false :=
-  ⟨[raw], Array.toList_push, fun found member => by rwa [List.mem_singleton.mp member]⟩
+  ⟨[row.write], by simp [LowerState.instructions], fun found member => by rwa [List.mem_singleton.mp member]⟩
 
 /-- The row a key reads back to holds exactly when its outputs have the values
 the evaluator gives. -/
@@ -355,19 +360,19 @@ theorem simple_row {state : LowerState} {key : Zkir.ExpressionKey} {out : String
     simp [compound, parts.1] at simple
 
 /-- One cached row with one output. -/
-theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Value}
+theorem runs_row {key : Zkir.ExpressionKey} {row : String → WrittenRow} {result : Value}
     (keeps : Keeps True layout names (cachedRow key row))
     (single : compound key = false ∧ position key = 0)
-    (reads : ∀ out, keyRow layout key [out] = row out)
+    (reads : ∀ out, keyRow layout key [out] = (row out).write)
     (gives : ∀ assignment out, readTexts assignment names = some values →
-      evaluate (parameters (row out)) (operands assignment (row out)) = some [result])
-    (ordinary : ∀ out, Ordinary (row out)) (real : ∀ out, row out ≠ Json.null) :
+      evaluate (parameters (row out).write) (operands assignment (row out).write) = some [result])
+    (ordinary : ∀ out, Ordinary (row out).write) (real : ∀ out, (row out).write ≠ Json.null) :
     Runs evaluate layout names values (cachedRow key row) [result] fun _ => True := by
   intro state traced clean below
   obtain ⟨after, grows, known⟩ := keeps.at state traced (.inr trivial) below
   obtain ⟨body, found, plain, _⟩ := keyed_holds (evaluate := evaluate) (outs := [""])
     (assignment := fun _ => .native 0) (by rw [reads]; exact real "")
-  have spelled : ∀ out, row out = body.row [out] := fun out => by
+  have spelled : ∀ out, (row out).write = body.row [out] := fun out => by
     rw [← reads]
     simp [keyRow, found]
   have one : ∀ out, body.names [out] = [out] := fun out => by
@@ -415,12 +420,21 @@ theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Va
   | none =>
     have run := cachedRow_miss (row := row) hit
     rw [run] at after grows known ⊢
-    have inside : row (freshName state.next) ∈
-        (state.instructions.push (row (freshName state.next))).toList := by simp
+    have pushed : ∀ {next expressions}, ({state with
+        next, rows := state.rows.push (.row (row (freshName state.next))), expressions} :
+          LowerState).instructions = state.instructions.push (row (freshName state.next)).write :=
+      Array.map_push
+    have inside : (row (freshName state.next)).write ∈ ({state with
+        next := state.next + 1, rows := state.rows.push (.row (row (freshName state.next)))
+        expressions := (key, freshName state.next) :: state.expressions} :
+          LowerState).instructions.toList := pushed_row (before := state)
+            (row := .row (row (freshName state.next))) rfl
     refine {
       traced := after, grows, below := known, fact := trivial
-      clean := clean_push clean (ordinary _)
-      quiet := quiet_push (by rw [spelled]; exact (plain.unobserved _).2)
+      clean := clean_push (row := .row (row (freshName state.next))) clean (ordinary _)
+      quiet := quiet_push (row := .row (row (freshName state.next))) (by
+        rw [Emitted.write, spelled]
+        exact (plain.unobserved _).2)
       sound := fun assignment accepted given => ?_
       complete := fun assignment accepted given =>
         ⟨assign assignment (freshName state.next) result, ?_, ?_⟩ }
@@ -434,7 +448,7 @@ theorem runs_row {key : Zkir.ExpressionKey} {row : String → Json} {result : Va
           (assign assignment (freshName state.next) result) := fun name old =>
         assign_other _ _ (old state.next (Nat.le_refl _))
       intro raw member
-      rw [Array.toList_push] at member
+      rw [pushed, Array.toList_push] at member
       rcases List.mem_append.mp member with old | new
       · exact (accepted raw old).frame fun name shown => same name (traced.rows raw old name shown)
       · rw [List.mem_singleton.mp new, spelled,
@@ -502,11 +516,13 @@ private theorem fill_new (assignment : Values) : ∀ {results : List Value} {sta
     exact fill_new _ _
 
 /-- One cached row with a key per output. -/
-theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir.ExpressionKey}
-    (keeps : Keeps True layout names (encodeCachedOutputs opcode inputField value keys))
+theorem runs_group {row : List String → WrittenRow} {opcode inputField : String} {value : Json} {keys : List Zkir.ExpressionKey}
+    (keeps : Keeps True layout names (encodeCachedOutputs row keys))
     (each : ∀ index (inside : index < keys.length), compound keys[index] = false ∧
       position keys[index] = index ∧ ∀ outs, keyRow layout keys[index] outs =
         instruction opcode [(inputField, value), ("outputs", toJson outs)])
+    (shape : ∀ outs, (row outs).write =
+      instruction opcode [(inputField, value), ("outputs", toJson outs)])
     (plain : Body.Plain ⟨opcode, [(inputField, value)], true⟩)
     (ordinary : opcode ≠ "noctium_invalid_lowering")
     (width : results.length = keys.length)
@@ -514,7 +530,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
       evaluate (parameters (instruction opcode [(inputField, value), ("outputs", toJson outs)]))
         (operands assignment
           (instruction opcode [(inputField, value), ("outputs", toJson outs)])) = some results) :
-    Runs evaluate layout names values (encodeCachedOutputs opcode inputField value keys) results
+    Runs evaluate layout names values (encodeCachedOutputs row keys) results
       fun outs => outs.length = keys.length := by
   let body : Body := ⟨opcode, [(inputField, value)], true⟩
   have spelled : ∀ outs : List String, instruction opcode
@@ -531,7 +547,7 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
   intro state traced clean below
   obtain ⟨after, grows, known⟩ := keeps.at state traced (.inr trivial) below
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
-  · have run : (encodeCachedOutputs opcode inputField value keys).run state =
+  · have run : (encodeCachedOutputs row keys).run state =
         ((keys.map fun key => state.expressions.lookup key).filterMap id, state) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit, ite_true]
       rfl
@@ -559,29 +575,35 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     show readText assignment (List.filterMap id _)[index] = some (assignment _)
     rw [same, ReuseReroute.readText_fresh]
   · let outs := (List.range keys.length).map fun index => freshName (state.next + index)
-    let raw := instruction opcode [(inputField, value), ("outputs", toJson outs)]
-    have run : (encodeCachedOutputs opcode inputField value keys).run state = (outs, {state with
+    let raw := Emitted.row (row outs)
+    have written : raw.write = instruction opcode [(inputField, value), ("outputs", toJson outs)] :=
+      shape outs
+    have run : (encodeCachedOutputs row keys).run state = (outs, {state with
         next := state.next + keys.length
-        instructions := state.instructions.push raw
+        rows := state.rows.push raw
         expressions := keys.zip outs ++ state.expressions}) := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
-      change (encodeFreshOutputs opcode inputField value keys).run state = _
+      change (encodeFreshOutputs row keys).run state = _
       simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
       rfl
     rw [run] at after grows known ⊢
     have listed : outs.length = keys.length := by simp [outs]
     refine {
       traced := after, grows, below := known, fact := listed
-      clean := clean_push clean ?_
-      quiet := quiet_push (plain.unobserved outs).2
+      clean := clean_push (row := raw) clean ?_
+      quiet := quiet_push (row := raw) (by rw [written]; exact (plain.unobserved outs).2)
       sound := fun assignment accepted given => reads_list (listed.trans width.symm) ?_
       complete := fun assignment accepted given => ⟨fill assignment state.next results, ?_, ?_⟩ }
-    · show ReuseSemantics.opcode (body.row outs) ≠ _
+    · show ReuseSemantics.opcode raw.write ≠ _
+      rw [written]
+      show ReuseSemantics.opcode (body.row outs) ≠ _
       rw [plain.opcode]
       simpa [body] using ordinary
     · intro index left right
       have held := (determined assignment outs given).mp
-        (accepted raw (by simp [raw]))
+        (accepted _ (by
+          rw [show body.row outs = raw.write from written.symm]
+          exact pushed_row (before := state) rfl))
       change index < outs.length at left
       show readText assignment outs[index] = _
       subst held
@@ -590,7 +612,8 @@ theorem runs_group {opcode inputField : String} {value : Json} {keys : List Zkir
     · have same : Extends state.next assignment (fill assignment state.next results) :=
         fun name old => fill_other _ fun index above => old index above
       intro row member
-      rw [Array.toList_push] at member
+      change row ∈ ((state.rows.push raw).map Emitted.write).toList at member
+      rw [Array.map_push, written, Array.toList_push] at member
       rcases List.mem_append.mp member with old | new
       · exact (accepted row old).frame fun name shown => same name (traced.rows row old name shown)
       · rw [List.mem_singleton.mp new]

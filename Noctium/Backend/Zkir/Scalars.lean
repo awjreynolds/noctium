@@ -4,28 +4,29 @@ namespace Noctium.Backend.Zkir
 
 open Lean
 open Internal
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
 
-def Internal.lowerInputRead (op : String) (raw : Bool) (identifier : String)
-    (ty : Json := nativeType) : LowerM Unit :=
-  unless raw do emit op [("guard", Json.null), ("type", ty), ("output", toJson identifier)]
+def Internal.lowerInputRead (lane : Lane) (raw : Bool) (identifier : String)
+    (ty : String := "Scalar<BLS12-381>") : LowerM Unit :=
+  unless raw do emit (.input lane none ty identifier)
 
-def Internal.lowerInputRequirement (op : String) (raw : Bool)
+def Internal.lowerInputRequirement (lane : Lane) (raw : Bool)
     (spec : Native.InputRequirement) : LowerM Unit := do
-  lowerInputRead op raw spec.identifier
+  lowerInputRead lane raw spec.identifier
   constrainType spec.ty spec.identifier
 
-def Internal.lowerInputRequirements (op : String) (raw : Bool) :
+def Internal.lowerInputRequirements (lane : Lane) (raw : Bool) :
     List Native.InputRequirement → LowerM Unit
   | [] => pure ()
   | spec :: rest => do
-    lowerInputRequirement op raw spec
-    lowerInputRequirements op raw rest
+    lowerInputRequirement lane raw spec
+    lowerInputRequirements lane raw rest
 
 def Internal.lowerJubjubScalarFromNative (native : String) : LowerM String := do
   let key : ExpressionKey := ("jubjub_scalar_from_native", [native], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "jubjub_scalar_from_native" [("native", toJson native), ("output", toJson output)]
+  emit (.scalarFromNative native output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -33,7 +34,7 @@ def Internal.lowerJubjubScalarToNative (scalar : String) : LowerM String := do
   let key : ExpressionKey := ("encode_jubjub_scalar", [scalar], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "encode" [("input", toJson scalar), ("outputs", toJson [output])]
+  emit (.encode scalar [output])
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -41,7 +42,7 @@ def Internal.lowerPointCoordinates (point : String) : LowerM (String × String) 
   if let some outputs := (← get).pointCoordinates.lookup point then return outputs
   let x ← fresh
   let y ← fresh
-  emit "into_coordinates" [("point", toJson point), ("outputs", toJson [x, y])]
+  emit (.intoCoordinates point (x, y))
   modify fun state => {state with pointCoordinates := (point, (x, y)) :: state.pointCoordinates}
   pure (x, y)
 
@@ -49,16 +50,14 @@ def Internal.lowerPointCoordinates (point : String) : LowerM (String × String) 
 FromCoordinates operation. This closes the source/native x roundtrip gap. -/
 def Internal.lowerPointFromCoordinatesFresh (x y : String) : LowerM String := do
   let point ← fresh
-  emit "from_coordinates" [
-    ("inputs", toJson [x, y]),
-    ("output", toJson point)]
+  emit (.fromCoordinates (x, y) point)
   pure point
 
 def Internal.lowerPointFromCoordinatesFinish (key : ExpressionKey)
     (x y point : String) : LowerM String := do
   let (actualX, actualY) ← lowerPointCoordinates point
-  emit "constrain_eq" [("a", toJson x), ("b", toJson actualX)]
-  emit "constrain_eq" [("a", toJson y), ("b", toJson actualY)]
+  emit (.equal x actualX)
+  emit (.equal y actualY)
   modify fun state => {state with expressions := (key, point) :: state.expressions}
   pure point
 
@@ -78,49 +77,49 @@ def Internal.lowerForeignConstant (kind : Foreign.Kind) (encoding : Except Strin
   let key : ExpressionKey := ("load_constant:" ++ kind.nativeName, operands, none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "load_constant" [("type", toJson kind.nativeName), ("encoding", toJson operands), ("output", toJson output)]
+  emit (.constant kind.nativeName operands output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
-def Internal.encodeFreshOutputs (opcode inputField : String) (value : Json)
+def Internal.encodeFreshOutputs (row : List String → WrittenRow)
     (keys : List ExpressionKey) : LowerM (List String) := do
   let outputs ← keys.mapM fun _ => fresh
-  emit opcode [(inputField, value), ("outputs", toJson outputs)]
+  emit (row outputs)
   modify fun state => {state with expressions := keys.zip outputs ++ state.expressions}
   pure outputs
 
 /-- Read the entire group before allocating any new outputs. A partial cache
 hit therefore cannot change the ordering or arity of an encoded value. -/
-def Internal.encodeCachedOutputs (opcode inputField : String) (value : Json)
+def Internal.encodeCachedOutputs (row : List String → WrittenRow)
     (keys : List ExpressionKey) : LowerM (List String) := do
   let expressions := (← get).expressions
   let cached := keys.map (fun key => expressions.lookup key)
   if cached.all Option.isSome then return cached.filterMap id
-  encodeFreshOutputs opcode inputField value keys
+  encodeFreshOutputs row keys
 
 def Internal.encodeForeign (kind : Foreign.Kind) (value : String) : LowerM (List String) :=
   let keys := (List.range kind.encodedFieldCount).map fun index =>
     (("encode_foreign:" ++ kind.nativeName, [value], some index) : ExpressionKey)
-  encodeCachedOutputs "encode" "input" (toJson value) keys
+  encodeCachedOutputs (.encode value) keys
 
 def Internal.assertEqual (left right : String) : LowerM Unit := do
-  let equal ← binary "test_eq" left right
-  emit "assert" [("cond", toJson equal)]
+  let equal ← binary .testEq left right
+  emit (.assert equal)
 
 def Internal.assertForeignNonzero (kind : Foreign.Kind) (value : String) : LowerM Unit := do
   let zero ← lowerForeignConstant kind (match kind with
     | .point curve => .ok (Foreign.identityEncoding curve)
     | _ => Foreign.encodeField kind 0)
-  let equal ← binary "test_eq" value zero
-  let nonzero ← unary "not" equal
-  emit "assert" [("cond", toJson nonzero)]
+  let equal ← binary .testEq value zero
+  let nonzero ← unary .not equal
+  emit (.assert nonzero)
 
 def Internal.lowerForeignUnary (op : Foreign.UnaryOp) (value : String) : LowerM String := do
   match op with
-  | .neg _ => unary "neg" value
+  | .neg _ => unary .neg value
   | .inv field => do
     assertForeignNonzero field.kind value
-    unary "inv" value
+    unary .inv value
   | .x curve | .y curve => do
     if Noctium.Backend.Native.coordinateExtractionRequiresNonidentity curve then
       assertForeignNonzero (.point curve) value
@@ -130,20 +129,20 @@ def Internal.lowerForeignUnary (op : Foreign.UnaryOp) (value : String) : LowerM 
     let key : ExpressionKey := ("ec_mul_generator:" ++ curve.name, [value], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "ec_mul_generator" [("scalar", toJson value), ("output", toJson output)]
+    emit (.mulGenerator value output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
 
 def Internal.lowerForeignBinary (op : Foreign.BinaryOp) (left right : String) : LowerM String := do
   match op with
-  | .add _ => binary "add" left right
-  | .sub _ => binary "add" left (← unary "neg" right)
-  | .mul _ => binary "mul" left right
+  | .add _ => binary .add left right
+  | .sub _ => binary .add left (← unary .neg right)
+  | .mul _ => binary .mul left right
   | .ecMul curve => do
     let key : ExpressionKey := ("ec_mul:" ++ curve.name, [left, right], none)
     if let some existing := (← get).expressions.lookup key then return existing
     let output ← fresh
-    emit "ec_mul" [("a", toJson left), ("scalar", toJson right), ("output", toJson output)]
+    emit (.pointMul left right output)
     modify fun state => {state with expressions := (key, output) :: state.expressions}
     pure output
   | .fromCoordinates curve => do
@@ -152,7 +151,7 @@ def Internal.lowerForeignBinary (op : Foreign.BinaryOp) (left right : String) : 
       | some existing => pure existing
       | none => do
         let output ← fresh
-        emit "from_coordinates" [("inputs", toJson [left, right]), ("output", toJson output)]
+        emit (.fromCoordinates (left, right) output)
         modify fun state => {state with expressions := (key, output) :: state.expressions}
         pure output
     let (x, y) ← lowerPointCoordinates output
@@ -165,8 +164,7 @@ def Internal.lowerTypedBoolConstant (value : Bool) : LowerM String := do
   let key : ExpressionKey := ("load_constant:Bool", [encoded], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "load_constant" [("type", toJson ("Bool" : String)),
-    ("encoding", toJson [encoded]), ("output", toJson output)]
+  emit (.constant "Bool" [encoded] output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
@@ -175,8 +173,7 @@ def Internal.selectOperands (bit yes no : String) : LowerM String := do
   let key : ExpressionKey := ("cond_select", [bit, yes, no], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  emit "cond_select" [("bit", toJson bit), ("a", toJson yes),
-    ("b", toJson no), ("output", toJson output)]
+  emit (.select bit yes no output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   return output
 
@@ -186,27 +183,26 @@ def Internal.lowerNativeToBool (value : String) : LowerM String := do
   let yes ← lowerTypedBoolConstant true
   let no ← lowerTypedBoolConstant false
   let output ← fresh
-  emit "cond_select" [("bit", toJson value), ("a", toJson yes),
-    ("b", toJson no), ("output", toJson output)]
+  emit (.select value yes no output)
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
-def Internal.lowerBoolGate (opcode left right : String) : LowerM String := do
+def Internal.lowerBoolGate (kind : Gate) (left right : String) : LowerM String := do
   let left ← lowerNativeToBool left
   let right ← lowerNativeToBool right
-  let key : ExpressionKey := ("typed_bool:" ++ opcode, [left, right], none)
+  let key : ExpressionKey := ("typed_bool:" ++ kind.opcode, [left, right], none)
   if let some existing := (← get).expressions.lookup key then return existing
   let result ← fresh
-  emit opcode [("inputs", toJson [left, right]), ("output", toJson result)]
+  emit (.gate kind [left, right] result)
   let output ← fresh
-  emit "encode" [("input", toJson result), ("outputs", toJson [output])]
+  emit (.encode result [output])
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   pure output
 
 def Internal.scalePackedBytes (zeroCount : Nat) (value : String) : LowerM String := do
   if zeroCount == 0 || value == "0x00" then pure value
   else
-    binary "mul" (fieldImmediate (256 ^ zeroCount % nativeModulus)) value
+    binary .mul (fieldImmediate (256 ^ zeroCount % nativeModulus)) value
 
 def Internal.packBytesRecAux (zeroCount : Nat) : List String → LowerM String
   | [] => pure "0x00"
@@ -216,8 +212,8 @@ def Internal.packBytesRecAux (zeroCount : Nat) : List String → LowerM String
     else
       let suffix ← packBytesRecAux 0 rest
       let packed ← if suffix == "0x00" then pure byte else do
-        let scaled ← binary "mul" "0x0001" suffix
-        binary "add" byte scaled
+        let scaled ← binary .mul "0x0001" suffix
+        binary .add byte scaled
       scalePackedBytes zeroCount packed
 termination_by bytes => bytes.length
 decreasing_by all_goals simp_wf
@@ -236,37 +232,11 @@ private theorem packBytes_zero_exact (bytes : List String) (state : LowerState)
   simp [packBytes, allZero]
   rfl
 
-def Internal.bytes32Alignment : Json := Json.arr #[Json.mkObj [
-  ("tag", toJson ("atom" : String)),
-  ("value", Json.mkObj [("tag", toJson ("bytes" : String)), ("length", toJson (32 : Nat))])]]
-
-private def bytes32Atom : Json := Json.mkObj [
-  ("tag", toJson ("atom" : String)),
-  ("value", Json.mkObj [("tag", toJson ("bytes" : String)), ("length", toJson (32 : Nat))])]
-
-def Internal.bytes32VectorAlignment (length : Nat) : Json :=
-  Json.arr ((List.replicate length bytes32Atom).toArray)
-
-private def nativeFieldAtom : Json := Json.mkObj [
-  ("tag", toJson ("atom" : String)),
-  ("value", Json.mkObj [("tag", toJson ("field" : String))])]
-
-def Internal.bytesAlignmentAtom (length : Nat) : Json := Json.mkObj [
-  ("tag", toJson ("atom" : String)),
-  ("value", Json.mkObj [("tag", toJson ("bytes" : String)), ("length", toJson length)])]
-
-def Internal.fabHashAlignmentAtoms (layout : Types.Layout) : List Json :=
+def Internal.fabHashAlignmentAtoms (layout : Types.Layout) : List Atom :=
   match Noctium.fabHashLayoutAtoms layout with
-  | .ok descriptors => descriptors.map fun descriptor =>
-      if descriptor == "field" then nativeFieldAtom
-      else match (descriptor.drop 6).toNat? with
-        | some width => bytesAlignmentAtom width
-        | none => Json.null
+  | .ok descriptors => descriptors.filterMap fun descriptor =>
+      if descriptor == "field" then some .field
+      else (descriptor.drop 6).toNat?.map .bytes
   | .error _ => []
-
-def Internal.nativeFieldAlignment : Json := Json.arr #[nativeFieldAtom]
-
-def Internal.nativeFieldVectorAlignment (length : Nat) : Json :=
-  Json.arr ((List.replicate length nativeFieldAtom).toArray)
 
 end Noctium.Backend.Zkir

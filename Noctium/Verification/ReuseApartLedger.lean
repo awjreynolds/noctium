@@ -218,18 +218,15 @@ theorem step_binding (whole : String) (active paired : Option String) {binding :
           have output := "%input_" ++ name
           have bindRead : StateM LowerState Unit := match (generalizing := false) ty with
             | .jubjubScalar => do
-              emit "public_input" [("guard", (active.map toJson).getD Json.null),
-                ("type", nativeType), ("output", toJson output)]
+              emit (.input .publicLane active "Scalar<BLS12-381>" output)
               let scalar ← lowerJubjubScalarFromNative output
               let encoded ← lowerJubjubScalarToNative scalar
-              emit "constrain_eq" [("a", toJson output), ("b", toJson encoded)]
+              emit (.equal output encoded)
               insertAlias whole scalar
             | .foreign kind =>
-              emit "public_input" [("guard", (active.map toJson).getD Json.null),
-                ("type", toJson kind.nativeName), ("output", toJson output)]
+              emit (.input .publicLane active kind.nativeName output)
             | _ => do
-              emit "public_input" [("guard", (active.map toJson).getD Json.null),
-                ("type", nativeType), ("output", toJson output)]
+              emit (.input .publicLane active "Scalar<BLS12-381>" output)
               constrainType ty output
           do
             bindRead
@@ -239,29 +236,24 @@ theorem step_binding (whole : String) (active paired : Option String) {binding :
           have output := "%input_" ++ name
           have bindRead : StateM LowerState Unit := match (generalizing := false) ty with
             | .jubjubScalar => do
-              emit "public_input" [("guard", (paired.map toJson).getD Json.null),
-                ("type", nativeType), ("output", toJson output)]
+              emit (.input .publicLane paired "Scalar<BLS12-381>" output)
               let scalar ← ReuseFree.lowerJubjubScalarFromNative output
               let encoded ← ReuseFree.lowerJubjubScalarToNative scalar
-              emit "constrain_eq" [("a", toJson output), ("b", toJson encoded)]
+              emit (.equal output encoded)
               insertAlias whole scalar
             | .foreign kind =>
-              emit "public_input" [("guard", (paired.map toJson).getD Json.null),
-                ("type", toJson kind.nativeName), ("output", toJson output)]
+              emit (.input .publicLane paired kind.nativeName output)
             | _ => do
-              emit "public_input" [("guard", (paired.map toJson).getD Json.null),
-                ("type", nativeType), ("output", toJson output)]
+              emit (.input .publicLane paired "Scalar<BLS12-381>" output)
               constrainType ty output
           do
             bindRead
             Pure.pure (ForInStep.yield PUnit.unit)) := by
   obtain ⟨name, ty⟩ := binding
   have external : External ("%input_" ++ name) := ⟨name, rfl⟩
-  have consumed : ∀ type : Json, Twin layout Anywhere (fun pairs _ => alike pairs active paired)
-      (emit "public_input" [("guard", (active.map toJson).getD Json.null),
-        ("type", type), ("output", toJson ("%input_" ++ name))])
-      (emit "public_input" [("guard", (paired.map toJson).getD Json.null),
-        ("type", type), ("output", toJson ("%input_" ++ name))]) := fun type => by
+  have consumed : ∀ type : String, Twin layout Anywhere (fun pairs _ => alike pairs active paired)
+      (emit (.input .publicLane active type ("%input_" ++ name)))
+      (emit (.input .publicLane paired type ("%input_" ++ name))) := fun type => by
     refine Twin.emitted fun pairs _ held => .cons ?_ (.cons (.constant _ _)
       (.cons (.text (linked_external external)) .nil))
     cases active <;> cases paired
@@ -290,10 +282,10 @@ theorem step_binding (whole : String) (active paired : Option String) {binding :
       obtain ⟨fresh, rfl⟩ := held
       obtain rfl := Option.some.inj run
       refine Step.naming ?_ ?_ (by simp)
-      · exact names_bind (still_emit _ _) fun _ =>
+      · exact names_bind (still_emit _) fun _ =>
           names_bind (still_lowerJubjubScalarFromNative _) fun _ =>
             names_bind (still_lowerJubjubScalarToNative _) fun _ =>
-              names_bind (still_emit _ _) fun _ => names_insert _ _
+              names_bind (still_emit _) fun _ => names_insert _ _
       · exact (Twin.bind (consumed _) fun _ _ => twin_scalarBridge _ external name).anywhere
     · cases run
   | foreign kind =>
@@ -301,7 +293,7 @@ theorem step_binding (whole : String) (active paired : Option String) {binding :
     split at run
     · next fresh =>
       cases run
-      exact Step.read (still_emit _ _) (consumed _) (by simpa using fresh) (by simp)
+      exact Step.read (still_emit _) (consumed _) (by simpa using fresh) (by simp)
         fun _ => .silent (by simp)
     · cases run
   | _ =>
@@ -309,7 +301,7 @@ theorem step_binding (whole : String) (active paired : Option String) {binding :
     split at run
     · next fresh =>
       cases run
-      refine Step.read (still_bind (still_emit _ _) fun _ => still_constrainType _ _)
+      refine Step.read (still_bind (still_emit _) fun _ => still_constrainType _ _)
         (Twin.bind (consumed _) fun _ _ =>
           (twin_constrainType _).weaken fun _ _ _ => linked_external external)
         (by simpa using fresh) (by simp) fun state =>
@@ -770,7 +762,7 @@ theorem step_guarded {guard : Expr .bool} (valid : guard.validate caps env = .ok
       (bindPublicGuarded guard values) (ReuseFree.bindPublicGuarded guard others) := by
   unfold bindPublicGuarded ReuseFree.bindPublicGuarded
   refine Step.chain (others := []) (Step.lower (part := .value guard) valid (still_lowerExpr _)
-    (twin_lowerExpr fab valid) fun _ => rfl) fun text paired => Step.still (still_emit _ _) ?_
+    (twin_lowerExpr fab valid) fun _ => rfl) fun text paired => Step.still (still_emit _) ?_
   exact Twin.anywhere (Twin.emitted fun _ _ held =>
     .cons (.text held.1) (.cons (.list held.2) .nil))
 
@@ -884,8 +876,8 @@ theorem call_step (fab : FabLayouts layout) {other : Capabilities}
     fun _ _ => Step.chain (step_aliases fab outputs) fun _ _ => Step.chain (step_reads fab reads)
       fun _ _ => Step.chain (step_constraints fab guards) fun _ _ => Step.chain
         (step_operations fab aligned checked operations) fun _ _ => (Step.chain (step_returns fab jubjub foreign_
-          returned) fun values others => Step.still (still_emit "output" [("vals", toJson values)])
-            (Twin.anywhere (Twin.emitted (second := [("vals", toJson others)]) fun _ _ held =>
+          returned) fun values others => Step.still (still_emit _)
+            (Twin.anywhere (Twin.emitted (first := .output values) (second := .output others) fun _ _ held =>
               .cons (.list held.1) .nil))).weaken (fewer := entry.returns.flatMap returnParts)
                 (fun _ _ held => held) (by simp)
   obtain ⟨more, _, _, _, done, _, seen⟩ := rest _ _ pairs (entrypoint_inputs distinct) matched

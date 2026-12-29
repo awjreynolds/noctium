@@ -167,7 +167,7 @@ private theorem alignment_ok (xs : List Atom) :
   readArray_print readAtom Atom.print (by intro x; cases x <;> rfl) xs
 
 private theorem guard_ok (g : Option Operand) :
-    readGuard (g.elim .null (toJson ∘ Operand.text)) = .ok g := by
+    readGuard ((g.map Operand.text).elim .null toJson) = .ok g := by
   cases g with
   | none => rfl
   | some x =>
@@ -185,7 +185,7 @@ private theorem input_roundTrip (lane : Lane) (guard : Option Operand) (type : S
     RoundTrip (Row.input lane guard type dst) := by
   unfold RoundTrip
   cases lane <;>
-    change (do return Row.input _ (← readGuard (guard.elim .null (toJson ∘ Operand.text))) type dst) = _
+    change (do return Row.input _ (← readGuard ((guard.map Operand.text).elim .null toJson)) type dst) = _
   all_goals finish_row
 
 private theorem constant_roundTrip (type : String) (encoding : List Immediate) (dst : String) :

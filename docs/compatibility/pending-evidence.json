@@ -3263,7 +3263,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "aeb6ea915016bd91254edea6f9975fca7a7b90603687645c708da425132d68f6"
+      "digest": "d4c1e5dde8ec8d034a59ee3819a9fa88fe265619ea8f7f8e2bf602551ec99c18"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

@@ -8,8 +8,8 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCod
   ReuseTrace
   ReuseTactic
 
-open Noctium.Backend.Zkir.Internal (rejectLowering insertAlias insertByteAlias lowerPersistentHash bytes32Alignment
-  nativeFieldAlignment bytes32VectorAlignment nativeFieldVectorAlignment
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (rejectLowering insertAlias insertByteAlias lowerPersistentHash
   lowerAlignedDigest encodeCachedOutputs encodeFreshOutputs encodeForeign selectOperands)
 
 variable {layout : String → Json} {inputs : List String} {clean : Prop}
@@ -23,7 +23,7 @@ theorem rename {state : LowerState} (traced : Traced layout state)
     Traced layout {state with aliases, byteAliases} ∧
       Grows state {state with aliases, byteAliases} := by
   have grows : Grows state {state with aliases, byteAliases} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
   exact ⟨{
     built := traced.built
     rows := traced.rows
@@ -220,69 +220,67 @@ theorem keeps_shaped [Texts α] {operation shape : StateM LowerState α}
     (keeps : Keeps clean layout inputs shape) (same : operation = shape) :
     Keeps clean layout inputs operation := same ▸ keeps
 
-theorem keeps_hashRow (op : String) (known : op ∈ ["hash_to_curve", "transient_hash"])
-    (operands : List String) : Keeps clean layout operands (cachedRow (op, operands, none)
-      fun out => instruction op [("inputs", toJson operands), ("output", toJson out)]) := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at known
-  rcases known with rfl | rfl
-  · exact keeps_plainRow (stem := "hash_to_curve") (by decide) (by decide)
-      (fun _ out => hashToCurve_row layout out operands) (by list_names)
-  · exact keeps_plainRow (stem := "transient_hash") (by decide) (by decide)
-      (fun _ out => transientHash_row layout out operands) (by list_names)
+theorem keeps_curveRow (operands : List String) :
+    Keeps clean layout operands (cachedRow ("hash_to_curve", operands, none) (.hashToCurve operands)) :=
+  keeps_plainRow (stem := "hash_to_curve") (by decide) (by decide)
+    (fun _ out => hashToCurve_row layout out operands) (by list_names)
+
+theorem keeps_hashRow (operands : List String) :
+    Keeps clean layout operands
+      (cachedRow ("transient_hash", operands, none) (.transientHash operands)) :=
+  keeps_plainRow (stem := "transient_hash") (by decide) (by decide)
+    (fun _ out => transientHash_row layout out operands) (by list_names)
 
 theorem keeps_jubjubGeneratorRow (scalar : String) :
-    Keeps clean layout [scalar] (cachedRow ("ec_mul_generator", [scalar], none) fun out =>
-      instruction "ec_mul_generator" [("scalar", toJson scalar), ("output", toJson out)]) :=
+    Keeps clean layout [scalar] (cachedRow ("ec_mul_generator", [scalar], none) fun out => .mulGenerator scalar out) :=
   keeps_plainRow (stem := "ec_mul_generator") (by decide) (by decide)
     (fun _ out => jubjubGenerator_row layout scalar out) (by row_names)
 
 theorem keeps_jubjubMulRow (point scalar : String) :
-    Keeps clean layout [point, scalar] (cachedRow ("ec_mul", [point, scalar], none) fun out =>
-      instruction "ec_mul" [("a", toJson point), ("scalar", toJson scalar),
-        ("output", toJson out)]) :=
+    Keeps clean layout [point, scalar] (cachedRow ("ec_mul", [point, scalar], none) fun out => .pointMul point scalar out) :=
   keeps_plainRow (stem := "ec_mul") (by decide) (by decide)
     (fun _ out => jubjubMul_row layout point scalar out) (by row_names)
 
 @[keep_rule] theorem keeps_hash32 (operands : List String) :
-    Keeps clean layout operands (lowerPersistentHash "bytes32" bytes32Alignment operands) :=
+    Keeps clean layout operands (lowerPersistentHash "bytes32" [.bytes 32] operands) :=
   keeps_persistentHash _ _ _ fun _ => alignment_bytes32 layout
 
 @[keep_rule] theorem keeps_hashNative (operands : List String) : Keeps clean layout operands
-    (lowerPersistentHash "native-field" nativeFieldAlignment operands) :=
+    (lowerPersistentHash "native-field" [.field] operands) :=
   keeps_persistentHash _ _ _ fun _ => alignment_nativeField layout
 
 @[keep_rule] theorem keeps_hash32Vector (count : Nat) (operands : List String) :
     Keeps clean layout operands (lowerPersistentHash ("bytes32-vector:" ++ toString count)
-      (bytes32VectorAlignment count) operands) :=
+      (List.replicate count (.bytes 32)) operands) :=
   keeps_persistentHash _ _ _ fun _ => alignment_bytes32Vector layout count
 
 @[keep_rule] theorem keeps_hashNativeVector (count : Nat) (operands : List String) :
     Keeps clean layout operands (lowerPersistentHash ("native-field-vector:" ++ toString count)
-      (nativeFieldVectorAlignment count) operands) :=
+      (List.replicate count .field) operands) :=
   keeps_persistentHash _ _ _ fun _ => alignment_nativeVector layout count
 
-theorem keeps_sha512Fab (fingerprint : String) (alignment : Json) (operands : List String)
-    (same : clean → layout ("fab:" ++ fingerprint) = alignment) :
-    Keeps clean layout operands (lowerAlignedDigest "sha512" 64 alignment operands
+theorem keeps_sha512Fab (fingerprint : String) (alignment : List Atom) (operands : List String)
+    (same : clean → layout ("fab:" ++ fingerprint) = printed alignment) :
+    Keeps clean layout operands (lowerAlignedDigest .sha512 64 alignment operands
       ("sha512_fab:" ++ fingerprint, operands, none)) := by
   refine keeps_alignedDigest _ _ _ _ _ ?_ fun holds out => ?_
   · tagged_key "sha512_fab" fingerprint
-  · rw [sha512Fab_row, same holds]
+  · rw [sha512Fab_row, same holds]; rfl
 
-theorem keeps_keccak256Fab (fingerprint : String) (alignment : Json) (operands : List String)
-    (same : clean → layout ("fab:" ++ fingerprint) = alignment) :
-    Keeps clean layout operands (lowerAlignedDigest "keccak256" 32 alignment operands
+theorem keeps_keccak256Fab (fingerprint : String) (alignment : List Atom) (operands : List String)
+    (same : clean → layout ("fab:" ++ fingerprint) = printed alignment) :
+    Keeps clean layout operands (lowerAlignedDigest .keccak256 32 alignment operands
       ("keccak256_fab:" ++ fingerprint, operands, none)) := by
   refine keeps_alignedDigest _ _ _ _ _ ?_ fun holds out => ?_
   · tagged_key "keccak256_fab" fingerprint
-  · rw [keccak256Fab_row, same holds]
+  · rw [keccak256Fab_row, same holds]; rfl
 
 /-- Every encoded group has one name per key. -/
-theorem encodeCachedOutputs_length (opcode inputField : String) (value : Json)
+theorem encodeCachedOutputs_length (row : List String → WrittenRow)
     (keys : List Zkir.ExpressionKey) (state : LowerState) :
-    ((encodeCachedOutputs opcode inputField value keys).run state).1.length = keys.length := by
+    ((encodeCachedOutputs row keys).run state).1.length = keys.length := by
   by_cases hit : (keys.map fun key => state.expressions.lookup key).all Option.isSome
-  · have run : ((encodeCachedOutputs opcode inputField value keys).run state).1 =
+  · have run : ((encodeCachedOutputs row keys).run state).1 =
         (keys.map fun key => state.expressions.lookup key).filterMap id := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit, ite_true]
       rfl
@@ -296,7 +294,7 @@ theorem encodeCachedOutputs_length (opcode inputField : String) (value : Json)
       rw [List.map_cons, held, List.filterMap_cons_some (by rfl), List.length_cons, ih hit.2]
       rfl
   · simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
-    change ((encodeFreshOutputs opcode inputField value keys).run state).1.length = _
+    change ((encodeFreshOutputs row keys).run state).1.length = _
     simp only [encodeFreshOutputs, StateT.run_bind, fresh_names]
     change (List.map _ (List.range keys.length)).length = _
     simp
