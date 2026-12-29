@@ -42,6 +42,7 @@ async function talk(child, request, approve, identify) {
   answer(request)
   try {
     for await (const line of createInterface({ input: child.stdout })) {
+      if (outcome) throw Error("Unexpected message after a terminal reply.")
       const [kind, value] = message(line)
       if (kind === "quote") answer({ approved: await approve(Object.freeze(value)) === true })
       else if (kind === "identify") answer(await identified(identify))
@@ -60,8 +61,9 @@ async function exchange(client, request, approve, identify) {
   if (end.status === "rejected") throw end.reason
   if (conversation.status === "rejected") throw conversation.reason
   const outcome = conversation.value
-  if (outcome?.kind === "view") return outcome.value
-  throw Error(outcome?.value ?? "The project client stopped without a result. Run read to settle the original transaction.",
+  if (outcome?.kind === "view" && end.value === 0) return outcome.value
+  if (outcome?.kind === "refusal") throw Error(outcome.value, { cause: unsent })
+  throw Error("The project client stopped without a result. Run read to settle the original transaction.",
     { cause: unsent })
 }
 
