@@ -380,6 +380,12 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     let offer =
         noctium_runtime::assembly::CompositionOffer::from_public_bytes(&offer_bytes).unwrap();
     assert_eq!(offer.public_bytes().unwrap(), offer_bytes);
+    let empty_balance = callee()
+        .composition_offer(&INITIAL_PARAMETERS)
+        .unwrap()
+        .public_bytes()
+        .unwrap();
+    assert_ne!(offer_bytes, empty_balance);
     let mut extra = offer_bytes;
     extra.push(0);
     exact::refused(

@@ -80,7 +80,13 @@ fn offers(
     let mut rng = StdRng::seed_from_u64(7);
     let key = encryption::SecretKey::new(&mut rng);
     let wallet = WalletCoins {
-        encryption_keys: BTreeMap::from([(USER, key.public_key())]),
+        encryption_keys: BTreeMap::from([
+            (USER, key.public_key()),
+            (
+                PublicKey(HashOutput([2; 32])),
+                encryption::SecretKey::new(&mut StdRng::seed_from_u64(8)).public_key(),
+            ),
+        ]),
         ..wallet
     };
     shielded_offers(calls, state, wallet, &mut rng)
@@ -459,6 +465,26 @@ fn wallet_coins_go_to_the_part_that_needs_their_color() -> Result<()> {
     let paid = [coin(1, 10), coin(2, 5), coin(3, 3)];
     let offers = halves.offers(&state, wallet(&paid, &[coin(30, 4)])?)?;
     ensure!(both(&offers)? == (Some((2, 1, 0)), Some((1, 2, 0))));
+
+    let guaranteed = offers.guaranteed.as_ref().unwrap();
+    let fallible = offers.fallible.as_ref().unwrap();
+    for (part, inputs) in [(guaranteed, &paid[1..]), (fallible, &paid[..1])] {
+        for input in inputs {
+            let expected = input.nullifier(&SenderEvidence::Contract(B));
+            assert!(
+                part.inputs
+                    .iter_deref()
+                    .any(|coin| coin.nullifier == expected)
+            );
+        }
+    }
+    let change = coin(30, 4).commitment(&Recipient::User(USER));
+    assert!(
+        fallible
+            .outputs
+            .iter_deref()
+            .any(|output| output.coin_com == change)
+    );
 
     let error = message(halves.offers(&state, wallet(&paid, &[coin(30, 3)])?));
     ensure!(error.contains("do not divide"), "{error}");
