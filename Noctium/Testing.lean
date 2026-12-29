@@ -1,6 +1,6 @@
 import Noctium.EntryPointHash
 import Noctium.Testing.Check
-import Noctium.Compile.Witness
+import Noctium.Testing.Wallet
 import Noctium.Frontend
 
 namespace Noctium.Testing
@@ -500,6 +500,7 @@ structure Action (contract : Contract) where
   constraints : List String
   reads : List (String × String)
   stages : List (String × String)
+  schedule : Except String (List Helpers.WitnessCallBinding) := .ok []
 
 section
 variable {contract : Contract}
@@ -562,8 +563,9 @@ private def perform (before : Snapshot contract) (action : Action contract)
   for (slot, key) in action.reads do
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
-  let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let ctx := Hash.supply { context with blockTimeSeconds := (← get).seconds } (← get).hashes
+  inputs ← liftM (← liftM (Hash.capture (Wallet.selectInputs ctx operation.circuit inputs action.schedule)))
+  let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
@@ -812,51 +814,8 @@ private def treeReaders (source : Ident) (field : String → Ident) (name : Stri
         | _ => none))
   | _ => throwError "unsupported test state {name}: {repr schema}"
 
-private structure Hosted where
-  cells : List (String × Ty) := []
-  reads : List (String × String) := []
-  stages : List (String × String) := []
-  providers : List (String × String) := []
-  assertions : List String := []
-
 private def privateName (key : String) : String :=
   String.intercalate "_" ((key.splitOn "/").drop 1 |>.map fun part => (part.splitOn ".").getLast!)
-
-private def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := do
-  let some info := (witnessRegistry.getState (← getEnv)).find? (·.declaration.toString == declaration)
-    | if circuit.privateOrigins.isEmpty then return {}
-      else throwError "unsupported private state: {circuit.name}"
-  let program ← unsafe Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
-  let .ok compiled := Witness.compile program info.exportName circuit.name info.outputName
-    | throwError "unsupported witness: {circuit.name}"
-  let some exported := program.exports.find? (·.name == info.exportName)
-    | throwError "missing witness export"
-  let some decl := program.declarations.find? (·.id == exported.target)
-    | throwError "missing witness declaration"
-  let mut plan : Hosted := {}
-  let mut bindings := exported.inputs.map fun input => (input.name, input.name)
-  for stmt in decl.body do
-    match stmt with
-    | .bind localName (.scalar ty) (.at _ (.witnessCall site provider _)) =>
-      let some binding := compiled.calls.find? (·.site == site) | throwError "missing witness site {site}"
-      let [slot] := binding.inputs | throwError "unsupported witness result: {provider}"
-      let some signature := program.witnesses.find? (·.name == provider)
-        | throwError "missing witness signature: {provider}"
-      bindings := (localName, slot) :: bindings
-      if let some key := signature.privateKey then
-        plan := { plan with cells := (key, ty) :: plan.cells, reads := (slot, key) :: plan.reads }
-      else
-        let label := (provider.splitOn ".").getLast!
-        plan := { plan with providers := (slot, label) :: plan.providers }
-    | .stage _ key (.scalar ty) (.at _ (.ref source)) =>
-      let some slot := bindings.lookup source | throwError "unsupported private stage source: {source}"
-      plan := { plan with cells := (key, ty) :: plan.cells, stages := plan.stages ++ [(key, slot)] }
-    | .assert _ (some msg) => plan := { plan with assertions := plan.assertions ++ [msg] }
-    | .return .. => pure ()
-    | _ => throwError "unsupported private state statement in {circuit.name}"
-  unless compiled.calls.length == plan.reads.length + plan.providers.length do
-    throwError "unsupported private calls: {circuit.name}"
-  return plan
 
 elab "test_interface " source:ident : command => do
   let name ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -870,7 +829,7 @@ elab "test_interface " source:ident : command => do
     return (p.name, ty)
   let (params, args) ← arguments parameters
   let declared := fun (circuit : Circuit) => return circuitDeclaration (← getEnv) name circuit.name
-  let plans ← contract.entrypoints.mapM fun op => do hosted op.circuit (← declared op.circuit)
+  let plans ← contract.entrypoints.mapM fun op => do Wallet.hosted op.circuit (← declared op.circuit)
   let cells := (plans.flatMap (·.cells)).eraseDups
   let (walletParams, wallet) ← arguments cells (cells.map fun (key, _) => (key, privateName key))
   let deployParams := params ++ walletParams
@@ -903,8 +862,9 @@ elab "test_interface " source:ident : command => do
     for row in messages (← declared «entry».circuit).toName none do
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       constraints := constraints.push (quote msg)
+    let schedule := plan.schedule?.getD (← `(Except.ok []))
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
-      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages)⟩))
+      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages), $schedule⟩))
   for state in contract.state do
     match state.kind with
     | .cell ty =>

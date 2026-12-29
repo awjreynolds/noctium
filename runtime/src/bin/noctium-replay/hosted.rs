@@ -1,5 +1,7 @@
+#[path = "hosted/values.rs"]
+mod values;
 use super::{Call, Fields};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use noctium_runtime::{
     control::{InvocationTarget, Session},
     host,
@@ -45,12 +47,14 @@ impl Hosted {
 
     pub(super) fn check(&self, call: &Call, index: usize, address: &str) -> Result<Json> {
         let attempt = format!("{index:064x}");
+        let registry = values::registry(&self.binding)?;
         let mut inputs = Fields::new();
-        for row in rows(&self.control, "inputs")? {
+        for row in rows(&self.binding, "inputBindings")? {
             let key = label(row, "name")?;
-            inputs.insert(
-                key.into(),
-                call.inputs.get(key).context("witness input")?.clone(),
+            let value = values::assemble(&registry, row, label(row, "type")?, &call.inputs)?;
+            ensure!(
+                inputs.insert(key.into(), value).is_none(),
+                "duplicate witness input"
             );
         }
         let mut session = Session::from_json_with_invocation_target(
@@ -63,35 +67,37 @@ impl Hosted {
                 entrypoint: call.operation.clone(),
             }),
         )?;
-        for row in rows(&self.binding, "calls")? {
+        let calls = rows(&self.binding, "calls")?;
+        let mut next = 0;
+        loop {
             let status = session.advance()?;
+            if status["status"] == "completed" {
+                break;
+            }
+            ensure!(status["status"] == "need_host", "private control execution");
+            let ordinal = session.pending_native_ordinal()?;
+            ensure!(ordinal >= next, "witness order");
+            next = ordinal + 1;
+            let row = calls.get(ordinal).context("missing witness binding")?;
             let req = &status["request"];
-            ensure!(
-                status["status"] == "need_host" && req["name"] == row["name"],
-                "unexpected witness request"
-            );
-            let [slot] = rows(row, "inputs")? else {
-                bail!("unsupported witness result")
-            };
+            ensure!(req["name"] == row["name"], "unexpected witness request");
             let value = if req["operation"] == host::READ {
                 let private = session.private_request()?;
-                call.wallet
-                    .get(label(&private["arguments"], "key")?)
+                let key = label(&private["arguments"], "key")?;
+                private["invocationWrites"]
+                    .get(key)
+                    .and_then(|write| write.get("value"))
+                    .or_else(|| call.wallet.get(key))
                     .context("private read")?
+                    .clone()
             } else {
-                call.inputs
-                    .get(slot.as_str().context("witness slot")?)
-                    .context("provider value")?
+                values::assemble(&registry, row, label(row, "resultType")?, &call.inputs)?
             };
             session.resume_typed(serde_json::from_value(json!({
                 "protocolVersion":2,"requestId":req["requestId"],"attemptId":attempt,"outcome":"value",
                 "operation":req["operation"],"capability":req["capability"],"schema":req["schema"],"value":value
             }))?)?;
         }
-        ensure!(
-            session.advance()?["status"] == "completed",
-            "private control execution"
-        );
         let completion = session.private_completion(&self.relation)?;
         ensure!(
             completion["inputs"] == json!(call.inputs),

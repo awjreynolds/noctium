@@ -27,7 +27,7 @@ for suite in examples/EligibilityEscrow/Tests.lean examples/PrivateClaim/Tests.l
   grep -Fq 'PASS compiled circuit replay (' "$report"
 done
 PYTHONPATH=tests python3 -B -m unittest -v tests/test_replay_preparation.py tests/test_replay_steps.py \
-  tests/test_replay_hash.py tests/test_replay_identity.py tests/test_language_guidance.py
+  tests/test_replay_hash.py tests/test_replay_wallet.py tests/test_replay_identity.py tests/test_language_guidance.py
 bash tests/owned.sh
 
 expect_failure() {
