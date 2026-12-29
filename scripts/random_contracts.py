@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -379,21 +380,21 @@ def shorter(choices, width):
     return found
 
 
-def shrink(env, result, workers=4, rounds=60):
-    """Return the shortest choices found that still fail in the same way."""
+def shrink(env, result, workers=4, seconds=60):
+    """Return the shortest choices found in this time that still fail in the same way."""
     wanted = failure(result)
     best = list(result["choices"])
     width = max(len(best) // 2, 1)
     seen = set()
-    while rounds > 0:
-        candidates = [one for one in shorter(best, width) if tuple(one) not in seen][:120]
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        candidates = [one for one in shorter(best, width) if tuple(one) not in seen][: 8 * workers]
         seen.update(map(tuple, candidates))
         if not candidates:
             if width == 1:
                 break
             width //= 2
             continue
-        rounds -= 1
         jobs = [{"name": f"s{index}", "choices": one} for index, one in enumerate(candidates)]
         answers = run_jobs(env, jobs, workers, size=max(len(jobs) // workers, 1))
         good = [answer["choices"] for answer in answers if failure(answer) == wanted]
