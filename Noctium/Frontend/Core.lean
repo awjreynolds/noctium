@@ -1131,11 +1131,6 @@ private def circuitScope (env : Bindings) (nominalUInts : CircuitNominalEnv)
   bindings := env, nominalUInts, nominalFields
   traces := measuredTraces (withContractAddresses contractRefs traces)}
 
-private def checkedCircuitValue (scope : NameScope) (contractRefs : List (String × Name))
-    (value : TSyntax `nlexpr) (target : CircuitSourceType) : CommandElabM Checked :=
-  if target.nominalField.isSome || scope.mentionsField value then checkedIn scope value target
-  else checkedValue scope contractRefs value target
-
 private structure LedgerFunction where
   name : Name
   parameters : List (String × CircuitSourceType)
@@ -1347,7 +1342,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
         let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar (readTree value)
-        let checked ← checkedCircuitValue
+        let checked ← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
         let value := checked.term
@@ -1371,7 +1366,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
       | `(nlcstmt| assert $value:nlexpr, $_:str) =>
         let value ← resolveCircuitTupleProjections tupleInputs value
-        constraints := constraints.push (← checkedCircuitValue
+        constraints := constraints.push (← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value {type := .bool}).term
       | `(nlcstmt| output $id:ident : $ty:nltype := $value:nlexpr) =>
@@ -1387,7 +1382,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
-        let checked ← checkedCircuitValue
+        let checked ← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
         unless checked.trace.leaf matches .raw do
