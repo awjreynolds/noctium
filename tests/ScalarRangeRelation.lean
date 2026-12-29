@@ -61,4 +61,18 @@ example (hash : Hash) (witness : Assignment) (destination : String) :
       (.lessThan (.immediate (scalar 16)) (.immediate (scalar 0)) 1 destination) :=
   fun holds => absurd holds.1.1 (Nat.lt_irrefl _)
 
+/-- Without a range row, the circuit of a three-bit comparison fixes the result for 8 and 9. -/
+example (hash : Hash) (witness : Assignment) (destination : String) :
+    Instruction.Holds hash witness
+      (.lessThan (.immediate (scalar 8)) (.immediate (scalar 9)) 3 destination) ↔
+      witness destination = one :=
+  ⟨fun holds => holds.2, fun result =>
+    ⟨⟨show (8 : Nat) < 16 by decide, show (9 : Nat) < 16 by decide⟩, result⟩⟩
+
+example (hash : Hash) (witness : Assignment) (destination : String)
+    (result : witness destination = zero) :
+    ¬Instruction.Holds hash witness
+      (.lessThan (.immediate (scalar 8)) (.immediate (scalar 9)) 3 destination) :=
+  fun holds => zero_ne_one (result.symm.trans holds.2)
+
 end ScalarRangeRelationTests

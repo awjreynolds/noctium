@@ -249,4 +249,11 @@ example : ∀ row ∈ [(1, 4), (3, 4), (4, 4), (5, 6), (8, 8)], ∀ output ctx h
     exact ⟨⟨by decide, rfl⟩, ⟨by decide, rfl⟩, fun held => absurd held.1.1 (Nat.lt_irrefl _),
       fun held => absurd held.1.2 (Nat.lt_irrefl _)⟩
 
+example (ctx : EvalContext) (hash : Hash) :
+    (Constraint.lessThan (compared 8 9).1 (compared 8 9).2 3 "%d").Holds ctx hash (carries one) ∧
+      ¬(Constraint.lessThan (compared 8 9).1 (compared 8 9).2 3 "%d").Holds ctx hash
+        (carries zero) ∧
+      ¬(Constraint.lessThan (compared 8 9).1 (compared 8 9).2 3 "%d").Tested (carries one) :=
+  ⟨⟨by decide, rfl⟩, fun held => zero_ne_one held.2, fun held => absurd held.1 (by decide)⟩
+
 end Meaning

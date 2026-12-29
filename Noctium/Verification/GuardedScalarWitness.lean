@@ -89,9 +89,6 @@ theorem build_of_scope (hash : Hash) (seed target : Assignment) (bytes : Artifac
       seed name = target name)
     (holds : ∀ instruction, GuardedScalarRows.Row.strict instruction ∈ view.rows →
       Instruction.Holds hash target instruction)
-    (widths : ∀ left right width destination,
-      GuardedScalarRows.Row.strict (.lessThan left right width destination) ∈ view.rows →
-      (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width)
     (observations : List GuardedImpactObservation.Observation)
     (targetConsumed : GuardedStatementConsumption.consumeArtifact bytes target transcript =
       some observations) :
@@ -104,7 +101,7 @@ theorem build_of_scope (hash : Hash) (seed target : Assignment) (bytes : Artifac
   obtain ⟨assignment, assembled, agrees, ordinary⟩ :=
     GuardedScalarWitnessAssembly.assemble_of_scope hash seed target view.header.arguments
       rawRows.toList view.rows finalNames validArgs distinctInputs scope
-      inputAgreement holds widths
+      inputAgreement holds
   have constraints : GuardedScalarWitnessCheck.check hash assignment.val view.rows = true := by
     apply GuardedScalarWitnessCheck.check_complete
     intro row present
@@ -326,20 +323,6 @@ theorem build_of_lowered_scalar_artifact (hash : Hash) (seed target : Assignment
       ∀ name ∈ finalNames, built.assignment name = target name := by
   obtain ⟨validArgs, inputNames, distinct, finalNames, scope⟩ := lowered_scalar_scope
     state sourceEntry rewrites shape json view rawRows lowered expected scalarSchema pinned raw
-  obtain ⟨decodedRows, foundRows, decoded⟩ := GuardedZkirArtifact.decodeView_rows pinned
-  have decodedSame := Except.ok.inj (foundRows.symm.trans raw)
-  subst decodedRows
-  have ordinary : ∀ row ∈ view.rows, GuardedImpactTranscript.ordinaryHolds hash target row := by
-    intro row present
-    cases row with
-    | strict instruction => exact holds instruction present
-    | publicInput => trivial
-    | impact => trivial
-  have widths := GuardedZkirRequirements.lowerEntrypoint_guardedRows_comparison_bounds
-    rewrites lowered raw decoded (fun _ accepted => by
-      have same := Except.ok.inj (accepted.symm.trans expected)
-      subst_vars
-      exact scalarSchema) ordinary
   have seedAgreement : ∀ name ∈
       view.header.arguments ++ GuardedScalarWitnessAssembly.inputOutputs view.rows,
       seed name = target name := by
@@ -351,7 +334,7 @@ theorem build_of_lowered_scalar_artifact (hash : Hash) (seed target : Assignment
     (GenericStateEncoding.eraseDups_eq_self_of_nodup _ distinct)
   obtain ⟨built, assembled, sameObservations, agrees⟩ :=
     build_of_scope hash seed target bytes json transcript view rawRows finalNames parsed
-      checked pinned raw validArgs distinctLength scope seedAgreement holds widths
+      checked pinned raw validArgs distinctLength scope seedAgreement holds
       observations targetConsumed
   exact ⟨finalNames, built, scope, assembled, sameObservations, agrees⟩
 

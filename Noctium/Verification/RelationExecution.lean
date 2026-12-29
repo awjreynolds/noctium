@@ -97,7 +97,6 @@ def resolve (bindings : Bindings) : Operand → Option Term
   | .immediate value => some (.const value)
   | .reference name => bindings.lookup name
 
-/-- A native comparison is specified only for operands which fit its width. -/
 def bounded (known : List Condition) (width : Nat) : Term → Bool
   | .const value => decide (value.val < 2 ^ width)
   | term => known.any fun

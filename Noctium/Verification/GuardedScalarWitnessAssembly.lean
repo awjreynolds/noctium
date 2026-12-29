@@ -1591,13 +1591,10 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
       ∀ target : Assignment,
         (∀ name ∈ registered, initial.val name = target name) →
         (∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) →
-        (∀ left right width destination,
-          .strict (.lessThan left right width destination) ∈ rows →
-          (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) →
         ∀ name ∈ finalNames, witness.val name = target name := by
   induction scope generalizing initial with
   | nil => exact ⟨initial, by simp [assembleRows, Pure.pure, Except.pure],
-    fun _ agrees _ _ => agrees⟩
+    fun _ agrees _ => agrees⟩
   | @cons registered raw row rawTail rowTail finalNames refs fresh tail ih =>
     have referenced : ((rowReferences raw row).all registered.contains) = true := by
       apply List.all_eq_true.mpr
@@ -1610,10 +1607,8 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
         rfl
       simp only [destinationEq, Option.toList_none, List.nil_append] at ih
       obtain ⟨witness, runs, agrees⟩ := ih protectedRegistered initial
-      refine ⟨witness, ?_, fun target seedAgreement holds widths => agrees target seedAgreement
-        (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))
-        (fun left right width destination present =>
-          widths left right width destination (List.mem_cons_of_mem _ present))⟩
+      refine ⟨witness, ?_, fun target seedAgreement holds => agrees target seedAgreement
+        (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))⟩
       simpa [assembleRows, referenced, defined, ensure, Bind.bind, Except.bind] using runs
     | some pair =>
       rcases pair with ⟨destination, value⟩
@@ -1639,7 +1634,7 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
       refine ⟨witness, ?_, ?_⟩
       · simpa [assembleRows, referenced, defined, admitted, next,
           ensure, Bind.bind, Except.bind] using runs
-      · intro target seedAgreement holds widths
+      · intro target seedAgreement holds
         have targetDefined : definitionValue hash raw target row = some (destination, value) := by
           rw [← definitionValue_agrees (hash := hash) (raw := raw) (row := row)
             (left := initial.val) (right := target) (fun name used => seedAgreement name (refs name used))]
@@ -1647,7 +1642,6 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
         have outputEq := definitionValue_holds targetDefined
           (fun instruction same => holds instruction (by simp [same]))
         apply agrees target _ (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))
-          (fun left right width dest present => widths left right width dest (List.mem_cons_of_mem _ present))
         intro name present
         rcases List.mem_cons.mp present with same | present
         · subst name
@@ -1671,8 +1665,6 @@ theorem assemble_with_scope (hash : Hash) (seed : Assignment)
       ∀ target : Assignment,
         (∀ name ∈ arguments ++ inputOutputs rows, seed name = target name) →
         (∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) →
-        (∀ left right width destination, .strict (.lessThan left right width destination) ∈ rows →
-          (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) →
         ∀ name ∈ finalNames, witness.val name = target name := by
   let protectedNames := arguments ++ inputOutputs rows
   let protectedRegistered : ∀ name ∈ protectedNames, name ∈ protectedNames :=
@@ -1719,9 +1711,8 @@ theorem assemble_definition_equations (hash : Hash) (seed : Assignment)
   · exact equations.2
 
 /-- Replay the exact guarded scalar rows from the runtime seed. Given an
-ordered scope and an independent satisfying assignment with the checked
-comparison widths, assembly reconstructs its values on all defined names
-and preserves every ordinary constraint. -/
+ordered scope and an independent satisfying assignment, assembly reconstructs
+its values on all defined names and preserves every ordinary constraint. -/
 theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
     (arguments : List String) (rawRows : List Json) (rows : List Row) (finalNames : List String)
     (validArguments : arguments.all validIdentifier = true)
@@ -1729,9 +1720,7 @@ theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
       (arguments ++ inputOutputs rows).length)
     (scope : Scope (arguments ++ inputOutputs rows) rawRows rows finalNames)
     (inputsAgree : ∀ name ∈ arguments ++ inputOutputs rows, seed name = target name)
-    (holds : ∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction)
-    (widths : ∀ left right width destination, .strict (.lessThan left right width destination) ∈ rows →
-      (left.read target).val < 2 ^ width ∧ (right.read target).val < 2 ^ width) :
+    (holds : ∀ instruction, .strict instruction ∈ rows → Instruction.Holds hash target instruction) :
     ∃ (witness : FramedAssignment seed (arguments ++ inputOutputs rows)),
       assemble hash seed arguments rawRows rows = .ok witness ∧
       (∀ name ∈ finalNames, witness.val name = target name) ∧
@@ -1739,7 +1728,7 @@ theorem assemble_of_scope (hash : Hash) (seed target : Assignment)
   obtain ⟨witness, runs, agrees⟩ :=
     assemble_with_scope hash seed arguments rawRows rows finalNames validArguments
       distinctInputs scope
-  have agreement := agrees target inputsAgree holds widths
+  have agreement := agrees target inputsAgree holds
   refine ⟨witness, runs, agreement, ?_⟩
   intro instruction present
   apply (Instruction.Holds.agrees hash instruction (fun name used => agreement name

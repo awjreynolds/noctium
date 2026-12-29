@@ -63,7 +63,7 @@ inductive Lane where
   | point (v : Nat × Nat)
   | exponent (v : Fin Jubjub.scalarOrder)
   | digest (v : List Nat)
-  /-- A comparison fixes its output only for operands within its width. -/
+  /-- The check asks for operands within the exact width, as the pinned VM does. -/
   | below (a b width : Nat)
 
 def Has (w : Witness) : String × Lane → Prop

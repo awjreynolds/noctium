@@ -367,7 +367,8 @@ class RuntimeSuites(unittest.TestCase):
         self.assertEqual(self.repo.problems(whole), [])
         self.assert_problem("no job runs 1 tests of sums, such as subtracts",
                             f"name=adds\n{CARGO} --test sums \"$name\" -- --exact")
-        for step in (f"# {CARGO} --test sums", f"{CARGO} --test sums --no-run"):
+        for step in (f"# {CARGO} --test sums", f"{CARGO} --test sums --no-run",
+                     f"{CARGO} --test sums -- --list"):
             self.assert_problem("no job runs sums", step)
         self.assert_problem("names other, which has no tests",
                             f"{CARGO} --test sums --test other")
