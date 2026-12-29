@@ -90,6 +90,8 @@ Use member before reading a key which might be absent. A read binds a name for l
 
 ## Time
 
+Use whole seconds since the Unix epoch for a `UInt 64` cutoff. See [Test a deadline](../guide/testing.md#test-a-deadline) for equality and the test clock.
+
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`blockTimeBefore(cutoff) as beforeDeadline`](../../tests/NativeCheckpointPartial.lean#L15) | Test block time before the deadline. The deadline must fit. | Context | <!-- nleffect nleffectBlockTimeBefore(_)As_ -->

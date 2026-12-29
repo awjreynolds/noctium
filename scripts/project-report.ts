@@ -94,6 +94,7 @@ export function coverage({ accepted, refused }: { accepted: number, refused: num
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number }
 type Call = { operation: string, refused: boolean }
+type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
@@ -156,7 +157,7 @@ import Noctium.Testing
     ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
 `
 
-function sourceTests(work: string, search: string): { tests: object[], calls: Call[] } {
+function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
@@ -177,7 +178,7 @@ export function replayCounts(calls: Call[], operation: string): Counts {
   return { accepted: selected.length - refused, refused }
 }
 
-function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<string, Sample> {
+function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string): Record<string, Sample> {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
     const runner = join(directory, "noctium-replay")
@@ -186,8 +187,10 @@ function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<s
     const compiled = join(directory, "compiled")
     writePack(compiled, artifacts)
     run(runner, ["check-replay", compiled])
-    const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(calls))
-    if (!stdout.startsWith("PASS compiled circuit replay (" + calls.length + " calls)."))
+    const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
+    const deployments = records.length - callCount
+    const prefix = deployments ? `PASS native constructor replay (${deployments} refused)\n` : ""
+    if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + callCount + " calls)."))
       fail("replay call total differs from the suite")
     return exact(stderr, "replay summary")
   } finally {
@@ -207,12 +210,13 @@ function inspect(project: string, work: string) {
   const replayRunnerSha256 = tested ? digest(runnerPath) : missing
   const search = library()
   const { source, artifacts } = compileModules(project, work, deps, search)
-  const { tests, calls } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
+  const { tests, calls: records } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
   const facts = moduleFacts(Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
   for (const [file, sha256] of Object.entries(source))
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
   if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
-  const checked = tested ? replay(artifacts, calls, replayRunnerSha256) : {}
+  const calls = records.filter((record): record is Call => "operation" in record)
+  const checked = tested ? replay(artifacts, records, calls.length, replayRunnerSha256) : {}
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
   const axioms: Record<string, string[]> = Object.create(null)

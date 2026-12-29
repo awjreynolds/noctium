@@ -171,7 +171,7 @@ class TokenGuide(unittest.TestCase):
         "state": ["lean", "sh"],
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
-        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
+        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
@@ -237,6 +237,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
+                    if kind in ("lean deadline", "lean deadline tests"):
+                        continue
                     if name == "owner" and index >= 4:
                         continue
                     if name == "localnet" and index:
@@ -398,34 +400,22 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("`noctium cost build/token-guide` reports circuit size in rows and `k`", guide)
         self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
 
-    def test_replay_preflight(self):
+    def test_deadline(self):
         guide = (ROOT / "docs/guide/testing.md").read_text()
-        tests = FENCE.findall(guide)[0][1]
-        for before, after, reason, hint in [
-            ("    read reserve as left", '    blockTimeBefore(100) as early\n    assert early, "late"\n    read reserve as left',
-             "operation blockTimeCompare", "Block-time comparisons need a clock"),
-            ("    initialize reserve", '    assert true, "setup"\n    initialize reserve',
-             "constructor require", "Constructor assertions"),
-        ]:
-            with self.subTest(reason=reason), linked_repository("preflight-") as work:
-                (work / "Contract.lean").write_text(self.contract.replace(before, after))
-                (work / "Tests.lean").write_text(tests)
-                result = shell("noctium test", work)
-                output = result.stdout + result.stderr
-                self.assertTrue(REFUSED(result), output)
-                self.assertIn("PASS build", output)
-                self.assertIn(reason, output)
-                self.assertNotIn("PASS unit", output)
-                self.assertIn("No source tests ran", output)
-                self.assertIn(hint, output)
-
-    def test_replay_limits_in_guide(self):
-        guide = (ROOT / "docs/guide/testing.md").read_text()
-        for phrase in ["before any source test runs", "operation blockTimeCompare",
-                       "constructor require", "must fit `UInt 64` and uses seconds",
-                       "At 100 seconds the result is false", "no test clock", "vm.warp"]:
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, guide)
+        effects = (ROOT / "docs/language/effects.md").read_text().split("## Time\n")[1].split("## ")[0]
+        self.assertIn("(../guide/testing.md#test-a-deadline)", effects)
+        self.assertIn("## Test a deadline\n", guide)
+        blocks = dict(FENCE.findall(guide))
+        with linked_repository("deadline-") as work:
+            (work / "Contract.lean").write_text(blocks["lean deadline"])
+            (work / "Tests.lean").write_text(blocks["lean deadline tests"])
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("PASS unit reject zero", output)
+            self.assertIn("PASS unit deadline", output)
+            self.assertIn("PASS native constructor replay (1 refused)", output)
+            self.assertIn("Deadline.claim compiled replay: 1 accepted, 1 refused", output)
 
     def test_unguarded_subtraction(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
@@ -452,6 +442,140 @@ class NewcomerMessages(unittest.TestCase):
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
             self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
             self.assertIn("claim(account=7)", output)
+
+
+DEADLINE_BLOCKS = dict(FENCE.findall((ROOT / "docs/guide/testing.md").read_text()))
+DEADLINE_TESTS = DEADLINE_BLOCKS["lean deadline tests"]
+CAPTURE = """
+#eval show IO Unit from do
+  for test in tests do
+    let (_, rows) ← IO.ofExcept (test.check.run #[])
+    IO.println ("TRACE " ++ (Lean.Json.arr (rows.map (·.json))).compress)
+"""
+
+
+class ReplayTime(unittest.TestCase):
+    def test_deadline_report(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as folder:
+            project = Path(folder)
+            (project / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            (project / "Tests.lean").write_text(DEADLINE_TESTS)
+            report = project / "report.json"
+            result = noctium("report", project, "--output", report)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = json.loads(report.read_text())
+            self.assertEqual(data["suite"]["calls"], 2)
+            self.assertEqual(data["operations"]["Deadline.claim"]["compiled"], {"accepted": 1, "refused": 1})
+
+    def test_boundaries(self):
+        contract = (ROOT / "contracts/NativeBlockTime.lean").read_text()
+        for guarded in [True, False]:
+            with self.subTest(guarded=guarded), linked_repository("time-") as work:
+                source = contract if guarded else contract.replace("when enabled blockTime", "blockTime")
+                (work / "Contract.lean").write_text(source)
+                (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface NativeBlockTime
+
+private def compareTime (cutoff : Nat) (early late : Bool) : Check Unit := do
+  let s ← call (← NativeBlockTime.deploy) (NativeBlockTime.checkTime cutoff true)
+  unless NativeBlockTime.checkTime.beforeDeadline s == some early &&
+      NativeBlockTime.checkTime.afterDeadline s == some late &&
+      NativeBlockTime.checkTime.atOrAfterDeadline s == some (!early) &&
+      NativeBlockTime.checkTime.atOrBeforeDeadline s == some (!late) do
+    throw "deadline mismatch"
+
+def tests : List Test := [
+  unit "edges" do
+    warp 99
+    compareTime 100 true false
+    compareTime 99 false false
+    warp 100
+    compareTime 100 false false
+    warp 101
+    compareTime 100 false true
+    warp (2 ^ 64 - 1)
+    compareTime (2 ^ 64 - 1) false false
+    compareTime 100 false true
+]
+""")
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("PASS compiled circuit replay (6 calls)", output)
+
+    def test_source_refusals(self):
+        cases = [
+            ("warp 100", "warp 98", "cannot go backwards"),
+            ("warp 99", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
+            ("refuseDeploy 0", "refuseDeploy 1", "expected deployment refusal"),
+            ("refuseDeploy 0", "refuseDeploy (2 ^ 64)", "input second exceeds limit"),
+        ]
+        with linked_repository("clock-") as work:
+            (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            for old, new, message in cases:
+                with self.subTest(new=new):
+                    (work / "Tests.lean").write_text(DEADLINE_TESTS.replace(old, new))
+                    result = shell("noctium test", work)
+                    output = result.stdout + result.stderr
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn(message, output)
+
+    def test_fresh_clock(self):
+        with linked_repository("fresh-clock-") as work:
+            (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            previous = DEADLINE_TESTS.replace("    warp 99\n", "").replace(
+                "    Deadline.refuseDeploy", "    warp 99\n    Deadline.refuseDeploy")
+            (work / "Tests.lean").write_text(previous)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("missing block time: use warp", output)
+
+    def test_record(self):
+        with linked_repository("records-") as work:
+            (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            (work / "Tests.lean").write_text(DEADLINE_TESTS + CAPTURE)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            deployment, early, due = [
+                row for line in result.stdout.splitlines() if line.startswith("TRACE ")
+                for row in json.loads(line[6:])
+            ]
+            self.assertEqual([early["blockTimeSeconds"], due["blockTimeSeconds"]], [99, 100])
+
+            def replay(row):
+                return subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
+                                      input=json.dumps([row]), capture_output=True, text=True)
+
+            for row in (deployment, early, due):
+                result = replay(row)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for row in (early, due):
+                for changed in [100 if row is early else 99, -1, 2**64, "100", None]:
+                    with self.subTest(time=changed, refused=row["refused"]):
+                        self.assertTrue(REFUSED(replay(dict(row, blockTimeSeconds=changed))))
+                self.assertTrue(REFUSED(replay({k: v for k, v in row.items() if k != "blockTimeSeconds"})))
+            def faults(fields, path=()):
+                yield (*path, "extra"), dict(fields, extra="0")
+                for key, value in fields.items():
+                    here = (*path, key)
+                    if here != ("constructor",) or "refusedDeployment" in fields:
+                        yield (*here, "removed"), {k: v for k, v in fields.items() if k != key}
+                    if isinstance(value, dict):
+                        yield here, {**fields, key: "bad"}
+                        for name, child in faults(value, here):
+                            yield name, {**fields, key: child}
+                    else:
+                        other = not value if isinstance(value, bool) else "bad"
+                        yield here, {**fields, key: other}
+
+            for row in (deployment, early, due):
+                for field, changed in faults(row):
+                    with self.subTest(field=field, record=row):
+                        self.assertTrue(REFUSED(replay(changed)), changed)
+            self.assertTrue(REFUSED(replay(dict(deployment, constructor={"second": "1"}))))
 
 
 class GuideExamples(unittest.TestCase):

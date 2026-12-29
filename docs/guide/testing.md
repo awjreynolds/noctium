@@ -68,11 +68,6 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 `noctium test` checks replay support for the whole project before any source test runs. Even an entry outside your test sequence counts. After `PASS build`, look for `PASS unit` and the compiled replay result.
 
-- `operation blockTimeCompare` means an entry compares block time. For example, `blockTimeBefore(100) as early` binds a Boolean. At 100 seconds the result is false. Use `blockTimeAtOrAfter(100) as due` to include equality on the other side. The cutoff must fit `UInt 64` and uses seconds. The runner has no test clock or equivalent of Foundry’s `vm.warp`.
-- `constructor require` means an `assert` in the constructor. Replay supports ordinary entry assertions like the ones in the faucet.
-
-Keep the checks in your contract. Use `noctium check Contract.lean` and `noctium compile Contract.lean` to check the source and generate artifacts. Neither command tests a deadline or a rejected deployment.
-
 ## Values that a dishonest prover changes
 
 The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit or the ledger must refuse each change, or the result must be one that `Contract.lean` allows. Midnight’s ledger code then judges each changed public statement that it can read.
@@ -125,5 +120,53 @@ noctium test
 Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
+
+## Test a deadline
+
+Use a separate project for this example. Save the contract as `Contract.lean`. A deadline of zero fails at deployment. At the deadline, `blockTimeBefore` returns false and `blockTimeAtOrAfter` returns true.
+
+```lean deadline
+import Noctium
+open scoped Noctium
+
+noctium_circuit tick where
+end
+
+noctium_contract Deadline where
+  sealed cell cutoff : UInt 64
+  constructor(second : UInt 64) where
+    assert second > 0, "zero deadline"
+    initialize cutoff := second
+  end
+  entry claim uses tick where
+    read cutoff as limit
+    blockTimeAtOrAfter(limit) as due
+    assert due, "too early"
+  end
+end
+```
+
+Save the following as `Tests.lean` and run `noctium test`. Use `warp` before the first call which reads time. Both the clock and cutoff use whole seconds since the Unix epoch, from 0 through 18446744073709551615. Time holds until the next `warp` and must never go backwards. Each test starts without a time.
+
+```lean deadline tests
+import Contract
+import Noctium.Testing
+
+open Noctium.Testing
+test_interface Deadline
+
+def tests : List Test := [
+  unit "reject zero" do
+    Deadline.refuseDeploy 0,
+  unit "deadline" do
+    let s ← Deadline.deploy 100
+    warp 99
+    let early ← refuse s "too early" Deadline.claim
+    warp 100
+    discard (call early Deadline.claim)
+]
+```
+
+Expect two passing tests. `Deadline.refuseDeploy` checks a constructor assertion with the same arguments as `Deadline.deploy` and returns no snapshot. Invalid argument types or out-of-range values fail the test.
 
 [Next, try an owner and a transfer](owner.md)
