@@ -546,14 +546,16 @@ theorem select_output_holds (hash : Hash) (witness : Assignment) (name : String)
 theorem lessThan_output_holds (hash : Hash) (witness : Assignment) (name : String)
     (left right : Operand) (width : Nat)
     (leftIndependent : OperandIndependent name left)
-    (rightIndependent : OperandIndependent name right) :
+    (rightIndependent : OperandIndependent name right)
+    (leftBound : (left.read witness).val < 2 ^ width)
+    (rightBound : (right.read witness).val < 2 ^ width) :
     Instruction.Holds hash
       (assign witness name (bit (decide ((left.read witness).val < (right.read witness).val))))
       (.lessThan left right width name) := by
-  intro leftBound rightBound
-  simp only [assign_same]
+  simp only [Instruction.Holds, assign_same]
   rw [Operand.read_assign witness name _ left leftIndependent,
     Operand.read_assign witness name _ right rightIndependent]
+  exact ⟨⟨comparison_bounded leftBound, comparison_bounded rightBound⟩, rfl⟩
 
 theorem hash_output_holds (hash : Hash) (witness : Assignment) (name : String)
     (values : List Operand)

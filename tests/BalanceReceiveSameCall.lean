@@ -20,6 +20,17 @@ noctium_contract BalanceReceiveSameCall where
   end
 end
 
+#guard match BalanceReceiveSameCall.entrypoints with
+  | [selected] =>
+    match selected.effects, selected.effectGuards, selected.returns with
+    | [.readTokenBalance "starting" _ _ .exact, .incUnshieldedInputs ..,
+       .readTokenBalance "afterReceive" _ _ .exact, .require _],
+      [none, some (.ref "enabled"), none, none],
+      [{name := "before", value := .ref "starting", ..},
+       {name := "after", value := .ref "afterReceive", ..}] => Bool.true
+    | _, _, _ => Bool.false
+  | _ => Bool.false
+
 private def balanceReceiveArgs (enabled : _root_.Bool) (expected : Nat) : EvalEnv := [
   ("color", .bytes 32 (List.range 32)),
   ("enabled", .bool enabled),

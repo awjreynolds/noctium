@@ -74,7 +74,7 @@ For build, CI and backlog maintenance, use the [engineering baseline](docs/resea
 
 ## Add an operation
 
-An operation on the ledger touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
+An operation on the ledger touches several files. [Follow a Counter read through the compiler, host and proofs](docs/add-an-operation.md). `counterLessThan` compares a Counter with a limit. Search for its name:
 
 ```sh
 git grep -n counterLessThan -- Noctium runtime/src tests proofs

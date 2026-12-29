@@ -6,9 +6,10 @@ import Noctium.Zkir.Constraint
 `Holds` is the constraint that a circuit enforces. Hash and curve results come from the oracles of
 the context, and an oracle that fails refuses the row. The guard of an input constrains nothing.
 
-`Tested` is what the pinned VM tests although `Holds` does not require it. A comparison stops on an
-operand that is wider than its bit count, an assertion on a value other than zero or one, and a
-conditional input on such a guard.
+`Tested` is what the pinned VM tests although `Holds` does not require it. The circuit bounds the
+operands of a comparison to an even number of bits, at least four, and the VM to the exact number.
+The VM also stops on an assertion of a value other than zero or one, and on a conditional input
+with such a guard.
 
 `preimage` gives the hashed bytes. Those of a Bytes32 atom are its low 31 bytes, then its high byte.
 Its operands stand in the opposite order. A limb out of range has no preimage. -/
@@ -48,7 +49,8 @@ def Constraint.Holds (ctx : EvalContext) (hash : Hash) (w : Witness) : Constrain
   | .boolean a => a.read w.native = zero ∨ a.read w.native = one
   | .bits a width => (a.read w.native).val < 2 ^ width
   | .lessThan a b width dst =>
-    (a.read w.native).val < 2 ^ width → (b.read w.native).val < 2 ^ width →
+    ((a.read w.native).val < 2 ^ comparisonBits width ∧
+        (b.read w.native).val < 2 ^ comparisonBits width) ∧
       w.native dst = bit (decide ((a.read w.native).val < (b.read w.native).val))
   | .add a b dst => w.native dst = scalar ((a.read w.native).val + (b.read w.native).val)
   | .mul a b dst => w.native dst = scalar ((a.read w.native).val * (b.read w.native).val)

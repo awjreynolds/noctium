@@ -16,6 +16,8 @@ use crate::circuit_keys::{
     self, CircuitKeys, CircuitTooLarge, CircuitVerifier, KeyLayout, KeySize,
 };
 
+mod circuit_row;
+
 pub const SCHEMA_VERSION: u32 = 2;
 pub const MAX_ENTRIES: usize = 64;
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;

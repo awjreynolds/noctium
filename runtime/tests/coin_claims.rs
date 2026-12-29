@@ -563,8 +563,15 @@ fn the_circuit_ties_every_claim_to_the_one_commitment() -> Result<()> {
 #[ignore = "requires fresh CoinClaims artifacts in NOCTIUM_COIN_CLAIMS_DIR"]
 fn an_inactive_receive_claims_nothing() -> Result<()> {
     let a = coin(6, VALUE);
-    let execution = run("credit", &credit(&a, &a, false), &empty()?)?;
-    assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
+    let b = coin(7, VALUE + 1);
+    let execution = run("credit", &credit(&a, &b, false), &empty()?)?;
+    let receives = &execution.after.effects.claimed_shielded_receives;
+    assert_eq!(receives.size(), 1);
+    assert!(receives.member(&a.commitment(&own())));
+    assert_eq!(
+        slots(&execution.after.state)[0],
+        StateValue::from(AlignedValue::from(a.value))
+    );
     Ok(())
 }
 

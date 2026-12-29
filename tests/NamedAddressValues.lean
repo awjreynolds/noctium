@@ -90,6 +90,10 @@ local macro "spend_named " name:ident " where " steps:nlstatement* " pays " tag:
   pays false to upgradeFromNative(number) done
 
 /-- error: claimUnshieldedCoinSpend cannot determine one address type for this value -/
+#guard_msgs in spend_named ConstantPrefix where
+  pays false to sliceBytes(concatBytes(foreignToBytes(secp256k1Base(0)), own), 32, 64) done
+
+/-- error: claimUnshieldedCoinSpend cannot determine one address type for this value -/
 #guard_msgs in spend_named NamedChoice where
   let first := select(pick, sliceBytes(own, 0, 16), low)
   pays false to concatBytes(first, sliceBytes(own, 16, 32)) done
@@ -227,3 +231,18 @@ output_spend WideOutputColor from wideOutputs pays false to sliceBytes(pair, 32,
 output_spend OneFrameAsContract from oneFrame pays true to sliceBytes(framed, 2, 34) done
 output_spend GroupedClear from groupedFrame pays false to concatBytes(clear, clear) done
 output_spend ViewedClear from viewedParts pays false to concatBytes(clear, rest) done
+
+noctium_uint_type RecipientScore := UInt 8
+
+noctium_circuit scoredRecipient where
+  public color : Bytes32
+  public rest : Bytes 31
+  public score : RecipientScore
+end
+
+#guard_msgs in noctium_contract ScoredRecipient where
+  cell total : Native
+  entry spend uses scoredRecipient where
+    claimUnshieldedCoinSpend(color, 5, true, false, concatBytes(toBytes(score, 1), rest))
+  end
+end

@@ -41,41 +41,51 @@ inductive Hash (α : Type)
   | indexedNonce (index nonce : α)
   | burnKey
 
-def readHashes (source : TSyntax `nlexpr) : Option (Hash (TSyntax `nlexpr)) :=
+def Hash.children : Hash α → List α
+  | .nativeToken | .burnKey => []
+  | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
+  | .valueToCurve value | .outputNonce value => [value]
+  | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right => [left, right]
+  | .vector _ values | .typed _ _ _ values => values
+  | .commit _ _ _ opening values => opening :: values
+
+def readHashes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Hash α) :=
   match source with
-  | `(nlexpr| poseidon2($domain:num, $left, $right)) => some (.poseidon2 domain left right)
-  | `(nlexpr| persistentHash32($value)) => some (.digest .persistent value)
-  | `(nlexpr| sha256($value)) => some (.digest .sha256 value)
-  | `(nlexpr| sha512($value)) => some (.digest .sha512 value)
-  | `(nlexpr| keccak256($value)) => some (.digest .keccak256 value)
+  | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
+    some (.poseidon2 domain (read left) (read right))
+  | `(nlexpr| persistentHash32($value)) => some (.digest .persistent (read value))
+  | `(nlexpr| sha256($value)) => some (.digest .sha256 (read value))
+  | `(nlexpr| sha512($value)) => some (.digest .sha512 (read value))
+  | `(nlexpr| keccak256($value)) => some (.digest .keccak256 (read value))
   | `(nlexpr| persistentHashVector32([$values,*])) =>
-    some (.vector .persistentBytes values.getElems.toList)
+    some (.vector .persistentBytes (values.getElems.toList.map read))
   | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    some (.vector .persistentNative values.getElems.toList)
+    some (.vector .persistentNative (values.getElems.toList.map read))
   | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    some (.vector .transientNative values.getElems.toList)
-  | `(nlexpr| persistentHashNative($value)) => some (.persistentNative value)
-  | `(nlexpr| persistentHashPoint($value)) => some (.persistentPoint value)
-  | `(nlexpr| transientHashValue($value)) => some (.transientValue value)
-  | `(nlexpr| hashToCurveValue($value)) => some (.valueToCurve value)
+    some (.vector .transientNative (values.getElems.toList.map read))
+  | `(nlexpr| persistentHashNative($value)) => some (.persistentNative (read value))
+  | `(nlexpr| persistentHashPoint($value)) => some (.persistentPoint (read value))
+  | `(nlexpr| transientHashValue($value)) => some (.transientValue (read value))
+  | `(nlexpr| hashToCurveValue($value)) => some (.valueToCurve (read value))
   | `(nlexpr| persistentHashFab($environment:ident, $type:ident, [$values,*])) =>
-    some (.typed .persistent environment type values.getElems.toList)
+    some (.typed .persistent environment type (values.getElems.toList.map read))
   | `(nlexpr| transientHashFab($environment:ident, $type:ident, [$values,*])) =>
-    some (.typed .transient environment type values.getElems.toList)
+    some (.typed .transient environment type (values.getElems.toList.map read))
   | `(nlexpr| hashToCurveFab($environment:ident, $type:ident, [$values,*])) =>
-    some (.typed .toCurve environment type values.getElems.toList)
+    some (.typed .toCurve environment type (values.getElems.toList.map read))
   | `(nlexpr| sha512Fab($environment:ident, $type:ident, [$values,*])) =>
-    some (.typed .sha512 environment type values.getElems.toList)
+    some (.typed .sha512 environment type (values.getElems.toList.map read))
   | `(nlexpr| keccak256Fab($environment:ident, $type:ident, [$values,*])) =>
-    some (.typed .keccak256 environment type values.getElems.toList)
+    some (.typed .keccak256 environment type (values.getElems.toList.map read))
   | `(nlexpr| persistentCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    some (.commit .persistent environment type opening values.getElems.toList)
+    some (.commit .persistent environment type (read opening) (values.getElems.toList.map read))
   | `(nlexpr| transientCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    some (.commit .transient environment type opening values.getElems.toList)
+    some (.commit .transient environment type (read opening) (values.getElems.toList.map read))
   | `(nlexpr| nativeToken()) => some .nativeToken
-  | `(nlexpr| tokenType($domain, $address)) => some (.tokenType domain address)
-  | `(nlexpr| shieldedOutputNonce($value)) => some (.outputNonce value)
-  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) => some (.indexedNonce index nonce)
+  | `(nlexpr| tokenType($domain, $address)) => some (.tokenType (read domain) (read address))
+  | `(nlexpr| shieldedOutputNonce($value)) => some (.outputNonce (read value))
+  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) =>
+    some (.indexedNonce (read index) (read nonce))
   | `(nlexpr| shieldedBurnKey()) => some .burnKey
   | _ => none
 

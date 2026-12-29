@@ -18,7 +18,7 @@ function variants(source, name) {
 }
 
 const client = read("runtime/src/client_error.rs")
-const nativeClient = read("runtime/src/native_client.rs")
+const nativeClient = read("runtime/src/native_client/driver.rs")
 const errors = variants(client, "Error")
 const phases = variants(read("runtime/src/lifecycle.rs"), "Phase")
 const distinct = values => [...new Set(values)].sort()

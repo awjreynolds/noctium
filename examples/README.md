@@ -48,7 +48,7 @@ refusal or after another entry runs. Entry returns use the same syntax.
 Use disposable inputs. An out-of-range input fails with its name and its limit.
 The runner compares the constructor result, acceptance, outputs and public
 state with the native runtime and checks each recorded call on the compiled
-circuit. Each suite needs at least one call. No proof or network is involved.
+circuit. Each test must record a call or refusal. No proof or network is involved.
 The runner then [changes values in accepted calls](../docs/guide/testing.md#values-that-a-dishonest-prover-changes),
 as a dishonest prover could. The report groups the changes that pass by value and reason.
 
@@ -115,18 +115,17 @@ compares every field. Lake rechecks the compiler and imported Noctium modules
 against local build traces. Rebuild stale modules before requesting a report.
 The report includes the target, source, plan and circuit hashes, test outcomes
 and theorem axioms. The console names theorem dependencies. A failed suite or
-a dependency on `sorryAx` gives a nonzero exit even when the report matches.
+a dependency on `sorryAx` stops the command with an error before it writes or confirms a report.
 
 `frontExecutableSha256` and `replayRunnerSha256` identify the executable bytes.
 A project without tests has no runner digest. Local hashes and build traces
 give no independent authentication of the binaries. Each operation lists
-accepted and refused calls from successful compiled replays, including
-shortened counterexamples. Source-only sequence runs contribute no calls.
+accepted and refused calls from successful compiled replays. Source-only sequence runs contribute no calls.
 A zero means no such call passed replay.
 The separate `changedValues.checked` field lists each sampled operation with
 its accepted sample size (`calls`), changes tried (`tried`) and circuit refusals
 (`refused`). `changedValues.notChecked` names every other operation. A missing
-or failed suite earns no sample credit, even for a replayed counterexample.
+suite earns no sample credit. A failed suite produces no report.
 A sample gives no proof of full constraint coverage.
 
 Missing attachments appear as missing. The checker compares saved transaction
@@ -172,20 +171,50 @@ Counts exclude shrinking and replay. A passing campaign replays the first
 sequence by default. A failed invariant replays the shortened sequence.
 A replay pass leaves the invariant failure in place.
 
-In the report, `runs` gives the requested count and `attemptedRuns` includes
-the failing run. Look under `suite.tests` for the seed, counts, failed
-invariant, shortened public calls and separate counterexample replay outcome.
+For a passing suite, look under `suite.tests` in the report for the seed and
+sequence counts. If an invariant fails, read the failure, shortened calls
+and replay result in the test output. The report command stops without writing a file.
 
 ## What is in this directory
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
 - `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
+- `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
+- [`CheckIn/`](CheckIn/README.md): a small web app on one contract. The same page runs in Node and in Chrome
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
 - `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
 - `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: encryption to a sealed key, with a proof that a call uses this key
 - `AggregateSerialization.lean`, `ScalarSerialization.lean`, `ScalarCellTranscript.lean`: how values become bytes and ledger data
 - `openzeppelin/`, `midnight/`: contracts after OpenZeppelin and Midnight
+
+## The rules of EitherKey
+
+An emergency stop with two recovery codes. The [accepted claim](EitherKey/CLAIM.md) says what is proved, tested and only trusted.
+
+1. The contract stores only the fingerprints (hashes) of code A and code B, and whether it is stopped. It starts running. The two fingerprints never change.
+2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.
+3. A successful stop stops the contract, answers "true" and changes nothing else. A second stop is refused. A refused call changes nothing in the contract.
+4. What the contract reads and writes in public during a successful stop does not depend on which of the two codes was used.
+5. Nobody can change or replace the installed contract. There is no key for it.
+
+What carries each sentence:
+
+| Rule | Carried by |
+| --- | --- |
+| 1. Stores only these three | Proof about the contract source |
+| 1. Starts running | Proof about the constructor in the source. The first state on a network is read back, not proved |
+| 1. The fingerprints never change | Proof about the exact circuit file: no successful stop changes them |
+| 2. One action | Proof about the source. The installed operations are read back from the network |
+| 2. Allowed exactly when; either code; no matter who | Proofs about the source and about the circuit file. The sender does not occur in them |
+| 3. A successful stop; a second stop | Proofs about the source and about the circuit file |
+| 3. A refused call changes nothing | Proof about the source. The circuit proof speaks only of successful stops |
+| 4. | Proof about the circuit file |
+| 5. | Read back from the network, not proved |
+
+The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
+
+Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. Every code with one of the two fingerprints works. A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 
 ## Read another example
 

@@ -421,3 +421,57 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
     assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
     assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
 }
+
+#[test]
+fn approval_names_the_bound_address_separately_from_the_transaction() {
+    let authority = project_session::Authority {
+        threshold: 1,
+        committee: Vec::new(),
+        counter: 0,
+    };
+    let quote = public_quote(
+        Quote {
+            address: &"a".repeat(64),
+            source: &"c".repeat(64),
+            account: "dev-genesis",
+            authority: &authority,
+            transaction: &"b".repeat(64),
+            dust: 1,
+            cap: 2,
+        },
+        None,
+    );
+    assert_eq!(quote["address"], "a".repeat(64));
+    assert_eq!(quote["source"], "c".repeat(64));
+    assert_eq!(quote["transaction"], "b".repeat(64));
+}
+
+#[test]
+fn project_upgrade_refuses_added_removed_or_private_fields() {
+    let make = |names: &[(&str, usize)]| {
+        let fixture = Fixture::new();
+        fixture.assemble_with_conditions(names);
+        Contract::new(
+            ContractBundleSet::new(names.iter().map(|(n, _)| fixture.verified(n)).collect())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let one = make(&[("a", 1)]);
+    let two = make(&[("a", 1), ("b", 1)]);
+    assert!(compatible(&one, &two).unwrap_err().contains("b added"));
+    assert!(compatible(&two, &one).unwrap_err().contains("b removed"));
+    let mut changed = make(&[("a", 2)]);
+    compatible(&one, &changed).unwrap();
+    changed.operations.get_mut("a").unwrap().control = Some(
+        json!({"witnesses":[],"functions":[{"body":[{"tag":"stage","capability":"Test",
+            "key":"noctium/Test/x","type":"UInt"}]}]}),
+    );
+    assert_eq!(
+        compatible(&one, &changed),
+        Err(
+            "Private names or types changed. Restore the private declarations or use deploy --new."
+                .into()
+        )
+    );
+}

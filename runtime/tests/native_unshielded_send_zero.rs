@@ -73,7 +73,20 @@ fn active_zero_and_inactive_self_send_match_compact() -> anyhow::Result<()> {
             ),
         ])
     };
-    for case in fixture["cases"].as_array().context("missing cases")? {
+    let cases = fixture["cases"].as_array().context("missing cases")?;
+    let inventory = cases
+        .iter()
+        .map(|case| json!([case["name"], case["active"], case["amount"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        inventory,
+        [
+            json!(["active-zero", true, "0"]),
+            json!(["inactive-zero", false, "0"]),
+            json!(["active-seven", true, "7"]),
+        ]
+    );
+    for case in cases {
         let active = case["active"].as_bool().context("missing active")?;
         let amount_str = case["amount"].as_str().context("missing amount")?;
         let amount: u128 = amount_str.parse()?;

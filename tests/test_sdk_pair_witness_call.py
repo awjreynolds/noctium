@@ -25,7 +25,7 @@ def sample_report():
                   extrinsicIndex=1, contractStateSha256="6" * 64, contractStateBytes=1500, intentId="7" * 64)
     call = dict(deploy, event="Call", transactionId="8" * 64, height="3", finalizedHeight="3",
                 blockHash="9" * 64, finalizedHash="9" * 64, extrinsicHash="b" * 64,
-                contractStateSha256="c" * 64, intentId="d" * 64)
+                contractStateSha256="c" * 64, contractStateBytes=1501, intentId="d" * 64)
     return {**DRIVER["expected_report"](INPUTS), "deployment": deploy, "receipt": call,
             "exactState": {"bytes": call["contractStateBytes"], "sha256": call["contractStateSha256"]},
             "recovery": {"boundary": "clientDroppedBeforeSubmitAck", "broadcasts": 1, "journalReloaded": True,
@@ -85,7 +85,8 @@ class PairWitnessCallTest(unittest.TestCase):
                 DRIVER["validate_receipts"](report, START)
         for field, value, text in (
             ("recovery", {}, "wrong PairWitness recovery"),
-            ("exactState", {"bytes": 1500, "sha256": "6" * 64}, "wrong PairWitness exact state"),
+            ("exactState", {"bytes": 1500, "sha256": "c" * 64}, "wrong PairWitness exact state"),
+            ("exactState", {"bytes": 1501, "sha256": "6" * 64}, "wrong PairWitness exact state"),
         ):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, text):
                 DRIVER["validate_receipts"]({**sample_report(), field: value}, START)

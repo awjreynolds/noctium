@@ -1,0 +1,138 @@
+{
+ "fault": "equality-lost",
+ "cases": [
+  {
+   "before": {
+    "f0": "0",
+    "f1": [
+     [
+      "0",
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "0"
+      ]
+     },
+     "f1": {
+      "entries": [
+       [
+        "0",
+        {
+         "leaves": []
+        }
+       ]
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "0",
+    "a1": "2"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "0",
+    "f1": []
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "0"
+      ]
+     },
+     "f1": {
+      "entries": []
+     }
+    }
+   },
+   "inputs": {
+    "a0": "0",
+    "a1": "2"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "2",
+    "f1": []
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "a0": "128",
+    "a1": "173"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "199",
+    "f1": [
+     [
+      "3",
+      null
+     ],
+     [
+      "255",
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "a0": "255",
+    "a1": "128"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "199",
+    "f1": [
+     [
+      "127",
+      null
+     ],
+     [
+      "201",
+      null
+     ],
+     [
+      "1",
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "outputs": {},
+    "refused": true,
+    "state": {}
+   },
+   "inputs": {
+    "a0": "30",
+    "a1": "1"
+   },
+   "operation": "e0"
+  }
+ ]
+}

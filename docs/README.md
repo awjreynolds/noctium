@@ -9,6 +9,7 @@ Write a contract, prove a rule about its source in Lean, and compile it for Midn
 ## What is in this directory
 
 - `compiler.md`, `proofs.md`, `trust.md`: the design, the main theorems and what they leave open
+- [`add-an-operation.md`](add-an-operation.md) follows a Counter read through the compiler, host and proofs
 - `guide/`: how to write a contract
 - `language.md`, `language/`: syntax, examples and checker coverage
 - `development/`: reports on features, hosts, experiments and evidence runs

@@ -122,10 +122,6 @@ theorem number_fits {ctx : EvalContext} {number value : Nat}
 private theorem mod_fits (value : Nat) : Fits .native (value % Field.modulus) :=
   Nat.mod_lt _ modulus_pos
 
-private theorem reverse_fits {value : List Nat} (fits : Fits (.bytes length) value) :
-    Fits (.bytes length) value.reverse := by
-  simpa [Fits] using fits
-
 private theorem byte_steps_fit (step : Nat → Nat → List Nat)
     (nil : ∀ value, step value 0 = [])
     (cons : ∀ value count, step value (count + 1) = value % 256 :: step (value / 256) count)

@@ -356,7 +356,7 @@ theorem exprComplete_select {ty : Ty} (condition : Expr .bool) (yes no : Expr ty
           simp only [Backend.Native.normalize, first.normalization, second.normalization,
             third.normalization] at actual
           cases actual
-          rfl
+          exact selectedTerm_scalar sourceType _
         have conditionInterprets : ∃ value,
             ScalarTermMeaning.interpret? hash inputs first.normalized.term = .some value := by
           obtain ⟨operand, parsed, meaning⟩ := first.operandMeaning

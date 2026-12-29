@@ -17,16 +17,16 @@ private theorem extends_trans {limit : Nat} {first second third : Plan}
     (one : Extends limit first second) (two : Extends limit second third) : Extends limit first third := by
   obtain ⟨left, shape, placed⟩ := one
   obtain ⟨right, more, others⟩ := two
-  exact ⟨left ++ right, by rw [more, shape, List.append_assoc], List.forall_mem_append.mpr ⟨placed, others⟩⟩
+  exact ⟨left ++ right, by rw [more, shape, List.append_assoc], placed.append others⟩
 
 theorem guarded_extends (state : List StateDecl) (effect : Effect) (guard : Option (Expr .bool))
-    (plan : Plan) (small : state.length ≤ 256) :
+    (plan : Plan) :
     Yields (Extends state.length plan) (appendEffectWithActivity state effect guard plan) := by
   unfold appendEffectWithActivity
   extract_lets _ _ _ _ finish
   have finished : ∀ lowered, Yields (Extends state.length plan) (finish lowered) := by
     intro lowered
-    refine yields_bind (effect_extends state lowered plan small) fun result grown => ?_
+    refine yields_bind (effect_extends state lowered plan) fun result grown => ?_
     clear_value finish
     cases guard with
     | none =>
@@ -53,12 +53,11 @@ theorem guarded_extends (state : List StateDecl) (effect : Effect) (guard : Opti
 
 theorem trace_extends {state : List StateDecl} {guards : List (Option (Expr .bool))}
     {items : List (Effect × Nat)} {before after : Plan} {offsets : List Nat}
-    (small : state.length ≤ 256)
     (trace : GuardedEffectTrace state guards items before after offsets) :
     Extends state.length before after := by
   induction trace with
-  | nil plan => exact ⟨[], (List.append_nil _).symm, List.forall_mem_nil _⟩
-  | cons step _ ih => exact extends_trans (guarded_extends _ _ _ _ small _ step) ih
+  | nil plan => exact ⟨[], (List.append_nil _).symm, .nil⟩
+  | cons step _ ih => exact extends_trans (guarded_extends _ _ _ _ _ step) ih
 
 private theorem yields_fold {items : List α} {good : β → Prop} {step : β → α → Except ε β}
     (keep : ∀ current item, good current → Yields good (step current item)) {start : β}
@@ -82,13 +81,12 @@ private theorem pair_extends {limit : Nat} {before current : Plan} {value : Alig
     (grown : Extends limit before current) {changed : Plan}
     (same : changed.operations = current.operations ++ [.push value, .popeq value]) (narrow : Narrow value) :
     Extends limit before changed :=
-  extends_trans grown ⟨_, same, List.forall_mem_cons.mpr
-    ⟨free rfl rfl (List.forall_mem_singleton.mpr narrow), List.forall_mem_singleton.mpr
-      (free rfl rfl (List.forall_mem_singleton.mpr narrow))⟩⟩
+  extends_trans grown ⟨_, same, .one (free rfl rfl (List.forall_mem_singleton.mpr narrow))
+    (.one (free rfl rfl (List.forall_mem_singleton.mpr narrow)) .nil)⟩
 
 theorem inputs_extend (limit : Nat) (inputs : List Input) (plan : Plan) :
     Yields (Extends limit plan) (publicInputPlan inputs plan) := by
-  have start : Extends limit plan plan := ⟨[], (List.append_nil _).symm, List.forall_mem_nil _⟩
+  have start : Extends limit plan plan := ⟨[], (List.append_nil _).symm, .nil⟩
   refine yields_fold (fun current input grown => ?_) start
   obtain ⟨name, ty, visibility, span⟩ := input
   cases visibility with
@@ -110,13 +108,12 @@ theorem inputs_extend (limit : Nat) (inputs : List Input) (plan : Plan) :
       exact pair_extends grown rfl trivial
     | _ => exact yields_pure (pair_extends grown rfl trivial)
 
-theorem lower_positioned {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
-    (small : state.length ≤ 256) (lowered : lower state entry = .ok plan) :
-    ∀ op ∈ plan.operations, Positioned state.length op := by
+theorem lower_laid {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
+    (lowered : lower state entry = .ok plan) : Laid state.length plan.operations := by
   obtain ⟨_, inputPlan, _, inputs, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
   obtain ⟨added, shape, placed⟩ := extends_trans
-    (inputs_extend state.length entry.circuit.inputs {} inputPlan inputs) (trace_extends small trace)
+    (inputs_extend state.length entry.circuit.inputs {} inputPlan inputs) (trace_extends trace)
   rw [shape]
   exact placed
 

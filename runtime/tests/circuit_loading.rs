@@ -1,6 +1,11 @@
 //! Which circuit files the runtime reads.
 use noctium_runtime::load_circuit;
 use serde_json::{Value as Json, json};
+use transient_crypto::curve::Fr;
+
+#[path = "common/private_tape.rs"]
+mod private_tape;
+use private_tape::{Fields, carries};
 
 fn circuit(version: [u8; 2], instructions: Json) -> Json {
     json!({
@@ -42,4 +47,19 @@ fn circuits_that_check_other_proofs_are_refused() {
     ] {
         assert_eq!(error(&circuit([4, 0], json!([instruction]))), refused);
     }
+}
+
+#[test]
+fn private_tape_must_carry_the_requested_bytes() {
+    let bytes = |byte: u8| json!({"kind": "bytes", "values": vec![byte; 32]});
+    let tape = vec![Fr::from(3u64); 32];
+    let inputs = |byte| Fields::from([("code".into(), bytes(byte))]);
+    assert!(carries(&tape, &inputs(3)).unwrap());
+    assert!(!carries(&tape, &inputs(2)).unwrap());
+    for index in 0..tape.len() {
+        let mut other = tape.clone();
+        other[index] = Fr::from(2u64);
+        assert!(!carries(&other, &inputs(3)).unwrap());
+    }
+    assert!(!carries(&tape[1..], &inputs(3)).unwrap());
 }

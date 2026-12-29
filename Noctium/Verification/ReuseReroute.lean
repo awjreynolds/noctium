@@ -19,8 +19,7 @@ theorem Each.refl {related : α → α → Prop} (same : ∀ item, related item 
   | [] => .nil
   | _ :: rest => .cons (same _) (Each.refl same rest)
 
-theorem readText_fresh (values : Values) (index : Nat) :
-    readText values (freshName index) = some (values (freshName index)) := by
+theorem fresh_not_constant (index : Nat) : (freshName index).startsWith "0x" = false := by
   have front : (freshName index).startsWith "%" = true := by
     apply String.startsWith_string_iff.mpr
     have shape : (freshName index).toList = '%' :: 'v' :: (toString index).toList := by
@@ -28,8 +27,12 @@ theorem readText_fresh (values : Values) (index : Nat) :
       rfl
     rw [shape]
     exact ⟨_, rfl⟩
+  exact NativeRelationJson.reference_not_immediate front
+
+theorem readText_fresh (values : Values) (index : Nat) :
+    readText values (freshName index) = some (values (freshName index)) := by
   unfold readText
-  rw [NativeRelationJson.reference_not_immediate front]
+  rw [fresh_not_constant]
   simp
 
 /-- Both names of every pair hold one value. -/

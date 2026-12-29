@@ -283,6 +283,9 @@ def unary (op : Unary) (a : String) : LowerM String := do
   modify fun s => {s with expressions := (key, output) :: s.expressions}
   return output
 
+def copyByteOperand (value : String) : LowerM String :=
+  if value.startsWith "0x" then pure value else unary .copy value
+
 /-- less_than assumes bounded operands. Range-check the value first and only
 compare against a constant fitting the same width. Power-of-two limits need no comparison. -/
 def constrainUnsigned (maximum : Nat) (value : String) : LowerM Unit := do

@@ -108,6 +108,7 @@ section Helpers
 
 adds_helper adds_rejectLowering rejectLowering a
 adds_helper adds_unary unary a b
+adds_helper adds_copyByteOperand copyByteOperand a
 adds_helper adds_binary binary a b c
 adds_helper adds_nativeAdd nativeAdd a b c d
 adds_helper adds_constrainUnsigned constrainUnsigned a b

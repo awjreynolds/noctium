@@ -50,18 +50,28 @@ inductive Curve (α : Type)
   | ed25519 (message r s key : α)
   | ethereumAddress (key : α)
 
-def readCurves (source : TSyntax `nlexpr) : Option (Curve (TSyntax `nlexpr)) :=
+def Curve.children : Curve α → List α
+  | .fieldConstant .. | .pointConstant .. | .identity _ => []
+  | .jubjubUnary _ value | .unary _ value | .toBytes value | .ethereumAddress value => [value]
+  | .jubjubBinary _ left right | .binary _ left right => [left, right]
+  | .hashToCurve values => values
+  | .ecdsa _ digest r s key => [digest, r, s, key]
+  | .schnorr messages announcement response key => messages ++ [announcement, response, key]
+  | .ed25519 message r s key => [message, r, s, key]
+
+def readCurves (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Curve α) :=
   match source with
-  | `(nlexpr| reduceToJubjubScalar($value)) => some (.jubjubUnary .reduceScalar value)
-  | `(nlexpr| jubjubScalarToNative($value)) => some (.jubjubUnary .scalarToNative value)
-  | `(nlexpr| jubjubMulGenerator($value)) => some (.jubjubUnary .mulGenerator value)
-  | `(nlexpr| jubjubMul($point, $scalar)) => some (.jubjubBinary .mul point scalar)
-  | `(nlexpr| jubjubAdd($left, $right)) => some (.jubjubBinary .add left right)
-  | `(nlexpr| jubjubNeg($point)) => some (.jubjubUnary .neg point)
-  | `(nlexpr| jubjubX($point)) => some (.jubjubUnary .x point)
-  | `(nlexpr| jubjubY($point)) => some (.jubjubUnary .y point)
-  | `(nlexpr| jubjubFromCoordinates($x, $y)) => some (.jubjubBinary .fromCoordinates x y)
-  | `(nlexpr| hashToCurve([$values,*])) => some (.hashToCurve values.getElems.toList)
+  | `(nlexpr| reduceToJubjubScalar($value)) => some (.jubjubUnary .reduceScalar (read value))
+  | `(nlexpr| jubjubScalarToNative($value)) => some (.jubjubUnary .scalarToNative (read value))
+  | `(nlexpr| jubjubMulGenerator($value)) => some (.jubjubUnary .mulGenerator (read value))
+  | `(nlexpr| jubjubMul($point, $scalar)) => some (.jubjubBinary .mul (read point) (read scalar))
+  | `(nlexpr| jubjubAdd($left, $right)) => some (.jubjubBinary .add (read left) (read right))
+  | `(nlexpr| jubjubNeg($point)) => some (.jubjubUnary .neg (read point))
+  | `(nlexpr| jubjubX($point)) => some (.jubjubUnary .x (read point))
+  | `(nlexpr| jubjubY($point)) => some (.jubjubUnary .y (read point))
+  | `(nlexpr| jubjubFromCoordinates($x, $y)) =>
+    some (.jubjubBinary .fromCoordinates (read x) (read y))
+  | `(nlexpr| hashToCurve([$values,*])) => some (.hashToCurve (values.getElems.toList.map read))
   | `(nlexpr| secp256k1Base($value:num)) => some (.fieldConstant .secp256k1 .base value)
   | `(nlexpr| secp256k1Scalar($value:num)) => some (.fieldConstant .secp256k1 .scalar value)
   | `(nlexpr| secp256k1Point($x:num, $y:num)) => some (.pointConstant .secp256k1 x y)
@@ -74,25 +84,26 @@ def readCurves (source : TSyntax `nlexpr) : Option (Curve (TSyntax `nlexpr)) :=
   | `(nlexpr| curve25519Scalar($value:num)) => some (.fieldConstant .curve25519 .scalar value)
   | `(nlexpr| curve25519Point($x:num, $y:num)) => some (.pointConstant .curve25519 x y)
   | `(nlexpr| curve25519Identity()) => some (.identity .curve25519)
-  | `(nlexpr| foreignNeg($value)) => some (.unary .neg value)
-  | `(nlexpr| foreignInv($value)) => some (.unary .inv value)
-  | `(nlexpr| curveMulGenerator($scalar)) => some (.unary .mulGenerator scalar)
-  | `(nlexpr| curveX($point)) => some (.unary .x point)
-  | `(nlexpr| curveY($point)) => some (.unary .y point)
-  | `(nlexpr| foreignAdd($left, $right)) => some (.binary .add left right)
-  | `(nlexpr| foreignSub($left, $right)) => some (.binary .sub left right)
-  | `(nlexpr| foreignMul($left, $right)) => some (.binary .mul left right)
-  | `(nlexpr| curveMul($point, $scalar)) => some (.binary .curveMul point scalar)
-  | `(nlexpr| curveFromCoordinates($x, $y)) => some (.binary .fromCoordinates x y)
-  | `(nlexpr| foreignToBytes($value)) => some (.toBytes value)
+  | `(nlexpr| foreignNeg($value)) => some (.unary .neg (read value))
+  | `(nlexpr| foreignInv($value)) => some (.unary .inv (read value))
+  | `(nlexpr| curveMulGenerator($scalar)) => some (.unary .mulGenerator (read scalar))
+  | `(nlexpr| curveX($point)) => some (.unary .x (read point))
+  | `(nlexpr| curveY($point)) => some (.unary .y (read point))
+  | `(nlexpr| foreignAdd($left, $right)) => some (.binary .add (read left) (read right))
+  | `(nlexpr| foreignSub($left, $right)) => some (.binary .sub (read left) (read right))
+  | `(nlexpr| foreignMul($left, $right)) => some (.binary .mul (read left) (read right))
+  | `(nlexpr| curveMul($point, $scalar)) => some (.binary .curveMul (read point) (read scalar))
+  | `(nlexpr| curveFromCoordinates($x, $y)) => some (.binary .fromCoordinates (read x) (read y))
+  | `(nlexpr| foreignToBytes($value)) => some (.toBytes (read value))
   | `(nlexpr| secp256k1EcdsaVerify($digest, $r, $s, $key)) =>
-    some (.ecdsa .secp256k1 digest r s key)
+    some (.ecdsa .secp256k1 (read digest) (read r) (read s) (read key))
   | `(nlexpr| secp256r1EcdsaVerify($digest, $r, $s, $key)) =>
-    some (.ecdsa .secp256r1 digest r s key)
+    some (.ecdsa .secp256r1 (read digest) (read r) (read s) (read key))
   | `(nlexpr| jubjubSchnorrVerify([$messages,*], $announcement, $response, $key)) =>
-    some (.schnorr messages.getElems.toList announcement response key)
-  | `(nlexpr| ed25519Verify($message, $r, $s, $key)) => some (.ed25519 message r s key)
-  | `(nlexpr| secp256k1EthereumAddress($key)) => some (.ethereumAddress key)
+    some (.schnorr (messages.getElems.toList.map read) (read announcement) (read response) (read key))
+  | `(nlexpr| ed25519Verify($message, $r, $s, $key)) =>
+    some (.ed25519 (read message) (read r) (read s) (read key))
+  | `(nlexpr| secp256k1EthereumAddress($key)) => some (.ethereumAddress (read key))
   | _ => none
 
 end Noctium.Surface
