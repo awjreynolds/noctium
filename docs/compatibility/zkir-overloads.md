@@ -26,7 +26,14 @@ The [proof tests](../../runtime/tests/zkir_constraint_proofs.rs) join rows into 
 - a proof made without the executor verifies for the accepted witness
 - the same path fails for a changed public value, and for each row after its witness changes
 
-The last two checks call the pinned prover directly, so the refusal comes from the circuit constraints. Each altered row changes one witness and keeps the public values. The executor also refuses it.
+Two more tests cover the range of a comparison, for 1, 3, 4, 5 and 8 bits. The circuit bounds both operands to an even number of bits, at least four: 4, 4, 4, 6 and 8 here. The executor already stops at the bit count of the row.
+
+- An operand just below the bound of the circuit is proved, also where the executor refuses it. At the bound the pinned prover stops with its own range message, before it reaches the constraints.
+- A circuit with only the pinned range constraint on one operand is proved just below the bound. At the bound and above, the lookup of that constraint fails.
+
+The Lean meanings of `less_than` state the bound of the circuit.
+
+The second and third check call the pinned prover directly, so the refusal comes from the circuit constraints. Each altered row changes one witness and keeps the public values. The executor also refuses it.
 
 ```sh
 NOCTIUM_NATIVE_K14_SRS=/path/to/bls_midnight_2p14 \

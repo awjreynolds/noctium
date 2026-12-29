@@ -69,7 +69,7 @@ jobs:
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --test zkir_constraint_proofs -- --include-ignored --color never \
             | tee "$scratch/proofs.log"
-          grep -Fq 'test result: ok. 13 passed; 0 failed; 0 ignored;' "$scratch/proofs.log"
+          grep -Fq 'test result: ok. 15 passed; 0 failed; 0 ignored;' "$scratch/proofs.log"
       - name: Check which Jubjub coordinate pairs each native path admits
         run: |
           set -euo pipefail

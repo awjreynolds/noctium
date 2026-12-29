@@ -144,6 +144,11 @@ refusals. Each family must include both outcomes. The driver retains the
 width 248. Undefined wires, wrong kinds and excessive widths fail decoding.
 The VM rejects widths starting at 255. Lean caps widths at 248. The range
 249–254 lies outside this comparison.
+The circuit of `less_than` bounds both operands to max(bits + bits % 2, 4) bits,
+so for an odd or a small width it accepts operands that the VM refuses. `Holds`
+states the bound of the circuit and `Tested` that of the VM. See
+midnight-zkir 57039d9, zkir/src/ir_vm.rs 1357–1367, midnight-zk 4575056,
+zk_stdlib/src/lib.rs 844–854, and the [proof tests](zkir-overloads.md#proofs).
 
 The native preimage check runs the raw rows. Lean reads them with
 [`resolveRows`](../../Noctium/Zkir/Constraint.lean), which also expands the Boolean

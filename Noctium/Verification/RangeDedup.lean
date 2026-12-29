@@ -407,12 +407,12 @@ theorem vmCopyStore_unchanged (witness : Assignment) (source destination other :
   simp [vmCopyStore, otherIsNotOutput]
 
 /-- A retained comparison and the Copy emitted for its duplicate have exactly
-the original duplicate comparison's arbitrary-witness constraint. Both input
-bounds stay conditional in the same way in all three instructions. -/
+the original duplicate comparison's arbitrary-witness constraint. The circuit
+bounds the operands of a comparison itself, so the two premises are not used. -/
 theorem lessThanCopyPreserves (hash : Hash) (witness : Assignment)
     (left right : Operand) (width : Nat) (firstOutput duplicateOutput : String)
-    (leftBound : (left.read witness).val < 2 ^ width)
-    (rightBound : (right.read witness).val < 2 ^ width) :
+    (_leftBound : (left.read witness).val < 2 ^ width)
+    (_rightBound : (right.read witness).val < 2 ^ width) :
     (Instruction.Holds hash witness
         (.lessThan left right width firstOutput) ∧
       copyHolds witness firstOutput duplicateOutput) ↔
@@ -421,15 +421,14 @@ theorem lessThanCopyPreserves (hash : Hash) (witness : Assignment)
         Instruction.Holds hash witness (.lessThan left right width duplicateOutput)) := by
   constructor
   · rintro ⟨firstHolds, copied⟩
-    refine ⟨firstHolds, ?_⟩
-    intro _ _
+    refine ⟨firstHolds, firstHolds.1, ?_⟩
     change witness duplicateOutput = witness firstOutput at copied
     rw [copied]
-    exact firstHolds leftBound rightBound
+    exact firstHolds.2
   · rintro ⟨firstHolds, duplicateHolds⟩
     refine ⟨firstHolds, ?_⟩
     unfold copyHolds
-    rw [firstHolds leftBound rightBound, duplicateHolds leftBound rightBound]
+    rw [firstHolds.2, duplicateHolds.2]
 
 /-- The producer retains the original operand range checks. Under those checks,
 replacing a second equal comparison with the emitted Copy preserves the full

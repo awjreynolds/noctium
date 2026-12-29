@@ -258,7 +258,8 @@ theorem step_iff {bindings : Bindings} {known : List Condition} {instruction : I
   case lessThan left right width name =>
     obtain ⟨leftTerm, leftFound, rightTerm, rightFound, ⟨leftBound, rightBound⟩, rfl⟩ := accepted
     simp [Instruction.Holds, resolve_reads reads leftFound, resolve_reads reads rightFound,
-      bounded_holds holds leftBound, bounded_holds holds rightBound, Term.value]
+      comparison_bounded (bounded_holds holds leftBound),
+      comparison_bounded (bounded_holds holds rightBound), Term.value]
   case add left right name =>
     obtain ⟨leftTerm, leftFound, rightTerm, rightFound, rfl⟩ := accepted
     simp [Instruction.Holds, resolve_reads reads leftFound, resolve_reads reads rightFound]

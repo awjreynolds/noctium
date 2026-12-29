@@ -229,4 +229,24 @@ example : ¬(Constraint.input .«public» (some "%g") "%d").Tested witness := by
   unfold Constraint.Tested; decide
 example : (Constraint.input .«public» none "%d").Tested witness := trivial
 
+private def compared (a b : Nat) : Arg × Arg :=
+  (.immediate (scalar a), .immediate (scalar b))
+
+private def carries (output : Scalar) : Witness := {witness with native := fun _ => output}
+
+#guard [1, 3, 4, 5, 8, 247, 248].map comparisonBits = [4, 4, 4, 6, 8, 248, 248]
+
+example : ∀ row ∈ [(1, 4), (3, 4), (4, 4), (5, 6), (8, 8)], ∀ output ctx hash,
+    let limit := 2 ^ row.2
+    let holds := fun (a b : Nat) (output : Scalar) =>
+      (Constraint.lessThan (compared a b).1 (compared a b).2 row.1 "%d").Holds ctx hash
+        (carries output)
+    holds (limit - 1) 0 (bit false) ∧ holds 0 (limit - 1) (bit true) ∧
+      ¬holds limit 0 output ∧ ¬holds 0 limit output := by
+  intro row member output ctx hash
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl <;>
+    exact ⟨⟨by decide, rfl⟩, ⟨by decide, rfl⟩, fun held => absurd held.1.1 (Nat.lt_irrefl _),
+      fun held => absurd held.1.2 (Nat.lt_irrefl _)⟩
+
 end Meaning

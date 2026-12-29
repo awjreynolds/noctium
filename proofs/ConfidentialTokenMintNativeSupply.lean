@@ -123,7 +123,8 @@ theorem supply_complete (hash : Hash) (base : Assignment)
       rfl | rfl | rfl | rfl | rfl
     all_goals
       simp [Instruction.Holds, Operand.read, extend, maxWide, zero_ne_one.symm,
-        canonical, small, bit] <;> unfold uint128Max at fits <;> omega
+        canonical, small, bit,
+        show comparisonBits 129 = 130 from rfl] <;> unfold uint128Max at fits <;> omega
   · rw [supply_groups]
     rfl
 

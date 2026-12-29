@@ -251,7 +251,7 @@ theorem covered_accepts (defined : ∀ step ∈ steps, Defines ctx w step) {rows
   split at here
   · exact ⟨trivial, flags _ (List.contains_iff_mem.mp here)⟩
   · obtain ⟨fits, result⟩ := compared inside
-    exact ⟨fun _ _ => result, fits⟩
+    exact ⟨⟨⟨comparison_bounded fits.1, comparison_bounded fits.2⟩, result⟩, fits⟩
   · rename_i a
     simp only [Bool.and_eq_true] at here
     refine ⟨good _ (List.contains_iff_mem.mp here.1), ?_⟩

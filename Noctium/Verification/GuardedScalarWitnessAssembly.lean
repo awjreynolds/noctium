@@ -1,6 +1,7 @@
 import Noctium.Verification.GuardedScalarRows
 import Noctium.Verification.GuardedPublicInputMeaning
 import Noctium.Verification.GuardedScalarWitnessCheck
+import Noctium.Verification.RangeDedupAcceptedArray
 import Noctium.Verification.ScalarWitness
 
 namespace Noctium.Verification.GuardedScalarWitnessAssembly
@@ -106,16 +107,11 @@ def DefinitionEquations (hash : Hash) (witness : Assignment)
     definitionValue hash pair.1 witness pair.2 = some (destination, value) →
       witness destination = value
 
-/-- A defining row agrees with a satisfying producer witness. The comparison
-equation needs the producer's established operand widths. -/
 private theorem definitionValue_holds {hash : Hash} {raw : Json} {row : Row}
     {witness : Assignment} {destination : String} {value : Scalar}
     (defined : definitionValue hash raw witness row = some (destination, value))
     (holds : ∀ instruction, row = .strict instruction →
-      Instruction.Holds hash witness instruction)
-    (lessThanBounds : ∀ left right width output,
-      row = .strict (.lessThan left right width output) →
-        (left.read witness).val < 2 ^ width ∧ (right.read witness).val < 2 ^ width) :
+      Instruction.Holds hash witness instruction) :
     witness destination = value := by
   cases row with
   | publicInput => simp [definitionValue] at defined
@@ -127,11 +123,6 @@ private theorem definitionValue_holds {hash : Hash} {raw : Json} {row : Row}
         rcases defined with ⟨rfl, rfl⟩
         first | exact satisfied | exact satisfied.2
       | cases defined
-    case lessThan left right width output =>
-      obtain ⟨leftBound, rightBound⟩ := lessThanBounds left right width output rfl
-      simp [definitionValue] at defined
-      rcases defined with ⟨rfl, rfl⟩
-      exact satisfied leftBound rightBound
     case equal left right =>
       cases right with
       | immediate => cases defined
@@ -179,22 +170,27 @@ theorem Scope.initial_subset {registered rawRows rows finalNames}
     exact ih name (List.mem_append_right _ present)
 
 /-- The assembler establishes deterministic output equations. Boolean
-selector domains and rows without a definition remain separate obligations. -/
+selector domains, the operand bounds of comparisons and rows without a definition
+remain separate obligations. -/
 def RemainingConstraint (hash : Hash) (witness : Assignment) (raw : Json) (row : Row) : Prop :=
   match row with
   | .strict (.not value _) | .strict (.select value _ _ _) =>
     value.read witness = zero ∨ value.read witness = one
+  | .strict (.lessThan left right width _) =>
+    (left.read witness).val < 2 ^ comparisonBits width ∧
+      (right.read witness).val < 2 ^ comparisonBits width
   | .strict instruction =>
     if (rowDestination raw row).isSome then True else Instruction.Holds hash witness instruction
   | _ => True
 
 def ExplicitConstraint (hash : Hash) (witness : Assignment) (raw : Json) (row : Row) : Prop :=
   match row with
-  | .strict (.not _ _) | .strict (.select _ _ _ _) => True
+  | .strict (.not _ _) | .strict (.select _ _ _ _) | .strict (.lessThan _ _ _ _) => True
   | _ => RemainingConstraint hash witness raw row
 
 /-- Check only the residual rows of a producer-scoped assembly. The producer
-proof accounts for definitions and Boolean selector domains separately. -/
+proof accounts for definitions, Boolean selector domains and comparison bounds
+separately. -/
 def checkExplicitConstraint (hash : Hash) (assignment : Assignment) (raw : Json) : Row → Bool
   | .strict (.not _ _) | .strict (.select _ _ _ _) => true
   | row => if (rowDestination raw row).isSome then true
@@ -225,9 +221,6 @@ private theorem scalar_boolean_of_bound (value : Scalar) (bound : value.val ≤ 
   · exact Or.inl (Fin.ext (by simpa [zero] using isZero))
   · exact Or.inr (Fin.ext (by simpa [one] using isOne))
 
-/-- Accepted native boolean operands stay in the boolean domain of the
-decoded relation row, even when the caller discharges that constraint through
-the producer's checked maximum. -/
 theorem remainingConstraint_of_accepted_row {expected : Backend.Native.Expected}
     {state next : Backend.Native.State} {hash : Hash} {witness : Assignment}
     {raw : Json} {row : Row}
@@ -242,6 +235,13 @@ theorem remainingConstraint_of_accepted_row {expected : Backend.Native.Expected}
   | impact guard inputs => trivial
   | strict instruction =>
     cases instruction with
+    | lessThan left right width output =>
+      obtain ⟨supported, instructionDecoded⟩ := (decodeRow_strict decoded).1
+      cases supported with
+      | lessThan _ _ _ _ opcode =>
+        have bounds := RangeDedupAcceptedArray.accepted_lessThan_witnessBounds meaning opcode
+          instructionDecoded accepted
+        exact ⟨comparison_bounded bounds.1, comparison_bounded bounds.2⟩
     | not value output =>
       have step := (decodeRow_strict decoded).1
       obtain ⟨supported, instructionDecoded⟩ := step
@@ -288,8 +288,7 @@ theorem strict_holds_from_equation (hash : Hash) (witness : Assignment)
     | exact remaining
     | skip
   case lessThan left right width destination =>
-    intro _ _
-    exact equation destination _ rfl
+    exact ⟨remaining, equation destination _ rfl⟩
   case not value destination =>
     exact ⟨remaining, equation destination _ rfl⟩
   case select condition yes no destination =>
@@ -1647,7 +1646,6 @@ private theorem assembleRows_of_scope (hash : Hash) (seed : Assignment)
           exact defined
         have outputEq := definitionValue_holds targetDefined
           (fun instruction same => holds instruction (by simp [same]))
-          (fun left right width output same => widths left right width output (by simp [same]))
         apply agrees target _ (fun instruction present => holds instruction (List.mem_cons_of_mem _ present))
           (fun left right width dest present => widths left right width dest (List.mem_cons_of_mem _ present))
         intro name present
