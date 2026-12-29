@@ -296,8 +296,8 @@ class TokenGuide(unittest.TestCase):
                         if name == "testing" and index == 1:
                             self.assertRegex(output, r"Token\.claim rows=\d+ k=\d+")
                             self.assertIn("PASS unit six claims", result.stdout + result.stderr)
-                            self.assertIn("PASS compiled circuit replay (6 calls)", output)
-                            self.assertIn("Token.claim compiled replay: 2 accepted, 4 refused", output)
+                            self.assertIn("PASS compiled circuit replay (5 calls)", output)
+                            self.assertIn("Token.claim compiled replay: 2 accepted, 3 refused by the circuit, 1 refused before the circuit", output)
                         if name == "proof":
                             self.assertIn("proof registered: payout", output)
                             self.assertNotIn("warning:", output)
@@ -317,7 +317,7 @@ class TokenGuide(unittest.TestCase):
                     self.assertIn("PASS unit six claims", result.stdout + result.stderr)
                     self.assertIn("PASS unit last token", output)
                     self.assertIn("2 passed, 0 failed", output)
-                    self.assertIn("PASS compiled circuit replay (8 calls)", output)
+                    self.assertIn("PASS compiled circuit replay (7 calls)", output)
                 if trial and name == "localnet":
                     self.assertEqual(output.count("Call finalized"), 2)
                     self.assertEqual(output.count("refused locally before submission"), 4)
@@ -514,7 +514,7 @@ class ReplayTime(unittest.TestCase):
             self.assertEqual(data["suite"]["calls"], 2)
             self.assertEqual(data["suite"]["refusedDeployments"], 1)
             self.assertIn("Refused deployments: 1", result.stdout)
-            self.assertEqual(data["operations"]["Deadline.claim"]["compiled"], {"accepted": 1, "refused": 1})
+            self.assertEqual(data["operations"]["Deadline.claim"]["compiled"], {"accepted": 1, "refused": 1, "refusedBeforeCircuit": 0})
 
     def test_exact_report_time(self):
         scratch = ROOT / "build/experiments"
