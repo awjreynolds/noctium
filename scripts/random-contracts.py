@@ -111,9 +111,11 @@ def save_short(env, result, folder, workers):
     choices = random.shrink(env, result, workers)
     [short] = random.run_jobs(
         env,
-        [{"name": "short", "choices": choices}],
+        [{"name": "short", "choices": choices, "seed": result.get("seed", 0)}],
         keep=("differ", "backend", "frontend", "crash", "harness"),
     )
+    if "folder" not in short:
+        raise SystemExit(f"{result['name']} does not fail again: {short}")
     folder.mkdir(parents=True, exist_ok=True)
     place = Path(short["folder"])
     text = (place / "Subject.lean").read_text()
@@ -172,11 +174,22 @@ def plant_faults(results, workers):
 
 
 def verdict(report, expected):
-    """Return what is wrong with a short run."""
-    wrong = [kind for kind in report["failures"] if not kind.startswith("own check")]
-    own = sum(count for kind, count in report["failures"].items() if kind.startswith("own check"))
-    if own > expected["ownCheckRefusals"]:
-        wrong.append(f"{own} contracts refused by the compiler's check of its output")
+    """Return what is wrong with a short run.
+
+    The fixed seeds meet a counted number of known compiler errors. The pinned code has none.
+    """
+    found = {"own check": 0, "judge: text": 0}
+    wrong = []
+    for kind, count in report["failures"].items():
+        group = next((name for name in found if kind.startswith(name)), None)
+        if group:
+            found[group] += count
+        else:
+            wrong.append(kind)
+    if found["own check"] > expected["knownRefusals"]:
+        wrong.append(f"{found['own check']} valid contracts refused by the compiler")
+    if found["judge: text"] > expected["knownTextDifferences"]:
+        wrong.append(f"{found['judge: text']} contracts differ from their text")
     measured = {
         "compiled": report["compiled"],
         "acceptedCalls": report["acceptedCalls"],

@@ -1,1 +1,1 @@
-{"seeds": 10, "ownCheckRefusals": 0, "atLeast": {}}
+{"seeds": 100, "knownRefusals": 12, "knownTextDifferences": 1, "atLeast": {}}

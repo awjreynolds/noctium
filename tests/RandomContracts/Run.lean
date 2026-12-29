@@ -60,10 +60,10 @@ private def givenAttempts (contract : Noctium.Contract) (operation : Noctium.Ent
     let inputs ← readInputs operation.circuit.inputs (← call.getObjVal? "inputs")
     attempt operation inputs (← readState contract.state (← call.getObjVal? "before"))
 
-private def record (job : Job) (text : String) (source : Source) (contract : Noctium.Contract)
+private def record (job : Job) (text : String) (contract : Noctium.Contract)
     (promises : List Promise) : CommandElabM (Judged × List (String × Json)) := do
   let hints := Hints.ofText text
-  let mut source := source
+  let mut source := Source.seeded (job.seed.getD 0 + 1000003)
   let mut calls : Judged := {}
   let mut accepted := 0
   let mut refused := []
@@ -107,7 +107,7 @@ private unsafe def execute (job : Job) (directory : System.FilePath) : CommandEl
   IO.FS.createDirAll directory
   IO.FS.writeFile (directory / "Subject.lean")
     ("import Noctium.Frontend\nopen scoped Noctium\n\n" ++ text)
-  let header := [("name", toJson job.name), ("choices", toJson source.choices)]
+  let header := [("name", toJson job.name), ("seed", toJson (job.seed.getD 0)), ("choices", toJson source.choices)]
   elabCommand (← `(open scoped Noctium))
   let found ← elaborate text
   let front ← errors
@@ -119,7 +119,7 @@ private unsafe def execute (job : Job) (directory : System.FilePath) : CommandEl
   let back ← errors
   unless back.isEmpty do
     return Json.mkObj (header ++ [("stage", .str "backend"), ("messages", toJson back)])
-  let (calls, counts) ← record job text source contract promises
+  let (calls, counts) ← record job text contract promises
   IO.FS.writeFile (directory / "accepted.json") (toJson calls.accepted).compress
   IO.FS.writeFile (directory / "refused.json") (toJson calls.refused).compress
   return Json.mkObj (header ++ counts ++ [("stage", .str "judge"),

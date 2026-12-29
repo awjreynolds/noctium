@@ -395,7 +395,10 @@ def shrink(env, result, workers=4, seconds=60):
                 break
             width //= 2
             continue
-        jobs = [{"name": f"s{index}", "choices": one} for index, one in enumerate(candidates)]
+        jobs = [
+            {"name": f"s{index}", "choices": one, "seed": result.get("seed", 0)}
+            for index, one in enumerate(candidates)
+        ]
         answers = run_jobs(env, jobs, workers, size=max(len(jobs) // workers, 1))
         good = [answer["choices"] for answer in answers if failure(answer) == wanted]
         if good:
