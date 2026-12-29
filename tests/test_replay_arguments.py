@@ -1,7 +1,8 @@
 import unittest
 
-from test_guide_examples import REFUSED, linked_repository, shell
+from test_guide_examples import REFUSED, ROOT, linked_repository, shell
 
+RUNNER = ROOT / "runtime/target/debug/noctium-replay"
 WIDTHS = (1, 3, 31, 32, 63)
 ASSERTION = '    assert eq(present, true), "unknown key"\n'
 
@@ -72,6 +73,52 @@ class ReplayArguments(unittest.TestCase):
             self.assertTrue(REFUSED(result), output)
             self.assertIn("FAIL changed key: accepted, but the source refuses it", output)
             self.assertNotIn("NOT CHANGED: key", output)
+
+    def test_native_answers_are_asked_once_for_all_changes(self):
+        with linked_repository("arguments-") as work:
+            (work / "Contract.lean").write_text("""import Noctium.Frontend
+open scoped Noctium
+noctium_circuit point where
+  public scalar : JubjubScalar
+  public amount : UInt 16
+  output x : Native := jubjubX(jubjubMulGenerator(scalar))
+end
+noctium_contract Points where
+  cell stored : Native
+  constructor() where
+  end
+  entry store uses point where
+    write stored := x
+  end
+end
+""")
+            recorder = work / "recorder"
+            recorder.write_text(f"""#!/bin/sh
+if [ "$1" = test-point ]; then
+  request=$(cat)
+  printf '%s\\n' "$request" >> "{work}/requests"
+  printf %s "$request" | "{RUNNER}" "$@"
+else
+  exec "{RUNNER}" "$@"
+fi
+""")
+            recorder.chmod(0o755)
+            (work / "Tests.lean").write_text(f"""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Points
+def tests := [unit "store" do
+  discard (call (← Points.deploy) (Points.store 3 7))]
+#eval Noctium.Testing.run tests "out" "{recorder}"
+""")
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("PASS compiled circuit replay (1 calls)", output)
+            requests = (work / "requests").read_text().splitlines()
+            self.assertIn('["generator",["3"]]', requests)
+            self.assertIn('["generator",["0"]]', requests)
+            self.assertEqual(len(requests), len(set(requests)))
 
 
 if __name__ == "__main__":
