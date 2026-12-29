@@ -113,17 +113,20 @@ def storage(work):
         check(HOST, "check-replay", bundle)
         check(HOST, "replay", bundle, calls=[], refusal="empty replay")
         print(f"PASS replay support for {project}")
+    for source in ["ConstructorLoops", "CounterRaise", "CounterLower"]:
+        bundle = work / source
+        check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        check(CLI, "cost", bundle)
+        check(HOST, "check-replay", bundle)
+        check(HOST, "replay", bundle, calls=[], refusal="empty replay")
+        print(f"PASS replay support for {source}")
     supported = {
         "AggregateState": ["state composite", "operation pushFields"],
-        "ConstructorLoops": ["constructor mapInsert", "state map"],
     }
     for source, expected in [
             ("AggregateState", ["operation indexRecordPath", "operation merkleTreeInsertHash", "state merkleTree"]),
-            ("ConstructorLoops", ["constructor decrement"]),
             ("ConstructorMerkle", ["constructor merkleInsert", "state merkleTree"]),
-            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"]),
-            ("CounterRaise", ["operation counterRaiseTo"]),
-            ("CounterLower", ["operation counterLowerTo"])]:
+            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"])]:
         bundle = work / source
         check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
         check(CLI, "cost", bundle)

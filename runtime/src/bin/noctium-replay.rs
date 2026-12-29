@@ -109,6 +109,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "mapRemove"
                 | "addImmediate"
                 | "subImmediate"
+                | "counterLessThan"
+                | "counterRaiseTo"
+                | "counterLowerTo"
                 | "listLength"
                 | "listHead"
                 | "listPushFront"
@@ -124,7 +127,20 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && matches!(name, "pushFront" | "insert" | "require") {
+        if kind == "step"
+            && matches!(
+                name,
+                "pushFront"
+                    | "insert"
+                    | "require"
+                    | "read"
+                    | "lookup"
+                    | "member"
+                    | "remove"
+                    | "reset"
+                    | "decrement"
+            )
+        {
             continue;
         }
         if !matches!(
@@ -483,6 +499,9 @@ fn operation_name(step: &Instruction) -> &'static str {
         MapRemove { .. } => "mapRemove",
         AddImmediate { .. } => "addImmediate",
         SubImmediate { .. } => "subImmediate",
+        CounterLessThan { .. } => "counterLessThan",
+        CounterRaiseTo { .. } => "counterRaiseTo",
+        CounterLowerTo { .. } => "counterLowerTo",
         ListLength { .. } => "listLength",
         ListHead { .. } => "listHead",
         ListPushFront { .. } => "listPushFront",
