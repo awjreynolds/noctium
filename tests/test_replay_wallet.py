@@ -70,8 +70,8 @@ def tests := [
 class ReplayWallet(unittest.TestCase):
     def test_private_calls(self):
         for source, tests, count, expected, old, new, reason in [
-            (BRANCH, BRANCH_TESTS, 3, "wrong branch", "if enabled", "if eq(enabled, false)", "private state"),
-            (PAIR, PAIR_TESTS, 2, "wrong pair", "field(receipt, amount)", "field(receipt, count)", "refusal"),
+            (BRANCH, BRANCH_TESTS, 3, "wrong branch", "if enabled", "if eq(enabled, false)", "witness step 2: [WitnessRequest]"),
+            (PAIR, PAIR_TESTS, 2, "wrong pair", "field(receipt, amount)", "field(receipt, count)", "[CircuitRefused]"),
         ]:
             with self.subTest(expected=expected), linked_repository("wallet-") as work:
                 (work / "Contract.lean").write_text(source)

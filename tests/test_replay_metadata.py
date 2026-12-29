@@ -56,7 +56,7 @@ class ReplayMetadata(unittest.TestCase):
             suite.write_text(SUITE + '\n#eval Noctium.Testing.run tests "changed" "runtime/target/debug/noctium-replay"\n')
             result = shell("noctium test", work)
             self.assertTrue(REFUSED(result), result.stdout)
-            self.assertIn("call 1 Metadata.verify: constructor state", result.stdout + result.stderr)
+            self.assertIn("deployment 1: constructor state", result.stdout + result.stderr)
             (work / "Changed.lean").write_text(SOURCE.replace('"CRD"', '"BAD"'))
             result = shell("noctium compile Changed.lean --output other", work)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -806,6 +806,7 @@ mod bounded_byte_defaults;
 #[cfg(test)]
 use actions::apply_ordered_actions;
 mod actions;
+pub use actions::ConstructorRefusal;
 mod initialization;
 pub(crate) use initialization::initialize;
 pub use initialization::{construct_state, deployment_state};

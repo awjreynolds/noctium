@@ -74,4 +74,10 @@ def changedStates (state : LedgerState) : List (String × LedgerState) :=
   ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
   ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
+def changedFields (before start : LedgerState) : String :=
+  let names := fun {α : Type} [BEq α] (xs ys : List (String × α)) =>
+    xs.filterMap fun (name, value) => if ys.lookup name == some value then none else some name
+  let fields := names before.cells start.cells ++ names before.maps start.maps ++ names before.trees start.trees
+  if fields.isEmpty then "state" else String.intercalate ", " fields
+
 end Noctium.Testing

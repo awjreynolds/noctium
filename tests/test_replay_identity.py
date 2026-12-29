@@ -44,7 +44,7 @@ def tests := [unit "each go has its own counter" do
                 ({k: v for k, v in first.items() if k != "contract"}, "ambiguous operation"),
                 (dict(first, contract="Missing"), "unknown operation"),
                 (dict(first, contract="Second"), "state after call"),
-                (dict(first, other="First"), "invalid replay input"),
+                (dict(first, other="First"), "wrong call fields or types. Send a JSON array of calls."),
             ]:
                 with self.subTest(message=message):
                     result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],

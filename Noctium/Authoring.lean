@@ -206,15 +206,10 @@ private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (
     | `(noctium_callback_step| assert $_:nlexpr, $message:str)
     | `(noctium_witness_statement| assert $_:nlexpr, $message:str $[as $_:ident]?) => some message
     | _ => none
-  if let some message := message? then
-    let span ← spanValue stx
-    let nested ← stx.getArgs.toList.filterMapM fun child =>
-      if child.isAtom then pure none else some <$> authoredAssertionDiagnostics child
-    pure ({span, message := message.getString} :: nested.flatten)
-  else
-    match stx with
-    | .node _ _ children => children.toList.flatMapM authoredAssertionDiagnostics
-    | _ => pure []
+  if let some message := message? then validateAssertionMessage message
+  let nested ← stx.getArgs.toList.flatMapM authoredAssertionDiagnostics
+  let some message := message? | return nested
+  return {span := ← spanValue stx, message := message.getString} :: nested
 
 private def quoteSpan (span : SourceSpan) : CommandElabM (TSyntax `term) := do
   `( ({

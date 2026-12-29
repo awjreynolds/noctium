@@ -122,7 +122,7 @@ end
         action = "(Probe.go 5 5)"
         body = f"discard (call (← Probe.deploy) {action})"
         changed = PICK.replace("pick(amount)", "pick(0)")
-        output = self.check_case(PICK, body, changed=changed, reason="call 1 Probe.go: private state")
+        output = self.check_case(PICK, body, changed=changed, reason="call 1 Probe.go: witness step 1: [WitnessRequest]")
         self.assertEqual(output.count("wallet arguments not checked"), 1)
         checked = body.replace(action, '(expectWallet [[("seed", .native 5)]] (Probe.go 5 5))')
         self.assertNotIn("wallet arguments not checked", self.check_case(PICK, checked))
@@ -133,7 +133,7 @@ end
         for source in [PICK, PICK.replace("  output released : Native := disclose(answer)\n", "")]:
             with self.subTest(source=source):
                 self.check_case(source, body, changed=source.replace('"wrong answer"', '"different rule"'),
-                                reason="call 2 Probe.go: private state", count=2)
+                                reason="call 2 Probe.go: [WitnessCompletion]", count=2)
 
     def test_stopped_wallet(self):
         source = PICK.replace(
@@ -145,7 +145,7 @@ end
                 f'  let r ← refuse s "wrong answer" (expectWallet [{one}] (Probe.go 5 6 7))\n'
                 f'  discard (refuse r "second wrong" (expectWallet [{one}, {one}] (Probe.go 5 5 8)))')
         self.check_case(source, body, changed=source.replace("pick(answer)", "pick(0)"),
-                        reason="call 1 Probe.go: private state", count=3)
+                        reason="call 1 Probe.go: witness step 2: [WitnessRequest]", count=3)
         self.check_case(source, body.replace('"second wrong"', '"wrong answer"'), "actual: second wrong")
 
     def test_point_change(self):
@@ -223,7 +223,7 @@ noctium_contract Probe where
 end
 """
         body = 'let a ← call (← Probe.deploy) (Probe.go 1)\n  unless Probe.go.o a != some (0, 1) do throw "wrong negative"'
-        self.check_case(source, body, changed=source.replace("jubjubNeg(p)", "p"), reason="call 1 Probe.go: outputs")
+        self.check_case(source, body, changed=source.replace("jubjubNeg(p)", "p"), reason="call 1 Probe.go: [WrongOutput]")
         self.check_case(source, body.replace("!=", "=="), "wrong negative")
 
     def test_request_shape(self):
@@ -256,15 +256,18 @@ exec "{native}" "$@"
 
             self.assertEqual(replay(good).returncode, 0)
             for index, row in enumerate(good):
+                if "deployed" in row:
+                    continue
                 for altered in mutations(row["walletCalls"]):
                     records = copy.deepcopy(good)
                     records[index]["walletCalls"] = altered
                     bad = replay(records)
                     self.assertTrue(REFUSED(bad), bad.stdout)
-                    self.assertIn("private state", bad.stdout)
+                    code = "[WitnessCompletion]" if len(altered) > len(row["walletCalls"]) else "[WitnessRequest]"
+                    self.assertIn(code, bad.stdout)
             for rule in [None, "another rule"]:
                 records = copy.deepcopy(good)
-                records[1]["walletRule"] = rule
+                records[-1]["walletRule"] = rule
                 bad = replay(records)
                 self.assertTrue(REFUSED(bad), bad.stdout)
-                self.assertIn("private state", bad.stdout)
+                self.assertIn("[WitnessCompletion]", bad.stdout)

@@ -66,15 +66,15 @@ class ReplayPoints(unittest.TestCase):
                 self.assertIn(reason, result.stdout + result.stderr)
                 self.assertNotIn("PASS compiled circuit replay", result.stdout)
             faults = [
-                ("jubjubAdd(message,", "jubjubAdd(c1,", 1, "outputs"),
-                ("jubjubMul(recipient, nonce)", "jubjubMul(c1, nonce)", 1, "outputs"),
-                ("jubjubMulGenerator(nonce)", "jubjubMulGenerator(reduceToJubjubScalar(cast(Native, value)))", 1, "outputs"),
+                ("jubjubAdd(message,", "jubjubAdd(c1,", 1, "[WrongOutput]"),
+                ("jubjubMul(recipient, nonce)", "jubjubMul(c1, nonce)", 1, "[WrongOutput]"),
+                ("jubjubMulGenerator(nonce)", "jubjubMulGenerator(reduceToJubjubScalar(cast(Native, value)))", 1, "[WrongOutput]"),
                 ("initialize receiver := receiverKey", "initialize receiver := jubjubFromCoordinates(0, 1)", 1, "constructor state"),
             ]
             for index, message in enumerate(["recipient does not match authorized", "recipient key is the identity",
                                              "nonce must be nonzero"], 2):
                 assertion, = [line for line in source.splitlines() if message in line]
-                faults.append((assertion, "", index, "refusal"))
+                faults.append((assertion, "", index, "[CircuitAccepted]"))
             for i, (old, new, index, reason) in enumerate(faults):
                 with self.subTest(change=old):
                     self.assertEqual(source.count(old), 1)
@@ -84,4 +84,5 @@ class ReplayPoints(unittest.TestCase):
                     suite.write_text(tests + f'\n#eval Noctium.Testing.run tests "changed{i}" "runtime/target/debug/noctium-replay"\n')
                     result = shell("noctium test", work)
                     self.assertTrue(REFUSED(result), result.stdout)
-                    self.assertIn(f"call {index} DirectedDisclosure.Inbox.publish: {reason}", result.stdout + result.stderr)
+                    site = "deployment 1" if reason == "constructor state" else f"call {index} DirectedDisclosure.Inbox.publish"
+                    self.assertIn(f"{site}: {reason}", result.stdout + result.stderr)

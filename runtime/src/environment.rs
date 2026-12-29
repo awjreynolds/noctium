@@ -194,9 +194,18 @@ fn evaluate_circuit_outputs(plan: &Plan, env: &mut Environment) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug)]
+pub struct OutputEvaluation;
+
+impl std::fmt::Display for OutputEvaluation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("circuit output evaluation failed")
+    }
+}
+
 pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Environment> {
     let mut env = parse_input_environment(plan, inputs, false)?;
-    evaluate_circuit_outputs(plan, &mut env)?;
+    evaluate_circuit_outputs(plan, &mut env).context(OutputEvaluation)?;
     Ok(env)
 }
 pub(crate) fn refresh_circuit_outputs(

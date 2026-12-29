@@ -72,12 +72,89 @@ def faults(value):
 
 
 class ReplayPreparation(unittest.TestCase):
+    def test_private_diagnostics(self):
+        marker = "3567190281"
+        with linked_repository("witness-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            (work / "Tests.lean").write_text((suite / "Tests.lean").read_text() + CAPTURE)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            row = next(json.loads(line[6:])[0] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            fields = [(role, key) for role in ("inputs", "wallet", "walletAfter") for key in row[role]
+                      if role != "inputs" or key not in ("expected", "commitUpdate")]
+            self.assertEqual(len(fields), 4)
+            for selected in [[item] for item in fields] + [fields]:
+                changed = {**row, **{key: row[key].copy() for key in ("inputs", "wallet", "walletAfter")}}
+                for role, key in selected:
+                    changed[role][key] = marker
+                with self.subTest(selected=selected):
+                    result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out", "--summary"],
+                                            input=json.dumps([changed]), capture_output=True, text=True)
+                    output = result.stdout + result.stderr
+                    self.assertNotIn(marker, output)
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn("call 1 PrivateStateCounter.advance:", output)
+                    self.assertRegex(output, r"\[(WitnessResult|WitnessCompletion|WalletJournal)\]")
+            for role, code in [("wallet", "WalletRead"), ("walletAfter", "WalletJournal")]:
+                result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
+                                        input=json.dumps([{**row, role: {}}]), capture_output=True, text=True)
+                self.assertTrue(REFUSED(result), result.stdout)
+                self.assertIn(f"[{code}]", result.stdout)
+
+    def test_unguarded_cast(self):
+        with linked_repository("cast-") as work:
+            (work / "Contract.lean").write_text("""import Noctium
+open scoped Noctium
+noctium_circuit payment where
+  public amount : UInt 8
+end
+noctium_contract Window where
+  cell spent : UInt 8
+  entry withdraw uses payment where
+    read spent as used
+    assert add(used, amount) <= 20, "limit"
+    write spent := cast(UInt 8, add(used, amount))
+  end
+end
+""")
+            (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Window
+def tests : List Test := [
+  unit "amounts" do
+    let s ← call (← Window.deploy) (Window.withdraw 1)
+    discard (refuse s "limit" (Window.withdraw 255))
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("PASS unit amounts", output)
+            self.assertIn("test amounts, step 2: call 2 Window.withdraw: preparation failed: operation", output)
+            self.assertIn("[CastRange] Cast to UInt 8 exceeds 255. Guard the write", output)
+            self.assertNotIn("PASS compiled circuit replay", output)
+
     def test_reserved_messages(self):
         for message in ["missingKey", "emptyList", "counterUnderflow"]:
             with self.subTest(message=message):
                 status, output = check(CONTRACT.replace('"duplicate"', f'"{message}"'))
                 self.assertEqual(status, 1, output)
                 self.assertIn("reserved refusal name", output)
+
+        witness = """import Noctium
+open scoped Noctium
+noctium_witness_circuit hid where
+  public a : UInt 8
+  assert eq(a, 5), "missingKey"
+  output b : UInt 8 := a
+end
+"""
+        self.assertEqual(check(witness.replace("missingKey", "wrong value"))[0], 0)
+        status, output = check(witness)
+        self.assertEqual(status, 1, output)
+        self.assertIn("reserved refusal name", output)
 
     def test_reasons(self):
         with linked_repository("preparation-") as work:
@@ -90,7 +167,7 @@ class ReplayPreparation(unittest.TestCase):
             self.assertIn("PASS compiled circuit replay (2 calls)", output)
             self.assertIn("4 calls refused before the circuit by ledger rules", output)
             self.assertIn("Registry.register compiled replay: 1 accepted, 0 refused by the circuit, 1 refused before the circuit", output)
-            self.assertIn("front: no accepted call, circuit not checked", output)
+            self.assertIn("Registry.front: no accepted call, circuit not checked", output)
             summary = json.loads((work / "evidence.json").read_text())
             self.assertEqual((summary["calls"], summary["refusedBeforeCircuit"]), (2, 4))
             self.assertEqual(summary["compiled"]["Registry.register"],
@@ -123,6 +200,18 @@ class ReplayPreparation(unittest.TestCase):
             self.assertTrue(REFUSED(result))
             self.assertRegex(result.stdout, r"call 1 Registry.register: preparation failed: operation \d+ popeq: map key already present")
             self.assertTrue(REFUSED(replay(dict(rows[-1], preparationRefusal="missingKey"))))
+
+    def test_shadowed_duplicate(self):
+        with linked_repository("shadowed-") as work:
+            first = '    assert missing(taken[id]), "duplicate"'
+            contract = CONTRACT.replace(first, first + '\n    assert missing(taken[id]), "again"')
+            (work / "Contract.lean").write_text(contract)
+            (work / "Tests.lean").write_text(REGISTER)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("register: duplicate rule not judged for taken (check 2)", output)
+            self.assertNotIn("not judged for taken (check 1)", output)
 
     def test_prior_assertion_does_not_match_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(
@@ -194,10 +283,38 @@ def tests : List Test := [
 """
 
 
+SEATS = CONTRACT.replace("  entry register uses registration where", """  entry start uses noArgs where
+    increment seats by 1
+  end
+  entry register uses registration where""").replace("  list queue", "  counter seats\n  list queue").replace("    insert taken[id] := 0", "    insert taken[id] := 0\n    decrement seats by 1")
+
+CLOSED = CONTRACT.replace("  entry register uses registration where", """  entry close uses noArgs where
+    write closed := true
+  end
+  entry register uses registration where""").replace("  list queue", "  cell closed : Bool\n  list queue").replace(
+    "    insert taken", '    read closed as shut\n    assert eq(shut, false), "closed"\n    insert taken')
+
+PAIR = CONTRACT.split("  list queue")[0].replace("  public id : UInt 8", "  public id : UInt 8\n  public other : UInt 8") + """  entry both uses registration where
+    assert missing(taken[id]), "claimed"
+    assert missing(taken[other]), "claimed"
+    insert taken[id] := 0
+    insert taken[other] := 0
+  end
+end
+"""
+
+REGISTER = TESTS.split("    let b ←")[0] + '    discard (refuse a "duplicate" (Registry.register 7))\n]\n'
+PAIR_TESTS = TESTS.split("    let a ←")[0] + """    let a ← call s (Registry.both 10 20)
+    let b ← refuse a "claimed" (Registry.both 10 20)
+    discard (call b (Registry.both 100 200))
+]
+"""
+
+
 class Artifacts(unittest.TestCase):
     def corrupt(self, work, entry, redirect):
         out = work / "out"
-        copy = work / entry
+        copy = work / (entry + ("-fixed" if redirect == "fixed" else ""))
         shutil.copytree(out, copy)
         manifest = copy / "noctium.json"
         text = manifest.read_text()
@@ -207,7 +324,14 @@ class Artifacts(unittest.TestCase):
         native = json.loads(plan.read_text())
         ir = json.loads(circuit.read_text())
         steps = ir["instructions"]
-        if redirect:
+        if redirect == "key":
+            ops = native["operations"]
+            member = next(i for i, x in enumerate(ops) if x["op"] == "member")
+            ops[member - 1]["expression"]["value"]["name"] = "other"
+            index = next(i for i, x in enumerate(steps) if x["op"] == "impact" and x["inputs"] == ["0x18"])
+            self.assertEqual(steps[index - 1]["inputs"][-1], "%input_id")
+            steps[index - 1]["inputs"][-1] = "%input_other"
+        elif isinstance(redirect, tuple):
             slots = [field["name"] for field in native["state"]]
             source, target = map(slots.index, redirect)
             for step in native["operations"]:
@@ -220,11 +344,12 @@ class Artifacts(unittest.TestCase):
             wire = next(x["output"] for x in steps if x["op"] == "public_input" and "absence" in x["output"])
             member = next(i for i, x in enumerate(steps) if x["op"] == "impact" and x["inputs"] == ["0x18"])
             self.assertEqual(steps[member + 1]["inputs"][0], "0x0c")
-            steps[member + 1]["inputs"][-1] = wire
+            if redirect != "fixed":
+                steps[member + 1]["inputs"][-1] = wire
             tests = {x["output"] for x in steps if x["op"] == "test_eq" and wire in (x["a"], x["b"])}
             ir["instructions"] = [x for x in steps if x["op"] != "assert" or x["cond"] not in tests]
             self.assertLess(len(ir["instructions"]), len(steps))
-        for path, data in [(circuit, ir)] + ([(plan, native)] if redirect else []):
+        for path, data in [(circuit, ir)] + ([(plan, native)] if redirect and redirect != "fixed" else []):
             old = hashlib.sha256(path.read_bytes()).hexdigest()
             self.assertIn(old, text)
             path.write_text(json.dumps(data, separators=(",", ":")))
@@ -233,24 +358,100 @@ class Artifacts(unittest.TestCase):
         return copy
 
     def test_artifacts(self):
-        for contract, tests, edits in [
-            (CONTRACT, TESTS, [("register", None)]),
-            (TWO, TWO_TESTS, [("register", ("banned", "taken")), ("quote", ("price", "stock"))]),
+        for case, contract, tests, edits in [
+            ("contract", CONTRACT, TESTS, [("register", None), ("register", "fixed")]),
+            ("seats", SEATS, REGISTER.replace("← Registry.deploy", "← call (← Registry.deploy) Registry.start"), [("register", None)]),
+            ("closed", CLOSED, REGISTER.replace("    discard", "    let a ← call a Registry.close\n    discard"), [("register", None)]),
+            ("pair", PAIR, PAIR_TESTS, [("both", "key")]),
+            ("two", TWO, TWO_TESTS, [("register", ("banned", "taken")), ("quote", ("price", "stock"))]),
         ]:
             with linked_repository("faults-") as work:
                 (work / "Contract.lean").write_text(contract)
-                (work / "Tests.lean").write_text(tests + CAPTURE)
+                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
                 result = shell("noctium compile Contract.lean --output out && noctium test", work)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rows = [row for line in result.stdout.splitlines() if line.startswith("TRACE ") for row in json.loads(line[6:])]
                 for entry, redirect in edits:
-                    with self.subTest(entry=entry, redirect=redirect):
+                    with self.subTest(case=case, entry=entry, redirect=redirect):
                         selected = [row for row in rows if row["operation"] == entry]
+                        if contract in (SEATS, CLOSED, PAIR):
+                            for row in selected:
+                                if row["refused"]:
+                                    continue
+                                probes = [change for change in row["changes"] if change.get("duplicate")]
+                                expected = [{**row["before"], "taken": [[key, "0"], *row["before"]["taken"]]}
+                                            for key in row["inputs"].values()]
+                                self.assertCountEqual([change["before"] for change in probes], expected)
+                                for change in probes:
+                                    self.assertEqual(change["inputs"], row["inputs"])
+                                    self.assertTrue(change["refused"])
+
                         def run(folder):
                             return subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", folder],
                                                   input=json.dumps(selected), capture_output=True, text=True)
                         honest = run(work / "out")
                         self.assertEqual(honest.returncode, 0, honest.stdout)
                         bad = run(self.corrupt(work, entry, redirect))
+                        if redirect == "fixed":
+                            self.assertTrue(REFUSED(bad), bad.stdout)
+                            self.assertIn("FAIL changed _noctium_absence_", bad.stdout)
+                            self.assertIn("duplicate rule not judged", bad.stdout)
+                            continue
                         self.assertTrue(REFUSED(bad), bad.stdout)
-                        self.assertIn("source mismatch" if redirect else "FAIL changed starting taken", bad.stdout)
+                        self.assertIn("source mismatch" if isinstance(redirect, tuple) else "FAIL changed starting taken", bad.stdout)
+
+
+class RefusedStarts(unittest.TestCase):
+    def test_limit_before_closed(self):
+        source = """import Noctium
+open scoped Noctium
+noctium_circuit gate where
+  public ok : Bool
+end
+noctium_contract Gate where
+  counter total
+  constructor(n : UInt 16) where
+    increment total by n
+  end
+  entry reduce uses gate where
+    decrement total by 1
+  end
+  entry enter uses gate where
+    counterLessThan total against 10 as free
+    assert free, "full"
+    assert ok, "closed"
+    increment total by 1
+  end
+end
+"""
+        tests = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Gate
+def tests := [unit "full even when closed" do
+  discard (call (← Gate.deploy 0) (Gate.enter true))
+  discard (refuse (← Gate.deploy 10) "full" (Gate.enter false))
+  discard (refuse (← Gate.deploy 0) "closed" (Gate.enter false))
+  discard (call (← Gate.deploy 1) (Gate.reduce true))
+  discard (refuse (← Gate.deploy 0) "counterUnderflow" (Gate.reduce true))]
+"""
+        with linked_repository("gate-") as work:
+            contract = work / "Contract.lean"
+            contract.write_text(source)
+            (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            trace = next(line[6:] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            accepted = next(row for row in json.loads(trace) if row.get("operation"))
+            probes = [change for change in accepted["changes"] if change.get("refusalStart")]
+            self.assertEqual([change["refused"] for change in probes], [True, False])
+            self.assertTrue(all(change["inputs"] == accepted["inputs"] for change in probes))
+            for index, fault in enumerate([source.replace('    assert free, "full"', ''), source.replace("against 10", "against 11")]):
+                contract.write_text(fault)
+                changed = shell(f"noctium compile Contract.lean --output changed{index}", work)
+                self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+                bad = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / f"changed{index}"],
+                                     input=trace, text=True, capture_output=True)
+                self.assertTrue(REFUSED(bad), bad.stdout)
+                self.assertIn("FAIL changed starting total: accepted, but the source refuses it", bad.stdout)
+                self.assertIn("refused starting state not judged", bad.stdout)

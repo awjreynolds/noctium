@@ -3,9 +3,9 @@ import Noctium.Semantics
 namespace Noctium.Testing.Metadata
 
 def deploy (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
-    (fields : List StateDecl) : Except String LedgerState := do
+    (fields : List StateDecl) (report : EvaluationIssue → String) : Except String LedgerState := do
   let strings := fields.filter (·.kind == .opaqueString)
-  if strings.isEmpty then return ← ctor.run ctx args fields
+  if strings.isEmpty then return ← ctor.run ctx args fields report
   if ctor.witness.isSome then throw "unsupported constructor witness"
   let mut total := 0
   for param in ctor.parameters do
@@ -26,6 +26,6 @@ def deploy (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
     | .opaqueStringLiteral text =>
       unless canonical ctx .opaqueString text do throw "invalid opaque text"
       state := {state with cells := updateAssoc init.state (.opaqueString text) state.cells}
-  ctor.runActions ctx args fields state
+  ctor.runActions ctx args fields state report
 
 end Noctium.Testing.Metadata

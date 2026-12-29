@@ -75,7 +75,8 @@ class ReplayHash(unittest.TestCase):
             (work / "Tests.lean").write_text(TESTS.replace("PIN", REVISION).replace("LIMIT", MODULUS).replace("3 4))", "3 " + MODULUS + "))", 1))
             result = shell("noctium test", work)
             self.assertTrue(REFUSED(result), result.stdout)
-            self.assertIn("input right exceeds limit", result.stdout)
+            self.assertIn(f"call input 3 'right': use a Native from 0 through {int(MODULUS) - 1}.", result.stdout)
+            self.assertNotIn(MODULUS, result.stdout + result.stderr)
             self.assertNotIn("PASS compiled circuit replay", result.stdout)
 
     def test_no_native_result_is_not_a_pass(self):
@@ -105,3 +106,59 @@ def tests := [unit "must replay" do discard (call (← Plain.deploy) Plain.go)]
             result = shell("noctium test", work)
             self.assertTrue(REFUSED(result), result.stdout)
             self.assertIn("missing or mismatched compiled replay result", result.stdout + result.stderr)
+
+    def test_hash_without_io(self):
+        with linked_repository("offline-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("#guard")[0] + """
+def action := Digest.verify 49029619118962517423108609609061622815171779096023006576232678941130772806892 3 4
+def direct := unit "direct" do discard (call (← Digest.deploy) action)
+#guard match direct.check.run #[] with
+  | .error message => message.startsWith "sequences and localnet cannot compute poseidon2"
+  | .ok _ => false
+def tests := [sequences "hash" Digest.deploy {
+  seed := 1
+  runs := 1
+  depth := 1
+  calls := [fun _ => action]
+  invariants := [("always", fun _ => true)]
+}]
+""")
+            result = shell("noctium test", work)
+            self.assertTrue(REFUSED(result), result.stdout)
+            self.assertIn("FAIL sequences hash", result.stdout)
+            self.assertIn("sequences and localnet cannot compute poseidon2 or transientHash", result.stdout)
+            self.assertNotIn("missing or incompatible", result.stdout)
+
+    def test_guide_names_independent_checks(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        self.assertIn("noctium test examples/PrivateClaim.lean", guide)
+        self.assertIn("Name/Tests.lean", guide)
+        for link, expected in [("../../runtime/tests/validation.rs", "official_poseidon_matches_qualified_public_fixture_vector"),
+                               ("../development/transient-hash.md", "Compact oracle")]:
+            self.assertIn("](" + link, guide)
+            self.assertIn(expected, (ROOT / "docs/guide" / link).read_text())
+
+    def test_suite_fetches_each_vector_once(self):
+        with linked_repository("hash-cache-", "runtime") as work:
+            path = work / "runtime/target/debug/noctium-replay"
+            path.parent.mkdir(parents=True)
+            path.write_text(f'''#!/bin/sh
+if [ "$1" = test-hash ]; then
+  payload=$(cat)
+  printf '%s\\n' "$payload" >> requests
+  printf '%s' "$payload" | "{RUNNER}" "$@"
+else
+  exec "{RUNNER}" "$@"
+fi
+''')
+            path.chmod(0o755)
+            (work / "Contract.lean").write_text(CONTRACT)
+            source = TESTS.replace("PIN", REVISION).replace("LIMIT", MODULUS)
+            (work / "Tests.lean").write_text(source.replace("def tests", "def cases") + "def tests := cases ++ cases\n")
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("PASS compiled circuit replay (8 calls)", result.stdout)
+            requests = (work / "requests").read_text().splitlines()
+            self.assertGreater(len(requests), 3)
+            self.assertEqual(len(requests), len(set(requests)))
