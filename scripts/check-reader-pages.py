@@ -178,6 +178,8 @@ def compiler_errors(root):
     axioms = re.search(r"uses three axioms.*?: ([^\n]+)$", text, re.MULTILINE)
     if not axioms or set(re.findall(r"`([^`]+)`", axioms[1])) != AXIOMS:
         errors.append(f"{COMPILER}: wrong list of axioms")
+    if "whose published ledger instructions also run from the given state" not in text:
+        errors.append(f"{COMPILER}: an accepted call also needs its ledger instructions to run")
     line = re.search(r"The check has no rule for ([^.\n]+)\.", text)
     if set(re.findall(r"`[^`]+`", line[1]) if line else []) != without_rule(root):
         errors.append(f"{COMPILER}: the check has no rule for {sorted(without_rule(root))}")

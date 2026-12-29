@@ -3,7 +3,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "335fd1d4a6cce696b663fcd43fc4668848f060749f7adcba0a03751c1bffc665",
-    "docs/ROADMAP.md": "d341c3aee8e8f5e99e633cfcfb6c2fd2db09e92706c393f152ea308aa6983440",
+    "docs/ROADMAP.md": "255221a198d92cd73d9ec9d0fc900d650a1d752906ddd61dfeb6e4ab66735719",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
     "docs/agents/human-decisions.md": "cccda1a34692343b9c8a2eabf8af53eab2eeff1781c8e5fa798e443f72661ddc",
@@ -13,7 +13,7 @@
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
-    "docs/compatibility/GOAL.md": "f4b183050b3f4343173c32d6cffa8c545729420936d74eb89d26ce07c7a80856",
+    "docs/compatibility/GOAL.md": "4efe69ddd4283aa8a7ce5f809c6430e855835f9921fdf492aca83410e6835171",
     "docs/compatibility/compact-parity.md": "ea9e0f2b35c03fe77acd618e173d60861987f0642f6275ccda2c4252166fec4c",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "de72e4158b1f1d3823d31501087f810fdfa88e3c9fdaae41b5f65ba8873d3f6b",

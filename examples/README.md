@@ -74,6 +74,8 @@ list fail the comparison. Rows and k measure circuit size, not fees.
 
 ## Choose who may replace circuits
 
+Install Node 24 first. The commands from here on need it.
+
 Run `.lake/build/bin/noctium authority Price` to inspect the choice. New projects have none.
 Choose one of these forms before deployment.
 
@@ -105,10 +107,11 @@ and relay images pinned in [development_chain.py](../scripts/development_chain.p
 `build/zkir/build-manifest.json` and verified public parameters in
 `build/verified-params` (degrees 9 and 12 plus DUST).
 
-Use Node 24. Fill every string in `Price/Brief.json` first, because the report
+Fill every string in `Price/Brief.json` first, because the report
 refuses a blank answer.
 
-For this disposable example, choose a lock explicitly.
+For this disposable example, choose a lock explicitly. If you already locked `Price`
+above, skip the first command, because it refuses to overwrite the choice.
 
 ```sh
 .lake/build/bin/noctium authority Price locked

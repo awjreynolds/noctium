@@ -2,7 +2,7 @@
 <div class="intro"><span class="pill"><i></i> Smart contracts for Midnight, in Lean 4</span>
 <h1>Prove rules about<br><em>your contracts.</em></h1>
 <p>Noctium is a compiler for Midnight smart contracts. You write a contract in Lean 4, test it and prove rules about it in one project.</p>
-<p>A test tries the calls you thought of. A proof covers one stated rule for every successful call of the contract source.</p>
+<p>A test tries the calls you thought of. A proof is about one stated rule: Lean checks exactly that rule, under its stated assumptions.</p>
 <p class="status"><strong>Research, by one maintainer who works with AI assistants.</strong> No audit. Local networks and test data only, not the main network. Noctium does not prove Midnight’s own circuits, proof system or ledger. No release has been published.</p>
 <div class="actions"><a class="primary" href="$source/blob/main/README.md#build-it">Build from source $arrow</a><a class="secondary" href="start/">$code Read the guide</a></div>
 </div></div></section>
@@ -40,6 +40,6 @@
 <p>Noctium lists 220 requirements for a contract or its host on Midnight. <a class="text" href="guarantees/#current-evidence">$accepted of 220 count today</a>$qualification No proof covers the whole compiler, and there is no independent audit.</p>
 <div class="paths">
 <a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers a rule about the source, not the circuit. Tests try the compiled circuit with changed values.</a>
-<a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>Publishing needs a word $arrow</h3>The checker refuses a public output that depends on a private input until you write <code>disclose</code>. A result can still give a secret away.</a>
+<a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>Publishing needs a word $arrow</h3>The checker refuses a private value in an output expression until you write <code>disclose</code>. An assertion can still reveal something about a private value without it.</a>
 <a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and uses an older ledger version than the target.</a>
 </div><div class="also"><a href="how-it-works/" class="inline">See how the compiler works $arrow</a><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></div></section>

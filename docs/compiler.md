@@ -37,7 +37,7 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. Every assignment that satisfies the circuit belongs to a call that the typed contract accepts. So a dishonest prover who chooses other private values gets no other outcome in this model. The theorem does not say that Midnight's proof system is sound.
+In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. Take any assignment that satisfies the circuit and whose published ledger instructions also run from the given state. It belongs to a call that the typed contract accepts from that state. So a dishonest prover who chooses other private values gets no other outcome in this model. The theorem does not say that Midnight's proof system is sound.
 
 - [`check`](../proofs/EffectCallExact.lean) is a program that answers yes or no. `circuit` is the bytes of the file.
 - [`Accepted`](../proofs/EffectCallExact.lean) is a Lean model of ZKIR and of the ledger instructions. It is not Midnight's code.

@@ -358,6 +358,14 @@ class ReaderPages(unittest.TestCase):
             self.with_changed_folder("proofs", CHECK["MACHINE"], repaired).count(message), 3
         )
 
+    def test_an_accepted_call_also_runs_its_ledger_instructions(self):
+        self.refuse_each(
+            COMPILER,
+            r"( and whose published ledger instructions also run from the given state)",
+            "",
+            "needs its ledger instructions to run",
+        )
+
     def test_no_unseen_work_on_a_page_for_readers(self):
         for page in (README, CHECK["TRUST"], CHECK["THEOREMS"]):
             text = (self.root / page).read_text()

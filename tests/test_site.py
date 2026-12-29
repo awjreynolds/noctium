@@ -62,6 +62,8 @@ class Site(unittest.TestCase):
     def test_177_only_in_the_reviewed_current_sentence(self):
         with patch.dict(SITE, native_counts=lambda: {"accepted": 177, "open": 42, "paused": 1}):
             pages = SITE["render"]()
+            for name in ("roadmap/index.html", "roadmap/index.md.txt"):
+                self.assertNotRegex(re.sub("<[^>]+>", "", pages[name]), r"\d+ of \[?220")
             for name in ("index.html", "guarantees/index.html"):
                 page = pages[name]
                 self.assertIn("177 of 220", page)
@@ -71,6 +73,17 @@ class Site(unittest.TestCase):
                                     (name, page + page), (name, page + " 177 rows."), ("guide/index.html", page)):
                     with self.subTest(name=name, target=target), self.assertRaisesRegex(ValueError, "stale evidence count"):
                         SITE["check_wording"](target, bad)
+
+    def test_disclosure_and_proof_claims_name_their_scope(self):
+        pages, _ = SITE["sources"]()
+        for name in ("index", "guarantees"):
+            with self.subTest(name):
+                self.assertRegex(pages[name], r"private values? (in an|through each) output expression")
+                self.assertIn("An assertion can still reveal something about a private value", pages[name])
+                self.assertNotRegex(pages[name], r"public output that depends on")
+        hero = pages["index"].split("</section>", 1)[0]
+        self.assertIn("exactly that rule, under its stated assumptions", hero)
+        self.assertNotIn("every successful call", hero)
 
     def test_guide(self):
         files = BUILD()

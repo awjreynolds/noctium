@@ -18,7 +18,7 @@ The compiler turns the source into a circuit. The [test command](../../docs/guid
 
 ## Public observations
 
-The checker follows private values through the source. It refuses a public output that depends on one until you write `disclose`. No general theorem says how much an observer learns from the compiled call. A permitted result, or the fact that a call succeeded, can still give a private value away. Try the slider on the home page, then read [what the faucet publishes](../../docs/guide/privacy.md). Timing, logs, failed calls and the bytes of a proof are outside this check.
+The checker follows private values through each output expression. It refuses a private value there until you write `disclose`. An assertion can still reveal something about a private value without it. In the example on the home page, a public total of 510 shows that both private numbers are 255. No general theorem says how much an observer learns from the compiled call. A permitted result, or the fact that a call succeeded, can still give a private value away. Try the slider on the home page, then read [what the faucet publishes](../../docs/guide/privacy.md). Timing, logs, failed calls and the bytes of a proof are outside this check.
 
 ## Ledger and deployment
 

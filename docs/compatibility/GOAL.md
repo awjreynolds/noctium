@@ -52,8 +52,8 @@ published [Compact 0.38.0](https://github.com/LFDT-Minokawa/compact/releases/tag
 language 0.30.0, source `d542da7d7b9ea109ecf73f44eca43e7bdeedcc56`. Compile with
 `--feature-ledger-10` and run the result with `@midnightntwrk/compact-runtime-v2` 0.23.0.
 
-Where Compact has decided a rule, Noctium follows it. A difference needs a stated reason in the
-document of that feature. Compact stays outside the Noctium build. The programs in
+Use Compact as the reference and document departures. The [comparison](comparison.md#different-on-purpose)
+lists the known ones. Compact stays outside the Noctium build. The programs in
 [tests/compact](../../tests/compact) compile their contracts with this compiler and check what the
 generated JavaScript does. Every program stands in
 [comparisons.json](../../tests/compact/comparisons.json), with a reason for each one that does not run.
