@@ -70,6 +70,36 @@ def faults(value):
 
 
 class ReplayPreparation(unittest.TestCase):
+    def test_private_diagnostics(self):
+        marker = "3567190281"
+        with linked_repository("witness-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            (work / "Tests.lean").write_text((suite / "Tests.lean").read_text() + CAPTURE)
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            row = next(json.loads(line[6:])[0] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            fields = [(role, key) for role in ("inputs", "wallet", "walletAfter") for key in row[role]
+                      if role != "inputs" or key not in ("expected", "commitUpdate")]
+            self.assertEqual(len(fields), 4)
+            for selected in [[item] for item in fields] + [fields]:
+                changed = {**row, **{key: row[key].copy() for key in ("inputs", "wallet", "walletAfter")}}
+                for role, key in selected:
+                    changed[role][key] = marker
+                with self.subTest(selected=selected):
+                    result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out", "--summary"],
+                                            input=json.dumps([changed]), capture_output=True, text=True)
+                    output = result.stdout + result.stderr
+                    self.assertNotIn(marker, output)
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn("call 1 PrivateStateCounter.advance:", output)
+                    self.assertRegex(output, r"\[(WitnessResult|WitnessCompletion|WalletJournal)\]")
+            for role, code in [("wallet", "WalletRead"), ("walletAfter", "WalletJournal")]:
+                result = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
+                                        input=json.dumps([{**row, role: {}}]), capture_output=True, text=True)
+                self.assertTrue(REFUSED(result), result.stdout)
+                self.assertIn(f"[{code}]", result.stdout)
+
     def test_reasons(self):
         with linked_repository("preparation-") as work:
             (work / "Contract.lean").write_text(CONTRACT)

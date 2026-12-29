@@ -718,7 +718,7 @@ fn main() {
         } else {
             format!(" at call {index}")
         };
-        eprintln!(
+        println!(
             "Runner stopped during {phase}{site}. Save the test and report the phase and runner version."
         );
     }));

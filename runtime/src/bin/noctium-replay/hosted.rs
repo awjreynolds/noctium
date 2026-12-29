@@ -74,30 +74,30 @@ impl Hosted {
         )?;
         for (step, row) in rows(&self.binding, "calls")?.iter().enumerate() {
             (|| -> Result<()> {
-            let status = session.advance().context(Failure::WitnessRequest)?;
-            let req = &status["request"];
-            ensure!(
-                status["status"] == "need_host" && req["name"] == row["name"],
-                Failure::WitnessRequest
-            );
-            let [slot] = rows(row, "inputs")? else {
-                bail!(Failure::WitnessResult)
-            };
-            let value = if req["operation"] == host::READ {
-                let private = session.private_request().context(Failure::WalletRead)?;
-                call.wallet
-                    .get(label(&private["arguments"], "key")?)
-                    .context(Failure::WalletRead)?
-            } else {
-                call.inputs
-                    .get(slot.as_str().context("witness slot")?)
-                    .context(Failure::WitnessInput)?
-            };
-            session.resume_typed(serde_json::from_value(json!({
-                "protocolVersion":2,"requestId":req["requestId"],"attemptId":attempt,"outcome":"value",
-                "operation":req["operation"],"capability":req["capability"],"schema":req["schema"],"value":value
-            }))?).context(Failure::WitnessResult)?;
-            Ok(())
+                let status = session.advance().context(Failure::WitnessRequest)?;
+                let req = &status["request"];
+                ensure!(
+                    status["status"] == "need_host" && req["name"] == row["name"],
+                    Failure::WitnessRequest
+                );
+                let [slot] = rows(row, "inputs")? else {
+                    bail!(Failure::WitnessResult)
+                };
+                let value = if req["operation"] == host::READ {
+                    let private = session.private_request().context(Failure::WalletRead)?;
+                    call.wallet
+                        .get(label(&private["arguments"], "key")?)
+                        .context(Failure::WalletRead)?
+                } else {
+                    call.inputs
+                        .get(slot.as_str().context("witness slot")?)
+                        .context(Failure::WitnessInput)?
+                };
+                session.resume_typed(serde_json::from_value(json!({
+                    "protocolVersion":2,"requestId":req["requestId"],"attemptId":attempt,"outcome":"value",
+                    "operation":req["operation"],"capability":req["capability"],"schema":req["schema"],"value":value
+                }))?).context(Failure::WitnessResult)?;
+                Ok(())
             })().context(WitnessStep(step + 1))?;
         }
         ensure!(
