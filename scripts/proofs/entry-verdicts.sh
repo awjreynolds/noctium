@@ -13,6 +13,10 @@ scratch=$(mktemp -d "$PWD/build/experiments/entry-verdicts.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 
+python3 -B scripts/proofs/entry-verdicts.py sources >"$scratch/sources"
+sources=()
+while IFS= read -r -d '' source_file; do sources+=("$source_file"); done <"$scratch/sources"
+
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing >&2
 lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target "$profile" --emit ledger --emit witness --output "$scratch/token" >&2
@@ -25,9 +29,6 @@ isolated_lean -D warningAsError=true -o "$scratch/oleans/EntryVerdicts.olean" \
   scripts/proofs/EntryVerdicts.lean >&2
 
 mkdir "$scratch/verdicts"
-sources=()
-while IFS= read -r source_file; do sources+=("$source_file"); done \
-  < <(git ls-files 'examples/*.lean' | xargs grep -lE '^noctium_contract ')
 emit() {
   NOCTIUM_USE_LEAN_PATH=1 isolated_lean --run NoctiumMain.lean compile "$1" --target "$profile" \
     --emit ledger --emit witness --output "$2" >&2
@@ -51,7 +52,7 @@ judge() {
     echo "no entry in $source_file" >&2
     return 1
   }
-  mv "$work/verdict" "$scratch/verdicts/${source_file//\//:}"
+  mv "$work/verdict" "$scratch/verdicts/$2"
 }
 lane() {
   local index
@@ -68,5 +69,6 @@ failed=0
 for process in "${lanes[@]}"; do wait "$process" || failed=1; done
 [[ $failed == 0 && $(find "$scratch/verdicts" -type f | wc -l) -eq ${#sources[@]} ]]
 unset LEAN_PATH
-python3 -B scripts/proofs/entry-verdicts.py "$scratch/verdicts" >"$scratch/table.md"
+python3 -B scripts/proofs/entry-verdicts.py table "$scratch/verdicts" "$scratch/sources" \
+  >"$scratch/table.md"
 mv "$scratch/table.md" "$table"
