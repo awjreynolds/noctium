@@ -190,4 +190,137 @@ def tests : List Test := [
 
 Expect two passing tests. `Deadline.refuseDeploy` takes the same arguments as `Deadline.deploy` and returns no snapshot. Any failed constructor assertion passes this check. The runner does not compare messages or identify which assertion failed. Choose inputs breaking one rule at a time, then deploy with the nearest allowed value, here 1. Wrong types, out-of-range arguments and other errors fail the test.
 
+## Test a vault and a token in one transaction
+
+In Solidity a vault calls `token.transferFrom` and continues with the result. On Midnight the vault cannot run the token. The transaction holds two separate calls. The vault claims one exact call of the token, and the ledger refuses the transaction if that call is missing. A pair test runs both calls and asks the ledger rules for the answer.
+
+Use a separate project. Save the two contracts as `Contract.lean`. The user pays the keeper, an account that the vault uses for custody.
+
+```lean pair
+import Noctium
+open scoped Noctium
+
+noctium_circuit moveFunds where
+  private secret : Bytes32
+  private sender : Bytes32
+  private receiver : Bytes32
+  private amount : UInt 32
+end
+
+noctium_contract Token where
+  map balances : Bytes32 => UInt 32
+  constructor(founder : Bytes32, supply : UInt 32) where
+    insert balances[founder] := supply
+  end
+  entry transfer uses moveFunds arguments [sender, receiver, amount] where
+    assert eq(persistentHash32(secret), sender), "wrong sender"
+    assert amount > 0, "zero"
+    assert boolNot(eq(sender, receiver)), "same account"
+    member balances[disclose(sender)] as funded
+    when funded read balances[disclose(sender)] as held
+    assert amount <= held, "balance"
+    member balances[disclose(receiver)] as listed
+    when listed read balances[disclose(receiver)] as into
+    assert add(into, amount) <= 4294967295, "overflow"
+    when disclose(amount <= held) insert balances[disclose(sender)] := disclose(sub(held, amount))
+    when disclose(add(into, amount) <= 4294967295) insert balances[disclose(receiver)] := disclose(cast(UInt 32, add(into, amount)))
+  end
+end
+
+noctium_circuit request where
+  private secret : Bytes32
+  private opening : Native
+  public user : Bytes32
+  public amount : UInt 32
+end
+
+noctium_contract Vault where
+  sealed cell tokenAddress : Bytes32
+  sealed cell custody : Bytes32
+  map credits : Bytes32 => UInt 32
+  constructor(token : Bytes32, keeper : Bytes32) where
+    initialize tokenAddress := token
+    initialize custody := keeper
+  end
+  entry deposit uses request where
+    read tokenAddress as token
+    read custody as keeper
+    assert eq(persistentHash32(secret), user), "wrong user"
+    member credits[user] as known
+    when known read credits[user] as old
+    assert add(old, amount) <= 4294967295, "overflow"
+    claimContractCall(token, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
+    when add(old, amount) <= 4294967295 insert credits[user] := cast(UInt 32, add(old, amount))
+  end
+end
+```
+
+Save the tests as `Tests.lean` and run `noctium test`.
+
+```lean pair tests
+import Contract
+import Noctium.Testing.Pair
+
+open Noctium.Testing
+test_interface Token
+test_interface Vault
+
+private def secret (n : Nat) := List.replicate 32 n
+private def account (n : Nat) :=
+  (Noctium.EntryPointHash.sha256Bytes ⟨((secret n).map UInt8.ofNat).toArray⟩).map UInt8.toNat
+
+private def user := account 1
+private def keeper := account 3
+
+private def deposit (amount opening : Nat) :=
+  Vault.deposit (secret := secret 1) (opening := opening) (user := user) (amount := amount)
+private def pay (amount : Nat) :=
+  Token.transfer (secret := secret 1) (sender := user) (receiver := keeper) (amount := amount)
+
+private def start : Check (PairState Vault Token) := do
+  let token ← atAddress (List.replicate 32 4) (Token.deploy (founder := user) (supply := 100))
+  let vault ← atAddress (List.replicate 32 5) (Vault.deploy (token := token.address) (keeper := keeper))
+  pair vault token
+
+private def books (p : PairState Vault Token) (credit held kept : Nat) : Check Unit := do
+  unless Vault.credits p.left user == some credit do throw "wrong credit"
+  unless Token.balances p.right user == some held do throw "wrong user balance"
+  unless Token.balances p.right keeper == some kept do throw "wrong vault balance"
+
+def tests : List Test := [
+  unit "credit only with the transfer" do
+    let a ← callPair (← start) (deposit 20 11) (leg 11 (pay 20))
+    books a 20 80 20
+    let b ← refusePair a "unmatched claim: no call" (deposit 5 12) missing
+    let c ← refusePair b "unmatched claim: arguments" (deposit 5 12) (leg 12 (pay 4))
+    let d ← refusePair c "Token.transfer: balance" (deposit 81 12) (leg 12 (pay 81))
+    books d 20 80 20
+    let e ← callPair d (deposit 5 12) (leg 12 (pay 5))
+    books e 25 75 25,
+  unit "token alone" do
+    let token ← Token.deploy (founder := user) (supply := 100)
+    let a ← call token (pay 20)
+    discard (refuse a "balance" (pay 81))
+]
+```
+
+- `atAddress` gives a fresh deployment an address of your choice. `pair` puts the claiming contract first.
+- `callPair` expects success. It returns both contracts after the transaction, `left` for the vault and `right` for the token. `leg 12` sends the token call with the opening 12. The vault must claim the same opening.
+- `refusePair` expects a refusal. Both books and both wallets stay as they were. Use the state that it returns for the next step. `missing` leaves the token call out.
+
+| Text for `refusePair` | Who refuses |
+| --- | --- |
+| `"Token.transfer: balance"`, a contract, an entry and an assertion message | The circuit of that call, or the ledger before the circuit for the rules [above](#check-a-refusal-during-preparation) |
+| `"unmatched claim: no call"` | The ledger, because the claimed call is missing |
+| `"unmatched claim: arguments"` | The ledger, because the claim and the call differ there. The other parts are `address`, `selector`, `opening` and `results`. Write several as `"unmatched claim: opening, arguments"`. |
+| `"duplicate claim"` | The ledger, because the vault made the same claim twice |
+
+Always check both books, as `books` does here. A claim says that the token call happened with these arguments and results. It does not say that tokens moved. If the token returns `false` and the vault claims `false`, the ledger accepts both calls.
+
+`PASS unit credit only with the transfer` appears after both circuits and the ledger rules agree with every step. If the token refuses, the test also asks the ledger about the vault alone. A vault that credits without a claim fails with `made no contract call claim`.
+
+The command then changes values in up to four accepted pairs, in the vault call, in the token call and in both together. The four counts are changes that a circuit refused, changes that the ledger refused, changes that agree with a new run of both sources, and changes that nobody judged. `another valid pair: parent.amount and child.amount` means that both amounts changed together and that the source allows the result. `NOT TRIED` names what has no verdict. Any other result fails the test.
+
+A pair test makes no proof, uses no verifier key, pays no fee and starts no node. It checks one parent with one child. It does not cover a second child, a child that calls again, two calls of the same contract, a refusal of the wrong caller by `requireContractCaller`, coins or constructor rules of a live deployment. A refusal shows only the first rule that failed. Keep pairs and calls of one contract in separate tests. The report counts them apart.
+
 [Next, try an owner and a transfer](owner.md)
