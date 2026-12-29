@@ -577,7 +577,8 @@ Noctium.Limits Noctium.maxByteOperationLength 6030603004288607571
 Noctium.Limits Noctium.maxByteSequenceOperationLength 12295598241979964092
 Noctium.Limits Noctium.maxBytesLength 14247407673304613742
 Noctium.Limits Noctium.maxBytewiseInputLength 8430159705821501002
-Noctium.Limits Noctium.maxOpaqueStringBytes 6255420669741662637
+Noctium.Limits Noctium.maxCellBytes 13441127683029840070
+Noctium.Limits Noctium.maxOpaqueStringBytes 6794774895740301307
 Noctium.Limits Noctium.maxPublicBytesLength 14977078981855818573
 Noctium.Limits Noctium.nativeInputLimit 17571360058911195350
 Noctium.Limits Noctium.nativeOperandLimit 7911294852957526732
@@ -717,7 +718,7 @@ Noctium.Semantics.Expression Noctium.checkedForeignUnary 6575319834591508831
 Noctium.Semantics.Expression Noctium.checkedForeignUnary.match_1 242168615038553393
 Noctium.Semantics.Expression Noctium.checkedForeignUnary.match_3 553308115820093028
 Noctium.Semantics.Expression Noctium.checkedPrimeFieldInverse 5404022122485509605
-Noctium.Semantics.Expression Noctium.fabHashFieldPreimage._mutual 9383795509433930175
+Noctium.Semantics.Expression Noctium.fabHashFieldPreimage._mutual 17620619207525028240
 Noctium.Semantics.Expression Noctium.fabHashFieldPreimage._sparseCasesOn_12 5523436881708479340
 Noctium.Semantics.Expression Noctium.fabHashFieldPreimage._sparseCasesOn_19 372967689991608642
 Noctium.Semantics.Expression Noctium.fabHashFieldPreimage._sparseCasesOn_20 7663799436267472594
@@ -919,7 +920,7 @@ Noctium.Semantics.Values Noctium.evaluatePersistentHash 16417435376026348298
 Noctium.Semantics.Values Noctium.instBEqValue 2827562763239170946
 Noctium.Semantics.Values Noctium.instBEqValue.beq 1288037381784979142
 Noctium.Semantics.Values Noctium.instBEqValue.beq.match_1 8209937962505025197
-Noctium.Semantics.Values Noctium.maxOpaqueBytesLength 16578329952142154263
+Noctium.Semantics.Values Noctium.maxOpaqueBytesLength 5242899735878938639
 Noctium.Semantics.Values Noctium.nativeFieldBytesLE 3631607259097589340
 Noctium.Semantics.Values Noctium.nativeFieldBytesLE.go 8845101442459427983
 Noctium.Semantics.Values Noctium.nativeFieldBytesLE.go._f 12170968939434795129
