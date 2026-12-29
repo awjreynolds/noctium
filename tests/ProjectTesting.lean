@@ -501,3 +501,35 @@ private def shiftedSequence := sequences "positions" (RuleSite.deploy 1) {
   | .ok (_, rows) =>
     let names := rows.toList.filterMap (·.refusalMessage)
     !names.isEmpty && names.all (· == "first limit")
+
+noctium_circuit rulesBeforeBytes where
+  public y : Native
+  public n : UInt 8
+  assert eq(y, y), "always true"
+  assert eq(y, 3), "must be three"
+  let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))
+end
+
+noctium_circuit rulesBeforeUInt where
+  public y : Native
+  public n : UInt 8
+  assert eq(y, y), "always true"
+  assert eq(y, 3), "must be three"
+  let z : UInt 8 := n
+end
+
+noctium_contract TrailingLet where
+  entry bytesCase uses rulesBeforeBytes where
+  end
+  entry uintCase uses rulesBeforeUInt where
+  end
+end
+
+test_interface TrailingLet
+
+private def trailingRefusal (action : Action TrailingLet) (message : String) := unit "trailing let" do
+  discard (refuse (← TrailingLet.deploy) message action)
+
+#guard [TrailingLet.bytesCase 4 2, TrailingLet.uintCase 4 2].all fun action =>
+  (trailingRefusal action "must be three").result.isOk &&
+  (failure (trailingRefusal action "always true")).contains "expected refusal: always true, actual: must be three"
