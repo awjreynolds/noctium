@@ -75,7 +75,8 @@ class ReplayHash(unittest.TestCase):
             (work / "Tests.lean").write_text(TESTS.replace("PIN", REVISION).replace("LIMIT", MODULUS).replace("3 4))", "3 " + MODULUS + "))", 1))
             result = shell("noctium test", work)
             self.assertTrue(REFUSED(result), result.stdout)
-            self.assertIn("input right exceeds limit", result.stdout)
+            self.assertIn(f"call input 3 'right': use a Native from 0 through {int(MODULUS) - 1}.", result.stdout)
+            self.assertNotIn(MODULUS, result.stdout + result.stderr)
             self.assertNotIn("PASS compiled circuit replay", result.stdout)
 
     def test_no_native_result_is_not_a_pass(self):
