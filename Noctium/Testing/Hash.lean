@@ -47,6 +47,6 @@ def resolve (fetch : Fetch) (evaluate : Table → Pending α) : IO α := do
   throw (IO.userError unavailable)
 
 def offline (value : Pending (Except String α)) : Except String α :=
-  value.toOption.getD (.error unavailable)
+  value.toOption.getD (.error "sequences and localnet cannot compute poseidon2 or transientHash. Use a unit test with noctium test.")
 
 end Noctium.Testing.Hash

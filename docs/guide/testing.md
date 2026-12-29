@@ -1,5 +1,7 @@
 # Test a sequence of claims
 
+Generated `sequences` and the localnet test runner lack native hash evaluation, so use a `unit` with `noctium test` for `poseidon2` or `transientHash`.
+
 Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base exceeds limit 255`, followed by `claim(account=7)`. Keep real secrets out of tests.
 
 Source tests and compiled replay share Midnight’s pinned native hash implementation for `poseidon2` and `transientHash`, so agreement checks the inputs and their order without independently verifying the hash algorithm.

@@ -105,3 +105,26 @@ def tests := [unit "must replay" do discard (call (← Plain.deploy) Plain.go)]
             result = shell("noctium test", work)
             self.assertTrue(REFUSED(result), result.stdout)
             self.assertIn("missing or mismatched compiled replay result", result.stdout + result.stderr)
+
+    def test_hash_without_io(self):
+        with linked_repository("offline-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("#guard")[0] + """
+def action := Digest.verify 49029619118962517423108609609061622815171779096023006576232678941130772806892 3 4
+def direct := unit "direct" do discard (call (← Digest.deploy) action)
+#guard match direct.check.run #[] with
+  | .error message => message.startsWith "sequences and localnet cannot compute poseidon2"
+  | .ok _ => false
+def tests := [sequences "hash" Digest.deploy {
+  seed := 1
+  runs := 1
+  depth := 1
+  calls := [fun _ => action]
+  invariants := [("always", fun _ => true)]
+}]
+""")
+            result = shell("noctium test", work)
+            self.assertTrue(REFUSED(result), result.stdout)
+            self.assertIn("FAIL sequences hash", result.stdout)
+            self.assertIn("sequences and localnet cannot compute poseidon2 or transientHash", result.stdout)
+            self.assertNotIn("missing or incompatible", result.stdout)
