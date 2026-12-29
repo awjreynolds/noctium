@@ -132,6 +132,8 @@ private def isRefusal (reason : String) : _root_.Bool :=
     (preparationRefusal reason).isSome
 
 private def otherValues : Value → List Value
+  | .jubjubScalar n => [.jubjubScalar 0, .jubjubScalar 1, .jubjubScalar ((n + 1) % Jubjub.scalarOrder)]
+  | .jubjubPoint .. => [.jubjubPoint 0 1, Native.generator]
   | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
   | .bool b => [.bool !b]
   | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)

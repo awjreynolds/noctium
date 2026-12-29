@@ -124,7 +124,7 @@ const NO_EFFECT: &str = "accepted by the source with the same public result";
 const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
-const UNUSED: &str = "not part of the circuit";
+const UNUSED: &str = "NOT CHANGED";
 const NO_READS: &str = "no statement that the ledger can read";
 const STATEMENT: &str = "public statement";
 
@@ -320,7 +320,11 @@ fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
             .circuit
             .inputs
             .iter()
-            .find(|input| owns(&input.name, name));
+            .find(|input| input.name == name)
+            .or_else(|| plan.circuit.inputs.iter().find(|input| {
+                owns(&input.name, name) || (input.ty == "JubjubPoint" &&
+                    matches!(name.strip_prefix(&input.name), Some("_x" | "_y")))
+            }));
         let read = plan.reads.iter().find(|read| owns(&read.name, name));
         let source = owner
             .map(|input| &input.name)
@@ -396,6 +400,10 @@ fn set_largest(slots: &mut [Slot], name: &str, ty: &str) -> Result<()> {
 }
 
 fn encode(value: &Json, count: usize) -> Result<Vec<Fr>> {
+    if value["kind"] == "jubjubPoint" {
+        return ["x", "y"].map(|axis| field(&decimal(value[axis].as_str().context("point coordinate")?)?))
+            .into_iter().collect();
+    }
     if let Some(flag) = value.as_bool() {
         return Ok(vec![Fr::from(u64::from(flag))]);
     }
@@ -967,6 +975,12 @@ pub(super) fn check(
         "the changed-value check does not reproduce the source call"
     );
     trial.tally.calls += 1;
+    for input in &plan.circuit.inputs {
+        if !changes.iter().any(|change| change.names.contains(&input.name)
+            && change.inputs.get(&input.name) != call.inputs.get(&input.name)) {
+            trial.untried(UNUSED, std::slice::from_ref(&input.name), &input.name)?;
+        }
+    }
     trial.statement()?;
     trial.reads()?;
     trial.flags_with_values()?;

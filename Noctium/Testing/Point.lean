@@ -20,6 +20,10 @@ def lookup (table : Table) (operation : String) (fields : List Nat) : Except Str
   let some values := table[key]? | throw (requestPrefix ++ (Lean.toJson key).compress)
   return values
 
+def generator := Value.jubjubPoint
+  28336281903124990867587793011069573392383982287722241916350956173377953689573
+  39385640392217313770878525135509063452020585410343666726093009378539878503883
+
 def invalidPoint := "invalid or unavailable native Jubjub point"
 
 def decodePoint (revision operation response : String) : Except String (List Nat) := do

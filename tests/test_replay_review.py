@@ -98,6 +98,21 @@ end
         self.check_case(source.replace("  counter go", "  counter go\n  cell state_go : UInt 8"), body,
                         "generated state reader state_go conflicts")
 
+    def test_point_change(self):
+        for visibility in ["public", "private"]:
+            source = W + f"""noctium_circuit c where
+  {visibility} who : JubjubPoint
+  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"
+end
+noctium_contract Probe where
+  entry go uses c where end
+end
+"""
+            with self.subTest(visibility=visibility):
+                self.check_case(source, "discard (call (← Probe.deploy) (Probe.go (0, 1)))",
+                                changed=source.replace('  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"\n', ""),
+                                reason="changed who")
+
     def test_authored_reflexive_equality(self):
         for kept in ["let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))", "let z : UInt 32 := n"]:
             source = W + f"""noctium_circuit c where
