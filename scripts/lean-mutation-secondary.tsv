@@ -268,6 +268,7 @@ frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNomina
 frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsNominalDefaultReturn where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsMixedAliasBinding where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAndNominalUIntMix where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit retainsNominalUIntChecksInsideFieldExpression where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_contract RejectForeignFieldErasure where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_circuit rejectsImplicitOutputCast where	error: invalid declaration
 frontCoreMsg55	#guard_msgs in spend_to either recipient false	error: invalid declaration
@@ -378,6 +379,8 @@ frontAuthorMsg57	#guard_msgs (substring := true) in noctium_witness_circuit reje
 frontAuthorMsg57	#guard_msgs (substring := true) in noctium_witness_circuit rejectsLength using vectorWire, shortTuple where	error: invalid declaration
 frontAuthorMsg66	#guard_msgs (substring := true) in noctium_witness_circuit rejectsEmptyNativeMapWithoutContext using emptyTupleIterationWire where	error: invalid declaration
 frontAuthorMsg66	#guard_msgs (substring := true) in noctium_witness_circuit rejectsEmptyMapConditionalArithmetic using emptyTupleIterationWire,	error: invalid declaration
+frontAuthorMsg68	#guard_msgs in noctium_witness_circuit rejectsScalarPayload using limitsWire where	error: invalid declaration
+frontAuthorMsg44	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where	error: invalid declaration
 frontHelperMsg1	#guard errorContains (compileWithLimits {maxExpandedNodes := 200000} (doubling 12) "doubling") "hard policy"	false
 frontHelperMsg1	#guard errorContains (inferWithLimits {maxExpandedNodes := 65537} {} 0 [] {} (.native 1)) "hard policy"	false
 frontHelperMsg1	#guard errorContains (resolveWithLimits {maxExpandedNodes := 65537} {} 0 "missing" []) "hard policy"	false
