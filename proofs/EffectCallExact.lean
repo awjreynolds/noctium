@@ -224,30 +224,15 @@ theorem parts_inputs {p : Parts} (compiled : compileParts steps decls call = som
     (accounted : accounts steps call p = Bool.true) :
     compileInputs steps call.circuit.inputs = some p.inputs ∧
       (call.circuit.inputs.map (·.name)).Nodup := by
-  have first : compileInputs steps call.circuit.inputs = some p.inputs := by
-    obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    obtain ⟨k, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    obtain ⟨o, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    obtain ⟨⟨final, slices⟩, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    obtain ⟨r, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    obtain ⟨arguments, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-    cases compiled
-    exact inputs
+  have first := (parts_compiled compiled).1
   simp only [accounts, Bool.and_eq_true, decide_eq_true_eq] at accounted
   have distinct := accounted.1.1.1.1.1.1.1.1
   rw [List.map_append, List.nodup_append, input_names first] at distinct
   exact ⟨first, distinct.2.1⟩
 
 theorem parts_outputs {p : Parts} (compiled : compileParts steps decls call = some p) :
-    compileOutputs steps p.inputs.binds call.circuit.outputs = some p.outputs := by
-  obtain ⟨i, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨k, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨o, outputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨⟨final, slices⟩, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨r, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨arguments, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  cases compiled
-  exact outputs
+    compileOutputs steps p.inputs.binds call.circuit.outputs = some p.outputs :=
+  (parts_compiled compiled).2.2.1
 
 /-! ### The premises can hold -/
 

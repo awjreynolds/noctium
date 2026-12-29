@@ -94,6 +94,24 @@ def compileParts (steps : List Step) (decls : List StateDecl) (call : Entrypoint
   let arguments ← argumentSyms i.binds call.circuit.inputs
   return ⟨i, k, o, final, slices, r, arguments⟩
 
+theorem parts_compiled {steps : List Step} {decls : List StateDecl} {call : Entrypoint} {p : Parts}
+    (compiled : compileParts steps decls call = some p) :
+    compileInputs steps call.circuit.inputs = some p.inputs ∧
+      compileConstraints steps p.inputs.binds call.circuit.constraints = some p.constraints ∧
+      compileOutputs steps p.inputs.binds call.circuit.outputs = some p.outputs ∧
+      compileItems steps decls (opening call) (p.outputs.binds ++ p.inputs.binds)
+        (conditional call) = some (p.final, p.slices) ∧
+      compileOutputs steps p.final call.returns = some p.returns ∧
+      argumentSyms p.inputs.binds call.circuit.inputs = some p.arguments := by
+  obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨k, constraints, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨o, outputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨⟨final, slices⟩, items, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨r, returns, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨arguments, argued, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases compiled
+  exact ⟨inputs, constraints, outputs, items, returns, argued⟩
+
 /-- The circuit has no row, transcript value, instruction or return beyond the source call. -/
 def accounts (steps : List Step) (call : Entrypoint) (p : Parts) : _root_.Bool :=
   ((p.outputs.binds ++ p.inputs.binds).map Prod.fst).Nodup &&
@@ -436,13 +454,9 @@ theorem call_ran {call : Entrypoint} {p : Parts}
         ∃ m, launch w steps below xs state.events = some m) ∨ CallTried ctx w call env state) :
     ∃ made last results next log ys, CallRan ctx hash w steps decls call env state below xs
       p.final made last results next log ys := by
-  obtain ⟨i, inputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨k, constraints, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨o, outputs, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨⟨final, slices⟩, items, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨r, returns, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  obtain ⟨arguments, argued, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  cases compiled
+  obtain ⟨inputs, constraints, outputs, items, returns, argued⟩ := parts_compiled compiled
+  obtain ⟨i, k, o, final, slices, r, arguments⟩ := p
+  dsimp only at inputs constraints outputs items returns argued
   simp only [accounts, Parts.items, Bool.and_eq_true, decide_eq_true_eq] at accounted
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨distinct, published_⟩, wired⟩, _⟩, covers⟩, publicNames⟩, privateNames⟩, _⟩, _⟩ :=
     accounted
