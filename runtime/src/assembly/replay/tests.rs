@@ -1,4 +1,5 @@
 use super::*;
+use crate::refusal::refused;
 use crate::{CheckedCircuit, Execution, Plan, create_state, load_circuit, prepare_with_context};
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -156,10 +157,16 @@ fn wrong_address_entry_argument_or_opening_fails_real_calls_subset() {
 #[test]
 fn inactive_claim_and_invalid_opening_are_faults() {
     let leaf = child("3");
-    assert!(replay_pair(parent(CHILD, "advance", false).call(), Some(leaf.call())).is_err());
+    refused(
+        replay_pair(parent(CHILD, "advance", false).call(), Some(leaf.call())),
+        "expected an active parent and a leaf",
+    );
     let mut zero = leaf.call();
     zero.communication_commitment_rand = Fr::from(0u64);
-    assert!(replay_pair(parent(CHILD, "advance", true).call(), Some(zero)).is_err());
+    refused(
+        replay_pair(parent(CHILD, "advance", true).call(), Some(zero)),
+        "native call commitment randomness must be nonzero",
+    );
 }
 
 #[test]
@@ -235,19 +242,34 @@ fn bad_context_and_preparation_are_faults() {
     let leaf = child("3");
     let mut missing = leaf.call();
     missing.initial_context.call_context.caller = None;
-    assert!(replay_pair(root.call(), Some(missing)).is_err());
+    refused(
+        replay_pair(root.call(), Some(missing)),
+        "multiple replay roots",
+    );
     let mut wrong = leaf.call();
     wrong.initial_context.call_context.caller = Some(PublicAddress::Contract(CHILD));
-    assert!(replay_pair(root.call(), Some(wrong)).is_err());
+    refused(
+        replay_pair(root.call(), Some(wrong)),
+        "invalid replay caller",
+    );
     let mut clock = leaf.call();
     clock.initial_context.call_context.tblock = Timestamp::from_secs(1);
-    assert!(replay_pair(root.call(), Some(clock)).is_err());
+    refused(
+        replay_pair(root.call(), Some(clock)),
+        "different replay clocks",
+    );
     let mut changed = leaf.call();
     changed.entry_point = EntryPointBuf(b"other".to_vec());
-    assert!(replay_pair(root.call(), Some(changed)).is_err());
+    refused(
+        replay_pair(root.call(), Some(changed)),
+        "native entrypoint differs from the checked relation",
+    );
     let mut address = leaf.call();
     address.initial_context.address = ROOT;
-    assert!(replay_pair(root.call(), Some(address)).is_err());
+    refused(
+        replay_pair(root.call(), Some(address)),
+        "invalid replay caller",
+    );
     let mut checkpoint = child("3");
     checkpoint.execution.program.push(Op::Ckpt);
     assert_eq!(
@@ -266,6 +288,12 @@ fn ordinary_assembly_still_requires_a_matching_later_call() {
         super::super::assemble_checked_calls(calls, &INITIAL_PARAMETERS, 1_800_000_001, &mut OsRng)
     };
     assemble(&[root.call(), leaf.call()]).unwrap();
-    assert!(assemble(&[root.call()]).is_err());
-    assert!(assemble(&[leaf.call(), root.call()]).is_err());
+    refused(
+        assemble(&[root.call()]),
+        "contract claim has no matching later call in this intent",
+    );
+    refused(
+        assemble(&[leaf.call(), root.call()]),
+        "contract claim has no matching later call in this intent",
+    );
 }
