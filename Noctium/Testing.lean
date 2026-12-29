@@ -476,7 +476,7 @@ structure Snapshot (contract : Contract) where
 structure Action (contract : Contract) where
   request : Call
   guards : List (Nat × Nat × String)
-  constraints : List String
+  constraints : List (Nat × String)
   reads : List (String × String)
   stages : List (String × String)
 
@@ -504,9 +504,10 @@ private def deployment (contract : Contract) (args wallet : EvalEnv) :
   let state ← ((contract.constructor.getD {}).run context args contract.state encodeIssue).mapError classify
   return ⟨state, some args, wallet, none⟩
 
-def deployContract (contract : Contract) (args wallet : EvalEnv) :
-    Check (Snapshot contract) :=
-  liftM ((deployment contract args wallet).mapError (·.detail))
+def deployContract (contract : Contract) (args wallet : EvalEnv)
+    (sites : List (Nat × String) := []) : Check (Snapshot contract) :=
+  liftM ((deployment contract args wallet).mapError fun reason =>
+    if reason.code == .guardFailed then constructorFailure contract args sites else reason.detail)
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
   match deployment contract args wallet with
@@ -526,9 +527,10 @@ private def Action.message (action : Action contract) (ctx : EvalContext) (befor
     return message
   if code == .constraint then
     let conditions := request.entry.circuit.constraints
-    guard (conditions.length == action.constraints.length)
-    for condition in conditions, message in action.constraints do
-      unless ← (condition.eval ctx request.inputs).toOption do return message
+    for condition in conditions, i in [:conditions.length] do
+      unless ← (condition.eval ctx request.inputs).toOption do
+        let [(_, message)] := action.constraints.filter (·.1 == i) | return ← none
+        return message
   none
 
 private inductive Expectation where
@@ -548,14 +550,21 @@ private def perform (before : Snapshot contract) (action : Action contract)
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let ctx := { context with blockTimeSeconds := (← get).seconds }
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
+    let message : Option String ← match result with
+      | .ok _ => pure none
+      | .error reason => do
+        let found := action.message ctx before.ledger reason.code
+        if reason.code == .constraint && found.isNone then
+          throw (.expectation "Circuit refused the call, but cannot tell which rule. Check the entry assertions.")
+        pure found
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
     | .either, .error reason =>
       unless reason.code.isRefusal do throw (.evaluator reason.detail)
-      return some ((action.message ctx before.ledger reason.code).getD reason.detail)
+      return some (message.getD reason.detail)
     | _, .error reason =>
-      let some actual := action.message ctx before.ledger reason.code <|>
+      let some actual := message <|>
           (if expected matches .reject _ then reason.code.preparation else none)
         | throw (.evaluator reason.detail)
       let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
@@ -853,6 +862,8 @@ elab "test_interface " source:ident : command => do
   let name ← liftCoreM <| resolveGlobalConstNoOverload source
   let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
   let field := fun component => mkIdentFrom source (source.getId ++ Name.mkSimple component)
+  let sites := ruleSites.getState (← getEnv)
+  let rules := fun (decl : Name) => ((sites.find? (·.1 == decl)).map Prod.snd).getD []
   let assertions := assertionRegistry.getState (← getEnv)
   let messages := fun (decl : Name) (op : Option String) =>
     ((assertions.find? fun row => row.1 == decl && row.2.1 == op).map (·.2.2)).getD []
@@ -866,7 +877,7 @@ elab "test_interface " source:ident : command => do
   let (walletParams, wallet) ← arguments cells (cells.map fun (key, _) => (key, privateName key))
   let deployParams := params ++ walletParams
   elabCommand (← `(def $(field "deploy"):ident $deployParams:bracketedBinder* :=
-    deployContract $source $args $wallet))
+    deployContract $source $args $wallet $(quote (rules name))))
   elabCommand (← `(def $(field "refuseDeploy"):ident $deployParams:bracketedBinder* :=
     refuseDeployment $(quote name.toString) $source $args $wallet))
   for (key, ty) in cells do
@@ -890,12 +901,11 @@ elab "test_interface " source:ident : command => do
       let .ok column := span.getObjValAs? Nat "column" | throwError "missing assertion column"
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       guards := guards.push (← `(($(quote line), $(quote column), $(quote msg))))
-    let mut constraints : Array Term := plan.assertions.toArray.map quote
-    for row in messages (← declared «entry».circuit).toName none do
-      let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
-      constraints := constraints.push (quote msg)
+    let declaration ← declared «entry».circuit
+    let constraints := if plan.assertions.isEmpty then rules declaration.toName
+      else plan.assertions.zipIdx.map Prod.swap
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
-      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages)⟩))
+      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], $(quote constraints), $(quote plan.reads), $(quote plan.stages)⟩))
   for state in contract.state do
     match state.kind with
     | .cell ty =>

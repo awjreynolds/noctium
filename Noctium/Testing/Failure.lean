@@ -172,4 +172,16 @@ def context : EvalContext := {
   jubjubFromBytes32 := fun _ => unavailable .jubjubFromBytes32
 }
 
+def constructorFailure (contract : Contract) (args : EvalEnv) (sites : List (Nat × String)) : String := Id.run do
+  let ctor := contract.constructor.getD {}
+  let run := fun count =>
+    ({ ctor with actions := ctor.actions.take count, mapInserts := [], setInserts := [] } : Constructor).run
+      context args contract.state encodeIssue
+  for (index, message) in sites do
+    if let some (.step (.require _) _) := ctor.actions[index]? then
+      if (run index).isOk then
+        if let .error reason := run (index + 1) then
+          if (classify reason).code == .guardFailed then return s!"Deployment refused: {message}"
+  return "Deployment refused, but cannot tell which rule. Check the constructor assertions."
+
 end Noctium.Testing

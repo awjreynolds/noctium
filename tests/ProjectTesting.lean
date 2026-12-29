@@ -456,3 +456,48 @@ private def pings (action : StdGen → Action LeftOwner) : SequenceConfig LeftOw
 #guard_msgs(drop info) in #check scenario "pings" LeftOwner.deploy [7] (call · <| LeftOwner.ping ·) (LeftOwner.ping ·)
 #guard_msgs(drop info) in
 #check_failure scenario "pings" LeftOwner.deploy [7] (call · <| LeftOwner.ping ·) (RightOwner.ping ·)
+
+noctium_circuit shiftedRules where
+  public n : UInt 32
+  let m : UInt 32 := n
+  assert n <= 10, "first limit"
+  output r : UInt 32 := assert(n <= 20, "second limit", m)
+end
+
+noctium_contract RuleSite where
+  cell total : UInt 32
+  constructor(initial : UInt 32) where
+    initialize total := initial
+    assert initial > 0, "initial must be positive"
+    assert initial <= 10, "initial too high"
+  end
+  entry shift uses shiftedRules where
+    write total := r
+  end
+end
+
+test_interface RuleSite
+
+private def expectShift (message : String) (action := RuleSite.shift 11) := unit "shift" do
+  discard (refuse (← RuleSite.deploy 1) message action)
+
+#guard (expectShift "first limit").result.isOk
+#guard (failure (expectShift "second limit")).contains "expected refusal: second limit, actual: first limit"
+#guard (failure (expectShift "first limit" { RuleSite.shift 11 with constraints := [] })).contains
+  "cannot tell which rule"
+#guard (failure (expectShift "second limit" { RuleSite.shift 11 with
+  constraints := [(1, "second limit"), (1, "first limit")] })).contains "cannot tell which rule"
+#guard (failure (unit "zero" do discard (RuleSite.deploy 0))).contains "initial must be positive"
+#guard (failure (unit "large" do discard (RuleSite.deploy 11))).contains "initial too high"
+
+private def shiftedSequence := sequences "positions" (RuleSite.deploy 1) {
+  seed := 42, runs := 1, depth := 12
+  calls := [fun g => RuleSite.shift (randNat g 10 11).1]
+  invariants := [("ok", fun _ => Bool.true)]
+}
+
+#guard match shiftedSequence.check.run #[] with
+  | .error _ => Bool.false
+  | .ok (_, rows) =>
+    let names := rows.toList.filterMap (·.refusalMessage)
+    !names.isEmpty && names.all (· == "first limit")
