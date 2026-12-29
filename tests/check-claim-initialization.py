@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+from unittest.mock import patch
 
 
 def evaluate(program, request, refusal=None):
@@ -39,18 +40,25 @@ def check_record(folder, program, plan, arguments):
     save(path, record)
     save(run.specification, {"initialization": state})
     run.check_constructor()
-    for label, wrong in (("root", {**state, "acceptedRoot": "42"}),
-                         ("campaign", {**state, "campaignId": "10"}),
-                         ("spent", {**state, "spent": ["17"]}),
-                         ("raw arguments", arguments)):
-        save(run.specification, {"initialization": wrong})
-        try:
-            run.check_constructor()
-        except ValueError as error:
-            if str(error) != "deployment initialization differs from evaluated constructor":
-                raise
-        else:
-            raise ValueError(f"accepted incorrect initialization: {label}")
+    save(folder / "audit/audit.json", {"currentFinalizedHeight": 1})
+    save(folder / "execution/deployment.json", {"address": "fixture"})
+    save(folder / "material/manifest.json", {})
+    faults = (("acceptedRoot", {**state, "acceptedRoot": "42"}),
+              ("campaignId", {**state, "campaignId": "10"}),
+              ("spent", {**state, "spent": ["17"]}),
+              ("field names", arguments))
+    with patch.object(run, "specify"), patch("time.sleep"), patch.object(
+            run, "controller", side_effect=AssertionError("controller reached with wrong initialization")):
+        for stage in (run.first, run.second):
+            for label, wrong in faults:
+                save(run.specification, {"initialization": wrong})
+                try:
+                    stage("offline")
+                except ValueError as error:
+                    if str(error) != f"deployment initialization differs from evaluated constructor: {label}":
+                        raise
+                else:
+                    raise ValueError(f"{stage.__name__} accepted incorrect initialization: {label}")
     save(run.specification, {"initialization": state})
     save(path, {**record, "constructorArguments": {**arguments, "root": "42"}})
     try:
