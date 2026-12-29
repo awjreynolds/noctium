@@ -290,4 +290,71 @@ mod tests {
             .insert(EntryPointBuf(b"a".to_vec()), (*op).clone());
         assert_eq!(check(&wrong, &state.maintenance_authority), Err(OPERATIONS));
     }
+
+    #[test]
+    fn project_upgrade_signs_one_update_for_the_finalized_balance() {
+        let ttl = 2_000_000_000;
+        let mut rng = StdRng::seed_from_u64(243);
+        let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let wrong = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let authority = ContractMaintenanceAuthority {
+            committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
+                signer.verifying_key(),
+            )],
+            threshold: 1,
+            counter: 0,
+        };
+        let target = WitnessContractTarget::from_state_config(
+            contract(&[("a", 1), ("b", 2)]),
+            br#"{"state":{}}"#,
+            ttl,
+            &mut rng,
+        )
+        .and_then(|target| target.with_authority(authority, ttl, &mut rng))
+        .unwrap();
+        let next = contract(&[("a", 2), ("b", 1)]);
+        let address = parse_contract_address(target.contract_address()).unwrap();
+        let mut live = target.inner.ready_state.clone();
+        live.balance = live.balance.insert(
+            TokenType::Unshielded(UnshieldedTokenType(HashOutput([2; 32]))),
+            57,
+        );
+        let mut snapshot = Snapshot {
+            chain: ChainIdentity {
+                network_id: "undeployed".into(),
+                genesis: "1".repeat(64),
+                spec_version: 1,
+                transaction_version: 1,
+                profile: crate::profile::NAME.into(),
+            },
+            height: 22,
+            finalized_hash: "a".repeat(64),
+            state: LedgerState::new("undeployed"),
+            block: BlockContext::default(),
+        };
+        snapshot.state.contract = snapshot.state.contract.insert(address, live.clone());
+        let mut update = |snapshot: &Snapshot, key: &base_crypto::schnorr::SigningKey| {
+            let mut current = crate::proof::key_check_tests::deployed(&target, "a");
+            current.chain_identity = Some(snapshot.chain.clone());
+            target.project_update(current, snapshot, &next, ttl, key, &mut rng)
+        };
+        assert_eq!(update(&snapshot, &wrong).err(), Some(AUTHORITY));
+        let (intent, bytes, changes) = update(&snapshot, &signer).unwrap();
+        assert_eq!(intent.actions.len(), 1);
+        let Some(ContractAction::Maintain(signed)) = intent.actions.iter_deref().next() else {
+            panic!("missing update")
+        };
+        assert_eq!(signed.address, address);
+        assert_eq!(signed.counter, 0);
+        assert_eq!(signed.updates.len(), 4);
+        assert_eq!(signed.signatures.len(), 1);
+        assert_eq!(changes.as_array().unwrap().len(), 2);
+        let expected: ContractState<Db> = decode(&bytes).unwrap();
+        assert_eq!(live.balance, expected.balance);
+        assert_eq!(live.data, expected.data);
+        assert_eq!(expected.maintenance_authority.counter, 1);
+        live.maintenance_authority.counter = 2;
+        snapshot.state.contract = snapshot.state.contract.insert(address, live);
+        assert_eq!(update(&snapshot, &signer).err(), Some(COUNTER));
+    }
 }
