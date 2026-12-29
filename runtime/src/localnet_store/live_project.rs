@@ -34,6 +34,8 @@ use crate::{
     witness_execution::WitnessExecution,
 };
 use rand::{SeedableRng, rngs::StdRng};
+#[cfg(all(test, unix))]
+pub(crate) use retained_bundles::{load as load_retained, save as save_retained};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{

@@ -153,7 +153,11 @@ impl ChainAdapter for Fixture {
     async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
         assert!(self.approvals.get() > self.inner.sent.borrow().len());
         if let Some(saved) = &self.retention {
-            crate::localnet::load_retained(&saved.directory, saved.bundles.identity()).unwrap();
+            crate::localnet::live_project::load_retained(
+                &saved.directory,
+                saved.bundles.identity(),
+            )
+            .unwrap();
             fs::OpenOptions::new()
                 .create_new(true)
                 .write(true)
@@ -229,7 +233,7 @@ impl ProjectAdapter for Fixture {
     }
     fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
         if let Some(saved) = &self.retention {
-            crate::localnet::save_retained(
+            crate::localnet::live_project::save_retained(
                 directory,
                 &saved.bundles,
                 &[("call".into(), saved.source.clone())],
@@ -244,7 +248,7 @@ impl ProjectAdapter for Fixture {
     }
     fn public_state(&self, deployment: &Deployment) -> session::Result<Vec<u8>> {
         if let Some(saved) = &self.retention {
-            crate::localnet::load_retained(
+            crate::localnet::live_project::load_retained(
                 &saved.directory,
                 &deployment.revisions.last().unwrap().bundle,
             )?;
@@ -1364,7 +1368,7 @@ fn project_upgrade_loads_each_retained_revision_before_dispatch_and_after_recove
         let sent = !matches!(point, "copy" | "published" | "1" | "2");
         assert_eq!(directory.join(&next).exists(), sent, "{point}");
         assert_eq!(
-            crate::localnet::load_retained(&directory, &next).is_ok(),
+            crate::localnet::live_project::load_retained(&directory, &next).is_ok(),
             point != "copy"
         );
         chain.height.set(24);
