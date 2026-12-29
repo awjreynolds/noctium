@@ -605,6 +605,30 @@ fn replay(
     Ok(Some(execution))
 }
 
+fn refuse_deployment(
+    ops: &Operations,
+    refused_deployment: &str,
+    constructor: &Fields,
+    index: usize,
+) -> Result<()> {
+    let mut plans = ops
+        .iter()
+        .filter(|(name, _)| {
+            name.rsplit_once('.')
+                .is_some_and(|(contract, _)| contract == refused_deployment)
+        })
+        .peekable();
+    ensure!(plans.peek().is_some(), "unknown deployment contract");
+    for (_, operation) in plans {
+        match construct_state(&operation.plan, constructor) {
+            Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
+            Err(error) if error.root_cause().to_string() == "constructor assertion failed" => {}
+            Err(error) => return Err(error.context("constructor arguments")),
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [command, dir, rest @ ..] = args.as_slice() else {
@@ -643,6 +667,40 @@ fn run() -> Result<()> {
         prove || (command == "replay" && (rest.is_empty() || summary)),
         "expected replay, prove-one or cost"
     );
+    replay_calls(&ops, &pair_only, prove, summary)
+}
+
+fn find_operation<'a>(
+    ops: &'a Operations,
+    pair_only: &BTreeSet<String>,
+    call: &Call,
+    index: usize,
+) -> Result<(&'a String, &'a Operation)> {
+    let mut matches = ops
+        .iter()
+        .filter(|(_, op)| op.plan.entrypoint == call.operation);
+    let Some((name, operation)) = matches.next() else {
+        bail!("call {} unknown operation", index + 1)
+    };
+    ensure!(
+        matches.next().is_none(),
+        "call {} ambiguous operation",
+        index + 1
+    );
+    ensure!(
+        !pair_only.contains(name),
+        "call {} {name} runs only in a pair, use callPair or refusePair",
+        index + 1
+    );
+    Ok((name, operation))
+}
+
+fn replay_calls(
+    ops: &Operations,
+    pair_only: &BTreeSet<String>,
+    prove: bool,
+    summary: bool,
+) -> Result<()> {
     let calls: Vec<Record> =
         serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
     ensure!(!calls.is_empty(), "empty replay");
@@ -660,43 +718,12 @@ fn run() -> Result<()> {
                 constructor,
             } => {
                 ensure!(!prove, "cannot prove a refused deployment");
-                let mut plans = ops
-                    .iter()
-                    .filter(|(name, _)| {
-                        name.rsplit_once('.')
-                            .is_some_and(|(contract, _)| contract == refused_deployment)
-                    })
-                    .peekable();
-                ensure!(plans.peek().is_some(), "unknown deployment contract");
-                for (_, operation) in plans {
-                    match construct_state(&operation.plan, constructor) {
-                        Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
-                        Err(error)
-                            if error.root_cause().to_string() == "constructor assertion failed" => {
-                        }
-                        Err(error) => return Err(error.context("constructor arguments")),
-                    }
-                }
+                refuse_deployment(ops, refused_deployment, constructor, index)?;
                 deployments += 1;
                 continue;
             }
         };
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
-        let Some((name, operation)) = matches.next() else {
-            bail!("call {} unknown operation", index + 1)
-        };
-        ensure!(
-            matches.next().is_none(),
-            "call {} ambiguous operation",
-            index + 1
-        );
-        ensure!(
-            !pair_only.contains(name),
-            "call {} {name} runs only in a pair, use callPair or refusePair",
-            index + 1
-        );
+        let (name, operation) = find_operation(ops, pair_only, call, index)?;
         let Operation {
             plan,
             circuit,
@@ -755,7 +782,7 @@ fn run() -> Result<()> {
             .iter()
             .all(|row| !matches!(row, Record::Call(call) if !call.refused))
     {
-        for name in &pair_only {
+        for name in pair_only {
             println!("{name}: runs only in a pair, not checked here");
         }
         let alone = ops.keys().filter(|name| !pair_only.contains(*name));
