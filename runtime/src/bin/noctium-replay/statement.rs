@@ -245,3 +245,7 @@ mod tests;
 #[cfg(test)]
 #[path = "statement_changes_tests.rs"]
 mod changes;
+
+#[cfg(test)]
+#[path = "state_layout_limits_tests.rs"]
+mod state_layout_limits;

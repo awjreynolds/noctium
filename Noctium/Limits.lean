@@ -6,6 +6,9 @@ def maxBytesLength : Nat := Types.defaultLimits.maxBytesLength
 
 def maxPublicBytesLength : Nat := Types.maxPublicBytesLength
 
+/-- Most fields of a contract, in three levels of segments. The hosts have the same limit. -/
+def maxStateFields : Nat := 3375
+
 /-- Numeric codecs, ledger values and cryptographic preimages have their own bounds. -/
 def maxByteOperationLength : Nat := 1024
 

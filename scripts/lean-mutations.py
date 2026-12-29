@@ -243,8 +243,8 @@ group("vmroot", "Backend/Impact/RootNesting", [
     ("> maxNestedKeys", "> maxNestedKeys + 1"),
     (">", ">=", "if levels + depth «HERE» 15 then"),
     ("> 15", "> 16"),
-    (">", ">=", "else if total «HERE» maxRootFields then"),
-    ("> maxRootFields", "> maxRootFields + 1"),
+    (">", ">=", "if total «HERE» maxS"),
+    ("> maxState", "> 1 + maxState"),
     ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
 ], "StateLayoutPaths")
 group("zkops", "Backend/Zkir", [
@@ -296,7 +296,7 @@ def frontend_group(prefix, module, suite, cases):
 
 frontend_group("frontState", "Frontend/Core", "Frontend", [
     ("startsWith \"sealed\" state", "_root_.Bool.false"),
-    ("if isSealed", "if _root_.Bool.false"),
+    ("if isSealed", "if !isSealed", None, "Frontend/Core/LongList"),
     ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
     ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then"),
     ("entryNames.contains id.getId", "_root_.Bool.false", "| `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        if «HERE» then throwErrorAt id \"duplicate Noctium entrypoint\""),

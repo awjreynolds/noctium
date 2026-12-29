@@ -5,8 +5,7 @@ namespace Noctium.Backend.Impact
 /-- Most entries that Compact puts in one Array of the root. -/
 def rootSegmentLength : Nat := 15
 
-/-- Most fields of a contract, in three levels of segments. The hosts have the same limit. -/
-def maxRootFields : Nat := rootSegmentLength ^ 3
+theorem maxStateFields_levels : maxStateFields = rootSegmentLength ^ 3 := rfl
 
 /-- The path of declaration `slot` in a root of `total` declarations. Up to fifteen
 fields share one Array. A larger root groups them in segments of fifteen, with the
@@ -196,8 +195,8 @@ private theorem expandGuards_length (operations : List (List Op)) (guards : List
 private def Plan.placeRoot (total : Nat) (plan : Plan) : Except String Plan :=
   if ¬plan.Aligned then .error "native activity guard schedule length mismatch"
   else if total ≤ rootSegmentLength then pure plan
-  else if total > maxRootFields then
-    throw s!"a contract has {total} ledger fields; the limit is {maxRootFields}"
+  else if total > maxStateFields then
+    throw s!"a contract has {total} ledger fields; the limit is {maxStateFields}"
   else do
     let operations ← nestOperations total plan.operations
     if operations.length = plan.operations.length then

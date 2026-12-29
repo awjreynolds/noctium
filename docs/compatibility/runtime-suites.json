@@ -143,6 +143,24 @@
         }
       }
     },
+    "--bin noctium-replay": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_STATE_LAYOUT_LIMITS_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/StateLayoutLimits.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      },
+      "only": [
+        "dishonest::statement::state_layout_limits::the_ledger_executes_the_first_and_last_fields_of_257_and_3375"
+      ]
+    },
     "--example sdk_pair_result_receipt_audit": {
       "reason": "No job names the tests of this example. They need no input.",
       "issue": 99
