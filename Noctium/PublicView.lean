@@ -60,15 +60,19 @@ private def actionDescription : Effect → String
 private def publication (out : Output) : Json :=
   Json.mkObj [("name", toJson out.name), ("expression", NativeExpression.reportJson out.value)]
 
-private partial def conditionShape : Json → Json
-  | .arr values => .arr (values.map conditionShape)
-  | .obj fields =>
+private def conditionShapeAt : Nat → Json → Json
+  | 0, _ => .null
+  | depth + 1, .arr values => .arr (values.map (conditionShapeAt depth))
+  | depth + 1, .obj fields =>
     let literal := ["constant", "uint", "bool", "bytesLiteral", "bytes32Literal", "foreignConstant"].any fun tag =>
       fields.get? "tag" == some (.str tag)
     Json.mkObj (fields.toList.filterMap fun (key, value) =>
       if literal && ["value", "values", "encoding"].contains key then none
-      else some (key, conditionShape value))
-  | other => other
+      else some (key, conditionShapeAt depth value))
+  | _ + 1, other => other
+
+private def conditionShape (value : Json) : Json :=
+  conditionShapeAt value.compress.length value
 
 private def publicOperand : Disclosure.LedgerOperand → Json
   | .selector name sink value | .payload name sink value =>
@@ -92,7 +96,8 @@ private def arithmetic (env : Dependencies) (label : String) (value : Expr ty) :
   let names := dependencies env value
   if names.isEmpty then [] else [⟨label, NativeExpression.reportJson value, names⟩]
 
-private partial def checks (env : Dependencies) : Expr ty → List Condition
+mutual
+private def checks (env : Dependencies) : Expr ty → List Condition
   | .native _ | .bool _ | .uint _ _ | .opaqueBytesEmpty | .opaqueStringEmpty
   | .foreignBase _ _ | .foreignScalar _ _ | .foreignPoint _ _ => []
   | .opaqueBytesProjection value => checks env value
@@ -106,12 +111,12 @@ private partial def checks (env : Dependencies) : Expr ty → List Condition
   | .bytes32Literal _ | .bytesLiteral _ _ => []
   | .persistentHashVector32 values => values.flatMap (checks env)
   | .persistentHashNative value => checks env value
-  | .persistentHashFab _ _ values => values.flatMap fun v => checks env v.2
-  | .transientHashFab _ _ values => values.flatMap fun v => checks env v.2
-  | .hashToCurveFab _ _ values => values.flatMap fun v => checks env v.2
-  | .sha512Fab _ _ values | .keccak256Fab _ _ values => values.flatMap fun v => checks env v.2
+  | .persistentHashFab _ _ values => checkFields env values
+  | .transientHashFab _ _ values => checkFields env values
+  | .hashToCurveFab _ _ values => checkFields env values
+  | .sha512Fab _ _ values | .keccak256Fab _ _ values => checkFields env values
   | .persistentCommitFab _ _ opening values | .transientCommitFab _ _ opening values =>
-    checks env opening ++ values.flatMap fun v => checks env v.2
+    checks env opening ++ checkFields env values
   | .hashToCurve values | .persistentHashNativeVector values | .transientHash values => values.flatMap (checks env)
   | .toBytes32 value | .fromBytes32 value | .fromBytes value => checks env value
   | .reverseBytes32 value | .reverseBytes value | .sliceBytes value _ _ => checks env value
@@ -152,6 +157,25 @@ private partial def checks (env : Dependencies) : Expr ty → List Condition
   | .select condition yes no =>
     checks env condition ++ checks env yes ++ checks env no
   | .poseidon2 _ left right => checks env left ++ checks env right
+termination_by value => sizeOf value
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | have _h := sizeOfSigmaExprMemberLt (by assumption); omega
+    | have _h := sizeOfSigmaExprHeadLt _ _; omega
+    | have h := sizeOfMemberListLt (by assumption); omega
+    | omega
+
+private def checkFields (env : Dependencies) : List (Sigma Expr) → List Condition
+  | [] => []
+  | ⟨_, value⟩ :: rest => checks env value ++ checkFields env rest
+termination_by values => sizeOf values
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | exact sizeOfSigmaExprHeadLt _ _
+    | omega
+end
 
 private def circuitInfo (env : Lean.Environment) (name : Name) (ep : Entrypoint) : Option CircuitInfo :=
   let decl := (circuitDeclaration env name ep.circuit.name).toName

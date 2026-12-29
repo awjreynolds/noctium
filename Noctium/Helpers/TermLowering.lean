@@ -62,15 +62,7 @@ mutual
   private partial def lowerTerm (program : Program) (scope : Nat) (env : LowerEnv)
       (span : SourceSpan) (term : Term) : LowerM Lowered := do
     let value ← lowerTermCore program scope env span term
-    if (← get).ledgerMode then
-      evaluateLedgerTerm span value
-      pure {value with constraints := []}
-    else
-      match term with
-      | .binary .sub .. | .cast .. | .castNominalUInt .. =>
-        recordCheck span (.letE "$arithmetic" value.scalar.value (.bool true)) false
-      | _ => pure ()
-      pure value
+    finishTerm span term value
 
   private partial def lowerTermCore (program : Program) (scope : Nat) (env : LowerEnv)
       (span : SourceSpan) (term : Term) : LowerM Lowered := do
@@ -735,9 +727,7 @@ mutual
         pure (bindings.foldr (fun (name, component) body =>
           sequence types name {ty := .scalar component.ty, scalar := component} body) body)
       | .assert condition _ =>
-        let site := match condition with
-          | .at span _ => span
-          | _ => declaration.span
+        let site := assertionSite declaration.span condition
         let condition ← lowerTerm program declaration.id.scope env declaration.span condition
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
@@ -894,9 +884,7 @@ mutual
             match loopStatement with
             | .assert condition _ => do
               spendLower declaration.span
-              let site := match condition with
-                | .at span _ => span
-                | _ => declaration.span
+              let site := assertionSite declaration.span condition
               let condition ← lowerTerm program declaration.id.scope loopEnv declaration.span condition
               let conditionExpr ← liftD (boolExpr declaration.span condition)
               if (← get).ledgerMode then do

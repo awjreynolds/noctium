@@ -188,4 +188,19 @@ def Internal.scalarEquality : {ty : Ty} → Expr ty → Expr ty → LowerM (Expr
         Expr.select accumulated next (.bool false)) first)
   | _, left, right => pure (.eq left right)
 
+def Internal.assertionSite (fallback : SourceSpan) : Term → SourceSpan
+  | .at span _ => span
+  | _ => fallback
+
+def Internal.finishTerm (span : SourceSpan) (term : Term) (value : Lowered) : LowerM Lowered := do
+    if (← get).ledgerMode then
+      evaluateLedgerTerm span value
+      pure {value with constraints := []}
+    else
+      match term with
+      | .binary .sub .. | .cast .. | .castNominalUInt .. =>
+        recordCheck span (.letE "$arithmetic" value.scalar.value (.bool true)) false
+      | _ => pure ()
+      pure value
+
 end Noctium.Helpers

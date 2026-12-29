@@ -36,12 +36,6 @@ namespace Noctium
 open Lean Elab Command
 open Noctium.Frontend.Core.Internal Noctium.Surface
 
-private def offeredCoinInputs (name : String) : List (String × Ty) := [
-  (s!"{name}_nonce", .bytes 32), (s!"{name}_color", .bytes 32), (s!"{name}_value", .uint (2 ^ 128 - 1))]
-
-structure CircuitChecks where
-  checks : List Helpers.SourceCheck
-
 /-- Declarations registered through the supported Noctium circuit surface. -/
 structure CircuitInfo where
   sourceChecks : Option (List Helpers.SourceCheck) := none
@@ -673,18 +667,6 @@ private def elaborateInterfaceValues (values : Array (TSyntax `nlinterfacevalue)
     nominalUInts := nominalUInts ++ memberNominals
     if isView then views := views ++ [(label, members)]
   pure (fields, contractRefs, nominalUInts, views)
-
-private partial def pathKeyListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List Noctium.PathKey))
-  | value :: rest => do
-    let tail ← pathKeyListTerm rest
-    `($value :: $tail)
-
-private partial def stringListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List String))
-  | value :: rest => do
-    let tail ← stringListTerm rest
-    `($value :: $tail)
 
 private partial def syntaxIdentifiers : Syntax → List String
   | .ident _ _ name _ => [name.toString]
@@ -1653,12 +1635,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
     let predicates := constraints.map Prod.fst
-    let locatedChecks ← constraints.mapM fun (predicate, site, authored) =>
-      `(Noctium.Helpers.SourceCheck.mk $site $predicate $authored)
-    let checksName := name.getId ++ `sourceChecks
-    let checks := mkIdent checksName
-    elabCommand (← `(def $checks : Noctium.CircuitChecks := { checks := [$locatedChecks,*] }))
-    let located ← unsafe Evaluation.evalComplete CircuitChecks ``CircuitChecks ((← getCurrNamespace) ++ checksName)
+    let located ← elaborateSourceChecks name.getId constraints
     elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$predicates,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
     registerAssertions fullName none (← sourceAssertions stx)
