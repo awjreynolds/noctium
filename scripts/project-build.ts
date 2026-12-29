@@ -70,7 +70,7 @@ export async function compile(project: string, work: string, source = snapshotCo
   const [pins, compilerDigest] = [await networkPins(), await compilerIdentity()]
   const artifacts = join(work, "compiled")
   execFileSync(cli, ["compile", "Contract.lean", ...(release ? [] : ["--target", join(root, target)]), "--output", artifacts],
-    { cwd: snapshot, stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
+    { cwd: dirname(source), stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
   const metadata = join(artifacts, "noctium.json")
   function artifact(file: string) {
     if (basename(file) !== file) throw Error("invalid localnet artifact name")

@@ -14,9 +14,11 @@ export function recordSequence(project: string, snapshot: string, work: string, 
   const tests = join(project, "Tests.lean")
   const input = readFileSync(tests, "utf8") + `
 #eval show IO Unit from do
-  let test ← IO.ofExcept (Noctium.Testing.localnetTest tests (← IO.getEnv "NOCTIUM_LOCALNET_TEST"))
+  let requested ← IO.getEnv "NOCTIUM_LOCALNET_TEST"
+  let test ← IO.ofExcept (Noctium.Testing.localnetTest tests requested)
   let (_, rows) ← IO.ofExcept (test.check.run #[])
-  IO.println ("Localnet test " ++ test.name)
+  let choice := if requested.isSome then "selected by name" else "last of " ++ toString tests.length
+  IO.println ("Localnet test " ++ test.authorName ++ " (" ++ choice ++ ")")
   IO.FS.writeFile ${JSON.stringify(path)} (Lean.Json.arr (rows.map Noctium.Testing.Record.localnetJson)).compress
 `
   execFileSync(lean, ["-D", "Elab.async=false", "--stdin", tests], { input, env, stdio: ["pipe", "inherit", "inherit"] })

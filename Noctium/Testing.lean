@@ -318,12 +318,25 @@ structure SequenceResult where
   shortSequence : List String := []
   deriving Lean.ToJson
 
-structure Test where
+structure TestBody where
   kind : String
   name : String
   check : Check Unit
   failureReplay : Option (Check Unit) := none
   sequenceResult : Option SequenceResult := none
+
+structure Test where
+  authorName : String
+  body : Thunk TestBody
+
+def Test.kind (test : Test) := test.body.get.kind
+def Test.name (test : Test) := test.body.get.name
+def Test.check (test : Test) := test.body.get.check
+def Test.failureReplay (test : Test) := test.body.get.failureReplay
+def Test.sequenceResult (test : Test) := test.body.get.sequenceResult
+
+private def simpleTest (kind name : String) (check : Check Unit) : Test :=
+  ⟨name, Thunk.mk fun _ => { kind, name, check }⟩
 
 private def Test.checked (test : Test) : Check Unit := do
   let start := (← get).calls.size
@@ -333,19 +346,19 @@ private def Test.checked (test : Test) : Check Unit := do
 def Test.result (test : Test) : Except String Unit := test.checked.run' #[]
 
 def unit (name : String) (check : Check Unit) : Test :=
-  ⟨"unit", name, check, none, none⟩
+  simpleTest "unit" name check
 
 def property (name : String) (cases : List α) (check : α → Check Unit) : Test :=
-  ⟨"property", name, do
+  simpleTest "property" name do
     if cases.isEmpty then throw "no cases"
     for input in cases, index in [1:cases.length + 1] do
       modify fun state => { state with seconds := none }
       try check input
-      catch reason => throw s!"case {index}: {reason}", none, none⟩
+      catch reason => throw s!"case {index}: {reason}"
 
 def stateMachine (name : String) (initial : σ) (actions : List α)
     (step : σ → α → Check σ) (actionCall : Option (α → Call) := none) : Test :=
-  ⟨"state machine", name, do
+  simpleTest "state machine" name do
     if actions.isEmpty then throw "no actions"
     let mut state := initial
     for action in actions, index in [1:actions.length + 1] do
@@ -356,7 +369,7 @@ def stateMachine (name : String) (initial : σ) (actions : List α)
           | some describe =>
             let history := (actions.take index).map fun a => (describe a).publicAction
             "\n  public actions: " ++ String.intercalate " -> " history
-        throw s!"step {index}: {reason}{trace}", none, none⟩
+        throw s!"step {index}: {reason}{trace}"
 
 def sampleSize := 4
 
@@ -421,7 +434,10 @@ private def replayCoverage (artifacts : String) (calls : Array Lean.Json) : IO L
   return Lean.Json.mkObj counts.toList
 
 private def matchingTests (tests : List Test) (text : String) (exact : _root_.Bool) : List Test :=
-  tests.filter fun test => if exact then test.name == text else test.name.contains text
+  tests.filter fun test => if exact then test.authorName == text else test.authorName.contains text
+
+private def availableTests (tests : List Test) : String :=
+  s!"Available tests: {repr (tests.map Test.authorName)}"
 
 def localnetTest (tests : List Test) (name : Option String) : Except String Test := do
   let some text := name
@@ -429,18 +445,20 @@ def localnetTest (tests : List Test) (name : Option String) : Except String Test
       return test
   let selected := matchingTests tests text Bool.true
   let [test] := selected
-    | throw s!"{if selected.isEmpty then "unknown" else "ambiguous"} localnet test {repr text}. Available tests: {repr (tests.map Test.name)}"
+    | throw s!"{if selected.isEmpty then "unknown" else "ambiguous"} localnet test {repr text}. {availableTests tests}"
   return test
 
 def run (tests : List Test) (artifacts runner : String)
     (evidence : Option String := none) (matchText : Option String := none) : IO Unit := do
+  let total := tests.length
   let tests ← match matchText with
     | none => pure tests
     | some text => do
       if evidence.isSome then throw (IO.userError "saving evidence requires the full suite")
+      if text.isEmpty then throw (IO.userError "--match requires nonempty text")
       let selected := matchingTests tests text Bool.false
       IO.println s!"Selected {selected.length} of {tests.length} tests"
-      if selected.isEmpty then throw (IO.userError s!"no tests matched {repr text}")
+      if selected.isEmpty then throw (IO.userError s!"no tests matched {repr text}. {availableTests tests}")
       pure selected
   let mut results := #[]
   let save := fun (rows calls : Array Lean.Json) (replay : String) (count : Nat) (checked : Lean.Json) => do
@@ -490,13 +508,15 @@ def run (tests : List Test) (artifacts runner : String)
             row := row.setObjVal! "counterexampleReplay" (.str "fail")
         | .error message => IO.println s!"failed to record counterexample: {message}"
     results := results.push row
-  IO.println s!"{tests.length - failures} passed, {failures} failed"
+  let omitted := if matchText.isSome then s!", {total - tests.length} not selected" else ""
+  IO.println s!"{tests.length - failures} passed, {failures} failed{omitted}"
   if failures != 0 then
     save results counterexamples "not run" 0 (.mkObj [])
     throw (IO.userError "source tests failed")
 
   replayCalls runner artifacts (withChanges calls) ends evidence.isSome fun status count checked =>
     save results (if status == "pass" then calls.map (·.json) else #[]) status count checked
+  if matchText.isSome then IO.println s!"PARTIAL RUN: {tests.length} of {total} tests"
 
 
 structure Snapshot (contract : Contract) where
@@ -627,9 +647,9 @@ def refuse (before : Snapshot contract) (message : String) (action : Action cont
 def scenario (name : String) (initial : Check (Snapshot contract)) (actions : List α)
     (step : Snapshot contract → α → Check (Snapshot contract))
     (describe : α → Action contract) : Test :=
-  { kind := "state machine", name, check := do
-      let start ← initial
-      (stateMachine name start actions step (some fun a => (describe a).request)).check }
+  simpleTest "state machine" name do
+    let start ← initial
+    (stateMachine name start actions step (some fun a => (describe a).request)).check
 
 structure SequenceConfig (contract : Contract) where
   seed : Nat
@@ -758,16 +778,17 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
 
 def sequences (name : String) (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Test :=
-  let title := s!"{name} (seed {config.seed})"
-  match campaign deploy config with
-  | .error reason => { kind := "sequences", name := title, check := throw reason }
-  | .ok (stats, replay, failure, evidence) =>
-    { kind := "sequences", name := if stats.isEmpty then title else title ++ " source: " ++ stats
-      check := match failure with
-        | some reason => throw reason
-        | none => replay
-      failureReplay := if evidence.shortSequence.isEmpty then none else some replay
-      sequenceResult := some evidence }
+  ⟨name, Thunk.mk fun _ =>
+    let title := s!"{name} (seed {config.seed})"
+    match campaign deploy config with
+    | .error reason => { kind := "sequences", name := title, check := throw reason }
+    | .ok (stats, replay, failure, evidence) =>
+      { kind := "sequences", name := if stats.isEmpty then title else title ++ " source: " ++ stats
+        check := match failure with
+          | some reason => throw reason
+          | none => replay
+        failureReplay := if evidence.shortSequence.isEmpty then none else some replay
+        sequenceResult := some evidence }⟩
 
 end
 

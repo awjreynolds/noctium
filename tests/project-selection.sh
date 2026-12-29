@@ -14,19 +14,26 @@ log="$work/output"
 grep -Eq '^PASS build .* \([0-9]+ ms\)$' "$log"
 grep -Fxq 'Selected 1 of 3 tests' "$log"
 grep -Fxq 'PASS state machine retry after stale update' "$log"
-grep -Fxq '1 passed, 0 failed' "$log"
+tail -1 "$log" | grep -Fxq 'PARTIAL RUN: 1 of 3 tests'
+grep -Fxq '1 passed, 0 failed, 2 not selected' "$log"
 grep -Fq 'PASS compiled circuit replay (3 calls)' "$log"
 if grep -Fq 'compiled replay:' "$log"; then exit 1; fi
 "$cli" test "$project" --match price | tee "$log"
 grep -Fxq 'Selected 2 of 3 tests' "$log"
 grep -Fxq 'PASS unit reject stale price' "$log"
 grep -Fxq 'PASS property store the new price' "$log"
-grep -Fxq '2 passed, 0 failed' "$log"
+tail -1 "$log" | grep -Fxq 'PARTIAL RUN: 2 of 3 tests'
+grep -Fxq '2 passed, 0 failed, 1 not selected' "$log"
 grep -Fq 'PASS compiled circuit replay (18 calls)' "$log"
 refused "$log" "$log" "$cli" test "$project" --match PRICE
 grep -Fq 'Selected 0 of 3 tests' "$log"
 grep -Fq 'no tests matched' "$log"
-echo 'PASS no match fails'
+for name in "reject stale price" "store the new price" "retry after stale update"; do
+  grep -Fq "$name" "$log"
+done
+refused "$log" "$log" "$cli" test "$project" --match ""
+grep -Fq -- '--match requires nonempty text' "$log"
+echo 'PASS empty and unmatched filters fail'
 
 refused "$log" "$log" "$cli" localnet "$project" --test "reject stale price" --save-evidence
 grep -Fq 'Usage: noctium localnet' "$log"
@@ -43,7 +50,7 @@ for name in "reject stale price" "store the new price" "retry after stale update
   grep -Fq "$name" "$log"
 done
 echo 'PASS localnet rejects a partial name and lists all tests'
-node --input-type=module - "$project" "$work" <<'JS'
+node --input-type=module - "$project" "$work" <<'JS' | tee "$log"
 import assert from "node:assert/strict"
 import { recordSequence } from "./scripts/project-localnet.ts"
 const [, , project, work] = process.argv
@@ -53,6 +60,8 @@ assert.equal(selected[0].refused, true)
 process.env.NOCTIUM_LOCALNET_TEST = "reject stale price"
 assert.equal(recordSequence(project, project, work).length, 3)
 JS
+grep -Fxq 'Localnet test reject stale price (selected by name)' "$log"
+grep -Fxq 'Localnet test retry after stale update (last of 3)' "$log"
 cat >> "$project/Tests.lean" <<'LEAN'
 
 #eval show IO Unit from do
@@ -69,3 +78,24 @@ cat >> "$project/Tests.lean" <<'LEAN'
 LEAN
 LEAN_PATH="$work:$PWD/.lake/build/lib/lean" lean "$project/Tests.lean" | tee "$log"
 grep -Fq 'PASS unknown and ambiguous names list the suite, filtered evidence refused' "$log"
+
+cp -R examples/Token "$work/token"
+sed 's/fun g => Token.debit/fun g => dbg_trace "generated debit"; Token.debit/' examples/Token/Tests.lean > "$work/token/Tests.lean"
+"$cli" test "$work/token" --match "debit once" >"$log" 2>&1
+grep -Fq 'PASS unit debit once' "$log"
+if grep -Fq 'generated debit' "$log"; then exit 1; fi
+"$cli" test "$work/token" --match "bounded debits" >"$log" 2>&1
+grep -Fq 'generated debit' "$log"
+grep -Fq 'PASS sequences bounded debits (seed 42) source: 4 sequences of length 4' "$log"
+refused "$log" "$log" "$cli" test "$work/token" --match accepted
+grep -Fq 'Selected 0 of 2 tests' "$log"
+grep -Fq '"bounded debits"' "$log"
+if grep -Fq 'generated debit' "$log"; then exit 1; fi
+node --input-type=module - "$work/token" "$work" <<'JS' | tee "$log"
+import assert from "node:assert/strict"
+import { recordSequence } from "./scripts/project-localnet.ts"
+const [, , project, work] = process.argv
+assert.equal(recordSequence(project, project, work, "bounded debits").length, 4)
+JS
+grep -Fxq 'Localnet test bounded debits (selected by name)' "$log"
+echo 'PASS selected campaigns use the author name and skipped generators stay idle'
