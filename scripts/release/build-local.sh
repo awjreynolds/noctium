@@ -64,6 +64,7 @@ run_cmd do
 LEAN
 }
 modules "import Noctium
+import Noctium.PublicCheck
 import Noctium.Cli
 import Noctium.Testing
 import Noctium.Verification.Payout" > build/install/library
