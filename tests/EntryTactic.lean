@@ -159,6 +159,10 @@ def counting := reading (.counterRead "visits" "seen" []) none
 /--
 error: open_entry stops at step 2 of 2, 'counterRead' of 'visits' as 'seen': no rule opens the effect 'counterRead'.
 Prove what a successful 'counterRead' does and mark that theorem with @[entry_rule]. The theorems in Noctium/Verification/EntryValues.lean, EntrySteps.lean and EntryGuards.lean show the form.
+The fact that is left to open:
+  runEffectWithEnv ctx (Effect.counterRead "visits" "seen" [])
+      (("before", Value.pack (Ty.uint 4294967295) before_value) :: inputs) before.resetCallEffects =
+    Except.ok (middle_env, middle_state)
 -/
 #guard_msgs in
 example (h : counting.run ctx inputs before = .ok (outputs, after)) : True := by
@@ -170,6 +174,11 @@ def lookingWhen :=
 /--
 error: open_entry stops at step 2 of 2, 'readMember' of 'balances' as 'known': no rule opens the effect 'readMember' under a 'when' condition.
 Prove what a successful 'readMember' does and mark that theorem with @[entry_rule]. The theorems in Noctium/Verification/EntryValues.lean, EntrySteps.lean and EntryGuards.lean show the form.
+The fact that is left to open:
+  runEffectsWithGuardsAndEnv ctx [Effect.readMember "balances" "known" Ty.native (Ty.uint 4294967295) (Expr.native 1)]
+      [some (Expr.ref "ready")] (("before", Value.pack (Ty.uint 4294967295) before_value) :: inputs)
+      before.resetCallEffects =
+    Except.ok (middle_env, middle_state)
 -/
 #guard_msgs in
 example (h : lookingWhen.run ctx inputs before = .ok (outputs, after)) : True := by
@@ -182,6 +191,9 @@ def firstByte := reading
 error: open_entry stops at step 2 of 2, 'require' number 1: no rule opens the expression 'bytesAt' in
   (Expr.ref "key").bytesAt 0
 Prove what a successful 'bytesAt' does and mark that theorem with @[entry_rule]. The theorems in Noctium/Verification/EntryValues.lean, EntrySteps.lean and EntryGuards.lean show the form.
+The fact that is left to open:
+  Expr.eval ctx (("before", Value.pack (Ty.uint 4294967295) before_value) :: inputs) ((Expr.ref "key").bytesAt 0) =
+    Except.ok checked_1_x
 -/
 #guard_msgs in
 example (h : firstByte.run ctx inputs before = .ok (outputs, after)) : True := by
@@ -194,6 +206,10 @@ def flagAsNumber := reading
 error: open_entry stops at step 2 of 2, 'require' number 1: no rule opens the expression 'cast' in
   Expr.cast Ty.native (Expr.ref "key")
 Prove what a successful 'cast' does and mark that theorem with @[entry_rule]. The theorems in Noctium/Verification/EntryValues.lean, EntrySteps.lean and EntryGuards.lean show the form.
+The fact that is left to open:
+  Expr.eval ctx (("before", Value.pack (Ty.uint 4294967295) before_value) :: inputs)
+      (Expr.cast Ty.native (Expr.ref "key")) =
+    Except.ok checked_1_x
 -/
 #guard_msgs in
 example (h : flagAsNumber.run ctx inputs before = .ok (outputs, after)) : True := by

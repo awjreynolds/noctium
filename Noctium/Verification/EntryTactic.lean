@@ -88,7 +88,8 @@ def applyRule (key : RuleKey) (fact : Name) (missing : MessageData) : OpenM Unit
         replaceMainGoal [← (← getMainGoal).rename declaration.fvarId fact]
       return
     saved.restore
-  stop missing
+  let some left ← typeOf? fact | stop missing
+  inGoal <| stop (missing ++ m!"\nThe fact that is left to open:{indentExpr left}")
 
 def substitute? (fact : Name) (allowed : NameSet) : OpenM Bool := inGoal do
   let some type ← typeOf? fact | return true
