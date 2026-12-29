@@ -64,7 +64,7 @@ CASES = {
         ("rest.dropLast.map slotKey", "rest.map slotKey"),
         ("slotKey final", "slotKey first"),
         ("nested.map fun _ => guard", "nested.map fun _ => (none : Option (Expr .bool))"),
-        ("operations.flatten", "operations.reverse.flatten", "operations := «HERE»"),
+        ("≤", "<", "else if total «HERE» rootSegmentLength then pure plan"),
         (">", ">=", "if levels + depth «HERE» 15 then"),
         ("> 15", "> 16"),
         (">", ">=", "if total «HERE» maxS"),
