@@ -1,5 +1,5 @@
 {
-  "sources": "d1040968c2639e63279f6ec2880c20fc2af6038fc01803d57417de32333d7834",
+  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -527,7 +527,7 @@
     "runtime/tests/fixtures/skipped-reads/321/SkippedReads.inspect.impact.json": "0aec14e479c3ce6915c3727a7e66d8adfe2e90504e573cd55b985f95e6b9ac70",
     "runtime/tests/fixtures/skipped-reads/321/SkippedReads.inspect.zkir": "1a45d2a4ed198c9031dc762a69ad5590c4fd631651f7b774e5fe254ea7ffab66",
     "runtime/tests/fixtures/snapshots/Bytes33Map/compact.json": "e3d7741069f3658a3f63d1dbb1ba062f7efe0b13bb13320635b7227913e66afe",
-    "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json": "58b220c7ea11565056e06321f91e99e5661fec5b5f9194fd6c6485ad62adbf22",
+    "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json": "ca9b1a0df418026980ed90490913edbab9c9483a3f8f5d5be755f0a633608305",
     "runtime/tests/fixtures/snapshots/Bytes33Map/populated.state": "b38810b28fffb6e24d5910df2f9cba8ddb4b4b1e17062d5475ab0eabdb12a04e",
     "runtime/tests/fixtures/snapshots/CounterSnapshot/bump.state": "fe9d1546934cd0c37fe7f523c5cd44a35fa2d5ede8555f1c5fb03271b66f222d",
     "runtime/tests/fixtures/snapshots/CounterSnapshot/plan.impact.json": "ce6f39b4313f62b5297ed7f9e8012b39bf8a283f79977246c2d98c485e327e9b",
@@ -549,7 +549,7 @@
     "runtime/tests/fixtures/snapshots/ForeignPointMerklePath/plan.impact.json": "72dddd10ba0232b4f3e882e533850f3324ee5c5a7751ac1c85b693a00f315d4a",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/compact.json": "728f50acdb575981c802cd9cb68bbecd7f352d2470631058b7019d8889117dc1",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/malformed.state": "f8defe3b99549c5012991a1e754f4c7cdc3a38b883639e972b9397a7f01f2a9d",
-    "runtime/tests/fixtures/snapshots/GenericRecordMap/plan.impact.json": "c43cbc76ca873c8676283edeabd9e0e73c9aeaa607255a6dbf954452bc572fa0",
+    "runtime/tests/fixtures/snapshots/GenericRecordMap/plan.impact.json": "afbbc5159141f739822cb3730ca1759ea70fe91b09c578ca19eb7179a0b17092",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/populated.state": "20b5d1c8bbb36a8ce97ec5505bcb35441ed2ba7aea0a589a0fc56f6da7b7b9a2",
     "runtime/tests/fixtures/snapshots/GuardedNestedHistory/after.state": "ead77556ba33d609f3f2688bd60536008acee063774fb532a04d5bbbc77397a6",
     "runtime/tests/fixtures/snapshots/GuardedNestedHistory/before.state": "6b10fd82d2ecb32bdc44165fa570d0db25271c85ed5760cc999118bb8ca2aaec",
@@ -821,7 +821,7 @@
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "57c0c18a8775a8ada0a8b5cedf774847d6ca2cc1c5e23afdc996401b5465637e"
+      "digest": "3b8070a277864e9acb9f8bb8ddbab32705ad37afc26fcb099282bf65d58c4ceb"
     },
     {
       "record": "Noctium/Foreign.lean",
@@ -893,13 +893,13 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "7588ce1face191821842bdb999c953548fedcf3653cbe6dfcc33a40699c8aed2"
+      "digest": "dcf1b8116863c325ebb095eeb2e41fdc680bed79306c32354c0bad4e098a3545"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "218068391e4c0bf79a80df4ac7ca36ff87a3c5c4482930d81eebf72f1cbb1659"
+      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -2795,7 +2795,7 @@
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "a8e8be5c94e93615d676a1c0a69c5e45f48d28c881867004a9b02914ed885dbf"
+      "digest": "9d1183175fe00a8fb81acd0a7d73c82f20557613785a6f0246763a10d719b555"
     },
     {
       "record": "runtime/tests/eligibility_escrow_funded.rs",
@@ -2957,7 +2957,7 @@
       "record": "runtime/tests/native_composition.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "f2a4502d59cc2913a98b7763acc1a67d541e00bcde71095e4116cb0e05d7448b"
+      "digest": "c914557ed9cd7cd4fe1fe6a9c32da247b7d7a91e23a826d035a98a56f481e489"
     },
     {
       "record": "runtime/tests/native_field_arithmetic.rs",
@@ -2981,7 +2981,7 @@
       "record": "runtime/tests/native_shielded_mint_totals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "644f74afd3eeabe3ba752290bdd2f0ac782111edf0514dfbe9605b72307ba804"
+      "digest": "2621b1d533f722e16c733094c7aefc413168e9fa489f059af817be285cff0304"
     },
     {
       "record": "runtime/tests/native_tagged_accumulation.rs",
@@ -3215,7 +3215,7 @@
       "record": "runtime/tests/zkir_constraint_proofs.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "988b5d2e7ad98a17f855820dd06e2fc1dfae8d1f1ebcdfdf72328a87700c05ab"
+      "digest": "cbcd73418d04f710f205ff44b8c3390bf6914b7d8d9f4f39eda3f976d9adafcb"
     },
     {
       "record": "runtime/web/tests/staged-target.mjs",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "b948e7183cd79b97f2afcfc37e623c5d1125178eb76349c91c9a02c97d73e778"
+      "digest": "2011123f9aa0e3d81ea35d7e866540aca43946243565baea3baa3de21aa54d62"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -4192,7 +4192,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built de9a96ef6d23d38765f227217793cfbd8d926f877bca53c82174cd949216a949\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built bcda730c56f1e6e78d94311c90cb135f9051912f0d309c2d608421902f11dc02\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-3SF46U7I.js]: pinned nothing, built 9555753e3b2f91d1a9af9c08de10ced60bcedca70ca9db7cc889fc31ff09694b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-LG3GBGAL.js]: pinned nothing, built c1bdeff25f087891ba85d2f9afb4705f0cc8bcccf8b434ceb5a3475aa55cb26c\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built c4bb819163508d08d68b263230e49043dd34b0cf5d98dd93f3b161c64fa8c9de\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 43d57a36d6f8419c0e6eebf83c2cfe44856c991c2c752b774717bb1a058f2c17",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 60aaed743cd9ba04950f7c29db99a82c0669cfbd23691004d96b5f2ab8cd958d\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built ecdd88bf685d5dc2bc1e7cf172619a15290127d399394996c92d797c5cc239f4\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-CUCTSPIY.js]: pinned nothing, built 57d615a05875327970551fb8d106e1a7468926fdd3f462aef06e838e499d2290\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-JJL5VVM7.js]: pinned nothing, built dae52785aa91bada107d6d7ae6a681bdebed30e1261027b98dcb0eddd7d8a10a\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 3789972076012ecc882a83d69016af458fb572ea7baa35f2b26e00370881da0f\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 537830ea5c9ebfa8ceea0a4bab15a3e7bfc6ab57c64fe976cb44ef9f8435607a",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {
@@ -4517,7 +4517,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "c23d9644ad68dcda2124e782de196f39a6363a76f0d258ecfd322cb96d39bcd8"
+      "digest": "16a30cb6b361e0b507b41dc6fa1ac0e53632317097ef3fa98eb5e308685b7807"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -6329,13 +6329,13 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "907fff1aa35016b8dc042c3ecdc509e68565236390ed7597654e4b0a521e7ea1"
+      "digest": "a648d9a6152dcd7e15e4d7fc1280f9c5d1dd0dfad43f81b9adc785c78e8552d4"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "862450513a41582c21b8bffa73b4e541440212ccddaa2d06a9c25e8ddfdd74c2"
+      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6347,7 +6347,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "94684c144c29beef13f5a0089c6294aba75f1887462781ba4c1f33a41f6b89b8"
+      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6383,7 +6383,7 @@
       "record": "docs/research/contract-interface-width.md",
       "step": "R16-review",
       "reason": "Its links into Frontend/Core follow the divided file. Read them again.",
-      "digest": "91c59c2b1e304d6e9182bf6cf05d38c5ff5aa7c24e3a380c5db356cac2570ede"
+      "digest": "25e91b3eab79c8e468ffaa848c2cf0b664815c08a90ce861d365cc9678eb5f2c"
     },
     {
       "record": "docs/research/engineering-readiness.md",
@@ -6431,7 +6431,7 @@
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
       "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "bce1ace1770a0e49d2b0444a01a3efcb42acb758be56611d5c9af53d3602e1a8"
+      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
