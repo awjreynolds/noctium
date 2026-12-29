@@ -24,6 +24,24 @@ noctium_contract Plain where
   end
 end
 
+noctium_circuit query where
+  public key : Native
+end
+
+noctium_contract Points where
+  map points : Native => JubjubPoint
+  entry seen uses query where
+    member points[key] as known
+  end
+end
+
+noctium_contract Numbers where
+  map points : Native => Native
+  entry seen uses query where
+    member points[key] as known
+  end
+end
+
 namespace TallyEncoding
 
 abbrev Flag := _root_.Bool
@@ -67,6 +85,13 @@ theorem marked_is_typed : TypedState context Tally.state marked := by
 #guard check (Tally.state.take 1) (raise Tally.entrypoints)
   (bytes Tally.state (raise Tally.entrypoints))
 #guard !admits Tally.state Tally.entrypoints
+
+def queried (decls : List StateDecl) (entries : List Entrypoint) : Flag :=
+  entries.any fun call => check decls call (bytes decls call)
+
+#guard Points.entrypoints.any fun call => !(bytes Points.state call).isEmpty
+#guard queried Numbers.state Numbers.entrypoints
+#guard !queried Points.state Points.entrypoints
 
 example {decls : List StateDecl} {call : Entrypoint} {circuit : List UInt8} {state : LedgerState}
     (checked : check decls call circuit = Bool.true) (typed : TypedState context decls state) :
