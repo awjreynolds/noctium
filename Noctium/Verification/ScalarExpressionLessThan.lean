@@ -16,9 +16,7 @@ private def lessThanState (state : Zkir.LowerState) (width : Nat) (left right : 
     Zkir.LowerState :=
   {state with
     next := state.next + 1
-    instructions := state.instructions.push (Zkir.instruction "less_than"
-      [("a", toJson left), ("b", toJson right), ("bits", toJson width),
-        ("output", toJson (freshName state.next))])}
+    rows := state.rows.push (.row (.lessThan left right width (freshName state.next)))}
 
 private theorem lessThan_run (state : Zkir.LowerState) (width : Nat) (left right : String) :
     (lessThan width left right).run state =

@@ -17,20 +17,17 @@ class LeanMutationTests(unittest.TestCase):
                 _, changed = mutate(*case)
                 self.assertNotEqual(source, changed)
 
-    def test_a_fault_in_a_part_rebuilds_what_depends_on_it(self):
+    def test_a_fault_in_the_row_printer_rebuilds_the_lowering_in_order(self):
+        module = catalog["faults"]["zkops5"][0]
+        self.assertEqual(module, "Zkir/Row/Print")
+        needing = catalog["OVERLAY"]["between"](Path("Noctium", module), [Path("tests/Zkir.lean")])
+        order = [*needing]
         front = Path("Noctium/Backend/Zkir")
-        found = catalog["dependents"]("Backend/Zkir/State")
-        self.assertEqual(found[-1], front)
-        self.assertEqual(
-            {*found, front / "Checks", front / "Outputs", front / "State"},
-            {front, *(part.with_suffix("") for part in front.glob("*.lean"))},
-        )
-        for part in found:
-            text = part.with_suffix(".lean").read_text()
-            for other in found[found.index(part):]:
-                self.assertNotIn(f"import {'.'.join(other.parts)}\n", text)
-        self.assertEqual(catalog["dependents"]("Backend/Zkir"), [])
-        self.assertEqual(catalog["dependents"]("Claim"), [])
+        places = [order.index(found) for found in (front / "Outputs", front / "State", front)]
+        self.assertEqual(places, sorted(places))
+        for found in needing:
+            for earlier in needing[found]:
+                self.assertLess(order.index(earlier), order.index(found))
 
     def test_context_selects_one_occurrence_after_lines_move(self):
         for prefix in ("", "\n\n"):

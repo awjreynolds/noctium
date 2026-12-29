@@ -14,18 +14,18 @@ open ScalarWitnessConstruction
 
 /-- An action appends rows and never inspects the ones already emitted. -/
 def Blind (action : StateM Zkir.LowerState α) : Prop :=
-  ∀ state (kept : Array Json), ∃ added : Array Json,
-    (action.run state).2.instructions = state.instructions ++ added ∧
-    action.run {state with instructions := kept} =
-      ((action.run state).1, {(action.run state).2 with instructions := kept ++ added})
+  ∀ state (kept : Array Zkir.Emitted), ∃ added : Array Zkir.Emitted,
+    (action.run state).2.rows = state.rows ++ added ∧
+    action.run {state with rows := kept} =
+      ((action.run state).1, {(action.run state).2 with rows := kept ++ added})
 
 theorem Blind.of_pure (value : α) : Blind (pure value) := by
   intro state kept
   refine ⟨#[], ?_, ?_⟩
-  · change state.instructions = _
+  · change state.rows = _
     simp
-  · change (value, {state with instructions := kept}) =
-      (value, {state with instructions := kept ++ #[]})
+  · change (value, {state with rows := kept}) =
+      (value, {state with rows := kept ++ #[]})
     simp
 
 theorem Blind.bind {first : StateM Zkir.LowerState α} {next : α → StateM Zkir.LowerState β}
@@ -36,53 +36,53 @@ theorem Blind.bind {first : StateM Zkir.LowerState α} {next : α → StateM Zki
   obtain ⟨more, moreRows, moreRun⟩ :=
     nextBlind (first.run state).1 (first.run state).2 (kept ++ added)
   refine ⟨added ++ more, ?_, ?_⟩
-  · change ((next (first.run state).1).run (first.run state).2).2.instructions = _
+  · change ((next (first.run state).1).run (first.run state).2).2.rows = _
     rw [moreRows, rows, Array.append_assoc]
-  · change (next (first.run {state with instructions := kept}).1).run
-      (first.run {state with instructions := kept}).2 = _
+  · change (next (first.run {state with rows := kept}).1).run
+      (first.run {state with rows := kept}).2 = _
     rw [run, ← Array.append_assoc]
     exact moreRun
 
 theorem Blind.emit (row : Noctium.Zkir.WrittenRow) : Blind (Zkir.emit row) := by
   intro state kept
-  refine ⟨#[row.write], ?_, ?_⟩
-  · change state.instructions.push _ = _
+  refine ⟨#[.row row], ?_, ?_⟩
+  · change state.rows.push _ = _
     simp
-  · change ((), {state with instructions := kept.push _}) =
-      ((), {state with instructions := kept ++ #[_]})
+  · change ((), {state with rows := kept.push _}) =
+      ((), {state with rows := kept ++ #[_]})
     simp
 
 /-- Reading any part of the state other than its rows is blind. -/
 theorem Blind.inspect {next : Zkir.LowerState → StateM Zkir.LowerState β}
-    (rowsUnused : ∀ state kept, next {state with instructions := kept} = next state)
+    (rowsUnused : ∀ state kept, next {state with rows := kept} = next state)
     (nextBlind : ∀ state, Blind (next state)) : Blind (MonadState.get >>= next) := by
   intro state kept
   obtain ⟨added, rows, run⟩ := nextBlind state state kept
   refine ⟨added, rows, ?_⟩
-  change (next {state with instructions := kept}).run {state with instructions := kept} = _
+  change (next {state with rows := kept}).run {state with rows := kept} = _
   rw [rowsUnused]
   exact run
 
 theorem Blind.modify (update : Zkir.LowerState → Zkir.LowerState)
-    (rowsKept : ∀ state, (update state).instructions = state.instructions)
+    (rowsKept : ∀ state, (update state).rows = state.rows)
     (rowsUnused : ∀ state kept,
-      update {state with instructions := kept} = {update state with instructions := kept}) :
+      update {state with rows := kept} = {update state with rows := kept}) :
     Blind (_root_.modify update : StateM Zkir.LowerState Unit) := by
   intro state kept
   refine ⟨#[], ?_, ?_⟩
-  · change (update state).instructions = _
+  · change (update state).rows = _
     simpa using rowsKept state
-  · change ((), update {state with instructions := kept}) =
-      ((), {update state with instructions := kept ++ #[]})
+  · change ((), update {state with rows := kept}) =
+      ((), {update state with rows := kept ++ #[]})
     rw [rowsUnused, Array.append_empty]
 
 theorem Blind.fresh : Blind Zkir.fresh := by
   intro state kept
   refine ⟨#[], ?_, ?_⟩
-  · change state.instructions = _
+  · change state.rows = _
     simp
-  · change (_, {state with next := state.next + 1, instructions := kept}) =
-      (_, {state with next := state.next + 1, instructions := kept ++ #[]})
+  · change (_, {state with next := state.next + 1, rows := kept}) =
+      (_, {state with next := state.next + 1, rows := kept ++ #[]})
     simp
     rfl
 
@@ -240,8 +240,8 @@ def TranscriptRow (raw : Json) : Prop :=
 out. -/
 def OrdinaryMeaning (hash : Hash) (witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) : Prop :=
-  ∃ kept : Array Json, (∀ raw ∈ state.instructions, raw ∈ kept ∨ TranscriptRow raw) ∧
-    LowerStateMeaning hash witness {state with instructions := kept}
+  ∃ kept : Array Zkir.Emitted, (∀ row ∈ state.rows, row ∈ kept ∨ TranscriptRow row.write) ∧
+    LowerStateMeaning hash witness {state with rows := kept}
 
 /-- What every lowering stage after the output aliases keeps true. -/
 structure Invariant (hash : Hash) (inputs : NativeRelation.Assignment)
@@ -332,7 +332,7 @@ theorem Continues.of_strict {action : StateM Zkir.LowerState α} (blind : Blind 
   refine ⟨capacity, ?_⟩
   rintro witness state ⟨⟨kept, covered, meaning⟩, frame, aliases⟩ budget
   obtain ⟨added, rows, run⟩ := blind state kept
-  have extension := complete witness {state with instructions := kept} meaning frame aliases
+  have extension := complete witness {state with rows := kept} meaning frame aliases
     (by rw [run]; exact budget)
   rw [run] at extension
   obtain ⟨extended⟩ := extension
@@ -549,13 +549,15 @@ theorem OrdinaryMeaning.ordinaryHolds {hash : Hash} {witness : NativeRelation.As
     obtain ⟨kept, covered, meaning⟩ := meaning
     obtain ⟨step, notImpact⟩ := GuardedScalarRows.decodeRow_strict decoded
     have notInput := GuardedScalarRows.decodeRow_strict_not_publicInput decoded
-    rcases covered raw inside with ordinary | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩
+    obtain ⟨emitted, member, rfl⟩ := Array.mem_map.mp inside
+    rcases covered emitted member with ordinary | ⟨_, _, _, same⟩ | ⟨_, _, same⟩
     · obtain ⟨instructions, parsed⟩ := meaning.decoded
-      obtain ⟨found, listed, same⟩ := mapM_member parsed raw (Array.mem_toList_iff.mpr ordinary)
+      obtain ⟨found, listed, same⟩ := mapM_member parsed emitted.write
+        (Array.mem_toList_iff.mpr (Array.mem_map_of_mem ordinary))
       cases Except.ok.inj (same.symm.trans step.decoded)
       exact meaning.holds instructions parsed _ listed
-    · exact absurd rfl notInput
-    · exact absurd rfl notImpact
+    · exact absurd (by rw [same]; rfl) notInput
+    · exact absurd (by rw [same]; rfl) notImpact
 
 /-- A witness for the body of a guarded entrypoint. Every expression that the
 body lowers has to evaluate on the source values, including the expressions of
@@ -697,7 +699,7 @@ theorem guarded_body_complete (ctx : EvalContext) (hash : Hash)
       obtain ⟨normal, fresh, identifier, _⟩ := readAliases pair member
       exact ⟨normal, absent pair.1 fresh (by simp [installedNone]), identifier⟩) aliasInputs
   obtain ⟨witness, final⟩ := (continues (sourceWithReads sourceAgreement)).step aliasWitness
-    afterAliases ⟨⟨afterAliases.instructions, fun _ inside => .inl inside, aliasMeaning⟩,
+    afterAliases ⟨⟨afterAliases.rows, fun _ inside => .inl inside, aliasMeaning⟩,
       aliasInputs, lowered⟩ finalBudget
   exact ⟨witness, final.frame, final.meaning⟩
 

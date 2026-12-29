@@ -263,7 +263,7 @@ def lowerCircuit (c : Circuit) (rewrites : Rewrites := .disabled) : Except Diagn
     ("outputs", Json.arr ((c.outputs.flatMap fun output =>
       List.replicate output.nativeReturnFieldCount nativeType).toArray)),
     ("do_communications_commitment", toJson false),
-    ("instructions", Json.arr (optimizedInstructions rewrites result.instructions))]
+    ("instructions", Json.arr ((optimizedRows rewrites result.rows).map Emitted.write))]
   let expected ← Native.expectedCircuit c
   validateProduced c.span (optimizedExpected rewrites expected) program
 
@@ -297,7 +297,7 @@ private theorem lowerCircuit_instructions_with_rewrites (circuit : Circuit) (rew
       rw [bind_ok] at gate
       rcases gate with ⟨expected, expectedAccepted, producerAccepted⟩
       obtain ⟨equal, checked⟩ := (validateProduced_ok _ _ _ _).mp producerAccepted
-      rw [equal]
+      rw [equal, LowerState.instructions, ← optimizedRows_write]
       rfl
 
 /-- Relate the accepted JSON instruction vector to the actual lowerBody run. -/

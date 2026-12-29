@@ -23,7 +23,7 @@ theorem rename {state : LowerState} (traced : Traced layout state)
     Traced layout {state with aliases, byteAliases} ∧
       Grows state {state with aliases, byteAliases} := by
   have grows : Grows state {state with aliases, byteAliases} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
   exact ⟨{
     built := traced.built
     rows := traced.rows
@@ -220,26 +220,24 @@ theorem keeps_shaped [Texts α] {operation shape : StateM LowerState α}
     (keeps : Keeps clean layout inputs shape) (same : operation = shape) :
     Keeps clean layout inputs operation := same ▸ keeps
 
-theorem keeps_hashRow (op : String) (known : op ∈ ["hash_to_curve", "transient_hash"])
-    (operands : List String) : Keeps clean layout operands (cachedRow (op, operands, none)
-      fun out => instruction op [("inputs", toJson operands), ("output", toJson out)]) := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at known
-  rcases known with rfl | rfl
-  · exact keeps_plainRow (stem := "hash_to_curve") (by decide) (by decide)
-      (fun _ out => hashToCurve_row layout out operands) (by list_names)
-  · exact keeps_plainRow (stem := "transient_hash") (by decide) (by decide)
-      (fun _ out => transientHash_row layout out operands) (by list_names)
+theorem keeps_curveRow (operands : List String) :
+    Keeps clean layout operands (cachedRow ("hash_to_curve", operands, none) (.hashToCurve operands)) :=
+  keeps_plainRow (stem := "hash_to_curve") (by decide) (by decide)
+    (fun _ out => hashToCurve_row layout out operands) (by list_names)
+
+theorem keeps_hashRow (operands : List String) :
+    Keeps clean layout operands
+      (cachedRow ("transient_hash", operands, none) (.transientHash operands)) :=
+  keeps_plainRow (stem := "transient_hash") (by decide) (by decide)
+    (fun _ out => transientHash_row layout out operands) (by list_names)
 
 theorem keeps_jubjubGeneratorRow (scalar : String) :
-    Keeps clean layout [scalar] (cachedRow ("ec_mul_generator", [scalar], none) fun out =>
-      instruction "ec_mul_generator" [("scalar", toJson scalar), ("output", toJson out)]) :=
+    Keeps clean layout [scalar] (cachedRow ("ec_mul_generator", [scalar], none) fun out => .mulGenerator scalar out) :=
   keeps_plainRow (stem := "ec_mul_generator") (by decide) (by decide)
     (fun _ out => jubjubGenerator_row layout scalar out) (by row_names)
 
 theorem keeps_jubjubMulRow (point scalar : String) :
-    Keeps clean layout [point, scalar] (cachedRow ("ec_mul", [point, scalar], none) fun out =>
-      instruction "ec_mul" [("a", toJson point), ("scalar", toJson scalar),
-        ("output", toJson out)]) :=
+    Keeps clean layout [point, scalar] (cachedRow ("ec_mul", [point, scalar], none) fun out => .pointMul point scalar out) :=
   keeps_plainRow (stem := "ec_mul") (by decide) (by decide)
     (fun _ out => jubjubMul_row layout point scalar out) (by row_names)
 

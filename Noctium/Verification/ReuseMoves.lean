@@ -6,6 +6,7 @@ namespace Noctium.Verification.ReuseTwin
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
+open Noctium.Zkir (WrittenRow)
 
 variable {layout : String → Json} {start : LowerState → Prop} {context : Pairs → LowerState → Prop}
 
@@ -21,45 +22,51 @@ theorem advance [Texts α] {clean : Prop} {inputs : List String} {operation : St
     (link.below matched).1
   ⟨moved.1, moved.2.1⟩
 
-abbrev push (raw : Json) : StateM LowerState Unit :=
-  modify fun state => {state with instructions := state.instructions.push raw}
+abbrev push (row : Emitted) : StateM LowerState Unit :=
+  modify fun state => {state with rows := state.rows.push row}
 
-theorem Twin.pushed {op : String} {first second : List (String × Json)}
-    (linked : ∀ pairs state, context pairs state → Each (FieldLinked pairs) first second) :
-    Twin layout start context (push (instruction op first)) (push (instruction op second)) := by
+theorem Twin.pushed {first second : Emitted}
+    (linked : ∀ pairs state, context pairs state → Mirror pairs first.write second.write) :
+    Twin layout start context (push first) (push second) := by
   intro one two pairs _ traced matched holds
-  have mirror := Mirror.row (op := op)
-    (linked _ _ (holds pairs one (List.Subset.refl _) (.refl _)))
+  have mirror := linked _ _ (holds pairs one (List.Subset.refl _) (.refl _))
   refine ⟨pairs, List.Subset.refl _, ?_⟩
-  have grows : Grows one ((push (instruction op first)).run one).2 :=
+  have grows : Grows one ((push first).run one).2 :=
     grows_push _ (Nat.le_refl _) fun _ member => member
-  have after : Traced layout ((push (instruction op first)).run one).2 :=
-    traced.extend (instruction op first) ⟨_, _, rfl⟩ (Nat.le_refl _) (fun name shown =>
+  have after : Traced layout ((push first).run one).2 :=
+    traced.extend first (Nat.le_refl _) (fun name shown =>
       have ⟨_, link⟩ := mirror.names.1 name shown
       (link.below matched).1) [] (by simp)
+  have left : ((push first).run one).2.instructions = one.instructions.push first.write :=
+    Array.map_push
+  have right : ((push second).run two).2.instructions = two.instructions.push second.write :=
+    Array.map_push
   refine ⟨after, grows, matched.move (List.Subset.refl _) grows matched.left matched.right
     matched.single ?_ ⟨rfl, rfl⟩ ⟨rfl, rfl⟩ (fun _ _ => .inl) (.inr fun behaves => ?_), trivial⟩
   · intro raw member name shown
-    have rows : raw ∈ (two.instructions.push (instruction op second)).toList := member
-    rw [Array.toList_push] at rows
-    rcases List.mem_append.mp rows with old | new
+    rw [right, Array.toList_push] at member
+    rcases List.mem_append.mp member with old | new
     · exact matched.names raw old name shown
     · rw [List.mem_singleton.mp new] at shown
       obtain ⟨_, link⟩ := mirror.names.2 name shown
       exact (link.below matched).2
-  · show Behaves pairs (one.instructions.push _).toList (two.instructions.push _).toList
-    rw [Array.toList_push, Array.toList_push]
+  · rw [left, right, Array.toList_push, Array.toList_push]
     exact behaves.emit mirror
 
-theorem Twin.emitted {first second : Noctium.Zkir.WrittenRow}
+theorem Mirror.written {pairs : Pairs} {first second : WrittenRow} (same : second.name = first.name)
+    (linked : Each (FieldLinked pairs) first.fields second.fields) :
+    Mirror pairs first.write second.write := by
+  show Mirror pairs (instruction first.name first.fields) (instruction second.name second.fields)
+  rw [same]
+  exact .row linked
+
+theorem Twin.emitted {first second : WrittenRow}
     (linked : ∀ pairs state, context pairs state →
       Each (FieldLinked pairs) first.fields second.fields)
     (same : second.name = first.name := by rfl) :
-    Twin layout start context (Zkir.emit first) (Zkir.emit second) := by
-  have shown : Zkir.emit second = push (instruction first.name second.fields) :=
-    congrArg (fun name => push (instruction name second.fields)) same
-  rw [shown]
-  exact Twin.pushed linked
+    Twin layout start context (Zkir.emit first) (Zkir.emit second) :=
+  Twin.pushed (first := .row first) (second := .row second) fun pairs state held =>
+    Mirror.written same (linked pairs state held)
 
 theorem Matched.next_plain {pairs : Pairs} {one two : LowerState}
     (matched : Matched layout pairs one two) :
@@ -110,18 +117,18 @@ theorem Twin.named : Twin layout start context fresh Zkir.fresh := by
 
 /-- Only the side without reuse emits a row. The other side already holds its
 results under the first names in `made`. -/
-theorem Matched.copied {pairs made : Pairs} {one two : LowerState} {raw : Json} {next : Nat}
+theorem Matched.copied {pairs made : Pairs} {one two : LowerState} {row : Emitted} {next : Nat}
     (matched : Matched layout pairs one two) (left : ∀ pair ∈ made, pair.1 < one.next)
     (right : ∀ pair ∈ made, two.next ≤ pair.2 ∧ pair.2 < next) (le : two.next ≤ next)
     (nodup : (made.map Prod.snd).Nodup)
-    (names : ∀ name ∈ mentions raw, Below next name)
-    (quiet : isInput raw = false ∧ observed raw = false)
-    (outs : outputs raw = made.map fun pair => freshName pair.2)
-    (again : Rejected one ∨ Recomputes pairs made one.instructions.toList raw)
+    (names : ∀ name ∈ mentions row.write, Below next name)
+    (quiet : isInput row.write = false ∧ observed row.write = false)
+    (outs : outputs row.write = made.map fun pair => freshName pair.2)
+    (again : Rejected one ∨ Recomputes pairs made one.instructions.toList row.write)
     (expressions : List (Zkir.ExpressionKey × String))
     (points : List (String × (String × String))) :
     Matched layout (made ++ pairs) one {two with
-      next := next, instructions := two.instructions.push raw, expressions := expressions
+      next := next, rows := two.rows.push row, expressions := expressions
       pointCoordinates := points} := by
   refine matched.move (List.subset_append_right _ _) (.refl _) ?_ ?_
     (matched.single_more nodup fun pair member => (right pair member).1) ?_ ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
@@ -130,12 +137,15 @@ theorem Matched.copied {pairs made : Pairs} {one two : LowerState} {raw : Json} 
   · exact fun pair member => (List.mem_append.mp member).elim (fun new => (right pair new).2)
       fun old => Nat.lt_of_lt_of_le (matched.right pair old) le
   · intro found member name shown
-    rw [Array.toList_push] at member
+    have pushed := Array.map_push (f := Emitted.write) (as := two.rows) (x := row)
+    change found ∈ ((two.rows.push row).map Emitted.write).toList at member
+    rw [pushed, Array.toList_push] at member
     rcases List.mem_append.mp member with old | new
     · exact (matched.names found old name shown).mono le
     · rw [List.mem_singleton.mp new] at shown
       exact names name shown
-  · rw [Array.toList_push]
+  · show Behaves _ _ ((two.rows.push row).map Emitted.write).toList
+    rw [Array.map_push, Array.toList_push]
     exact behaves.copy quiet outs nodup
       (fun pair old new inside => Nat.ne_of_lt
         (Nat.lt_of_lt_of_le (matched.right pair old) (right new inside).1))
@@ -178,17 +188,17 @@ theorem Behaves.taken {pairs : Pairs} {shared apart : List Json} (behaves : Beha
       · exact List.mem_cons_of_mem _ (List.mem_append_right _ old)
 
 /-- Both sides take one new name and emit one row. -/
-theorem Matched.both {pairs : Pairs} {one two later : LowerState} {first second : Json}
+theorem Matched.both {pairs : Pairs} {one two later : LowerState} {first second : Emitted}
     (matched : Matched layout pairs one two) (traced : Traced layout one) (grows : Grows one later)
-    (state : later.next = one.next + 1 ∧ later.instructions = one.instructions.push first ∧
+    (state : later.next = one.next + 1 ∧ later.rows = one.rows.push first ∧
       later.aliases = one.aliases ∧ later.byteAliases = one.byteAliases)
-    (mirror : Mirror ((one.next, two.next) :: pairs) first second)
+    (mirror : Mirror ((one.next, two.next) :: pairs) first.write second.write)
     (entries : ∀ key out, (key, out) ∈ later.expressions →
       (key, out) ∈ one.expressions ∨ Sized layout later key out)
     (expressions : List (Zkir.ExpressionKey × String))
     (points : List (String × (String × String))) :
     Matched layout ((one.next, two.next) :: pairs) later {two with
-      next := two.next + 1, instructions := two.instructions.push second
+      next := two.next + 1, rows := two.rows.push second
       expressions := expressions, pointCoordinates := points} := by
   obtain ⟨next, rows, aliases, byteAliases⟩ := state
   refine matched.move (List.subset_cons_self _ _) grows ?_ ?_ matched.single_next ?_
@@ -200,7 +210,8 @@ theorem Matched.both {pairs : Pairs} {one two later : LowerState} {first second 
   · exact fun pair member => (List.mem_cons.mp member).elim (fun same => same ▸ Nat.lt_succ_self _)
       fun old => Nat.lt_succ_of_lt (matched.right pair old)
   · intro raw member name shown
-    rw [Array.toList_push] at member
+    change raw ∈ ((two.rows.push second).map Emitted.write).toList at member
+    rw [Array.map_push, Array.toList_push] at member
     rcases List.mem_append.mp member with old | new
     · exact (matched.names raw old name shown).mono (Nat.le_succ _)
     · rw [List.mem_singleton.mp new] at shown
@@ -209,15 +220,18 @@ theorem Matched.both {pairs : Pairs} {one two later : LowerState} {first second 
       · rcases List.mem_cons.mp inside with rfl | old
         · exact .fresh (Nat.lt_succ_self _)
         · exact .fresh (Nat.lt_succ_of_lt (matched.right pair old))
-  · rw [rows, Array.toList_push, Array.toList_push]
+  · have left : later.instructions = one.instructions.push first.write := by
+      simp only [LowerState.instructions, rows, Array.map_push]
+    show Behaves _ _ ((two.rows.push second).map Emitted.write).toList
+    rw [left, Array.map_push, Array.toList_push, Array.toList_push]
     exact (behaves.fresh matched.next_plain
       (fun raw member name shown => traced.rows raw member name shown _ (Nat.le_refl _))
       (matched.unused (Nat.le_refl _))).emit mirror
 
-theorem freeRow_run (key : Zkir.ExpressionKey) (row : String → Json) (state : LowerState) :
+theorem freeRow_run (key : Zkir.ExpressionKey) (row : String → WrittenRow) (state : LowerState) :
     (ReuseFree.cachedRow key row).run state = (freshName state.next, {state with
       next := state.next + 1
-      instructions := state.instructions.push (row (freshName state.next))
+      rows := state.rows.push (.row (row (freshName state.next)))
       expressions := [(key, freshName state.next)]}) := rfl
 
 /-- A row found in the cache gives what the emitted row computes. -/
@@ -271,26 +285,30 @@ def Plainly (raw : Json) (outs : List String) : Prop :=
 macro "plain_row" : tactic => `(tactic| (
   intros
   refine ⟨?_, ?_, ?_⟩
-  · simp [outputs, instruction, field_mkObj, texts_string, texts_list]
-  all_goals simp [isInput, observed, opcode, instruction, field_mkObj, toJson]))
+  · simp [Zkir.Binary.row, Zkir.Unary.row, Noctium.Zkir.Row.write, Noctium.Zkir.Row.name,
+      Noctium.Zkir.Row.fields, outputs, instruction, field_mkObj, texts_string, texts_list]
+  all_goals simp [Zkir.Binary.row, Zkir.Unary.row, Noctium.Zkir.Row.write,
+    Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, isInput, observed, opcode, instruction,
+    Noctium.Zkir.Digest.opcode, field_mkObj, toJson]))
 
 /-- The shared side may return a cached name. The other side emits the row again. -/
-theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
-    {first second : List String} {fields others : String → List (String × Json)}
+theorem Twin.cached {clean : Prop} {name : String} {number : Option Nat}
+    {first second : List String} {fields others : String → WrittenRow}
     (single : compound (name, first, number) = false ∧ position (name, first, number) = 0)
     (lone : width (name, first, number) = 1)
     (keeps : Keeps clean layout first
-      (cachedRow (name, first, number) fun out => instruction op (fields out)))
-    (reads : clean → ∀ out, keyRow layout (name, first, number) [out] = instruction op (fields out))
+      (cachedRow (name, first, number) fields))
+    (reads : clean → ∀ out, keyRow layout (name, first, number) [out] = (fields out).write)
     (again : clean → ∀ out,
-      keyRow layout (name, second, number) [out] = instruction op (others out))
+      keyRow layout (name, second, number) [out] = (others out).write)
     (known : ∀ pairs state, context pairs state → (Rejected state ∨ clean) ∧
       (clean → family name = "load_constant" → first = second) ∧
       Each (Linked pairs) first second ∧ ∀ more, pairs ⊆ more → ∀ out other,
-        Linked more out other → Each (FieldLinked more) (fields out) (others other))
-    (plain : ∀ out, Plainly (instruction op (others out)) [out] := by plain_row) :
-    Twin layout start context (cachedRow (name, first, number) fun out => instruction op (fields out))
-      (ReuseFree.cachedRow (name, second, number) fun out => instruction op (others out)) := by
+        Linked more out other → Each (FieldLinked more) (fields out).fields (others other).fields)
+    (plain : ∀ out, Plainly (others out).write [out] := by plain_row)
+    (same : ∀ out other, (others other).name = (fields out).name := by intros; rfl) :
+    Twin layout start context (cachedRow (name, first, number) fields)
+      (ReuseFree.cachedRow (name, second, number) others) := by
   intro one two pairs _ traced matched holds
   obtain ⟨sound, literal, linked, row⟩ := known _ _ (holds pairs one (List.Subset.refl _) (.refl _))
   obtain ⟨after, grows⟩ := advance keeps traced matched sound fun text member =>
@@ -304,13 +322,14 @@ theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
     obtain ⟨index, inside, rfl⟩ := traced.results _ _ member
     let made : Pairs := [(index, two.next)]
     have here : (index, two.next) ∈ made ++ pairs := by simp [made]
-    have mirror := Mirror.row (op := op) (row _ (List.subset_append_right made _)
-      _ _ (.fresh here))
+    have mirror : Mirror (made ++ pairs) (Emitted.row (fields (freshName index))).write
+        (Emitted.row (others (freshName two.next))).write :=
+      Mirror.written (same _ _) (row _ (List.subset_append_right made _) _ _ (.fresh here))
     refine ⟨made ++ pairs, List.subset_append_right _ _, after, grows,
-      matched.copied (next := two.next + 1) (by simpa [made] using inside)
+      matched.copied (made := made) (next := two.next + 1) (by simpa [made] using inside)
       (by simp [made]) (Nat.le_succ _) (by simp [made])
       (below_pair matched (Nat.le_succ _) (more := made ++ pairs) (fun pair member => ?_)
-        mirror.names.2) (plain _).2 (plain _).1 ?_ _ _, .fresh here⟩
+        mirror.names.2) (plain _).2 (plain (freshName two.next)).1 ?_ _ _, .fresh here⟩
     · rcases List.mem_append.mp member with new | old
       · rw [List.mem_singleton.mp new]; exact .inr (Nat.lt_succ_self _)
       · exact .inl old
@@ -322,15 +341,20 @@ theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
     cases Option.some.inj place
     have real : keyRow layout (name, first, number) [freshName index] ≠ Json.null := by
       rw [reads clean]
-      exact instruction_real _ _
+      exact (Emitted.row (fields _)).built.real
     intro evaluate _ left right accepted fits
-    rw [← again clean, sized_computes linked (literal clean) held real _ accepted fits,
+    have spelled : (Emitted.row (others (freshName two.next))).write = _ :=
+      (again clean _).symm
+    rw [spelled, sized_computes linked (literal clean) held real _ accepted fits,
       (keyRow_outputs _ real).1]
     rfl
   | none =>
     rw [cachedRow_miss hit] at after grows ⊢
     have here : (one.next, two.next) ∈ (one.next, two.next) :: pairs := List.mem_cons_self ..
-    have mirror := Mirror.row (op := op) (row _ (List.subset_cons_self _ _) _ _ (.fresh here))
+    have mirror : Mirror ((one.next, two.next) :: pairs)
+        (Emitted.row (fields (freshName one.next))).write
+        (Emitted.row (others (freshName two.next))).write :=
+      Mirror.written (same _ _) (row _ (List.subset_cons_self _ _) _ _ (.fresh here))
     refine ⟨(one.next, two.next) :: pairs, List.subset_cons_self _ _, after, grows,
       matched.both traced grows ⟨rfl, rfl, rfl, rfl⟩ mirror (fun key out member => ?_) _ _,
         .fresh here⟩
@@ -339,7 +363,10 @@ theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
       refine .inr (sound.imp (·.grows grows) fun clean _ =>
         ⟨[freshName one.next], lone.symm, by rw [single.2]; rfl, ?_⟩)
       rw [reads clean]
-      simp
+      have pushed := one.instructions_push (.row (fields (freshName one.next)))
+      show _ ∈ ((one.rows.push _).map Emitted.write).toList
+      rw [Array.map_push]
+      exact last_row
     · exact .inl old
 
 open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
@@ -402,8 +429,11 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
   obtain ⟨after, grows⟩ := advance keeps traced matched (.inr trivial) fun text member =>
     have ⟨partner, _, link⟩ := linked.partner member
     ⟨partner, link⟩
-  rw [free_group _ _ (by simpa using some_), ReuseFree.fresh_run, secondShape]
+  rw [free_group _ _ (by simpa using some_), ReuseFree.fresh_run]
   simp only [List.length_map, List.length_range]
+  let others := (List.range count).map fun index => freshName (two.next + index)
+  have spelled : (Emitted.row (secondRow others)).write =
+      instruction opcode [(field, other), ("outputs", toJson others)] := secondShape _
   let keys := (List.range count).map fun index => ((name, first, some index) : Zkir.ExpressionKey)
   by_cases hit : (keys.map fun key => one.expressions.lookup key).all Option.isSome
   · have found : ∀ index < count, ∃ old < one.next,
@@ -433,13 +463,20 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
         ((List.range count).map fun index => freshName (old index))
         ((List.range count).map fun index => freshName (two.next + index)) :=
       .of_map fun index member => .fresh (List.mem_append_left _ (List.mem_map_of_mem member))
-    have mirror := Mirror.row (op := opcode) (Each.cons (row _ (List.subset_append_right made _))
-      (.cons (FieldLinked.list (name := "outputs") paired) .nil))
+    have mirror : Mirror (made ++ pairs) (instruction opcode [(field, value), ("outputs", toJson
+        ((List.range count).map fun index => freshName (old index)))])
+        (Emitted.row (secondRow others)).write := by
+      rw [spelled]
+      exact Mirror.row (op := opcode) (Each.cons (row _ (List.subset_append_right made _))
+        (.cons (FieldLinked.list (name := "outputs") paired) .nil))
+    have silent : Plainly (Emitted.row (secondRow others)).write others := by
+      rw [spelled]
+      exact plain _ _
     rw [run] at after grows ⊢
     refine ⟨made ++ pairs, List.subset_append_right _ _, after, grows,
       matched.copied (fun pair member => ?_) (fun pair member => ?_) (Nat.le_add_right ..) ?_
         (below_pair matched (Nat.le_add_right ..) (more := made ++ pairs) (fun pair member => ?_)
-          mirror.names.2) (plain _ _).2 ?_ (Classical.or_iff_not_imp_left.mpr fun clean => ?_) _ _,
+          mirror.names.2) silent.2 ?_ (Classical.or_iff_not_imp_left.mpr fun clean => ?_) _ _,
         paired⟩
     · obtain ⟨index, inside, rfl⟩ := List.mem_map.mp member
       exact (olds index (List.mem_range.mp inside)).1
@@ -454,8 +491,8 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
         have := List.mem_range.mp inside
         exact .inr (by simp; omega)
       · exact .inl old
-    · rw [(plain _ _).1]
-      simp [made]
+    · rw [silent.1]
+      simp [made, others]
     · intro evaluate _ left right accepted fits
       have computes : ∀ index < count, ∃ outs : List String, outs.length = count ∧
           outs[index]? = some (freshName (old index)) ∧
@@ -476,7 +513,7 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
           (by rw [reads]; exact instruction_real _ _) _ accepted fits]
         rw [reads, (plain _ _).1]
       obtain ⟨outs, length, _, first⟩ := computes 0 some_
-      rw [first]
+      rw [spelled, first]
       congr 1
       refine List.ext_getElem? fun index => ?_
       by_cases inside : index < count
@@ -488,7 +525,7 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
         (encodeFreshOutputs firstRow keys).run one := by
       simp only [encodeCachedOutputs, StateT.run_bind, StateT.run_get, pure_bind, hit]
       rfl
-    rw [run, fresh_run, firstShape] at after grows ⊢
+    rw [run, fresh_run] at after grows ⊢
     simp only [keys, List.length_map, List.length_range] at after grows ⊢
     let more := taken one.next two.next count ++ pairs
     have paired : Each (Linked more)
@@ -496,8 +533,12 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
         ((List.range count).map fun index => freshName (two.next + index)) :=
       .of_map fun index member => .fresh (List.mem_append_left _
         (taken_member.mpr ⟨index, List.mem_range.mp member, rfl⟩))
-    have mirror := Mirror.row (op := opcode) (Each.cons (row more (List.subset_append_right _ _))
-      (.cons (FieldLinked.list (name := "outputs") paired) .nil))
+    have mirror : Mirror more (Emitted.row (firstRow
+        ((List.range count).map fun index => freshName (one.next + index)))).write
+        (Emitted.row (secondRow others)).write := by
+      rw [spelled, Emitted.write, firstShape]
+      exact Mirror.row (op := opcode) (Each.cons (row more (List.subset_append_right _ _))
+        (.cons (FieldLinked.list (name := "outputs") paired) .nil))
     refine ⟨more, List.subset_append_right _ _, after, grows, matched.move
       (List.subset_append_right _ _) grows (fun pair member => ?_) (fun pair member => ?_)
       (matched.single_more (taken_nodup ..) fun pair member => ?_) ?_ ⟨rfl, rfl⟩ ⟨rfl, rfl⟩ (fun key out member => ?_) (.inr fun behaves => ?_), paired⟩
@@ -512,7 +553,8 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
     · obtain ⟨index, _, rfl⟩ := taken_member.mp member
       exact Nat.le_add_right ..
     · intro raw member name shown
-      rw [Array.toList_push] at member
+      change raw ∈ ((two.rows.push _).map Emitted.write).toList at member
+      rw [Array.map_push, Array.toList_push] at member
       rcases List.mem_append.mp member with old | new
       · exact (matched.names raw old name shown).mono (Nat.le_add_right ..)
       · rw [List.mem_singleton.mp new] at shown
@@ -531,10 +573,12 @@ theorem Twin.grouped {firstRow secondRow : List String → Noctium.Zkir.WrittenR
         cases same
         obtain ⟨_, place, size, reads⟩ := grouped index inside
         refine ⟨by simp [size], by rw [place]; simp [inside], ?_⟩
-        rw [reads]
-        simp
+        rw [reads, ← firstShape]
+        exact pushed_row (before := one) (row := .row (firstRow _)) rfl
       · exact .inl old
-    · rw [Array.toList_push, Array.toList_push]
+    · show Behaves _ ((one.rows.push _).map Emitted.write).toList
+        ((two.rows.push _).map Emitted.write).toList
+      rw [Array.map_push, Array.map_push, Array.toList_push, Array.toList_push]
       exact (behaves.taken (fun pair member => ⟨matched.left pair member, matched.right pair member⟩)
         (fun index new raw member name shown => traced.rows raw member name shown _ new)
         (fun index new => matched.unused new) count).emit mirror

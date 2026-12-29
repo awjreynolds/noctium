@@ -146,10 +146,12 @@ theorem hit_exact {layout : String → Json} {state final : LowerState}
     finish.rows raw (rows ▸ inside) _ shown new (unused new made) rfl) moved) evaluate
 
 /-- The native validator refuses the row that marks a rejected source. -/
-theorem validated_clean {expected : Native.Expected} {program : Json} {state : LowerState}
+theorem validated_clean {expected : Native.Expected} {program : Json}
+    {emitted : Array Json}
     (accepted : Native.validate expected program = .ok ())
-    (rows : Native.arrayField program "instructions" = .ok state.instructions) :
-    ¬ Rejected state := by
+    (rows : Native.arrayField program "instructions" = .ok emitted) :
+    ¬ ∃ message, instruction "noctium_invalid_lowering" [("message", toJson (message : String))] ∈
+      emitted.toList := by
   rintro ⟨message, member⟩
   obtain ⟨before, next, valid⟩ : ∃ before next, Native.validateInstruction expected before
       (instruction "noctium_invalid_lowering" [("message", toJson message)]) = .ok next := by
@@ -158,7 +160,7 @@ theorem validated_clean {expected : Native.Expected} {program : Json} {state : L
     rcases accepted with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, instructions, parsed, _,
       _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, trace, _⟩
-    have same : instructions = state.instructions := Except.ok.inj (parsed.symm.trans rows)
+    have same : instructions = emitted := Except.ok.inj (parsed.symm.trans rows)
     refine Native.validateInstructionLoop_checks trace _ ?_
     rw [same]
     simpa using member

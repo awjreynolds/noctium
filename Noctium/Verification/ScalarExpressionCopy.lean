@@ -15,8 +15,7 @@ private theorem unary_copy_cache_miss (state : Zkir.LowerState) (operand : Strin
     (miss : state.expressions.lookup ("copy", [operand], none) = none) :
     (Zkir.unary .copy operand).run state =
       (freshName state.next, appendFreshState state
-        (Zkir.instruction "copy" [
-          ("val", toJson operand), ("output", toJson (freshName state.next))])
+        (.row (.copy operand (freshName state.next)))
         ("copy", [operand], none) (freshName state.next)) := by
   exact unary_cache_miss state .copy operand miss
 
@@ -116,8 +115,7 @@ theorem unary_copy_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     have valid : validIdentifier (freshName state.next) = true :=
       NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.unary .copy text) term
-      (Zkir.instruction "copy" [
-        ("val", toJson text), ("output", toJson (freshName state.next))])
+      (.row (.copy text (freshName state.next)))
       ("copy", [text], none) (.equal source (.reference (freshName state.next)))
       (source.read witness) stateMeaning run
       (NativeRelationJson.decodeInstruction_copyOperandJson text source

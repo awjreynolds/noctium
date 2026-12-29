@@ -214,7 +214,7 @@ theorem completes_scalar_constraint (hash : Hash)
       cases value <;> simp [number, scalar_zero, scalar_one]
     have newMeaning : LowerStateMeaning hash witness
         ((Zkir.constrainType .bool text).run state).2 := by
-      change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+      change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
       exact LowerStateMeaning.append hash witness state meaning _ _
         (ScalarInstructionEncoding.decode_boolean_instruction operandDecoded) boolean
         (by

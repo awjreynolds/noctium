@@ -51,12 +51,10 @@ private theorem hashSuffix_miss_run (domain : Nat) (left right : String)
     (hashSuffix domain left right).run state =
       (freshName state.next,
         appendFreshState state
-          (Zkir.instruction "transient_hash"
-            [("inputs", toJson [Zkir.fieldImmediate domain, left, right]),
-              ("output", toJson (freshName state.next))])
+          (.row (.transientHash [Zkir.fieldImmediate domain, left, right] (freshName state.next)))
           ("transient_hash", [Zkir.fieldImmediate domain, left, right], none)
           (freshName state.next)) := by
-  simp [hashSuffix, miss, Zkir.fresh, Zkir.emit, Zkir.instruction,
+  simp [hashSuffix, miss, Zkir.fresh, Zkir.emit,
     appendFreshState, freshName, StateT.run_bind, StateT.run_get,
     StateT.run_modify, StateT.run_set]
   rfl
@@ -73,8 +71,8 @@ private theorem hashSuffix_preservesOutputCapacityFrame (domain : Nat) (left rig
     exact Zkir.OutputCapacityFrame.refl state
   | none =>
     let output := freshName state.next
-    let raw := Zkir.instruction "transient_hash"
-      [("inputs", toJson [Zkir.fieldImmediate domain, left, right]), ("output", toJson output)]
+    let raw := Zkir.Emitted.row
+      (.transientHash [Zkir.fieldImmediate domain, left, right] output)
     have run : (hashSuffix domain left right).run state =
         (output, appendFreshState state raw key output) := by
       simpa only [key, output, raw] using hashSuffix_miss_run domain left right state hit
@@ -82,18 +80,10 @@ private theorem hashSuffix_preservesOutputCapacityFrame (domain : Nat) (left rig
     change Zkir.OutputCapacityFrame state (appendFreshState state raw key output)
     constructor
     · simp [appendFreshState]
-    · have outputCount : Native.outputDefinitionsInInstruction raw = 1 := by
-        have opcodeOk : Native.stringField raw "op" = .ok "transient_hash" := by
-          change (Except.ok "transient_hash") = .ok "transient_hash"
-          rfl
-        have outputOk : (Native.stringField raw "output").isOk = true := by
-          change (Except.ok output).isOk = true
-          rfl
-        unfold Native.outputDefinitionsInInstruction
-        rw [opcodeOk]
-        simp [outputOk]
+    · have outputCount : Native.outputDefinitionsInInstruction raw.write = 1 :=
+        Zkir.written_outputs (.transientHash [Zkir.fieldImmediate domain, left, right] output)
       change state.outputDefinitions + (state.next + 1 - state.next) ≤
-        ({state with instructions := state.instructions.push raw}).outputDefinitions
+        ({state with rows := state.rows.push raw}).outputDefinitions
       rw [Zkir.LowerState.outputDefinitions_push, outputCount]
       omega
 
@@ -162,8 +152,8 @@ private theorem hashSuffix_step (hash : Hash) (inputs witness : Assignment)
         domainDecoded exactHit) budget
   | none =>
     let output := freshName state.next
-    let raw := Zkir.instruction "transient_hash"
-      [("inputs", toJson [Zkir.fieldImmediate domain, leftText, rightText]), ("output", toJson output)]
+    let raw := Zkir.Emitted.row
+      (.transientHash [Zkir.fieldImmediate domain, leftText, rightText] output)
     let instruction := Instruction.hash
       [.immediate (scalar domain), leftOperand, rightOperand] output
     let outputValue := hash [scalar domain, leftOperand.read witness, rightOperand.read witness]
@@ -185,7 +175,7 @@ private theorem hashSuffix_step (hash : Hash) (inputs witness : Assignment)
       simp only [List.mapM_cons, domainDecoded, leftDecoded, rightDecoded,
         List.mapM_nil, pure, Except.pure]
       rfl
-    have instructionDecoded : decodeInstruction raw = .ok instruction := by
+    have instructionDecoded : decodeInstruction raw.write = .ok instruction := by
       dsimp only [raw, instruction]
       exact decode_hash_instruction inputsDecoded outputValid
     have cacheMatch : CacheCorresponds key output instruction := by

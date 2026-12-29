@@ -42,7 +42,7 @@ theorem constrain_type_complete (hash : Hash) (inputs witness : NativeRelation.A
     cases foundParsed
     refine ⟨ScalarWitnessConstruction.PrefixExtension.mk witness ?_ rfl
       (by intro name _; rfl)⟩
-    change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+    change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
     exact LowerStateMeaning.append hash witness state meaning _ _
       (ScalarInstructionEncoding.decode_boolean_instruction parsed) boolean identifiers
   | uint maximum =>

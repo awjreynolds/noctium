@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 import re
 import runpy
@@ -249,6 +248,7 @@ group("vmroot", "Backend/Impact", [
     ("> maxRootFields", "> maxRootFields + 1"),
     ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
 ], "StateLayoutPaths")
+OVERLAY = runpy.run_path(str(Path(__file__).with_name("lean_mutation_overlay.py")))
 ZKIR = runpy.run_path(str(Path(__file__).with_name("zkir_mutation_cases.py")))
 group("zkops", "Backend/Zkir", divided(ZKIR["OPERATIONS"]), "Zkir")
 group("zkbytes", "Backend/Zkir", divided(ZKIR["BYTES"]), "Zkir")
@@ -671,43 +671,19 @@ def lean(*args, cwd=None):
     return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
 
 
-def build_dependencies(source, base):
-    for module in re.findall(r"^import (Noctium[.\w]*)", source.read_text(), re.M):
-        path = Path(module.replace(".", "/"))
-        target = base / path.with_suffix(".olean")
-        if target.exists():
-            continue
-        dependency = path.with_suffix(".lean")
-        build_dependencies(dependency, base)
+def build_dependencies(tests, base):
+    missing = {module: needed for module, needed in OVERLAY["library"](tests).items()
+               if not (base / module.with_suffix(".olean")).exists()}
+
+    def compile_module(module):
+        target = base / module.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = lean("-o", target, dependency)
-        if result.returncode:
-            raise RuntimeError(result.stdout + result.stderr)
+        return lean("-o", target, module.with_suffix(".lean"))
 
-
-def dependents(module):
-    """List the parts of a divided module that need `module`, in import order.
-
-    Lean may inline a small function there, so an old object could hide a fault.
-    """
-    name = "Noctium." + module.replace("/", ".")
-    fronts = json.loads(Path("scripts/code_rules/internal-modules.json").read_text())
-    front = next((front for front in fronts if name == front or name.startswith(front + ".")), None)
-    if front is None:
-        return []
-    order = []
-
-    def reaches(part):
-        source = Path(part.replace(".", "/")).with_suffix(".lean").read_text()
-        imports = [found for found in re.findall(r"^import (Noctium[.\w]*)", source, re.M)
-                   if found == front or found.startswith(front + ".")]
-        needed = any([found == name or reaches(found) for found in imports])
-        if needed and part not in order:
-            order.append(part)
-        return needed
-
-    reaches(front)
-    return [Path(part.replace(".", "/")) for part in order]
+    needing = {module: [found for found in needed if found in missing]
+               for module, needed in missing.items()}
+    for module, result in OVERLAY["rebuild"](needing, compile_module).items():
+        raise RuntimeError(f"{module}\n{result.stdout + result.stderr}")
 
 
 def check(test, directory="tests", frontend=False):
@@ -764,8 +740,7 @@ def run(base, selected, work, original, fresh):
     proof = "ByteTotalMigration"
     compare_order = {"order3", "order4"}.intersection(selected)
     if fresh:
-        for test in tests:
-            build_dependencies(Path(f"tests/{test}.lean"), base)
+        build_dependencies([Path(f"tests/{test}.lean") for test in tests], base)
     if compare_order:
         require_proof(proof, "control")
     for test in tests:
@@ -782,30 +757,20 @@ def run(base, selected, work, original, fresh):
         line, mutated = mutate(module, old, new, context)
         with tempfile.TemporaryDirectory(dir=work) as directory:
             root = Path(directory).resolve()
-            path = Path("Noctium", module + ".lean")
-            (root / path.parent).mkdir(parents=True)
-            (root / path).write_text(mutated)
-            target = root / path.with_suffix(".olean")
-            for parent in path.parents:
-                if parent == Path("."):
-                    break
-                for item in (base / parent).iterdir():
-                    link = root / parent / item.name
-                    if link != target and not link.exists():
-                        link.symlink_to(item)
-            result = lean("-R", root, "-o", target, root / path)
-            if result.returncode:
-                print(key, "invalid", result.stdout + result.stderr, flush=True)
-                missed.append(key)
-                continue
+            changed = Path("Noctium", module)
+            tests_of_fault = [Path(f"tests/{suite_for[key]}.lean")]
+            if key in compare_order:
+                tests_of_fault.append(Path(f"proofs/{proof}.lean"))
+            needing = OVERLAY["between"](changed, tests_of_fault)
+            OVERLAY["overlay"](base, root, {changed, *needing})
+            source = root / changed.with_suffix(".lean")
+            source.write_text(mutated)
+            result = lean("-R", root, "-o", root / changed.with_suffix(".olean"), source)
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
-            for dependent in dependents(module):
-                target = root / dependent.with_suffix(".olean")
-                target.unlink()
-                rebuilt = lean("-o", target, dependent.with_suffix(".lean"))
-                if rebuilt.returncode:
-                    result = rebuilt
-                    break
+            if not result.returncode:
+                failures = OVERLAY["rebuild"](needing, lambda needed: lean(
+                    "-o", root / needed.with_suffix(".olean"), needed.with_suffix(".lean")))
+                result = next(iter(failures.values()), result)
             if result.returncode:
                 print(key, "invalid", result.stdout + result.stderr, flush=True)
                 missed.append(key)
@@ -839,17 +804,17 @@ if __name__ == "__main__":
     parser.add_argument("--lib", help="matching compiled dependencies, default build from source in isolation")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
-    for key, case in faults.items():
-        try:
-            mutate(*case)
-        except ValueError as error:
-            parser.error(f"{key}: {error}")
     selected = []
     for name in args.names:
         matches = [key for key in faults if key == name or key.rstrip("0123456789") == name]
         if not matches:
             parser.error(name)
         selected.extend(matches)
+    for key in selected or faults:
+        try:
+            mutate(*faults[key])
+        except ValueError as error:
+            parser.error(f"{key}: {error}")
     work = Path("build/experiments")
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as cache:

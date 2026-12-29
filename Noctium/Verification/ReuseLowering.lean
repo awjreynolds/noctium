@@ -91,12 +91,12 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
   case case40 =>
     simp only [lowerExpr]
     refine Keeps.bind (by assumption) fun operands => ?_
-    ends (keeps_shaped (keeps_hashRow "hash_to_curve" (by decide) operands)
+    ends (keeps_shaped (keeps_curveRow operands)
       (by cached_shape ("hash_to_curve", operands, none)))
   case case44 | case46 =>
     simp only [lowerExpr, *]
     refine Keeps.bind (by assumption) fun operands => ?_
-    ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) operands)
+    ends (keeps_shaped (keeps_hashRow operands)
       (by cached_shape ("transient_hash", operands, none)))
   case case50 =>
     simp only [lowerExpr]
@@ -111,7 +111,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
   case case76 domain _ _ _ _ =>
     simp only [lowerExpr]
     refine Keeps.bind (by assumption) fun a => Keeps.bind (by keep) fun b => ?_
-    ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) [fieldImmediate domain, a, b])
+    ends (keeps_shaped (keeps_hashRow [fieldImmediate domain, a, b])
       (by cached_shape ("transient_hash", [fieldImmediate domain, a, b], none)))
   case case111 => simp only [lowerBytes]; exact keeps_byteReference _ _
   case case143 =>
@@ -190,7 +190,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     all_goals try refine Keeps.bind (keeps_reject _) fun _ => ?_
     all_goals
       refine Keeps.bind ((payload fields).weaken (by simp)) fun operands => ?_
-      ends (keeps_shaped (keeps_hashRow "hash_to_curve" (by decide) operands)
+      ends (keeps_shaped (keeps_curveRow operands)
         (by cached_shape ("hash_to_curve", operands, none)))
   case case43 environment type values compiled valid message refused payload =>
     simp only [lowerExpr, valid, refused, pure_bind]
@@ -199,7 +199,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     all_goals try refine Keeps.bind (keeps_reject _) fun _ => ?_
     all_goals
       refine Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_
-      ends (keeps_shaped (keeps_hashRow "hash_to_curve" (by decide) operands)
+      ends (keeps_shaped (keeps_curveRow operands)
         (by cached_shape ("hash_to_curve", operands, none)))
   case case48 environment type opening values compiled valid fields accepted first payload =>
     simp only [lowerExpr, valid, accepted, pure_bind]
@@ -208,7 +208,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     all_goals
       refine Keeps.bind (first.weaken (by simp)) fun opening => ?_
       refine Keeps.bind ((payload fields).weaken (by simp)) fun operands => ?_
-      ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) (opening :: operands))
+      ends (keeps_shaped (keeps_hashRow (opening :: operands))
         (by cached_shape ("transient_hash", opening :: operands, none)))
   case case49 environment type opening values compiled valid message refused first payload =>
     simp only [lowerExpr, valid, refused, pure_bind]
@@ -218,7 +218,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     all_goals
       refine Keeps.bind (first.weaken (by simp)) fun opening => ?_
       refine Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_
-      ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) (opening :: operands))
+      ends (keeps_shaped (keeps_hashRow (opening :: operands))
         (by cached_shape ("transient_hash", opening :: operands, none)))
   case case137 environment type opening values compiled valid fields accepted first payload =>
     simp only [lowerBytes, valid, accepted, pure_bind]

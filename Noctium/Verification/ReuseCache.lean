@@ -7,6 +7,7 @@ the helpers themselves. -/
 namespace Noctium.Verification.ReuseCache
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics
+open Noctium.Zkir (WrittenRow)
 
 /-- No name the allocator can still hand out. -/
 def Below (next : Nat) (text : String) : Prop :=
@@ -71,25 +72,25 @@ theorem Below.source (next : Nat) (name : String) : Below next ("%input_" ++ nam
   cases equal
 
 /-- Return the output already recorded for `key`, or emit `row` and record it. -/
-def cachedRow (key : Zkir.ExpressionKey) (row : String → Json) :
+def cachedRow (key : Zkir.ExpressionKey) (row : String → WrittenRow) :
     StateM LowerState String := do
   if let some existing := (← get).expressions.lookup key then return existing
   let output ← fresh
-  modify fun state => {state with instructions := state.instructions.push (row output)}
+  modify fun state => {state with rows := state.rows.push (.row (row output))}
   modify fun state => {state with expressions := (key, output) :: state.expressions}
   return output
 
-theorem cachedRow_hit {key : Zkir.ExpressionKey} {row : String → Json} {state : LowerState}
+theorem cachedRow_hit {key : Zkir.ExpressionKey} {row : String → WrittenRow} {state : LowerState}
     {output : String} (hit : state.expressions.lookup key = some output) :
     (cachedRow key row).run state = (output, state) := by
   simp [cachedRow, hit]
   rfl
 
-theorem cachedRow_miss {key : Zkir.ExpressionKey} {row : String → Json} {state : LowerState}
+theorem cachedRow_miss {key : Zkir.ExpressionKey} {row : String → WrittenRow} {state : LowerState}
     (miss : state.expressions.lookup key = none) :
     (cachedRow key row).run state = (freshName state.next, {state with
       next := state.next + 1
-      instructions := state.instructions.push (row (freshName state.next))
+      rows := state.rows.push (.row (row (freshName state.next)))
       expressions := (key, freshName state.next) :: state.expressions}) := by
   simp [cachedRow, miss, fresh, freshName, StateT.run_get]
   rfl

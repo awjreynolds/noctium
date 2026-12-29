@@ -49,7 +49,10 @@ open Lean
 
 theorem guardedInputs (guard : Expr .bool) (values : List String) :
     bindPublicGuarded guard values = (do
-      emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]) := rfl
+      emit (.impact (← lowerExpr guard) values)) ∧
+    ∀ wire : String, (Emitted.row (.impact wire values)).write =
+      instruction "impact" [("guard", toJson wire), ("inputs", toJson values)] :=
+  ⟨rfl, fun _ => rfl⟩
 
 theorem orderedGroups (plan : Impact.Plan) :
     lowerLedgerOperations plan = (do
@@ -67,7 +70,10 @@ theorem publicReturnLast (ep : Entrypoint) (plan : Impact.Plan) :
       lowerConstraints plan.guards
       lowerLedgerOperations plan
       let returned ← lowerReturnFields ep.returns
-      emit "output" [("vals", toJson returned)]) := rfl
+      emit (.output returned)) ∧
+    ∀ wires : List String, (Emitted.row (.output wires)).write =
+      instruction "output" [("vals", toJson wires)] :=
+  ⟨rfl, fun _ => rfl⟩
 
 theorem checkedRelation (state : List StateDecl) (ep : Entrypoint) (rewrites : Rewrites) :
     lowerPrunedEntrypoint state ep rewrites = (do
@@ -77,7 +83,9 @@ theorem checkedRelation (state : List StateDecl) (ep : Entrypoint) (rewrites : R
       let program := ledgerCallProgram ep (optimizedInstructions rewrites result.instructions)
       let expected ← Native.expectedEntrypoint state ep
       let relation ← validateProduced ep.span (optimizedExpected rewrites expected) program
-      pure (plan, relation)) := rfl
+      pure (plan, relation)) := by
+  simp only [LowerState.instructions, ← optimizedRows_write]
+  rfl
 
 theorem acceptedOriginal (span : SourceSpan) (expected : Native.Expected) (program result : Json) :
     validateProduced span expected program = .ok result ↔

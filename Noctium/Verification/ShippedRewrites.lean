@@ -181,6 +181,8 @@ theorem lowerCircuit_shipped_rows {circuit : Circuit} {shipped : Json}
     simp only [produced, bind_ok] at gate
     rcases gate with ⟨_, _, accepted⟩
     obtain ⟨rfl, _⟩ := (Zkir.validateProduced_ok _ _ _ _).mp accepted
+    rw [Zkir.LowerState.instructions, show rewrittenRows (final.rows.map Zkir.Emitted.write) = _ from
+      (Zkir.optimizedRows_write defaultRewrites final.rows).symm]
     rfl
 
 /-- The standalone form of `shipped_entrypoint_relation_iff`. -/

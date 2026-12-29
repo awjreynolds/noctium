@@ -22,9 +22,8 @@ private def operand (state : LowerState) (name : String) : String :=
 private def key (state : LowerState) : Zkir.ExpressionKey :=
   ("test_eq", [operand state "a", operand state "b"], none)
 
-private def row (state : LowerState) (out : String) : Json :=
-  instruction "test_eq" [("a", toJson (operand state "a")), ("b", toJson (operand state "b")),
-    ("output", toJson out)]
+private def row (state : LowerState) (out : String) : Noctium.Zkir.WrittenRow :=
+  .testEq (operand state "a") (operand state "b") out
 
 private theorem pair_run (state : LowerState) :
     (lowerExpr pair).run state = (cachedRow (key state) (row state)).run state := by
@@ -102,16 +101,16 @@ example {evaluate : Evaluator} (rule : RangeRule evaluate) {program : Json}
   refine ⟨out, shipped, rows, hit, ?_, lookups.entries here (.row (key here) out) here_earlier
     (ScalarValidationMeaning.lookup_member hit), fun code same => ?_⟩
   · rw [final_eq]
-    show (((lowerExpr pair).run here).2.instructions.push _ |>.push _).size = _
+    show (((((lowerExpr pair).run here).2.rows.push _).push _).map Emitted.write).size = _
     rw [pair_run, cachedRow_hit hit]
-    simp
+    simp [LowerState.instructions]
   · apply Classical.byContradiction
     intro none
     obtain ⟨_, _, _, behind⟩ := Code.unseen (code := code) (alone := forget here) (state := here)
       ⟨here.expressions, here.pointCoordinates, rfl⟩ fun there found finds =>
         none ⟨there, found, finds⟩
     rw [same, pair_run, cachedRow_hit hit, pair_run, cachedRow_miss (by rfl)] at behind
-    have sizes := congrArg (fun state => state.instructions.size) behind
+    have sizes := congrArg (fun state => state.rows.size) behind
     simp [forget] at sizes
 
 -- The premise holds: an ordinary build accepts the circuit.

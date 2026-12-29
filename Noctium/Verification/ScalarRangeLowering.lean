@@ -29,16 +29,16 @@ theorem threshold_fits (maximum : Nat)
 
 theorem zero_run (state : Zkir.LowerState) (text : String) :
     (Zkir.constrainUnsigned 0 text).run state =
-      ((), {state with instructions := (state.instructions.push
-        (Zkir.instruction "constrain_eq" [("a", toJson text), ("b", toJson ("0x00" : String))]))}) := by
+      ((), {state with rows := (state.rows.push
+        (.row (.equal text "0x00")))}) := by
   simp [Zkir.constrainUnsigned, Zkir.emit]
   rfl
 
 theorem power_run (state : Zkir.LowerState) (maximum : Nat) (text : String)
     (nonzero : maximum ≠ 0) (power : maximum + 1 = 2 ^ (maximum.log2 + 1)) :
     (Zkir.constrainUnsigned maximum text).run state =
-      ((), {state with instructions := (state.instructions.push
-        (Zkir.instruction "constrain_bits" [("val", toJson text), ("bits", toJson (maximum.log2 + 1))]))}) := by
+      ((), {state with rows := (state.rows.push
+        (.row (.bits text (maximum.log2 + 1))))}) := by
   simp [Zkir.constrainUnsigned, nonzero, power, Zkir.emit]
   rfl
 
@@ -47,11 +47,10 @@ theorem nonpower_run (state : Zkir.LowerState) (maximum : Nat) (text : String)
     (Zkir.constrainUnsigned maximum text).run state =
       ((), {state with
         next := state.next + 1
-        instructions := ((state.instructions.push
-          (Zkir.instruction "constrain_bits" [("val", toJson text), ("bits", toJson (maximum.log2 + 1))])).push
-          (Zkir.instruction "less_than" [("a", toJson text), ("b", toJson (Zkir.fieldImmediate (maximum + 1))),
-            ("bits", toJson (maximum.log2 + 1)), ("output", toJson s!"%v{state.next}")])).push
-          (Zkir.instruction "assert" [("cond", toJson s!"%v{state.next}")])}) := by
+        rows := ((state.rows.push
+          (.row (.bits text (maximum.log2 + 1)))).push
+          (.row (.lessThan text (Zkir.fieldImmediate (maximum + 1)) (maximum.log2 + 1) (s!"%v{state.next}")))).push
+          (.row (.assert (s!"%v{state.next}")))}) := by
   simp [Zkir.constrainUnsigned, nonzero, nonpower, Zkir.emit, Zkir.fresh]
   rfl
 
@@ -61,7 +60,12 @@ theorem zero_decode (state : Zkir.LowerState) (text : String) (value : Operand)
     (priorDecoded : state.instructions.toList.mapM NativeRelationJson.decodeInstruction = .ok prior) :
     ((Zkir.constrainUnsigned 0 text).run state).2.instructions.toList.mapM
       NativeRelationJson.decodeInstruction = .ok (prior ++ [.equal value (.immediate zero)]) := by
-  rw [zero_run]
+  have printed : ((Zkir.constrainUnsigned 0 text).run state).2.instructions =
+      state.instructions.push (Zkir.instruction "constrain_eq"
+        [("a", toJson text), ("b", toJson ("0x00" : String))]) := by
+    rw [zero_run]
+    exact Array.map_push
+  rw [printed]
   simp only [Array.toList_push, List.mapM_append, priorDecoded, List.mapM_cons,
     decode_equal_instruction operand encoded_zero.decode, List.mapM_nil, Bind.bind, Except.bind]
   rfl
@@ -75,7 +79,12 @@ theorem power_decode (state : Zkir.LowerState) (maximum : Nat) (text : String) (
     ((Zkir.constrainUnsigned maximum text).run state).2.instructions.toList.mapM
       NativeRelationJson.decodeInstruction = .ok (prior ++ [.bits value (maximum.log2 + 1)]) := by
   have width := unsigned_width maximum nonzero admitted
-  rw [power_run state maximum text nonzero power]
+  have printed : ((Zkir.constrainUnsigned maximum text).run state).2.instructions =
+      state.instructions.push (Zkir.instruction "constrain_bits"
+        [("val", toJson text), ("bits", toJson (maximum.log2 + 1))]) := by
+    rw [power_run state maximum text nonzero power]
+    exact Array.map_push
+  rw [printed]
   simp only [Array.toList_push, List.mapM_append, priorDecoded, List.mapM_cons,
     decode_bits_instruction _ operand width.1 width.2.1, List.mapM_nil, Bind.bind, Except.bind]
   rfl
@@ -101,7 +110,17 @@ theorem nonpower_decode (state : Zkir.LowerState) (maximum : Nat) (text : String
     (threshold_canonical maximum admitted)
   have less := decode_lessThan_instruction _ operand threshold valid width.1 width.2.1
   have assertion := decode_assert_instruction (OperandEncoding.reference _ valid).decode
-  rw [nonpower_run state maximum text nonzero nonpower]
+  have printed : ((Zkir.constrainUnsigned maximum text).run state).2.instructions =
+      ((state.instructions.push (Zkir.instruction "constrain_bits"
+        [("val", toJson text), ("bits", toJson (maximum.log2 + 1))])).push
+        (Zkir.instruction "less_than" [("a", toJson text),
+          ("b", toJson (Zkir.fieldImmediate (maximum + 1))), ("bits", toJson (maximum.log2 + 1)),
+          ("output", toJson s!"%v{state.next}")])).push
+        (Zkir.instruction "assert" [("cond", toJson s!"%v{state.next}")]) := by
+    rw [nonpower_run state maximum text nonzero nonpower]
+    simp only [Zkir.LowerState.instructions, Array.map_push]
+    rfl
+  rw [printed]
   simp only [Array.toList_push, List.mapM_append, priorDecoded, List.mapM_cons,
     decode_bits_instruction _ operand width.1 width.2.1, less, assertion, List.mapM_nil, Bind.bind, Except.bind]
   apply congrArg Except.ok

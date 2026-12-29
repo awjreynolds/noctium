@@ -113,10 +113,8 @@ theorem second_unique : ∀ {pairs : Pairs}, (pairs.map Prod.snd).Nodup → ∀ 
 
 theorem twin_selectRow (different : b ≠ c) : Twin layout Anywhere
     (fun pairs _ => Linked pairs a a' ∧ Linked pairs b b' ∧ Linked pairs c c')
-    (cachedRow ("cond_select", [a, b, c], none) fun out => instruction "cond_select"
-      [("bit", toJson a), ("a", toJson b), ("b", toJson c), ("output", toJson out)])
-    (ReuseFree.cachedRow ("cond_select", [a', b', c'], none) fun out => instruction "cond_select"
-      [("bit", toJson a'), ("a", toJson b'), ("b", toJson c'), ("output", toJson out)]) := by
+    (cachedRow ("cond_select", [a, b, c], none) fun out => .select a b c out)
+    (ReuseFree.cachedRow ("cond_select", [a', b', c'], none) fun out => .select a' b' c' out) := by
   plain_twin "cond_select"
   · exact select_shape _ _ _ different ▸ keeps_select a b c
   all_goals exact fun _ out => select_row layout _ _ _ out
@@ -151,11 +149,13 @@ or one. -/
       rw [ReuseFree.select_shape _ _ _ equal, freeRow_run]
       have here : (index, two.next) ∈ [(index, two.next)] ++ pairs := by simp
       refine ⟨[(index, two.next)] ++ pairs, List.subset_append_right _ _, traced, .refl _,
-        matched.copied (by simpa using below) (by simp) (Nat.le_succ _) (by simp)
+        matched.copied (row := .row (.select a' b' c' (freshName two.next)))
+          (by simpa using below) (by simp) (Nat.le_succ _) (by simp)
           (fun name shown => ?_) ?_ ?_ (known.imp id fun text evaluate lawful left right accepted
             fits => ?_) _ _, .fresh here⟩
       · have shown := mentions_instruction shown
-        simp only [fieldTexts, List.flatMap_cons, List.flatMap_nil, texts_string] at shown
+        simp only [Noctium.Zkir.Row.fields, fieldTexts, List.flatMap_cons, List.flatMap_nil,
+          texts_string] at shown
         simp at shown
         rcases shown with rfl | rfl | rfl | rfl
         · exact (bit.below matched).2.mono (Nat.le_succ _)
@@ -177,7 +177,8 @@ or one. -/
         rw [show some (List.map (fun pair => left (freshName pair.1)) [(index, two.next)]) =
           some [left (freshName index)] from rfl, ← lawful.pick held _ bits]
         congr 1
-        simp [operands, readField, instruction, field_mkObj, texts_string,
+        simp [Emitted.write, Noctium.Zkir.Row.write, Noctium.Zkir.Row.name,
+          Noctium.Zkir.Row.fields, operands, readField, instruction, field_mkObj, texts_string,
           ReuseRuns.reads_one.mpr read, ReuseRuns.reads_one.mpr value,
           ReuseRuns.reads_one.mpr other]
   · have different : b' ≠ c' := by

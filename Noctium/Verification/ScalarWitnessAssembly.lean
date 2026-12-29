@@ -15,17 +15,12 @@ theorem emit_input (hash : Hash) (witness : NativeRelation.Assignment)
     LowerStateMeaning hash witness
       ((Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
         none "Scalar<BLS12-381>" ("%input_" ++ input.name))).run state).2 := by
-  have shown : (Zkir.emit (.input (if input.visibility == .«public» then .publicLane
-      else .privateLane) none "Scalar<BLS12-381>" ("%input_" ++ input.name))).run state =
-      ((), {state with instructions := state.instructions.push (Zkir.instruction
-        (if input.visibility == .«public» then "public_input" else "private_input")
-        [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-          ("output", toJson ("%input_" ++ input.name))])}) := by
-    cases input.visibility <;> rfl
-  rw [shown]
-  apply meaning.append
-  · exact ScalarInstructionEncoding.decode_input _ _ valid
-  · trivial
+  refine LowerStateMeaning.append hash witness state meaning
+    (.row (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+      none "Scalar<BLS12-381>" ("%input_" ++ input.name)))
+    (.input input.visibility ("%input_" ++ input.name)) ?_ trivial ?_
+  · have decoded := ScalarInstructionEncoding.decode_input input.visibility _ valid
+    cases visible : input.visibility <;> rw [visible] at decoded <;> exact decoded
   · intro name member
     simp only [instructionIdentifiers, List.mem_singleton] at member
     subst name
@@ -60,7 +55,7 @@ theorem emit_impact (hash : Hash) (witness : NativeRelation.Assignment)
     (texts : List String) (scopes : ∀ text ∈ texts, TextScope state.next text) :
     LowerStateMeaning hash witness ((Zkir.bindPublic texts).run state).2 := by
   obtain ⟨operands, parsed, scope⟩ := scoped_operands state.next texts scopes
-  change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+  change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
   exact LowerStateMeaning.append hash witness state meaning _ _
     (ScalarInstructionEncoding.decode_impact_instruction parsed)
     (by simp [Instruction.Holds, Operand.read])
@@ -71,7 +66,7 @@ theorem emit_output (hash : Hash) (witness : NativeRelation.Assignment)
     (texts : List String) (scopes : ∀ text ∈ texts, TextScope state.next text) :
     LowerStateMeaning hash witness ((Zkir.emit (.output texts)).run state).2 := by
   obtain ⟨operands, parsed, scope⟩ := scoped_operands state.next texts scopes
-  change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
+  change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
   exact LowerStateMeaning.append hash witness state meaning _ _
     (ScalarInstructionEncoding.decode_output_instruction parsed) True.intro scope
 
@@ -84,8 +79,8 @@ theorem emit_assert (hash : Hash) (witness : NativeRelation.Assignment)
   obtain ⟨found, decoded, identifiers⟩ := scope
   rw [parsed] at decoded
   cases decoded
-  change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
-  apply LowerStateMeaning.append hash witness state meaning _ _
+  change LowerStateMeaning hash witness {state with rows := state.rows.push (.row _)}
+  apply LowerStateMeaning.append hash witness state meaning (.row (.assert text)) (.assert operand)
     (ScalarInstructionEncoding.decode_assert_instruction parsed)
   · change operand.read witness ≠ zero
     rw [value]

@@ -7,14 +7,15 @@ open Lean Backend NativeRelation NativeRelationJson ScalarWitness ScalarNormaliz
 CSE/alias meanings. Its native semantics and namespace are checked explicitly. -/
 theorem LowerStateMeaning.append (hash : Hash) (witness : Assignment)
     (state : Zkir.LowerState) (meaning : LowerStateMeaning hash witness state)
-    (raw : Json) (instruction : Instruction)
-    (decoded : decodeInstruction raw = .ok instruction)
+    (row : Zkir.Emitted) (instruction : Instruction)
+    (decoded : decodeInstruction row.write = .ok instruction)
     (holds : instruction.Holds hash witness)
     (scope : ∀ name ∈ instructionIdentifiers instruction, InScope state.next name) :
-    LowerStateMeaning hash witness {state with instructions := state.instructions.push raw} := by
+    LowerStateMeaning hash witness {state with rows := state.rows.push row} := by
   obtain ⟨prior, priorDecoded⟩ := meaning.decoded
-  have fullDecoded : (state.instructions.push raw).toList.mapM decodeInstruction = .ok (prior ++ [instruction]) := by
-    rw [Array.toList_push, List.mapM_append, priorDecoded]
+  have fullDecoded : ({state with rows := state.rows.push row} : Zkir.LowerState).instructions.toList.mapM
+      decodeInstruction = .ok (prior ++ [instruction]) := by
+    rw [Zkir.LowerState.instructions_push, Array.toList_push, List.mapM_append, priorDecoded]
     simp [decoded]
     rfl
   constructor
@@ -49,13 +50,16 @@ theorem LowerStateMeaning.append (hash : Hash) (witness : Assignment)
     exact ⟨prior ++ [instruction], fullDecoded, cached, List.mem_append_left _ cachedMember, matchKey⟩
 
 theorem empty_state (hash : Hash) (witness : Assignment) : LowerStateMeaning hash witness {} := by
+  have parsed : ({} : Zkir.LowerState).instructions.toList.mapM decodeInstruction = .ok [] := by
+    rw [Zkir.LowerState.instructions_empty]
+    rfl
   constructor
-  · exact ⟨[], rfl⟩
+  · exact ⟨[], parsed⟩
   · intro instructions decoded instruction member
-    cases decoded
+    cases Except.ok.inj (parsed.symm.trans decoded)
     simp at member
   · intro instructions decoded instruction member
-    cases decoded
+    cases Except.ok.inj (parsed.symm.trans decoded)
     simp at member
   · intro name text member
     simp at member

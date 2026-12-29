@@ -1,4 +1,4 @@
-import Noctium.Backend.Zkir.Checks
+import Noctium.Backend.Zkir.Rewrites
 import Noctium.Backend.Zkir.Outputs
 
 namespace Noctium.Backend.Zkir
@@ -30,11 +30,20 @@ structure ByteOperands where
 
 structure LowerState where
   next : Nat := 0
-  instructions : Array Json := #[]
+  rows : Array Emitted := #[]
   expressions : List (ExpressionKey × String) := []
   aliases : List (String × String) := []
   byteAliases : List (String × ByteOperands) := []
   pointCoordinates : List (String × (String × String)) := []
+
+def LowerState.instructions (state : LowerState) : Array Json := state.rows.map Emitted.write
+
+@[simp] theorem LowerState.instructions_empty : ({} : LowerState).instructions = #[] := by
+  simp [LowerState.instructions]
+
+theorem LowerState.instructions_push (state : LowerState) (row : Emitted) :
+    {state with rows := state.rows.push row}.instructions = state.instructions.push row.write :=
+  Array.map_push
 
 /-- Count the result names described by this state's actual native instructions.
 This stays derived from the emitted vector, rather than a second mutable counter. -/
@@ -50,17 +59,12 @@ private theorem outputDefinitionsInInstructions_append (first second : List Json
   | cons instruction rest ih =>
     simp [Native.outputDefinitionsInInstructions, ih, Nat.add_assoc]
 
-theorem LowerState.outputDefinitions_append (state : LowerState) (suffix : List Json) :
-    ({state with instructions := state.instructions ++ suffix.toArray}).outputDefinitions =
-      state.outputDefinitions + Native.outputDefinitionsInInstructions suffix := by
-  simp only [LowerState.outputDefinitions, Array.toList_append]
+theorem LowerState.outputDefinitions_push (state : LowerState) (row : Emitted) :
+    ({state with rows := state.rows.push row}).outputDefinitions =
+      state.outputDefinitions + Native.outputDefinitionsInInstruction row.write := by
+  simp only [LowerState.outputDefinitions, LowerState.instructions_push, Array.toList_push]
   rw [outputDefinitionsInInstructions_append]
-
-theorem LowerState.outputDefinitions_push (state : LowerState) (value : Json) :
-    ({state with instructions := state.instructions.push value}).outputDefinitions =
-      state.outputDefinitions + Native.outputDefinitionsInInstruction value := by
-  simpa [Array.toList_push, Native.outputDefinitionsInInstructions] using
-    LowerState.outputDefinitions_append state [value]
+  rfl
 
 /-- A lowering step allocates no more fresh SSA names than the output slots in
 its actual emitted native instructions. -/
@@ -82,14 +86,17 @@ theorem OutputCapacityFrame.trans {before middle after : LowerState}
   constructor <;> omega
 
 theorem Internal.OutputCapacityFrame.of_instruction_push
-    {before after : LowerState} (emitted : Json)
+    {before after : LowerState} (emitted : Emitted)
     (next : before.next ≤ after.next)
-    (instructions : after.instructions = before.instructions.push emitted)
-    (definitions : after.next - before.next ≤ Native.outputDefinitionsInInstruction emitted) :
+    (rows : after.rows = before.rows.push emitted)
+    (definitions : after.next - before.next ≤
+      Native.outputDefinitionsInInstruction emitted.write) :
     OutputCapacityFrame before after := by
   constructor
   · exact next
   · change before.outputDefinitions + (after.next - before.next) ≤ after.outputDefinitions
+    have instructions : after.instructions = before.instructions.push emitted.write := by
+      simp only [LowerState.instructions, rows, Array.map_push]
     unfold LowerState.outputDefinitions at *
     rw [instructions, Array.toList_push, outputDefinitionsInInstructions_append]
     simp only [Native.outputDefinitionsInInstructions]
@@ -97,11 +104,11 @@ theorem Internal.OutputCapacityFrame.of_instruction_push
 
 theorem Internal.OutputCapacityFrame.of_sameInstructions {before after : LowerState}
     (next : before.next = after.next)
-    (instructions : before.instructions = after.instructions) : OutputCapacityFrame before after := by
+    (rows : before.rows = after.rows) : OutputCapacityFrame before after := by
   constructor
   · omega
-  · unfold LowerState.outputDefinitions
-    rw [instructions, next]
+  · unfold LowerState.outputDefinitions LowerState.instructions
+    rw [rows, next]
     simp
 
 def PreservesOutputCapacityFrame (operation : StateM LowerState α) : Prop :=
@@ -109,7 +116,7 @@ def PreservesOutputCapacityFrame (operation : StateM LowerState α) : Prop :=
 
 theorem modify_preservesOutputCapacityFrame (update : LowerState → LowerState)
     (next : ∀ state, (update state).next = state.next)
-    (instructions : ∀ state, (update state).instructions = state.instructions) :
+    (rows : ∀ state, (update state).rows = state.rows) :
     PreservesOutputCapacityFrame (modify update) := by
   intro state
   change OutputCapacityFrame state (update state)
@@ -119,8 +126,8 @@ theorem modify_preservesOutputCapacityFrame (update : LowerState → LowerState)
   · change state.outputDefinitions + ((update state).next - state.next) ≤
       (update state).outputDefinitions
     rw [next state, Nat.sub_self]
-    unfold LowerState.outputDefinitions
-    rw [instructions state]
+    unfold LowerState.outputDefinitions LowerState.instructions
+    rw [rows state]
     omega
 
 theorem pure_preservesOutputCapacityFrame (value : α) :
@@ -188,12 +195,12 @@ theorem OutputCapacityFrame.next_le_producerCapacity
 abbrev Internal.LowerM := StateM LowerState
 
 def emit (row : WrittenRow) : LowerM Unit :=
-  modify fun s => { s with instructions := s.instructions.push row.write }
+  modify fun s => { s with rows := s.rows.push (.row row) }
 
 theorem emit_preservesOutputCapacityFrame (row : WrittenRow) :
     PreservesOutputCapacityFrame (emit row) := by
   intro state
-  apply OutputCapacityFrame.of_instruction_push row.write
+  apply OutputCapacityFrame.of_instruction_push (.row row)
   · change state.next ≤ state.next
     exact Nat.le_refl _
   · rfl
@@ -203,15 +210,12 @@ theorem emit_preservesOutputCapacityFrame (row : WrittenRow) :
 /-- Keep the state-only lowering monad total. The mandatory native validator refuses this
 instruction, and `loweringRefusal?` gives its message to the author. -/
 def Internal.rejectLowering (message : String) : LowerM Unit :=
-  modify fun s => { s with
-    instructions := s.instructions.push
-      (instruction "noctium_invalid_lowering" [("message", toJson message)]) }
+  modify fun s => { s with rows := s.rows.push (.refusal message) }
 
 theorem Internal.rejectLowering_preservesOutputCapacityFrame (message : String) :
     PreservesOutputCapacityFrame (rejectLowering message) := by
   intro state
-  apply OutputCapacityFrame.of_instruction_push
-    (instruction "noctium_invalid_lowering" [("message", toJson message)])
+  apply OutputCapacityFrame.of_instruction_push (.refusal message)
   · change state.next ≤ state.next
     exact Nat.le_refl _
   · rfl

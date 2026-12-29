@@ -81,11 +81,11 @@ theorem TextScope.operand_independent (next : Nat) (text : String)
   rcases inScopeAt with ⟨operand, parsed, identifiers⟩
   exact ⟨operand, parsed, Operand.independent_of_scope next operand identifiers⟩
 
-def appendFreshState (state : Zkir.LowerState) (raw : Json)
+def appendFreshState (state : Zkir.LowerState) (row : Zkir.Emitted)
     (key : ExpressionKey) (output : String) : Zkir.LowerState :=
   {state with
     next := state.next + 1
-    instructions := state.instructions.push raw
+    rows := state.rows.push row
     expressions := (key, output) :: state.expressions}
 
 def OperandMeaning (hash : Hash) (inputs witness : Assignment) (text : String)
@@ -192,7 +192,7 @@ theorem LowerStateMeaning.withAliases (hash : Hash) (witness : Assignment)
     LowerStateMeaning hash witness {state with aliases := aliases} := by
   rcases invariant with ⟨decoded, holds, scope, oldAliases, cacheTrace⟩
   refine ⟨?_, ?_, ?_, aliasesScoped, ?_⟩
-  · simpa using decoded
+  · exact decoded
   · intro instructions decodedInstructions instruction member
     exact holds instructions decodedInstructions instruction member
   · intro instructions decodedInstructions instruction member name nameMember
@@ -200,7 +200,7 @@ theorem LowerStateMeaning.withAliases (hash : Hash) (witness : Assignment)
   · intro key output member
     obtain ⟨instructions, decodedInstructions, instruction, instructionMember, matching⟩ :=
       cacheTrace key output member
-    exact ⟨instructions, by simpa using decodedInstructions, instruction, instructionMember, matching⟩
+    exact ⟨instructions, decodedInstructions, instruction, instructionMember, matching⟩
 
 /-- One checked lowering step records both emitted syntax and its assignment
 extension. Expression constructor proofs share this result without assuming an
@@ -407,8 +407,8 @@ theorem LowerStateMeaning.appendFresh (hash : Hash) (witness : Assignment)
     (state : Zkir.LowerState) (instructions : List Instruction)
     (priorDecoded : state.instructions.toList.mapM decodeInstruction = .ok instructions)
     (priorMeaning : LowerStateMeaning hash witness state)
-    (raw : Json) (key : ExpressionKey) (output : String) (instruction : Instruction)
-    (decoded : decodeInstruction raw = .ok instruction)
+    (row : Zkir.Emitted) (key : ExpressionKey) (output : String) (instruction : Instruction)
+    (decoded : decodeInstruction row.write = .ok instruction)
     (cacheMatch : CacheCorresponds key output instruction)
     (outputName : output = freshName state.next)
     (freshValid : validIdentifier output = true)
@@ -416,7 +416,7 @@ theorem LowerStateMeaning.appendFresh (hash : Hash) (witness : Assignment)
     (value : Scalar)
     (newHolds : Instruction.Holds hash (assign witness output value) instruction) :
     LowerStateMeaning hash (assign witness output value)
-      (appendFreshState state raw key output) := by
+      (appendFreshState state row key output) := by
   have priorDifferent : ∀ old ∈ instructions,
       InstructionIndependent output old := by
     intro old member
@@ -424,11 +424,11 @@ theorem LowerStateMeaning.appendFresh (hash : Hash) (witness : Assignment)
     subst output
     exact Instruction.independent_of_scope state.next old scopedOld
   have instructionsDecoded :
-      (appendFreshState state raw key output).instructions.toList.mapM decodeInstruction =
+      (appendFreshState state row key output).instructions.toList.mapM decodeInstruction =
         .ok (instructions ++ [instruction]) := by
-    change (state.instructions.push raw).toList.mapM decodeInstruction =
-      .ok (instructions ++ [instruction])
-    rw [Array.toList_push, List.mapM_append, priorDecoded]
+    have pushed : (appendFreshState state row key output).instructions =
+        state.instructions.push row.write := Array.map_push
+    rw [pushed, Array.toList_push, List.mapM_append, priorDecoded]
     simp [decoded]
     rfl
   constructor
@@ -608,10 +608,9 @@ theorem binary_cache_miss (state : Zkir.LowerState) (op : Zkir.Binary) (left rig
     (Zkir.binary op left right).run state =
       (freshName state.next, { state with
         next := state.next + 1,
-        instructions := state.instructions.push (Zkir.instruction op.name
-          [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))]),
+        rows := state.rows.push (.row (op.row left right (freshName state.next))),
         expressions := ((op.name, [left, right], none), freshName state.next) :: state.expressions }) := by
-  simp [Zkir.binary, miss, Zkir.fresh, Zkir.emit, Zkir.Binary.row_write, freshName,
+  simp [Zkir.binary, miss, Zkir.fresh, Zkir.emit, freshName,
     StateT.run_get]
   rfl
 
@@ -620,10 +619,9 @@ theorem unary_cache_miss (state : Zkir.LowerState) (op : Zkir.Unary) (operand : 
     (Zkir.unary op operand).run state =
       (freshName state.next, { state with
         next := state.next + 1,
-        instructions := state.instructions.push (Zkir.instruction op.name
-          [(op.field, toJson operand), ("output", toJson (freshName state.next))]),
+        rows := state.rows.push (.row (op.row operand (freshName state.next))),
         expressions := ((op.name, [operand], none), freshName state.next) :: state.expressions }) := by
-  simp [Zkir.unary, miss, Zkir.fresh, Zkir.emit, Zkir.Unary.row_write, freshName,
+  simp [Zkir.unary, miss, Zkir.fresh, Zkir.emit, freshName,
     StateT.run_get]
   rfl
 

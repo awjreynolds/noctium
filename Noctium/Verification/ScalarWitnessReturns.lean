@@ -500,7 +500,7 @@ theorem completes_entrypoint_returns_output_row (ctx : EvalContext) (hash : Hash
         Zkir.emit (.output returned)).run state).2.instructions =
         fieldsState.instructions.push (Zkir.instruction "output" [("vals", toJson returned)]) := by
     rw [combinedRun]
-    rfl
+    exact Zkir.LowerState.instructions_push fieldsState (.row (.output returned))
   refine ⟨extension, operands, ?_⟩
   refine ⟨?_, parsed, decodedOutput, ?_⟩
   · simpa [returned, fieldsState] using outputRowAppended

@@ -23,9 +23,9 @@ Each row names the corresponding target from the challenge. These are partial ch
 | lowerWithEffectBoundaries | checkedNames, success excludes the reserved prefix |
 | lower | logicalPlan, projection of the checked result |
 | nestPlan | rootLayout, root size and error location |
-| bindPublicGuarded | guardedInputs, guard and ordered inputs |
+| bindPublicGuarded | guardedInputs, guard and ordered inputs, with the printed row |
 | lowerLedgerOperations | orderedGroups, index, default guard and group iteration |
-| lowerEntrypointBody | publicReturnLast, order of lowering stages |
+| lowerEntrypointBody | publicReturnLast, order of lowering stages, with the printed output row |
 | lowerPrunedEntrypoint | checkedRelation, plan through producer validation |
 | validateProduced | acceptedOriginal, exact success equivalence |
 | expectedEntrypoint | physicalExpectation, derive from physical plan |

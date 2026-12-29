@@ -313,7 +313,7 @@ end Digits
 section Rows
 
 /-- The row behind a cached name, whether it was just emitted or found. -/
-theorem cached_row {names : List String} {key : Zkir.ExpressionKey} {row : String → Json}
+theorem cached_row {names : List String} {key : Zkir.ExpressionKey} {row : String → WrittenRow}
     (keeps : Keeps True layout names (cachedRow key row))
     (single : compound key = false ∧ position key = 0) {state : LowerState}
     (traced : Traced layout state) (below : ∀ text ∈ names, Below state.next text) :
@@ -359,7 +359,7 @@ theorem known_constrained {width : Nat} (some_ : 0 < width) (fits : width ≤ 31
     have some_ : (2 ^ (8 * width) - 1 == 0) = false := by simp; omega
     have exact_ : (2 ^ (8 * width) - 1 + 1 == 2 ^ (8 * width)) = true := by simp; omega
     simp only [constrainUnsigned, some_, log, exact_]
-    exact last_row (rows := state.instructions)
+    exact pushed_row (before := state) (row := .row (.bits text (8 * width))) rfl
   refine .inr fun assignment accepted => ?_
   have run := row_run accepted row (by simp [isInput, opcode, instruction, field_mkObj, toJson])
   obtain ⟨x, small, same⟩ := sizes.checks.bits (readTexts assignment [text]) (8 * width) _
@@ -492,8 +492,7 @@ theorem known_copies (sizes : Sizes evaluate limit) : ∀ {values : List String}
       Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
     have onward := (copies.at _ middle (.inr trivial) others).2.1
     refine ⟨congrArg (· + 1) long, ?_⟩
-    rcases cached_row (key := ("copy", [value], none)) (row := fun out => instruction "copy"
-        [("val", toJson value), ("output", toJson out)]) keeps (by plain_key "copy") traced inside
+    rcases cached_row (key := ("copy", [value], none)) (row := fun out => .copy value out) keeps (by plain_key "copy") traced inside
       with rejected | ⟨_, named, row⟩
     · exact .inl (.inl (rejected.grows onward))
     rcases each with loose | each
@@ -514,7 +513,7 @@ theorem known_copies (sizes : Sizes evaluate limit) : ∀ {values : List String}
 
 /-- A result row that gives a byte string of a known length. -/
 theorem sized_row {length : Nat} {names : List String} {key : Zkir.ExpressionKey}
-    {row : String → Json} {state : LowerState} (traced : Traced layout state)
+    {row : String → WrittenRow} {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ names, Below state.next text)
     (keeps : Keeps True layout names (cachedRow key row))
     (single : compound key = false ∧ position key = 0)
@@ -590,13 +589,12 @@ theorem whole_persistentHash {kind : String} {alignment : List Atom} {operands :
     let step := (lowerPersistentHash kind alignment operands).run state
     Whole step.2 32 {values := step.1, packed := true} := by
   have keeps : Keeps True layout operands (cachedRow ("persistent_hash:" ++ kind, operands, none)
-      fun out => instruction "persistent_hash" [("alignment", printed alignment),
-        ("inputs", toJson operands), ("output", toJson out)]) :=
+      (.digest .persistent alignment operands)) :=
     keeps_fixedRow (stem := "persistent_hash") (rest := kind) (by rfl) (by decide) (by decide)
-      (fun _ out => by rw [persistentHash_row, same]) (by
+      (fun _ out => by rw [persistentHash_row, same]; rfl) (by
         intro out name member
         have shown := mentions_instruction member
-        simp [fieldTexts, texts_string, texts_list] at shown
+        simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
         grind)
   have sized := sized_row traced below keeps
     (single_key (stem := "persistent_hash") (tagged kind "persistent_hash" (by decide)).1
@@ -622,12 +620,11 @@ theorem whole_alignedDigest {algorithm : Digest} {length : Nat} {alignment : Lis
     Whole ((lowerAlignedDigest algorithm length alignment operands key).run state).2 length
       ((lowerAlignedDigest algorithm length alignment operands key).run state).1 := by
   rw [alignedDigest_shape]
-  have keeps : Keeps True layout operands (cachedRow key fun out => instruction algorithm.opcode
-      [("alignment", printed alignment), ("inputs", toJson operands), ("output", toJson out)]) :=
+  have keeps : Keeps True layout operands (cachedRow key (.digest algorithm alignment operands)) :=
     keeps_keyRow single.1 single.2 (fun _ out => reads out []) (by
       intro out name member
       have shown := mentions_instruction member
-      simp [fieldTexts, texts_string, texts_list] at shown
+      simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
       grind)
   have sized := sized_row traced below keeps single (length := length)
     fun out rest rows row evaluate limit sizes assignment accepted =>
@@ -684,8 +681,7 @@ theorem loose_foreign (kind : Foreign.Kind) {text : String} {state : LowerState}
     (traced : Traced layout state) (below : Below state.next text) :
     Loose ((lowerForeignToBytes kind text).run state).2 := by
   let key : Zkir.ExpressionKey := ("foreign_to_bytes:" ++ kind.nativeName, [text], none)
-  let row := fun (out : String) =>
-    instruction "to_bytes" [("input", toJson text), ("output", toJson out)]
+  let row : String → WrittenRow := .toBytes text
   have keeps : Keeps True layout [text] (cachedRow key row) := by keep
   obtain ⟨middle, _, held⟩ := keeps.at state traced (.inr trivial) (by simpa using below)
   have member : (key, ((cachedRow key row).run state).1) ∈

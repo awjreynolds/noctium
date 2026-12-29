@@ -73,8 +73,7 @@ theorem exprComplete_assertE (condition : Expr .bool) (body : Expr ty)
   have readOne : operand.read first.finalWitness = one :=
     Option.some.inj interpretationIsOne
   let assertedState : Zkir.LowerState := {first.finalState with
-    instructions := first.finalState.instructions.push
-      (Zkir.instruction "assert" [("cond", toJson first.text)])}
+    rows := first.finalState.rows.push (.row (.assert first.text))}
   have assertionMeaning : LowerStateMeaning hash first.finalWitness assertedState := by
     change LowerStateMeaning hash first.finalWitness
       ((Zkir.emit (.assert first.text)).run first.finalState).2

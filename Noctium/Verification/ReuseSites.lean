@@ -183,10 +183,9 @@ theorem entered_named {input : Input} {operation : StateM LowerState Unit}
     Entered input state (operation.run state).2 :=
   ⟨.inr ⟨(names state).1, bool, scalar⟩, .silent ⟨scalar, bool⟩, .inl ⟨(names state).2, bytes⟩⟩
 
-theorem bit_constrained (value : String) (state : LowerState) :
-    Bit ((constrainType .bool value).run state).2 value := by
-  refine .inr (.checked ?_)
-  exact last_row (rows := state.instructions)
+theorem bit_constrained (bit : String) (state : LowerState) :
+    Bit ((constrainType .bool bit).run state).2 bit :=
+  .inr (.checked (pushed_row (before := state) (row := .row (.boolean bit)) rfl))
 
 theorem byteInput_entered (input : Input) (raw : _root_.Bool) {state : LowerState}
     (traced : Traced layout state) :

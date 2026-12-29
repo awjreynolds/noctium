@@ -101,11 +101,11 @@ theorem cached_step (hash : Hash) (inputs witness : NativeRelation.Assignment)
 /-- Extend the scoped assignment for one emitted and decoded cached result. -/
 theorem fresh_step (hash : Hash) (inputs witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) (operation : StateM Zkir.LowerState String) (term : Native.Term)
-    (raw : Json) (key : ExpressionKey) (instruction : Instruction) (value : Scalar)
+    (row : Zkir.Emitted) (key : ExpressionKey) (instruction : Instruction) (value : Scalar)
     (stateMeaning : LowerStateMeaning hash witness state)
     (run : operation.run state =
-      (freshName state.next, appendFreshState state raw key (freshName state.next)))
-    (decoded : decodeInstruction raw = .ok instruction)
+      (freshName state.next, appendFreshState state row key (freshName state.next)))
+    (decoded : decodeInstruction row.write = .ok instruction)
     (cacheMatch : CacheCorresponds key (freshName state.next) instruction)
     (scope : ∀ name ∈ instructionIdentifiers instruction, InScope (state.next + 1) name)
     (holds : instruction.Holds hash (assign witness (freshName state.next) value))
@@ -120,7 +120,7 @@ theorem fresh_step (hash : Hash) (inputs witness : NativeRelation.Assignment)
   obtain ⟨instructions, priorDecoded⟩ := stateMeaning.decoded
   refine ⟨{
     text := freshName state.next
-    finalState := appendFreshState state raw key (freshName state.next)
+    finalState := appendFreshState state row key (freshName state.next)
     finalWitness := assign witness (freshName state.next) value
     run := run
     operandMeaning := ?_
@@ -137,7 +137,7 @@ theorem fresh_step (hash : Hash) (inputs witness : NativeRelation.Assignment)
     have equal : name = freshName state.next := by simpa only [operandIdentifiers, List.mem_singleton] using member
     subst name
     exact Or.inr ⟨state.next, by simp [appendFreshState], rfl⟩
-  · exact LowerStateMeaning.appendFresh hash witness state instructions priorDecoded stateMeaning raw key _ instruction
+  · exact LowerStateMeaning.appendFresh hash witness state instructions priorDecoded stateMeaning row key _ instruction
       decoded cacheMatch rfl valid scope value holds
   · intro name namesScoped
     apply assign_other
@@ -190,7 +190,7 @@ theorem binary_add_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.binary .add left right)
       (.binary "add" leftTerm rightTerm)
-      (Zkir.instruction "add" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
+      (.row (.add left right (freshName state.next)))
       ("add", [left, right], none) (.add leftOperand rightOperand (freshName state.next))
       (scalar ((leftOperand.read witness).val + (rightOperand.read witness).val)) stateMeaning run
       (decode_binary_instruction_add leftDecoded rightDecoded valid)
@@ -227,7 +227,7 @@ theorem binary_mul_step (hash : Hash) (inputs witness : NativeRelation.Assignmen
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.binary .mul left right)
       (.binary "mul" leftTerm rightTerm)
-      (Zkir.instruction "mul" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
+      (.row (.mul left right (freshName state.next)))
       ("mul", [left, right], none) (.mul leftOperand rightOperand (freshName state.next))
       (scalar ((leftOperand.read witness).val * (rightOperand.read witness).val)) stateMeaning run
       (decode_binary_instruction_mul leftDecoded rightDecoded valid)
@@ -264,7 +264,7 @@ theorem binary_testEq_step (hash : Hash) (inputs witness : NativeRelation.Assign
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.binary .testEq left right)
       (.binary "test_eq" leftTerm rightTerm)
-      (Zkir.instruction "test_eq" [("a", toJson left), ("b", toJson right), ("output", toJson (freshName state.next))])
+      (.row (.testEq left right (freshName state.next)))
       ("test_eq", [left, right], none) (.testEq leftOperand rightOperand (freshName state.next))
       (bit (decide (leftOperand.read witness = rightOperand.read witness))) stateMeaning run
       (decode_binary_instruction_test_eq leftDecoded rightDecoded valid)
@@ -296,7 +296,7 @@ theorem unary_neg_step (hash : Hash) (inputs witness : NativeRelation.Assignment
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.unary .neg text) (.unary "neg" term)
-      (Zkir.instruction "neg" [("a", toJson text), ("output", toJson (freshName state.next))])
+      (.row (.neg text (freshName state.next)))
       ("neg", [text], none) (.neg operand (freshName state.next))
       (scalar (Field.modulus - (operand.read witness).val)) stateMeaning run (decode_unary_instruction_neg decoded valid)
     · exact ⟨rfl, text, rfl, decoded, valid⟩
@@ -331,7 +331,7 @@ theorem unary_not_step (hash : Hash) (inputs witness : NativeRelation.Assignment
     have counter : state.next + 1 ≤ Native.maxInstructions * Native.maxVectorLength := by rw [run] at budget; exact budget
     have valid : validIdentifier (freshName state.next) = true := NativeRelationJson.generatedIdentifier_fits_output_capacity state.next (by omega)
     apply fresh_step hash inputs witness state (Zkir.unary .not text) (.unary "not" term)
-      (Zkir.instruction "not" [("a", toJson text), ("output", toJson (freshName state.next))])
+      (.row (.not text (freshName state.next)))
       ("not", [text], none) (.not operand (freshName state.next))
       (if operand.read witness = zero then one else zero) stateMeaning run (decode_unary_instruction_not decoded valid)
     · exact ⟨rfl, text, rfl, decoded, valid⟩

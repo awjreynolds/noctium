@@ -38,21 +38,21 @@ theorem adds_get : Adds (get : StateM LowerState LowerState) := fun _ => .refl _
 
 theorem adds_modify {update : LowerState → LowerState}
     (more : ∀ state, state.next ≤ (update state).next ∧
-      (update state).instructions = state.instructions ∧
+      (update state).rows = state.rows ∧
         ∀ entry ∈ state.expressions, entry ∈ (update state).expressions) :
     Adds (modify update : StateM LowerState PUnit) := fun state =>
   ⟨(more state).1, ⟨[], by
     rw [List.append_nil]
-    exact congrArg Array.toList (more state).2.1⟩, (more state).2.2⟩
+    exact congrArg (fun rows => (rows.map Emitted.write).toList) (more state).2.1⟩, (more state).2.2⟩
 
 theorem adds_fresh : Adds fresh := fun _ =>
   ⟨Nat.le_succ _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
 
-theorem adds_push (raw : Json) : Adds (modify fun state : LowerState =>
-    {state with instructions := state.instructions.push raw}) :=
+theorem adds_push (row : Emitted) : Adds (modify fun state : LowerState =>
+    {state with rows := state.rows.push row}) :=
   fun _ => grows_push _ (Nat.le_refl _) fun _ member => member
 
-theorem adds_emit (row : Noctium.Zkir.WrittenRow) : Adds (emit row) := adds_push row.write
+theorem adds_emit (row : Noctium.Zkir.WrittenRow) : Adds (emit row) := adds_push (.row row)
 
 theorem adds_mapM {items : List α} {step : α → StateM LowerState β}
     (each : ∀ item, Adds (step item)) : Adds (items.mapM step) := by

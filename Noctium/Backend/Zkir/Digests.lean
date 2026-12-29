@@ -21,11 +21,11 @@ def Internal.encodeBytes32Fresh (bytes : String) : LowerM (String × String) := 
 private theorem encodeBytes32Fresh_preservesOutputCapacityFrame (bytes : String) :
     PreservesOutputCapacityFrame (encodeBytes32Fresh bytes) := by
   intro state
-  refine OutputCapacityFrame.of_instruction_push (Zkir.Row.write (.bytesIntoNatives bytes
+  refine OutputCapacityFrame.of_instruction_push (.row (.bytesIntoNatives bytes
     [s!"%v{state.next}", s!"%v{state.next + 1}"])) ?_ rfl ?_
   · change state.next ≤ state.next + 1 + 1
     omega
-  · rw [written_outputs]
+  · rw [Emitted.write, written_outputs]
     change state.next + 1 + 1 - state.next ≤ 2
     omega
 

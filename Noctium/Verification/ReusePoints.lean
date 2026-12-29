@@ -6,6 +6,7 @@ namespace Noctium.Verification.ReuseHelpers
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseTactic
+open Noctium.Zkir (WrittenRow)
 
 open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinatesFresh
   lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
@@ -43,8 +44,7 @@ attribute [keep_rule] keeps_fromBytes32 keeps_fromBytes
             let chunks ← byteChunks length value
             let bytes ← lowerFixedBytesFromChunks length chunks
             let output ← cachedRow ("foreign_from_bytes:" ++ (Foreign.Kind.point curve).nativeName,
-              [bytes], some length) fun out => instruction "from_bytes" [("bytes", toJson bytes),
-                ("type", toJson (Foreign.Kind.point curve).nativeName), ("output", toJson out)]
+              [bytes], some length) fun out => .fromBytes bytes ((Foreign.Kind.point curve).nativeName) out
             let roundtrip ← lowerForeignToBytes (.point curve) output
             for (original, encoded) in chunks.zip roundtrip.values do assertEqual original encoded
             pure output) := by
@@ -67,7 +67,7 @@ theorem Traced.remember {state : LowerState} (traced : Traced layout state)
     (known : Allocated state.next out) :
     Traced layout {state with expressions := (key, out) :: state.expressions} := by
   have grows : Grows state {state with expressions := (key, out) :: state.expressions} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => List.mem_cons_of_mem _ member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => List.mem_cons_of_mem _ member⟩
   exact {
     built := traced.built
     rows := traced.rows
@@ -128,7 +128,13 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
       ((((lowerPointCoordinates point).run state).2.instructions.push (instruction "constrain_eq"
         [("a", toJson x), ("b", toJson ((lowerPointCoordinates point).run state).1.1)])).push
           (instruction "constrain_eq" [("a", toJson y),
-            ("b", toJson ((lowerPointCoordinates point).run state).1.2)])) := rfl
+            ("b", toJson ((lowerPointCoordinates point).run state).1.2)])) := by
+    have pushed : ((pointChecks x y point).run state).2.rows =
+        (((lowerPointCoordinates point).run state).2.rows.push
+          (.row (.equal x ((lowerPointCoordinates point).run state).1.1))).push
+            (.row (.equal y ((lowerPointCoordinates point).run state).1.2)) := rfl
+    simp only [LowerState.instructions, pushed, Array.map_push]
+    rfl
   rw [rows]
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl
@@ -182,27 +188,28 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
     exact (traced.results _ output (ScalarValidationMeaning.lookup_member hit)).below
   | none =>
     let point := freshName state.next
-    let raw := instruction "from_coordinates" [("inputs", toJson [x, y]), ("output", toJson point)]
+    let raw := Emitted.row (.fromCoordinates (x, y) point)
     let middle : LowerState := {state with
       next := state.next + 1
-      instructions := state.instructions.push raw}
+      rows := state.rows.push raw}
     let final := ((pointChecks x y point).run middle).2
     have run : (lowerPointFromCoordinates x y).run state = (point, {final with
         expressions := (key, point) :: final.expressions}) := by
       have miss : state.expressions.lookup ("from_coordinates_jubjub", [x, y], none) = none := hit
       simp only [lowerPointFromCoordinates, StateT.run_bind, StateT.run_get, pure_bind, miss]
       rfl
-    have names : ∀ name ∈ mentions raw, Below (state.next + 1) name := by
+    have names : ∀ name ∈ mentions raw.write, Below (state.next + 1) name := by
       intro name member
       have shown := mentions_instruction member
-      simp only [fieldTexts, List.flatMap_cons, List.flatMap_nil, texts_string, texts_list] at shown
+      simp only [Noctium.Zkir.Row.fields, fieldTexts, List.flatMap_cons, List.flatMap_nil,
+        texts_string, texts_list] at shown
       simp at shown
       rcases shown with rfl | rfl | rfl
       · exact (below _ (by simp)).mono (Nat.le_succ _)
       · exact (below _ (by simp)).mono (Nat.le_succ _)
       · exact Below.fresh (Nat.lt_succ_self _)
     have middleTraced : Traced layout middle :=
-      traced.extend raw ⟨_, _, rfl⟩ (Nat.le_succ _) names [] (by simp)
+      traced.extend raw (Nat.le_succ _) names [] (by simp)
     have middleGrows : Grows state middle := grows_push raw (Nat.le_succ _) fun _ member => member
     have pointNamed : Allocated middle.next point := Allocated.fresh (Nat.lt_succ_self _)
     obtain ⟨finalTraced, finalGrows, _⟩ := (checks point).at middle middleTraced
@@ -219,11 +226,11 @@ private theorem pointChecks_rows (x y point : String) {state : LowerState}
       refine .jubjubPoint xNamed yNamed (finalGrows.member ?_) (rows _ (by simp))
         (rows _ (by simp)) (rows _ (by simp))
       rw [jubjubPoint_row]
-      simp [middle, raw]
+      exact pushed_row (before := state) (row := raw) rfl
     have remembered := Traced.remember finalTraced justified (pointNamed.mono finalGrows.next)
     rw [run]
     refine ⟨remembered, (middleGrows.trans finalGrows).trans
-      ⟨Nat.le_refl _, ⟨[], by simp [final]⟩, fun _ member => List.mem_cons_of_mem _ member⟩, ?_⟩
+      ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => List.mem_cons_of_mem _ member⟩, ?_⟩
     intro text member
     rw [List.mem_singleton.mp member]
     exact (pointNamed.mono finalGrows.next).below

@@ -91,10 +91,11 @@ theorem runs_fromChunks (rules : ByteRows evaluate limit) {xs : List Nat} {chunk
   refine runs_row keeps (single_key (stem := "bytes_from_natives")
       (by show family "bytes_from_natives" = _; decide) (by decide))
     (fun out => bytesFromNatives_row layout out chunks xs.length) (fun assignment out given => ?_)
-    (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+    (fun _ => ordinary_row _) fun _ => instruction_real _ _
   rw [← rules.fromNatives xs some_ fits small]
   congr 1 <;>
-    simp [operands, readField, instruction, field_mkObj, texts_list, given] <;> rfl
+    simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+      readField, instruction, field_mkObj, texts_list, given] <;> rfl
 
 private theorem count_positive {length : Nat} (some_ : 0 < length) :
     0 < bytesChunkCount length := by
@@ -168,32 +169,31 @@ theorem runs_sliceRow (rules : ByteRows evaluate limit) {xs : List Nat} {start c
     (bytes : String) (some_ : 0 < count) (inside : start + count ≤ xs.length)
     (fits : xs.length ≤ limit) (small : ∀ x ∈ xs, x < 256) :
     Runs evaluate layout [bytes] [.bytes xs.length xs]
-      (cachedRow ("slice:" ++ toString start, [bytes], some count) fun out => instruction "slice"
-        [("bytes", toJson bytes), ("start", toJson start), ("len", toJson count),
-          ("output", toJson out)])
+      (cachedRow ("slice:" ++ toString start, [bytes], some count) fun out => .slice bytes start count out)
       [.bytes count ((xs.drop start).take count)] fun _ => True := by
   refine runs_row (keeps_sliceRow bytes start count)
     (single_key (stem := "slice") (tagged (toString start) "slice" (by decide)).1 (by decide))
     (fun out => slice_row layout bytes out start count) (fun assignment out given => ?_)
-    (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+    (fun _ => ordinary_row _) fun _ => instruction_real _ _
   rw [← rules.slice xs start count some_ inside fits small]
   congr 1 <;>
-    simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
+    simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+      readField, instruction, field_mkObj, texts_string, given] <;> rfl
 
 theorem runs_concatRow (rules : ByteRows evaluate limit) {xs ys : List Nat} (left right : String)
     (first : 0 < xs.length) (second : 0 < ys.length) (fits : xs.length + ys.length ≤ limit)
     (small : ∀ x ∈ xs ++ ys, x < 256) :
     Runs evaluate layout [left, right] [.bytes xs.length xs, .bytes ys.length ys]
-      (cachedRow ("concat", [left, right], none) fun out => instruction "concat"
-        [("inputs", toJson [left, right]), ("output", toJson out)])
+      (cachedRow ("concat", [left, right], none) fun out => .concat [left, right] out)
       [.bytes (xs.length + ys.length) (xs ++ ys)] fun _ => True := by
   refine runs_row (keeps_concatRow left right)
     (single_key (stem := "concat") (by show family "concat" = _; decide) (by decide))
     (fun out => concat_row layout left right out) (fun assignment out given => ?_)
-    (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+    (fun _ => ordinary_row _) fun _ => instruction_real _ _
   rw [← rules.concat xs ys first second fits small]
   congr 1 <;>
-    simp [operands, readField, instruction, field_mkObj, texts_list, given] <;> rfl
+    simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+      readField, instruction, field_mkObj, texts_list, given] <;> rfl
 
 theorem runs_byteAt (rules : ByteRows evaluate limit) {xs : List Nat} {index : Nat}
     (bytes : String) (inside : index < xs.length) (fits : xs.length ≤ limit)
@@ -206,19 +206,20 @@ theorem runs_byteAt (rules : ByteRows evaluate limit) {xs : List Nat} {index : N
   · refine runs_row (keeps_nthRow bytes index)
       (single_key (stem := "nth") (by show family "nth" = _; decide) (by decide))
       (fun out => nth_row layout bytes out index) (fun assignment out given => ?_)
-      (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+      (fun _ => ordinary_row _) fun _ => instruction_real _ _
     rw [← rules.nth xs index inside fits small]
     congr 1 <;>
-      simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
-  · refine runs_row (key := ("encode_byte", [byte], none)) (row := fun out =>
-        instruction "encode" [("input", toJson byte), ("outputs", toJson [out])])
+      simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+        readField, instruction, field_mkObj, texts_string, given] <;> rfl
+  · refine runs_row (key := ("encode_byte", [byte], none)) (row := fun out => .encode byte [out])
       (keeps_encodeByte byte)
       (single_key (stem := "encode_byte") (by show family "encode_byte" = _; decide) (by decide))
       (fun out => encodeByte_row layout byte out) (fun assignment out given => ?_)
-      (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+      (fun _ => ordinary_row _) fun _ => instruction_real _ _
     rw [← rules.encodeByte xs[index] (small _ (List.getElem_mem inside))]
     congr 1 <;>
-      simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
+      simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+        readField, instruction, field_mkObj, texts_string, given] <;> rfl
 
 /-- Decode an operand into one native byte string. -/
 private theorem runs_whole (rules : ByteRows evaluate limit) {value : ByteOperands} {xs : List Nat}
@@ -235,9 +236,7 @@ private theorem runs_whole (rules : ByteRows evaluate limit) {value : ByteOperan
 def nativeSlice (length start stop : Nat) (value : ByteOperands) :
     StateM LowerState ByteOperands := do
   let input ← lowerFixedBytesFromChunks length (← byteChunks length value)
-  let output ← cachedRow ("slice:" ++ toString start, [input], some (stop - start)) fun out =>
-    instruction "slice" [("bytes", toJson input), ("start", toJson start),
-      ("len", toJson (stop - start)), ("output", toJson out)]
+  let output ← cachedRow ("slice:" ++ toString start, [input], some (stop - start)) fun out => .slice input start (stop - start) out
   encodeFixedBytes (stop - start) output
 
 /-- The general path of a concatenation. -/
@@ -245,8 +244,7 @@ def nativeConcat (leftLength rightLength : Nat) (left right : ByteOperands) :
     StateM LowerState ByteOperands := do
   let first ← lowerFixedBytesFromChunks leftLength (← byteChunks leftLength left)
   let second ← lowerFixedBytesFromChunks rightLength (← byteChunks rightLength right)
-  let output ← cachedRow ("concat", [first, second], none) fun out =>
-    instruction "concat" [("inputs", toJson [first, second]), ("output", toJson out)]
+  let output ← cachedRow ("concat", [first, second], none) fun out => .concat [first, second] out
   encodeFixedBytes (leftLength + rightLength) output
 
 /-- The general path of a byte. -/
@@ -549,10 +547,11 @@ theorem carries_reverse (rules : ByteRows evaluate limit) {value : ByteOperands}
   · refine runs_row (keeps_reverseRow input)
       (single_key (stem := "reverse") (by show family "reverse" = _; decide) (by decide))
       (fun out => reverse_row layout input out) (fun assignment out given => ?_)
-      (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+      (fun _ => ordinary_row _) fun _ => instruction_real _ _
     rw [← rules.reverse xs some_ fits small]
     congr 1 <;>
-      simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
+      simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+        readField, instruction, field_mkObj, texts_string, given] <;> rfl
   · have encoded := runs_encodeFixed (layout := layout) rules output (xs := xs.reverse)
       (by simpa using some_) (by simpa using fits) fun x member => small x (by simpa using member)
     rw [List.length_reverse] at encoded ⊢
@@ -693,8 +692,7 @@ theorem carries_nativeToBytes32 (rules : ByteRows evaluate limit) (byte : String
     Carries evaluate layout [byte] [.native x] (nativeToBytes32 byte)
       (x :: List.replicate 31 0) := by
   have shape : nativeToBytes32 byte = (do
-      let output ← cachedRow ("to_bytes", [byte], none) fun out =>
-        instruction "to_bytes" [("input", toJson byte), ("output", toJson out)]
+      let output ← cachedRow ("to_bytes", [byte], none) fun out => .toBytes byte out
       encodeFixedBytes 32 output) := by
     unfold nativeToBytes32 lowerToBytes32
     rw [toBytes_shape, bind_assoc]
@@ -706,10 +704,11 @@ theorem carries_nativeToBytes32 (rules : ByteRows evaluate limit) (byte : String
   · refine runs_row (toBytes_shape byte ▸ keeps_toBytes byte)
       (single_key (stem := "to_bytes") (by show family "to_bytes" = _; decide) (by decide))
       (fun out => toBytes_row layout byte out) (fun assignment out given => ?_)
-      (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+      (fun _ => ordinary_row _) fun _ => instruction_real _ _
     rw [← rules.toBytes x small]
     congr 1 <;>
-      simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
+      simp [Noctium.Zkir.Row.write, Noctium.Zkir.Row.name, Noctium.Zkir.Row.fields, operands,
+        readField, instruction, field_mkObj, texts_string, given] <;> rfl
   · exact runs_encodeFixed rules output (xs := x :: List.replicate 31 0) (by simp)
       (by simpa using fits) (widened_small small)
 

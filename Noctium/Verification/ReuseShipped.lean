@@ -348,8 +348,7 @@ private theorem shipped_clean {expected : Native.Expected} {program : Json} {fin
     (rows : Native.arrayField program "instructions" = .ok (rewrittenRows final.instructions))
     (built : ∀ raw ∈ final.instructions.toList, Built raw) : ¬ Rejected final := by
   rintro ⟨message, member⟩
-  refine validated_clean (state := {final with instructions := rewrittenRows final.instructions})
-    accepted rows ⟨message, passes_mark built member fun ordinary => ordinary ?_⟩
+  refine validated_clean accepted rows ⟨message, passes_mark built member fun ordinary => ordinary ?_⟩
   unfold opcode instruction
   rw [field_mkObj]
   rfl

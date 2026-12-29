@@ -239,10 +239,10 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.after (by still) (by twin_inner) fun operands others => ?_
     first
       | exact Twin.shaped (by cached_shape ("hash_to_curve", operands, none)) (by free_shape)
-          (Twin.use (twin_hashRow "hash_to_curve" (by decide) operands others)
+          (Twin.use (twin_curveRow operands others)
             fun _ _ held => held.1)
       | exact Twin.shaped (by cached_shape ("transient_hash", operands, none)) (by free_shape)
-          (Twin.use (twin_hashRow "transient_hash" (by decide) operands others)
+          (Twin.use (twin_hashRow operands others)
             fun _ _ held => held.1)
   case case46 =>
     rename_i valid
@@ -251,7 +251,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     simp only [lowerExpr, ReuseFree.lowerExpr, *]
     refine Twin.after (by still) (by twin_inner) fun operands others => ?_
     exact Twin.shaped (by cached_shape ("transient_hash", operands, none)) (by free_shape)
-      (Twin.use (twin_hashRow "transient_hash" (by decide) operands others)
+      (Twin.use (twin_hashRow operands others)
         fun _ _ held => held.1)
   case case50 =>
     rename_i valid
@@ -275,7 +275,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     refine Twin.after (by still) (by twin_inner) fun a _ => ?_
     refine Twin.after (by still) (by twin_inner) fun b _ => ?_
     exact Twin.shaped (by cached_shape ("transient_hash", [fieldImmediate domain, a, b], none))
-      (by free_shape) (Twin.use (twin_hashRow "transient_hash" (by decide)
+      (by free_shape) (Twin.use (twin_hashRow
         [fieldImmediate domain, a, b] [fieldImmediate domain, _, _]) fun _ _ held =>
           .cons (by links) (.cons held.2.1 (.cons held.1 .nil)))
   case case98 | case99 | case100 =>
@@ -329,7 +329,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
     all_goals
       refine Twin.after (by still) (by twin_inner) fun operands others => ?_
       exact Twin.shaped (by cached_shape ("hash_to_curve", operands, none)) (by free_shape)
-        (Twin.use (twin_hashRow "hash_to_curve" (by decide) operands others)
+        (Twin.use (twin_curveRow operands others)
           fun _ _ held => held.1)
   case case48 =>
     rename_i checked _ accepted _ _ _ _ valid
@@ -344,7 +344,7 @@ private theorem lowering_twin (fab : FabLayouts layout) :
       refine Twin.after (by still) (by twin_inner) fun opening other => ?_
       refine Twin.after (by still) (by twin_inner) fun operands others => ?_
       exact Twin.shaped (by cached_shape ("transient_hash", opening :: operands, none))
-        (by free_shape) (Twin.use (twin_hashRow "transient_hash" (by decide) (opening :: operands)
+        (by free_shape) (Twin.use (twin_hashRow (opening :: operands)
           (other :: others)) fun _ _ held => .cons held.2.1 held.1)
   case case122 =>
     rename_i valid _ accepted _ _ _ checked

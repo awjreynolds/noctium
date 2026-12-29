@@ -47,7 +47,9 @@ open Lean
 
 theorem guardedInputs (guard : Expr .bool) (values : List String) :
     bindPublicGuarded guard values = (do
-      emit "impact" [("guard", toJson (← lowerExpr guard)), ("inputs", toJson values)]) := by sorry
+      emit (.impact (← lowerExpr guard) values)) ∧
+    ∀ wire : String, (Emitted.row (.impact wire values)).write =
+      instruction "impact" [("guard", toJson wire), ("inputs", toJson values)] := by sorry
 
 theorem orderedGroups (plan : Impact.Plan) :
     lowerLedgerOperations plan = (do
@@ -65,7 +67,9 @@ theorem publicReturnLast (ep : Entrypoint) (plan : Impact.Plan) :
       lowerConstraints plan.guards
       lowerLedgerOperations plan
       let returned ← lowerReturnFields ep.returns
-      emit "output" [("vals", toJson returned)]) := by sorry
+      emit (.output returned)) ∧
+    ∀ wires : List String, (Emitted.row (.output wires)).write =
+      instruction "output" [("vals", toJson wires)] := by sorry
 
 theorem checkedRelation (state : List StateDecl) (ep : Entrypoint) (rewrites : Rewrites) :
     lowerPrunedEntrypoint state ep rewrites = (do

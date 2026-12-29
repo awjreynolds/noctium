@@ -24,14 +24,14 @@ theorem Internal.cachedScalarOutput_preservesOutputCapacityFrame
     simp [hit, fresh, emit, StateT.run_bind, StateT.run_get,
       StateT.run_modify, StateT.run_set]
     let output := "%v" ++ state.next.repr
-    let emitted := (row output).write
+    let emitted := Emitted.row (row output)
     change OutputCapacityFrame state {state with
       next := state.next + 1
-      instructions := state.instructions.push emitted
+      rows := state.rows.push emitted
       expressions := (key, output) :: state.expressions}
     refine OutputCapacityFrame.of_instruction_push emitted (by simp) rfl ?_
-    change state.next + 1 - state.next ≤ Native.outputDefinitionsInInstruction emitted
-    rw [show Native.outputDefinitionsInInstruction emitted = 1 by
+    change state.next + 1 - state.next ≤ Native.outputDefinitionsInInstruction (row output).write
+    rw [show Native.outputDefinitionsInInstruction (row output).write = 1 by
       rw [written_outputs, outputCount]]
     omega
 
@@ -147,13 +147,13 @@ theorem Internal.freshEmit_bind_preservesOutputCapacityFrame
       next output) := by
   intro state
   let output := "%v" ++ state.next.repr
-  let emitted := (row output).write
+  let emitted := Emitted.row (row output)
   let after : LowerState :=
-    {state with next := state.next + 1, instructions := state.instructions.push emitted}
+    {state with next := state.next + 1, rows := state.rows.push emitted}
   have frame : OutputCapacityFrame state after := by
     apply OutputCapacityFrame.of_instruction_push emitted (by simp [after]) rfl
-    change state.next + 1 - state.next ≤ Native.outputDefinitionsInInstruction emitted
-    simp [emitted, written_outputs, outputCount]
+    change state.next + 1 - state.next ≤ Native.outputDefinitionsInInstruction (row output).write
+    simp [written_outputs, outputCount]
   exact frame.trans (nextFrame output after)
 
 private theorem cachedOr_preservesOutputCapacityFrame

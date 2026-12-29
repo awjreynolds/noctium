@@ -80,8 +80,7 @@ theorem small_copy {text : String} {state : LowerState} (traced : Traced layout 
     Small ((unary .copy text).run state).2 ((unary .copy text).run state).1 := by
   have keeps := keeps_copy (layout := layout) (clean := True) text
   have grows := (keeps.at state traced (.inr trivial) (by simpa using below)).2.1
-  rcases cached_row (key := ("copy", [text], none)) (row := fun out => instruction "copy"
-      [("val", toJson text), ("output", toJson out)]) keeps (by plain_key "copy") traced
+  rcases cached_row (key := ("copy", [text], none)) (row := fun out => .copy text out) keeps (by plain_key "copy") traced
       (by simpa using below) with rejected | ⟨_, named, row⟩
   · exact .inl rejected
   · refine (small.grows grows).imp id fun known => .copied known named ?_
@@ -115,8 +114,7 @@ theorem bit_copy {text : String} {state : LowerState} (traced : Traced layout st
     Bit ((unary .copy text).run state).2 ((unary .copy text).run state).1 := by
   have keeps := keeps_copy (layout := layout) (clean := True) text
   have grows := (keeps.at state traced (.inr trivial) (by simpa using below)).2.1
-  rcases cached_row (key := ("copy", [text], none)) (row := fun out => instruction "copy"
-      [("val", toJson text), ("output", toJson out)]) keeps (by plain_key "copy") traced
+  rcases cached_row (key := ("copy", [text], none)) (row := fun out => .copy text out) keeps (by plain_key "copy") traced
       (by simpa using below) with rejected | ⟨_, named, row⟩
   · exact .inl rejected
   · refine (bit.grows grows).imp id fun known => .copied known named ?_
@@ -149,8 +147,7 @@ theorem bit_test {left right : String} {state : LowerState} (traced : Traced lay
     (below : ∀ text ∈ [left, right], Below state.next text) :
     Bit ((binary .testEq left right).run state).2
       ((binary .testEq left right).run state).1 := by
-  refine (cached_row (key := ("test_eq", [left, right], none)) (row := fun out =>
-    instruction "test_eq" [("a", toJson left), ("b", toJson right), ("output", toJson out)])
+  refine (cached_row (key := ("test_eq", [left, right], none)) (row := fun out => .testEq left right out)
     (keeps_binary (layout := layout) (clean := True) .testEq left right)
     (by plain_key "test_eq") traced below).imp id
       fun ⟨_, named, row⟩ => .tested (a := left) (b := right) named ?_
@@ -161,8 +158,7 @@ theorem bit_test {left right : String} {state : LowerState} (traced : Traced lay
 theorem bit_not {text : String} {state : LowerState} (traced : Traced layout state)
     (below : Below state.next text) :
     Bit ((unary .not text).run state).2 ((unary .not text).run state).1 := by
-  refine (cached_row (key := ("not", [text], none)) (row := fun out =>
-    instruction "not" [("a", toJson text), ("output", toJson out)])
+  refine (cached_row (key := ("not", [text], none)) (row := fun out => .not text out)
     (keeps_unary (layout := layout) (clean := True) .not text)
     (by plain_key "not") traced (by simpa using below)).imp id fun ⟨_, named, row⟩ =>
       .negated (a := text) named ?_
@@ -237,8 +233,7 @@ theorem small_byteAt {bytes : String} (index : Nat) {state : LowerState}
     Small ((lowerByteAtFromBytes index bytes).run state).2
       ((lowerByteAtFromBytes index bytes).run state).1 := by
   rw [byteAt_shape]
-  let read := cachedRow ("nth", [bytes], some index) fun out =>
-    instruction "nth" [("bytes", toJson bytes), ("index", toJson index), ("output", toJson out)]
+  let read := cachedRow ("nth", [bytes], some index) fun out => .nth bytes index out
   have keeps : Keeps True layout [bytes] read :=
     keeps_single rfl (by plain_key "nth") (fun _ out => nth_row layout bytes out index)
       (by row_names)
@@ -269,7 +264,7 @@ theorem small_constrained {maximum : Nat} (narrow : maximum ≤ 255) (value : St
   by_cases zero : maximum = 0
   · subst zero
     refine .inr (.zero ?_)
-    exact last_row (rows := state.instructions)
+    exact pushed_row (before := state) (row := .row (.equal value "0x00")) rfl
   · have positive : (maximum == 0) = false := by simpa using zero
     have width : maximum.log2 + 1 ≤ 8 := by
       have := (Nat.log2_lt zero).mpr (Nat.lt_of_le_of_lt narrow (by decide : 255 < 2 ^ 8))
@@ -278,10 +273,11 @@ theorem small_constrained {maximum : Nat} (narrow : maximum ≤ 255) (value : St
     simp only [positive]
     cases exact_ : maximum + 1 == 2 ^ (maximum.log2 + 1) with
     | true =>
-      exact last_row (rows := state.instructions)
+      exact pushed_row (before := state) (row := .row (.bits value (maximum.log2 + 1))) rfl
     | false =>
-      show _ ∈ (((state.instructions.push _).push _).push _).toList
-      simp only [Array.toList_push]
+      show _ ∈ ((((state.rows.push (.row (.bits value (maximum.log2 + 1)))).push _).push _).map
+        Emitted.write).toList
+      simp only [Array.map_push, Array.toList_push]
       exact List.mem_append_left _ (List.mem_append_left _
         (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
 
@@ -1579,9 +1575,8 @@ private theorem bool_step (fab : FabLayouts layout) {size : Nat}
     let second := (lowerExpr right).run first.2
     refine .inr (.compared (a := first.1) (b := second.1) (bits := (max m n).log2 + 1)
       ⟨second.2.next, rfl⟩ ?_)
-    show _ ∈ (second.2.instructions.push _).toList
-    rw [Array.toList_push]
-    exact List.mem_append_right _ (List.mem_singleton_self _)
+    exact pushed_row (before := second.2) (row := .row (.lessThan first.1 second.1
+      ((max m n).log2 + 1) (freshName second.2.next))) rfl
   | @eq ty left right =>
     cases ty with
     | opaqueBytes =>

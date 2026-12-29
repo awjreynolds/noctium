@@ -228,10 +228,11 @@ theorem publicSecpPointReturn_has_actual_output_capacity_frame :
   · change 0 ≤ publicSecpPointReturnState.next
     rw [next]
     omega
-  · change 0 + (publicSecpPointReturnState.next - 0) ≤
-      publicSecpPointReturnState.outputDefinitions
-    rw [next, definitions]
-    omega
+  · have empty : ({} : Zkir.LowerState).outputDefinitions = 0 := by
+      simp [Zkir.LowerState.outputDefinitions, Zkir.LowerState.instructions,
+        Native.outputDefinitionsInInstructions]
+    rw [empty, next, definitions]
+    decide
 
 private def publicFixedBytesInputPrefixState (length : Nat) : Zkir.LowerState :=
   (Zkir.lowerPublicFixedBytesInputPrefix

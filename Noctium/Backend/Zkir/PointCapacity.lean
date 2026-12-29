@@ -21,16 +21,16 @@ private theorem encodeFreshOutputs_preservesOutputCapacityFrame
     have outputLength : outputs.length = keys.length := by
       simpa [allocatedResult] using freshList_length keys state
     rw [allocatedState]
-    let emitted := (row outputs).write
+    let emitted := Emitted.row (row outputs)
     change OutputCapacityFrame state {state with
       next := state.next + keys.length
-      instructions := state.instructions.push emitted
+      rows := state.rows.push emitted
       expressions := keys.zip outputs ++ state.expressions}
     apply OutputCapacityFrame.of_instruction_push emitted
     · simp
     · rfl
     · change state.next + keys.length - state.next ≤
-        Native.outputDefinitionsInInstruction emitted
+        Native.outputDefinitionsInInstruction (row outputs).write
       rw [written_outputs, outputCount, outputLength]
       omega
 
@@ -76,12 +76,12 @@ theorem Internal.lowerPointCoordinates_preservesOutputCapacityFrame (point : Str
     let outputs := ("%v" ++ state.next.repr, "%v" ++ (state.next + 1).repr)
     change OutputCapacityFrame state {state with
       next := state.next + 1 + 1
-      instructions := state.instructions.push (Zkir.Row.write (.intoCoordinates point outputs))
+      rows := state.rows.push (.row (.intoCoordinates point outputs))
       pointCoordinates := (point, outputs) :: state.pointCoordinates}
     refine OutputCapacityFrame.of_instruction_push _ ?_ rfl ?_
     · change state.next ≤ state.next + 1 + 1
       omega
-    · rw [written_outputs]
+    · rw [Emitted.write, written_outputs]
       change state.next + 1 + 1 - state.next ≤ 2
       omega
 

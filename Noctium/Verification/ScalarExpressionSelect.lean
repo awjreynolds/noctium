@@ -22,9 +22,7 @@ private theorem selectSuffix_run (condition yes no : String) (state : Zkir.Lower
         match state.expressions.lookup ("cond_select", [condition, yes, no], none) with
         | some output => (output, state)
         | none => (freshName state.next, appendFreshState state
-            (Zkir.instruction "cond_select" [
-              ("bit", toJson condition), ("a", toJson yes), ("b", toJson no),
-              ("output", toJson (freshName state.next))])
+            (.row (.select condition yes no (freshName state.next)))
             ("cond_select", [condition, yes, no], none) (freshName state.next)) := by
   by_cases equal : yes == no
   · simp [selectSuffix, equal, StateT.run_pure] <;> rfl
@@ -32,7 +30,7 @@ private theorem selectSuffix_run (condition yes no : String) (state : Zkir.Lower
     | some output => simp [selectSuffix, equal, hit, StateT.run_pure] <;> rfl
     | none =>
       simp [selectSuffix, equal, hit, Zkir.fresh, Zkir.emit, appendFreshState,
-        freshName, Zkir.instruction, StateT.run_bind, StateT.run_get,
+        freshName, StateT.run_bind, StateT.run_get,
         StateT.run_set, StateT.run_modify] <;> rfl
 
 private theorem selectSuffix_next (condition yes no : String) (state : Zkir.LowerState) :
@@ -148,9 +146,7 @@ private theorem selectSuffix_step (hash : Hash) (inputs witness : NativeRelation
           ⟨yesOperand, yesDecoded, yesValue⟩ ⟨noOperand, noDecoded, noValue⟩ hit)
         budget
     | none =>
-      let raw := Zkir.instruction "cond_select" [
-        ("bit", toJson condition), ("a", toJson yes), ("b", toJson no),
-        ("output", toJson (freshName state.next))]
+      let raw := Zkir.Emitted.row (.select condition yes no (freshName state.next))
       let key : ExpressionKey := ("cond_select", [condition, yes, no], none)
       let output := freshName state.next
       let instruction : Instruction := .select conditionOperand yesOperand noOperand output

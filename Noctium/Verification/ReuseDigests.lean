@@ -51,30 +51,25 @@ abbrev Hashed (clean : Prop) (operands others : List String) (pairs : Pairs)
 
 /-- The row of one hash. Its alignment is read back from the key only when the
 operands have the shape `clean` states. -/
-theorem twin_digestRow {clean : Prop} {algorithm name : String} {number : Option Nat}
-    (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"])
-    {alignment : Json} {operands others : List String}
+theorem twin_digestRow {clean : Prop} {algorithm : Digest} {name : String} {number : Option Nat}
+    {alignment : List Atom} {operands others : List String}
     (single : compound (name, operands, number) = false ∧ position (name, operands, number) = 0)
     (lone : width (name, operands, number) = 1) (ordinary : family name ≠ "load_constant")
-    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)])
-    (again : clean → ∀ out, keyRow layout (name, others, number) [out] = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson others), ("output", toJson out)]) :
+    (reads : clean → ∀ out, keyRow layout (name, operands, number) [out] = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson operands), ("output", toJson out)])
+    (again : clean → ∀ out, keyRow layout (name, others, number) [out] = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson others), ("output", toJson out)]) :
     Twin layout Anywhere (Hashed clean operands others)
-      (cachedRow (name, operands, number) fun out => instruction algorithm
-        [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)])
-      (ReuseFree.cachedRow (name, others, number) fun out => instruction algorithm
-        [("alignment", alignment), ("inputs", toJson others), ("output", toJson out)]) := by
+      (cachedRow (name, operands, number) (.digest algorithm alignment operands))
+      (ReuseFree.cachedRow (name, others, number) (.digest algorithm alignment others)) := by
   refine Twin.cached (clean := clean) single lone (keeps_keyRow single.1 single.2 reads
     ?_) reads again (fun pairs state held => ⟨held.2, fun _ named => absurd named ordinary, held.1,
       fun more subset out other fresh => by links⟩) ?_
   · intro out name member
     have shown := mentions_instruction member
-    simp [fieldTexts, texts_string, texts_list] at shown
+    simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
     grind
-  · intro out
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at known
-    rcases known with rfl | rfl | rfl <;> plain_row
+  · cases algorithm <;> plain_row
 
 theorem twin_alignedDigest {clean : Prop} {algorithm : Digest} {name : String}
     {number : Option Nat} (length : Nat) {alignment : List Atom} {operands others : List String}
@@ -88,7 +83,7 @@ theorem twin_alignedDigest {clean : Prop} {algorithm : Digest} {name : String}
       (lowerAlignedDigest algorithm length alignment operands (name, operands, number))
       (ReuseFree.lowerAlignedDigest algorithm length alignment others (name, others, number)) := by
   rw [alignedDigest_shape, ReuseFree.alignedDigest_shape]
-  exact Twin.bind (twin_digestRow (digest_known _) single lone ordinary reads again) fun _ _ => by twin
+  exact Twin.bind (twin_digestRow single lone ordinary reads again) fun _ _ => by twin
 
 theorem digest_width (algorithm : String)
     (known : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) (operands : List String)
@@ -172,12 +167,12 @@ theorem twin_persistentHash (kind : String)
   have named : family ("persistent_hash:" ++ kind) = "persistent_hash" := by
     have spelled : "persistent_hash" ++ ":" = "persistent_hash:" := by decide
     exact spelled ▸ (tagged kind "persistent_hash" (by decide)).1
-  refine Twin.bind (twin_digestRow (clean := clean) (by decide)
+  refine Twin.bind (twin_digestRow (algorithm := .persistent) (clean := clean)
     (single_key (stem := "persistent_hash") named (by decide))
     (width_single (stem := "persistent_hash") named (by decide))
     (fun load => absurd (named.symm.trans load) (by decide)) (fun holds out => ?_)
     fun holds out => ?_) fun _ _ => by twin
-  all_goals rw [persistentHash_row, same holds]
+  all_goals rw [persistentHash_row, same holds]; rfl
 
 end Fab
 
