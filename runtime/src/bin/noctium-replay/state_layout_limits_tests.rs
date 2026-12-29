@@ -82,8 +82,10 @@ fn changed(before: &ChargedState<Db>, after: &ChargedState<Db>) -> Vec<usize> {
 #[ignore = "requires fresh StateLayoutLimits outputs in NOCTIUM_STATE_LAYOUT_LIMITS_DIR"]
 fn the_ledger_executes_the_first_and_last_fields_of_257_and_3375() {
     let owner = json!({"kind": "bytes", "values": vec![7; 32]});
-    let values =
-        |enabled: bool| json!({"enabled": enabled, "owner": owner, "amount": "41", "count": "3"});
+    let values = |enabled: bool| {
+        json!({"enabled": enabled, "owner": owner, "firstAmount": "41", "firstPrice": "43",
+            "firstStep": "3", "lastAmount": "47", "lastPrice": "53", "lastStep": "5"})
+    };
     let owner = json!({"owner": owner});
     for (total, last_cell) in [(257, [1u8, 14, 10]), (3375, [14, 14, 10])] {
         let initial = construct_state(&artifacts(total, "put").0, &Default::default()).unwrap();
@@ -99,21 +101,13 @@ fn the_ledger_executes_the_first_and_last_fields_of_257_and_3375() {
 
         let (returned, program, kept) = call(total, "get", &owner, &filled);
         assert!(kept == filled, "{total}");
-        for end in ["first", "last"] {
-            for (name, expected) in [
-                ("ValueOut", json!("41")),
-                ("TotalOut", json!("3")),
-                ("EntryOut", json!("41")),
-                ("LengthOut", json!("1")),
-                ("FullOut", json!(false)),
-            ] {
-                assert_eq!(
-                    returned[format!("{end}{name}")],
-                    expected,
-                    "{total} {end}{name}"
-                );
-            }
-        }
+        let expected = json!({
+            "firstValueOut": "41", "firstTotalOut": "3", "firstEntryOut": "43",
+            "firstLengthOut": "1", "firstFullOut": false,
+            "lastValueOut": "47", "lastTotalOut": "5", "lastEntryOut": "53",
+            "lastLengthOut": "2", "lastFullOut": true
+        });
+        assert_eq!(returned, expected, "{total}");
         let opened = opened_paths(&program);
         for path in [[0, 0, 0], last_cell] {
             assert!(
