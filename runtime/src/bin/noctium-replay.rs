@@ -290,6 +290,70 @@ fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct RefusalSite {
+    field: String,
+    number: usize,
+}
+
+fn bare(step: &Instruction) -> &Instruction {
+    match step {
+        Instruction::Guarded { operation, .. } => operation,
+        _ => step,
+    }
+}
+
+fn refusal_slot(steps: &[Instruction], kind: PreparationRefusal) -> Option<u32> {
+    use Instruction::*;
+    let (last, prefix) = steps.split_last()?;
+    let prior = |distance| prefix.get(prefix.len().checked_sub(distance)?).map(bare);
+    match (kind, bare(last)) {
+        (
+            PreparationRefusal::DuplicateKey,
+            Popeq {
+                expression: noctium_runtime::Expr::Bool { value: false },
+                ..
+            },
+        ) if matches!(prior(1), Some(Member)) => match prior(3)? {
+            Index {
+                slot, key: None, ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::MissingKey, Popeq { .. }) => match prior(1)? {
+            Index {
+                slot, key: Some(_), ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::EmptyList, ListHead { slot, .. }) => Some(*slot),
+        (PreparationRefusal::CounterUnderflow, SubImmediate { .. }) => match prior(1)? {
+            IndexPath { slot, .. } => Some(*slot),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn refusal_site(
+    plan: &Plan,
+    step: &PreparationOperation,
+    kind: PreparationRefusal,
+) -> Option<RefusalSite> {
+    let PreparationOperation::Step(index) = *step else {
+        return None;
+    };
+    let slot = refusal_slot(&plan.operations[..=index], kind)?;
+    let number = (0..=index)
+        .filter(|i| refusal_slot(&plan.operations[..=(*i)], kind).is_some())
+        .count();
+    Some(RefusalSite {
+        field: plan.state.get(slot as usize)?.name.clone(),
+        number,
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
@@ -308,6 +372,8 @@ struct Call {
     refused: bool,
     #[serde(rename = "preparationRefusal")]
     preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "refusalSite")]
+    refusal_site: Option<RefusalSite>,
     changes: Option<Vec<dishonest::Change>>,
 }
 
@@ -443,7 +509,13 @@ fn replay(
         Ok(execution) => execution,
         Err(error) => {
             let reason = error.downcast_ref::<PreparationRefusal>().copied();
-            if call.refused && reason.is_some() && reason == call.preparation_refusal {
+            let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
+            if call.refused
+                && reason.is_some()
+                && reason == call.preparation_refusal
+                && site.is_some()
+                && site == call.refusal_site
+            {
                 call.check_refusal()?;
                 return Ok(None);
             }
@@ -455,6 +527,25 @@ fn replay(
                 None => PreparationOperation::Finalization.to_string(),
             };
             if let Some(reason) = reason {
+                if call.refused && call.preparation_refusal.is_none() {
+                    let help = match reason {
+                        PreparationRefusal::MissingKey => {
+                            "Guard the read with `when known` after checking membership."
+                        }
+                        PreparationRefusal::DuplicateKey => {
+                            "Check membership and guard the insert with `when boolNot(known)`."
+                        }
+                        PreparationRefusal::EmptyList => {
+                            "Guard the head read with a nonempty list check."
+                        }
+                        PreparationRefusal::CounterUnderflow => {
+                            "Guard the decrement with a sufficient balance check."
+                        }
+                    };
+                    bail!(
+                        "preparation failed: {operation}: {reason} (source mismatch). The source stopped at an earlier assertion. {help}"
+                    );
+                }
                 bail!("preparation failed: {operation}: {reason} (source mismatch)");
             }
             if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
@@ -475,7 +566,7 @@ fn replay(
         }
     };
     ensure!(
-        call.preparation_refusal.is_none(),
+        call.preparation_refusal.is_none() && call.refusal_site.is_none(),
         "source preparation refusal mismatch"
     );
     if let Err(error) = execution.preimage.check(circuit.as_ir()) {
@@ -537,6 +628,9 @@ fn run() -> Result<()> {
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
     let mut deployments = 0;
+    let mut early = BTreeMap::<&str, Vec<&Call>>::new();
+    let mut accepted = Vec::new();
+    let mut before_circuit = 0;
     for (index, record) in calls.iter().enumerate() {
         let call = match record {
             Record::Call(call) => call,
@@ -603,9 +697,25 @@ fn run() -> Result<()> {
             );
             return Ok(());
         }
-        if let Some(changes) = &call.changes {
+        if call.preparation_refusal.is_some() {
+            early.entry(&call.operation).or_default().push(call);
+            before_circuit += 1;
+        } else if !call.refused {
+            accepted.push((index, name, call, plan, circuit));
+        }
+    }
+    for (index, name, call, plan, circuit) in accepted {
+        let refusals = early.remove(call.operation.as_str());
+        if call.changes.is_some() || refusals.is_some() {
             let tally = tallies.entry(name.clone()).or_default();
-            if let Err(error) = dishonest::check(call, changes, plan, circuit, tally) {
+            if let Err(error) = dishonest::check(
+                call,
+                call.changes.as_deref().unwrap_or_default(),
+                refusals.as_deref().unwrap_or_default(),
+                plan,
+                circuit,
+                tally,
+            ) {
                 bail!("call {} {name}: changed values: {error}", index + 1);
             }
         }
@@ -615,8 +725,14 @@ fn run() -> Result<()> {
     }
     println!(
         "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len() - deployments
+        calls.len() - deployments - before_circuit
     );
+    if before_circuit > 0 {
+        println!("{before_circuit} calls refused before the circuit by ledger rules.");
+    }
+    for name in early.keys() {
+        println!("{name}: no accepted call, circuit not checked for these refusals.");
+    }
     if !tallies.is_empty()
         || summary
         || calls

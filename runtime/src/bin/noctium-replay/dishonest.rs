@@ -38,6 +38,7 @@ impl Change {
             outputs: self.outputs.clone(),
             refused: false,
             preparation_refusal: None,
+            refusal_site: None,
             changes: None,
         }
     }
@@ -852,7 +853,7 @@ impl Trial<'_> {
         Ok(assignment)
     }
 
-    fn change(&mut self, change: &Change) -> Result<()> {
+    fn change(&mut self, change: &Change, context: &Call) -> Result<()> {
         let plan = self.subject.plan;
         let state = change.state.iter().map(|field| format!("starting {field}"));
         let inputs = change.names.iter().cloned();
@@ -863,7 +864,7 @@ impl Trial<'_> {
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let assignment = self.with_inputs(change, &inputs)?;
-        let source = self.call.execution(plan, &change.inputs, &state).ok();
+        let source = context.execution(plan, &change.inputs, &state).ok();
         if change.refused == Some(false) {
             let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
@@ -871,7 +872,7 @@ impl Trial<'_> {
                 return Ok(());
             }
         }
-        let before = self.call.context(state);
+        let before = context.context(state);
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
             self.judge(&name, change, outcome, source.as_ref());
@@ -936,6 +937,7 @@ impl Trial<'_> {
 pub(super) fn check(
     call: &Call,
     changes: &[Change],
+    refusals: &[&Call],
     plan: &Plan,
     circuit: &CheckedCircuit,
     tally: &mut Tally,
@@ -969,7 +971,23 @@ pub(super) fn check(
     trial.flags_with_values()?;
     trial.ranges()?;
     for change in changes {
-        trial.change(change)?;
+        trial.change(change, call)?;
+    }
+    for refused in refusals {
+        let site = refused
+            .refusal_site
+            .as_ref()
+            .context("missing refusal location")?;
+        let change = Change {
+            names: refused.inputs.keys().cloned().collect(),
+            state: Some(site.field.clone()),
+            inputs: refused.inputs.clone(),
+            before: refused.before.clone(),
+            after: refused.after.clone(),
+            outputs: Fields::new(),
+            refused: Some(true),
+        };
+        trial.change(&change, refused)?;
     }
     Ok(())
 }
