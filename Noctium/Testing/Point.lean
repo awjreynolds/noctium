@@ -47,6 +47,7 @@ def oracle (table : Table) : JubjubOracle := {
     return result
   mulGenerator := fun n => point table "generator" [n]
   mul := fun (x, y) n => point table "multiply" [x, y, n]
+  neg := fun (x, y) => point table "negate" [x, y]
   add := fun (x, y) (u, v) => point table "add" [x, y, u, v]
 }
 

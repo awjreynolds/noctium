@@ -145,3 +145,17 @@ end
             with self.subTest(kept=kept):
                 self.check_case(source, body, count=2)
                 self.check_case(source, body.replace("must be three", "always true"), "actual: must be three")
+
+    def test_negation(self):
+        source = W + """noctium_circuit c where
+  public n : JubjubScalar
+  let p : JubjubPoint := jubjubMulGenerator(n)
+  output o : JubjubPoint := disclose(jubjubNeg(p))
+end
+noctium_contract Probe where
+  entry go uses c where end
+end
+"""
+        body = 'let a ← call (← Probe.deploy) (Probe.go 1)\n  unless Probe.go.o a != some (0, 1) do throw "wrong negative"'
+        self.check_case(source, body, changed=source.replace("jubjubNeg(p)", "p"), reason="call 1 Probe.go: outputs")
+        self.check_case(source, body.replace("!=", "=="), "wrong negative")

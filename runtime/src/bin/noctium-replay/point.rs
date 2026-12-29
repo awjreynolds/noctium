@@ -34,6 +34,7 @@ fn coordinates(operation: &str, values: &[String]) -> Result<serde_json::Value> 
             point: point(x, y),
             scalar: scalar(n)?,
         },
+        ("negate", [x, y]) => Expr::JubjubNeg { point: point(x, y) },
         ("add", [x, y, u, v]) => Expr::JubjubAdd {
             left: point(x, y),
             right: point(u, v),

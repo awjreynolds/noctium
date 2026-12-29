@@ -20,6 +20,7 @@ class ReplayPoints(unittest.TestCase):
         for op, fields in [
             ("point", ["0", "1"]),
             ("generator", ["0"]),
+            ("negate", ["0", "1"]),
             ("multiply", ["0", "1", "3"]),
             ("add", ["0", "1", "0", "1"]),
         ]:
