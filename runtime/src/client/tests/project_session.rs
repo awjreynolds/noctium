@@ -785,7 +785,7 @@ fn review_explicit_new_archives_exact_state_and_refuses_live_pending() {
     assert_eq!(p.run(NEW, &chain).err(), Some(PENDING));
     chain.inner.unaccepted.set(None);
     chain.altered.set(Some(21));
-    assert!(p.run(READ, &chain).err().unwrap().contains("deploy --new"));
+    assert_eq!(p.run(READ, &chain).err(), Some(RESET));
     p.run(NEW, &chain).unwrap();
     let archive = fs::read_dir(&p.0)
         .unwrap()

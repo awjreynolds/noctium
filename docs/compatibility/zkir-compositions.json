@@ -1106,6 +1106,18 @@
    }
   },
   {
+   "message": "invalid NumberedSet component",
+   "kind": "leak",
+   "issue": 97,
+   "reason": "A read path selects the internal pair instead of a public NumberedSet operation.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Native], subtract=false, state=tree numberedSet keyTy=Native"
+   }
+  },
+  {
    "message": "storage path 's': invalid NumberedSet component",
    "kind": "leak",
    "issue": 97,
@@ -1394,6 +1406,18 @@
    }
   },
   {
+   "message": "nested map key type mismatch",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree map keyTy=Native value=Native"
+   }
+  },
+  {
    "message": "storage path 's': nested map key type mismatch",
    "kind": "rule",
    "issue": null,
@@ -1403,6 +1427,18 @@
     "op": "counterAdjust",
     "context": "unguarded",
     "combination": "path=[Bytes32], subtract=false, state=tree map keyTy=Native value=Native"
+   }
+  },
+  {
+   "message": "nested map path continues through a Counter value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree counter"
    }
   },
   {
@@ -1418,6 +1454,18 @@
    }
   },
   {
+   "message": "nested map path continues through a MerkleTree value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree merkleTree historic=false"
+   }
+  },
+  {
    "message": "storage path 's': nested map path continues through a MerkleTree value",
    "kind": "rule",
    "issue": null,
@@ -1427,6 +1475,18 @@
     "op": "counterAdjust",
     "context": "unguarded",
     "combination": "path=[Bytes32], subtract=false, state=tree merkleTree historic=false"
+   }
+  },
+  {
+   "message": "nested map path continues through a composite value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree composite record"
    }
   },
   {
@@ -1442,6 +1502,18 @@
    }
   },
   {
+   "message": "nested map path continues through a list value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree list record"
+   }
+  },
+  {
    "message": "storage path 's': nested map path continues through a list value",
    "kind": "rule",
    "issue": null,
@@ -1451,6 +1523,18 @@
     "op": "counterAdjust",
     "context": "unguarded",
     "combination": "path=[Bytes32], subtract=false, state=tree list record"
+   }
+  },
+  {
+   "message": "nested map path continues through a scalar value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32, Bytes32], subtract=false, state=tree map keyTy=Bytes32 value=Bytes32"
    }
   },
   {
@@ -1718,6 +1802,18 @@
    }
   },
   {
+   "message": "record Map values are composite and have no nested path",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree recordMapComposite record record"
+   }
+  },
+  {
    "message": "storage path 's': record Map values are composite and have no nested path",
    "kind": "rule",
    "issue": null,
@@ -1730,6 +1826,18 @@
    }
   },
   {
+   "message": "record Map values are scalar and have no nested path",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32, Bytes32], subtract=false, state=tree recordMapKey record valueTy=Bytes32 under [Bytes32]"
+   }
+  },
+  {
    "message": "storage path 's': record Map values are scalar and have no nested path",
    "kind": "rule",
    "issue": null,
@@ -1739,6 +1847,18 @@
     "op": "counterAdjust",
     "context": "unguarded",
     "combination": "path=[Bytes32, Bytes32], subtract=false, state=tree recordMapKey record valueTy=Bytes32 under [Bytes32]"
+   }
+  },
+  {
+   "message": "record Set members have no readable value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32], subtract=false, state=tree recordSet record"
    }
   },
   {
@@ -1835,6 +1955,18 @@
     "op": "setInsert",
     "context": "unguarded",
     "combination": "path=[Bytes32, Bytes32], state=tree scalar ty=Native under [Bytes32, Bytes32]"
+   }
+  },
+  {
+   "message": "set members have no readable value",
+   "kind": "rule",
+   "issue": null,
+   "reason": "No issue is needed for a deliberate rule.",
+   "trigger": {
+    "surface": "effect",
+    "op": "counterAdjust",
+    "context": "unguarded",
+    "combination": "path=[Bytes32, Bytes32], subtract=false, state=tree set keyTy=Bytes32 under [Bytes32]"
    }
   },
   {

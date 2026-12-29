@@ -30,6 +30,7 @@ LOADS = {
     "runtime/src/native_ffi/composition_owner.rs": (1, "a verified bundle"),
     "runtime/src/proof/key_material.rs": (1, "a verified bundle, and the key material made from it"),
     "runtime/src/proof/service.rs": (3, "a verified bundle, and the key material made from it"),
+    "runtime/src/proof/composition.rs": (1, "only the size, of a circuit fixture in a test"),
     "runtime/src/proof/tests.rs": (1, "circuit fixtures in unit tests"),
     "runtime/src/witness_execution/tests.rs": (1, "circuit fixtures in unit tests"),
     "runtime/src/assembly/argument_record/tests.rs": (1, "compiled circuits of the grouped call tests"),

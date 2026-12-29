@@ -104,8 +104,7 @@ vmguards8	#guard match lower boundaryState guardedRead with	false
 vmguards8	#guard match lower boundaryState boundaryEntry with	false
 vmgas1,vmgas2,vmgas3,vmgas4,vmgas5	#guard match previewProgram [Op.checkpoint] (mapSkips ++ listSkips ++ [none] ++ mapSkips) with	false
 vmroot2,vmroot3	#guard Impact.rootPath 16 1 == [1, 0]	false
-vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
-vmroot3,vmroot7,vmroot8,vmroot10	#guard match nestedWrite.nestRoot 226 with	false
+vmroot10,vmroot3,vmroot7,vmroot8	#guard match nestedWrite.nestRoot 226 with	false
 zkops1,zkbytes3	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
 zkops1,zkbytes3	#guard emitted (lowerExpr (chunk 1)) r#"[	false
 zkops1,zkops4,zkops5,zkops11	#guard emitted (lowerLedgerRead {name := "balance", ty := .native, guard := some (.ref "enabled")})	false
@@ -413,6 +412,9 @@ frontCallRecord1	#guard_msgs (substring := true) in noctium_implements NestedOrd
 frontCallRecord1	#guard_msgs (substring := true) in noctium_implements TupleOrderTarget implements Checkout	error: entry 'pay' does not match interface 'Checkout'. Return 'receipt' with direct scalar or opaque fields
 frontCallRecord1	#guard_msgs (substring := true) in noctium_implements MarkedOrderTarget implements Checkout	accepted
 frontCallRecord1	#guard_msgs (substring := true) in noctium_implements WrappedOrderTarget implements Checkout	accepted
-vmroot1	#guard Impact.rootPath 3375 3374 == [14, 14, 14]	false
-vmroot1,vmroot6,vmroot13	#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,	false
-vmroot6	#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot1,vmroot3	#guard Impact.rootPath 3375 3374 == [14, 14, 14]	false
+vmroot1,vmroot6,vmroot13,vmroot3,vmroot7	#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot6,vmroot3,vmroot7,vmroot8	#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,	false
+vmroot3	#guard Impact.rootPath 257 255 == [1, 14, 13]	false
+vmroot3	#guard Impact.rootPath 257 256 == [1, 14, 14]	false
+vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
