@@ -92,6 +92,20 @@ class AuditClaims(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('unreviewed sentence: SECURITY.md\tAn independent audit covers this build.', result.stdout)
 
+    def test_same_sentence_twice(self):
+        path = self.root / 'docs/ROADMAP.md'
+        path.write_text(path.read_text() + '\nThere is no independent audit.\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('unreviewed sentence: docs/ROADMAP.md\tThere is no independent audit.', result.stdout)
+
+    def test_removed_sentence_leaves_the_list(self):
+        path = self.root / 'SECURITY.md'
+        path.write_text(path.read_text().replace('No independent audit covers this build.', ''))
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('reviewed sentence absent: SECURITY.md\tNo independent audit covers this build.', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()
