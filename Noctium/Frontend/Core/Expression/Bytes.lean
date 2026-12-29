@@ -30,11 +30,14 @@ def scalarDeserializeTerm (site : Syntax) (type source : Ty)
     throwErrorAt site s!"deserialize requires at least {width} bytes"
   `(Noctium.Wire.ScalarCodec.deserialize $(← wireCodecTerm type) $value)
 
-private def bytesOf (lower : Lower) (site : Syntax) (message : String)
-    (value : Tree) : CommandElabM (Nat × TSyntax `term) := do
-  let (type, value) ← lower value
-  let .bytes length := type | throwErrorAt site message
+private def bytesOf (walk : Walk) (scope : NameScope) (site : Syntax) (message : String)
+    (value : Tree) : CommandElabM (Nat × Checked) := do
+  let value ← walk scope value
+  let .bytes length := value.type | throwErrorAt site message
   pure (length, value)
+
+private def bytes (length : Nat) (term : TSyntax `term) (trace : LeafTrace) : Checked :=
+  .named (.bytes length, none) term trace
 
 private def lowerLiteral (site : Syntax) (length : Nat) (text : TSyntax `str) :
     CommandElabM (Ty × TSyntax `term) := do
@@ -48,105 +51,123 @@ private def lowerLiteral (site : Syntax) (length : Nat) (text : TSyntax `str) :
   let values ← natListTerm (bytes ++ List.replicate (length - bytes.length) 0)
   pure (.bytes length, ← `(Noctium.Expr.bytesLiteral $(quote length) $values))
 
-private def lowerByte (lower : Lower) (site : Syntax) (value : Tree)
-    (index : TSyntax `num) : CommandElabM (Ty × TSyntax `term) := do
-  let (length, value) ← bytesOf lower site "byteAt requires a Bytes expression" value
+private def lowerByte (walk : Walk) (scope : NameScope) (site : Syntax) (value : Tree)
+    (index : TSyntax `num) : CommandElabM Checked := do
+  let (length, value) ← bytesOf walk scope site "byteAt requires a Bytes expression" value
   unless length ≤ Noctium.maxBytesLength do
     throwErrorAt site s!"byte string length exceeds the maximum of {Noctium.maxBytesLength}"
-  unless index.getNat < length do
+  let place := index.getNat
+  unless place < length do
     throwErrorAt index s!"byte index must be less than the byte string length {length}"
-  pure (.uint 255, ← `(Noctium.Expr.bytesAt $value $(quote index.getNat)))
+  pure (.named (.uint 255, none) (← `(Noctium.Expr.bytesAt $(value.term) $(quote place)))
+    (value.trace.slice place (place + 1)))
 
-private def lowerSlice (lower : Lower) (site : Syntax) (value : Tree)
-    (start stop : Nat) : CommandElabM (Ty × TSyntax `term) := do
-  let (length, value) ← bytesOf lower site "sliceBytes requires a Bytes expression" value
+private def lowerSlice (walk : Walk) (scope : NameScope) (site : Syntax) (value : Tree)
+    (start stop : Nat) : CommandElabM Checked := do
+  let (length, value) ← bytesOf walk scope site "sliceBytes requires a Bytes expression" value
   unless start ≤ stop && stop ≤ length do
     throwErrorAt site s!"byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}"
-  pure (.bytes (stop - start),
-    ← `(Noctium.Expr.sliceBytes $value $(quote start) $(quote stop)))
+  pure (bytes (stop - start)
+    (← `(Noctium.Expr.sliceBytes $(value.term) $(quote start) $(quote stop)))
+    (value.trace.slice start stop))
 
-private def lowerConcat (lower : Lower) (site : Syntax) (left right : Tree) :
-    CommandElabM (Ty × TSyntax `term) := do
-  let (leftType, left) ← lower left
-  let (rightType, right) ← lower right
-  let (.bytes leftLength, .bytes rightLength) := (leftType, rightType)
+private def lowerConcat (walk : Walk) (scope : NameScope) (site : Syntax) (left right : Tree) :
+    CommandElabM Checked := do
+  let left ← walk scope left
+  let right ← walk scope right
+  let (.bytes leftLength, .bytes rightLength) := (left.type, right.type)
     | throwErrorAt site "concatBytes requires two Bytes expressions"
   let length := leftLength + rightLength
   if length > Noctium.maxByteSequenceOperationLength then
     throwErrorAt site s!"concatenated byte string length exceeds the maximum of {
       Noctium.maxByteSequenceOperationLength}"
-  pure (.bytes length, ← `(Noctium.Expr.concatBytes $left $right))
+  pure (bytes length (← `(Noctium.Expr.concatBytes $(left.term) $(right.term)))
+    (left.trace.append leftLength rightLength right.trace))
 
-private def lowerConversion (lower : Lower) (site : Syntax) (conversion : ByteConversion)
-    (value : Tree) : CommandElabM (Ty × TSyntax `term) := do
+private def lowerConversion (walk : Walk) (scope : NameScope) (site : Syntax)
+    (conversion : ByteConversion) (source : Tree) : CommandElabM Checked := do
   match conversion with
-  | .fromScalar =>
-    let (source, value) ← lower value
-    unless source == .native || source == .jubjubScalar || source == .jubjubPoint do
+  | .fromScalar => do
+    let value ← walk scope source
+    unless value.type == .native || value.type == .jubjubScalar || value.type == .jubjubPoint do
       throwErrorAt site "toBytes32 accepts only Native, JubjubScalar or JubjubPoint"
-    pure (.bytes 32, ← `(Noctium.Expr.toBytes32 $value))
-  | .fromNative =>
-    let value ← lowerAs lower value .native
-    pure (.bytes 32, ← `(Noctium.Wire.upgradeFromNative $value))
-  | .toNative =>
-    let (type, value) ← lower value
-    unless type == .bytes 32 do
+    pure (bytes 32 (← `(Noctium.Expr.toBytes32 $(value.term)))
+      (value.moved (.toBytes32 value.type)))
+  | .fromNative => do
+    let value ← walkAs walk scope source .native
+    pure (bytes 32 (← `(Noctium.Wire.upgradeFromNative $(value.term)))
+      (((value.moved (.toBytes32 .native)).slice 0 31).append 31 1 .raw))
+  | .toNative => do
+    let value ← walk scope source
+    unless value.type == .bytes 32 do
       throwErrorAt site "degradeToNative requires a Bytes32 expression"
-    pure (.native, ← `(Noctium.Expr.bytesField $value 1))
+    pure (.named (.native, none) (← `(Noctium.Expr.bytesField $(value.term) 1))
+      (value.moved .degradeToNative))
 
-private def lowerEncode (lower : Lower) (site : Syntax) (value : Tree)
-    (length : Nat) : CommandElabM (Ty × TSyntax `term) := do
-  let (source, value) ← lower value
-  let target ← match Wire.numericBytesTarget source length with
+private def lowerEncode (walk : Walk) (scope : NameScope) (site : Syntax) (value : Tree)
+    (length : Nat) : CommandElabM Checked := do
+  let value ← walk scope value
+  let target ← match Wire.numericBytesTarget value.type length with
     | .ok target => pure target
     | .error message => throwErrorAt site message
-  let value ← if target == source then pure value
-    else `(Noctium.Expr.cast $(← tyTerm target) $value)
-  pure (.bytes length, ← `(Noctium.Wire.ScalarCodec.encodeFrame $(← wireCodecTerm target) $value
-    $(quote length) (by decide)))
+  let term ← if target == value.type then pure value.term
+    else `(Noctium.Expr.cast $(← tyTerm target) $(value.term))
+  pure (bytes length (← `(Noctium.Wire.ScalarCodec.encodeFrame $(← wireCodecTerm target) $term
+    $(quote length) (by decide))) (value.moved (.encode value.type length)))
 
-private def lowerDecode (lower : Lower) (site : Syntax) (decoder : Decoder)
-    (targetSource : TSyntax `nltype) (value : Tree) :
-    CommandElabM (Ty × TSyntax `term) := do
-  let target ← readTy targetSource
-  let bytes := bytesOf lower site "byte decoding requires a Bytes expression" value
-  match decoder with
-  | .wire =>
-    let (source, value) ← lower value
-    pure (target, ← scalarDeserializeTerm targetSource target source value)
-  | .canonical =>
-    let (length, value) ← bytes
-    if let .error message := Wire.canonicalDecoder target length then throwErrorAt site message
-    pure (target, ← `(Noctium.Wire.decodeWith
-      (Noctium.Wire.canonicalDecoder $(← tyTerm target) $(quote length)) (by decide) $value))
-  | .reducing =>
-    let (length, value) ← bytes
-    if let .error message := Wire.reducingDecoder target length then throwErrorAt site message
-    pure (target, ← `(Noctium.Wire.decodeWith
-      (Noctium.Wire.reducingDecoder $(← tyTerm target) $(quote length)) (by decide) $value))
+private def lowerDecode (walk : Walk) (scope : NameScope) (site : Syntax) (canonical : _root_.Bool)
+    (target : TSyntax `nltype) (value : Tree) : CommandElabM Checked := do
+  let target ← readTy target
+  let (length, value) ←
+    bytesOf walk scope site "byte decoding requires a Bytes expression" value
+  let check := if canonical then Wire.canonicalDecoder target length
+    else Wire.reducingDecoder target length
+  if let .error message := check then throwErrorAt site message
+  let decoder ← if canonical then `(Noctium.Wire.canonicalDecoder) else `(Noctium.Wire.reducingDecoder)
+  let operation := if canonical then Helpers.BytesOp.fromBytes target length
+    else .reduceBytes target length
+  pure (.named (target, none) (← `(Noctium.Wire.decodeWith
+    ($decoder $(← tyTerm target) $(quote length)) (by decide) $(value.term))) (value.moved operation))
 
-def lowerBytes (lower : Lower) (site : Tree) :
-    ByteForm Tree → CommandElabM (Ty × TSyntax `term)
-  | .digestLiteral text => do
-    let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat
-    if bytes.length > 32 then throwErrorAt site "Bytes32 string literal exceeds 32 UTF-8 bytes"
-    let values ← natListTerm (bytes ++ List.replicate (32 - bytes.length) 0)
-    pure (.bytes 32, ← `(Noctium.Expr.bytes32Literal $values))
-  | .literal length text => lowerLiteral site length.getNat text
-  | .byte value index => lowerByte lower site value index
-  | .reverse .digest value => do
-    pure (.bytes 32, ← `(Noctium.Expr.reverseBytes32 $(← lowerAs lower value (.bytes 32))))
-  | .reverse .string value => do
-    let (length, value) ← bytesOf lower site "reverseBytes requires a Bytes expression" value
-    pure (.bytes length, ← `(Noctium.Expr.reverseBytes $value))
-  | .slice value start stop => lowerSlice lower site value start.getNat stop.getNat
-  | .concat left right => lowerConcat lower site left right
-  | .convert conversion value => lowerConversion lower site conversion value
-  | .encode value length => lowerEncode lower site value length.getNat
-  | .serialize value length => do
-    let (type, value) ← lower value
-    pure (.bytes length.getNat, ← scalarSerializeTerm length type value length.getNat)
-  | .decode decoder target value => lowerDecode lower site decoder target value
+private def lowerWire (walk : Walk) (scope : NameScope) (targetSource : TSyntax `nltype)
+    (value : Tree) : CommandElabM Checked := do
+  let target ← scope.readType targetSource
+  let value ← walk scope value
+  let term ← scalarDeserializeTerm targetSource target.1 value.type value.term
+  let trace := match value.type with
+    | .bytes length => value.moved (.deserialize target.1 length)
+    | _ => .undetermined
+  pure (.named target term trace)
+
+def lowerBytes (walk : Walk) (scope : NameScope) (site : Tree) :
+    ByteForm Tree → CommandElabM Checked
+  | .digestLiteral text => plain do
+    let values := text.getString.toUTF8.data.toList.map UInt8.toNat
+    if values.length > 32 then throwErrorAt site "Bytes32 string literal exceeds 32 UTF-8 bytes"
+    let values ← natListTerm (values ++ List.replicate (32 - values.length) 0)
+    pure (raw (.bytes 32, ← `(Noctium.Expr.bytes32Literal $values)))
+  | .literal length text => plain do raw <$> lowerLiteral site length.getNat text
+  | .byte value index => plain (lowerByte walk scope site value index)
+  | .reverse .digest source => plain do
+    let value ← walkAs walk scope source (.bytes 32)
+    pure (bytes 32 (← `(Noctium.Expr.reverseBytes32 $(value.term))) value.trace.reverse)
+  | .reverse .string value => plain do
+    let (length, value) ← bytesOf walk scope site "reverseBytes requires a Bytes expression" value
+    pure (bytes length (← `(Noctium.Expr.reverseBytes $(value.term))) value.trace.reverse)
+  | .slice value start stop => plain (lowerSlice walk scope site value start.getNat stop.getNat)
+  | .concat left right => plain (lowerConcat walk scope site left right)
+  | .convert conversion value => plain (lowerConversion walk scope site conversion value)
+  | .encode value length => plain (lowerEncode walk scope site value length.getNat)
+  | .serialize value lengthSite => do
+    let value ← walk scope value
+    let length := lengthSite.getNat
+    pure (bytes length (← scalarSerializeTerm lengthSite value.type value.term length)
+      (value.moved (.serialize value.type length)))
+  | .decode .wire target value => lowerWire walk scope target value
+  | .decode .canonical target value => plain (lowerDecode walk scope site Bool.true target value)
+  | .decode .reducing target value => plain (lowerDecode walk scope site Bool.false target value)
+where
+  plain (rule : CommandElabM Checked) := withoutNominals walk scope site fun _ => rule
 
 def bytesMayFail (mayFail : Tree → _root_.Bool) :
     ByteForm Tree → _root_.Bool
@@ -156,57 +177,5 @@ def bytesMayFail (mayFail : Tree → _root_.Bool) :
   | .decode .reducing _ value => mayFail value
   | .encode value length => length.getNat < 32 || mayFail value
   | .concat left right => mayFail left || mayFail right
-
-private abbrev Traced := LeafTrace × Option Ty
-
-private def moved (value : Traced) (operation : Ty → Helpers.BytesOp) (result : Ty) : Traced :=
-  let trace := match value with
-    | (.raw, _) => .raw
-    | (trace, some type) => .ofBytesOp (operation type) [trace]
-    | (_, none) => .undetermined
-  (trace, some result)
-
-private def concatTrace : Traced → Traced → Traced
-  | (left, some (.bytes leftLength)), (right, some (.bytes rightLength)) =>
-    (left.append leftLength rightLength right, some (.bytes (leftLength + rightLength)))
-  | (.raw, _), (.raw, _) => (.raw, none)
-  | _, _ => (.undetermined, none)
-
-private def decodeTrace (decoder : Decoder) (target : Ty) : Traced → Traced
-  | (.raw, _) => (.raw, some target)
-  | (trace, some (.bytes length)) =>
-    let operation := match decoder with
-      | .wire => Helpers.BytesOp.deserialize target length
-      | .canonical => .fromBytes target length
-      | .reducing => .reduceBytes target length
-    (.ofBytesOp operation [trace], some target)
-  | _ => (.undetermined, some target)
-
-def bytesTrace (trace : Tree → CommandElabM (LeafTrace × Option Ty)) :
-    ByteForm Tree → CommandElabM (LeafTrace × Option Ty)
-  | .digestLiteral _ => pure (.raw, some (.bytes 32))
-  | .literal length _ => pure (.raw, some (.bytes length.getNat))
-  | .byte value index => do
-    let index := index.getNat
-    pure ((← trace value).1.slice index (index + 1), some (.uint 255))
-  | .reverse _ value => do
-    let (value, type) ← trace value
-    pure (value.reverse, type)
-  | .slice value start stop => do
-    let (start, stop) := (start.getNat, stop.getNat)
-    pure ((← trace value).1.slice start stop, some (.bytes (stop - start)))
-  | .concat left right => return concatTrace (← trace left) (← trace right)
-  | .convert .fromScalar value => return moved (← trace value) .toBytes32 (.bytes 32)
-  | .convert .fromNative value => do
-    let (encoded, _) := moved (← trace value) .toBytes32 (.bytes 32)
-    pure ((encoded.slice 0 31).append 31 1 .raw, some (.bytes 32))
-  | .convert .toNative value => return moved (← trace value) (fun _ => .degradeToNative) .native
-  | .encode value length =>
-    return moved (← trace value) (.encode · length.getNat) (.bytes length.getNat)
-  | .serialize value length =>
-    return moved (← trace value) (.serialize · length.getNat) (.bytes length.getNat)
-  | .decode decoder target value => do
-    let target := (← readCircuitSourceType target Bool.true Bool.true).type
-    return decodeTrace decoder target (← trace value)
 
 end Noctium.Frontend.Core.Internal

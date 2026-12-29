@@ -58,12 +58,18 @@ ONLY = {
         "flags": "Payload flagsWire", "either": "Payload eitherWire",
     },
 }
+CASTS = [
+    "cast(UInt 8, score)", "cast(FormCases.Score, small)", "cast(FormCases.Score, 1)",
+    "cast(UInt 8, cast(FormCases.Score, small))", "cast(Native, amount)",
+    "cast(FormCases.Amount, number)", "cast(Native, cast(FormCases.Amount, number))",
+    "cast(Native, score)", "serialize(score, 3)",
+]
 VALUES = {
     "core": [*TYPES, "phase", "1", "shieldedBurnKey()", "missing", 'assert(flag, "held", small)',
              'assert(flag, "held", digest)', 'assert(flag, "held", flag)', "sub(small, small)",
              "byteAt(shieldedBurnKey(), 0)", "serialize(shieldedBurnKey(), 34)",
              "toBytes32(byteAt(shieldedBurnKey(), 0))",
-             "deserialize(Curve25519Base, serialize(shieldedBurnKey(), 34))"],
+             "deserialize(Curve25519Base, serialize(shieldedBurnKey(), 34))", *CASTS],
     "authored": [*TYPES, *ONLY["authored"], "1", "missing", "witness FormCases.lookup(number)",
                  "tuple(small, flag)", "tuple(wide, flag)", "default(Unit)", "tuple(score, flag)",
                  "vector(small, small)", "some(small)", "some(score)", "tuple(pair, status)",
@@ -74,7 +80,12 @@ SPREADS = ["..flags, flag", "flag, ..flags", "..tuple(small, flag), digest", "..
            "..pair", "..small", "small, ..short, small", "..tuple(score, flag), score", "..default(Unit)",
            "small, ..vector(small, wide)", "..some(small)", "1, number", "number, 1", "small, 1, number",
            "some(1), some(number)", "some(number), some(1)"]
-NEAR = [("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "digest"),
+NEAR = [("cast(UInt 8, score)", "small"), ("cast(FormCases.Score, small)", "score"),
+        ("cast(FormCases.Score, small)", "level"), ("cast(Native, amount)", "number"),
+        ("cast(FormCases.Amount, number)", "amount"), ("cast(FormCases.Amount, number)", "score"),
+        ("cast(UInt 8, score)", "score"), ("cast(Native, amount)", "amount"), ("score", "amount"),
+        ("cast(FormCases.Score, small)", "cast(FormCases.Amount, number)"),
+        ("shieldedBurnKey()", "digest"), ('assert(flag, "held", digest)', "digest"),
         ('assert(flag, "held", flag)', "flag"), ("small", "wide"), ("score", "level"), ("score", "small"), ("amount", "number"),
         ("digest", "short"), ("kp", "rp"), ("ks", "es"), ("jp", "js"), ("phase", "score"),
         ("status", "other"), ("pair", "status"), ("tuple(small, flag)", "tuple(wide, flag)"),

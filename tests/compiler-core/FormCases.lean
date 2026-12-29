@@ -121,6 +121,12 @@ private def resultTypes (record : Json) : List String :=
     | _ => if ["nominal", "enum"].any fun word => (text.splitOn word).length > 1 then nominalTypes else []
   | _ => []
 
+private partial def namesNominal (source : Syntax) : _root_.Bool :=
+  source.isIdent && nominalTypes.contains source.getId.toString ||
+    source.getArgs.any namesNominal
+
+private def triedTypes : List String := nominalTypes ++ ["UInt 8", "Bool", "Bytes32"]
+
 private def byteLength? : String → Option Nat
   | "Bytes32" => some 32
   | text => if text.startsWith "Bytes " then (text.drop 6).toNat? else none
@@ -157,7 +163,8 @@ elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr
       end)
   let first ← caseRecord name (← circuit (← `(nltype| Native)))
   let mut records := [first]
-  for found in resultTypes first do
+  let nominal := inputs.any (fun (_, type) => namesNominal type) || namesNominal value
+  for found in if nominal then triedTypes else resultTypes first do
     if let .ok type := Parser.runParserCategory (← getEnv) `nltype found then
       records := records ++ [← caseRecord name (← circuit ⟨type⟩)]
   if let some length := (resultTypes first).head?.bind byteLength? then

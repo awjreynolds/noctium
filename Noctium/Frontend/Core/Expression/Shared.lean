@@ -1,4 +1,5 @@
 import Lean.Data.EditDistance
+import Noctium.AddressRole
 import Noctium.Frontend.Surface.Tree
 import Noctium.Helpers
 import Noctium.IR
@@ -420,6 +421,130 @@ def lowerAs (lower : Lower) (source : Surface.Tree) (type : Ty) :
   if let some numeral ← numeralAs? source type then return numeral
   let (found, value) ← lower source
   coerceExpression source found type value
+
+inductive NominalType
+  | uint (type : NominalUIntType)
+  | field (type : NominalFieldType)
+  deriving BEq
+
+inductive NominalMode
+  | ignored
+  | uint
+  | field
+
+def enumForOrdinal (ordinal : Option NominalUIntType) : CommandElabM (Option NominalEnumType) := do
+  let some ordinal := ordinal | return none
+  let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
+  return (registry.find? (·.2.ordinalType == ordinal)).map Prod.snd
+
+structure NameScope where
+  bindings : Bindings
+  nominalUInts : List (String × Option NominalUIntType) := []
+  nominalFields : List (String × Option NominalFieldType) := []
+  traces : List (String × LeafTrace) := []
+  mode : NominalMode := .ignored
+
+structure Checked where
+  type : Ty
+  term : TSyntax `term
+  nominal : Option NominalType
+  trace : LeafTrace
+  deriving Inhabited
+
+abbrev Walk := NameScope → Surface.Tree → CommandElabM Checked
+
+def Checked.named (type : Ty × Option NominalType) (term : TSyntax `term) (trace : LeafTrace) :
+    Checked :=
+  {type := type.1, term, nominal := type.2, trace}
+
+def Checked.moved (value : Checked) (operation : Helpers.BytesOp) : LeafTrace :=
+  match value.trace with
+  | .raw => .raw
+  | trace => .ofBytesOp operation [trace]
+
+def raw (value : Ty × TSyntax `term) : Checked := .named (value.1, none) value.2 .raw
+
+def NameScope.bind (scope : NameScope) (name : String) (value : Checked) (reference : TSyntax `term) :
+    NameScope := {scope with
+  bindings := (name, value.type, reference) :: scope.bindings
+  nominalUInts := (name, match value.nominal with | some (.uint type) => some type | _ => none) ::
+    scope.nominalUInts.filter (·.1 != name)
+  nominalFields := (name, match value.nominal with | some (.field type) => some type | _ => none) ::
+    scope.nominalFields.filter (·.1 != name)
+  traces := (name, value.trace) :: scope.traces}
+
+def NameScope.nominal? (scope : NameScope) (name : String) : Option NominalType :=
+  match scope.mode with
+  | .ignored => none
+  | .uint => (scope.nominalUInts.lookup name).join.map .uint
+  | .field => (scope.nominalFields.lookup name).join.map .field
+
+def NameScope.readType (scope : NameScope) (type : TSyntax `nltype) :
+    CommandElabM (Ty × Option NominalType) := do
+  match scope.mode with
+  | .ignored => pure (← readTy type, none)
+  | .uint =>
+    let source ← readCircuitSourceType type
+    pure (source.type, source.nominalUInt.map .uint)
+  | .field =>
+    let source ← readCircuitSourceType type Bool.true
+    pure (source.type, source.nominalField.map .field)
+
+def mentionsNominal (names : List (String × Option α)) (typeKind : Option Name) (source : Syntax) :
+    _root_.Bool :=
+  match source with
+  | .ident _ _ name _ => names.any fun (bound, nominal) => bound == name.toString && nominal.isSome
+  | .node _ kind children =>
+    typeKind == some kind ||
+      children.attach.any fun ⟨child, _⟩ => mentionsNominal names typeKind child
+  | _ => Bool.false
+termination_by sizeOf source
+decreasing_by
+  rename_i inside
+  have := Array.sizeOf_lt_of_mem inside
+  simp +arith
+  omega
+
+def NameScope.mentionsUInt (scope : NameScope) (source : Syntax) : _root_.Bool :=
+  mentionsNominal scope.nominalUInts (some ``nominalUIntTypeName) source
+
+def NameScope.mentionsField (scope : NameScope) (source : Syntax) : _root_.Bool :=
+  mentionsNominal scope.nominalFields none source
+
+def requireNumeric (site : Syntax) (value : Checked) : CommandElabM Unit := do
+  let some (.uint ordinal) := value.nominal | return
+  if (← enumForOrdinal (some ordinal)).isSome then
+    throwErrorAt site "cast an enum to UInt before arithmetic or order comparison"
+
+def requireSameNominal (site : Syntax) (left right : Checked)
+    (message : String → String) : CommandElabM Unit := do
+  if left.nominal == right.nominal then return
+  let kind := match left.nominal <|> right.nominal with
+    | some (.field _) => "nominal Field"
+    | _ => "nominal UInt"
+  throwErrorAt site (message kind)
+
+def withoutFields (walk : Walk) (scope : NameScope) (site : Surface.Tree)
+    (rule : CommandElabM Checked) : CommandElabM Checked := do
+  let .field := scope.mode | rule
+  if scope.mentionsField site then
+    throwErrorAt site "nominal Field values require an explicit cast before this operation"
+  walk {scope with mode := .uint} site
+
+def withoutNominals (walk : Walk) (scope : NameScope) (site : Surface.Tree)
+    (rule : Lower → CommandElabM Checked) : CommandElabM Checked :=
+  withoutFields walk scope site do
+    if let .uint := scope.mode then
+      throwErrorAt site "nominal UInt values require an explicit cast before this operation"
+    rule fun source => do
+      let value ← walk scope source
+      pure (value.type, value.term)
+
+def walkAs (walk : Walk) (scope : NameScope) (source : Surface.Tree) (type : Ty) :
+    CommandElabM Checked := do
+  if let some numeral ← numeralAs? source type then return raw (type, numeral)
+  let value ← walk scope source
+  pure {value with type, term := ← coerceExpression source value.type type value.term}
 
 def nativeExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
   | [] => `(([] : List (Noctium.Expr Noctium.Ty.native)))

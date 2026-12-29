@@ -6,14 +6,17 @@ import Noctium.GuardedExpression
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
-def lowerAggregate (site : Tree) :
-    Aggregate Tree → CommandElabM (Ty × TSyntax `term)
-  | .defaultScalar target => do
-    let target ← readTy target
-    if let .bytes length := target then
+def lowerAggregate (walk : Walk) (scope : NameScope) (site : Tree) :
+    Aggregate Tree → CommandElabM Checked
+  | .defaultScalar target => withoutFields walk scope site do
+    let target ← scope.readType target
+    if let (.uint, none) := (scope.mode, target.2) then
+      throwErrorAt site "nominal UInt values require an explicit cast before this operation"
+    if let .bytes length := target.1 then
       if length > maxByteLiteralLength then
         throwErrorAt site "byte default exceeds the materialization budget"
-    pure (target, ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target)))
+    let term ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target.1))
+    pure (.named target term .raw)
   | .branch .. | .either .. | .present _ | .absentScalar _ | .absentNamed _ | .absentPayload _
   | .defaultPayload _ | .record .. | .sequence .. | .payloadVector .. | .slice .. | .field ..
   | .element .. | .enumTag _ | .enumMember .. | .enumCast .. | .enumDecode .. | .codec .. =>
@@ -24,13 +27,5 @@ def aggregateMayFail : Aggregate Tree → _root_.Bool
   | .absentPayload _ | .defaultPayload _ | .record .. | .sequence .. | .payloadVector ..
   | .slice .. | .field .. | .element .. | .enumTag _ | .enumMember .. | .enumCast ..
   | .enumDecode .. | .codec .. => Bool.false
-
-def aggregateTrace : Aggregate Tree → CommandElabM (LeafTrace × Option Ty)
-  | .defaultScalar target =>
-    return (.raw, some (← readCircuitSourceType target Bool.true Bool.true).type)
-  | .branch .. | .either .. | .present _ | .absentScalar _ | .absentNamed _ | .absentPayload _
-  | .defaultPayload _ | .record .. | .sequence .. | .payloadVector .. | .slice .. | .field ..
-  | .element .. | .enumTag _ | .enumMember .. | .enumCast .. | .enumDecode .. | .codec .. =>
-    pure (.undetermined, none)
 
 end Noctium.Frontend.Core.Internal
