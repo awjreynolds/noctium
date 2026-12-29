@@ -28,7 +28,7 @@ impl Project {
             std::env::temp_dir().join(format!("noctium-session-{:032x}", rand::random::<u128>()));
         fs::create_dir(&path).unwrap();
         fs::write(path.join("Contract.lean"), "first").unwrap();
-        Self(path)
+        Self(fs::canonicalize(path).unwrap())
     }
     fn run<'a>(&self, args: &[&str], chain: &'a Fixture) -> std::result::Result<View, &'a str> {
         block_on(session::run(
