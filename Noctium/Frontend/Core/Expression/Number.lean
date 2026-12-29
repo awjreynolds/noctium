@@ -173,7 +173,7 @@ def lowerNumber (lower : Lower) (env : Bindings)
     let (type, yes, no) ← joinOperands site yes no (← lower yes) (← lower no)
     pure (type, ← `(Noctium.Expr.select $condition $yes $no))
   | .conditional .call condition yes no => lowerConditional lower env site condition yes no
-  | .conditional .words _ _ _ => throwErrorAt site "unsupported Noctium expression"
+  | .conditional .words _ _ _ => throwErrorAt site "use ite(condition, yes, no) here instead of if condition then yes else no"
 
 def numberMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) :
     Number (TSyntax `nlexpr) → _root_.Bool
