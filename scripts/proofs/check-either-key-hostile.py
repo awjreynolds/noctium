@@ -41,7 +41,7 @@ SEARCH_ENDS = {"searched", "searched, step limit", "the constraints on equal cel
                "helper cells inside the hash, not searched"}
 STATEMENT = "the public statement or a constant"
 FIELDS = {"commit", "contract", "circuitSha256", "testFiles", "situations", "wires", "named",
-          "statementCases", "casesWithControlContract", "changedCases", "differences"}
+          "statementCases", "casesWithControlContract", "controlContract", "changedCases", "differences"}
 
 
 def verdicts(case, refused):
@@ -244,7 +244,8 @@ def recorded(reports, tables, differences):
     report = reports[0]
     tests = [ROOT / "tests/EitherKey/Hostile.lean",
              *sorted((ROOT / "runtime/examples/hostile_wires").glob("*.rs"))]
-    wires = [row for table in tables for row in table if row[2] != "statement"]
+    cases = {other["contract"]: sum(row[2] != "statement" for row in table)
+             for other, table in zip(reports, tables, strict=True)}
     found = {"contract": report["contract"], "circuitSha256": report["digest"],
              "testFiles": {str(path.relative_to(ROOT)): sha256(path.read_bytes()).hexdigest()
                            for path in tests},
@@ -255,7 +256,9 @@ def recorded(reports, tables, differences):
                        for scenario in report["scenarios"] for case in scenario["cases"]
                        if case["way"] == "followed" and not case["name"].startswith("row ")],
              "statementCases": sum(row[2] == "statement" for row in tables[0]),
-             "casesWithControlContract": len(wires), "differences": differences}
+             "casesWithControlContract": sum(cases.values()),
+             "controlContract": {"circuitSha256": reports[1]["digest"],
+                                 "cases": cases["EitherKeyControl"]}, "differences": differences}
     return found | {"changedCases": counted(found)}
 
 
@@ -310,6 +313,11 @@ def check_record(record, circuit, root=ROOT):
         found = [row["case"] for row in record["named"] if row["situation"] == name]
         expect(found == cases, f"{name}: another list of named cases")
     expect(record["changedCases"] == counted(record), "the wires do not add up to the changed cases")
+    control = record["controlContract"]
+    expect(set(control) == {"circuitSha256", "cases"} and control["cases"] > 0
+           and control["circuitSha256"] != record["circuitSha256"], "no control contract")
+    expect(record["casesWithControlContract"] == control["cases"] + record["changedCases"]
+           + len(record["situations"]), "the two contracts do not add up to all cases")
     expect(record["differences"] == 0, "Midnight and the model differ")
 
 

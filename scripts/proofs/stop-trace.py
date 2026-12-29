@@ -128,7 +128,8 @@ def build(root, live):
     require(kernel["theorem"] == CHECKER["THEOREM"], "the second checker read another theorem")
     require(kernel["axioms"].split() == sorted(CHECKER["AXIOMS"]), "the theorem has other axioms")
     HOSTILES["check_record"](hostile, literal, root)
-    require(f"- {hostile['changedCases']:,} changed values for this contract" in claim,
+    require(f"- {hostile['changedCases']:,} changed values for this contract" in claim
+            and f"({hostile['casesWithControlContract']:,} cases together" in claim,
             "the hostile test has another number of values than the claim")
     counts = ("commit", "testFiles", "changedCases", "casesWithControlContract", "differences")
     image, found = live["node"].split("@")

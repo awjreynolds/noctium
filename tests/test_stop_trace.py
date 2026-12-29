@@ -23,7 +23,7 @@ NOT_COMPARED = re.compile(
     r"(block|transaction|readAtBlock))))")
 CLAIM = f"""# A synthetic claim
 One exact file: `EitherKey.stop.zkir`, 13,698 bytes, SHA-256 {SIGNED}, for a test.
-- 5,329 changed values for this contract were tried.
+- 5,329 changed values for this contract were tried (13,479 cases together).
 ## What you trust
 The model. The hash of Midnight.
 ## What is not promised
@@ -176,8 +176,8 @@ class StopTrace(unittest.TestCase):
         self.hostile["testFiles"][HOSTILE_TEST] = digest((self.root / HOSTILE_TEST).read_bytes())
         self.records()
         self.refuses("Hostile.lean is another file than", build(self.root, self.live))
-        wire = self.hostile["wires"]["%v0"]
-        self.hostile["changedCases"], wire["cases"], wire["accepted"] = 5330, wire["cases"] + 1, 1
+        self.hostile |= {"changedCases": 5330, "casesWithControlContract": 13480}
+        self.hostile["wires"]["%v0"] |= {"cases": 12, "accepted": 1}
         self.records()
         self.refuses("another number of values than the claim")
 

@@ -178,7 +178,7 @@ class CompareHostileValues(unittest.TestCase):
 
 
 RECORD_ONLY = re.compile(
-    r"commit|statementCases|casesWithControlContract|testFiles\..+\.rs"
+    r"commit|statementCases|controlContract\.circuitSha256|testFiles\..+\.rs"
     r"|wires\.%\w+\.values|named\.\d+\.(changed\.\d+( missing| twice)?|changed\.added|refusedBy)"
     r"|situations\.wrong code\.publicTestCode"
     r"|situations\.(wrong code|stopped, code B)\.publicInputs\.(%input__noctium_bytes_[ab]_[01])"
@@ -220,6 +220,9 @@ class Record(unittest.TestCase):
                 ("%v0 has another entry", {"wires": wires | {"%v0": first | {"note": 1}}}),
                 ("another named case", {"named": [KEPT["named"][0] | {"note": 1}, *KEPT["named"][1:]]}),
                 ("the wires do not add up", {"changedCases": 5328}),
+                ("the two contracts do not add up", {"casesWithControlContract": 5334}),
+                ("no control contract", {"casesWithControlContract": 5334, "controlContract": {
+                    "circuitSha256": KEPT["circuitSha256"], "cases": 0}}),
                 ("Midnight and the model differ", {"differences": 1}),
                 ("another list of situations", {"situations": {}}),
                 ("code A: another honest verdict", {"situations": KEPT["situations"] | {
@@ -230,6 +233,16 @@ class Record(unittest.TestCase):
                 ("code A: another list of named", {"named": KEPT["named"][1:]})):
             with self.subTest(reason=reason):
                 self.refuses(reason, KEPT | change)
+
+    def test_counts_the_cases_of_both_contracts(self):
+        code = {f"%input_code_byte_{i}": ["3"] for i in range(32)}
+        reports = [given()[0], given()[0] | {"contract": "EitherKeyControl", "digest": "cd"}]
+        for scenario in reports[0]["scenarios"]:
+            scenario["wires"] |= code
+        tables = [compare(*given(), EXPECTED)[0] for _ in reports]
+        found = CHECKER["recorded"](reports, tables, 0)
+        self.assertEqual((found["casesWithControlContract"], found["controlContract"]),
+                         (14, {"circuitSha256": "cd", "cases": 7}))
 
     def test_counts_each_case_once(self):
         report, _ = given()
