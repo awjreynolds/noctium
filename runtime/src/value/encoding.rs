@@ -368,25 +368,29 @@ pub(crate) fn aligned_call_returns(values: &[(String, Value)]) -> Result<Aligned
     aligned_call_values(values.iter().map(|(_, value)| value))
 }
 
+pub(crate) fn call_fields(value: &Value) -> Result<Vec<Fr>> {
+    value.validate()?;
+    let mut fields = Vec::new();
+    match value {
+        Value::Bytes(_) => aligned_bytes(value)?.value_only_field_repr(&mut fields),
+        Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
+            aligned_opaque_bytes(value)?.value_only_field_repr(&mut fields)
+        }
+        Value::OpaqueString(_) => aligned_opaque_string(value)?.value_only_field_repr(&mut fields),
+        Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
+        Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
+        Value::Foreign(value) => fields.extend(value.encode()?),
+        _ => fields.push(value.field_encoding()?),
+    }
+    Ok(fields)
+}
+
 pub(crate) fn aligned_call_values<'a>(
     values: impl Iterator<Item = &'a Value>,
 ) -> Result<AlignedValue> {
     let mut fields = Vec::new();
     for value in values {
-        value.validate()?;
-        match value {
-            Value::Bytes(_) => aligned_bytes(value)?.value_only_field_repr(&mut fields),
-            Value::OpaqueBytes(_) | Value::BinaryKey(_) => {
-                aligned_opaque_bytes(value)?.value_only_field_repr(&mut fields)
-            }
-            Value::OpaqueString(_) => {
-                aligned_opaque_string(value)?.value_only_field_repr(&mut fields)
-            }
-            Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
-            Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
-            Value::Foreign(value) => fields.extend(value.encode()?),
-            _ => fields.push(value.field_encoding()?),
-        }
+        fields.extend(call_fields(value)?);
     }
     ensure!(fields.len() <= 256, "too many native call payload fields");
     Ok(aligned_fields(&fields))

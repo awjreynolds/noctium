@@ -79,10 +79,11 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | accepted by the circuit, refused by the ledger | The circuit accepts the change and the ledger refuses it. The replay makes no proof. |
 | no statement that the ledger can read | The runner could not build a statement with matching ledger reads. |
 | skipped ledger read with no public effect | The call skips this read. |
-| not part of the circuit | The runner found no circuit input for this value. |
+| only one possible value, nothing to change | The type has a single value, such as `Bytes 0` or `UIntRange 1`. |
+| tried only with valid values of its type | The replay knows no range for this type, such as a curve point. It didn't try an invalid value. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
 
-In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 
