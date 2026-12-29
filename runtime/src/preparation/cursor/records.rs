@@ -388,4 +388,48 @@ fn probe_order_and_impact_widths() {
         .err()
         .unwrap();
     assert_eq!(err.to_string(), "unbound reference 'first'");
+
+    plan.state[0].kind = json!({"tree":{"map":["Native",{"map":["Native",{"counter":true}]}]}});
+    plan.circuit.inputs = serde_json::from_value(json!([
+        {"name":"outer","type":"Native","visibility":"private"},
+        {"name":"inner","type":"Native","visibility":"private"},
+        {"name":"threshold","type":"UIntRange<18446744073709551616>","visibility":"private"}
+    ]))
+    .unwrap();
+    let comparison = serde_json::from_value(json!({
+        "op":"counterLessThan","slot":0,"destination":"below",
+        "keys":[
+            {"alignment":"field","expression":reference("outer")},
+            {"alignment":"field","expression":reference("inner")}
+        ],
+        "threshold":reference("threshold")
+    }))
+    .unwrap();
+    env.clear();
+    for (name, value) in [
+        ("outer", crate::Value::Native(Fr::from(7u64))),
+        ("inner", crate::Value::Native(Fr::from(9u64))),
+        (
+            "threshold",
+            crate::Value::UInt {
+                number: 301u64.into(),
+                maximum: u64::MAX.into(),
+            },
+        ),
+    ] {
+        let input = probe_instruction(&comparison, &plan, &env, &BTreeMap::new(), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(input.name, name);
+        env.insert(name.to_owned(), value);
+    }
+    assert!(
+        probe_instruction(&comparison, &plan, &env, &BTreeMap::new(), None)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        impact_field_counts(&comparison, &plan).unwrap(),
+        [1, 10, 5, 1, 4]
+    );
 }

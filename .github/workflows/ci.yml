@@ -52,7 +52,7 @@ jobs:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules,divided_folders,families}.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,operation_defaults,source_size,lean_coupling,internal_modules,divided_folders,families}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi
@@ -944,7 +944,7 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --test record_constructor \
               nested_fixed_bytes_record_cell_matches_compact -- --exact --ignored
-      - name: Check circuit loading, ledger names and deployment keys
+      - name: Check circuits, names and keys
         run: |
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --test circuit_loading --test ledger_names --test deployment_keys
