@@ -181,8 +181,7 @@ jobs:
             tests/test_compact_tools.py \
             tests/test_run_{compact_comparisons,identity,python_tests}.py \
             tests/test_runtime_suites.py \
-            tests/test_scalar_review.py \
-            tests/test_scalar_states.py \
+            tests/test_{rehearse_quick,scalar_review,scalar_states}.py \
             tests/test_sdk_counter_finality.py \
             tests/test_sdk_initializer_elaboration.py \
             tests/test_sdk_initializer_finality.py \

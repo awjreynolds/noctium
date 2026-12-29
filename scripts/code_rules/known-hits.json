@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61915, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61904, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
