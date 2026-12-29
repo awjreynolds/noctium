@@ -89,8 +89,10 @@ def expression_status(form):
         args = "" if native else " domain address"
         expansion = 'bytes32("")' if native else 'persistentHashVector32([bytes32("midnight:derive_token"), $domain, $address])'
         rule = "bytes32Literal" if native else "persistentHashVector32"
-        require(f"  | `(nlexpr| {syntax}) => some {parsed}" in READ_HASHES.splitlines(), form)
-        require(f"  | .{name}{args} => do lower (← {name}Source{args})" in LOWER_HASH.splitlines(), form)
+        parsed_rows = [line for line in READ_HASHES.splitlines() if f"nlexpr| {name}(" in line]
+        lowered_rows = [line for line in LOWER_HASH.splitlines() if line.startswith(f"  | .{name} ")]
+        require(parsed_rows == [f"  | `(nlexpr| {syntax}) => some {parsed}"], form)
+        require(lowered_rows == [f"  | .{name}{args} => do lower (← {name}Source{args})"], form)
         body = definition(HASHES, name + "Source").partition(":=")[2].strip()
         require(body == f"`(nlexpr| {expansion})" and rule in EXPRESSIONS, form)
         return "After"

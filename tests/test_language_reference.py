@@ -1,7 +1,7 @@
 import runpy
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 language = runpy.run_path(str(root / "scripts/check-language.py"))
@@ -71,7 +71,7 @@ class LanguageReferenceTests(unittest.TestCase):
             self.assertEqual(status(form), "After")
             for key in ("READ_HASHES", "LOWER_HASH"):
                 branch = next(line for line in env[key].splitlines() if "." + name in line)
-                for replacement in ("", branch + " changed", branch.replace(name, "other")):
+                for replacement in ("", branch + " changed", branch.replace(name, "other"), branch + "\n" + branch):
                     with self.subTest(form=form, key=key, replacement=replacement), patch.dict(
                         env, {key: env[key].replace(branch, replacement)}
                     ), self.assertRaisesRegex(ValueError, "Review whole-call coverage"):
