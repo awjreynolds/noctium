@@ -7,7 +7,7 @@ In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example,
 Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
-- A `Snapshot` holds the current test state. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
+- A `Snapshot Token` holds the current test state of `Token`. A call or a reader of another contract does not compile with it. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
 - `do` runs steps in order. `let a ← call ...` expects success and names the resulting state `a`. `refuse` checks the exact refusal text and returns the unchanged state for the next step.
 - `Option Nat` distinguishes a stored number such as `some 0` from a missing key, `none`.
 - `Check Unit` describes a check with no useful return value on success. `unless` runs the following action only when the condition fails. `throw` ends the test with your message.
@@ -22,7 +22,7 @@ test_interface Token
 private def claim (account base bonus : Nat) :=
   Token.claim (account := account) (base := base) (bonus := bonus)
 
-private def balances (s : Snapshot) (left : Nat) (eight : Option Nat) : Check Unit := do
+private def balances (s : Snapshot Token) (left : Nat) (eight : Option Nat) : Check Unit := do
   unless Token.reserve s == some left do throw "wrong reserve"
   unless Token.balances s 7 == some 12 do throw "wrong balance for 7"
   unless Token.balances s 8 == eight do throw "wrong balance for 8"

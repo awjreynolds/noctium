@@ -18,7 +18,7 @@ private def send (signer sender receiver amount : Nat) :=
   Mine.transfer (secret := key signer) (sender := account sender)
     (receiver := account receiver) (amount := amount)
 
-private def checkBooks (s : Snapshot) (alice bob : Nat) : Check Unit := do
+private def checkBooks (s : Snapshot Mine) (alice bob : Nat) : Check Unit := do
   unless Mine.balances s (account 2) == some alice do throw "wrong Alice balance"
   unless Mine.balances s (account 3) == some bob do throw "wrong Bob balance"
   unless Mine.supply s == some (alice + bob) do throw "wrong supply"
