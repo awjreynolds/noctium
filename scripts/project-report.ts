@@ -93,8 +93,8 @@ export function coverage({ accepted, refused, refusedBeforeCircuit = 0 }: { acce
 
 type Files = Map<string, Buffer | string>
 type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
-type Call = { operation: string, refused: boolean, preparationRefusal?: string }
-type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
+type Call = { operation: string, contract?: string, refused: boolean, preparationRefusal?: string }
+type ReplayRecord = Call | { refusedDeployment: string, constructor: object, reason?: string } | { deployed: string, constructor: object, after: object }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
 
@@ -140,27 +140,29 @@ function compileModules(project: string, work: string, deps: Record<string, stri
 export const suiteCommand = (output: string) => `import Tests
 import Noctium.Testing
 #eval show IO Unit from do
+  let some runner ← IO.getEnv "NOCTIUM_TEST_RUNNER" | throw (IO.userError "missing test runner")
   if tests.isEmpty then throw (IO.userError "empty test suite")
+  let session ← Noctium.Testing.hashSession runner
   let mut rows := #[]
   let mut calls := #[]
   for test in tests do
     let label := test.kind ++ " " ++ test.name
-    match test.check.run calls with
+    match ← test.check.runNative calls session with
     | .error reason => throw (IO.userError ("suite did not pass, " ++ label ++ ": " ++ reason))
     | .ok (_, next) =>
-      unless next.size > calls.size do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
+      unless (next.extract calls.size).any (!·.isDeployment) do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
       calls := next
       let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name), ("result", .str "pass")]
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
-    ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
+    ("calls", .arr (← Noctium.Testing.changedCalls calls session))]).compress
 `
 
 function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
-    { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
+    { ...process.env, LEAN_PATH: work + delimiter + search, NOCTIUM_TEST_RUNNER: runnerPath }, suiteCommand(output))
   return parseReplay(readFileSync(output, "utf8"))
 }
 
@@ -172,8 +174,8 @@ function moduleFacts(modules: string[], work: string, search: string) {
   return modules.map(name => ({ name, ...proved[name], ...read[name] }))
 }
 
-export function replayCounts(calls: Call[], operation: string): Counts {
-  const selected = calls.filter(call => call.operation === operation)
+export function replayCounts(calls: Call[], operation: string, contract?: string): Counts {
+  const selected = calls.filter(call => call.operation === operation && (call.contract === undefined || call.contract === contract))
   const refused = selected.filter(call => call.refused).length
   const refusedBeforeCircuit = selected.filter(call => call.preparationRefusal).length
   return { accepted: selected.length - refused, refused: refused - refusedBeforeCircuit, refusedBeforeCircuit }
@@ -189,9 +191,11 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
     writePack(compiled, artifacts)
     run(runner, ["check-replay", compiled])
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
-    const deployments = records.length - callCount
+    const deployed = records.filter(row => "deployed" in row).length
+    const deployments = records.length - callCount - deployed
     const early = records.filter(row => "operation" in row && row.preparationRefusal).length
-    const prefix = deployments ? `PASS native constructor replay (${deployments} refused)\n` : ""
+    const prefix = (deployed ? `PASS native constructor replay (${deployed} accepted)\n` : "") +
+      (deployments ? `PASS native constructor replay (${deployments} refused)\n` : "")
     if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + (callCount - early) + " calls)."))
       fail("replay call total differs from the suite")
     return exact(stderr, "replay summary")
@@ -225,7 +229,7 @@ function inspect(project: string, work: string) {
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations } = operationRows(project, artifacts, facts, calls)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
-  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length } : missing
+  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length } : missing
   return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -262,7 +266,7 @@ function operationRows(project: string, artifacts: Files, facts, calls: Call[]) 
     const name = contract.name + "." + entry.name
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
     const key = join(project, "keys", name + ".verifier")
-    const counts = replayCounts(calls, entry.name)
+    const counts = replayCounts(calls, entry.name, contract.name)
     const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
       coverage: coverage(counts, name),
       policyDescriptions: Object.fromEntries(rules.get(name) ?? []),

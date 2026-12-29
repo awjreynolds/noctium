@@ -494,6 +494,7 @@ CAPTURE = """
 #eval show IO Unit from do
   for test in tests do
     let (_, rows) ← IO.ofExcept (test.check.run #[])
+    let rows := rows.filter (!·.isDeployment)
     IO.println ("TRACE " ++ (Lean.Json.arr (rows.map (·.json))).compress)
 """
 

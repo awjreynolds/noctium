@@ -1,6 +1,12 @@
 # Test a sequence of claims
 
-Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `call input 1 'base': use a UInt from 0 through 255.`, followed by `claim(account=7)`. Keep real secrets out of tests.
+Generated `sequences` and the localnet test runner lack native hash evaluation, so use a `unit` with `noctium test` for `poseidon2` or `transientHash`.
+
+Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `call input 2 'base': use a UInt from 0 through 255.`, followed by `claim(account=7)`. Keep real secrets out of tests.
+
+Run `noctium test examples/PrivateClaim.lean` to test one file. For `Name.lean`, put the suite in `Name/Tests.lean` and import `Contract`.
+
+Source tests and compiled replay share Midnight’s pinned native hash implementation for `poseidon2` and `transientHash`, so agreement checks the inputs and their order without independently verifying the hash algorithm. See the [fixed digest for domain 3 and inputs 42, 9](../../runtime/tests/validation.rs#L90) and the [Compact comparison](../development/transient-hash.md).
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
@@ -141,6 +147,10 @@ For `assert missing(balances[account]), "already claimed"`, use the assertion te
 These three names are reserved. Choose a different message for an assertion. For a nested `tree` or a record, check membership, assert the result and guard the read with `when known`. An earlier assertion alone leaves the read active during preparation.
 
 The ledger enforces all four rules. Only the duplicate check also constrains the absence result in the circuit. For each `assert missing` in a sampled successful call, replay adds the checked key to the starting map and leaves the other keys, inputs and time alone. Each key gets a separate trial. For example, a registration keeps its free seat, so a full room cannot hide a missing duplicate check. The other three refusals rely on the ledger alone. Without an accepted call, replay reports the missing circuit check. Add a successful case for each entry. In `sequences`, all four kinds count as refusals. An entry with no accepted call still fails the campaign.
+
+For every refused call, replay also gives each sampled acceptance of the same contract entry the refused call’s starting state. Lean evaluates the accepted inputs and time on this state. If ledger rules prevent a circuit check, the result says `not judged`.
+
+Replay checks each deployment against the native constructor, even when no call follows. Use `refuseDeploy` for a failed constructor assertion or a counter decrement below zero. The native refusal must match the source reason.
 
 In report and evidence JSON, `calls` counts calls the circuit checked. Each entry splits those calls into `accepted` and `refused`. The separate `refusedBeforeCircuit` count covers calls stopped by ledger rules.
 

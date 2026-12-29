@@ -13,11 +13,15 @@ use std::{
 };
 use transient_crypto::proofs::Zkir;
 
+#[path = "noctium-replay/deployment.rs"]
+mod deployment;
 #[path = "noctium-replay/dishonest.rs"]
 mod dishonest;
 #[path = "noctium-replay/failure.rs"]
 mod failure;
 use failure::Failure;
+#[path = "noctium-replay/hash.rs"]
+mod hash;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
 struct Operation {
@@ -81,6 +85,16 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
             continue;
         }
         let schema = kind.get("tree").unwrap_or(kind);
+        let mut leaf = schema;
+        let mut depth = 0;
+        while let Some(child) = leaf.get("map").and_then(|parts| parts.get(1)) {
+            depth += 1;
+            leaf = child;
+        }
+        if depth > 16 {
+            let field = state["name"].as_str().unwrap_or("unknown");
+            limits.insert(format!("field {field} has depth {depth}, maximum 16"));
+        }
         let name = schema
             .as_object()
             .and_then(|fields| fields.keys().find(|key| *key != "historic"))
@@ -116,6 +130,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "mapRemove"
                 | "addImmediate"
                 | "subImmediate"
+                | "counterLessThan"
+                | "counterRaiseTo"
+                | "counterLowerTo"
                 | "listLength"
                 | "listHead"
                 | "listPushFront"
@@ -131,7 +148,20 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && matches!(name, "pushFront" | "insert" | "require") {
+        if kind == "step"
+            && matches!(
+                name,
+                "pushFront"
+                    | "insert"
+                    | "require"
+                    | "read"
+                    | "lookup"
+                    | "member"
+                    | "remove"
+                    | "reset"
+                    | "decrement"
+            )
+        {
             continue;
         }
         if !matches!(
@@ -409,6 +439,7 @@ struct Call {
     #[serde(rename = "blockTimeSeconds")]
     block_time_seconds: Option<u64>,
     operation: String,
+    contract: Option<String>,
     inputs: Fields,
     constructor: Option<Fields>,
     #[serde(default)]
@@ -430,11 +461,7 @@ struct Call {
 #[serde(untagged, deny_unknown_fields)]
 enum Record {
     Call(Call),
-    Refusal {
-        #[serde(rename = "refusedDeployment")]
-        refused_deployment: String,
-        constructor: Fields,
-    },
+    Deployment(deployment::Deployment),
 }
 
 impl Call {
@@ -532,6 +559,9 @@ fn operation_name(step: &Instruction) -> &'static str {
         MapRemove { .. } => "mapRemove",
         AddImmediate { .. } => "addImmediate",
         SubImmediate { .. } => "subImmediate",
+        CounterLessThan { .. } => "counterLessThan",
+        CounterRaiseTo { .. } => "counterRaiseTo",
+        CounterLowerTo { .. } => "counterLowerTo",
         ListLength { .. } => "listLength",
         ListHead { .. } => "listHead",
         ListPushFront { .. } => "listPushFront",
@@ -666,6 +696,9 @@ thread_local! {
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["test-hash"] {
+        return hash::run();
+    }
     let [command, dir, rest @ ..] = args.as_slice() else {
         bail!(Failure::Usage)
     };
@@ -719,6 +752,7 @@ fn run() -> Result<()> {
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
+    let mut deployed = 0;
     let mut deployments = 0;
     let mut early = BTreeSet::new();
     let mut accepted = BTreeSet::new();
@@ -727,34 +761,25 @@ fn run() -> Result<()> {
         PHASE.set(("replay", index + 1));
         let call = match record {
             Record::Call(call) => call,
-            Record::Refusal {
-                refused_deployment,
-                constructor,
-            } => {
-                ensure!(!prove, "cannot prove a refused deployment");
-                let mut plans = ops
-                    .iter()
-                    .filter(|(name, _)| {
-                        name.rsplit_once('.')
-                            .is_some_and(|(contract, _)| contract == refused_deployment)
-                    })
-                    .peekable();
-                ensure!(plans.peek().is_some(), "unknown deployment contract");
-                for (_, operation) in plans {
-                    match construct_state(&operation.plan, constructor) {
-                        Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
-                        Err(error)
-                            if error.is::<noctium_runtime::constructor::ConstructorRefusal>() => {}
-                        Err(error) => return Err(error.context("constructor arguments")),
-                    }
+            Record::Deployment(row) => {
+                ensure!(!prove, "cannot prove a deployment");
+                if row.check(&ops, index + 1)? {
+                    deployed += 1;
+                } else {
+                    deployments += 1;
                 }
-                deployments += 1;
                 continue;
             }
         };
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
+        let index = index - deployed;
+        PHASE.set(("replay", index + 1));
+        let mut matches = ops.iter().filter(|(name, op)| {
+            op.plan.entrypoint == call.operation
+                && call.contract.as_ref().is_none_or(|contract| {
+                    name.rsplit_once('.')
+                        .is_some_and(|(owner, _)| owner == contract)
+                })
+        });
         let Some((name, operation)) = matches.next() else {
             bail!("call {} unknown operation", index + 1)
         };
@@ -814,12 +839,15 @@ fn run() -> Result<()> {
         }
     }
     PHASE.set(("reporting results", 0));
+    if deployed > 0 {
+        println!("PASS native constructor replay ({deployed} accepted)");
+    }
     if deployments > 0 {
         println!("PASS native constructor replay ({deployments} refused)");
     }
     println!(
         "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len() - deployments - before_circuit
+        calls.len() - deployed - deployments - before_circuit
     );
     if before_circuit > 0 {
         println!("{before_circuit} calls refused before the circuit by ledger rules.");

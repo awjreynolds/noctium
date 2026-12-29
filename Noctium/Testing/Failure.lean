@@ -172,11 +172,11 @@ def context : EvalContext := {
   jubjubFromBytes32 := fun _ => unavailable .jubjubFromBytes32
 }
 
-def constructorFailure (contract : Contract) (args : EvalEnv) (sites : List (Nat × String)) : String := Id.run do
+def constructorFailure (contract : Contract) (args : EvalEnv) (sites : List (Nat × String)) (ctx : EvalContext) : String := Id.run do
   let ctor := contract.constructor.getD {}
   let run := fun count =>
     ({ ctor with actions := ctor.actions.take count, mapInserts := [], setInserts := [] } : Constructor).run
-      context args contract.state encodeIssue
+      ctx args contract.state encodeIssue
   for (index, message) in sites do
     if let some (.step (.require _) _) := ctor.actions[index]? then
       if (run index).isOk then

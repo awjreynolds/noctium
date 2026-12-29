@@ -24,12 +24,15 @@ pub(super) struct Change {
     refused: Option<bool>,
     #[serde(default)]
     duplicate: bool,
+    #[serde(default, rename = "refusalStart")]
+    refusal_start: bool,
 }
 
 impl Change {
     fn source_call(&self, original: &Call) -> Call {
         Call {
             operation: original.operation.clone(),
+            contract: original.contract.clone(),
             block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
@@ -887,7 +890,9 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            let reason = if change.duplicate {
+            let reason = if change.refusal_start {
+                "refused starting state not judged"
+            } else if change.duplicate {
                 DUPLICATE_UNJUDGED
             } else {
                 NO_READS
@@ -913,6 +918,9 @@ impl Trial<'_> {
     ) {
         let (statement, after) = match outcome {
             Outcome::CircuitRefuses => return,
+            Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.refusal_start => {
+                return self.keep("refused starting state not judged", name);
+            }
             Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.duplicate => {
                 return self.keep(DUPLICATE_UNJUDGED, name);
             }

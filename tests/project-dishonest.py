@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
+from shlex import quote
 import shutil
 import runpy
 import subprocess
@@ -32,7 +33,13 @@ def capture(suite, work):
     assert built.returncode == 0, built.stdout
     recorder = work / "recorder"
     calls = work / "calls.json"
-    recorder.write_text(f'#!/bin/sh\nif [ "$1" = replay ]; then cat > "{calls}"; fi\n')
+    recorder.write_text(f'''#!/bin/sh
+if [ "$1" = replay ]; then
+  tee {quote(str(calls))} | {quote(str(HOST))} "$@"
+else
+  exec {quote(str(HOST))} "$@"
+fi
+''')
     recorder.chmod(0o755)
     path = run("lake", "env", "printenv", "LEAN_PATH").stdout.strip()
     tests = (ROOT / suite / "Tests.lean").read_text()
@@ -41,7 +48,7 @@ def capture(suite, work):
     result = run("lake", "env", "env", f"LEAN_PATH={work}:{path}", "lean", "--stdin",
                  input=f"{tests}\n{runner}\n")
     assert result.returncode == 0, result.stdout + result.stderr
-    accepted = [call for call in json.loads(calls.read_text()) if not call["refused"]]
+    accepted = [call for call in json.loads(calls.read_text()) if "operation" in call and not call["refused"]]
     for call in accepted:
         call.pop("wallet", None)
         call.pop("walletAfter", None)
