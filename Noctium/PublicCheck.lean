@@ -20,7 +20,7 @@ private def snippet (fileMap : FileMap) (stx : Syntax) : String := Id.run do
   return String.intercalate " " ((text.splitOn "\n").map (·.trimAscii.toString))
 
 private def listing (env : Environment) (file : String) (fileMap : FileMap) (commands : Array Syntax)
-    (name : Name) (ep : Entrypoint) : String := Id.run do
+    (name : Name) (state : List StateDecl) (ep : Entrypoint) : String := Id.run do
   let mut sources := []
   let mut aliases := []
   let mut returns := []
@@ -53,7 +53,7 @@ private def listing (env : Environment) (file : String) (fileMap : FileMap) (com
     else match ep.circuit.inputs.find? (·.name == n) with
       | some input => (aliases.lookup input.span).getD n
       | none => n
-  let view := PublicView.operation name ep (some env)
+  let view := PublicView.operation name ep (some env) (some state)
   let mut groups : Array (SourceSpan × List PublicView.Line) := #[]
   let mut fallback := []
   for line in view.lines do
@@ -90,12 +90,12 @@ private def showEntries (commands : Array Syntax) : CommandElabM Unit := do
       let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
       for ep in contract.entrypoints do
         if target.isEmpty || target == ep.name || target == s!"{name}.{ep.name}" then
-          entries := entries.push (name, ep)
+          entries := entries.push (name, contract.state, ep)
   if entries.isEmpty then throwError "no matching public entry '{target}'"
   if !target.isEmpty && entries.size > 1 then
     throwError "ambiguous entry '{target}', use the qualified name"
-  for (name, ep) in entries do
-    IO.println (listing env (← getFileName) (← getFileMap) declarations name ep)
+  for (name, state, ep) in entries do
+    IO.println (listing env (← getFileName) (← getFileMap) declarations name state ep)
   IO.println "The contract, entry name and salted call commitment are public. Small inputs to unsalted hashes are guessable."
   IO.println "Scope: successful calls only. Deployment and failed transactions on chain are excluded."
   IO.println "Depends on means computed from it, not readable."

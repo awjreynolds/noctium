@@ -54,7 +54,7 @@ elab "#compare_public_plans" : command => do
         let assertions := match info.bind (·.sourceChecks) with
           | some checks => (checks.filter (·.assertion)).map (·.span)
           | none => ep.circuit.constraints.map fun _ => ep.circuit.span
-        let view := PublicView.operation name ep (some env)
+        let view := PublicView.operation name ep (some env) (some contract.state)
         let .ok plan := explain assertions ep contract.state view.lines
           | throwError "unexplained public field in {name}.{ep.name}"
         if ep.name == "mint" && name.toString == "Mine" then

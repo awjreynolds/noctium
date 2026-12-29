@@ -1,4 +1,4 @@
-import Noctium.Compiler
+import Noctium.Frontend
 
 open scoped Noctium
 open Noctium
@@ -15,8 +15,11 @@ private def receiptWire : Helpers.Wire.Codec := {
 noctium_witness_circuit decodeFrame using receiptWire where
   private frame : Bytes 2
   let decoded := decode(receiptWire, frame)
-  output qty : UInt 8 := disclose(field(decoded, amount))
-  output ok : Bool := disclose(field(decoded, approved))
+  let number := field(decoded, amount)
+  let status := field(decoded, approved)
+  output qty : UInt 8 := disclose(number)
+  output ok : Bool := disclose(status)
+  output receipt := disclose(decoded)
 end
 
 noctium_contract Frames where
@@ -28,5 +31,6 @@ noctium_contract Frames where
     write approved := ok
     read total as stored
     write copy := stored
+    return receipt
   end
 end

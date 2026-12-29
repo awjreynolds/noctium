@@ -122,11 +122,12 @@ run_cmd do
   Lean.logInfo "guarded replacement keeps both origins"
 
 run_cmd do
-  let circuit : Circuit := {name := "test", inputs := [
-    ⟨"choice", .bool, .private, {}⟩, ⟨"wide", .uint 65535, .private, {}⟩]
+  let circuit : Circuit := {
+    name := "test"
+    inputs := [⟨"choice", .bool, .private, {}⟩, ⟨"wide", .uint 65535, .private, {}⟩]
     constraints := [.ref "choice"]}
   let ep : Entrypoint := {
-    name := "answer", circuit
+    name := "answer", circuit := circuit
     returns := [{name := "small", ty := .uint 255, value := .cast (.uint 255) (.ref (ty := .uint 65535) "wide")}]}
   let lines := (PublicView.operation `Book ep).lines
   unless lines.any (fun l => l.label == "success requires a value from 0 to 255" && l.dependencies == ["wide"]) do

@@ -180,6 +180,41 @@ def constraintInputs (circuit : Circuit) : List String :=
   let used := circuit.constraints.flatMap Backend.Impact.expressionNames
   (circuit.inputs.filter fun input => input.visibility == .private && used.contains input.name).map (·.name)
 
+private def wireNames : Json → List String
+  | .str wire => [wire]
+  | .arr values => values.toList.filterMap (·.getStr?.toOption)
+  | _ => []
+
+private def operands : Json → List String
+  | .obj fields => fields.toList.flatMap fun (key, value) =>
+    if key == "output" || key == "outputs" then [] else wireNames value
+  | _ => []
+
+private def relationInputs (ep : Entrypoint) (relation : Json) : List String := Id.run do
+  let mut origins : Std.HashMap String (List String) := {}
+  for input in ep.circuit.inputs do
+    if input.visibility == .private then
+      for wire in input.nativeIdentifiers ++ input.callArgumentIdentifiers do
+        origins := origins.insert wire [input.name]
+  let mut required := []
+  let mut bounded := []
+  let .ok rows := (relation.getObjVal? "instructions").bind Json.getArr? | return []
+  for row in rows do
+    let field := fun key => (row.getObjVal? key).toOption.getD .null
+    let op := ((field "op").getStr?).toOption.getD ""
+    if op == "private_input" || op == "public_input" then continue
+    let names := ((operands row).flatMap fun wire => origins.getD wire []).eraseDups
+    for wire in wireNames (field "output") ++ wireNames (field "outputs") do
+      origins := origins.insert wire names
+    if op == "constrain_bits" then
+      let wire := ((field "val").getStr?).toOption.getD ""
+      if wire.startsWith "%input_" && !bounded.contains wire then
+        bounded := wire :: bounded
+        continue
+    if ["assert", "inv", "constrain_bits", "constrain_eq"].contains op then
+      required := names ++ required
+  return required.eraseDups
+
 private def circuitInfo (env : Lean.Environment) (name : Name) (ep : Entrypoint) : Option CircuitInfo :=
   let decl := (circuitDeclaration env name ep.circuit.name).toName
   (circuitRegistry.getState env).find? (·.declName == decl)
@@ -208,7 +243,8 @@ private def resultNames (env : Dependencies) : Expr ty → List String
   | .disclose _ value | .copyValue value => resultNames env value
   | value => dependencies env value
 
-def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment := none) : View := Id.run do
+def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment := none)
+    (state : Option (List StateDecl) := none) : View := Id.run do
   let exposed := fun (i : Input) => i.visibility == .«public»
   let inputs := ep.circuit.inputs
   let hidden := (inputs.filter (!exposed ·)).map (·.name)
@@ -244,7 +280,7 @@ def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment
     lines := lines.push ⟨condition.label, span, condition.names, ""⟩
     conditions := conditions.push condition.expression
     success := success ++ condition.names
-  let unplaced := (constraintInputs ep.circuit).filter (!success.contains ·)
+  let required := constraintInputs ep.circuit
   for (effect, index) in ep.effects.zipIdx do
     let span := ep.effectSpans[index]?.getD ep.span
     let guard := ep.effectGuardAt index
@@ -299,6 +335,14 @@ def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment
       conditions := conditions.push condition.expression
       success := success ++ condition.names
     lines := lines.push ⟨s!"return commitment {out.name}", out.span, resultNames env out.value, "return in call commitment"⟩
+  let mut extra := []
+  if let some ledgerState := state then
+    let pruned := Passes.pruneEntrypoint ep
+    match Backend.Zkir.lowerPrunedEntrypoint ledgerState pruned Compile.shippedRewrites with
+    | .ok (_, relation) => extra := relationInputs pruned relation
+    | .error _ =>
+      lines := lines.push ⟨"relation unavailable", ep.span, [], "could not check generated conditions"⟩
+  let unplaced := (required ++ extra).eraseDups.filter (!success.contains ·)
   if !unplaced.isEmpty then
     lines := lines.push ⟨"condition not located", ep.span, unplaced, "condition not located"⟩
     conditions := conditions.push (Json.mkObj [("unlocatedPrivateInputs", toJson unplaced)])

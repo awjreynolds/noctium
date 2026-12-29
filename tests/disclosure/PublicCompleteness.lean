@@ -10,7 +10,7 @@ elab "#public_completeness" : command => do
     unless env.isImportedConst name do
       let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
       for ep in contract.entrypoints do
-        let view := PublicView.operation name ep (some env)
+        let view := PublicView.operation name ep (some env) (some contract.state)
         let success := view.lines.filter fun line => line.label.startsWith "success requires" ||
           line.label == "call succeeded" || line.label == "condition not located"
         let named := (success.flatMap (·.dependencies)).eraseDups
@@ -26,7 +26,7 @@ elab "#public_completeness" : command => do
         | .ok (_, relation) =>
           IO.FS.writeFile (System.FilePath.mk root / file) relation.pretty
           let inputs := pruned.circuit.inputs.filter (·.visibility == .private)
-          let ids := inputs.flatMap fun input => input.nativeIdentifiers.map (·, input.name)
+          let ids := inputs.flatMap fun input => (input.nativeIdentifiers ++ input.callArgumentIdentifiers).map (·, input.name)
           IO.println ("relation " ++ (Json.arr #[toJson file, toJson ids, toJson named]).compress)
   IO.println "checked contract declarations"
 

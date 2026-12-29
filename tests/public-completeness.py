@@ -26,7 +26,7 @@ def wires(value):
 
 
 def required(program, inputs):
-    origins = {}
+    origins = {arg["name"]: {inputs[arg["name"]]} for arg in program["inputs"]}
     used = set()
     widths = {}
     for row in program["instructions"]:
@@ -44,7 +44,7 @@ def required(program, inputs):
             wire = row["val"]
             if wire.startswith("%input_") and row["bits"] >= widths.setdefault(wire, row["bits"]):
                 continue
-        if op in {"assert", "constrain_bits", "inv"}:
+        if op in {"assert", "constrain_bits", "inv", "constrain_eq"}:
             used.update(names)
     return used
 
@@ -55,7 +55,12 @@ def check(source, lean, directory):
                             input="import tests.disclosure.PublicCompleteness " + text + "\n#public_completeness\n",
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env={**os.environ, "PUBLIC_RELATIONS": str(directory)})
-    if result.returncode or "checked contract declarations" not in result.stdout:
+    failures = json.loads(Path("tests/lean-expected-failures.json").read_text())
+    expected = failures.get(source, {}).get("errors", [])
+    errors = [line for line in result.stdout.splitlines() if "error:" in line]
+    accepted = result.returncode == int(bool(expected)) and len(errors) == len(expected) and all(
+        reason in line for reason, line in zip(expected, errors, strict=True))
+    if not accepted or "checked contract declarations" not in result.stdout:
         raise ValueError(f"{source}: exit {result.returncode}\n{result.stdout[-2000:]}")
     total = 0
     for line in result.stdout.splitlines():
