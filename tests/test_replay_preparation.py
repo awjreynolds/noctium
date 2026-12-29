@@ -97,22 +97,23 @@ end
 import Noctium.Testing
 open Noctium.Testing
 test_interface Probe
-def positions := unit "wallet positions" do
+def tests := [unit "wallet positions" do
   let s ← Probe.deploy
   discard (refuse s "rule A" (Probe.run 7 4{extra}))
   discard (refuse s "rule B" (Probe.run 4 4{extra}))
-def tests := [unit "wallet positions" do
-  if let .error reason := positions.result then throw reason
   discard (call (← Probe.deploy) (Probe.run 7 7{extra}))]
 """)
                 result = shell("noctium test", work)
                 output = result.stdout + result.stderr
                 self.assertIn("PASS unit wallet positions", output)
-                if payload:
-                    self.assertTrue(REFUSED(result), output)
-                    self.assertIn("[WitnessInput]", output)
-                else:
-                    self.assertEqual(result.returncode, 0, output)
+                self.assertEqual(result.returncode, 0, output)
+                self.assertIn("PASS compiled circuit replay (3 calls)", output)
+                self.assertIn("1 accepted, 2 refused by the circuit", output)
+                tests = work / "Tests.lean"
+                tests.write_text(tests.read_text().replace('refuse s "rule A"', 'refuse s "rule B"'))
+                wrong = shell("noctium test", work)
+                self.assertTrue(REFUSED(wrong), wrong.stdout)
+                self.assertIn("expected refusal: rule B, actual: rule A", wrong.stdout + wrong.stderr)
 
     def test_duplicate_summary(self):
         with linked_repository("summary-") as work:
@@ -135,7 +136,7 @@ def tests := [unit "wallet positions" do
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertTrue(REFUSED(result), output)
-            self.assertIn("An assertion inside an expression refused this call.", output)
+            self.assertIn("unexpected refusal: private counter must increase by one", output)
             self.assertNotIn("Check the declared argument types", output)
 
     def test_private_diagnostics(self):

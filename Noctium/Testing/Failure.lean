@@ -34,7 +34,7 @@ inductive FailureCode where
   | guardFailed | constraint | expressionAssertion | duplicateKey | emptyList | counterUnderflow | missingKey
   | missingTime | unsupported | unavailable (operation : String)
   | subtraction | castRange | missingInput (name : String)
-  | invalidPoint | helperAssertion
+  | invalidPoint
   | missingMap | mapType | mapValue | evaluation
   deriving BEq
 
@@ -123,7 +123,6 @@ def classify (raw : String) : EvaluationFailure := Id.run do
     return ⟨code, issue.message⟩
   let code : FailureCode := match raw with
     | "no such point" => .invalidPoint
-    | "helper assertion failed" => .helperAssertion
     | "unsigned subtraction underflow" => .subtraction
     | "scalar conversion exceeds unsigned bound" => .castRange
     | _ => (unavailableFunction raw).map FailureCode.unavailable |>.getD .evaluation

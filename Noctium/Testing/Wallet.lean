@@ -34,7 +34,7 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
   let some decl := program.declarations.find? (·.id == exported.target)
     | throwError "missing witness declaration"
   let mut plan : Hosted := {}
-  if !compiled.calls.isEmpty then
+  if !compiled.calls.isEmpty || !compiled.rules.isEmpty then
     let term ← `(Wallet.schedule $(mkCIdent info.sourceName) $(quote info.exportName))
     plan := { plan with schedule? := some term }
   for binding in compiled.calls do
