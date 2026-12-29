@@ -720,12 +720,14 @@ impl Trial<'_> {
             let value = self.call.inputs.get(&input.name).context("input")?;
             let expected = input_fields(subject.plan, &input.name, value)?.len();
             let wires: Vec<_> = subject.owned(&input.name).collect();
+            let chunked =
+                ty.bytes_length().is_some() && wires.iter().all(|slot| slot.tape == Tape::Argument);
             let found: usize = wires.iter().map(|slot| slot.width).sum();
             if found != expected {
                 self.fault(name, NO_WIRE);
             } else if wires::has_one_value(&ty) {
                 self.untried(ONE_VALUE, name, &input.name)?;
-            } else if !self.varied(&input.name) {
+            } else if !self.varied(&input.name, chunked) {
                 self.fault(name, UNVARIED);
             } else if ty != ScalarType::Native && wires.iter().any(|slot| slot.largest.is_none()) {
                 self.untried(VALID_ONLY, name, &input.name)?;
@@ -739,11 +741,14 @@ impl Trial<'_> {
         Ok(())
     }
 
-    fn varied(&self, name: &str) -> bool {
+    fn varied(&self, name: &str, every: bool) -> bool {
         let slots = self.subject.slots.iter().enumerate();
-        slots
-            .filter(|(_, slot)| slot.owner.as_deref() == Some(name))
-            .any(|(index, _)| self.varied.contains(&index))
+        let mut wires = slots.filter(|(_, slot)| slot.owner.as_deref() == Some(name));
+        if every {
+            wires.all(|(index, _)| self.varied.contains(&index))
+        } else {
+            wires.any(|(index, _)| self.varied.contains(&index))
+        }
     }
 
     fn reads(&mut self) -> Result<()> {

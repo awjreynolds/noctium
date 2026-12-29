@@ -202,6 +202,11 @@ def arguments(directory):
         _, faults, _ = planted(bundle, json.dumps([fewer]), lambda circuit: None)
         expected = [] if name in single else [f"FAIL changed {name}: no trial gave its wires another valid value"]
         assert faults == expected, (name, faults)
+    middle = [change for change in call["changes"]
+              if change["inputs"]["memo"]["values"][31] == call["inputs"]["memo"]["values"][31]]
+    assert len(middle) < len(call["changes"])
+    _, faults, _ = planted(bundle, json.dumps([dict(call, changes=middle)]), lambda circuit: None)
+    assert faults == ["FAIL changed memo: no trial gave its wires another valid value"], faults
     print("PASS a private value that no trial changes is a fault")
 
 
