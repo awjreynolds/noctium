@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "b948e7183cd79b97f2afcfc37e623c5d1125178eb76349c91c9a02c97d73e778"
+      "digest": "e12343893a230f5b07bff88cf11d662e672a5042666e39bb2795edec6daac049"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -7440,6 +7440,18 @@
       "step": "R6-e",
       "reason": "This delivery adds or changes the file. The step did not run on it.",
       "digest": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#docs/development/swift-private-witness-visibility-receipt.json@222e38df51ab",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "222e38df51ab00b48e3b7e094530040ef20898ceb22144d1f940e8d43a59a705"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#tests/compact/composed-receive-u64-endpoint.mjs@dcd145923c82",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf"
     }
   ]
 }

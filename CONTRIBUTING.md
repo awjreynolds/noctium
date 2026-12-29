@@ -37,6 +37,15 @@ the compiler or run a Lean test. A PR that changes
 only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
 
+The same checks run on your computer. The script reads them from the workflow files, so there is no second list:
+
+```sh
+python3 -B scripts/rehearse-quick.py         # staged changes, about one minute, longer when a slow check reads them
+python3 -B scripts/rehearse-quick.py --full  # every step of every pull request job, about ten minutes
+```
+
+`prek install --scope worktree` runs the first one at each commit of this worktree. A step that lacks a tool here says `NOT RUN`, and then the result is not green. `scripts/pull_request_steps.py` lists every workflow key, action and command that the script knows. Add a new one there, otherwise nothing runs. If you take a command out of a workflow on purpose, accept it with `--dropped COMMAND`, or for the hook with a line in `NOCTIUM_DROPPED`. Report a change as ready only with the line `SHORT CHECKS GREEN <commit>` of the full run.
+
 Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
 After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. Commit both `docs/compatibility/pin-runs.json` and the runner receipt under `docs/compatibility/pin-passes/` after `--renew`. Older checkpoints without receipts need a fresh run.
 
