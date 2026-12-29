@@ -5,7 +5,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs::File, path::PathBuf};
+use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 
 #[path = "../../../tests/native_composition/fixtures.rs"]
@@ -183,14 +183,16 @@ fn preserves_default_checks_and_reports_ledger_limit_as_fault() {
 }
 
 #[test]
-#[ignore = "requires the OrderedSiblingCalls artifacts in NOCTIUM_ORDERED_SIBLING_CALLS_DIR"]
 fn equal_claims_fail_claimed_calls_uniqueness() {
-    let dir = PathBuf::from(std::env::var_os("NOCTIUM_ORDERED_SIBLING_CALLS_DIR").unwrap());
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/ordered-sibling-calls");
     let load = |name: &str| {
         (
-            serde_json::from_reader(File::open(dir.join(format!("{name}.impact.json"))).unwrap())
-                .unwrap(),
-            load_circuit(File::open(dir.join(format!("{name}.zkir"))).unwrap()).unwrap(),
+            serde_json::from_reader(
+                std::fs::File::open(dir.join(format!("{name}.impact.json"))).unwrap(),
+            )
+            .unwrap(),
+            load_circuit(std::fs::File::open(dir.join(format!("{name}.zkir"))).unwrap()).unwrap(),
         )
     };
     let root = Prepared::new(
