@@ -14,7 +14,7 @@ test("only deployment chooses replacement authority", () => {
   }
   const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /expected localnet, report, node, deploy, call or read/)
+  assert.match(result.stderr, /expected localnet, report, node, deploy, preview, call or read/)
 })
 
 test("smoke inputs go through a pipe with an independent prompt", () => {
@@ -194,4 +194,43 @@ for (const [name, body, expected] of [
 ]) test("project client terminal response, " + name, async () => {
   const { folder, open } = scriptedClient("await next();" + body)
   try { await assert.rejects(open().read(), expected) } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("preview prints only the height and public changes and never approves a call", async () => {
+  const { previewText } = await import("../scripts/project-session.ts")
+  const markers = ["8716201", "8716202", "8716203", "8716204"]
+  const preview = {
+    height: "32", tokens: [], inputs: { secret: markers[0] }, wallet: { nonce: markers[1] },
+    staged: { nonce: markers[2] }, changes: { supply: { before: "0", after: "7", witness: markers[3] } },
+  }
+  const output = previewText(preview)
+  for (const marker of markers) assert.ok(!output.includes(marker))
+  assert.equal(output, 'finalized height 32\nsupply "0" -> "7"')
+  assert.equal(previewText({ height: "32", changes: {}, tokens: [] }), "finalized height 32\nNo public changes.")
+  const project = openProject({ project: process.cwd(), client: "/absent/client", parameters: "/" })
+  await assert.rejects(project.call("mint", preview), /^TypeError: approve must be a function$/)
+  await assert.rejects(project.call("mint", { approve: preview }), /^TypeError: approve must be a function$/)
+})
+
+test("preview needs exactly one operation and takes no approval flags", () => {
+  for (const words of [[], ["mint", "--yes"], ["mint", "8716201"]]) {
+    const result = spawnSync(process.execPath, ["scripts/project-report.ts", "preview", ...words], { encoding: "utf8" })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /noctium preview <operation>/)
+    assert.doesNotMatch(result.stdout + result.stderr, /8716201/)
+  }
+})
+
+test("a self mint with no field changes prints its mint, claim and balance", async () => {
+  const { previewText } = await import("../scripts/project-session.ts")
+  const tokens = ["Guaranteed mint: 17 of unshielded token abc", "Guaranteed spend claim: 17 of unshielded token abc to this contract",
+    "Contract balance for unshielded token abc: 0 -> 17"]
+  assert.equal(previewText({ height: "33", changes: {}, tokens }), ["finalized height 33", ...tokens].join("\n"))
+})
+
+test("preview names unchecked steps in the CLI and SDK declarations", async () => {
+  const { previewLimits } = await import("../sdk/node/project.mjs")
+  assert.equal(previewLimits, "Not checked: proof, fee, transaction limits and acceptance by the node.")
+  assert.ok(source("sdk/node/project.d.mts").includes(previewLimits))
+  assert.match(source("scripts/project-session.ts"), /console.log\(previewLimits\)/)
 })

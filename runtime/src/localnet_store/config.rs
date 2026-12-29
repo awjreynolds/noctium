@@ -167,6 +167,7 @@ pub enum Command {
     Status,
     Deploy { authority: Authority, new: bool },
     Call(String),
+    Preview(String),
     Read,
 }
 
@@ -188,9 +189,10 @@ impl Command {
                 })
             }
             ["read"] => Ok(Self::Read),
+            ["preview", op] if valid_operation(op) => Ok(Self::Preview((*op).into())),
             ["call", op] if valid_operation(op) => Ok(Self::Call((*op).into())),
             _ => Err(
-                "Expected node start|stop|status, deploy [--new] --authority ..., call <operation> or read.",
+                "Expected node start|stop|status, deploy [--new] --authority ..., preview <operation>, call <operation> or read.",
             ),
         }
     }

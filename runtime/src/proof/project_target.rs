@@ -191,3 +191,11 @@ impl ContractOperationTarget {
 #[cfg(test)]
 #[path = "project_target_tests.rs"]
 mod tests;
+
+#[cfg(feature = "localnet")]
+impl PreparedProof {
+    pub(crate) fn public_transition(&self) -> Option<(&[u8], &[u8])> {
+        let binding = self.contract_binding.as_ref()?;
+        Some((binding.current_state_bytes()?, binding.expected_state()))
+    }
+}
