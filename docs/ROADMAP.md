@@ -1,37 +1,58 @@
-# Noctium roadmap
+# Roadmap
 
-The current target is Midnight Ledger 10.1.0.0-rc.2 and ZKIR 4.0.0-rc.2. Work here is local. No public deployment or independent audit accompanies this tree.
+The target is Midnight Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. This page says what works, what is open and what comes next. It lists goals, not promises, and gives no dates.
 
-## First closed trial
+## Works today
 
-Start with the [token guide](guide/README.md) and the [local macOS arm64 build](../scripts/release/local-install.md). The directory includes Lean, a pinned Lake dependency and a native replay helper. The release checks local checksums. Distribution, signatures, Linux packaging and an outside trial still need evidence.
+Each line names its evidence and its limit.
 
-The trial asks a newcomer to create a project, write a typed test, observe a real failure and repair the contract. The [examples](../examples/README.md) include a stale price refusal, balance maps and a seeded reservation failure. Replay checks selected calls against compiled circuits. It generates no transaction proof.
+- **Compile.** A contract written in Lean becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
+- **Prove.** You can prove a rule about the source of a contract. [A token rule](guide/proof.md) and [an ownership rule](../examples/Owned/Proof.lean). Limit: the proof covers the source, not the circuit.
+- **Compare.** A script compares 33 compiled entrypoints with their typed contracts. A theorem says what a pass means. [The main theorem](compiler.md#the-main-theorem). Limit: it holds under stated assumptions and for a [listed set of operations](compatibility/compositions.md#state-effects). Two of the 33 use a weaker form.
+- **Test.** The test command replays calls through the compiled circuit and tries changed values. [Tests](guide/testing.md). Limit: this is a sample and makes no proof.
+- **Run.** The Rust client can deploy, call and read on a local network. [Local run](guide/localnet.md). One recorded run also [upgraded a contract](development/staged-verifier-upgrade.md). Limit: the local node uses ledger 10.1.0.0-rc.0, not the target version.
 
-## Research preview
+## Outstanding
 
-Before opening a local preview, demonstrate a proved project rule, a dishonest-prover check, one real offline proof and a reproducible signed release. Publish the supported operations and limits, measure installation and run outside trials. Exercise a constructor, map, set and counter through replay, proof generation and bindings before extending deployment.
+- The comparison of source and circuit runs by script, not inside the compiler. It runs as a compiled Lean program. [Lean's kernel](trust.md#in-lean), the part that accepts or refuses proofs, does not confirm its result.
+- Most calls in our [examples](../examples/README.md) are outside this comparison. The main reasons are order comparisons (`<` and `<=`), Poseidon hashes, Merkle trees, coins, and byte strings of another length than 32. We have no counted table yet.
+- The model of the ledger lacks [two size limits](trust.md#our-models-of-midnight), gas and the stack limit.
+- No proof says that our model of a circuit row equals Midnight's circuit. [What the tests compare](trust.md#our-models-of-midnight)
+- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes its ledger reads. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
+- No proof covers the first state on the ledger or the installed key. We read both back and compare them.
+- Our [list of requirements](compatibility/native-220.md) shows which ones have accepted evidence for the target. Much evidence for the hosts [must be collected again](development/typescript-sdk-replay.md#runs-not-repeated-on-the-current-build).
+- The target is a release candidate, not a final version.
+- There is no independent audit.
 
-The checkout generates a verification report from a public brief, imports, emitted operations, available tests and theorem dependencies. Rechecking compares local evidence. A declaration of replacement authority does not establish deployed authority. The local deployment guard refuses missing choices and unsupported signers. General deployment and chain readback are open.
+## Next
 
-## Proof goals
+We have one goal for about one month: one small private contract, from rules that a person writes first to a finalized transaction on a local network.
 
-Connect the author's rule to the compiled operation under explicit assumptions. See [mint completeness](../proofs/ConfidentialTokenMintCompleteness.lean) and [mint preservation](../proofs/ConfidentialTokenMintPreservation.lean) for a specific operation.
+The contract is an emergency stop with two recovery codes. For a successful call, the public reads and ledger instructions must not depend on which code was used.
 
-## Where the evidence stops
+1. A person fixes the rules before an AI writes the contract.
+2. The comparison of source and circuit becomes a theorem that Lean's kernel confirms.
+3. Four variants that cheat must each be refused for the right reason. One of them leaks only through the data that it reads.
+4. A test gives hostile values to Midnight's constraints for this one circuit.
+5. The deployed key and the first state match the file that was proved. We read them back for this.
 
-The guide proves arithmetic. A registered policy identifies a source proposition. Neither result proves the whole compiler. [Capability evidence](compatibility/native-220.md) concerns individual observations. An operation listed in a verification report need not have run in a test.
+We stop if the kernel cannot confirm the comparison in reasonable time and memory. We also stop if we cannot match the deployed key and state with the proved file.
 
-## Proof order
+Two smaller goals run beside it:
 
-Check premises and positive examples first. Prove source behaviour, then circuit correspondence and preservation for each named operation. Check emitted bytes and runtime assumptions separately. The [review path](review/reading-path.md) identifies the trusted code for one registration.
+- Finish the division of the compiler into parts that a person can read. We stop a step that changes what the compiler writes.
+- Keep these pages and their evidence current. We take back a claim when its evidence cannot be repeated.
 
-## One TypeScript client for Node.js and browsers (G5)
+## After that, undecided
 
-Node uses the internal C ABI. Browser work has separate evidence. A developer preview depends on Ledger 10 on Preview, an outside rebuild and a rehearsed profile upgrade. Private-state recovery, migration, fees and resource limits need deployment tests.
+- A second private contract, which releases one value on purpose.
+- Poseidon hashes inside the comparison.
+- The comparison inside the compiler, with a reason for each refusal.
 
-Swift, Kotlin and C/C++ hosts: Paused until after 1.0. Shared ABI code used by Node and tools stays maintained.
+## Not planned
 
-## 1.0
-
-Require a final Ledger 10 release on a public network, a stated scope for source-to-circuit proofs and two releases following the compatibility rule. Prepare a measured core and a readable theorem inventory for compiler review. Independent audit report and closure of findings are release requirements.
+- A proof of Midnight's circuits, proof system or ledger.
+- Support for every Midnight version.
+- Proofs for every ledger operation.
+- Swift, Kotlin, C and C++ hosts. They are [paused](development/paused-hosts.md).
+- A deployment on a public network.

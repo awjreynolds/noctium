@@ -1,6 +1,6 @@
 # Deploy the faucet on a disposable node
 
-Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, so this test gives no qualification for an rc.2 network.
+Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, ledger 10.1.0.0-rc.0, so this test says nothing about an rc.2 node.
 
 Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
 
@@ -9,7 +9,7 @@ noctium authority . locked
 noctium localnet . --save-evidence
 ```
 
-Choose `locked` once. Nobody will be able to replace the verifier on this deployment. The command refuses a missing choice or a signer committee. For a repeat run, omit the authority command and `--save-evidence`. Each run creates a new chain.
+Choose `locked` once. Under these ledger rules, nobody then has the right to replace the verifier on this deployment. The command refuses a missing choice or a signer committee. For a repeat run, omit the authority command and `--save-evidence`. Each run creates a new chain.
 
 Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
 

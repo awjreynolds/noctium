@@ -25,7 +25,6 @@ class Site(unittest.TestCase):
     def test_signed_install_path(self):
         pages, _ = SITE["sources"]()
         for page in ("index", "start"):
-            self.assertIn("signed archive", pages[page].lower())
             self.assertIn(SITE["NOTICE"], pages[page])
         start = pages["start"]
         self.assertIn("built for macOS 13.5 or later", start)
@@ -63,15 +62,28 @@ class Site(unittest.TestCase):
     def test_177_only_in_the_reviewed_current_sentence(self):
         with patch.dict(SITE, native_counts=lambda: {"accepted": 177, "open": 42, "paused": 1}):
             pages = SITE["render"]()
+            for name in ("roadmap/index.html", "roadmap/index.md.txt"):
+                self.assertNotRegex(re.sub("<[^>]+>", "", pages[name]), r"\d+ of \[?220")
             for name in ("index.html", "guarantees/index.html"):
                 page = pages[name]
                 self.assertIn("177 of 220", page)
-                self.assertNotIn("no result is recent enough", page)
-                self.assertNotIn("A refresh comes next", page)
+                self.assertNotIn("accepted evidence for the current code", page)
+                self.assertNotIn("failed tests", page)
                 for target, bad in ((name, page.replace("177 of 220", "177 of 2200 unrelated items")),
                                     (name, page + page), (name, page + " 177 rows."), ("guide/index.html", page)):
                     with self.subTest(name=name, target=target), self.assertRaisesRegex(ValueError, "stale evidence count"):
                         SITE["check_wording"](target, bad)
+
+    def test_disclosure_and_proof_claims_name_their_scope(self):
+        pages, _ = SITE["sources"]()
+        for name in ("index", "guarantees"):
+            with self.subTest(name):
+                self.assertRegex(pages[name], r"private values? (in an|through each) output expression")
+                self.assertIn("An assertion can still reveal something about a private value", pages[name])
+                self.assertNotRegex(pages[name], r"public output that depends on")
+        hero = pages["index"].split("</section>", 1)[0]
+        self.assertIn("exactly that rule, under its stated assumptions", hero)
+        self.assertNotIn("every successful call", hero)
 
     def test_guide(self):
         files = BUILD()
@@ -88,7 +100,7 @@ class Site(unittest.TestCase):
         self.assertIn('<img src="../assets/compiler.svg"', files["how-it-works/index.html"])
         for name in ("how-it-works/index.html", "guarantees/index.html"):
             self.assertIn("The compiler does not run this check today.", text[name])
-        self.assertIn("One row is one thing that a contract or its host can do", text["guarantees/index.html"])
+        self.assertIn("One row is one requirement for a contract or its host", text["guarantees/index.html"])
         for name in ("index.html", "guarantees/index.html"):
             self.assertIn(f"{SITE['native_counts']()['accepted']} of 220", text[name])
             phrase = ("count today." if SITE["native_counts"]()["accepted"] else "count today,") if name == "index.html" else "rows count today."
@@ -185,7 +197,7 @@ class Site(unittest.TestCase):
         for name in ("start", "index"):
             changed = {**pages, name: pages[name].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]}
             with self.subTest(name), patch.dict(SITE, sources=lambda counts, changed=changed: (changed, commands)):
-                with self.assertRaisesRegex(ValueError, f"missing no-download notice before code on {name}"):
+                with self.assertRaisesRegex(ValueError, f"missing no-release notice before code on {name}"):
                     BUILD()
 
     def test_home_claim(self):

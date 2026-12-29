@@ -482,7 +482,7 @@ The K9 claim in the iOS simulator needs evidence on Ledger 10.
 
 The retained K9 claim receipts document their recorded runs. The paused-host decision leaves current Swift host evidence open.
 
-The SDK has not run on a physical device. It has no interface for an application's own wallet, node or journal. [Swift smoke tests](../../sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift) · [Follow-up issue](https://github.com/awjreynolds/noctium/issues/87)
+The SDK has not run on a physical device. It has no interface for an application's own wallet, node or journal. [Swift smoke tests](../../sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift) · [Paused hosts](paused-hosts.md)
 
 To repeat the simulator test, run the package scheme against a booted simulator ID.
 

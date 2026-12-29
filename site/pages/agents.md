@@ -1,6 +1,6 @@
 # AI and contributors
 
-An assistant writes contracts and proofs quickly. Lean checks the proof. You still have to check that the rule says what you mean.
+An assistant can draft contracts and proofs. Do not trust either. Lean checks that the proof fits the stated theorem. You still have to check that the theorem says what you mean.
 
 ## Give an assistant a small task
 
@@ -16,7 +16,7 @@ Compare the answer with [the contract](../../docs/guide/checks.md) and [its test
 
 ## Read the site as text
 
-Each page links to its Markdown source. The file `llms.txt` at the root of this site lists all of them.
+Each article links to a text copy. The file `llms.txt` at the root of this site lists all of them.
 
 ## Contribute
 

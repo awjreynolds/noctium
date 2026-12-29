@@ -2,7 +2,7 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](pending-evidence.json) names each one.
 
-Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads` list with one row for each operand type that the pinned ZKIR 4.0.0-rc.2 source admits in circuit synthesis. Value-type entries hold the row for a circuit input of that type. The list belongs to [#25](https://github.com/awjreynolds/noctium/issues/25).
+Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads` list with one row for each operand type that the pinned ZKIR 4.0.0-rc.2 source admits in circuit synthesis. Value-type entries hold the row for a circuit input of that type. The list describes coverage and is no plan to cover every row. [#21](https://github.com/awjreynolds/noctium/issues/21) follows one operation.
 
 ## Statuses
 
@@ -12,7 +12,7 @@ Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads
 | `redundant` | 80 | The compiler does not emit the overload. `replacement` names the operations it uses and `note` gives the reason. |
 | `deprecated` | 25 | Upstream has deprecated the operation. `replacement` names the current operations. |
 | `missing` | 5 | No source operation reaches the overload. `implementation` lists the source, lowering, validation and test work. The [implementation note](../development/zkir-missing-overloads.md) gives the edits and a recommendation for each. |
-| `later` | 13 | The overload belongs to circuits that check other proofs. Noctium does not offer such circuits yet. These rows are open for [G1](GOAL.md#delivery-goals-and-exit-gates). |
+| `later` | 13 | The overload belongs to circuits that check other proofs. A contract entry cannot use them yet. These rows are open for [G1](GOAL.md#delivery-goals-and-exit-gates). |
 
 `theorem` records a related Lean theorem, or is null. A name does not show that the theorem covers every occurrence of the row's overload. `lowerCircuit_sound` covers admitted standalone Native circuits under the stated input, hash agreement, lowering, decoding and satisfaction premises. `EffectCall.iff_source` compares a checked circuit with a typed entrypoint under the state encoding, field modulus and coordinate assumptions. The hash is a parameter. The theorem excludes the separate Impact plan file. For persistent hashes, that check admits field atoms and 32-byte atoms only. Neither theorem establishes support for every overload in this inventory.
 

@@ -22,7 +22,7 @@ The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.
 
 The [feature register](compact-feature-matrix.json) tracks gaps by operation. The [frontend](../../Noctium/Frontend/Core.lean) accepts order comparisons, contract functions, assertion messages, local names, entrypoint loops and Counter bounds. [NumberedSet insertion](../../tests/NumberedMembers.lean) and [constructor Merkle inserts](../../tests/ConstructorMerkle.lean) have source fixtures. Syntax alone gives no proof of equivalence with Compact.
 
-[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The inventory still needs a producer run to cite the proof. `numberedInsert` and `ult` are unproved. Each needs an owner.
+[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The [inventory](compositions.md) cites a whole-call proof for 42 counter bound rows. `numberedInsert` and `ult` have no such proof. Two open groups in the inventory track them.
 
 ### Different on purpose
 
@@ -66,7 +66,7 @@ Noctium's host-neutral witness plan serves these runtimes.
 
 ## Pinned ZKIR 4 instruction inventory
 
-The table lists the 40 active instructions that Noctium uses. ZKIR 4 has four more, `prepare_verification`, `inner_proof`, `accumulate` and `verify_accumulator`, for circuits that check other proofs. Noctium does not offer them yet. Noctium registers the 40 names through scoped source routes. Each instruction has separate type, semantics and execution requirements. [Pinned ZKIR inventory and scope](zkir-feature-matrix.json)
+The table lists the 40 active instructions that Noctium uses. ZKIR 4 has four more, `prepare_verification`, `inner_proof`, `accumulate` and `verify_accumulator`, for circuits that check other proofs. A Noctium contract cannot use these four in an entry. They have a [standalone test](../../tests/InnerProofs.lean) and an [opt-in Rust API](../../runtime/src/inner_proofs.rs). Noctium registers the 40 names through scoped source routes. Each instruction has separate type, semantics and execution requirements. [Pinned ZKIR inventory and scope](zkir-feature-matrix.json)
 
 | Instruction group | Active ZKIR instruction names |
 | --- | --- |

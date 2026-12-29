@@ -61,7 +61,7 @@ noctium check Registered.lean
 
 Expect two circuits and two contracts. At deployment the faucet takes the registry’s 32-byte address. `sealed` prevents later changes.
 
-This check only verifies the source. `Tests.lean` still imports the single faucet. No paired transaction runs here. Both looking up the number and storing the number reveal the key. Each needs its own disclosure.
+This command checks the source only. `Tests.lean` still imports the single faucet. No paired transaction runs here. Both looking up the number and storing the number reveal the key. Each needs its own disclosure.
 
 The app must include both calls in one transaction. The claim requires a match at the stored address. No code here sends the other call. Anyone who calls the registry alone might block another user. A real registry needs an authorization rule.
 
