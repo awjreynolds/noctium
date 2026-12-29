@@ -42,7 +42,7 @@ def declarations(data):
 
 def counter_literal(data):
     bodies, joined = declarations(data)
-    return ("import Noctium.Verification.ArtifactBytes\n\nnamespace ParcelBytes\n\n"
+    return ("import Noctium.Backend.ArtifactBytes\n\nnamespace ParcelBytes\n\n"
             "open Noctium.Verification\n\n" + "\n".join(bodies + joined) +
             "\nend ParcelBytes\n").encode()
 

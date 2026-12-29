@@ -1,4 +1,4 @@
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 
 namespace ParcelBytes
 
