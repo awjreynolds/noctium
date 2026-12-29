@@ -162,3 +162,11 @@ def tests := [unit "closed" do discard (call (← Probe.deploy) (Probe.enter fal
                 self.assertTrue(REFUSED(result), output)
                 self.assertIn(location, output)
                 self.assertNotIn("/Contract.lean:", output)
+
+    def test_credit_guard_documents_precedence(self):
+        source = (ROOT / "examples/EligibilityEscrow.lean").read_text()
+        self.assertIn('fails "escrow has no funds" before "beneficiary already credited"', source)
+        self.assertIn("authenticated escrow proof", source)
+        body = source.split("entry release")[1]
+        self.assertLess(body.index('"escrow has no funds"'), body.index('"beneficiary already credited"'))
+        self.assertIn("write locked := 0", body)
