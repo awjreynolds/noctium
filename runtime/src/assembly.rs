@@ -7,6 +7,7 @@ pub mod continuation;
 mod mint_parent_replay;
 pub(crate) mod prepared_callee;
 mod retained;
+pub mod replay;
 
 use crate::CheckedCircuit;
 use crate::artifacts::{Role, VerifiedBundle};
@@ -239,6 +240,14 @@ pub(crate) fn partition_composition(
     offers: &[CompositionOffer],
     parameters: &LedgerParameters,
 ) -> Result<CompositionForest> {
+    let actions = ordered_calls(offers, parameters)?;
+    checked_forest(offers, actions)
+}
+
+fn ordered_calls(
+    offers: &[CompositionOffer],
+    parameters: &LedgerParameters,
+) -> Result<Vec<ContractCall<(), Db>>> {
     ensure!(!offers.is_empty(), "expected at least one native call");
     let pre_transcripts: Vec<_> = offers
         .iter()
@@ -269,6 +278,13 @@ pub(crate) fn partition_composition(
             proof: (),
         });
     }
+    Ok(actions)
+}
+
+fn checked_forest(
+    offers: &[CompositionOffer],
+    actions: Vec<ContractCall<(), Db>>,
+) -> Result<CompositionForest> {
     let parents = composition_parents(&actions.iter().collect::<Vec<_>>())?;
     let mut previous = BTreeMap::new();
     for (offer, &parent) in offers.iter().zip(&parents) {
