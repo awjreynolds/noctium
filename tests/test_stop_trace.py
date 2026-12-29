@@ -114,10 +114,9 @@ class StopTrace(unittest.TestCase):
 
     def test_accepts_the_record_and_names_what_it_did_not_check(self):
         self.assertEqual(check(self.root, self.trace), list(TRACE["UNCHECKED"]))
-        self.assertEqual(self.trace["assumptions"], [
-            "The model.", "The hash of Midnight.", "A lost code cannot be replaced."])
-        self.assertEqual([self.trace[key]["ledger"] for key in ("node", "target")],
-                         ["10.1.0.0-rc.0", "10.1.0.0-rc.2"])
+        self.assertEqual([*self.trace["assumptions"], self.trace["node"]["ledger"]], [
+            "The model.", "The hash of Midnight.", "A lost code cannot be replaced.", "10.1.0.0-rc.0"])
+        self.assertEqual(self.trace["target"]["ledger"], "10.1.0.0-rc.2")
 
     def test_every_other_change_of_the_record_is_refused(self):
         accepted = set()

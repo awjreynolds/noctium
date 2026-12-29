@@ -1,5 +1,5 @@
 {
-  "commit": "ede069ef2ac3254c30b94ae6d4297b39b7edc23e",
+  "commit": "82510c76853310790dcf2c8d2a1a72dd01b335c5",
   "contract": "EitherKey",
   "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
   "testFiles": {
@@ -1529,7 +1529,11 @@
     }
   ],
   "statementCases": 215,
-  "casesWithControlContract": 5334,
+  "casesWithControlContract": 13479,
+  "controlContract": {
+    "circuitSha256": "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517",
+    "cases": 8145
+  },
   "differences": 0,
   "changedCases": 5329
 }
