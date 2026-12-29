@@ -104,3 +104,7 @@ class ContractInputs(unittest.TestCase):
             bundled.write_text("different")
             with self.assertRaisesRegex(ValueError, message):
                 check([row])
+
+
+if __name__ == "__main__":
+    unittest.main()

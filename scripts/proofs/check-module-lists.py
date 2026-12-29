@@ -30,8 +30,9 @@ HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*\n)(?:.*?\n)??\s*\2(?=\n|$)"
 LEADING = {"then", "else", "elif", "if", "while", "until", "do", "!", "{", "}", "(", ")", "time",
            "exec", "local", "export"}
 VARIABLE = re.compile(r"\$\{(\w+|@)(?:\[@\])?\}|\$(\w+|@)")
+SUFFIX = re.compile(r"\$\{(\w+)%([^{}*?]+)\}")
 LEAN = re.compile(r"(?:^|[\s/])(?:isolated_)?lean(?=\s|$)")
-SOURCES = ("examples", "proofs", "scripts", "tests")
+SOURCES = ("contracts", "examples", "proofs", "scripts", "tests")
 MAX_DEPTH = 12
 
 
@@ -169,7 +170,10 @@ class Script:
                 found += scope["arrays"][name]
             elif name == "@":
                 found += values["@"]
+            elif re.fullmatch(rf"(?:{'|'.join(SOURCES)})/[\w/]*\*\.lean", word):
+                found += sorted(str(path.relative_to(ROOT)) for path in ROOT.glob(word))
             else:
+                word = SUFFIX.sub(lambda m: self.value(m, values).removesuffix(m[2]), word)
                 found.append(VARIABLE.sub(lambda m: self.value(m, values), word))
         return found
 

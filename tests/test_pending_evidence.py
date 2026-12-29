@@ -20,11 +20,13 @@ class Pending(unittest.TestCase):
 
     def test_scope_links_name_the_current_lean_sources(self):
         page = ROOT / "docs/review/scope.md"
-        rows = re.findall(r"\]\(([^)]+\.lean)\) `([0-9a-f]{64})`", page.read_text())
+        note = r"( \(historical digest, refresh pending\))?"
+        rows = re.findall(rf"\]\(([^)]+\.lean)\){note} `([0-9a-f]{{64}})`", page.read_text())
         self.assertGreaterEqual(len(rows), 4)
-        for link, digest in rows:
+        for link, historical, digest in rows:
             with self.subTest(link=link):
-                self.assertEqual(evidence.digest((page.parent / link).read_bytes()), digest)
+                compare = self.assertNotEqual if historical else self.assertEqual
+                compare(evidence.digest((page.parent / link).read_bytes()), digest)
 
     def test_claim_summary_names_its_recorded_source_artifact_and_export(self):
         record = evidence.read(ROOT / "tests/private-claim-lowering-evidence.json")

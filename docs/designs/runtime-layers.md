@@ -26,11 +26,11 @@ From bottom to top. `x::*` means the modules below `x` that no other row names.
 | 1 | Base | `profile`, `primitives`, `sha256`, `wipe`, `jubjub`, `foreign`, `aggregates::limits`, `scalars`, `root_layout`, `state_layout`, `lifecycle`, `private_config`, `inner_proofs`, `circuit`, `circuit_keys`, `host::private_json` |
 | 2 | Shared chain types | `client_error`, `transaction_types`, `chain_view`, `observed`, `proof_error`, `proof_parameters`, `chain_parameters`, `transaction_shape`, `unshielded_caller`, `unshielded_mint` |
 | 3 | Values, plans and state layout | `value`, `value::*`, `aggregates`, `aggregates::*`, `expression`, `expression::*`, `plan`, `plan::*`, `ledger_schema`, `ledger_schema::*`, `amounts`, `call_inputs`, `return_views`, `witness`, `compiler_record`, `merkle` |
-| 4 | Execution | `host`, `control`, `control::*`, `native_state`, `native_state::*`, `impact_widths`, `environment`, `preparation`, `preparation::*`, `constructor`, `constructor::*`, `replay`, `shielded` |
+| 4 | Execution | `host`, `host::private_reads`, `control`, `control::*`, `native_state`, `native_state::*`, `impact_widths`, `environment`, `preparation`, `preparation::*`, `constructor`, `constructor::*`, `replay`, `shielded` |
 | 5 | Artifacts | `artifacts`, `artifacts::*`, `certified_pair` |
 | 6 | Native calls | `assembly`, `assembly::*`, `assembly::prepared_callee`, `composition_wire`, `funding` |
 | 7 | Proofs | `proof`, `proof::*`, `proof::composition`, `proof::ir_maintenance`, `proof::maintenance_proposal`, `proof::staged_calls` |
-| 8 | Client | `client`, `client::*`, `proof::restore`, `assembly::continuation` |
+| 8 | Client | `client`, `client::*`, `proof::project_target`, `proof::restore`, `assembly::continuation` |
 | 9 | Hosts | `native_client`, `native_client::*`, `witness_execution`, `witness_execution::*`, `localnet`, `localnet::*`, `proof::layout_migration`, `deployment_audit` |
 | 10 | Host interfaces | `abi_guard`, `native_ffi`, `native_ffi::*`, `control_ffi`, `collection_ffi`, `localnet_ffi`, `browser_transport` |
 

@@ -21,15 +21,3 @@ A call passes through these files:
 | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Pinned Midnight packages and Rust version |
 
 Run one suite with `cargo test --manifest-path runtime/Cargo.toml --locked --test structured_cells`.
-
-## C buffer lifetime
-
-A native call borrows its input bytes and output slots until the call returns.
-The host keeps inputs readable and unchanged and gives the runtime exclusive
-write access to outputs for the whole call, including on a worker thread.
-The buffers must support access from another thread. The worker joins before
-return. No pointer survives the call.
-
-List each borrowed pointer in `ffi_guard!`. Only byte inputs and required or
-optional 64-bit output pointers cross through `FfiPointer`. All other captures
-must satisfy Rust’s `Send` bound directly.

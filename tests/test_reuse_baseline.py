@@ -19,3 +19,7 @@ class ReuseBaseline(unittest.TestCase):
         self.assertIn("import Noctium.Backend.Rewrites\n", baseline)
         self.assertIn("open Noctium.Backend.Zkir (Rewrites optimizedInstructions optimizedExpected)", baseline)
         self.assertNotIn("inductive Rewrites where", baseline)
+
+
+if __name__ == "__main__":
+    unittest.main()
