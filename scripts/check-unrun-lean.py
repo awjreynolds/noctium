@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile every Lean file in contracts/, tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
+"""Compile every Lean file outside Noctium/ and the root that no job runs.
 
 Name files to compile only those. Their imports are compiled again first, so an old module file
 in .lake cannot crash them or change their result.
@@ -42,7 +42,7 @@ headers = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
 read_imports = headers["read"]
 local_source = headers["local_source"]
 EXPECTED = Path("tests/lean-expected-failures.json")
-CHECKED = ("contracts/", "tests/", "proofs/", "examples/", "scripts/", "sdk/")
+CHECKED = ("contracts/", "docs/", "examples/", "proofs/", "runtime/", "scripts/", "sdk/", "site/", "tests/")
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
 UNIT_TESTS = "tests/test_"
 PREPARED = {

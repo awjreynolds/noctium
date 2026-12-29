@@ -182,6 +182,23 @@ class Forms(unittest.TestCase):
         for result in self.outcome({}, {}, "--only", "^absent"):
             self.assertIn("no form", result)
 
+    def test_an_empty_selection_writes_nothing(self):
+        accepted = {"core add(": {"case": {"files": {"case.zkir": "1"}, "records": []}}}
+        for mode in ("--record", "--update"):
+            for found in ({}, accepted):
+                with self.subTest(mode=mode, found=bool(found)), \
+                        tempfile.TemporaryDirectory() as directory:
+                    target = Path(directory) / "kept.json"
+                    target.write_text("kept")
+                    arguments = ["compare-forms.py", mode, *([str(target)] * (mode == "--record"))]
+                    patched = {"run_all": lambda jobs, only: found, "BASELINE": target}
+                    refused = contextlib.nullcontext() if found else \
+                        self.assertRaisesRegex(SystemExit, "no form matches")
+                    with mock.patch.dict(script["main"].__globals__, patched), \
+                            mock.patch("sys.argv", arguments), refused:
+                        script["main"]()
+                    self.assertEqual(target.read_text() == "kept", not found)
+
     def test_an_empty_record_is_no_agreement(self):
         accepted = {"core add(": {"case": {"files": {"case.zkir": "1"}, "records": []}}}
         pinned, against = self.outcome(accepted, accepted, full={})

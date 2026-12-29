@@ -153,3 +153,21 @@ noctium_module_contract ModulePing from modulePingRequest
 /-- error: entry 'ping' depends on a witness or private state -/
 #guard_msgs (substring := true) in
 noctium_implements ModulePing implements PingInterface
+
+def hosted (entryName : String) («sealed» : _root_.Bool) : Option _root_.Bool :=
+  let ledger := [{name := "kept", kind := .cell (.uint 255), «sealed»}]
+  (Noctium.Witness.prepareStateEntrypoint methodSource entryName ledger).toOption.map (·.2.isSome)
+
+#guard [Bool.false, Bool.true].map (hosted "plain") == [some Bool.false, some Bool.false]
+#guard [Bool.false, Bool.true].map (hosted "direct") == [some Bool.true, some Bool.true]
+#guard [Bool.false, Bool.true].map (hosted "indirect") == [some Bool.true, some Bool.true]
+#guard [Bool.false, Bool.true].map (hosted "absent") == [none, none]
+
+def brokenElsewhere : Program := {methodSource with
+  exports := methodSource.exports ++ [{name := "lost", target := ⟨0, 9⟩}]}
+
+#guard [Bool.false, Bool.true].all fun «sealed» =>
+  match Noctium.Witness.prepareStateEntrypoint brokenElsewhere "plain"
+    [{name := "kept", kind := .cell (.uint 255), «sealed»}] with
+  | .error diagnostic => diagnostic.message == "unknown helper declaration identity"
+  | .ok _ => Bool.false

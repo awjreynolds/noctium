@@ -557,6 +557,8 @@ def main():
     against = json.loads(args.against.read_text()) if args.against else None
     record = args.record.resolve() if args.record else None
     actual = run_all(args.jobs, args.only)
+    if not actual and (record or args.update):
+        raise SystemExit(f"FAIL no form matches {args.only!r}, nothing recorded")
     pinned = summary(actual)
     wrong = [*wrongly_refused(pinned), *unusable_operands(actual)]
     if wrong and (record or args.update):

@@ -16,7 +16,7 @@ from evidence_touch import changed_since, full_reason, paths
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 TESTS = {
-    "lean": re.compile(r"(?:contracts|tests|proofs|examples|scripts|sdk)/.*\.lean"),
+    "lean": re.compile(r"(?:contracts|docs|examples|proofs|runtime|scripts|sdk|site|tests)/.*\.lean"),
     "python": re.compile(r"(?:.*/)?test_\w+\.py"),
     "node": re.compile(r".*\.test\.(?:mjs|js|ts|mts)"),
     "rust": re.compile(r"runtime/tests/[^/]+\.rs|runtime/src/lib\.rs"),

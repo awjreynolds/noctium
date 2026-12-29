@@ -342,7 +342,6 @@ def bindLedgerEntrypoint (limits : Limits) (program : Program)
     (entryName : String) (ledger : List StateDecl) : Except Diagnostic Program := do
   checkBoundLedger program ledger
   let program := {program with ledger}
-  unless ledger.any (·.sealed) do return program
   let typed := {program with ledger := writableHelperState ledger}
   -- Validate the entire program, including duplicate and overloaded identities,
   -- before pruning. The selected code is checked again with the original seals.
