@@ -162,7 +162,8 @@ import Noctium.Testing
 
 type PairTrace = { test: string, trace: object[] }
 type PairCounts = { accepted: number, refusedByCircuit: number, refusedBeforeCircuit: number, refusedByLedger: number }
-type PairChanges = { pairs: number, refusedByCircuit: number, refusedByLedger: number, agreeWithSource: number, notTried: number,
+type PairChanges = { pairs: number, refusedByCircuit: number, refusedByLedger: number, agreeWithSource: number, withoutCall: number, notTried: number,
+  conditions: Record<string, { tried: number, valid: number }>, sameClaimOtherBook: string[],
   otherValidPairs: string[], notTriedNames: string[] }
 type PairResult = { test: string, operations: Record<string, PairCounts & { changed: PairChanges }> }
 
@@ -583,8 +584,12 @@ function main([project, action, file, ...rest]: string[]) {
           " refused by a circuit, " + row.refusedBeforeCircuit + " refused before a circuit, " + row.refusedByLedger + " refused by the offline ledger")
         if (!row.accepted) console.log("pair changes: NOT CHECKED, no accepted pair")
         else console.log("pair changes: " + row.changed.refusedByCircuit + " refused by a circuit, " + row.changed.refusedByLedger +
-          " refused by the offline ledger, " + row.changed.agreeWithSource + " agree with the source, " + row.changed.notTried + " not tried")
-        for (const other of row.changed.otherValidPairs) console.log("another valid pair: " + other)
+          " refused by the offline ledger, " + row.changed.agreeWithSource + " agree with the source, " +
+          row.changed.withoutCall + " without a call and without a changed book, " + row.changed.notTried + " not tried")
+        for (const [condition, { tried, valid }] of Object.entries(row.changed.conditions))
+          console.log(condition + ": " + tried + " tried, " + valid + " valid")
+        for (const same of row.changed.sameClaimOtherBook) console.log("one claim for different values, with another book: " + same)
+        for (const other of row.changed.otherValidPairs) console.log("valid with another value: " + other)
         for (const skipped of row.changed.notTriedNames) console.log("pair changes NOT TRIED: " + skipped)
       }
     }
