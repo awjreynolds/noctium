@@ -44,6 +44,10 @@ export interface DeployOptions extends CallOptions {
 export interface Project<State> {
   deploy(options: DeployOptions): Promise<ProjectView<State>>
   call(operation: string, options: CallOptions): Promise<ProjectView<State>>
+  preview(operation: string, options?: Pick<CallOptions, "inputs">): Promise<{
+    readonly height: string
+    readonly changes: Readonly<Record<string, { readonly before: unknown, readonly after: unknown }>>
+  }>
   read(): Promise<ProjectView<State>>
 }
 

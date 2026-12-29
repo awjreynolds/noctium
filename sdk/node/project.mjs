@@ -81,7 +81,7 @@ export function openProject({ project, client, parameters, installation }, ident
   const root = realpathSync(project)
   const session = sessionDirectory(root)
   function run(args, { bundles = [], inputs, approve } = {}) {
-    if (args[0] !== "read" && typeof approve !== "function") throw TypeError("approve must be a function")
+    if (!["read", "preview"].includes(args[0]) && typeof approve !== "function") throw TypeError("approve must be a function")
     const request = { project: root, session, arguments: args, bundles, inputs: inputText(inputs), parameters }
     return exchange(client, request, approve, identify)
   }
@@ -92,6 +92,7 @@ export function openProject({ project, client, parameters, installation }, ident
       return run(["deploy", ...(archive === true ? ["--new"] : []), "--authority", ...authority.split(" ")], options)
     },
     call: async (operation, options) => run(["call", operation], options),
+    preview: async (operation, { inputs } = {}) => run(["preview", operation], { inputs }),
     read: async () => run(["read"]),
   })
 }

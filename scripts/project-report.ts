@@ -600,10 +600,10 @@ if (import.meta.main) try {
     const { localnet } = await import("./project-localnet.ts")
     await localnet(project, args)
   } else if (command === "report") main([project, ...args])
-  else if (["node", "deploy", "call", "read"].includes(command)) {
+  else if (["node", "deploy", "call", "preview", "read"].includes(command)) {
     const { session } = await import("./project-session.ts")
     await session(process.argv.slice(2))
-  } else fail("expected localnet, report, node, deploy, call or read")
+  } else fail("expected localnet, report, node, deploy, preview, call or read")
 } catch (error) {
   console.error(error instanceof Error ? error.message : "report failed")
   process.exitCode = 1
