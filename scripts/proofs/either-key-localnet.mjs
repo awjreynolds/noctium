@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { checkPair } from "./either-key-pair.mjs"
 import { checkout } from "../project-checkout.ts"
 import { bin, root, runnerPath } from "../project-host.ts"
 import { operationSizes, parameters } from "../project-localnet.ts"
@@ -37,11 +38,11 @@ assert.notEqual(hash(codes[0]), hash(codes[1]))
 for (const [i, key] of ["A", "B"].entries())
   assert.equal(hash(codes[i]), Buffer.from(lean[key]).toString("hex"))
 
-function sequence(code) {
+function sequence(code, index) {
   const inputs = { code: bytes(code) }
   return [
     { constructor: { hashA: before.A, hashB: before.B }, operation: "stop", inputs, before, after, outputs: { done: true }, refused: false },
-    { operation: "stop", inputs, before: after, after, outputs: {}, refused: true, message: "already stopped" }
+    { operation: "stop", inputs: { code: bytes(codes[1 - index]) }, before: after, after, outputs: {}, refused: true, message: "already stopped" }
   ]
 }
 
@@ -53,8 +54,8 @@ const sizes = operationSizes(operations, read("cost.json"), pins)
 const env = { ...process.env, MIDNIGHT_PP: params, MIDNIGHT_PARAM_SOURCE: "file:///unavailable/" }
 const keys = (...args) => JSON.parse(execFileSync(join(bin, "noctium-bundle"), args, { env }))
 if (mode === "prepare") {
-  for (const code of codes) {
-    const input = JSON.stringify(sequence(code).map(({ message, ...row }) => row))
+  for (const [index, code] of codes.entries()) {
+    const input = JSON.stringify(sequence(code, index).map(({ message, ...row }) => row))
     execFileSync(runnerPath, ["replay", compiled], { input, stdio: ["pipe", "inherit", "inherit"] })
   }
   parameters(pins, [sizes.get("stop").k], params)
@@ -85,26 +86,27 @@ if (mode === "prepare") {
   const port = await preflight(work, pins)
   await disposable(pins, port, endpoint => {
     const reports = codes.map((code, index) => {
-      const calls = sequence(code)
+      const calls = sequence(code, index)
       const config = write("host" + index, { endpoint, policy: { networkId: "undeployed", ...pins.policy,
         profile, maxDust: JSON.rawJSON("10000000000000000000000") }, bundle, manifestSha256: expected.manifestSha256,
         sequence: true, privateConfig: write("calls" + index, sequenceConfig(calls, name)), parameterCache: params,
         parameterSource: "http://127.0.0.1:1/", journalDirectory: path("journal" + index),
         seed: { kind: "publicDevelopmentGenesis" }, approve: true, waitSeconds: 120, eitherKey: expected })
-      for (const step of read("calls" + index).calls)
-        assert.equal(hash(Buffer.from(step.inputs.code.values)), Buffer.from(index ? lean.B : lean.A).toString("hex"))
+      for (const [i, step] of read("calls" + index).calls.entries())
+        assert.equal(hash(Buffer.from(step.inputs.code.values)), Buffer.from(index === i ? lean.A : lean.B).toString("hex"))
       const lines = execFileSync(join(bin, "examples/native_client"), [config],
         { encoding: "utf8", timeout: 540000, stdio: ["ignore", "pipe", "inherit"] })
       const rows = lines.trim().split("\n").map(line => JSON.parse(line))
       const audits = rows.filter(row => row.audit)
       assert.deepEqual(audits.map(row => row.audit), ["Deploy", "Call"])
-      const text = summary(rows.filter(row => !row.audit), calls, sizes)
+      assert.deepEqual(rows.filter(row => row.race), [
+        { race: "StaleState/ReadMismatch/104", address: audits[1].address, state: audits[1].state }
+      ])
+      const text = summary(rows.filter(row => !row.audit && !row.race), calls, sizes)
       console.log(index ? "B" : "A", text, JSON.stringify(audits))
       return audits
     })
-    assert.notEqual(reports[0][0].address, reports[1][0].address)
-    assert.equal(reports[0][0].state, reports[1][0].state)
-    assert.deepEqual(reports[0][1].parts, reports[1][1].parts)
+    checkPair(reports, lean.fields)
     console.log("PASS two fresh addresses, same initial state, identical transcript partitions and fields")
   }, { volume: true })
 } else throw Error("expected prepare or live")

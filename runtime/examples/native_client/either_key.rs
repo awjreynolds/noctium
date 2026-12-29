@@ -18,6 +18,8 @@ pub struct Audit {
     plan: Plan,
     expected: Json,
     initial: ContractState<Db>,
+    manifest: Json,
+    circuit: Json,
 }
 
 fn stop() -> EntryPointBuf {
@@ -30,7 +32,7 @@ fn matches(expected: &Json, actual: &Json) -> Result<()> {
 }
 
 impl Audit {
-    pub fn new(expected: &Json, bundle: &VerifiedBundle, manifest: &str) -> Result<Self> {
+    pub fn new(expected: &Json, bundle: &VerifiedBundle) -> Result<Self> {
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
         ensure!(
             plan.state
@@ -49,18 +51,28 @@ impl Audit {
             plan,
             expected: expected.clone(),
             initial,
+            manifest: json!(hash(&noctium_runtime::artifacts::manifest_bytes(
+                bundle.manifest()
+            )?)),
+            circuit: json!(hash(bundle.file(Role::Circuit)?)),
         };
         let identity = audit.identity(&audit.initial)?;
         ensure!(
             identity["cells"]["stopped"] == false,
             "expected running state"
         );
-        let mut record = identity;
-        record["manifestSha256"] = json!(manifest);
-        record["circuitSha256"] = json!(hash(bundle.file(Role::Circuit)?));
-        record["fields"] = expected["fields"].clone();
-        matches(expected, &record)?;
+        audit.check_observations(None)?;
+        audit.check_state(&audit.initial, false)?;
         Ok(audit)
+    }
+
+    fn check_observations(&self, fields: Option<&Json>) -> Result<()> {
+        matches(&self.expected["manifestSha256"], &self.manifest)?;
+        matches(&self.expected["circuitSha256"], &self.circuit)?;
+        if let Some(observed) = fields {
+            matches(&self.expected["fields"], observed)?;
+        }
+        Ok(())
     }
 
     fn identity(&self, state: &ContractState<Db>) -> Result<Json> {
@@ -173,7 +185,7 @@ impl Audit {
             .iter()
             .map(|f| num_bigint::BigUint::from_bytes_le(&f.as_le_bytes()).to_str_radix(16))
             .collect();
-        matches(&self.expected["fields"], &json!(fields))?;
+        self.check_observations(Some(&json!(fields)))?;
         let mut offset = 0;
         let mut parts = json!({});
         for (name, transcript) in [
@@ -256,7 +268,9 @@ mod challenges {
             .as_str()
             .context("missing digest")?;
         let bundle = noctium_runtime::artifacts::verify(&work.join("bundle"), Some(manifest))?;
-        let mut audit = Audit::new(&record, &bundle, manifest)?;
+        let lean: Json = serde_json::from_slice(&std::fs::read(work.join("lean.json"))?)?;
+        let mut audit = Audit::new(&record, &bundle)?;
+        audit.check_observations(Some(&lean["fields"]))?;
         let observed = audit.initial.clone();
         audit.check_state(&observed, false)?;
         let changed = faults(&record);
@@ -264,9 +278,7 @@ mod challenges {
             audit.expected = fault.clone();
             let result = audit
                 .check_state(&observed, false)
-                .and_then(|_| matches(&fault["fields"], &record["fields"]))
-                .and_then(|_| matches(&fault["manifestSha256"], &record["manifestSha256"]))
-                .and_then(|_| matches(&fault["circuitSha256"], &record["circuitSha256"]));
+                .and_then(|_| audit.check_observations(Some(&lean["fields"])));
             let reason = result.err().context("accepted changed expectation")?;
             ensure!(
                 matches!(

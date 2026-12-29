@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
+if [[ $CARGO_TARGET_DIR != "$PWD/runtime/target" ]]; then
+  echo "EitherKey requires this checkout's runtime/target" >&2
+  exit 2
+fi
+if [[ ${1:-} == --check-target ]]; then exit 0; fi
+node scripts/proofs/check-either-key-pair.mjs
 umask 077
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/either-key-live.XXXXXXXX")
