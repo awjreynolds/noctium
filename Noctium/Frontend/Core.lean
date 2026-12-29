@@ -23,6 +23,7 @@ import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
 import Noctium.Frontend.Core.StatementAction
+import Noctium.Frontend.Core.Totality
 import Noctium.Frontend.Surface.Tree
 import Noctium.Wire
 import Noctium.Migration
@@ -739,18 +740,6 @@ private partial def syntaxIdentifiers : Syntax → List String
   | .node _ _ children => children.toList.flatMap syntaxIdentifiers
   | _ => []
 
-/-- A new partial scalar operation must execute even beneath a total wrapper.
-Mark every subtraction conservatively, including total native-field subtraction. -/
-private partial def hasPartialScalar (stx : Tree) : _root_.Bool :=
-  match stx.form with
-  | .number form => numberMayFail hasPartialScalar form
-  | .bytes form => bytesMayFail hasPartialScalar form
-  | .curve form => curveMayFail hasPartialScalar form
-  | .hash form => hashMayFail hasPartialScalar form
-  | .control form => controlMayFail hasPartialScalar form
-  | .aggregate form => aggregateMayFail form
-  | .unknown => Bool.false
-
 private partial def walk (scope : NameScope) (source : Tree) : CommandElabM (Reading Checked) := do
   let scope := match source.form with
     | .number (.cast ..) => scope
@@ -1363,12 +1352,15 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
-        let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar (readTree value)
         let checked ← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
         let value := checked.term
-        if retain then
+        let isUnsigned := match t with
+          | .uint _ => Bool.true
+          | _ => Bool.false
+        let earlier := env.map fun (_, _, value) => value.raw
+        if isUnsigned || !alwaysEvaluates value earlier then
           match t with
           | .bytes _ =>
             constraints := constraints.push
@@ -4234,7 +4226,9 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     nominalFieldBindings := (name, field) :: state.nominalFieldBindings
     traces := (name, trace.leaf) :: state.traces
     contractRefBindings := bindContractRef state.contractRefBindings name interface}
-  unless hasPartialScalar (readTree source) do return bound
+  if alwaysEvaluates value then return bound
+  if state.constructing then
+    throwErrorAt source "a constructor local requires a total expression"
   let guard ← match parent with
     | none => `(none)
     | some condition => `(some $condition)
@@ -4384,8 +4378,6 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       unless word.getId == `call do throwErrorAt word "expected call"
       state ← elaborateCall state parent statement none path args.getElems
     | `(nlstatement| let $id:ident := $value:nlexpr) =>
-      if state.constructing && hasPartialScalar (readTree value) then
-        throwErrorAt value "a constructor local requires a total expression"
       state ← bindLedgerLocal state parent id value
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions value.raw).toArray}
     | `(nlstatement| $id:ident($args:ident,*)) =>
@@ -4433,7 +4425,6 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let present? := match condition with
         | `(nlexpr| $id:ident) => some id.getId.toString
         | _ => none
-      let mayFail := hasPartialScalar (readTree condition)
       let condition ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings condition
         {type := .bool} state.nominalFieldBindings
       let parentExpression ← match parent with
@@ -4492,7 +4483,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         contractRefBindings := branchContractRefs
         traces := branchTraces
         optionalRecordHeads := branchOptionalRecordHeads}
-      if mayFail && state.terms.size == before then
+      if state.terms.size == before && !alwaysEvaluates condition then
         let guard ← match parent with
           | none => `(none)
           | some expression => `(some $expression)

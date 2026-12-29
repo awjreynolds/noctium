@@ -200,12 +200,4 @@ def lowerCurve (walk : Walk) (scope : NameScope) (site : Source) (form : Curve S
       let key ← lowerAs lower key (.foreign (.point .secp256k1))
       pure (raw (.bytes 20, ← `(Noctium.Crypto.secp256k1EthereumAddress $key)))
 
-def curveMayFail (mayFail : Tree → _root_.Bool) :
-    Curve Tree → _root_.Bool
-  | .jubjubUnary _ value => mayFail value
-  | .jubjubBinary .mul left right | .jubjubBinary .add left right => mayFail left || mayFail right
-  | .fieldConstant .. | .pointConstant .. | .identity _ => Bool.false
-  | .jubjubBinary .fromCoordinates _ _ | .hashToCurve _ | .unary .. | .binary .. | .toBytes _
-  | .ecdsa .. | .schnorr .. | .ed25519 .. | .ethereumAddress _ => Bool.true
-
 end Noctium.Frontend.Core.Internal

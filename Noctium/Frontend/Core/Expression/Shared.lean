@@ -383,8 +383,9 @@ def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax `term) 
   | .uint m, .uint n =>
     unless m ≤ n do throwErrorAt stx
       s!"Noctium expression type mismatch; use an explicit narrowing cast. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: Widen the destination or check the range with cast({diagnosticType target}, value)."
-    `(Noctium.Expr.cast $(← tyTerm target) $value)
-  | .uint _, .native => `(Noctium.Expr.cast Noctium.Ty.native $value)
+    `(Noctium.Expr.cast (source := $(← tyTerm found)) $(← tyTerm target) $value)
+  | .uint _, .native =>
+    `(Noctium.Expr.cast (source := $(← tyTerm found)) Noctium.Ty.native $value)
   | _, _ =>
     let help := match target with
       | .bool => "Use a Bool condition, for example eq(value, 0) for a number."

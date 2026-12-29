@@ -162,7 +162,7 @@ private def lowerTransientValue (lower : Lower) (source : Source) : CommandElabM
   unless (ScalarPolicy.validate type.scalarKind).isOk do
     throwErrorAt source "transientHashValue requires Native, Bool or UInt"
   let value ← if type == .native then pure value
-    else `(Noctium.Expr.cast Noctium.Ty.native $value)
+    else `(Noctium.Expr.cast (source := $(← tyTerm type)) Noctium.Ty.native $value)
   pure (.native, ← `(Noctium.Expr.transientHash [$value]))
 
 def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Source) :
@@ -198,14 +198,5 @@ def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Sou
       pure (raw (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce)))
     | .burnKey => pure (.named (.bytes 32, none) (← `(Noctium.shieldedBurnAddress.recipient))
         {leaf := .ofRole (.nominal .zswapCoinPublicKey)})
-
-def hashMayFail (mayFail : Tree → _root_.Bool) : Hash Tree → _root_.Bool
-  | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
-  | .outputNonce value => mayFail value
-  | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right =>
-    mayFail left || mayFail right
-  | .vector _ values | .typed _ _ _ values => values.any mayFail
-  | .commit _ _ _ opening values => mayFail opening || values.any mayFail
-  | .valueToCurve _ | .nativeToken | .burnKey => Bool.false
 
 end Noctium.Frontend.Core.Internal
