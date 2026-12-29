@@ -148,7 +148,7 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (sample : Option (List LedgerState)) (session : Hash.Session) : IO (DuplicateChecks × List Lean.Json) := do
-  let isolated := call.duplicateStates ctx before (if sample.isSome then fields else [])
+  let isolated := call.duplicateStates ctx before fields
   let mut number := 0
   let mut checks := []
   for (effect, i) in call.entry.effects.zipIdx do

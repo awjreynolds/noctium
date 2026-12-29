@@ -155,11 +155,12 @@ import Noctium.Testing
       let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name), ("result", .str "pass")]
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
+  let (changes, notices) ← Noctium.Testing.changedCallsWithNotices calls session
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
-    ("calls", .arr (← Noctium.Testing.changedCalls calls session))]).compress
+    ("calls", .arr changes), ("unjudgedDuplicateRules", Lean.toJson notices)]).compress
 `
 
-function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
+function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[], unjudgedDuplicateRules: string[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search, NOCTIUM_TEST_RUNNER: runnerPath }, suiteCommand(output))
@@ -216,7 +217,8 @@ function inspect(project: string, work: string) {
   const replayRunnerSha256 = tested ? digest(runnerPath) : missing
   const search = library()
   const { source, artifacts } = compileModules(project, work, deps, search)
-  const { tests, calls: records } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
+  const { tests, calls: records, unjudgedDuplicateRules } = tested ? sourceTests(work, search) :
+    { tests: [], calls: [], unjudgedDuplicateRules: [] }
   const facts = moduleFacts(Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
   for (const [file, sha256] of Object.entries(source))
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
@@ -229,7 +231,8 @@ function inspect(project: string, work: string) {
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations } = operationRows(project, artifacts, facts, calls)
   const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
-  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length } : missing
+  const suite = tested ? { tests, ...(unjudgedDuplicateRules.length ? { unjudgedDuplicateRules } : {}),
+    replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.filter(row => "refusedDeployment" in row).length } : missing
   return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -556,6 +559,7 @@ function main([project, action, file, ...rest]: string[]) {
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
     if (report.suite !== missing) {
+      for (const notice of report.suite.unjudgedDuplicateRules ?? []) console.log(notice)
       console.log("Refused deployments: " + report.suite.refusedDeployments)
       console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
     }
