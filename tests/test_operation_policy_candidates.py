@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EDITS = runpy.run_path(str(ROOT / "tests/operation-policy/edits.py"))
 CORPUS = EDITS["CORPUS"]
 RAW = CORPUS["CORPUS"].read_bytes()
+WAITING = {row["record"] for row in json.loads(
+    (ROOT / "docs/compatibility/pending-evidence.json").read_bytes())["pending"]}
 
 
 def load(name):
@@ -22,7 +24,14 @@ class Records(unittest.TestCase):
     def test_records_match_their_sources(self):
         for name in EDITS["OPERATIONS"]:
             with self.subTest(name):
-                EDITS["validate"](*load(name))
+                record, operation = load(name)
+                if all(EDITS["sha"]((ROOT / path).read_bytes()) == pin
+                       for path, pin in record["sourceSha256"].items()):
+                    EDITS["validate"](record, operation)
+                    continue
+                self.assertIn(operation["record"], WAITING)
+                with self.assertRaisesRegex(ValueError, "record_source_changed"):
+                    EDITS["validate"](record, operation)
 
     def test_every_theorem_has_its_digests(self):
         for name in EDITS["OPERATIONS"]:

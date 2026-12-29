@@ -138,7 +138,7 @@ jobs:
           git cat-file -e b71952b888f4c54958cf90e662497869383a73ec^{commit} ||
             git fetch --no-tags --depth=1 origin b71952b888f4c54958cf90e662497869383a73ec
           git fetch --no-tags --depth=1 origin b271407b11f0fd5279ca4aca31b6d4e61ffe2390 \
-            f98cc06368d29302d96392290c7b9f4f97e32820
+            f98cc06368d29302d96392290c7b9f4f97e32820 3354c8b7ed3e087283f17368cc45eeb39e232bb0
           # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
           # drivers fit the current browser worker.
           python3 -B scripts/run-python-tests.py \
@@ -166,7 +166,7 @@ jobs:
             tests/test_event_receipts.py \
             tests/test_{core_sources,export_pins,impact,inventory_noctium_worktrees}.py \
             tests/test_list_source_pin_consumers.py \
-            tests/test_live_record_runs.py tests/test_local_lake_pruning.py \
+            tests/test_{live_record_runs,local_lake_pruning}.py \
             tests/test_localnet10_images.py \
             tests/test_localnet10_runtime.py \
             tests/test_partial_observer.py \
@@ -180,9 +180,7 @@ jobs:
             tests/test_replay_scalar_roles.py \
             tests/test_run_c_programs.py \
             tests/test_compact_tools.py \
-            tests/test_run_compact_comparisons.py \
-            tests/test_run_identity.py \
-            tests/test_run_python_tests.py \
+            tests/test_run_{compact_comparisons,identity,python_tests}.py \
             tests/test_runtime_suites.py \
             tests/test_scalar_review.py \
             tests/test_scalar_states.py \
