@@ -2867,7 +2867,7 @@
       "record": "runtime/tests/guarded_witness.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "6deb7f143f85edc3c413249c4d87ee2b6f0c5703c529c64f6c83d7b3ce49e4c3"
+      "digest": "af2d7ceff579e01c0435d9aaa3163349fcd3d2ffb99111ee7b5b9a5f014bf60c"
     },
     {
       "record": "runtime/tests/hash_preimages.rs",

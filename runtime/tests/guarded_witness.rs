@@ -190,6 +190,56 @@ fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
     check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT, |_, _, _| {});
 }
 
+fn finish_yes_branch(required: Option<usize>) -> Json {
+    let mut plan: Json = serde_json::from_str(SOURCE).unwrap();
+    let mut control = binding(&plan);
+    if let Some(index) = required {
+        control["calls"][index]["guard"] = json!({"tag":"bool","value":true});
+        plan["binding"] = json!(control.to_string());
+    }
+    let attempt = "d".repeat(64);
+    let mut session = session_for_plan(plan, "7", &attempt);
+    for (name, value) in provider_replies(true, "7", "7", "7") {
+        let status = session.advance().unwrap();
+        assert_eq!(status["status"], "need_host");
+        let request = &status["request"];
+        assert_eq!(request["name"], name);
+        session
+            .resume_typed(reply(request, &attempt, value))
+            .unwrap();
+    }
+    let status = session.advance().unwrap();
+    if required.is_some() {
+        refused(
+            session.private_completion(&control["nativeRelation"]),
+            "native witness inputs require a completed bound execution",
+        );
+    } else {
+        session
+            .private_completion(&control["nativeRelation"])
+            .unwrap();
+    }
+    status
+}
+
+#[test]
+fn finish_consumes_trailing_inactive_calls_without_requesting_a_provider() {
+    let status = finish_yes_branch(None);
+    assert_eq!(status["status"], "completed");
+    assert_eq!(status["result"], "7");
+}
+
+#[test]
+fn finish_refuses_each_skipped_required_call_after_the_selected_branch() {
+    for index in 4..=6 {
+        assert_eq!(
+            finish_yes_branch(Some(index)),
+            json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}}),
+            "required call {index}"
+        );
+    }
+}
+
 fn staged_write(expected: &str) -> Json {
     json!({"guarded/last":{"type":"Native","value":expected}})
 }
