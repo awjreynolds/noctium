@@ -22,6 +22,7 @@ import Noctium.Frontend.Core.Expression.Control
 import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
+import Noctium.Frontend.Core.StatementAction
 import Noctium.Frontend.Surface.Tree
 import Noctium.Wire
 import Noctium.Migration
@@ -4213,10 +4214,6 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
     pure {state.dropUnused key with coins}
   | _ => elaborateCoinState schema parent depth state effect
 
-private def evaluated (value : TSyntax `term) (name := "$evaluated") : CommandElabM (TSyntax `term) :=
-  `(Noctium.Effect.require
-    (Noctium.Expr.letE $(stringTerm name) $value (Noctium.Expr.bool Bool.true)))
-
 private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `term))
     (id : Ident) (source : TSyntax `nlexpr) : CommandElabM EntryEffects := do
   ensureFresh state.env id
@@ -4281,39 +4278,6 @@ private def bindLedgerIteration (state : EntryEffects) (id : Ident) (item : Nat 
       nominalFieldBindings := (name, nominal) :: state.nominalFieldBindings
       contractRefBindings := bindContractRef state.contractRefBindings name (state.contractRefBindings.lookup field)
       traces := (name, trace) :: state.traces}
-
-private def constructorStatementAction (source : Syntax) (term guard : TSyntax `term) :
-    CommandElabM (TSyntax `term) := do
-  match term with
-  | `(Noctium.Effect.counterAdjust $name (([] : List Noctium.PathKey) : List Noctium.PathKey)
-      Bool.false $amount) =>
-    `(Noctium.ConstructorAction.counterIncrement
-      (Noctium.ConstructorCounterIncrement.mk $name $amount $guard))
-  | `(Noctium.Effect.writeMap $name $kt $vt $key $value) =>
-    `(Noctium.ConstructorAction.mapInsert
-      (Noctium.ConstructorOrderedMapInsert.mk $name (Noctium.PathKey.mk $kt $key) $vt $value $guard))
-  | `(Noctium.Effect.merkleTreeInsertHashIndex $name $hash $index) => do
-    let `(none) := guard |
-      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
-    `(Noctium.ConstructorAction.merkleInsert $name $hash (some $index))
-  | `(Noctium.Effect.merkleTreeInsertHash $name $hash) => do
-    let `(none) := guard |
-      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
-    `(Noctium.ConstructorAction.merkleInsert $name $hash none)
-  | `(Noctium.Effect.listPushFront $_ $_ $_ $_)
-  | `(Noctium.Effect.counterAdjust $_ $_ Bool.true $_)
-  | `(Noctium.Effect.counterRead $_ $_ $_)
-  | `(Noctium.Effect.counterReset $_ $_)
-  | `(Noctium.Effect.require $_)
-  | `(Noctium.Effect.readCell $_ $_ $_)
-  | `(Noctium.Effect.readMap $_ $_ $_ $_ $_)
-  | `(Noctium.Effect.readMember $_ $_ $_ $_ $_)
-  | `(Noctium.Effect.memberPath $_ $_ $_)
-  | `(Noctium.Effect.removePath $_ $_)
-  | `(Noctium.Effect.setInsert $_ $_)
-  | `(Noctium.Effect.emptyMapPath $_ $_) =>
-    `(Noctium.ConstructorAction.step $term $guard)
-  | _ => throwErrorAt source "unsupported constructor operation"
 
 private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term))
     (statement : TSyntax `nlstatement) (destination : Option Ident) (path : Ident)
@@ -4532,7 +4496,10 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         let guard ← match parent with
           | none => `(none)
           | some expression => `(some $expression)
-        state := state.pushEffect (← spanTerm statement) guard (← evaluated condition)
+        let check ← evaluated condition
+        let check ← if state.constructing then constructorStatementAction statement check guard
+          else pure check
+        state := state.pushEffect (← spanTerm statement) guard check
     | _ => throwErrorAt statement "unsupported Noctium state statement"
   pure state
 

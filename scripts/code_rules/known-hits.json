@@ -28,7 +28,7 @@
 "Noctium/Disclosure.lean": {"comment": 2},
 "Noctium/EntryPointHash.lean": {"comment": 1},
 "Noctium/Evaluation.lean": {"outside-kernel": 2},
-"Noctium/Frontend/Core.lean": {"comment": 16, "outside-kernel": 53, "oversized-file": 470275, "private-doc": 9, "proof-budget": 1000, "syntax-walk": 30},
+"Noctium/Frontend/Core.lean": {"comment": 16, "outside-kernel": 53, "oversized-file": 469011, "private-doc": 9, "proof-budget": 1000, "syntax-walk": 30},
 "Noctium/Frontend/Core/Expression/Shared.lean": {"outside-kernel": 2},
 "Noctium/Frontend/QuoteModule.lean": {"comment": 2},
 "Noctium/Frontend/Surface/Tree.lean": {"outside-kernel": 1},

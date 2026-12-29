@@ -336,12 +336,6 @@ def persistentHashNativeVectorTerm (values : List Term) : Term :=
   | [value] => persistentHashNativeTerm value
   | _ => .unary s!"persistent_hash_native_vector:{values.length}" (.hash values)
 
-def fabHashByteWidth (maximum : Nat) : Nat := Id.run do
-  for width in List.range 32 do
-    let width := width + 1
-    if maximum < 2 ^ (8 * width) then return width
-  return 0
-
 private def fabBytes32Pairs : List Term → List (Term × Term)
   | highByte :: low31 :: rest => (highByte, low31) :: fabBytes32Pairs rest
   | _ => []
@@ -514,12 +508,20 @@ def encodedBytesChunkTerm (length : Nat) (bytes : Term) (index : Nat) : Term :=
   if length == 32 then encodedHashChunkTerm bytes index
   else .unary s!"encode_bytes:{length}:{index}" bytes
 
+def packedChunks (length : Nat) (terms : List Term) : List Term :=
+  (List.range (bytesChunkCount length)).map fun index =>
+    packByteTerms ((terms.drop (index * 31)).take 31)
+
+def encodedChunks (length : Nat) (term : Term) : Except String (List Term) :=
+  if opaqueBytes32Value term then
+    pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
+  else .error "byte normalization lost byte identity"
+
 /-- Low-to-high canonical chunks, with legacy Bytes32 term identities retained. -/
 def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
   | .bytes terms => do
     unless terms.length == length do throw "byte source term has wrong length"
-    pure ((List.range (bytesChunkCount length)).map fun index =>
-      packByteTerms ((terms.drop (index * 31)).take 31))
+    pure (packedChunks length terms)
   | .select condition yes no => do
     let yes ← bytesChunksTerm length yes
     let no ← bytesChunksTerm length no
@@ -532,15 +534,8 @@ def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
       unless chunks.length == bytesChunkCount length do
         throw "byte source chunk count does not match its length"
       pure chunks
-    else
-      let term := .unary opcode (.hash chunks)
-      if opaqueBytes32Value term then
-        pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-      else .error "byte normalization lost byte identity"
-  | term =>
-    if opaqueBytes32Value term then
-      pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-    else .error "byte normalization lost byte identity"
+    else encodedChunks length (.unary opcode (.hash chunks))
+  | term => encodedChunks length term
 
 def reassembledBytes32? : List Term → Option Term
   | [.unary "encode_bytes32_low31" lowSource, .unary "encode_bytes32_highByte" highSource] =>
@@ -552,6 +547,10 @@ def bytesFromChunksTerm (length : Nat) (chunks : List Term) : Term :=
   else if length == 32 then
     (reassembledBytes32? chunks).getD (.unary "bytes32_from_chunks" (.hash chunks))
   else .unary s!"bytes_from_chunks:{length}" (.hash chunks)
+
+def selectedTerm : Ty → Term → Term
+  | .bytes length, .bytes terms => bytesFromChunksTerm length (packedChunks length terms)
+  | _, term => term
 
 def bytesFromChunksTerm32 (low31 highByte : Term) : Term :=
   bytesFromChunksTerm 32 [low31, highByte]
@@ -570,12 +569,6 @@ def bytesByteAtTerm (length : Nat) (bytes : Term) (index : Nat) : Term :=
   else .unary s!"bytes_byte_at:{length}:{index}" bytes
 
 /-- A Native widened from an unsigned value bounded to one byte has 31 zero high bytes. -/
-def selectedTerm : Ty → Term → Term
-  | .bytes length, .bytes terms =>
-    bytesFromChunksTerm length ((List.range (bytesChunkCount length)).map fun index =>
-      packByteTerms ((terms.drop (index * 31)).take 31))
-  | _, term => term
-
 def isWidenedByte : Expr ty → Bool
   | .cast (source := .uint maximum) .native _ => maximum ≤ 255
   | _ => false

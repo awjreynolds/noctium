@@ -1162,8 +1162,7 @@ private partial def lowerReadableStatement (programName path : String)
     let arm : Lowered := {
       type := .unit
       term := .unit
-      before := conditionValue.before ++
-        [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
+      before := conditionValue.before ++ [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
       signatures := noBody.witnesses}
     -- Keep the continuation outside the branch so subsequent effects lower once.
     let (term, lowered) ← (lowerConditionalArm statement programName body.env arm).run {

@@ -163,7 +163,7 @@
 "core cast( <nltype> , <nlexpr> )": [551, 75, "8bee7ceba05fe08622702ac9fa9ea8e9fabe214ca5a63b250f7e8940a2943f9a"],
 "core cast( Payload <ident> , <nlexpr> )": [123, 0, "8279ed291ae1b0d1b6438a225778ebfd326bd62c7b6d13dbfabfb340b18ffc15"],
 "core concatBytes( <nlexpr> , <nlexpr> )": [374, 12, "4f58f640b5cd00e9ff86ab35f3cf33d202b8103fab0b6067ed76004d75881e11"],
-"core copyValue( <nlexpr> )": [44, 38, "43f1e2b3d83d8cc2212fcdd431434b19587dc0b653ec0e1980c357805a7d2379"],
+"core copyValue( <nlexpr> )": [44, 41, "9d7997c99063778d9a4c6a9b54d818a282705af1cc2d9f00e392c44131bd0fb2"],
 "core curve25519Base( <num> )": [5, 5, "85e66be9c979c35e36d742fa9f2d815089d26586078ba6025203ee76c684d415"],
 "core curve25519Identity()": [1, 1, "73d69e8c2c57bfc00f1f6f3f1f5855b5b727667c009c5a391168743eb8a75d95"],
 "core curve25519Point( <num> , <num> )": [36, 1, "57c776711efaf163718009756436b42867003e04579ee1c6d51b181e18e8be0e"],
