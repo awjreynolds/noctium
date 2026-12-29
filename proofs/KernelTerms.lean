@@ -1,8 +1,9 @@
 import Lean
 
 /-! Terms for kernel evaluation. `artifact_bytes` adds the bytes of a file as a literal, in parts
-of 256 bytes, because the kernel refuses one long list. `kernel_copy` copies a definition with another function
-in the place of one that the kernel cannot reduce. -/
+of 256 bytes, because the kernel refuses one long list. `kernel_copy` copies a definition with
+another function in the place of one that the kernel reduces badly or not at all, and proves that
+the copy is equal. -/
 namespace KernelTerms
 
 open Lean Elab Command
