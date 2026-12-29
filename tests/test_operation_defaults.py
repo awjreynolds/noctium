@@ -16,14 +16,34 @@ class OperationDefaults(unittest.TestCase):
                 code = blanked(source, list(spans(source)))
                 self.assertEqual(list(catch_all_hits(path, code)), [])
 
+    def test_each_guarded_refusal_requires_an_effect(self):
+        path = "Noctium/Backend/Impact/GuardedEffects.lean"
+        source = (ROOT / path).read_text()
+        code = blanked(source, list(spans(source)))
+        lines = code.splitlines(keepends=True)
+        refusal = "| some _, .requireAbsent .. =>"
+        arms = [index for index, line in enumerate(lines) if refusal in line]
+        self.assertEqual(len(arms), 2)
+        for index in arms:
+            for pattern in ("_", "ignored", "(ignored : Effect)"):
+                with self.subTest(line=index + 1, pattern=pattern):
+                    changed = lines.copy()
+                    changed[index] = changed[index].replace(".requireAbsent ..", pattern)
+                    hits = list(catch_all_hits(path, "".join(changed)))
+                    self.assertEqual([(hit.rule, hit.line) for hit in hits],
+                                     [("silent-default", index + 1)])
+
     def test_each_match_requires_a_decision(self):
         for path, names in COMPLETE_MATCHES.items():
             for name in names:
                 for default in ("_", "unknown", "(ignored : Effect)"):
                     with self.subTest(name=name, default=default):
+                        guarded = name == "appendEffectWithActivity"
+                        subject = "activity, effect" if guarded else "effect"
+                        prefix = "some _, " if guarded else ""
                         code = "".join(
-                            f"def {other} := match effect with\n  | .checkpoint => none\n"
-                            + (f"  | {default} => none\n" if other == name else "")
+                            f"def {other} := match {subject} with\n  | {prefix}.checkpoint => none\n"
+                            + (f"  | {prefix}{default} => none\n" if other == name else "")
                             for other in names
                         )
                         hits = list(catch_all_hits(path, code))
