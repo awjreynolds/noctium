@@ -109,7 +109,7 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   }
   circuit.validate capabilities
   Disclosure.circuit circuit
-  pure {circuit, calls := lowering.witnessCalls}
+  pure {circuit, calls := lowering.witnessCalls, sourceChecks := lowering.sourceChecks.reverse}
 
 def compileHostedWithLimits (limits : Limits) (program : Program) (entryName : String) :
     Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName false

@@ -23,12 +23,20 @@ structure WitnessCallBinding where
   guarded : Bool := false
   deriving Repr
 
+structure SourceCheck where
+  span : SourceSpan
+  predicate : Expr .bool
+  assertion : Bool := true
+  deriving Repr
+
 structure HostedCircuit where
+  sourceChecks : List SourceCheck := []
   circuit : Circuit
   calls : List WitnessCallBinding
   deriving Repr
 
 structure Internal.LowerState where
+  sourceChecks : List SourceCheck := []
   next : Nat := 0
   reserved : List String := []
   types : TypeEnv := []
@@ -116,6 +124,18 @@ def Internal.appendLedgerEffect (span : SourceSpan) (effect : Effect) : LowerM U
     ledgerEffects := state.ledgerEffects ++ [closeLedgerEffect state.types state.localBindings effect]
     ledgerGuards := state.ledgerGuards ++ [guard]
     ledgerSpans := state.ledgerSpans ++ [span]}
+
+def Internal.recordAssertion (span : SourceSpan) (predicate : Expr .bool) : LowerM Unit := do
+  let state ← get
+  if state.ledgerMode then
+    appendLedgerEffect span (.require predicate)
+  else
+    let checked := if state.guardActive then Expr.select state.guard predicate (.bool true) else predicate
+    let closed := state.localBindings.foldl (fun body binding =>
+      if expressionUsesName binding.name body then
+        Expr.letE binding.name binding.value.value body
+      else body) checked
+    modify fun s => {s with sourceChecks := {span, predicate := closed} :: s.sourceChecks}
 
 def Internal.appendLedgerConstraints (span : SourceSpan) (conditions : List (Expr .bool)) : LowerM Unit := do
   for condition in conditions do
