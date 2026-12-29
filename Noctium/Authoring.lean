@@ -207,6 +207,8 @@ private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (
     | `(noctium_witness_statement| assert $_:nlexpr, $message:str $[as $_:ident]?) => some message
     | _ => none
   if let some message := message? then
+    if ["missingKey", "emptyList", "counterUnderflow"].contains message.getString then
+      throwErrorAt message "reserved refusal name '{message.getString}', choose another assertion message"
     let span ← spanValue stx
     let nested ← stx.getArgs.toList.filterMapM fun child =>
       if child.isAtom then pure none else some <$> authoredAssertionDiagnostics child

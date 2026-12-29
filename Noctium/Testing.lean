@@ -196,7 +196,33 @@ private def changedStates (state : LedgerState) : List (String × LedgerState) :
   ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
   ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
-private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) :
+private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : LedgerState)
+    (fields : List StateDecl) : List (String × LedgerState) := Id.run do
+  unless call.entry.effects.any (fun effect => effect matches .requireAbsent ..) do return []
+  let .ok outputs := call.entry.circuit.run ctx call.inputs | return []
+  let mut env := outputs ++ call.inputs
+  let mut current := before.resetCallEffects
+  let mut trials := []
+  for effect in call.entry.effects, i in [:call.entry.effects.length] do
+    if let .requireAbsent name keyTy key := effect then
+      let some field := fields.find? (·.name == name) | continue
+      let .map _ valueTy := field.kind | continue
+      let .ok value := defaultValue valueTy | continue
+      let .ok raw := key.eval ctx env | continue
+      let some entries := before.maps.lookup name | continue
+      let k := Value.pack keyTy raw
+      if (entries.lookup k).isNone then
+        let maps := updateAssoc name ((k, value) :: entries) before.maps
+        let start := { before with maps }
+        if (call.failureSite ctx start).2 == some i then
+          trials := (name, start) :: trials
+    let guards := call.entry.effectGuards[i]?.toList
+    let .ok (nextEnv, nextState) := runEffectsWithGuardsAndEnv ctx [effect] guards env current | break
+    env := nextEnv
+    current := nextState
+  return trials.reverse
+
+private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl) :
     List Lean.Json :=
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
@@ -206,22 +232,28 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
       (name, if name == changed then least value else value))).filter (·.2 != call.inputs)
   let stored := states.flatMap fun (field, state) =>
     starts.map fun (names, inputs) => (names, inputs, state, some field)
-  (given ++ stored).filterMap fun (names, inputs, start, state) => (Except.toOption <| show Except String Lean.Json from do
-    let result := (call.entry.run ctx inputs start encodeIssue).mapError classify
-    let (outputs, after) := result.toOption.getD ([], start)
-    let refused : Lean.Json := match result with
-      | .ok _ => .bool Bool.false
-      | .error reason => reason.code.changed
-    return Lean.Json.mkObj [
-      ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
-      ("before", ← stateJson start), ("after", ← stateJson after),
-      ("outputs", ← valuesJson outputs), ("refused", refused)])
+  let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) =>
+    ([], call.inputs, state, some field)
+  let encode := fun (duplicate : _root_.Bool) (trial : List String × EvalEnv × LedgerState × Option String) =>
+    let (names, inputs, start, state) := trial
+    (Except.toOption <| show Except String Lean.Json from do
+      let result := (call.entry.run ctx inputs start encodeIssue).mapError classify
+      let (outputs, after) := result.toOption.getD ([], start)
+      let refused : Lean.Json := match result with
+        | .ok _ => .bool Bool.false
+        | .error reason => reason.code.changed
+      let row := Lean.Json.mkObj [
+        ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
+        ("before", ← stateJson start), ("after", ← stateJson after),
+        ("outputs", ← valuesJson outputs), ("refused", refused)]
+      return if duplicate then row.setObjVal! "duplicate" (.bool Bool.true) else row)
+  duplicates.filterMap (encode Bool.true) ++ (given ++ stored).filterMap (encode Bool.false)
 
 private inductive CallFailure where
   | evaluator (reason : String)
   | expectation (diagnostic : String)
 
-private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
+private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
   let ctx := { ctx with reportUnsupported := encodeIssue }
@@ -244,7 +276,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, fun _ => call.changes ctx before, message⟩)
+    updateCalls (·.push ⟨timed, fun _ => call.changes ctx before fields, message⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -270,7 +302,7 @@ def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
   if let (some clock, some supplied) := (seconds, ctx.blockTimeSeconds) then
     unless clock == supplied do throw "warp and call context specify different block times"
   let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
-  let (after, refused, _) ← call.checked ctx before fun result => do
+  let (after, refused, _) ← call.checked ctx before [] fun result => do
     (expect (result.mapError (·.detail))).mapError CallFailure.evaluator
     return none
   return (after, refused)
@@ -549,7 +581,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
     inputs := (slot, value) :: inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let ctx := { context with blockTimeSeconds := (← get).seconds }
-  let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
+  let (after, refused, outputs) ← action.request.checked ctx before.ledger contract.state fun result => do
     let message : Option String ← match result with
       | .ok _ => pure none
       | .error reason => do

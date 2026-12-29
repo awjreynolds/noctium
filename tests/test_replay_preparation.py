@@ -143,6 +143,19 @@ def tests : List Test := [
                 self.assertEqual(status, 1, output)
                 self.assertIn("reserved refusal name", output)
 
+        witness = """import Noctium
+open scoped Noctium
+noctium_witness_circuit hid where
+  public a : UInt 8
+  assert eq(a, 5), "missingKey"
+  output b : UInt 8 := a
+end
+"""
+        self.assertEqual(check(witness.replace("missingKey", "wrong value"))[0], 0)
+        status, output = check(witness)
+        self.assertEqual(status, 1, output)
+        self.assertIn("reserved refusal name", output)
+
     def test_reasons(self):
         with linked_repository("preparation-") as work:
             (work / "Contract.lean").write_text(CONTRACT)
@@ -154,7 +167,7 @@ def tests : List Test := [
             self.assertIn("PASS compiled circuit replay (2 calls)", output)
             self.assertIn("4 calls refused before the circuit by ledger rules", output)
             self.assertIn("Registry.register compiled replay: 1 accepted, 0 refused by the circuit, 1 refused before the circuit", output)
-            self.assertIn("front: no accepted call, circuit not checked", output)
+            self.assertIn("Registry.front: no accepted call, circuit not checked", output)
             summary = json.loads((work / "evidence.json").read_text())
             self.assertEqual((summary["calls"], summary["refusedBeforeCircuit"]), (2, 4))
             self.assertEqual(summary["compiled"]["Registry.register"],
@@ -258,10 +271,38 @@ def tests : List Test := [
 """
 
 
+SEATS = CONTRACT.replace("  entry register uses registration where", """  entry start uses noArgs where
+    increment seats by 1
+  end
+  entry register uses registration where""").replace("  list queue", "  counter seats\n  list queue").replace("    insert taken[id] := 0", "    insert taken[id] := 0\n    decrement seats by 1")
+
+CLOSED = CONTRACT.replace("  entry register uses registration where", """  entry close uses noArgs where
+    write closed := true
+  end
+  entry register uses registration where""").replace("  list queue", "  cell closed : Bool\n  list queue").replace(
+    "    insert taken", '    read closed as shut\n    assert eq(shut, false), "closed"\n    insert taken')
+
+PAIR = CONTRACT.split("  list queue")[0].replace("  public id : UInt 8", "  public id : UInt 8\n  public other : UInt 8") + """  entry both uses registration where
+    assert missing(taken[id]), "claimed"
+    assert missing(taken[other]), "claimed"
+    insert taken[id] := 0
+    insert taken[other] := 0
+  end
+end
+"""
+
+REGISTER = TESTS.split("    let b ←")[0] + '    discard (refuse a "duplicate" (Registry.register 7))\n]\n'
+PAIR_TESTS = TESTS.split("    let a ←")[0] + """    let a ← call s (Registry.both 10 20)
+    let b ← refuse a "claimed" (Registry.both 10 20)
+    discard (call b (Registry.both 100 200))
+]
+"""
+
+
 class Artifacts(unittest.TestCase):
     def corrupt(self, work, entry, redirect):
         out = work / "out"
-        copy = work / entry
+        copy = work / (entry + ("-fixed" if redirect == "fixed" else ""))
         shutil.copytree(out, copy)
         manifest = copy / "noctium.json"
         text = manifest.read_text()
@@ -271,7 +312,14 @@ class Artifacts(unittest.TestCase):
         native = json.loads(plan.read_text())
         ir = json.loads(circuit.read_text())
         steps = ir["instructions"]
-        if redirect:
+        if redirect == "key":
+            ops = native["operations"]
+            member = next(i for i, x in enumerate(ops) if x["op"] == "member")
+            ops[member - 1]["expression"]["value"]["name"] = "other"
+            index = next(i for i, x in enumerate(steps) if x["op"] == "impact" and x["inputs"] == ["0x18"])
+            self.assertEqual(steps[index - 1]["inputs"][-1], "%input_id")
+            steps[index - 1]["inputs"][-1] = "%input_other"
+        elif isinstance(redirect, tuple):
             slots = [field["name"] for field in native["state"]]
             source, target = map(slots.index, redirect)
             for step in native["operations"]:
@@ -284,11 +332,12 @@ class Artifacts(unittest.TestCase):
             wire = next(x["output"] for x in steps if x["op"] == "public_input" and "absence" in x["output"])
             member = next(i for i, x in enumerate(steps) if x["op"] == "impact" and x["inputs"] == ["0x18"])
             self.assertEqual(steps[member + 1]["inputs"][0], "0x0c")
-            steps[member + 1]["inputs"][-1] = wire
+            if redirect != "fixed":
+                steps[member + 1]["inputs"][-1] = wire
             tests = {x["output"] for x in steps if x["op"] == "test_eq" and wire in (x["a"], x["b"])}
             ir["instructions"] = [x for x in steps if x["op"] != "assert" or x["cond"] not in tests]
             self.assertLess(len(ir["instructions"]), len(steps))
-        for path, data in [(circuit, ir)] + ([(plan, native)] if redirect else []):
+        for path, data in [(circuit, ir)] + ([(plan, native)] if redirect and redirect != "fixed" else []):
             old = hashlib.sha256(path.read_bytes()).hexdigest()
             self.assertIn(old, text)
             path.write_text(json.dumps(data, separators=(",", ":")))
@@ -297,24 +346,44 @@ class Artifacts(unittest.TestCase):
         return copy
 
     def test_artifacts(self):
-        for contract, tests, edits in [
-            (CONTRACT, TESTS, [("register", None)]),
-            (TWO, TWO_TESTS, [("register", ("banned", "taken")), ("quote", ("price", "stock"))]),
+        for case, contract, tests, edits in [
+            ("contract", CONTRACT, TESTS, [("register", None), ("register", "fixed")]),
+            ("seats", SEATS, REGISTER.replace("← Registry.deploy", "← call (← Registry.deploy) Registry.start"), [("register", None)]),
+            ("closed", CLOSED, REGISTER.replace("    discard", "    let a ← call a Registry.close\n    discard"), [("register", None)]),
+            ("pair", PAIR, PAIR_TESTS, [("both", "key")]),
+            ("two", TWO, TWO_TESTS, [("register", ("banned", "taken")), ("quote", ("price", "stock"))]),
         ]:
             with linked_repository("faults-") as work:
                 (work / "Contract.lean").write_text(contract)
-                (work / "Tests.lean").write_text(tests + CAPTURE)
+                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", "withChanges rows"))
                 result = shell("noctium compile Contract.lean --output out && noctium test", work)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rows = [row for line in result.stdout.splitlines() if line.startswith("TRACE ") for row in json.loads(line[6:])]
                 for entry, redirect in edits:
-                    with self.subTest(entry=entry, redirect=redirect):
+                    with self.subTest(case=case, entry=entry, redirect=redirect):
                         selected = [row for row in rows if row["operation"] == entry]
+                        if contract in (SEATS, CLOSED, PAIR):
+                            for row in selected:
+                                if row["refused"]:
+                                    continue
+                                probes = [change for change in row["changes"] if change.get("duplicate")]
+                                expected = [{**row["before"], "taken": [[key, "0"], *row["before"]["taken"]]}
+                                            for key in row["inputs"].values()]
+                                self.assertCountEqual([change["before"] for change in probes], expected)
+                                for change in probes:
+                                    self.assertEqual(change["inputs"], row["inputs"])
+                                    self.assertTrue(change["refused"])
+
                         def run(folder):
                             return subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", folder],
                                                   input=json.dumps(selected), capture_output=True, text=True)
                         honest = run(work / "out")
                         self.assertEqual(honest.returncode, 0, honest.stdout)
                         bad = run(self.corrupt(work, entry, redirect))
+                        if redirect == "fixed":
+                            self.assertTrue(REFUSED(bad), bad.stdout)
+                            self.assertIn("FAIL changed _noctium_absence_", bad.stdout)
+                            self.assertIn("duplicate rule not judged", bad.stdout)
+                            continue
                         self.assertTrue(REFUSED(bad), bad.stdout)
-                        self.assertIn("source mismatch" if redirect else "FAIL changed starting taken", bad.stdout)
+                        self.assertIn("source mismatch" if isinstance(redirect, tuple) else "FAIL changed starting taken", bad.stdout)
