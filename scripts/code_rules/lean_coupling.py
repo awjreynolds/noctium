@@ -46,7 +46,7 @@ AREAS = {
     "Witness": ("Noctium.Witness",),
     "Authoring": ("Noctium.Authoring",),
     "Frontend": ("Noctium.Frontend",),
-    "Compiler": ("Noctium.Cli", "Noctium.Compile", "Noctium.Compiler", "Noctium.Testing"),
+    "Compiler": ("Noctium.Cli", "Noctium.Compile", "Noctium.Compiler", "Noctium.PublicCheck", "Noctium.PublicView", "Noctium.Testing"),
     "Verification": ("Noctium.Verification",),
 }
 AUDIT = "Noctium.Verification"
