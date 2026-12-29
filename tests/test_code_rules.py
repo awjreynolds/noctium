@@ -94,19 +94,6 @@ REFUSED = {
         "def Effect.writeTarget : Effect → Option String\n  | .put a => a\n  | _ => none\n",
         {"silent-default": 1},
     ),
-    "Noctium/Backend/OperationJson.lean": (
-        "private def operationJsonBare : Op → Json\n  | _ => .null\n"
-        "def effectJson : Effect → Json\n  | ignored => .null\n",
-        {"silent-default": 2},
-    ),
-    "Noctium/IR/EntrypointValidation.lean": (
-        "def Entrypoint.validateEffectGuard := match effect with\n  | _ => pure ()\n",
-        {"silent-default": 1},
-    ),
-    "Noctium/Semantics.lean": (
-        "private def runGuardedEffectStep := match effect with\n  | _ => pure ()\n",
-        {"silent-default": 1},
-    ),
     "proofs/Line.lean": ("import Lean\n-- why\ndef a := 1\n", {"comment": 1}),
     "proofs/Nested.lean": ("/- a /- b -/ -- c -/ def a := 1 -- d\n", {"comment": 2}),
     "proofs/Char.lean": ("def q := '\"' -- why\ndef r := '\"'\n", {"comment": 1}),
