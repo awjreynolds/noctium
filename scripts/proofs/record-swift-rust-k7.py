@@ -18,6 +18,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+from scalar_source import SCALAR, scalar_source
+
 CURRENT = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))["CURRENT"]
 COMMITTED_COMPILER = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))[
     "committed_compiler"]
@@ -25,7 +27,7 @@ REPLAY = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
 ReplayError, WRITE = REPLAY["ReplayError"], REPLAY["write_json"]
 PROFILE, TARGET = CURRENT.name, CURRENT.profile_path
 CORPUS = "tests/fixtures/k7-rust-swift-corpus.json"
-SOURCE = "tests/WitnessSource.lean:TypedWitness.ScalarWitness.claim"
+SOURCE = f"{SCALAR.source}:{SCALAR.name}"
 RUST_CASE = "packaged_swift_and_rust_verify_one_scalar_witness_statement"
 ARCHIVE = "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a"
 PASSED = re.compile(r"Test Case '(-\[[^']+\])' passed")
@@ -62,6 +64,7 @@ def bundle_identity(bundle, compiler_digest):
     if built != compiler_digest:
         raise ReplayError(f"compiler {built} made the bundle, this checkout is {compiler_digest}")
     return {"bundleManifestSha256": digest(bundle / "manifest.json"),
+            "sourceSha256": scalar_source(ROOT, bundle),
             **{name: entries[role]["sha256"] for role, name in ROLES.items()}}
 
 
@@ -143,5 +146,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ReplayError as error:
+    except (ReplayError, ValueError) as error:
         sys.exit(str(error))
