@@ -10,6 +10,11 @@ use crate::{
     program::{Row, Wires, flag},
 };
 
+pub const FALSE_HASH: &str = "the hash output is the fingerprint A";
+
+const FIRST_CODE: [u8; 32] = [3; 32];
+const LAST_BYTE: &str = "%input_code_byte_31";
+
 pub struct Scenario {
     pub name: &'static str,
     code: [u8; 32],
@@ -31,7 +36,7 @@ fn published() -> [u8; 32] {
 }
 
 pub fn scenarios(contract: &str) -> Vec<Scenario> {
-    let (first, second, wrong) = ([3; 32], [2; 32], [9; 32]);
+    let (first, second, wrong) = (FIRST_CODE, [2; 32], [9; 32]);
     let state = |name, code, a, b, stopped, runs| Scenario {
         name,
         code,
@@ -119,7 +124,16 @@ impl Scenario {
                 add("A is marked equal in the joined bit", vec![one(both, 1)])?;
                 let digest = self.a.iter().map(|b| Scalar::from(u64::from(*b)));
                 let digest = (wires.hash.clone(), digest.collect());
-                add("the hash output is the fingerprint A", vec![digest])?;
+                add(FALSE_HASH, vec![digest])?;
+                let first = FIRST_CODE;
+                let low = limbs("a", first)?[1].1.clone();
+                add(
+                    "the hash reads the packed code A",
+                    vec![
+                        one(&LAST_BYTE.into(), u64::from(first[31])),
+                        (wires.packed.clone(), low),
+                    ],
+                )?;
                 add("the final assertion reads 1", vec![one(&wires.asserted, 1)])?;
             }
             "code A" | "equal fingerprints" => {
@@ -158,6 +172,7 @@ impl Scenario {
 struct Named {
     or: String,
     hash: String,
+    packed: String,
     running: String,
     asserted: String,
     a: [String; 3],
@@ -175,9 +190,15 @@ impl Named {
         let high = find("test_eq", &["%input__noctium_bytes_a_0"])?;
         let low = find("test_eq", &["%input__noctium_bytes_a_1"])?;
         let asserted = rows.iter().rev().find(|row| row.op == "assert");
+        let hashes = rows.iter().filter(|row| row.op == "persistent_hash");
+        let mut read = hashes.filter(|row| row.reads.iter().any(|r| r == LAST_BYTE));
+        let packed = read
+            .next()
+            .and_then(|row| row.reads.iter().find(|r| *r != LAST_BYTE));
         Ok(Self {
             or: find("or", &[])?,
-            hash: find("persistent_hash", &["%input_code_byte_31"])?,
+            hash: find("persistent_hash", &[LAST_BYTE])?,
+            packed: packed.context("no packed code")?.clone(),
             running: find("not", &["%input_already"])?,
             asserted: asserted.context("no assertion")?.reads[0].clone(),
             a: [

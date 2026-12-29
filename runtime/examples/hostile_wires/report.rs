@@ -23,7 +23,7 @@ use crate::{
     program::{Kind, Row, Wires, evaluate, flag, rows, witness_with},
     recording::{constraint_system, with_instructions},
     repair::Repair,
-    scenarios::{Scenario, scenarios},
+    scenarios::{FALSE_HASH, Scenario, scenarios},
 };
 
 const WORKERS: usize = 4;
@@ -123,7 +123,13 @@ impl Bench<'_> {
             "planted": planted, "refusals": refusals});
         if !refusals.is_empty() && case.way != "statement" {
             let system = constraint_system(self.layout.ir, self.layout.k);
-            let (steps, tables) = Repair::new(self.layout, &system).tables(&table);
+            let search = Repair::new(self.layout, &system);
+            let search = if case.name == FALSE_HASH {
+                search.within_the_hash()
+            } else {
+                search
+            };
+            let (steps, tables) = search.tables(&table);
             let mut judged = vec![];
             for other in tables.into_iter().filter(|other| *other != table) {
                 judged.push(json!(self.judge(other, &case.statement)?));

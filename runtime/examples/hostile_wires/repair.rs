@@ -2,7 +2,10 @@ use midnight_proofs::{
     plonk::{Any, Column, ConstraintSystem, Expression},
     utils::arithmetic::Field,
 };
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, HashMap, HashSet},
+};
 use transient_crypto::curve::outer::Scalar;
 
 use crate::{
@@ -11,7 +14,7 @@ use crate::{
     recording::Cell,
 };
 
-const MOST_STEPS: usize = 4000;
+const MOST_STEPS: usize = 2000;
 const MOST_TABLES: usize = 3;
 
 pub struct Repair<'a> {
@@ -20,6 +23,7 @@ pub struct Repair<'a> {
     wire_cells: HashSet<Cell>,
     columns: HashMap<usize, Column<Any>>,
     rows: BTreeSet<usize>,
+    within_the_hash: bool,
     steps: usize,
     found: Vec<Table>,
 }
@@ -45,9 +49,15 @@ impl<'a> Repair<'a> {
             wire_cells,
             columns: columns.collect(),
             rows: rows.collect(),
+            within_the_hash: false,
             steps: 0,
             found: vec![],
         }
+    }
+
+    pub fn within_the_hash(mut self) -> Self {
+        self.within_the_hash = true;
+        self
     }
 
     pub fn tables(mut self, table: &Table) -> (usize, Vec<Table>) {
@@ -130,7 +140,11 @@ impl<'a> Repair<'a> {
             }
             match part {
                 Part::Head => return None,
-                Part::Row(row) if self.layout.rows[row].op == "persistent_hash" => return None,
+                Part::Row(row)
+                    if self.layout.rows[row].op == "persistent_hash" && !self.within_the_hash =>
+                {
+                    return None;
+                }
                 Part::Row(row) if home.is_some_and(|home| home != row) => return None,
                 Part::Row(row) => home = Some(row),
                 Part::Tail => {}
@@ -188,9 +202,10 @@ impl<'a> Repair<'a> {
         row: usize,
         class: &HashSet<Cell>,
     ) -> Option<Scalar> {
-        let at = |value: u64| {
-            let mut table = table.clone();
-            table.extend(class.iter().map(|cell| (*cell, Scalar::from(value))));
+        let mut table = Cow::Borrowed(table);
+        let mut at = |value: u64| {
+            let changed = class.iter().map(|cell| (*cell, Scalar::from(value)));
+            table.to_mut().extend(changed);
             self.value(&table, polynomial, row)
         };
         let (zero, one, two) = (at(0), at(1), at(2));
