@@ -74,6 +74,7 @@ struct Fixture {
     inner: FakeChain,
     network: Network,
     approvals: Cell<usize>,
+    prepared_address: Cell<String>,
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
@@ -95,6 +96,7 @@ impl Fixture {
             inner,
             network,
             approvals: Cell::new(0),
+            prepared_address: Cell::default(),
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
@@ -269,6 +271,7 @@ impl ProjectAdapter for Fixture {
         };
         tx.data.policy.genesis = self.network.genesis.clone();
         tx.data.after_height = self.height.get();
+        self.prepared_address.set(tx.contract_address().to_owned());
         let mut runtime = runtime_at(
             name,
             tx.contract_address(),
@@ -282,6 +285,7 @@ impl ProjectAdapter for Fixture {
     fn approve(&self, quote: Quote<'_>) -> bool {
         assert_eq!(quote.account, "dev-genesis");
         assert_eq!(quote.authority.counter, 0);
+        assert_eq!(quote.address, self.prepared_address.take());
         assert!(canonical_hash(quote.transaction));
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);

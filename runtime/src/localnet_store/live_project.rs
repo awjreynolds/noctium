@@ -566,6 +566,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn approve(&self, quote: Quote<'_>) -> bool {
         let quote = json!({
             "account": quote.account,
+            "address": quote.address,
             "authority": quote.authority,
             "transaction": quote.transaction,
             "dust": quote.dust.to_string(),

@@ -63,6 +63,7 @@ pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
 }
 
 pub struct Quote<'a> {
+    pub address: &'a str,
     pub account: &'static str,
     pub authority: &'a Authority,
     pub transaction: &'a str,
@@ -620,6 +621,7 @@ pub async fn run<'a>(
         check_anchor(chain, &before)?;
         check_anchor(chain, &bound)?;
         if !chain.approve(Quote {
+            address: tx.contract_address(),
             account: ACCOUNT,
             authority: &authority,
             transaction: tx.transaction_id(),

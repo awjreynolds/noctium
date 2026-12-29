@@ -10,6 +10,7 @@ export interface Authority {
 }
 
 export interface Quote {
+  readonly address: string
   readonly account: "dev-genesis"
   readonly authority: Authority
   readonly transaction: string
