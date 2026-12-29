@@ -139,7 +139,7 @@ test_interface steps
 private def start (amount : Nat) := steps.start (amount := amount) (secret := 73)
 private def finish := steps.finish (amount := 7) (secret := 73)
 
-private def generated : SequenceConfig := {
+private def generated : SequenceConfig steps := {
   seed := 42
   runs := 6
   depth := 8
@@ -148,7 +148,7 @@ private def generated : SequenceConfig := {
   invariants := [("initialized", fun s => (steps.price s).isSome)]
 }
 
-private def trial (config : SequenceConfig) := sequences "steps" steps.deploy config
+private def trial (config : SequenceConfig steps) := sequences "steps" steps.deploy config
 
 private def broken := trial { generated with invariants := generated.invariants ++
   [("never nine", fun s => steps.price s != some 9)] }
@@ -266,7 +266,7 @@ private def localnetTrace : Check Unit := do
   let kept ← refuse paid "reserve too low" (claim 99)
   unless Reward.claim.amount kept == none do throw "stale output").result.isOk
 
-private def firstFailure (action : Action) (expected : Option String := none) : String :=
+private def firstFailure (action : Action Reward) (expected : Option String := none) : String :=
   failure (unit "claim" do
     let initial ← Reward.deploy
     match expected with
@@ -322,7 +322,7 @@ end
 
 test_interface Locks
 
-private def lockFailure (action : Action) : String :=
+private def lockFailure (action : Action Locks) : String :=
   failure (unit "lock" do discard (call (← Locks.deploy) action))
 
 private def bytes := List.replicate 32 73
@@ -354,5 +354,71 @@ private def bytes := List.replicate 32 73
   let contract := {Locks with entrypoints := [op]}
   failure (unit "origin" do
     let initial ← deployContract contract [] []
-    discard (refuse initial "denied" {action with request := {action.request with «entry» := op}})) ==
+    let changed : Action contract :=
+      {action with request := {action.request with «entry» := op}}
+    discard (refuse initial "denied" changed)) ==
     "input pin exceeds limit 255\n  denied(account=2, now=10)"
+
+noctium_circuit pingInputs where
+  private amount : UInt 8
+  output next : UInt 16 := disclose(add(amount, 1))
+  assert amount > 0, "empty ping"
+end
+
+noctium_contract LeftOwner where
+  cell total : UInt 16
+  set seen : UInt 16
+  map stored : UInt 16 => UInt 16
+  entry ping uses pingInputs where
+    write total := next
+  end
+end
+
+noctium_contract RightOwner where
+  cell total : UInt 16
+  set seen : UInt 16
+  map stored : UInt 16 => UInt 16
+  entry ping uses pingInputs where
+    write total := 99
+  end
+end
+
+test_interface LeftOwner
+test_interface RightOwner
+
+#guard (unit "each contract runs its own entry" do
+  let left ← call (← LeftOwner.deploy) (LeftOwner.ping 7)
+  let right ← call (← RightOwner.deploy) (RightOwner.ping 7)
+  unless LeftOwner.total left == some 8 && RightOwner.total right == some 99 do
+    throw "wrong write"
+  discard (refuse left "empty ping" (LeftOwner.ping 0))
+  discard (refuse right "empty ping" (RightOwner.ping 0))).result.isOk
+
+section
+variable (left : Snapshot LeftOwner) (right : Snapshot RightOwner)
+
+#guard_msgs(drop info) in #check call left (LeftOwner.ping 7)
+#guard_msgs(drop info) in #check_failure call left (RightOwner.ping 7)
+#guard_msgs(drop info) in #check refuse left "empty ping" (LeftOwner.ping 0)
+#guard_msgs(drop info) in #check_failure refuse left "empty ping" (RightOwner.ping 0)
+#guard_msgs(drop info) in #check LeftOwner.ping.next left
+#guard_msgs(drop info) in #check_failure LeftOwner.ping.next right
+#guard_msgs(drop info) in #check LeftOwner.total left
+#guard_msgs(drop info) in #check_failure LeftOwner.total right
+#guard_msgs(drop info) in #check LeftOwner.seen left 7
+#guard_msgs(drop info) in #check_failure LeftOwner.seen right 7
+#guard_msgs(drop info) in #check LeftOwner.stored left 7
+#guard_msgs(drop info) in #check_failure LeftOwner.stored right 7
+end
+
+private def pings (action : StdGen → Action LeftOwner) : SequenceConfig LeftOwner := {
+  seed := 1, runs := 1, depth := 1, calls := [action]
+  invariants := [("written", fun state => (LeftOwner.total state).isSome)]
+}
+
+#guard_msgs(drop info) in #check sequences "pings" LeftOwner.deploy (pings fun _ => LeftOwner.ping 7)
+#guard_msgs(drop info) in #check_failure sequences "pings" RightOwner.deploy (pings fun _ => LeftOwner.ping 7)
+#guard_msgs(drop info) in #check_failure pings fun _ => RightOwner.ping 7
+#guard_msgs(drop info) in #check scenario "pings" LeftOwner.deploy [7] (call · <| LeftOwner.ping ·) (LeftOwner.ping ·)
+#guard_msgs(drop info) in
+#check_failure scenario "pings" LeftOwner.deploy [7] (call · <| LeftOwner.ping ·) (RightOwner.ping ·)
