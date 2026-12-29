@@ -635,6 +635,30 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
 }
 
 #[test]
+fn failed_rejection_persist_keeps_the_same_call_pending() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+    chain.inner.submission.set(Submission::Broadcast);
+    session::FAIL_PHASE.set(Some(Phase::Rejected));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    assert_eq!(session::FAIL_PHASE.get(), None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    let phase = || {
+        block_on(SubmissionAttempt::recover(&p.journal(), &"b".repeat(64)))
+            .unwrap()
+            .record()
+            .phase()
+    };
+    assert_eq!(phase(), Phase::Submitted);
+    assert_eq!(p.run(READ, &chain).err(), Some("Transaction rejected."));
+    assert_eq!(phase(), Phase::Rejected);
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
+}
+
+#[test]
 fn rejected_and_unresolved_outcomes_never_commit_private_writes() {
     for outcome in [Observation::Rejected, Observation::FailedInPart] {
         let p = Project::new();

@@ -1,7 +1,7 @@
 pub use super::project_config::{Authority, Command, Network, Result};
 pub use super::store::{Anchor, Deployment, Revision};
 #[cfg(all(test, unix))]
-pub(crate) use super::store::{BYTE_LIMIT, KILL_AFTER};
+pub(crate) use super::store::{BYTE_LIMIT, FAIL_PHASE, KILL_AFTER};
 use super::store::{
     Checked, DirectoryJournal, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal, byte_limit, hash,
     sync_directory,
@@ -305,11 +305,11 @@ impl Record {
             Phase::Cancelled | Phase::Rejected => (),
             Phase::Submitted | Phase::Uncertain | Phase::AwaitingCas | Phase::Committed => {
                 let result = attempt.observe_once(&mut runtime, chain, store).await;
-                if attempt.record().phase() == Phase::Rejected {
-                    self.finish(store)?;
-                    return Err("Transaction rejected.");
-                }
                 let receipt = match result {
+                    Err(crate::client::Error::Rejected) => {
+                        self.finish(store)?;
+                        return Err("Transaction rejected.");
+                    }
                     Ok(Some(ObservedReceipt::Full(receipt))) => receipt,
                     Ok(Some(ObservedReceipt::Partial(_))) => {
                         return self.terminal(store, chain, Outcome::Partial);

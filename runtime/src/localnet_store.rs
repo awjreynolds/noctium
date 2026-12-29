@@ -136,6 +136,7 @@ impl Checked {
 
 #[cfg(all(test, unix))]
 thread_local! {
+    pub(crate) static FAIL_PHASE: std::cell::Cell<Option<Phase>> = const { std::cell::Cell::new(None) };
     pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_FILE) };
     pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -488,6 +489,11 @@ impl JournalStore for DirectoryJournal {
         record: &RecoveryRecord,
         expected_revision: Option<u64>,
     ) -> Result<StoreAcknowledgement, HostFailure> {
+        #[cfg(all(test, unix))]
+        if FAIL_PHASE.get() == Some(record.phase()) {
+            FAIL_PHASE.set(None);
+            return Err(HostFailure);
+        }
         let bytes = record.private_bytes().map_err(|_| HostFailure)?;
         let digest = hash(&bytes);
         let body = record.immutable_digest().map_err(|_| HostFailure)?;
