@@ -33,6 +33,49 @@ def run(folder, *args, expect, inputs=None, refusal=False):
     print(args[0], *expect, flush=True)
 
 
+COIN = """import Noctium.Frontend
+
+open scoped Noctium
+
+noctium_circuit coinInputs where
+  public domain : Bytes32
+end
+
+noctium_contract Treasury where
+  cell recorded : UInt 128
+  entry deposit uses coinInputs where
+    readSelf as own
+    mintUnshielded(domain, 17)
+    claimUnshieldedCoinSpend(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), 17, true, true, own)
+    incUnshieldedInputs(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), 17, true)
+  end
+  entry inspect uses coinInputs where
+    readSelf as own
+    tokenBalance(persistentHashVector32([
+      bytes32("midnight:derive_token"), domain, own]), true) as held
+    write recorded := held
+  end
+end
+"""
+NEXT_COIN = COIN.replace("    write recorded", '    assert eq(held, 17), "expected 17 coins"\n    write recorded')
+
+
+def coin_movement(work):
+    project = work / "treasury"
+    project.mkdir()
+    source = project / "Contract.lean"
+    source.write_text(COIN)
+    domain = {"domain": {"kind": "bytes", "values": list(range(1, 33))}}
+    run(project, "deploy", *OWNER, inputs={}, expect=["at counter 0", 'recorded "0"'])
+    run(project, "call", "deposit", inputs=domain, expect=['recorded "0"'])
+    run(project, "call", "inspect", inputs=domain, expect=['recorded "17"'])
+    source.write_text(NEXT_COIN)
+    run(project, "upgrade", *OWNER, expect=["inspect ", "at counter 1", 'recorded "17"'])
+    run(project, "call", "inspect", inputs=domain, expect=['recorded "17"'])
+
+
 def exercise(work):
     project = work / "project"
     pack = work / "review"
@@ -66,4 +109,5 @@ def exercise(work):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as directory:
+        coin_movement(Path(directory))
         exercise(Path(directory))
