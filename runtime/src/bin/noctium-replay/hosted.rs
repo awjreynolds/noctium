@@ -1,4 +1,4 @@
-use super::{Call, Fields};
+use super::{Call, Failure, Fields};
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
     control::{InvocationTarget, Session},
@@ -7,6 +7,15 @@ use noctium_runtime::{
 use serde_json::Value as Json;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+
+#[derive(Debug)]
+pub(super) struct WitnessStep(pub usize);
+
+impl std::fmt::Display for WitnessStep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "witness step {}", self.0)
+    }
+}
 
 pub(super) struct Hosted {
     control: Json,
@@ -50,7 +59,7 @@ impl Hosted {
             let key = label(row, "name")?;
             inputs.insert(
                 key.into(),
-                call.inputs.get(key).context("witness input")?.clone(),
+                call.inputs.get(key).context(Failure::WitnessInput)?.clone(),
             );
         }
         let mut session = Session::from_json_with_invocation_target(
@@ -63,39 +72,42 @@ impl Hosted {
                 entrypoint: call.operation.clone(),
             }),
         )?;
-        for row in rows(&self.binding, "calls")? {
-            let status = session.advance()?;
+        for (step, row) in rows(&self.binding, "calls")?.iter().enumerate() {
+            (|| -> Result<()> {
+            let status = session.advance().context(Failure::WitnessRequest)?;
             let req = &status["request"];
             ensure!(
                 status["status"] == "need_host" && req["name"] == row["name"],
-                "unexpected witness request"
+                Failure::WitnessRequest
             );
             let [slot] = rows(row, "inputs")? else {
-                bail!("unsupported witness result")
+                bail!(Failure::WitnessResult)
             };
             let value = if req["operation"] == host::READ {
-                let private = session.private_request()?;
+                let private = session.private_request().context(Failure::WalletRead)?;
                 call.wallet
                     .get(label(&private["arguments"], "key")?)
-                    .context("private read")?
+                    .context(Failure::WalletRead)?
             } else {
                 call.inputs
                     .get(slot.as_str().context("witness slot")?)
-                    .context("provider value")?
+                    .context(Failure::WitnessInput)?
             };
             session.resume_typed(serde_json::from_value(json!({
                 "protocolVersion":2,"requestId":req["requestId"],"attemptId":attempt,"outcome":"value",
                 "operation":req["operation"],"capability":req["capability"],"schema":req["schema"],"value":value
-            }))?)?;
+            }))?).context(Failure::WitnessResult)?;
+            Ok(())
+            })().context(WitnessStep(step + 1))?;
         }
         ensure!(
             session.advance()?["status"] == "completed",
-            "private control execution"
+            Failure::WitnessCompletion
         );
         let completion = session.private_completion(&self.relation)?;
         ensure!(
             completion["inputs"] == json!(call.inputs),
-            "private circuit inputs"
+            Failure::WitnessCompletion
         );
         let mut wallet = call.wallet.clone();
         if !call.refused {
@@ -109,7 +121,7 @@ impl Hosted {
                 );
             }
         }
-        ensure!(wallet == call.wallet_after, "private journal");
+        ensure!(wallet == call.wallet_after, Failure::WalletJournal);
         Ok(completion["hostWrites"].clone())
     }
 }

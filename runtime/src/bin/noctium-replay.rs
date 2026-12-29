@@ -6,6 +6,7 @@ use noctium_runtime::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::Path,
@@ -14,6 +15,9 @@ use transient_crypto::proofs::Zkir;
 
 #[path = "noctium-replay/dishonest.rs"]
 mod dishonest;
+#[path = "noctium-replay/failure.rs"]
+mod failure;
+use failure::Failure;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
 struct Operation {
@@ -58,8 +62,11 @@ impl hosted::Hosted {
                     .any(|a| a["role"] == "witness" && a["file"] == file),
             "witness inventory"
         );
-        let control: Json = serde_json::from_slice(&fs::read(dir.join(file))?)?;
-        Ok(Some(Self::new(control, name, op, circuit)?))
+        let control: Json = serde_json::from_slice(&read_artifact(dir, file, "witness file")?)
+            .context("witness file: invalid JSON")?;
+        Ok(Some(Self::new(control, name, op, circuit).context(
+            "witness binding does not match the entry or circuit",
+        )?))
     }
 }
 
@@ -174,15 +181,27 @@ fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() 
     );
 }
 
+fn read_artifact(dir: &Path, file: &str, role: &str) -> Result<Vec<u8>> {
+    fs::read(dir.join(file)).map_err(|error| {
+        let reason = match error.kind() {
+            io::ErrorKind::NotFound => "missing",
+            io::ErrorKind::PermissionDenied => "permission denied",
+            io::ErrorKind::IsADirectory => "expected a file",
+            _ => "read failed",
+        };
+        anyhow::anyhow!("{role}: {reason}. Check the build directory and file permissions.")
+    })
+}
+
 fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
-    let bytes = fs::read(dir.join("noctium.json"))?;
-    let metadata: Json = serde_json::from_slice(&bytes)?;
+    let bytes = read_artifact(dir, "noctium.json", "noctium.json")?;
+    let metadata: Json = serde_json::from_slice(&bytes).context("noctium.json: invalid JSON")?;
     let mut inventory = BTreeSet::new();
     for row in metadata["artifacts"].as_array().context("inventory")? {
         if row["role"] == "ledger" {
             ensure!(
                 inventory.insert(row["file"].as_str().context("file")?),
-                "duplicate artifact"
+                "noctium.json lists a ledger file twice"
             );
         }
     }
@@ -191,36 +210,44 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
         let name = contract["name"].as_str().context("contract name")?;
         for entry in contract["entrypoints"].as_array().context("entrypoints")? {
             let op = entry["name"].as_str().context("operation")?;
-            let mut read = |key: &str| -> Result<Vec<u8>> {
-                let file = entry[key].as_str().context("artifact name")?;
+            let operation = (|| -> Result<Operation> {
+                let mut read = |key: &str| -> Result<Vec<u8>> {
+                    let file = entry[key].as_str().context("artifact name")?;
+                    ensure!(
+                        Path::new(file).file_name() == Some(file.as_ref()),
+                        "artifact path"
+                    );
+                    ensure!(
+                        inventory.remove(file),
+                        "file missing or reused in noctium.json"
+                    );
+                    read_artifact(dir, file, key)
+                };
+                let plan = read("nativePlanFile")?;
+                let identity: Json = serde_json::from_slice(&plan).context("plan: invalid JSON")?;
                 ensure!(
-                    Path::new(file).file_name() == Some(file.as_ref()),
-                    "artifact path"
+                    identity["contractName"] == name
+                        && identity["entrypoint"] == op
+                        && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
+                    "plan names a different contract, entry or circuit"
                 );
-                ensure!(inventory.remove(file), "missing artifact");
-                Ok(fs::read(dir.join(file))?)
-            };
-            let plan = read("nativePlanFile")?;
-            let identity: Json = serde_json::from_slice(&plan)?;
-            ensure!(
-                identity["contractName"] == name
-                    && identity["entrypoint"] == op
-                    && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
-                "plan identity"
-            );
-            let circuit = read("nativeCircuitFile")?;
-            let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
-            let record = CompilerRecord::from_metadata(&bytes, name, op)?;
-            let (plan, circuit) = record.load(&plan, &circuit)?;
-            let operation = Operation {
-                plan,
-                circuit,
-                circuit_sha256: record.native_circuit_sha256,
-                witness,
-            };
-            for limit in replay_limits(&identity) {
-                limits.insert(format!("{name}.{op}: {limit}"));
-            }
+                let circuit = read("nativeCircuitFile")?;
+                let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
+                let record = CompilerRecord::from_metadata(&bytes, name, op)
+                    .context("noctium.json: invalid entry record")?;
+                let (plan, circuit) = record.load(&plan, &circuit)?;
+                let operation = Operation {
+                    plan,
+                    circuit,
+                    circuit_sha256: record.native_circuit_sha256,
+                    witness,
+                };
+                for limit in replay_limits(&identity) {
+                    limits.insert(format!("{name}.{op}: {limit}"));
+                }
+                Ok(operation)
+            })()
+            .map_err(|error| anyhow::anyhow!("{name}.{op}: {error}"))?;
             ensure!(
                 operations
                     .insert(format!("{name}.{op}"), operation)
@@ -229,7 +256,10 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
             );
         }
     }
-    ensure!(inventory.is_empty(), "extra artifact");
+    ensure!(
+        inventory.is_empty(),
+        "noctium.json lists an unused ledger file"
+    );
     ensure!(!operations.is_empty(), "no operations");
     Ok(operations)
 }
@@ -350,8 +380,8 @@ impl Call {
     }
 
     fn check_refusal(&self) -> Result<()> {
-        ensure!(self.refused, "refusal");
-        ensure!(self.outputs.is_empty(), "outputs");
+        ensure!(self.refused, Failure::CircuitRefused);
+        ensure!(self.outputs.is_empty(), Failure::RefusedOutputs);
         ensure!(self.before == self.after, "state after refusal");
         ensure!(
             self.wallet == self.wallet_after,
@@ -438,7 +468,13 @@ fn replay(
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
-    let env = environment(plan, &call.inputs).context("inputs")?;
+    let env = environment(plan, &call.inputs).map_err(|error| {
+        if error.is::<noctium_runtime::OutputEvaluation>() {
+            Failure::Returns
+        } else {
+            Failure::Inputs
+        }
+    })?;
     let execution = match call.execution(plan, &call.inputs, &before) {
         Ok(execution) => execution,
         Err(error) => {
@@ -463,58 +499,82 @@ fn replay(
                     guard.0
                 );
             }
-            if error
-                .chain()
-                .any(|e| e.to_string() == "unsigned subtraction underflow")
-            {
+            if error.is::<noctium_runtime::UnsignedUnderflow>() {
                 bail!(
                     "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
                 );
             }
-            bail!("preparation failed: {operation}: unknown preparation fault");
+            bail!(
+                "preparation failed: {operation}. Check the arguments and starting state for this step."
+            );
         }
     };
     ensure!(
         call.preparation_refusal.is_none(),
         "source preparation refusal mismatch"
     );
-    if let Err(error) = execution.preimage.check(circuit.as_ir()) {
-        ensure!(
-            error
-                .chain()
-                .any(|e| e.to_string() == "Failed direct assertion"),
-            "preimage"
-        );
-        call.check_refusal()?;
+    if execution
+        .circuit_refused(circuit)
+        .context(Failure::DirectCheck)?
+    {
+        call.check_refusal()
+            .map_err(|error| match execution.assertion_site() {
+                Some((file, line, column)) => anyhow::anyhow!("{error} at {file}:{line}:{column}"),
+                None => error,
+            })?;
         return Ok(None);
     }
-    check(&execution, circuit).context("preimage")?;
-    ensure!(!call.refused, "refusal");
+    check(&execution, circuit).context(Failure::ExecutionCheck)?;
+    ensure!(!call.refused, Failure::CircuitAccepted);
     let mut outputs = execution.returns_json();
     for output in &plan.circuit.outputs {
         outputs.insert(
             output.name.clone(),
-            env.get(&output.name).context("outputs")?.public_json(),
+            env.get(&output.name)
+                .context(Failure::MissingOutput)?
+                .public_json(),
         );
     }
-    ensure!(outputs == call.outputs, "outputs");
-    let after = replay_state(plan, &call.after).context("state after call")?;
+    ensure!(outputs == call.outputs, Failure::WrongOutput);
+    let after = replay_state(plan, &call.after).context(Failure::DecodeState)?;
     ensure!(
         execution.after.state.get_ref() == after.get_ref(),
-        "state after call"
+        Failure::WrongState
     );
     Ok(Some(execution))
+}
+
+thread_local! {
+    static PHASE: Cell<(&'static str, usize)> = const { Cell::new(("argument parsing", 0)) };
 }
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [command, dir, rest @ ..] = args.as_slice() else {
-        bail!("expected artifact directory")
+        bail!(Failure::Usage)
     };
+    let prove = command == "prove-one";
+    let summary = rest == ["--summary"];
+    ensure!(
+        match command.as_str() {
+            "cost" =>
+                rest.is_empty()
+                    || matches!(rest, [flag, _] if flag == "--save" || flag == "--baseline"),
+            "check-replay" | "prove-one" => rest.is_empty(),
+            "replay" => rest.is_empty() || summary,
+            _ => false,
+        },
+        Failure::Usage
+    );
     let mut limits = BTreeSet::new();
-    let ops = operations(Path::new(dir), &mut limits)
-        .context("malformed artifact or plan/circuit mismatch")?;
+    PHASE.set(("loading build files", 0));
+    let ops = operations(Path::new(dir), &mut limits).map_err(|error| {
+        anyhow::anyhow!(
+            "Build files: {error}. Recompile into a new directory and use files from one build."
+        )
+    })?;
     if command == "cost" {
+        PHASE.set(("cost comparison", 0));
         return cost(&ops, rest);
     }
     ensure!(
@@ -525,19 +585,27 @@ fn run() -> Result<()> {
     if command == "check-replay" && rest.is_empty() {
         return Ok(());
     }
-    let prove = command == "prove-one" && rest.is_empty();
-    let summary = rest == ["--summary"];
-    ensure!(
-        prove || (command == "replay" && (rest.is_empty() || summary)),
-        "expected replay, prove-one or cost"
-    );
-    let calls: Vec<Record> =
-        serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
+    PHASE.set(("reading test calls", 0));
+    let calls: Vec<Record> = serde_json::from_reader(io::stdin().lock()).map_err(|error| {
+        use serde_json::error::Category::*;
+        let issue = match error.classify() {
+            Syntax => "invalid JSON",
+            Data => "wrong call fields or types",
+            Eof => "incomplete JSON",
+            Io => "read failed",
+        };
+        anyhow::anyhow!(
+            "Replay input at line {}, column {}: {issue}. Send a JSON array of calls.",
+            error.line(),
+            error.column()
+        )
+    })?;
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
     let mut deployments = 0;
     for (index, record) in calls.iter().enumerate() {
+        PHASE.set(("replay", index + 1));
         let call = match record {
             Record::Call(call) => call,
             Record::Refusal {
@@ -557,8 +625,7 @@ fn run() -> Result<()> {
                     match construct_state(&operation.plan, constructor) {
                         Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
                         Err(error)
-                            if error.root_cause().to_string() == "constructor assertion failed" => {
-                        }
+                            if error.is::<noctium_runtime::constructor::ConstructorRefusal>() => {}
                         Err(error) => return Err(error.context("constructor arguments")),
                     }
                 }
@@ -585,7 +652,17 @@ fn run() -> Result<()> {
         } = operation;
         if let Some(host) = witness {
             host.check(call, index + 1, &"0".repeat(64))
-                .with_context(|| format!("call {} {name}: private state", index + 1))?;
+                .map_err(|error| {
+                    let failure = error
+                        .downcast_ref::<Failure>()
+                        .copied()
+                        .unwrap_or(Failure::WitnessCompletion);
+                    let step = error
+                        .downcast_ref::<hosted::WitnessStep>()
+                        .map(|s| format!("{s}: "))
+                        .unwrap_or_default();
+                    anyhow::anyhow!("call {} {name}: {step}{failure}", index + 1)
+                })?;
         } else {
             ensure!(
                 call.wallet == call.wallet_after,
@@ -596,6 +673,7 @@ fn run() -> Result<()> {
             .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
+            PHASE.set(("proof", index + 1));
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
             println!(
                 "PASS offline proof {name} k={} verified, changed commitment rejected, circuit sha256={circuit_sha256}",
@@ -610,6 +688,7 @@ fn run() -> Result<()> {
             }
         }
     }
+    PHASE.set(("reporting results", 0));
     if deployments > 0 {
         println!("PASS native constructor replay ({deployments} refused)");
     }
@@ -632,7 +711,17 @@ fn run() -> Result<()> {
 }
 
 fn main() {
-    std::panic::set_hook(Box::new(|_| println!("native project check failed")));
+    std::panic::set_hook(Box::new(|_| {
+        let (phase, index) = PHASE.get();
+        let site = if index == 0 {
+            String::new()
+        } else {
+            format!(" at call {index}")
+        };
+        eprintln!(
+            "Runner stopped during {phase}{site}. Save the test and report the phase and runner version."
+        );
+    }));
     if let Err(error) = run() {
         println!("{error}");
         std::process::exit(1);

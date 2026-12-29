@@ -178,7 +178,7 @@ impl ConstructorStep {
             }
             ensure!(
                 matches!(evaluate(condition, env)?, Value::Bool(true)),
-                "constructor assertion failed"
+                ConstructorRefusal
             );
             return Ok(());
         }
@@ -860,3 +860,14 @@ fn initialize_constructor_map_member_cell(
     slots[cell_slot] = StateValue::Cell(Sp::new(value));
     Ok(())
 }
+
+#[derive(Debug)]
+pub struct ConstructorRefusal;
+
+impl std::fmt::Display for ConstructorRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("constructor assertion failed")
+    }
+}
+
+impl std::error::Error for ConstructorRefusal {}
