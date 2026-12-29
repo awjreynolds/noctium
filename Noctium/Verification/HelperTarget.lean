@@ -462,15 +462,17 @@ theorem expression_sim (field : ctx.modulus = Field.modulus) (hash : ctx.poseido
     rw [split]
     exact Sim.bind ihv fun x => ihb x
   case case20 env ty condition body ihc ihb =>
-    have split : evaluated ctx (environment model env) (.assertE condition body) =
-        evaluated ctx (environment model env) condition >>= fun x =>
-          require (actual model) x "helper assertion failed" >>= fun _ =>
-            evaluated ctx (environment model env) body := by
+    refine Sim.same (concrete' := evaluated ctx (environment model env) condition >>= fun x =>
+      require (actual model) x "helper assertion failed" >>= fun _ =>
+        evaluated ctx (environment model env) body) ?_ ?_
+    · intro state
       simp only [evaluated, Expr.eval]
       cases condition.eval ctx _ with
-      | error => rfl
-      | ok x => cases x <;> rfl
-    rw [split]
+      | error => exact Or.inl rfl
+      | ok x =>
+        cases x
+        · exact Agrees.failed
+        · exact Or.inl rfl
     exact Sim.bind ihc fun x => Sim.bind (require_sim holds x _) fun _ => ihb
   case case23 env ty left right scalar ihl ihr =>
     refine op_sim .eq ihl ihr ?_
