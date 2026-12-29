@@ -232,7 +232,7 @@ class LeanCoupling(unittest.TestCase):
             "Witness": "Witness",
             "Authoring": "Authoring",
             "Frontend": "Frontend",
-            "Compiler": "Cli Compile Compiler Testing",
+            "Compiler": "Cli Compile Compiler PublicCheck PublicView Testing",
             "Verification": "Verification",
         }
         expected = {key: tuple(f"Noctium.{name}" for name in names.split()) for key, names in owners.items()}
