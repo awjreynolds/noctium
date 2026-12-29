@@ -1,0 +1,115 @@
+{
+ "fault": "equality-lost",
+ "calls": [
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "254"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "1",
+    "a1": "255"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "253"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "63",
+    "a1": "255"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "254"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "128",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "64"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "127",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "2",
+    "a1": "254"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "254"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "0"
+   }
+  }
+ ]
+}

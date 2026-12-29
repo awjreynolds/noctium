@@ -45,7 +45,10 @@ def Scope.unsigned (scope : Scope) : List Unsigned :=
     | .uint maximum => some ⟨maximum, Typed.name item.name item.secret⟩
     | _ => none
 
-private def words : List String := ["", "a", "zz", "~~~~", "Noctium"]
+private def letters : String :=
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-"
+
+private def words : List String := ["", "a", "zz", letters, letters]
 
 private def textOf (length : Nat) : Gen String :=
   return ((← pick words).take length).toString

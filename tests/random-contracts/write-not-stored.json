@@ -1,0 +1,113 @@
+{
+ "fault": "write-not-stored",
+ "calls": [
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "9"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "10"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "8"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "255"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "72"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0"
+   },
+   "before": {
+    "f0": "1"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0"
+   },
+   "before": {
+    "f0": "255"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "86"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "255"
+   },
+   "before": {
+    "f0": "86"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "86"
+   },
+   "before": {
+    "f0": "0"
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "255"
+   },
+   "before": {
+    "f0": "86"
+   }
+  }
+ ]
+}
