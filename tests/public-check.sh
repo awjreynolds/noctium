@@ -76,7 +76,7 @@ grep -F 'write copy := after' "$scratch/readback" | grep -F 'who, left'
 grep -F 'success requires the first amount to cover the second  return difference' "$scratch/returns"
 grep -F 'fresh opening, reply of the call' "$scratch/calls"
 grep -F 'write total := disclose(receipt.amount)' "$scratch/calls" | grep -F 'reply of the call'
-grep -F 'write copy := stored' "$scratch/frames" | grep -F 'frame'
+grep -F 'write copy := stored' "$scratch/frames" | grep -F 'depends on private: frame'
 grep -F 'names.lean:7:3  success requires a value' "$scratch/names" | grep -F 'depends on private: wide'
 for name in position secret x y; do
   grep -Fx "also depends on private: $name (condition not located)" "$scratch/implicit"

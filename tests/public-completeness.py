@@ -62,10 +62,16 @@ def check(source, lean, directory):
         reason in line for reason, line in zip(expected, errors, strict=True))
     if not accepted or "checked contract declarations" not in result.stdout:
         raise ValueError(f"{source}: exit {result.returncode}\n{result.stdout[-2000:]}")
+    refused = [line for line in result.stdout.splitlines() if line.startswith("no relation ")]
+    allowed = []
+    if source == "tests/ReservedReadNames.lean":
+        reason = "source names beginning '_noctium_' are reserved by the native transcript producer"
+        allowed = [f"no relation Reserved{part}Name.reserved.zkir: {reason}"
+                   for part in ("Time", "RecordValue", "RecordKey", "RecordElement")]
+    if sorted(refused) != sorted(allowed):
+        raise ValueError(f"{source}: expected {allowed}, got {refused}")
     total = 0
     for line in result.stdout.splitlines():
-        if line.startswith("no relation "):
-            print(source, line)
         if not line.startswith("relation "):
             continue
         file, inputs, listed = json.loads(line.removeprefix("relation "))
@@ -100,6 +106,7 @@ def prepare(scratch, sources):
 def main():
     files = subprocess.check_output(["git", "ls-files", "*.lean"], text=True).splitlines()
     sources = [f for f in files if re.search(r"^\s*noctium_contract\s", Path(f).read_text(), re.M)]
+    Path("build/experiments").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build/experiments") as folder:
         scratch = Path(folder).resolve()
         lean = prepare(scratch, sources)

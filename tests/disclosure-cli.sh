@@ -179,3 +179,4 @@ JS
 echo 'Disclosure CLI rejection and authorization checks passed'
 bash tests/public-check.sh
 bash tests/public-plans.sh
+python3 -B tests/public-completeness.py
