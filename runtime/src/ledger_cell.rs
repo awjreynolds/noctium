@@ -5,12 +5,23 @@ use serialize::Serializable;
 use std::fmt;
 
 const COMPRESSED_HEADERS: usize = 4;
+const END_MARK: usize = 1;
+const LONGEST_TEXT: usize = CELL_BOUND - COMPRESSED_HEADERS;
+const LONGEST_OPAQUE_BYTES: usize = LONGEST_TEXT - END_MARK;
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OversizedCell {
     field: Option<String>,
     bytes: usize,
     limit: usize,
+}
+
+impl OversizedCell {
+    pub(crate) fn within(field: &str, error: &anyhow::Error) -> Option<Self> {
+        let mut oversized = error.downcast_ref::<Self>()?.clone();
+        oversized.field.get_or_insert_with(|| field.into());
+        Some(oversized)
+    }
 }
 
 impl fmt::Display for OversizedCell {
@@ -26,8 +37,8 @@ impl fmt::Display for OversizedCell {
 
 impl std::error::Error for OversizedCell {}
 
-fn fit_ledger_cell(value: AlignedValue, bytes: usize, limit: usize) -> Result<AlignedValue> {
-    if value.serialized_size() > CELL_BOUND {
+fn fit(bytes: usize, limit: usize) -> Result<()> {
+    if bytes > limit {
         return Err(OversizedCell {
             field: None,
             bytes,
@@ -35,32 +46,28 @@ fn fit_ledger_cell(value: AlignedValue, bytes: usize, limit: usize) -> Result<Al
         }
         .into());
     }
-    Ok(value)
+    Ok(())
 }
 
-pub(crate) fn text_cell(text: ValueAtom) -> Result<AlignedValue> {
-    compressed_cell(text, 0)
+pub(crate) fn fit_text(bytes: usize) -> Result<()> {
+    fit(bytes, LONGEST_TEXT)
 }
 
-pub(crate) fn end_marked_cell(bytes: ValueAtom) -> Result<AlignedValue> {
-    compressed_cell(bytes, 1)
+pub(crate) fn fit_opaque_bytes(bytes: usize) -> Result<()> {
+    fit(bytes, LONGEST_OPAQUE_BYTES)
 }
 
-fn compressed_cell(atom: ValueAtom, end_mark: usize) -> Result<AlignedValue> {
-    let bytes = atom.0.len().saturating_sub(end_mark);
-    let limit = CELL_BOUND - COMPRESSED_HEADERS - end_mark;
-    let value = AlignedValue {
+pub(crate) fn compressed_cell(atom: ValueAtom) -> AlignedValue {
+    AlignedValue {
         value: FabValue(vec![atom]),
         alignment: Alignment::singleton(AlignmentAtom::Compress),
-    };
-    fit_ledger_cell(value, bytes, limit)
+    }
 }
 
-pub(crate) fn joined_cell(parts: &[AlignedValue]) -> Result<AlignedValue> {
-    let value = AlignedValue::concat(parts);
+pub(crate) fn fit_joined(value: &AlignedValue) -> Result<()> {
     let bytes: usize = value.value.0.iter().map(|atom| atom.0.len()).sum();
     let limit = (bytes + CELL_BOUND).saturating_sub(value.serialized_size());
-    fit_ledger_cell(value, bytes, limit)
+    fit(bytes, limit)
 }
 
 pub(crate) fn in_field<T>(field: &str, result: Result<T>) -> Result<T> {
@@ -98,8 +105,6 @@ mod tests {
     use serialize::{tagged_deserialize, tagged_serialize};
     use std::collections::BTreeMap;
     use storage::arena::Sp;
-
-    const LONGEST_TEXT: usize = CELL_BOUND - COMPRESSED_HEADERS;
 
     fn read_back(value: AlignedValue) -> std::io::Result<()> {
         let contract = ContractState::<Db> {
@@ -167,10 +172,11 @@ mod tests {
             vec![LONGEST_TEXT],
             vec![16_380, 16_378],
         ] {
-            read_back(joined_cell(&[unchecked(&atoms)]).unwrap()).unwrap();
+            fit_joined(&unchecked(&atoms)).unwrap();
+            read_back(unchecked(&atoms)).unwrap();
         }
         for atoms in [vec![LONGEST_TEXT + 1], vec![16_380, 16_379]] {
-            refused(joined_cell(&[unchecked(&atoms)]), "the limit is");
+            refused(fit_joined(&unchecked(&atoms)), "the limit is");
             refused(
                 read_back(unchecked(&atoms)),
                 "Cell exceeded maximum bound of 32768",
@@ -240,9 +246,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_constructor_map_key_above_a_cell_is_never_deployed() {
-        let marks: Plan = serde_json::from_value(json!({
+    fn marks() -> Plan {
+        serde_json::from_value(json!({
             "schemaVersion":2, "target":crate::profile::NAME,
             "targetProfile":crate::profile::target_json(), "entrypoint":"find",
             "opaqueBytesCodec":"compact-key-v1",
@@ -255,7 +260,24 @@ mod tests {
                 "mapInserts":[{"state":"marks","key":{"tag":"reference","name":"tag"},
                     "value":{"tag":"uint","maximum":"18446744073709551615","value":"7"}}]}
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn replay_refuses_a_state_with_opaque_byte_keys() {
+        for key in [vec![7], vec![7, 0]] {
+            let entries = json!([[{"kind":"opaqueBytes", "values":key}, "7"]]);
+            let fields = BTreeMap::from([("marks".to_owned(), entries)]);
+            refused(
+                replay_state(&marks(), &fields),
+                "unsupported replay: opaque bytes",
+            );
+        }
+    }
+
+    #[test]
+    fn a_constructor_map_key_above_a_cell_is_never_deployed() {
+        let marks = marks();
         let deploy = |length| {
             let arguments = BTreeMap::from([("tag".to_owned(), marked(length))]);
             crate::constructor::deployment_state(&marks, &arguments)
@@ -318,7 +340,7 @@ mod tests {
 
     #[test]
     fn a_reason_keeps_the_size_below_later_context() {
-        let oversized = in_field("next", joined_cell(&[unchecked(&[LONGEST_TEXT + 1])]));
+        let oversized = in_field("next", fit_text(LONGEST_TEXT + 1));
         let error = oversized.unwrap_err().context("preparation");
         assert_eq!(
             refusal_reason(&error),

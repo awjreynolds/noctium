@@ -1,6 +1,6 @@
 use crate::expression::evaluate::evaluate;
 use crate::expression::{Environment, Expr};
-use crate::ledger_cell::{in_field, joined_cell};
+use crate::ledger_cell::{fit_joined, in_field};
 use crate::ledger_schema::records::{CheckedRecordSchema, checked_root_cell_record_schema};
 use crate::primitives::field_decimal;
 use crate::value::encoding::{
@@ -144,16 +144,21 @@ pub(crate) fn aligned_record_value(
         .iter()
         .map(aligned_storage_cell)
         .collect::<Result<Vec<_>>>()?;
+    let value = AlignedValue::concat(parts.iter());
+    fit_record(schema, &value)?;
+    Ok(value)
+}
+
+fn fit_record(schema: &CheckedRecordSchema, value: &AlignedValue) -> Result<()> {
     let names: Vec<_> = schema
         .fields
         .iter()
         .filter_map(|field| field.name.as_deref())
         .collect();
-    in_field(
-        &format!("record {{{}}}", names.join(", ")),
-        joined_cell(&parts),
-    )
+    let record = format!("record {{{}}}", names.join(", "));
+    in_field(&record, fit_joined(value))
 }
+
 pub(crate) fn decode_record_value(
     schema: &CheckedRecordSchema,
     value: &AlignedValue,
@@ -191,6 +196,7 @@ fn decode_record_parts(
         value.alignment.fits(&value.value),
         "record cell encoding mismatch"
     );
+    fit_record(schema, value)?;
     let mut offset: usize = 0;
     let mut values = Vec::with_capacity(schema.fields.len());
     for (field, template) in schema.fields.iter().zip(templates) {

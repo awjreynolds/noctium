@@ -1,5 +1,6 @@
 use super::super::plan::Plan;
-use super::super::test_support::{host_plan, run_host_plan};
+use super::super::session::Session;
+use super::super::test_support::{host_plan, run_host_plan, source_context};
 use serde_json::{Value as Json, json};
 
 #[test]
@@ -147,4 +148,29 @@ fn eager_boolean_gates_match_truth_tables_and_evaluate_both_operands() {
         json!({"tag":"boolXor","left":{"tag":"bool","value":true}}),
     );
     crate::refusal::refused(Plan::parse(&invalid_arity, None), "invalid control fields");
+}
+
+#[test]
+fn an_aggregate_input_above_a_ledger_cell_is_refused_by_name() {
+    let begin = |length: usize| {
+        let mut plan = host_plan("Native", json!({"tag":"constant","value":"5"}));
+        plan["types"] = json!([{"id":"t0", "schema":{
+            "schemaVersion":1,
+            "typeFingerprint":"NoctiumCompositeTypeV1;t1;[sS]NoctiumCompositeLayoutV1;0;0;",
+            "layout":{"kind":"tuple","items":[{"kind":"opaque","type":"OpaqueString"}]},
+            "counts":{"leaves":1,"expandedNodes":2,"layoutNodes":2}
+        }}]);
+        plan["inputs"] = json!([{"name":"profile","type":"Aggregate:t0","visibility":"private"}]);
+        plan["functions"][0]["parameters"] = json!([{"name":"profile","type":"Aggregate:t0"}]);
+        let parsed = Plan::parse(&plan, None).unwrap();
+        let context = source_context(&parsed, &"d".repeat(64));
+        let text = json!({"kind":"opaqueString","value":"q".repeat(length)});
+        let value = json!({"kind":"tuple","items":[text]});
+        Session::from_json(plan, [("profile".to_owned(), value)].into(), context).map(|_| ())
+    };
+    begin(32_764).unwrap();
+    assert_eq!(
+        begin(32_765).unwrap_err().to_string(),
+        "profile has 32765 bytes, the limit is 32764 bytes"
+    );
 }

@@ -238,16 +238,30 @@ fn bind_constructor_composite<'plan>(
     Ok(())
 }
 
+fn constructor_text(value: &Json) -> Result<&str> {
+    let text = value
+        .as_str()
+        .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
+    scalars::check_opaque_string(text)?;
+    Ok(text)
+}
+
+#[cfg(feature = "localnet")]
+pub(crate) fn check_constructor_argument(ty: &str, value: &Json) -> Result<()> {
+    if ty == "OpaqueString" {
+        constructor_text(value)?;
+    } else {
+        input_value(ty, value)?;
+    }
+    Ok(())
+}
+
 fn bind_constructor_opaque_string<'plan, 'input>(
     parameter: &'plan Parameter,
     value: &'input Json,
     strings: &mut BTreeMap<&'plan str, &'input str>,
 ) -> Result<()> {
-    let text = value
-        .as_str()
-        .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
-    scalars::opaque_string_cell(text)?;
-    strings.insert(parameter.name.as_str(), text);
+    strings.insert(parameter.name.as_str(), constructor_text(value)?);
     Ok(())
 }
 

@@ -3,7 +3,7 @@ use crate::MODULUS;
 #[cfg(test)]
 use crate::canonical_field;
 use crate::foreign::ForeignType;
-use crate::ledger_cell::{end_marked_cell, text_cell};
+use crate::ledger_cell::{compressed_cell, fit_opaque_bytes, fit_text};
 use anyhow::{Result, anyhow, ensure};
 use base_crypto::fab::{AlignedValue, ValueAtom};
 use num_bigint::BigUint;
@@ -18,20 +18,26 @@ pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_BYTES_LENGTH;
 pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::limits::MAX_NODES;
 pub(crate) use crate::primitives::MAX_BYTE_OPERATION_LENGTH;
 
-pub(crate) fn binary_key_cell(bytes: &[u8]) -> Result<AlignedValue> {
+pub(crate) fn check_binary_key(bytes: &[u8]) -> Result<()> {
     ensure!(
         bytes.last() != Some(&0),
         "binary key has trailing zero bytes"
     );
-    text_cell(ValueAtom(bytes.to_vec()))
+    fit_opaque_bytes(bytes.len())
+}
+
+pub(crate) fn binary_key_cell(bytes: &[u8]) -> Result<AlignedValue> {
+    check_binary_key(bytes)?;
+    Ok(compressed_cell(ValueAtom(bytes.to_vec())))
 }
 
 pub(crate) fn opaque_bytes_cell(bytes: &[u8]) -> Result<AlignedValue> {
+    fit_opaque_bytes(bytes.len())?;
     let mut encoded = bytes.to_vec();
     if !encoded.is_empty() {
         encoded.push(1);
     }
-    end_marked_cell(ValueAtom(encoded))
+    Ok(compressed_cell(ValueAtom(encoded)))
 }
 
 pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
@@ -45,13 +51,17 @@ pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
     Ok(atom.0[..atom.0.len() - 1].to_vec())
 }
 
-pub(crate) fn opaque_string_cell(text: &str) -> Result<AlignedValue> {
-    let atom = ValueAtom(text.as_bytes().to_vec());
+pub(crate) fn check_opaque_string(text: &str) -> Result<()> {
     ensure!(
-        atom.is_in_normal_form(),
+        !text.ends_with('\0'),
         "opaque string has trailing zero bytes"
     );
-    text_cell(atom)
+    fit_text(text.len())
+}
+
+pub(crate) fn opaque_string_cell(text: &str) -> Result<AlignedValue> {
+    check_opaque_string(text)?;
+    Ok(compressed_cell(ValueAtom(text.as_bytes().to_vec())))
 }
 
 pub fn max_uint() -> BigUint {

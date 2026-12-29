@@ -103,7 +103,7 @@ pub fn decode_opaque_string(value: &AlignedValue) -> Result<String> {
         "invalid opaque string alignment"
     );
     let text = String::from_utf8(value.value.0[0].0.clone())?;
-    scalars::opaque_string_cell(&text)?;
+    scalars::check_opaque_string(&text)?;
     Ok(text)
 }
 
@@ -807,5 +807,7 @@ mod bounded_byte_defaults;
 use actions::apply_ordered_actions;
 mod actions;
 mod initialization;
+#[cfg(feature = "localnet")]
+pub(crate) use initialization::check_constructor_argument;
 pub(crate) use initialization::initialize;
 pub use initialization::{construct_state, deployment_state};

@@ -23,7 +23,6 @@ pub(crate) fn aligned_bytes(value: &Value) -> Result<AlignedValue> {
 }
 
 pub(crate) fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
     if let Value::BinaryKey(bytes) = value {
         return scalars::binary_key_cell(bytes);
     }
@@ -34,7 +33,6 @@ pub(crate) fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
 }
 
 pub(crate) fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
-    value.validate()?;
     let Value::OpaqueString(text) = value else {
         bail!("expected opaque string value")
     };

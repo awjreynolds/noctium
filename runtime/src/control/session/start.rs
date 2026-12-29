@@ -196,7 +196,7 @@ impl Session {
                     Tracked::scalar(in_field(input, input_value(ty, raw))?, *private)
                 }
                 Type::Aggregate(token) => {
-                    plan.registry.validate(ty, raw)?;
+                    in_field(input, plan.registry.validate(ty, raw))?;
                     let leaf_values = plan.registry.flatten_leaves(ty, raw)?;
                     Tracked::aggregate(
                         token,
