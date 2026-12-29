@@ -1,0 +1,1535 @@
+{
+  "commit": "ede069ef2ac3254c30b94ae6d4297b39b7edc23e",
+  "contract": "EitherKey",
+  "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
+  "testFiles": {
+    "tests/EitherKey/Hostile.lean": "4e0952dd11e3c624c67b5c89dedd18ade636b07da6dba29f13cecf9f7cdc5d94",
+    "runtime/examples/hostile_wires/cases.rs": "960cdb776d75e9006c576941e2ffddbf7d1c9348b4f61a6c3bd509c78c0c5826",
+    "runtime/examples/hostile_wires/layout.rs": "0e82ce693c3b2f4bc1a46d3c2097bb0ca6d64f2abfc2b65209bdaafa930d9230",
+    "runtime/examples/hostile_wires/main.rs": "a8c5d8bd791f9646e08ff480f021857b26676c4063c5e0ed5effdaf72f58760f",
+    "runtime/examples/hostile_wires/planting.rs": "44ba8f3eea62ed269c629f3ed03d476cb0e7cb7f19a06dde98b16bd73ccb3666",
+    "runtime/examples/hostile_wires/program.rs": "03070a10aecbcbca2da1f1af8ce019de2cf35cee8317789dd3bf2da9ff303bd6",
+    "runtime/examples/hostile_wires/recording.rs": "b26ff010077545546894c71c2c33192837326b8c3a9ca1eddd43c28b481f93d4",
+    "runtime/examples/hostile_wires/repair.rs": "f2a8a00ad0737e03f24e43f95fea1c055fd4f4ea7e2cce21e0affe1addf4fde6",
+    "runtime/examples/hostile_wires/report.rs": "c4fb3316fcbe73352d945bc6547acf2167e327e00ed0bb33905179c6de69afeb",
+    "runtime/examples/hostile_wires/scenarios.rs": "caed02de3cdd738264fa52462d460b8276e548a68913b9446249ba2c11770834"
+  },
+  "situations": {
+    "code A": {
+      "publicTestCode": "0303030303030303030303030303030303030303030303030303030303030303",
+      "accepted": true,
+      "publicInputs": {
+        "%input__noctium_bytes_a_0": "b",
+        "%input__noctium_bytes_a_1": "9ca4e31e7f380d7a099a47712a9c740c86e7dd944f78af330fb79c5a58a64",
+        "%input__noctium_bytes_b_0": "4a",
+        "%input__noctium_bytes_b_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input_already": "0"
+      }
+    },
+    "code B": {
+      "publicTestCode": "0202020202020202020202020202020202020202020202020202020202020202",
+      "accepted": true,
+      "publicInputs": {
+        "%input__noctium_bytes_a_0": "b",
+        "%input__noctium_bytes_a_1": "9ca4e31e7f380d7a099a47712a9c740c86e7dd944f78af330fb79c5a58a64",
+        "%input__noctium_bytes_b_0": "4a",
+        "%input__noctium_bytes_b_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input_already": "0"
+      }
+    },
+    "wrong code": {
+      "publicTestCode": "0909090909090909090909090909090909090909090909090909090909090909",
+      "accepted": false,
+      "publicInputs": {
+        "%input__noctium_bytes_a_0": "b",
+        "%input__noctium_bytes_a_1": "9ca4e31e7f380d7a099a47712a9c740c86e7dd944f78af330fb79c5a58a64",
+        "%input__noctium_bytes_b_0": "4a",
+        "%input__noctium_bytes_b_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input_already": "0"
+      }
+    },
+    "stopped, code B": {
+      "publicTestCode": "0202020202020202020202020202020202020202020202020202020202020202",
+      "accepted": false,
+      "publicInputs": {
+        "%input__noctium_bytes_a_0": "b",
+        "%input__noctium_bytes_a_1": "9ca4e31e7f380d7a099a47712a9c740c86e7dd944f78af330fb79c5a58a64",
+        "%input__noctium_bytes_b_0": "4a",
+        "%input__noctium_bytes_b_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input_already": "1"
+      }
+    },
+    "equal fingerprints": {
+      "publicTestCode": "0202020202020202020202020202020202020202020202020202020202020202",
+      "accepted": true,
+      "publicInputs": {
+        "%input__noctium_bytes_a_0": "4a",
+        "%input__noctium_bytes_a_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input__noctium_bytes_b_0": "4a",
+        "%input__noctium_bytes_b_1": "caee5656897ffa4db1966431061d00da8dcd0ee65c45b85f3b391db47b8775",
+        "%input_already": "0"
+      }
+    }
+  },
+  "wires": {
+    "%input_code_byte_0": {
+      "row": 0,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 1 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 135 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_1": {
+      "row": 2,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 3 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 133 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_2": {
+      "row": 4,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 5 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 131 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_3": {
+      "row": 6,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 7 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 129 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_4": {
+      "row": 8,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 9 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 127 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_5": {
+      "row": 10,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 11 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 125 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_6": {
+      "row": 12,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 13 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 123 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_7": {
+      "row": 14,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 15 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 121 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_8": {
+      "row": 16,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 17 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 119 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_9": {
+      "row": 18,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 19 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 117 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_10": {
+      "row": 20,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 21 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 115 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_11": {
+      "row": 22,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 23 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 113 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_12": {
+      "row": 24,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 25 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 111 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_13": {
+      "row": 26,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 27 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 109 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_14": {
+      "row": 28,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 29 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 107 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_15": {
+      "row": 30,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 31 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 105 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_16": {
+      "row": 32,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 33 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 103 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_17": {
+      "row": 34,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 35 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 101 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_18": {
+      "row": 36,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 37 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 99 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_19": {
+      "row": 38,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 39 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 97 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_20": {
+      "row": 40,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 41 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 95 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_21": {
+      "row": 42,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 43 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 93 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_22": {
+      "row": 44,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 45 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 91 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_23": {
+      "row": 46,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 47 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 89 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_24": {
+      "row": 48,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 49 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 87 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_25": {
+      "row": 50,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 51 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 85 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_26": {
+      "row": 52,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 53 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 83 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_27": {
+      "row": 54,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 55 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 81 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_28": {
+      "row": 56,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 57 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 79 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_29": {
+      "row": 58,
+      "role": "private_input",
+      "values": 11,
+      "cases": 46,
+      "accepted": 0,
+      "refusedBy": {
+        "row 59 constrain_bits, range checks": 10,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 77 add, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_30": {
+      "row": 60,
+      "role": "private_input",
+      "values": 8,
+      "cases": 41,
+      "accepted": 0,
+      "refusedBy": {
+        "row 61 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 76 mul, Linear combination": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input_code_byte_31": {
+      "row": 62,
+      "role": "private_input",
+      "values": 8,
+      "cases": 41,
+      "accepted": 0,
+      "refusedBy": {
+        "row 63 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 15,
+        "row 136 persistent_hash, range checks": 15,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%input__noctium_bytes_a_0": {
+      "row": 64,
+      "role": "public_input",
+      "values": 8,
+      "cases": 40,
+      "accepted": 10,
+      "refusedBy": {
+        "row 65 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 10,
+        "row 138 test_eq, add and double mul": 10,
+        "row 75 assert, assign with shifted inverse": 5
+      }
+    },
+    "%input__noctium_bytes_a_1": {
+      "row": 66,
+      "role": "public_input",
+      "values": 8,
+      "cases": 40,
+      "accepted": 10,
+      "refusedBy": {
+        "row 67 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 10,
+        "row 139 test_eq, add and double mul": 10,
+        "row 75 assert, assign with shifted inverse": 5
+      }
+    },
+    "%input__noctium_bytes_b_0": {
+      "row": 68,
+      "role": "public_input",
+      "values": 6,
+      "cases": 45,
+      "accepted": 10,
+      "refusedBy": {
+        "row 69 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 10,
+        "row 141 test_eq, add and double mul": 10,
+        "row 75 assert, assign with shifted inverse": 10
+      }
+    },
+    "%input__noctium_bytes_b_1": {
+      "row": 70,
+      "role": "public_input",
+      "values": 6,
+      "cases": 45,
+      "accepted": 10,
+      "refusedBy": {
+        "row 71 constrain_bits, range checks": 5,
+        "row 150 assert, assign with shifted inverse": 10,
+        "row 142 test_eq, add and double mul": 10,
+        "row 75 assert, assign with shifted inverse": 10
+      }
+    },
+    "%input_already": {
+      "row": 72,
+      "role": "public_input",
+      "values": 4,
+      "cases": 27,
+      "accepted": 1,
+      "refusedBy": {
+        "row 73 constrain_to_boolean, Assign big": 17,
+        "row 75 assert, assign with shifted inverse": 4,
+        "row 74 not, Linear combination": 5
+      }
+    },
+    "%v0": {
+      "row": 74,
+      "role": "not",
+      "values": 4,
+      "cases": 11,
+      "accepted": 0,
+      "refusedBy": {
+        "row 74 not, Linear combination": 11
+      }
+    },
+    "%v1": {
+      "row": 76,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 76 mul, Linear combination": 50
+      }
+    },
+    "%v2": {
+      "row": 77,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 77 add, Linear combination": 50
+      }
+    },
+    "%v3": {
+      "row": 78,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 78 mul, Linear combination": 50
+      }
+    },
+    "%v4": {
+      "row": 79,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 79 add, Linear combination": 50
+      }
+    },
+    "%v5": {
+      "row": 80,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 80 mul, Linear combination": 50
+      }
+    },
+    "%v6": {
+      "row": 81,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 81 add, Linear combination": 50
+      }
+    },
+    "%v7": {
+      "row": 82,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 82 mul, Linear combination": 50
+      }
+    },
+    "%v8": {
+      "row": 83,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 83 add, Linear combination": 50
+      }
+    },
+    "%v9": {
+      "row": 84,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 84 mul, Linear combination": 50
+      }
+    },
+    "%v10": {
+      "row": 85,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 85 add, Linear combination": 50
+      }
+    },
+    "%v11": {
+      "row": 86,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 86 mul, Linear combination": 50
+      }
+    },
+    "%v12": {
+      "row": 87,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 87 add, Linear combination": 50
+      }
+    },
+    "%v13": {
+      "row": 88,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 88 mul, Linear combination": 50
+      }
+    },
+    "%v14": {
+      "row": 89,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 89 add, Linear combination": 50
+      }
+    },
+    "%v15": {
+      "row": 90,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 90 mul, Linear combination": 50
+      }
+    },
+    "%v16": {
+      "row": 91,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 91 add, Linear combination": 50
+      }
+    },
+    "%v17": {
+      "row": 92,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 92 mul, Linear combination": 50
+      }
+    },
+    "%v18": {
+      "row": 93,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 93 add, Linear combination": 50
+      }
+    },
+    "%v19": {
+      "row": 94,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 94 mul, Linear combination": 50
+      }
+    },
+    "%v20": {
+      "row": 95,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 95 add, Linear combination": 50
+      }
+    },
+    "%v21": {
+      "row": 96,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 96 mul, Linear combination": 50
+      }
+    },
+    "%v22": {
+      "row": 97,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 97 add, Linear combination": 50
+      }
+    },
+    "%v23": {
+      "row": 98,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 98 mul, Linear combination": 50
+      }
+    },
+    "%v24": {
+      "row": 99,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 99 add, Linear combination": 50
+      }
+    },
+    "%v25": {
+      "row": 100,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 100 mul, Linear combination": 50
+      }
+    },
+    "%v26": {
+      "row": 101,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 101 add, Linear combination": 50
+      }
+    },
+    "%v27": {
+      "row": 102,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 102 mul, Linear combination": 50
+      }
+    },
+    "%v28": {
+      "row": 103,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 103 add, Linear combination": 50
+      }
+    },
+    "%v29": {
+      "row": 104,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 104 mul, Linear combination": 50
+      }
+    },
+    "%v30": {
+      "row": 105,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 105 add, Linear combination": 50
+      }
+    },
+    "%v31": {
+      "row": 106,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 106 mul, Linear combination": 50
+      }
+    },
+    "%v32": {
+      "row": 107,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 107 add, Linear combination": 50
+      }
+    },
+    "%v33": {
+      "row": 108,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 108 mul, Linear combination": 50
+      }
+    },
+    "%v34": {
+      "row": 109,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 109 add, Linear combination": 50
+      }
+    },
+    "%v35": {
+      "row": 110,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 110 mul, Linear combination": 50
+      }
+    },
+    "%v36": {
+      "row": 111,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 111 add, Linear combination": 50
+      }
+    },
+    "%v37": {
+      "row": 112,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 112 mul, Linear combination": 50
+      }
+    },
+    "%v38": {
+      "row": 113,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 113 add, Linear combination": 50
+      }
+    },
+    "%v39": {
+      "row": 114,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 114 mul, Linear combination": 50
+      }
+    },
+    "%v40": {
+      "row": 115,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 115 add, Linear combination": 50
+      }
+    },
+    "%v41": {
+      "row": 116,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 116 mul, Linear combination": 50
+      }
+    },
+    "%v42": {
+      "row": 117,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 117 add, Linear combination": 50
+      }
+    },
+    "%v43": {
+      "row": 118,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 118 mul, Linear combination": 50
+      }
+    },
+    "%v44": {
+      "row": 119,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 119 add, Linear combination": 50
+      }
+    },
+    "%v45": {
+      "row": 120,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 120 mul, Linear combination": 50
+      }
+    },
+    "%v46": {
+      "row": 121,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 121 add, Linear combination": 50
+      }
+    },
+    "%v47": {
+      "row": 122,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 122 mul, Linear combination": 50
+      }
+    },
+    "%v48": {
+      "row": 123,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 123 add, Linear combination": 50
+      }
+    },
+    "%v49": {
+      "row": 124,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 124 mul, Linear combination": 50
+      }
+    },
+    "%v50": {
+      "row": 125,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 125 add, Linear combination": 50
+      }
+    },
+    "%v51": {
+      "row": 126,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 126 mul, Linear combination": 50
+      }
+    },
+    "%v52": {
+      "row": 127,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 127 add, Linear combination": 50
+      }
+    },
+    "%v53": {
+      "row": 128,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 128 mul, Linear combination": 50
+      }
+    },
+    "%v54": {
+      "row": 129,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 129 add, Linear combination": 50
+      }
+    },
+    "%v55": {
+      "row": 130,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 130 mul, Linear combination": 50
+      }
+    },
+    "%v56": {
+      "row": 131,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 131 add, Linear combination": 50
+      }
+    },
+    "%v57": {
+      "row": 132,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 132 mul, Linear combination": 50
+      }
+    },
+    "%v58": {
+      "row": 133,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 133 add, Linear combination": 50
+      }
+    },
+    "%v59": {
+      "row": 134,
+      "role": "mul",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 134 mul, Linear combination": 50
+      }
+    },
+    "%v60": {
+      "row": 135,
+      "role": "add",
+      "values": 9,
+      "cases": 50,
+      "accepted": 0,
+      "refusedBy": {
+        "row 135 add, Linear combination": 50
+      }
+    },
+    "%v61": {
+      "row": 136,
+      "role": "persistent_hash",
+      "values": 96,
+      "cases": 320,
+      "accepted": 0,
+      "refusedBy": {
+        "row 136 persistent_hash, range checks": 320
+      }
+    },
+    "%v62": {
+      "row": 137,
+      "role": "bytes_into_natives",
+      "values": 9,
+      "cases": 45,
+      "accepted": 0,
+      "refusedBy": {
+        "row 137 bytes_into_natives, Linear combination": 45
+      }
+    },
+    "%v63": {
+      "row": 137,
+      "role": "bytes_into_natives",
+      "values": 9,
+      "cases": 45,
+      "accepted": 0,
+      "refusedBy": {
+        "row 136 persistent_hash, range checks": 35,
+        "row 75 assert, assign with shifted inverse": 10
+      }
+    },
+    "%v64": {
+      "row": 138,
+      "role": "test_eq",
+      "values": 4,
+      "cases": 15,
+      "accepted": 0,
+      "refusedBy": {
+        "row 138 test_eq, is_equal (i)": 6,
+        "row 138 test_eq, add and double mul": 9
+      }
+    },
+    "%v65": {
+      "row": 139,
+      "role": "test_eq",
+      "values": 4,
+      "cases": 17,
+      "accepted": 0,
+      "refusedBy": {
+        "row 139 test_eq, is_equal (i)": 8,
+        "row 139 test_eq, add and double mul": 9
+      }
+    },
+    "%v66": {
+      "row": 140,
+      "role": "cond_select",
+      "values": 4,
+      "cases": 24,
+      "accepted": 0,
+      "refusedBy": {
+        "row 140 cond_select, add and double mul": 24
+      }
+    },
+    "%v67": {
+      "row": 141,
+      "role": "test_eq",
+      "values": 4,
+      "cases": 15,
+      "accepted": 0,
+      "refusedBy": {
+        "row 141 test_eq, add and double mul": 6,
+        "row 141 test_eq, is_equal (i)": 9
+      }
+    },
+    "%v68": {
+      "row": 142,
+      "role": "test_eq",
+      "values": 4,
+      "cases": 18,
+      "accepted": 0,
+      "refusedBy": {
+        "row 142 test_eq, add and double mul": 6,
+        "row 142 test_eq, is_equal (i)": 12
+      }
+    },
+    "%v69": {
+      "row": 143,
+      "role": "cond_select",
+      "values": 4,
+      "cases": 21,
+      "accepted": 0,
+      "refusedBy": {
+        "row 143 cond_select, add and double mul": 21
+      }
+    },
+    "%v70": {
+      "row": 144,
+      "role": "load_constant",
+      "values": 2,
+      "cases": 18,
+      "accepted": 0,
+      "refusedBy": {
+        "row 146 cond_select, add and double mul": 14,
+        "row 75 assert, assign with shifted inverse": 4
+      }
+    },
+    "%v71": {
+      "row": 145,
+      "role": "load_constant",
+      "values": 3,
+      "cases": 27,
+      "accepted": 0,
+      "refusedBy": {
+        "row 146 cond_select, add and double mul": 21,
+        "row 75 assert, assign with shifted inverse": 6
+      }
+    },
+    "%v72": {
+      "row": 146,
+      "role": "cond_select",
+      "values": 4,
+      "cases": 17,
+      "accepted": 0,
+      "refusedBy": {
+        "row 146 cond_select, add and double mul": 17
+      }
+    },
+    "%v73": {
+      "row": 147,
+      "role": "cond_select",
+      "values": 4,
+      "cases": 17,
+      "accepted": 0,
+      "refusedBy": {
+        "row 147 cond_select, add and double mul": 17
+      }
+    },
+    "%v74": {
+      "row": 148,
+      "role": "or",
+      "values": 4,
+      "cases": 22,
+      "accepted": 0,
+      "refusedBy": {
+        "row 148 or, add and double mul": 22
+      }
+    },
+    "%v75": {
+      "row": 149,
+      "role": "encode",
+      "values": 4,
+      "cases": 11,
+      "accepted": 0,
+      "refusedBy": {
+        "row 148 or, add and double mul": 9,
+        "row 75 assert, assign with shifted inverse": 2
+      }
+    },
+    "%v76": {
+      "row": 161,
+      "role": "cond_select",
+      "values": 2,
+      "cases": 10,
+      "accepted": 0,
+      "refusedBy": {
+        "row 136 persistent_hash, Assign fixed": 8,
+        "row 75 assert, assign with shifted inverse": 2
+      }
+    }
+  },
+  "named": [
+    {
+      "situation": "code A",
+      "case": "A is marked unequal in the high limb",
+      "changed": [
+        "%v64",
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 138 test_eq, is_equal (i)"
+    },
+    {
+      "situation": "code A",
+      "case": "A is marked unequal in the low limb",
+      "changed": [
+        "%v65",
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 139 test_eq, is_equal (i)"
+    },
+    {
+      "situation": "code A",
+      "case": "A is marked unequal in the joined bit",
+      "changed": [
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 140 cond_select, add and double mul"
+    },
+    {
+      "situation": "code B",
+      "case": "stopped is 2",
+      "changed": [
+        "%input_already",
+        "%v0"
+      ],
+      "refusedBy": "row 73 constrain_to_boolean, Assign big"
+    },
+    {
+      "situation": "code B",
+      "case": "a code byte above 255 with the same packed code",
+      "changed": [
+        "%input_code_byte_0",
+        "%input_code_byte_1",
+        "%v58",
+        "%v59"
+      ],
+      "refusedBy": "row 1 constrain_bits, range checks"
+    },
+    {
+      "situation": "code B",
+      "case": "a code byte of 256",
+      "changed": [
+        "%input_code_byte_0",
+        "%v60",
+        "%v61",
+        "%v62",
+        "%v63",
+        "%v67",
+        "%v68",
+        "%v69",
+        "%v73",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 1 constrain_bits, range checks"
+    },
+    {
+      "situation": "wrong code",
+      "case": "OR is 1 while both comparisons are 0",
+      "changed": [
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 148 or, add and double mul"
+    },
+    {
+      "situation": "wrong code",
+      "case": "A is marked equal in both limbs",
+      "changed": [
+        "%v64",
+        "%v65",
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 138 test_eq, add and double mul"
+    },
+    {
+      "situation": "wrong code",
+      "case": "A is marked equal in the joined bit",
+      "changed": [
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 140 cond_select, add and double mul"
+    },
+    {
+      "situation": "wrong code",
+      "case": "the hash output is the fingerprint A",
+      "changed": [
+        "%v61",
+        "%v62",
+        "%v63",
+        "%v64",
+        "%v65",
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 136 persistent_hash, range checks"
+    },
+    {
+      "situation": "wrong code",
+      "case": "the hash reads the packed code A",
+      "changed": [
+        "%input_code_byte_31",
+        "%v60",
+        "%v61",
+        "%v62",
+        "%v63",
+        "%v64",
+        "%v65",
+        "%v66",
+        "%v72",
+        "%v74",
+        "%v75"
+      ],
+      "refusedBy": "row 135 add, Linear combination"
+    },
+    {
+      "situation": "wrong code",
+      "case": "the final assertion reads 1",
+      "changed": [
+        "%v75"
+      ],
+      "refusedBy": "row 148 or, add and double mul"
+    },
+    {
+      "situation": "stopped, code B",
+      "case": "a stopped contract reads as running",
+      "changed": [
+        "%v0"
+      ],
+      "refusedBy": "row 74 not, Linear combination"
+    },
+    {
+      "situation": "stopped, code B",
+      "case": "stopped is 2 and reads as running",
+      "changed": [
+        "%input_already",
+        "%v0"
+      ],
+      "refusedBy": "row 73 constrain_to_boolean, Assign big"
+    },
+    {
+      "situation": "equal fingerprints",
+      "case": "A is marked unequal in the high limb",
+      "changed": [
+        "%v64",
+        "%v66",
+        "%v72"
+      ],
+      "refusedBy": "row 138 test_eq, is_equal (i)"
+    },
+    {
+      "situation": "equal fingerprints",
+      "case": "A is marked unequal in the low limb",
+      "changed": [
+        "%v65",
+        "%v66",
+        "%v72"
+      ],
+      "refusedBy": "row 139 test_eq, is_equal (i)"
+    },
+    {
+      "situation": "equal fingerprints",
+      "case": "A is marked unequal in the joined bit",
+      "changed": [
+        "%v66",
+        "%v72"
+      ],
+      "refusedBy": "row 140 cond_select, add and double mul"
+    }
+  ],
+  "statementCases": 215,
+  "casesWithControlContract": 5334,
+  "differences": 0,
+  "changedCases": 5329
+}

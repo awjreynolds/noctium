@@ -15,7 +15,8 @@ TRACE = runpy.run_path(str(ROOT / "scripts/proofs/stop-trace.py"))
 build, check, digest = TRACE["build"], TRACE["check"], TRACE["digest"]
 PROOF, VERIFIER, SIGNED = TRACE["PROOF"], TRACE["VERIFIER"], TRACE["LITERAL"]["SIGNED"]
 HOSTILE_TEST = "tests/EitherKey/Hostile.lean"
-COPIED = (*TRACE["FILES"], HOSTILE_TEST, "midnight-releases.json",
+KEPT = TRACE["read"](ROOT, TRACE["HOSTILE"])
+COPIED = (*TRACE["FILES"], *KEPT["testFiles"], "midnight-releases.json",
           f"profiles/{TRACE['PROFILE']}-target.json")
 NOT_COMPARED = re.compile(
     r"live\.(planSha256|manifestSha256|stops\.(B\.stop\.readAtHeight|.\.(address|(deploy|stop)\."
@@ -82,9 +83,7 @@ class StopTrace(unittest.TestCase):
         self.commit = self.save()
         self.kernel = {"commit": self.commit, "theorem": "EitherKeyProof.rules",
                        "axioms": "Classical.choice Quot.sound propext"}
-        self.hostile = {"commit": self.commit, "circuitSha256": SIGNED, "changedCases": 5329,
-                        "testFiles": {HOSTILE_TEST: digest((ROOT / HOSTILE_TEST).read_bytes())},
-                        "differences": 0}
+        self.hostile = copy.deepcopy(KEPT) | {"commit": self.commit}
         self.records()
         [images] = [row["images"] for row in TRACE["read"](ROOT, "midnight-releases.json")["releases"]
                     if row["name"] == "node"]
@@ -105,7 +104,7 @@ class StopTrace(unittest.TestCase):
             (self.root / name).write_text(json.dumps(record))
 
     def refuses(self, reason, trace=None):
-        with self.assertRaisesRegex(SystemExit, "stop trace: .*" + reason):
+        with self.assertRaisesRegex(SystemExit, reason):
             check(self.root, trace or self.trace)
 
     def edit(self, name, old, new):
@@ -126,7 +125,7 @@ class StopTrace(unittest.TestCase):
             try:
                 check(self.root, changed)
             except SystemExit as reason:
-                self.assertRegex(str(reason), "^stop trace: ")
+                self.assertRegex(str(reason), "^(stop trace|hostile record): ")
             else:
                 accepted.add(place.removesuffix(".changed"))
         self.assertGreater(len(accepted), 10)
@@ -171,18 +170,16 @@ class StopTrace(unittest.TestCase):
         self.refuses("theorem names another circuit")
 
     def test_another_hostile_test_is_refused(self):
-        for key, value, reason in (("circuitSha256", "9" * 64, "values met another circuit"),
-                                   ("changedCases", 5328, "another result"),
-                                   ("differences", 1, "another result")):
-            with self.subTest(key=key), mock.patch.dict(self.hostile, {key: value}):
-                self.records()
-                self.refuses(reason)
-        self.records()
         self.edit(HOSTILE_TEST, "namespace", "namespace ")
-        self.refuses("another hostile test")
+        self.refuses("hostile record: tests/EitherKey/Hostile.lean is another file")
         self.hostile["testFiles"][HOSTILE_TEST] = digest((self.root / HOSTILE_TEST).read_bytes())
         self.records()
         self.refuses("Hostile.lean is another file than", build(self.root, self.live, CLAIM))
+        for count, key in ((self.hostile, "changedCases"), *((self.hostile["wires"]["%v0"], name)
+                           for name in ("cases", "accepted"))):
+            count[key] += 1
+        self.records()
+        self.refuses("another number of values than the claim")
 
     def test_files_of_another_commit_are_refused(self):
         absent = build(self.root, self.live | {"commit": "8" * 40}, CLAIM)

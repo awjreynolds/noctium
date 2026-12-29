@@ -26,6 +26,7 @@ CLAIM = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
 VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LITERAL = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
+HOSTILES = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-second-kernel.py"))
 STATEMENT = CHECKER["PRINTED"].split(" : ")[1].removesuffix(" := _\n")
 DIGEST, COMMIT = "[0-9a-f]{64}", "[0-9a-f]{40}"
@@ -125,11 +126,10 @@ def build(root, live, claim):
     kernel, hostile = read(root, KERNEL), read(root, HOSTILE)
     require(kernel["theorem"] == CHECKER["THEOREM"], "the second checker read another theorem")
     require(kernel["axioms"].split() == sorted(CHECKER["AXIOMS"]), "the theorem has other axioms")
-    require(hostile["circuitSha256"] == circuit["sha256"], "the hostile values met another circuit")
-    require(f"- {hostile['changedCases']:,} changed values for this contract" in claim
-            and hostile["differences"] == 0, "the hostile test has another result than the claim")
-    for name, found in hostile["testFiles"].items():
-        require(digest((root / name).read_bytes()) == found, f"{name} is another hostile test")
+    HOSTILES["check_record"](hostile, literal, root)
+    require(f"- {hostile['changedCases']:,} changed values for this contract" in claim,
+            "the hostile test has another number of values than the claim")
+    counts = ("commit", "testFiles", "changedCases", "casesWithControlContract", "differences")
     image, found = live["node"].split("@")
     nodes = [row for row in read(root, "midnight-releases.json")["releases"]
              if row.get("images", {}).get(image) == found]
@@ -139,7 +139,9 @@ def build(root, live, claim):
             "circuit": circuit, "theorem": {
                 "name": kernel["theorem"], "statement": STATEMENT, "axioms": kernel["axioms"].split(),
                 "secondChecker": kernel},
-            "hostile": hostile, "target": {key: target[key] for key in ("ledger", "zkir")},
+            "hostile": {"record": HOSTILE, "sha256": digest((root / HOSTILE).read_bytes())}
+            | {key: hostile[key] for key in counts},
+            "target": {key: target[key] for key in ("ledger", "zkir")},
             "node": {key: nodes[0][key] for key in ("version", "ledger")},
             "assumptions": assumptions(claim), "live": live, "claim": claim}
 
