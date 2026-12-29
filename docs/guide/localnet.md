@@ -42,4 +42,4 @@ The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lea
 
 [Next, hand over the contract](audit.md)
 
-The example chooses a permanent lock. Nobody changes those rules after deployment. For a local contract with a public development owner, choose `noctium deploy --authority 1 dev-owner` instead. After editing the entry bodies, run `noctium upgrade --authority 1 dev-owner`. Review the [replacement rules and recovery steps](../designs/change-live-contract.md) before approving.
+The example chooses a permanent lock. Nobody changes those rules after deployment. For a local contract with a public development owner, deploy with `--authority 1 dev-owner` instead. After editing the entry bodies, run the `upgrade` command with the same `--authority 1 dev-owner`. Review the [replacement rules and recovery steps](../designs/change-live-contract.md) before approving.
