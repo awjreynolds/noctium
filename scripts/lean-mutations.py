@@ -1,10 +1,13 @@
 import argparse
 import os
-import re
-import shutil
-import subprocess
+import runpy
 import tempfile
 from pathlib import Path
+
+import frontend_message_cases
+import impact_mutation_cases
+import lean_answer
+from lean_mutation_result import classify, library_stop, load_checks, load_library, load_secondary, load_silent
 
 faults = {}
 suites = {}
@@ -159,6 +162,9 @@ group("upgrade", "Migration", [
     ("migration.prior.length == migration.next.length", "true"),
     ("holdsOpaqueBytes migration.priorState == holdsOpaqueBytes migration.nextState", "true"),
 ])
+for key in ("upgrade2", "upgrade4", "upgrade6"):
+    suites[key] = "MigrationMarkers"
+
 group("field", "Field", [
     (">=", ">", "if n «HERE» modulus then throw \"noncanonical Native field value\""),
     (">= modulus", ">= modulus - 1", "if n «HERE» then throw \"noncanonical Native field value\""),
@@ -172,75 +178,8 @@ group("field", "Field", [
     (">=", ">", "if value «HERE» modulus then throw \"noncanonical Native field encoding\""),
     (">= modulus", ">= modulus - 1", "if value «HERE» then throw \"noncanonical Native field encoding\""),
 ])
-group("vmwire", "Backend/Impact", [
-    ("modulus - 2", "modulus - 1", "| .field value => [.native 1, .native (Field.«HERE»), value]"),
-    ("(.native 1) (.native 0)", "(.native 0) (.native 1)", ".select value «HERE»]\n  | .bytes32 value => [.native 1, .native 32,"),
-    ("value 0, .bytesField value 1", "value 1, .bytesField value 0"),
-    ("+ 30", "+ 29"),
-    ("length)).map", "length)).reverse.map", "(List.range (alignedByteChunkCount «HERE» (.bytesField value)\n  | .compress value => [.native 1, .native (Field.modulus - 1), .opaqueBytesProjection value]"),
-    (".native 8", ".native 4", "| .counter value => [.native 1, «HERE», .cast .native value]"),
-    (".native width", ".native 1", "| .sized width value => [.native 1, «HERE», value]"),
-    ("values.flatMap ledgerFieldTags ++ values.flatMap ledgerFieldPayloads", "values.flatMap ledgerFieldPayloads ++ values.flatMap ledgerFieldTags"),
-    ("count + ledgerFieldAtomCount value", "count + 1"),
-    ("++ values", "++ values.reverse", "[.native values.length] ++ List.replicate values.length (.native (Field.modulus - 2)) «HERE»"),
-    ("% 256", "% 255"),
-    ("/ 256", "/ 255"),
-    ("then []", "then [0]", "private def natBytes (n : Nat) : List Nat := if n == 0 «HERE» else go n (n.log2 / 8 + 1)"),
-    ("values.toArray", "values.reverse.toArray", "pure (Lean.Json.arr #[Lean.Json.arr («HERE».map Lean.toJson)],\n        [bytesAlignmentJson length])"),
-    ("length", "32", "[bytesAlignmentJson «HERE»])"),
-], "ImpactVmGroups")
-group("vmops", "Backend/Impact", [
-    ("0x70 else 0x50", "0x50 else 0x70", "| .index slot pushPath => [.native (if pushPath then «HERE»)] ++"),
-    ("(slotKey slot).fields ++ key.fields", "key.fields ++ (slotKey slot).fields"),
-    ("0x11 else 0x10", "0x10 else 0x11", "| .push value storage => [.native (if storage then «HERE»), .native 1] ++ value.fields"),
-    ("0x0c", "0x0d", "| .popeq value => [.native «HERE»] ++ value.fields"),
-    ("0x90", "0xa0", "| .insert levels => [.native («HERE» + levels)]"),
-    ("0x0f", "0x0e"),
-    ("keys.flatMap", "keys.reverse.flatMap", "[.native ((if pushPath then 0x70 else 0x50) + keys.length)] ++\n    (slotKey slot).fields ++ «HERE» Aligned.fields"),
-    ("+ keys.length", "+ keys.length + 1", "[.native ((if pushPath then 0x70 else 0x50) «HERE»)] ++"),
-    ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups"),
-], "ImpactVmGroups")
-group("vmguards", "Backend/Impact", [
-    ("some condition", "none", "let some read := result.reads[readIndex]? | throw \"guarded read did not append a read binding\"\n    let reads := result.reads.take readIndex ++ [{read with guard := «HERE»}]"),
-    ("some condition", "none", "activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .readContractAddress .. | some condition, .readPath .. | some condition, .readCompositePath .. |"),
-    ("some condition", "none", "pure {result with activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
-    ("added none", "added (some (.bool false))"),
-    (".native 0", ".native 1", "| .native, some guard => some (.eq (.ref read.name) (.select guard (.ref read.name) («HERE»)))"),
-    ("read.guard", "none", "else read.components.map fun (name, ty) => {name, ty, guard := «HERE»}"),
-    ("count - index - 1", "index"),
-    ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)"),
-    ("priorGuards ++ List.replicate added (some condition)", "List.replicate added (some condition) ++ priorGuards", "pure {result with activityGuards := «HERE»}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
-    ("native activity guard schedule", "effect guard metadata"),
-    ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw \"native composite read schema/component metadata mismatch\""),
-    ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw \"duplicate native composite read field binding\""),
-], "ImpactEffectBoundaries")
-group("vmgas", "Backend/Impact", [
-    ("[.native 0x30], ", "", "[«HERE»indexPathFields slot false keys, [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
-    ("false keys", "false []", "[[.native 0x30], indexPathFields slot «HERE», [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
-    (", [.native 0x04]", "", "[[.native 0x30], indexPathFields slot false keys«HERE»,\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
-    ("[.native 0x0c] ++ ", "", "«HERE»(Aligned.counter value).fields]\n  | .mapIsEmpty slot keys destination =>"),
-    ("listIndexFields 2,", "", "[[.native 0x30], indexPathFields slot false keys, «HERE»"),
-    ("[.native 0x30], indexPathFields slot false keys", "[.native 0x30] ++ indexPathFields slot false keys", "[«HERE», listIndexFields 2,"),
-], "ImpactEffectBoundaries")
-group("vmroot", "Backend/Impact", [
-    ("then rootSegmentLength", "then 0"),
-    ("slot < first", "slot ≤ first"),
-    ("/ rootSegmentLength + 1", "/ rootSegmentLength"),
-    ("rest.map slotKey ++ keys", "keys ++ rest.map slotKey"),
-    ("slot false keys", "slot true keys", "pure (.indexPath «HERE»)"),
-    ("levels + depth", "levels + 1", "pure (.insert («HERE»))"),
-    ("rest.dropLast.map slotKey", "rest.map slotKey"),
-    ("slotKey final", "slotKey first"),
-    ("nested.map fun _ => guard", "[guard]"),
-    ("operations.flatten", "operations.reverse.flatten"),
-    (">", ">=", "if keys.length «HERE» maxNestedKeys then"),
-    ("> maxNestedKeys", "> maxNestedKeys + 1"),
-    (">", ">=", "if levels + depth «HERE» 15 then"),
-    ("> 15", "> 16"),
-    (">", ">=", "else if total «HERE» maxRootFields then"),
-    ("> maxRootFields", "> maxRootFields + 1"),
-    ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
-], "StateLayoutPaths")
+for prefix, (suite, cases) in impact_mutation_cases.CASES.items():
+    group(prefix, "Backend/Impact", cases, suite)
 group("zkops", "Backend/Zkir", [
     ("(\"a\", toJson a), (\"b\", toJson b)", "(\"a\", toJson b), (\"b\", toJson a)", "emit op [«HERE», (\"output\", toJson output)]"),
     ("(op, [a, b]", "(\"\", [a, b]"),
@@ -268,15 +207,6 @@ group("zkbytes", "Backend/Zkir", [
     ("!=", "<", "if value.values.length «HERE» Noctium.bytesChunkCount length then"),
     ("index ≥", "index + 1 ≥", "if «HERE» Noctium.bytesChunkCount length then"),
 ], "Zkir")
-group("vmjson", "Backend/Impact", [
-    ("slotValue :: keyValues", "keyValues ++ [slotValue]"),
-    ("toJson pushPath", "toJson false", "(\"cached\", Lean.toJson false), (\"pushPath\", Lean.«HERE»),\n      (\"path\", Lean.Json.arr path.toArray)])])"),
-    ("toJson false", "toJson true", "(\"cached\", Lean.«HERE»), (\"pushPath\", Lean.toJson pushPath),\n      (\"path\", Lean.Json.arr path.toArray)])])"),
-    ("toJson storage", "toJson false", "pure (Lean.Json.mkObj [(\"push\", Lean.Json.mkObj [(\"storage\", Lean.«HERE»),"),
-    ("toJson levels", "toJson (levels - 1)"),
-    ("\"subi\"", "\"addi\""),
-    ("operations.mapM", "operations.reverse.mapM"),
-], "Impact")
 
 
 frontend_suites = {}
@@ -300,15 +230,15 @@ frontend_group("frontState", "Frontend/Core", "Frontend", [
     ("if isSealed", "if _root_.Bool.false"),
     ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
     ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then"),
-    ("entryNames.contains id.getId", "_root_.Bool.false", "| `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        if «HERE» then throwErrorAt id \"duplicate Noctium entrypoint\""),
+    ("entryNames", "[]", "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        checkEntryName «HERE» id"),
 ])
 frontend_group("frontTypes", "Frontend/Core", "Frontend", [
-    ("env.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
+    ("env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ \".\"))", "_root_.Bool.false"),
     ("inputInfo.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
-    ("m ≤ n", "_root_.Bool.true"),
+    ("m ≤ n", "_root_.Bool.true", None, "Frontend/Core/Expression/Shared"),
 ])
 frontend_group("frontLiteral", "Frontend/Core", "NumberLiterals", [
-    ("value < Field.modulus", "_root_.Bool.true"),
+    ("value < Field.modulus", "_root_.Bool.true", None, "Frontend/Core/Expression/Shared"),
 ])
 frontend_group("frontEvents", "Frontend/Core", "GuardedSpendEvent", [
     ("EventKind.unshieldedSpend", "EventKind.unshieldedReceive"),
@@ -354,10 +284,10 @@ frontend_group("frontOwnership", "Frontend/Core", "CoinRefusals", [
     ("first.getId == second.getId", "_root_.Bool.false"),
 ])
 frontend_group("frontReadable", "Authoring", "Frontend", [
-    ("m ≤ n", "_root_.Bool.true"),
+    ("m ≤ n", "_root_.Bool.true", None, "Authoring/Expression/Shared"),
 ])
 frontend_group("frontOrder", "Authoring", "UIntOrder", [
-    ("left.nominalUInt == right.nominalUInt", "_root_.Bool.true", "unless «HERE» do\n    throwErrorAt site \"order comparison requires matching nominal UInt operands\""),
+    ("left.nominalUInt == right.nominalUInt", "_root_.Bool.true", "unless «HERE» do\n    throwErrorAt site \"order comparison requires matching nominal UInt operands\"", "Authoring/Expression/Number"),
 ])
 frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
     ("constructorSyntax?.isSome", "_root_.Bool.false"),
@@ -398,210 +328,13 @@ frontend_group("frontAlias", "Authoring", "EnumState", [
 def frontend_messages(prefix, module, cases):
     for i, (suite, message, *site) in enumerate(cases, 1):
         key = f"{prefix}{i}"
-        faults[key] = fault(module, message, "invalid declaration", *site)
+        change = message if isinstance(message, tuple) else (message, "invalid declaration")
+        faults[key] = fault(module, *change, *site)
         frontend_suites[key] = suite
 
 
-frontend_messages("frontCoreMsg", "Frontend/Core", [
-    ("CoinRefusals", "unknown nominal UInt type '{name}'"),
-    ("EnumState", "duplicate Noctium source type '{name.getId}'", "throwErrorAt name s!\"«HERE»\"\n    let variants := members.toList.map fun variant =>"),
-    ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxPublicBytesLength}"),
-    ("NestedStateBounds", "unsupported Noctium type", "| _ => throwErrorAt stx \"«HERE»\""),
-    ("OrdinaryAliasSerialization", "nominal Field alias '{name.getId}' is not supported here; use Native"),
-    ("ContractInterfaces", "duplicate contract interface value '{label}'"),
-    ("ContractInterfaces", "duplicate contract interface field"),
-    ("ContractInterfaces", "contract interface fields must have unique names"),
-    ("TypedCallArguments", "callCommitment {role} count does not match the callee", "throwErrorAt site \"«HERE»\"\n  pure supplied"),
-    ("OrdinaryNominalField", "nominal Field interface values are unsupported in callCommitment"),
-    ("Frontend", "Noctium expression type mismatch; use an explicit narrowing cast"),
-    ("Frontend", "Noctium expression type mismatch", "throwErrorAt stx s!\"«HERE». Expected {diagnosticType target}, found {diagnosticType found}.\\nhelp: {help}\""),
-    ("NumberLiterals", "Native literal is not canonical"),
-    ("NumberLiterals", "the literal {value} exceeds every UInt; use cast(Native, {value})"),
-    ("BoundedScalars", "unsigned constant exceeds its type"),
-    ("ScalarJoins", "mixed Field and UInt equality requires an explicit Field cast"),
-    ("ScalarJoins", "mixed Field and UInt conditional arms require an explicit Field cast"),
-    ("Frontend", "serialize requires a byte length from {width} through {maxByteOperationLength}"),
-    ("UIntOrder", "order comparison requires UInt operands"),
-    ("Frontend", "unknown Noctium value '{name.getId}'"),
-    ("ForeignTransport", "curve values require explicit typed conversions", "throwErrorAt site \"«HERE»\"\n  if type.isBytes || value.type.isBytes then"),
-    ("ByteCastBoundary", "byte strings do not support scalar casts", "throwErrorAt site \"«HERE»\"\n  pure (.named target"),
-    ("ReadableDefaults", "byte default exceeds the materialization budget", "throwErrorAt site \"«HERE»\"\n    let term"),
-    ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt site s!\"«HERE»\"\n  let place"),
-    ("LazyBoolean", "andThen", "| .andThen => \"«HERE»\""),
-    ("ByteHashes", "sha512", "bytes \"«HERE»\""),
-    ("ByteHashes", "keccak256 requires a Bytes, Native, or Secp256k1Point expression"),
-    ("SignatureChecks", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
-    ("WidePublicBytes", "byte literal exceeds the materialization budget"),
-    ("FixedByteSlice", "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}"),
-    ("ContractInterfaces", "contract '{contract}' does not implement interface '{name}'"),
-    ("ContractInterfaceWidth", "interface '{name}' has no entry '{operation.getString}'"),
-    ("ContractInterfaces", "callCommitment requires a declared callee contract"),
-    ("ScalarTransientHash", "transientHashValue requires Native, Bool or UInt"),
-    ("ForeignOperations", "foreignAdd requires matching curve and role"),
-    ("ForeignOperations", "foreignInv does not accept point values"),
-    ("TypedContractReference", "nominal UInt interface values require a typed contract reference"),
-    ("EnumState", "cast an enum to UInt before arithmetic or order comparison"),
-    ("NominalUInt", "nominal UInt values require an explicit cast before this operation", ") then\n      throwErrorAt site \"«HERE»\""),
-    ("UIntOrder", "order comparison requires matching {kind} operands"),
-    ("NominalUInt", "{kind} equality requires matching nominal operands"),
-    ("NominalUInt", "{kind} arithmetic requires matching nominal operands"),
-    ("EnumState", "enum values must match the declared enum type. Use an explicit cast to store an ordinal"),
-    ("NominalUInt", "{kind} values require an explicit cast and must match the target type"),
-    ("NominalField", "{kind} arithmetic requires matching nominal operands"),
-    ("InitializationScopes", "{kind} values require an explicit cast and must match the target type"),
-    ("ContractInterfaceWidth", "contract reference must match the declared interface"),
-    ("AggregateState", "ledger record field count does not match its checked layout"),
-    ("NestedStateBounds", "nested map path continues through a Counter value"),
-    ("CoinRefusals", "List paths support at most 13 map keys", "throwErrorAt path \"«HERE»\"\n  let treeSchema ← treeStateSchema schema storage"),
-    ("Frontend", "duplicate Noctium value '{id.getId}'"),
-    ("CoinRefusals", "state '{decl.name}' uses a Map or Set key unsupported by the native runtime"),
-    ("Frontend", "duplicate Noctium output '{id.getId}'"),
-    ("SourceFormCoverage", "a `when` form needs its condition directly after `when`"),
-    ("AddressOutputTypes", "{operation} cannot determine one address type for this value"),
-    ("TypedPublicAddress", "{operation} expects {expected.displayName}, got {actual.displayName}"),
-    ("AddressTypeForms", "PublicAddress.{branch} requires a nominal {expected.displayName} value"),
-    ("TypedPublicAddress", "PublicAddress.{branch} expects {expected.displayName}, got {actual.displayName}"),
-    ("AddressOutputTypes", "claimUnshieldedCoinSpend cannot use a ZswapCoinPublicKey recipient"),
-    ("AddressOutputTypes", "claimUnshieldedCoinSpend tag must be {expectedBranch}"),
-    ("EnumHistoricMerkleLeaf", "MerkleTree enum leaf type mismatch", "| throwErrorAt value \"«HERE»\""),
-    ("NestedStateBounds", "nested map read must select a scalar or composite value"),
-    ("NativeCellReset", "cell reset does not accept a key path", "unless sourceKeys.isEmpty do throwErrorAt path \"«HERE»\"\n    let fields ← match LedgerValueType.cellRecordFields environment type with"),
-    ("NumberedMembers", "keepingNumber requires a NumberedSet"),
-    ("GuardedSpendEvent", "unknown standard event"),
-    ("GuardedSpendEvent", "unknown field '{key}' for event '{event.getId}'"),
-    ("GuardedSpendEvent", "duplicate event field '{key}'"),
-    ("GuardedSpendEvent", "missing event field '{name}'"),
-    ("CoinRefusals", "'{key}' is not a Coin. A Coin comes from receiveCoin, sendCoin, mergeCoins, mintCoin or a declared Coin state"),
-    ("CoinRefusals", "'{key}' was paid out. The contract does not hold it"),
-    ("CoinRefusals", "coin '{key}' was discarded"),
-    ("CoinRefusals", "the contract may not hold coin '{key}'. Use it inside `if {present} then`, or in a `when {present}` form"),
-    ("CoinRefusals", "coin '{name.getId}' is from before the checkpoint. A call can spend a coin that it received, minted or got as change only in the same part. Send or merge it before the checkpoint, or in a later call"),
-    ("CoinRefusals", "coin '{name.getId}' has no record at this checkpoint. If the rest of the call fails, the contract keeps the coin and loses its record. Store it before the checkpoint, and read it back after the checkpoint if you need it there. You can also send, merge or discard it before the checkpoint"),
-    ("CoinRefusals", "coin '{name.getId}' is not used on every path. Store, send, merge or return it on each one, or write `discard {name.getId}`"),
-    ("CoinRefusals", "this value already has an address type. Give it as the recipient"),
-    ("AddressTypeForms", "a UserAddress cannot hold a shielded coin. Use the user's ZswapCoinPublicKey"),
-    ("CoinRefusals", "a coin recipient must be a ContractAddress or a ZswapCoinPublicKey. For raw bytes use contractOrUser(isContract, bytes)"),
-    ("CoinRefusals", "receiveCoin takes an OfferedCoin input or fields(nonce, color, value)", "throwErrorAt name \"«HERE»\""),
-    ("CoinRefusals", "'anyColor' is also the name of a value. Rename the value"),
-    ("CoinRefusals", "the caller chooses this color, so every color passes. Name a constant, a color from the state or a token of this contract, or write anyColor"),
-    ("CoinRefusals", "a coin cannot be merged with itself"),
-    ("CoinRefusals", "this is the contract's own address. Use mintCoin, which gives a Coin"),
-    ("TypedContractReference", "use call target.method(arguments) for a typed scalar call"),
-    ("TypedCallArguments", "two-argument claimContractCall requires callCommitment, optionally wrapped in disclose"),
-    ("TypedContractReference", "typed contract references require the interface-based claimContractCall form"),
-    ("Frontend", "missing requires a declared state map"),
-    ("CoinRefusals", "'{store.storage.getId}' stores a Coin. Give the name of a coin that the contract holds"),
-    ("CoinRefusals", "a member of '{storage.getId}' is a Coin. Give the name of a coin that the contract holds"),
-    ("CoinRefusals", "a Coin state supports insert, write, pushFront, read, head, member, remove, popFront, reset and size tests. Read a coin under a condition inside `if`"),
-    ("CoinRefusals", "unknown statement '{word.getId}'"),
-    ("CoinRefusals", "'{key}' is not a Coin", "let some binding := state.coins.lookup key | throwErrorAt coin \"«HERE»\""),
-    ("LedgerLoops", "finite range start exceeds its stop"),
-    ("ConstructorLoops", "ledger iteration budget exceeded", "if state.iterations + count > limit then throwErrorAt statement \"«HERE»\""),
-    ("ConstructorLoops", "unsupported constructor operation", "| _ => throwErrorAt source \"«HERE»\""),
-    ("SourceFunctions", "ledger function argument count mismatch"),
-    ("NestedNominalFieldRecordSet", "nominal Field effects require a direct scalar Cell write"),
-    ("RecordListHeadMaybe", "returnMaybe payload must reference a scalar binding"),
-    ("OneOwnerNestedRecordList", "nested named records require a root List or one-owner Bytes32 List"),
-    ("NamedCompositeConstructor", "unknown constructor record pattern field '{key}'"),
-    ("Initialization", "constructor witness result type mismatch", "throwErrorAt source \"«HERE»\"\n  unless exported.compositeInputs.isEmpty && exported.inputs.length == declaration.parameters.length do"),
-    ("Initialization", "constructor witness requires matching public scalar parameters", "throwErrorAt source \"«HERE»\"\n  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with"),
-    ("ConstructorCaller", "duplicate constructor binding '{name}'"),
-    ("ConstructorMerkle", "insertField requires a Native MerkleTree leaf", "throwErrorAt id \"«HERE»\""),
-    ("ConstructorBytePattern", "byte constructor patterns require a fixed Bytes parameter", "| throwErrorAt parameter \"«HERE»\""),
-    ("ConstructorBytePattern", "byte constructor pattern requires exactly {length} items"),
-    ("ConstructorBytePattern", "duplicate constructor parameter '{name}'"),
-    ("ConstructorBytePattern", "duplicate constructor parameter or byte binding '{binding}'"),
-    ("Initialization", "duplicate constructor witness binding"),
-    ("OrderedConstructorCounterRead", "counter snapshot requires a plain UInt64 Cell"),
-    ("Frontend", "duplicate constructor initializer for '{destination}'", "throwErrorAt initializer s!\"«HERE»\"\n      if orderedActionTerms.any fun term => (cellReads term.raw).contains destination then"),
-    ("AggregateState", "ledger vector length must be between 1 and {Types.defaultLimits.maxExpandedLeaves}"),
-    ("AggregateState", "ledger tuples require at least one element"),
-    ("AggregateState", "root {label} length must be between 1 and {Types.defaultLimits.maxVectorLength}"),
-    ("NominalUInt", "use 'entry from' to bind a structured nominal UInt circuit to its contract"),
-    ("SourceFunctions", "nested ledger function calls are unsupported"),
-    ("Initialization", "duplicate constructor declaration"),
-    ("OneOwnerNestedRecordList", "nested record Lists below one owner require a Bytes32 key"),
-    ("OneOwnerNestedRecordList", "one-owner record Lists support one nested named field"),
-    ("Frontend", "duplicate Noctium state"),
-    ("Frontend", "duplicate Noctium entrypoint", "| `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        if entryNames.contains id.getId then throwErrorAt id \"«HERE»\""),
-    ("CoinRefusals", "a constructor cannot store a coin"),
-    ("ContractInterfaces", "duplicate contract interface entry '{operationName}'"),
-    ("ContractInterfaces", "contract interface ABI exceeds 256 fields"),
-    ("ContractInterfaces", "'{contractName}' is not a declared Noctium contract"),
-    ("ContractInterfaces", "contract '{contractName}' already implements '{interfaceName}'"),
-    ("ContractInterfaces", "contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"),
-    ("ContractInterfaces", "entry '{expected.operation}' does not match interface '{interfaceName}'"),
-    ("InterfaceEligibility", "entry '{expected.operation}' depends on a witness or private state"),
-])
-frontend_messages("frontAuthorMsg", "Authoring", [
-    ("Frontend", "byte string length exceeds the maximum of {Noctium.maxPublicBytesLength}", None, "Frontend/Core"),
-    ("Frontend", "readable witness type narrowing needs an explicit cast"),
-    ("Frontend", "readable witness expression type mismatch", "| _, _ => throwErrorAt stx \"«HERE»\""),
-    ("NominalField", "nominal Field values require an explicit cast and must match the target type"),
-    ("NominalUInt", "nominal UInt values require an explicit cast and must match the target type"),
-    ("NominalField", "nominal Field values require an explicit cast to Native before {boundary}"),
-    ("CompositeDefaults", "add codec '{name.getId}' to the circuit's using clause"),
-    ("SequenceAssignment", "Payload arguments cannot erase nominal UInt fields"),
-    ("NamedEnumMembers", "expected a checked fieldless enum"),
-    ("ReadableDefaults", "byte default exceeds the materialization budget"),
-    ("ReadableRecordConstruction", "slice requires start ≤ stop ≤ sequence length"),
-    ("ReadableRecordConstruction", "expected a tuple, vector, fixed Bytes or Unit"),
-    ("ReadableRecordConstruction", "vector element count does not match its declared length"),
-    ("ReadableRecordConstruction", "vector element has an incompatible declared type"),
-    ("Frontend", "packBytes element requires an unsigned type within UInt8", "| throwErrorAt site \"«HERE»\""),
-    ("ReadableIteration", "empty map has no element type. Use a typed result context at its definition"),
-    ("ReadableIteration", "empty tuple item '{parameter.surfaceName}' has multiple inferred types. Use a typed binding"),
-    ("ReadableLazyConditional", "unknown readable witness value '{name.getId}'"),
-    ("EitherBranchConstruction", "Either branch does not match the declared arm type"),
-    ("ReadableRecordConstruction", "record spread must appear once, before named fields"),
-    ("ReadableRecordConstruction", "duplicate record field '{key}'"),
-    ("ReadableRecordConstruction", "unknown record field '{key}'"),
-    ("ReadableRecordConstruction", "record spread requires the same nominal Payload type"),
-    ("PublicAddressValue", "record field '{declared.name}' has the wrong Payload type"),
-    ("ReadableRecordConstruction", "missing record field '{key}'"),
-    ("NamedEnumMembers", "enum casts require a Native or UInt value", "payload type do\n        throwErrorAt site \"«HERE»\""),
-    ("ByteCastBoundary", "byte strings do not support scalar casts"),
-    ("UIntOrder", "order comparison requires UInt operands"),
-    ("UIntOrder", "order comparison requires matching nominal UInt operands"),
-    ("MixedSequenceJoin", "eq aggregate operands must have compatible checked types", "throwErrorAt site \"«HERE»\"\n    modify fun state => {state with requiresOutputViews := Bool.true}"),
-    ("ReadableLazyConditional", "short-circuit operands require Bool"),
-    ("NominalField", "conditional branches require the same nominal Field type"),
-    ("MixedSequenceJoin", "conditional branches require the same nominal UInt fields"),
-    ("Frontend", "mixed Field and UInt conditional arms require an explicit Field cast"),
-    ("MixedSequenceJoin", "conditional branches require a common type"),
-    ("Frontend", "byte string length exceeds the maximum of {Types.defaultLimits.maxBytesLength}", "s!\"«HERE»\"\n  let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat"),
-    ("Frontend", "byte literal exceeds the materialization budget"),
-    ("Frontend", "transientHashValue requires Native, Bool or UInt"),
-    ("Frontend", "toBytes requires Native or UInt"),
-    ("TypedTokenAddress", "encode requires the payload type of codec '{name.getId}'"),
-    ("NamedEnumMembers", "unknown enum member '{variantName.getId}'"),
-    ("SourceFunctions", "nominal UInt helper arguments require the declared alias or an explicit cast"),
-    ("ReadableLinkedHelpers", "nominal Field helper arguments require the declared alias or an explicit cast"),
-    ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec"),
-    ("ReadableUnitBindings", "witness callback argument type mismatch"),
-    ("SourceFunctions", "{operation.operationName} argument count mismatch", "unless arguments.length == expected.length do\n    throwErrorAt site s!\"«HERE»\""),
-    ("ReadableUnitBindings", "{operation.operationName} argument type mismatch", "throwErrorAt site s!\"«HERE»\"\n  applyBytes site operation values"),
-    ("Frontend", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
-    ("NominalField", "nominal Field arithmetic requires matching nominal operands"),
-    ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands"),
-    ("PrivateStateMixed", "add codec '{privateToUserName codec}' to the circuit's using clause"),
-    ("ReadableBindPatterns", "duplicate readable witness value '{name}'"),
-    ("Frontend", "positional pattern requires {length} positions"),
-    ("Frontend", "positional pattern requires a tuple, vector or fixed bytes"),
-    ("ReadableBindPatterns", "positional pattern requires {types.length} positions"),
-    ("ReadableBindPatterns", "duplicate record pattern field '{key}'"),
-    ("SequenceAssignment", "assignment requires a compatible Payload type"),
-    ("PrivateStateMixed", "private stage value does not match its declared Payload type"),
-    ("Frontend", "duplicate readable witness value '{valueName}'"),
-    ("TypedWitnessResultCodec", "witness result '{signature.name}' requires codec '{required.codec}' in this circuit's using clause"),
-    ("TypedWitnessResultCodec", "witness result '{signature.name}' has conflicting codecs '{required.codec}' and '{candidateName}' in this circuit's using clause"),
-    ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' requires codec '{required.codec}' in this circuit's using clause"),
-    ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' codec payload identity mismatch"),
-    ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' has conflicting codecs '{required.codec}' and '{candidateName}' in this circuit's using clause"),
-    ("SourceFunctions", "function inputs and result belong in the signature"),
-    ("ReadableIteration", "cannot infer the type of empty tuple item '{surfaceName}'. Use a typed binding or loop annotation"),
-    ("ReadableRecordConstruction", "packBytes element requires an unsigned type within UInt8", "throwErrorAt site \"«HERE»\"\n    pure (1, .bytes (.encode (.uint maximum) 1) [item.term])"),
-])
+frontend_messages("frontCoreMsg", "Frontend/Core", frontend_message_cases.CORE)
+frontend_messages("frontAuthorMsg", "Authoring", frontend_message_cases.AUTHORING)
 frontend_messages("frontHelperMsg", "Helpers", [
     ("Helpers", "requested {name} exceeds hard policy"),
     ("ReadableBindPatterns", "unknown aggregate struct field '{name}'"),
@@ -664,87 +397,74 @@ frontend_messages("frontConstructorMsg", "Frontend/Core", [
 ])
 
 
-def sources(module):
-    path = Path(f"Noctium/{module}.lean")
-    return [path, *sorted(path.with_suffix("").glob("Expression/*.lean"))]
-
-
 def mutate(module, old, new, context=None):
+    source = Path(f"Noctium/{module}.lean").read_text()
     before, marker, after = ("«HERE»" if context is None else context).partition("«HERE»")
     if not marker or "«HERE»" in after or not old:
         raise ValueError(f"{module}: invalid mutation context {context!r}")
     target = before + old + after
-    found = [(path, source, match.start()) for path in sources(module)
-             for source in [path.read_text()]
-             for match in re.finditer(f"(?={re.escape(target)})", source)]
-    if not found:
+    start = source.find(target)
+    if start < 0:
         raise ValueError(f"{module}: missing mutation target {target!r}")
-    if len(found) > 1:
+    if source.find(target, start + 1) >= 0:
         raise ValueError(f"{module}: ambiguous mutation target {target!r}")
-    path, source, start = found[0]
     offset = start + len(before)
     line = source.count("\n", 0, offset) + 1
-    return path, line, source[:offset] + new + source[offset + len(old):]
+    return line, source[:offset] + new + source[offset + len(old):]
+
+
+MIN_FREE_GIB = 60
+OVERLAY = runpy.run_path(str(Path(__file__).with_name("lean_mutation_overlay.py")))
 
 
 def lean(*args, cwd=None):
-    if shutil.disk_usage(".").free < 60 * 2**30:
-        raise RuntimeError("less than 60 GiB free")
-    return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
+    return lean_answer.lean(*args, cwd=cwd, free_gib=MIN_FREE_GIB)
 
 
-def build_dependencies(source, base):
-    for module in re.findall(r"^import (Noctium[.\w]*)", source.read_text(), re.M):
-        path = Path(module.replace(".", "/"))
-        target = base / path.with_suffix(".olean")
-        if target.exists():
-            continue
-        dependency = path.with_suffix(".lean")
-        build_dependencies(dependency, base)
+def build_dependencies(tests, base):
+    missing = {module: needed for module, needed in OVERLAY["library"](tests).items()
+               if not (base / module.with_suffix(".olean")).exists()}
+
+    def compile_module(module):
+        target = base / module.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = lean("-o", target, dependency)
-        if result.returncode:
-            raise RuntimeError(result.stdout + result.stderr)
+        return lean("-o", target, module.with_suffix(".lean"))
+
+    needing = {module: [found for found in needed if found in missing]
+               for module, needed in missing.items()}
+    for module, result in OVERLAY["rebuild"](needing, compile_module).items():
+        raise RuntimeError(f"{module}\n{result.stdout + result.stderr}")
 
 
-def check(test, directory="tests", frontend=False):
+checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"), faults)
+
+
+secondary = load_secondary(Path(__file__).with_name("lean-mutation-secondary.tsv"), faults, checks)
+
+
+library = load_library(Path(__file__).with_name("lean-mutation-library.tsv"), faults)
+silent = load_silent(Path(__file__).with_name("lean-mutation-silent.tsv"), faults)
+proof_checks = {
+    "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
+}
+PROOF = "ByteTotalMigration"
+EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
+
+
+def check(test, directory="tests", expected=None, permitted=None):
     path = f"{directory}/{test}.lean"
-    executable = test in {"Field", "Zkir", "ImpactVmGroups", "Impact"}
+    args = ["--json", "-Dguard_msgs.diff=false"]
+    if test in EXECUTABLES:
+        args.append("--run")
+    source = Path(path).read_text()
     if directory not in ("tests", "proofs") and test in frontend_suites.values():
         with tempfile.TemporaryDirectory(dir="build/experiments") as root:
             (Path(root) / "tests").symlink_to(Path(directory).resolve())
             path = f"tests/{test}.lean"
-            result = lean(path, cwd=root)
+            result = lean(*args, path, cwd=root)
     else:
-        result = lean(*(["--run"] if executable else []), path)
-    output = result.stdout + result.stderr
-    if not result.returncode:
-        if test == "Field" and "canonical Native encoding checks passed" not in output:
-            raise RuntimeError(output)
-        return "pass"
-    if executable and "uncaught exception:" in output:
-        return output.split("uncaught exception:")[-1].strip()
-    errors = [s for s in output.splitlines() if ": error" in s]
-    if errors and all(s.startswith(path + ":") for s in errors):
-        if frontend:
-            mismatches = []
-            for error in errors:
-                if "Docstring on `#guard_msgs`" not in error:
-                    continue
-                diff = output.split(error, 1)[1].splitlines()
-                actual = next((line for line in diff[:5] if line.startswith("+")), None)
-                if actual == "+":
-                    return error + " accepted"
-                if actual and actual.startswith("+ error: "):
-                    mismatches.append(error + " " + actual[9:].replace("|", "∣"))
-            if mismatches:
-                return mismatches[0]
-        first = errors[0]
-        if directory == "proofs" or any(marker in first for marker in (
-            ": error: Expression", "Docstring on `#guard_msgs`", "this migration could run on its own result"
-        )):
-            return first
-    raise RuntimeError(output)
+        result = lean(*args, path)
+    return classify(result, path, source, expected, permitted)
 
 
 def require_proof(proof, stage):
@@ -754,15 +474,22 @@ def require_proof(proof, stage):
         raise RuntimeError(result)
 
 
-def run(base, selected, work, original, fresh):
+def caught(key, detector, evidence):
+    if key in silent:
+        return detector == "pass"
+    if detector in ("pass", "-"):
+        return False
+    return key not in proof_checks or evidence not in ("pass", "-")
+
+
+def run(base, selected, work, original):
     os.environ["LEAN_PATH"] = str(base)
     suite_for = suites | frontend_suites
     tests = sorted({suite_for[key] for key in selected})
-    proof = "ByteTotalMigration"
-    compare_order = {"order3", "order4"}.intersection(selected)
-    if fresh:
-        for test in tests:
-            build_dependencies(Path(f"tests/{test}.lean"), base)
+    proof = PROOF
+    compare_order = proof_checks.keys() & set(selected)
+    needed = [Path(f"tests/{test}.lean") for test in tests]
+    build_dependencies([*needed, Path(f"proofs/{proof}.lean")] if compare_order else needed, base)
     if compare_order:
         require_proof(proof, "control")
     for test in tests:
@@ -776,35 +503,51 @@ def run(base, selected, work, original, fresh):
     missed = []
     for key in selected:
         module, old, new, context = faults[key]
-        path, line, mutated = mutate(module, old, new, context)
+        line, mutated = mutate(module, old, new, context)
         with tempfile.TemporaryDirectory(dir=work) as directory:
             root = Path(directory).resolve()
-            (root / path.parent).mkdir(parents=True)
-            (root / path).write_text(mutated)
-            target = root / path.with_suffix(".olean")
-            for parent in path.parents:
-                if parent == Path("."):
-                    break
-                for item in (base / parent).iterdir():
-                    link = root / parent / item.name
-                    if link != target and not link.exists():
-                        link.symlink_to(item)
-            result = lean("-R", root, "-o", target, root / path)
+            changed = Path("Noctium", module)
+            suite = suite_for[key]
+            tests_of_fault = [Path(f"tests/{suite}.lean")]
+            if original:
+                tests_of_fault.append(Path(original, f"{suite}.lean"))
+            if key in compare_order:
+                tests_of_fault.append(Path(f"proofs/{proof}.lean"))
+            needing = OVERLAY["between"](changed, tests_of_fault)
+            OVERLAY["overlay"](base, root, {changed, *needing})
+            source = root / changed.with_suffix(".lean")
+            source.write_text(mutated)
+            result = lean("-R", root, "-o", root / changed.with_suffix(".olean"), source)
             if result.returncode:
                 print(key, "invalid", result.stdout + result.stderr, flush=True)
                 missed.append(key)
                 continue
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
+            failed = OVERLAY["rebuild"](needing, lambda needed: lean(
+                "--json", "-o", root / needed.with_suffix(".olean"), needed.with_suffix(".lean")))
+            change = f"{old!r} -> {new!r}".replace("|", "∣")
+            if failed or key in library:
+                os.environ["LEAN_PATH"] = str(base)
+                try:
+                    detector = library_stop(key, failed, library)
+                except (ValueError, RuntimeError) as error:
+                    print(key, "unexpected library result", error, flush=True)
+                    missed.append(key)
+                    continue
+                print(f"{key} | {module}:{line} | {change} | - | {detector} | -", flush=True)
+                continue
             try:
-                suite = suite_for[key]
-                before = check(suite, original, key in frontend_suites) if original else "-"
-                detector = check(suite, frontend=key in frontend_suites)
-                evidence = check(proof, "proofs") if key in compare_order else "-"
+                before = check(suite, original, checks[key], secondary[key]) if original else "-"
+                detector = check(suite, expected=checks[key], permitted=secondary[key])
+                evidence = check(proof, "proofs", proof_checks[key]) if key in compare_order else "-"
+            except (ValueError, RuntimeError) as error:
+                print(key, "unexpected failure", error, flush=True)
+                missed.append(key)
+                break
             finally:
                 os.environ["LEAN_PATH"] = str(base)
-            change = f"{old!r} -> {new!r}".replace("|", "∣")
-            print(f"{key} | {path}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
-            if detector == "pass":
+            print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
+            if not caught(key, detector, evidence):
                 missed.append(key)
     for test in tests:
         result = check(test)
@@ -819,23 +562,29 @@ def run(base, selected, work, original, fresh):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run from the repository root via heavy.py, one named compiler fault at a time")
-    parser.add_argument("--original", help="optional directory of unmodified test files")
-    parser.add_argument("--lib", help="matching compiled dependencies, default build from source in isolation")
+    parser.add_argument("--original", help="compare unmodified tests with identical suite layout, assignments and check names")
+    parser.add_argument("--field-smoke", action="store_true", help="run only field1 in isolation with a 1 GiB reserve")
+    parser.add_argument("--lib", help="matching compiled dependencies, which gain what a test needs and they lack, default build from source in isolation")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
-    for key, case in faults.items():
-        try:
-            mutate(*case)
-        except ValueError as error:
-            parser.error(f"{key}: {error}")
+    if args.field_smoke:
+        if args.names or args.lib or args.original:
+            parser.error("--field-smoke runs alone")
+        args.names = ["field1"]
+        MIN_FREE_GIB = 1
     selected = []
     for name in args.names:
         matches = [key for key in faults if key == name or key.rstrip("0123456789") == name]
         if not matches:
             parser.error(name)
         selected.extend(matches)
+    for key in selected or faults:
+        try:
+            mutate(*faults[key])
+        except ValueError as error:
+            parser.error(f"{key}: {error}")
     work = Path("build/experiments")
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as cache:
         base = Path(args.lib or cache).resolve()
-        run(base, selected or list(faults), work, args.original, not args.lib)
+        run(base, selected or list(faults), work, args.original)

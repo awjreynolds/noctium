@@ -1,6 +1,6 @@
 # Refuse invalid claims
 
-An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Put checks before writes. `member` reads whether the key exists. Assert the result is false. In Solidity, a failed `require` stops execution. Here, the compiled circuit also prepares the value for the write. With 88 left and a request for 89, an unconditional subtraction would need a negative unsigned number. `when` skips the write and its subtraction. The assertion still refuses the claim with “reserve too low”.
+An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Put checks before writes. `member` reads whether the key exists. Assert the result is false. In Solidity, a failed `require` stops execution. Here, the compiled circuit also prepares the value for the write. With 88 left and a request for 89, an unconditional subtraction would need a negative unsigned number. `when` skips the write. The circuit still has rows for the subtraction, and they work on a harmless value when the condition is false. The assertion still refuses the claim with “reserve too low”.
 
 Without the guard, the source tests pass and replay reports “call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`.” Restore the guard before `write reserve`. The source checker alone won’t catch this case.
 

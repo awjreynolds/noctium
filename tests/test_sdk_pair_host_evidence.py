@@ -10,6 +10,9 @@ CHECK = runpy.run_path(str(ROOT / "scripts/proofs/sdk_pair_host_evidence.py"))
 AUDIT = CHECK["AUDIT"]
 FIELDS = CHECK["FIELDS"]
 GENESIS = AUDIT["GENESIS"]
+PENDING = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))
+PENDING["pair_inputs"](CHECK["REPLAY"])
+PENDING["pair_inputs"](CHECK["PUBLIC_AUDIT"])
 PINNED_STATES = CHECK["retained_runs"]()[2]
 RETAINED_AUDIT = ROOT / "docs/development/sdk-pair-witness-audit.json"
 RETAINED_AUDIT_PIN = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("pairs")["sdk-pair-witness-audit"]
@@ -44,6 +47,15 @@ START = {"height": "1", "blockHash": digest(9000)}
 
 
 class PairHostEvidenceTest(unittest.TestCase):
+    def test_pending_call_cannot_qualify_under_a_changed_registry(self):
+        current = runpy.run_path(str(ROOT / "scripts/proofs/sdk_pair_host_evidence.py"))
+        saved = PENDING["historical_receipt"]("sdk-pair-witness-call")
+        if saved and saved["registrySha256"] != current["REPLAY"]["SDK"]["registry_pin"]:
+            with self.assertRaisesRegex(ValueError, "wrong retained PairWitness scope"):
+                current["retained_runs"]()
+        else:
+            self.assertEqual(current["retained_runs"]()[2], PINNED_STATES)
+
     def test_accepts_node_and_browser_and_returns_closed_public_projection(self):
         node = CHECK["validate_host"](host_report(100), False, START)
         browser = CHECK["validate_host"](host_report(200, browser=True), True, START)

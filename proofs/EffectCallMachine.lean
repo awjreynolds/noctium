@@ -3,10 +3,11 @@ import Noctium.Verification.NativeRelation
 /-! A model of the ledger VM for the instructions that state effects publish.
 
 `decode` reads one instruction from the fields of one Impact row, and `step` runs it. The
-model follows onchain-vm/src/ops.rs and vm.rs at a2b3012: opcode numbers, operand order,
-value strength and rejection. Stored maps are association lists in which an update moves the
-entry to the front, as in the source evaluator. Gas, cache hits, the stack height limit and
-the size limits of cells and logs are not modeled. Instructions outside the model do not
+comparison with onchain-vm/src/ops.rs and vm.rs at e95ea68 is in
+docs/compatibility/effect-machine.md. The model covers only selected operand shapes. Stored maps are association
+lists in which an update moves the entry to the front, as in the source evaluator. Equality
+uses serialized cell sizes. Event bounds cover the emitted versioned records. Gas, cache
+hits and the stack height limit are outside the model. Instructions outside the model do not
 decode, so no accepted execution contains one.
 
 Counters: `lt` pops the right operand first, reads both cells as 64-bit values and pushes a
@@ -172,10 +173,18 @@ def bitCell (b : Bool) : Cell := ⟨[scalar 1], [bit b]⟩
 /-- A counter or a size: one atom of eight bytes. -/
 def countCell (n : Nat) : Cell := ⟨[scalar 8], [scalar n]⟩
 
-/-- An array position is a value of at most one byte. -/
-def Cell.position (c : Cell) : Option Nat := match c.limbs with
-  | [v] => if v.val < 256 then some v.val else none
+def Cell.number (c : Cell) (limit : Nat) : Option Nat :=
+  match c.tags with
+  | [_] =>
+    let n := (c.limbs.getLast?.map (·.val)).getD 0
+    if c.limbs.dropLast.all (fun x => x.val == 0) ∧ n < limit then some n else none
   | _ => none
+
+theorem number_one (tag v : Scalar) (limit : Nat) :
+    (Cell.mk [tag] [v]).number limit = if v.val < limit then some v.val else none := by
+  simp [Cell.number]
+
+def Cell.position (c : Cell) : Option Nat := c.number 256
 
 /-- A map returns null for a missing key. An array rejects a missing position. -/
 def child : Node → Cell → Option Node
@@ -218,6 +227,108 @@ def Node.code : Node → Option Nat
   | .map _ => some 2
   | .array items => if items.length ≤ 16 then some (3 + 8 * items.length) else none
 
+def flaggedSize (n : Nat) : Nat :=
+  if n < 32 then 1 else if n < 4096 then 2 else if n < 524288 then 3 else 1000
+
+def atomLength (limbs : List Scalar) : Nat :=
+  match limbs.dropWhile (fun v => v.val == 0) with
+  | [] => 0
+  | v :: rest => 31 * rest.length + v.val.log2 / 8 + 1
+
+def atomSize (tag : Scalar) (limbs : List Scalar) : Nat :=
+  let capacity := if tag = fieldTag then 32 else tag.val
+  let n := min capacity (atomLength limbs)
+  let alignment := if tag = fieldTag then 1 else flaggedSize capacity
+  let small := n = 1 ∧ (limbs.getLast?.map (·.val)).getD 0 < 32
+  alignment + (if small then 1 else flaggedSize n + n)
+
+def atomsSize : List Scalar → List Scalar → Nat
+  | [], _ => 0
+  | tag :: tags, limbs =>
+    atomSize tag (limbs.take (width tag)) + atomsSize tags (limbs.drop (width tag))
+
+def Cell.serializedSize (c : Cell) : Nat :=
+  (if c.tags.length = 1 then 0 else 2 * flaggedSize c.tags.length) + atomsSize c.tags c.limbs
+
+def Cell.logSize (c : Cell) : Nat := 65 + c.serializedSize
+
+def maxCellSize (n : Nat) : Nat := 2 * flaggedSize n + n
+
+def maxLogSize (n : Nat) : Nat := 65 + maxCellSize n
+
+def logLimit : Nat := 1024
+
+def logInputLimit : Nat := 524288
+
+def Cell.recordSize (c a b : Cell) : Nat :=
+  202 + a.logSize + (if b = a then 0 else b.logSize) +
+    (if c = a ∨ c = b then 0 else c.logSize)
+
+def recordLog (m : Machine) (rest : List (Bool × Node)) (v : Node)
+    (dataSize inputSize : Nat) : Option Machine :=
+  if dataSize ≤ logLimit then some { m with stack := rest, events := m.events ++ [v] }
+  else if inputSize ≤ logInputLimit then some { m with stack := rest }
+  else none
+
+def eqLimit : Nat := 64
+
+theorem flaggedSize_mono {a b : Nat} (h : a ≤ b) : flaggedSize a ≤ flaggedSize b := by
+  unfold flaggedSize
+  grind
+
+theorem cellSize_bound (n : Nat) (small : n < 524288) (limbs : List Scalar) :
+    (Cell.mk [scalar n] limbs).serializedSize ≤ maxCellSize n := by
+  have modulus : n < Field.modulus - 2 := Nat.lt_trans small (by decide)
+  have val : (scalar n).val = n := Nat.mod_eq_of_lt (by omega)
+  have different : scalar n ≠ fieldTag := by
+    intro same
+    have field : fieldTag.val = Field.modulus - 2 := Nat.mod_eq_of_lt (by decide)
+    rw [same, field] at val
+    omega
+  simp only [Cell.serializedSize, List.length_cons, List.length_nil, ite_true, Nat.zero_add,
+    atomsSize, Nat.add_zero, atomSize, different, ite_false, val, maxCellSize]
+  have le := Nat.min_le_left n (atomLength (limbs.take (width (scalar n))))
+  have bound := flaggedSize_mono le
+  have pos : 0 < flaggedSize n := by unfold flaggedSize; grind
+  split <;> omega
+
+theorem count_fits (n : Nat) : (countCell n).serializedSize ≤ eqLimit :=
+  Nat.le_trans (cellSize_bound 8 (by decide) [scalar n]) (by decide)
+
+theorem event_fits (kind : EventKind) (limbs : List Scalar) :
+    (Cell.mk [scalar kind.payloadSize] limbs).logSize ≤ logLimit := by
+  have small : kind.payloadSize < 524288 := by cases kind <;> decide
+  have upper := cellSize_bound _ small limbs
+  have limit : maxLogSize kind.payloadSize ≤ logLimit := by cases kind <;> decide
+  unfold Cell.logSize
+  unfold maxLogSize at limit
+  omega
+
+def logItem (version kind : Nat) (data : Node) : Node :=
+  .array [.cell ⟨[scalar 4], [scalar version]⟩, .cell ⟨[scalar 1], [scalar kind]⟩, data]
+
+def logRecord (m : Machine) (rest : List (Bool × Node)) (a b c : Cell) : Option Machine :=
+  let size := c.recordSize a b
+  match a.number (2 ^ 32), b.number 11 with
+  | some version, some kind =>
+    recordLog m rest (logItem version kind (.cell c)) c.logSize size
+  | _, _ =>
+    recordLog m rest (logItem 0 10 (.array [.cell a, .cell b, .cell c])) size size
+
+def Cell.branchSkip (count : Nat) : Cell → Nat
+  | ⟨[_], [v]⟩ => if v.val = 0 then 0 else count
+  | ⟨[_], limbs⟩ => if limbs.all (fun x => x.val == 0) then 0 else count
+  | _ => count
+
+def freshNode (v : Nat) : Option Node :=
+  if v ≥ 256 then none else
+  match v % 8 with
+  | 0 => some (.cell ⟨[], []⟩)
+  | 1 => some .null
+  | 2 => some (.map [])
+  | 3 => if v / 8 ≤ 16 then some (.array (List.replicate (v / 8) .null)) else none
+  | _ => none
+
 /-- One instruction that is not skipped. -/
 def perform (m : Machine) : Op → Option Machine
   | .dup => match m.stack with
@@ -235,10 +346,8 @@ def perform (m : Machine) : Op → Option Machine
       { m with stack := (true, .cell ⟨[scalar 1], [scalar code]⟩) :: rest }
     | _ => none
   | .new => match m.stack with
-    | (_, .cell ⟨_, [v]⟩) :: rest =>
-      if v.val = 1 then some { m with stack := (true, .null) :: rest }
-      else if v.val = 2 then some { m with stack := (true, .map []) :: rest }
-      else none
+    | (_, .cell c) :: rest =>
+      (c.position.bind freshNode).map fun n => { m with stack := (true, n) :: rest }
     | _ => none
   | .member => match m.stack with
     | (_, .cell k) :: (_, .map entries) :: rest =>
@@ -249,31 +358,38 @@ def perform (m : Machine) : Op → Option Machine
       some { m with stack := (strong, .map (entries.filter fun e => !(e.1 == k))) :: rest }
     | _ => none
   | .size => match m.stack with
+    | (_, .array items) :: rest =>
+      some { m with stack := (true, .cell (countCell items.length)) :: rest }
     | (_, .map entries) :: rest =>
       if entries.length < 2 ^ 64 then
         some { m with stack := (true, .cell (countCell entries.length)) :: rest }
       else none
     | _ => none
   | .less => match m.stack with
-    | (_, .cell ⟨_, [b]⟩) :: (_, .cell ⟨_, [a]⟩) :: rest =>
-      if a.val < 2 ^ 64 ∧ b.val < 2 ^ 64 then
-        some { m with stack := (true, .cell (bitCell (decide (a.val < b.val)))) :: rest }
-      else none
+    | (_, .cell b) :: (_, .cell a) :: rest => do
+      let x ← a.number (2 ^ 64)
+      let y ← b.number (2 ^ 64)
+      return { m with stack := (true, .cell (bitCell (decide (x < y)))) :: rest }
     | _ => none
   | .same => match m.stack with
     | (_, .cell a) :: (_, .cell b) :: rest =>
-      some { m with stack := (true, .cell (bitCell (decide (a = b)))) :: rest }
+      if a.serializedSize ≤ eqLimit ∨ b.serializedSize ≤ eqLimit then
+        some { m with stack := (true, .cell (bitCell (decide (a = b)))) :: rest }
+      else none
     | _ => none
   | .log => match m.stack with
-    | (_, v) :: rest => some { m with stack := rest, events := m.events ++ [v] }
+    | (_, .array [.cell a, .cell b, .cell c]) :: rest => logRecord m rest a b c
+    | (_, .cell c) :: rest => recordLog m rest (logItem 0 10 (.cell c)) c.logSize c.logSize
+    | (_, .null) :: rest => some { m with stack := rest, events := m.events ++ [logItem 0 10 .null] }
     | _ => none
   | .push storage value => some { m with stack := (storage, value) :: m.stack }
   | .popeq c => match m.stack with
     | (_, .cell d) :: rest => if d = c then some { m with stack := rest } else none
     | _ => none
   | .bump subtract amount => match m.stack with
-    | (_, .cell ⟨_, [v]⟩) :: rest => (adjusted subtract v.val amount).map fun n =>
-      { m with stack := (true, .cell (countCell n)) :: rest }
+    | (_, .cell c) :: rest =>
+      ((c.number (2 ^ 64)).bind (adjusted subtract · amount)).map fun n =>
+        { m with stack := (true, .cell (countCell n)) :: rest }
     | _ => none
   | .index path keys => match m.stack with
     | x :: rest => (descend path keys x rest).map ({ m with stack := · })
@@ -282,8 +398,8 @@ def perform (m : Machine) : Op → Option Machine
     | x :: rest => (ascend count x rest).map ({ m with stack := · })
     | _ => none
   | .branch count => match m.stack with
-    | (_, .cell ⟨_, [v]⟩) :: rest =>
-      some { m with stack := rest, skip := if v.val = 0 then 0 else count }
+    | (_, .cell c) :: rest =>
+      some { m with stack := rest, skip := c.branchSkip count }
     | _ => none
 
 /-- Run one instruction, or count it as skipped. -/

@@ -42,11 +42,11 @@ theorem of_loop {finish : Frame}
 
 private theorem field_ok {name : String} {x : Scalar} (modulus : ctx.modulus = Field.modulus)
     (found : env.lookup name = some (.native x.val)) :
-    (mint_semantics_helper% evalLedgerField) ctx env (.mk .native (.ref name)) =
+    evalLedgerField ctx env (.mk .native (.ref name)) =
       .ok (.native x.val) := by
   change (do
     let value ← (Expr.ref name : Expr .native).eval ctx env
-    unless (mint_semantics_helper% canonical) ctx .native value do
+    unless Noctium.canonical ctx .native value do
       throw "noncanonical ledger record field"
     pure (Value.pack .native value)) = (Except.ok _ : Except String _)
   simp [Expr.eval, found, Value.as, canonical_eq, modulus, x.isLt] <;> rfl
@@ -54,7 +54,7 @@ private theorem field_ok {name : String} {x : Scalar} (modulus : ctx.modulus = F
 private theorem fields_ok (modulus : ctx.modulus = Field.modulus) {xs : List (String × Scalar)}
     (found : ∀ x ∈ xs, env.lookup x.1 = some (.native x.2.val)) :
     (xs.map fun x => LedgerFieldExpr.mk .native (.ref x.1)).mapM
-      ((mint_semantics_helper% evalLedgerField) ctx env) =
+      (evalLedgerField ctx env) =
         .ok (xs.map fun x => .native x.2.val) := by
   induction xs with
   | nil => rfl
@@ -83,11 +83,11 @@ private theorem write_ok (modulus : ctx.modulus = Field.modulus) (vo : ValidDige
     exact (List.map_map (f := Prod.fst)
       (g := fun name => LedgerFieldExpr.mk .native (.ref name))).symm.trans (congrArg _ names)
   rw [shape] at leaves
-  have changed (v : LedgerValue) : (mint_semantics_helper% treeSet) (.map owners)
+  have changed (v : LedgerValue) : treeSet (.map owners)
       [.bytes 32 owner, .bytes 32 spender] v = some (.map (updateAssoc (.bytes 32 owner)
         (.map (updateAssoc (.bytes 32 spender) v spenders)) owners)) := by
     change (owners.lookup (.bytes 32 owner)).bind (fun child =>
-      ((mint_semantics_helper% treeSet) child [.bytes 32 spender] v).bind
+      (treeSet child [.bytes 32 spender] v).bind
         fun result => some (LedgerValue.map (updateAssoc (.bytes 32 owner) result owners))) = _
     rw [outer]
     rfl
@@ -142,7 +142,7 @@ theorem returned (valid : ValidDigest spender)
       value := .ref "spenderId"
       span := ⟨"examples/openzeppelin/ConfidentialToken.lean", 1009, 5⟩ }] := by
     with_unfolding_all rfl
-  have accepted : (mint_semantics_helper% canonical) ctx (.bytes 32) spender = Bool.true := by
+  have accepted : Noctium.canonical ctx (.bytes 32) spender = Bool.true := by
     rw [canonical_eq]
     exact ConfidentialTokenMintBalanceConstruction.valid_digest valid
   simp only [Entrypoint.evalReturns, shape, List.mapM_cons, List.mapM_nil,

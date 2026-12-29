@@ -2,21 +2,22 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](compatibility/pending-evidence.json) names each one.
 
-Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [the main theorems](proofs.md) and [what you have to trust](trust.md).
+Write a contract, prove a rule about its source in Lean, and compile it for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [the main theorems](proofs.md) and [what you have to trust](trust.md).
 
-[Proof-first roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
+[Roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
 
 ## What is in this directory
 
 - `compiler.md`, `proofs.md`, `trust.md`: the design, the main theorems and what they leave open
 - `guide/`: how to write a contract
-- `development/`: one page per feature, host or evidence run
+- `language.md`, `language/`: syntax, examples and checker coverage
+- `development/`: reports on features, hosts, experiments and evidence runs
 - `compatibility/`: what Midnight and Compact offer, and what Noctium covers
 - `designs/`: design decisions
 - `review/`: the pack for an outside reviewer
 - `research/`: earlier studies
 - `agents/`: how coding agents work here
-- `ROADMAP.md`, `assets/`: next goals, and pictures
+- `ROADMAP.md`, `assets/`: what works, what is open and what comes next, and pictures
 
 ## Choose a path
 
@@ -24,22 +25,23 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
 | Your task | Start here |
 | --- | --- |
+| Look up syntax and check coverage | [Contract language](language.md) |
+| Check a Lean theorem | [Proof commands](../proofs/README.md) |
 | Build a token with balances | [Contract author guide](guide/README.md) |
 | Prove a token accounting rule | [First proof](guide/proof.md) |
 | Practise a proof, or run an outside author session | [Proof exercises](development/exercises/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
-| Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence of 20 December](development/big-bang-11-handoff.md#current-local-evidence) |
+| Recover a transaction after a lost reply | [Rust exercise on a local network](guide/localnet.md), [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [historical worker restart run of 20 December](development/big-bang-11-handoff.md#current-local-evidence) |
 | Replace a verifier and lock a contract | [Staged upgrade](development/staged-verifier-upgrade.md), [Node submission and recovery](development/big-bang-12-handoff.md#prepared-maintenance-submission), [Node adapter](../sdk/node/README.md#submit-and-recover-a-staged-maintenance-transaction) |
 | Exchange contract state with Compact | [State layout](development/state-layout.md) |
-| Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C/C++ control header](../runtime/include/noctium_control.h) |
+| Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C control header](../runtime/include/noctium_control.h) for Node. Separate C and C++ hosts are paused. |
 | Build an application | [Rust client](development/native-client.md), [TypeScript with WASM](development/web-witness-sdk.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
-| Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
 | Review compilation and trust | [Compiler stages](compiler.md), [main theorems](proofs.md), [trust](trust.md), [evidence for the private claim](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
-| Review scope and contribute | [Capability goal](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
+| Review scope and contribute | [Roadmap](ROADMAP.md), [long-term capability gates](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
 | Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md) |
 | Follow the complex-contract POC | [OpenZeppelin token port and feature dependencies](development/openzeppelin-port.md) |
 
@@ -67,7 +69,7 @@ These layers establish different properties. A contract theorem describes the de
 | Source relation to native constraints | [Arbitrary-witness soundness and source completeness](development/private-claim-lowering-proofs.md) |
 | Source transition to native VM and transcript | [State, framing, replay and public transcript preservation](development/private-claim-native-state-proofs.md) |
 | Source privacy to native observations | [Successful-run native privacy and its excluded observables](development/private-claim-native-privacy-proofs.md) |
-| Deployed claim identity | [Public-only audit of current source, native keys, initialized state and finalized operation](development/private-claim-deployment-audit.md), under explicit trusted-node assumptions |
+| Deployed claim identity | [Public-only audit of current source, native keys, initialized state and finalized operation](development/private-claim-deployment-audit.md), for one claim on a trusted local node with ledger 10.1.0.0-rc.0 |
 | Generic scalar lowering | [Soundness and source completeness](research/generic-scalar-preservation.md) under the stated typed-input and hash premises |
 | Broader compiler preservation | Open [assurance work](https://github.com/awjreynolds/noctium/issues/21), including frontend, other native primitives and general ledger preservation |
 
@@ -105,8 +107,8 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Lists](development/native-lists.md) and [conditional removal from a Map](development/native-map-remove.md).
 - [Explicit copy](development/native-copy.md), [field inversion with its refusal of zero](../tests/NativeInverse.lean) and [byte reversal](../tests/NativeByteReverse.lean).
 - [Committed results and typed call arguments](development/committed-returns.md), which bind values to Midnight's communication commitment.
-- [Disclosure to one named reader](development/directed-disclosure.md), an example with a sealed Jubjub key.
-- [Confidential token](development/confidential-token.md), the largest example contract, with its evidence and gaps.
+- [Encryption to a named key](development/directed-disclosure.md), an example with a sealed Jubjub key. Its proof does not show that only one reader learns the value.
+- [Confidential token](development/confidential-token.md), a 1,073-line example contract, with its evidence and gaps.
 - [Names in Lean, C and headers](development/namespaces.md).
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.

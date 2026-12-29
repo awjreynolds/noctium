@@ -31,7 +31,7 @@ if [[ $# == 1 && ! -f "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
   echo "missing input: set NOCTIUM_SDK_BOUNDARY_REPORT to the output of scripts/proofs/replay-sdk-boundaries.sh" >&2
   exit 2
 fi
-python3 -B scripts/proofs/check-sdk-source-pins.py
+python3 -B scripts/evidence_pins.py --sdk
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/sdk-scalar.XXXXXX")
 complete=false
@@ -67,7 +67,7 @@ python3 -B scripts/proofs/check-sdk-dedicated.py --caller --snapshot "$scratch/c
 python3 -B scripts/proofs/check-sdk-dedicated.py --initializer --snapshot "$scratch/initializer-sources.json"
 lake build noctium Noctium.Verification.ImpactDecimal Noctium.Verification.ImpactCallStatement Noctium.Verification.ImpactStatementScalar \
   Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"

@@ -1,6 +1,6 @@
 # Prove a rule about Token.claim
 
-`payout_rule` fits only the [page 4 contract](checks.md) shown here. Keep the names, types, checks, guarded write and starting reserve of 100. `allClaims` covers sequences of `claim` calls only. Another entry such as `refill` writing to `reserve` falls outside the proof.
+`payout_rule` needs a `claim` entry with the shape of the [page 4 contract](checks.md). Keep the names, types, checks, guarded write and starting reserve of 100. `allClaims` covers sequences of `claim` calls only. Another entry such as `refill` writing to `reserve` falls outside the proof.
 
 Put this line at the top of `Contract.lean`. It loads the payout rule. Keep the copy from page 4 unchanged.
 
@@ -46,7 +46,7 @@ Read the first three lines as a rule for every successful source call, with any 
 
 `payout_rule` selects the actual entry and generates its proof obligation. Lean checks the effect list and guards, then uses a proof about the source evaluator to supply the facts named by `intro`. The new reserve reduces to `old - paid`. The first four facts fill the first four places inside `⟨ ⟩`. The arithmetic tactic `omega` proves the last equality. Lean also checks one success from 100 with account 7, base 9 and bonus 3.
 
-Try one change at a time and restore the original after each check. Write `old + 1` on the right of the equality to see `omega` fail. Replace `paid ≤ old` with `paid < old` to exclude exact depletion. Lean shows why `covered` falls short. Change `updated account` to `updated 9` and compare the expected key with the key in `credited`. Remove the duplicate assertion from the contract and the operation no longer matches the proof.
+Try one change at a time and restore the original after each check. Write `old + 1` on the right of the equality to see `omega` fail. Replace `paid ≤ old` with `paid < old` to exclude exact depletion. Lean shows why `covered` falls short. Change `updated account` to `updated 9` and compare the expected key with the key in `credited`. Remove the assertion `"already claimed"` from the contract and the operation no longer matches the proof.
 
 `allClaims` uses the last equality from `payout` at each step. A history starts with 100 in reserve and an empty map. Each accepted call adds its published amount to the running total and carries forward its returned state. A refusal adds nothing and keeps the previous state. For every finite history of `claim` calls, total paid plus the remaining reserve equals 100. This counts payouts over time.
 

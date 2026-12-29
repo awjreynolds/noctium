@@ -18,7 +18,7 @@ echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
 inventory=()
 while IFS= read -r module; do inventory+=("$module"); done \
   < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend \
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing \
   Noctium.Verification.HelperShipped "${inventory[@]}" >&2
 emit() {
   local source_file=$1 output=$2
@@ -30,25 +30,36 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallDecides \
-  examples.StandardEvents >&2
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan proofs.ZkirMeaningAgreement \
+  examples.StandardEvents examples.Owned.Contract >&2
 
-mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
-contracts=(tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
-  tests/EffectCallReads tests/EffectCallRecords tests/EventAssertionRollback
-  tests/Issue43MapMembership tests/NativeBlockTime tests/NativeContractAddress tests/NativeSet
-  tests/NestedMapSize tests/ZeroWidthSet tests/HelperLowering tests/NativeHelperBranches)
+mkdir -p "$scratch/oleans/tests" "$scratch/oleans/contracts" "$scratch/artifacts"
+contracts=(tests/EffectCallOrder contracts/EffectCallCases contracts/EffectCallLedger contracts/EffectCallLists
+  contracts/EffectCallReads contracts/EffectCallRecords contracts/EventAssertionRollback
+  contracts/Issue43MapMembership contracts/NativeBlockTime contracts/NativeContractAddress contracts/NativeSet
+  contracts/NestedMapSize tests/ZeroWidthSet contracts/HelperLowering contracts/NativeHelperBranches)
 for module in "${contracts[@]}" proofs/EffectCalls proofs/HelperCalls proofs/BooleanCalls; do
   isolated_lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/oleans/$module.olean" "$module.lean" >&2
 done
+isolated_lean -D warningAsError=true --root=examples/Owned -o "$scratch/oleans/Contract.olean" \
+  examples/Owned/Contract.lean >&2
+isolated_lean -D warningAsError=true -o "$scratch/oleans/Proof.olean" \
+  examples/Owned/Proof.lean >&2
 # No rewrite option appears here, so the files are what a user gets.
-for module in "${contracts[@]}" examples/StandardEvents; do
+for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract; do
   emit "$module.lean" "$(basename "$module")"
-  find "$scratch/$(basename "$module")" -name '*.zkir' -exec cp {} "$scratch/artifacts/" \;
+  find "$scratch/$(basename "$module")" \( -name '*.zkir' -o -name '*.impact.json' \) \
+    -exec cp {} "$scratch/artifacts/" \;
 done
+isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
+isolated_lean -D warningAsError=true tests/ZkirConstraints.lean
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
+  scripts/proofs/OwnedCalls.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
   -D warningAsError=true scripts/proofs/EffectCallReplay.lean
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
+  -D warningAsError=true scripts/proofs/EffectCallPlanReplay.lean
 
 # Judge every admitted effect row of the composition inventory with the same check.
 isolated_lean -D Elab.async=false -D warningAsError=true \
@@ -60,3 +71,14 @@ if [[ -n $kept_rows ]]; then
   cp "$scratch/rows.jsonl" "$kept_rows"
 fi
 python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_rows > "$scratch/zkir-cases"
+[[ $(wc -l < "$scratch/zkir-cases") -eq 2200 ]]
+isolated_lean --run scripts/proofs/CompareEffectRows.lean "$scratch/zkir-cases"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --sizes > "$scratch/vm-sizes"
+isolated_lean --run scripts/proofs/CompareEffectMachine.lean --sizes "$scratch/vm-sizes"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --boundaries > "$scratch/vm-bounds"
+[[ $(wc -l < "$scratch/vm-bounds") -eq 386 ]]
+isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-bounds"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine > "$scratch/vm-cases"
+[[ $(wc -l < "$scratch/vm-cases") -eq 360006 ]]
+isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-cases"

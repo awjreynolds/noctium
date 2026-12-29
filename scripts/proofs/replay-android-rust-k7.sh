@@ -395,7 +395,6 @@ if not all(rust.get(field) is True for field in (
 
 fixture = experiment / "fixture"
 files = {
-    "source": repo / "tests/WitnessSource.lean",
     "bundleManifest": fixture / "bundle/manifest.json",
     "profile": fixture / "bundle/profile/target.json",
     "impactPlan": fixture / "bundle/plan/entrypoint.impact.json",
@@ -412,7 +411,11 @@ def digest(value):
         value = value.read_bytes()
     return hashlib.sha256(value).hexdigest()
 
+sys.path.insert(0, str(repo / "scripts"))
+from scalar_source import SCALAR, scalar_source
+
 hashes = {name: digest(value) for name, value in files.items()}
+hashes["source"] = scalar_source(repo, fixture / "bundle")
 artifacts = preflight["artifacts"]
 intent_pin = digest(bytes.fromhex(report["intent"]["publicIntentHex"]))
 if not (intent_pin == report["intent"]["publicIntentSha256"] == rust["swiftIntentSha256"]
@@ -452,6 +455,7 @@ rust_hashes.update(runtimeCargoLockSha256=digest(runtime_lock),
 evidence = {
     "status": "passed",
     "operation": report["operation"],
+    "source": f"{SCALAR.source}:{SCALAR.name}",
     "profile": report["profile"],
     "k": report["k"],
     "attemptId": report["attemptId"],

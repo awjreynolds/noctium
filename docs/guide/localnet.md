@@ -1,15 +1,14 @@
 # Deploy the faucet on a disposable node
 
-Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, so this test gives no qualification for an rc.2 network.
+Use the installed tools from inside `Faucet`. Keep the last test named `six claims`. Use synthetic inputs only. The public development seed pays fees. The node runs older development rules, ledger 10.1.0.0-rc.0, so this test says nothing about an rc.2 node.
 
 Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
 
 ```sh
-noctium authority . locked
 noctium localnet . --save-evidence
 ```
 
-Choose `locked` once. Nobody will be able to replace the verifier on this deployment. The command refuses a missing choice or a signer committee. For a repeat run, omit the authority command and `--save-evidence`. Each run creates a new chain.
+Disposable tests always lock the verifier. Each run creates a fresh chain. Omit `--save-evidence` on repeat runs.
 
 Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
 
@@ -23,8 +22,22 @@ A local refusal prints the message that the test expects, for example `call 2 re
 
 Keep the address, heights, transaction IDs and public values from `localnet.txt` with `keys/Token.claim.verifier`. For several operations, look for one verifier per operation in `keys/`. Saving requires a fresh directory and transcript. The command removes its node, journal and proving key. The text alone proves no finality to a reviewer.
 
-To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same two commands. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
+To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same command. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
 
 For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
+
+## Keep one deployment
+
+The run above removes its chain. To keep a chain and a deployment between commands, run these from the project directory:
+
+```sh
+noctium node start
+printf '%s\n' '{"cap_":"100","Wallet_nonce":"0"}' | noctium deploy --authority locked 3<&0 </dev/tty
+printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium call mint 3<&0 </dev/tty
+noctium read
+noctium node stop
+```
+
+The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 
 [Next, hand over the contract](audit.md)

@@ -139,7 +139,7 @@ class Runtime(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def assert_refused(self, reason, result):
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(reason, result.stderr)
         self.assertEqual(result.stdout, "")
 
@@ -434,7 +434,7 @@ print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]
                 self.write(path, original + " ")
                 try:
                     result = self.submit()
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn(reason, result.stderr)
                     self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
                 finally:
@@ -460,7 +460,7 @@ print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]
         self.write(self.test_binary, "#!/bin/sh\nexit 4\n")
         self.test_binary.chmod(0o755)
         result = self.submit()
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("coin test binary exited with 4", result.stderr)
         self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
 
@@ -476,6 +476,23 @@ print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]
         self.assertEqual(result.returncode, 0, result.stderr)
         record = self.root / "docs/development/coin-claims-localnet-receipt-v2.json"
         self.assertEqual(json.loads(record.read_bytes())["node"]["ledger"], "changed")
+
+
+class PersistentRecoveryTrace(unittest.TestCase):
+    CHECK = staticmethod(runpy.run_path(str(ROOT / "scripts/persistent-local-recovery.py"))["check_dispatches"])
+    EXPECTED = {"first call": "a", "second call": "b", "third call": "c"}
+
+    def refused(self, trace, message):
+        with self.assertRaisesRegex(SystemExit, message):
+            self.CHECK(trace, self.EXPECTED)
+
+    def test_each_original_needs_exactly_one_forwarded_submission(self):
+        self.CHECK(["b", "a", "c"], self.EXPECTED)
+        for name, digest in self.EXPECTED.items():
+            rest = [value for value in self.EXPECTED.values() if value != digest]
+            self.refused(rest, f"forwarded the {name} 0 times")
+            self.refused([*rest, digest, digest], f"forwarded the {name} 2 times")
+        self.refused(["a", "b", "c", "d"], "unknown transactions")
 
 
 if __name__ == "__main__":

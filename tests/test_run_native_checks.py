@@ -5,6 +5,7 @@ import json
 import os
 from contextlib import redirect_stdout
 from pathlib import Path
+import re
 import runpy
 import sys
 import tempfile
@@ -49,6 +50,24 @@ class NativePreflight(unittest.TestCase):
         self.assertEqual(list(groups.get("emitted", {})), ["nominal_field_witness"])
         self.assertFalse(checks)
         self.assertFalse(outputs)
+
+    def test_localnet_node_code_selects_every_native_row(self):
+        rows = runner["replay"]["Inventory"]()
+        folder = ROOT / "runtime/src/localnet"
+
+        def selected(name):
+            return tuple(map(len, preflight.select(runner, rows, {folder / name})))
+
+        every = tuple(map(len, preflight.select(runner, rows, {ROOT / "runtime/src/client.rs"})))
+        self.assertGreater(min(every), 0)
+        self.assertEqual(selected("shielded_call.rs"), every)
+        self.assertEqual(selected("stub_node.rs"), (0, 0, 0))
+        facade = folder.with_suffix(".rs").read_text()
+        node = re.findall(r"^(?<!#\[cfg\(test\)\]\n)mod (\w+);", facade, re.M)
+        node_files = {folder / f"{name}.rs" for name in node} | {folder / "tests.rs"}
+        node_files |= set((folder / "tests").glob("*.rs"))
+        self.assertIn(folder / "shielded_call.rs", node_files)
+        self.assertFalse(node_files & preflight.separate_localnet_tests(ROOT))
 
     def test_live_test_source_selects_offline_witness_consumers(self):
         rows = runner["replay"]["Inventory"]()

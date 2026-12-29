@@ -46,7 +46,7 @@ private theorem native_memo_facts (checked : ConfidentialTokenMintNativeCredit.c
     (decoded : decode (ArtifactBytes.tree bytes) = .ok p)
     (sat : Satisfies ctx hash p w args streams groups) :
     ValidPoint ctx (w.point "%v101") ∧
-    (mint_semantics_helper% bytesFieldChunk) 32 1 (w.digest "%v107") = (w.native "%v108").val := by
+    bytesFieldChunk 32 1 (w.digest "%v107") = (w.native "%v108").val := by
   obtain ⟨_, actual, parsed, _, _, slice⟩ := ConfidentialTokenMintNativeCredit.check_sound checked
   rw [decoded] at parsed
   cases Except.ok.inj parsed
@@ -102,7 +102,7 @@ private theorem shared_point_eval (modulus : ctx.modulus = Field.modulus)
 
 private theorem mask_field_eval (modulus : ctx.modulus = Field.modulus)
     (memo : MemoCiphertext ctx w)
-    (low : (mint_semantics_helper% bytesFieldChunk) 32 1 (w.digest "%v107") =
+    (low : bytesFieldChunk 32 1 (w.digest "%v107") =
       (w.native "%v108").val)
     (digest : env.lookup "$helper22" = some (.bytes 32 (w.digest "%v104"))) :
     (Expr.bytesField maskHash 1).eval ctx env = .ok (w.native "%v108").val := by

@@ -19,7 +19,7 @@ def Stored (state : LedgerState) (owner spender : List Nat) (prior : Option Nat)
 private theorem owner_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line column : Nat} {account : List Nat} {path : List Value}
     (input : env.lookup "fromAddress" = some (.bytes 32 account))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (parentPath line column) =
+    (success : evaluatePath ctx env (parentPath line column) =
       .ok path) :
     path = [.bytes 32 account] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
@@ -66,11 +66,11 @@ private theorem sameKey (k : List Nat) :
 
 theorem write_eq {changed : LedgerValue} {n : Nat}
     (found : owners.lookup (.bytes 32 owner) = some (.map spenders))
-    (written : (mint_semantics_helper% treeSet) (.map owners)
+    (written : treeSet (.map owners)
       [.bytes 32 owner,.bytes 32 spender] (counterValue n) = some changed) :
     changed = .map (put owners owner spender n) := by
   change ((owners.lookup (.bytes 32 owner)).bind fun child =>
-    ((mint_semantics_helper% treeSet) child [.bytes 32 spender] (counterValue n)).bind fun result =>
+    (treeSet child [.bytes 32 spender] (counterValue n)).bind fun result =>
       some (.map (updateAssoc (.bytes 32 owner) result owners))) = some changed at written
   rw [found] at written
   unfold put
@@ -95,7 +95,7 @@ theorem parent (input : Inputs env owner spender request)
   simp only [ownerTest,runEffectWithEnv,root] at tested
   obtain ⟨path, evaluated, rest⟩ := bind_ok tested
   rw [owner_path_eval input.fromAt evaluated] at rest
-  have membership : (mint_semantics_helper% treeMember) (.map owners) [.bytes 32 owner] =
+  have membership : treeMember (.map owners) [.bytes 32 owner] =
       .ok (owners.lookup (.bytes 32 owner)).isSome := by rfl
   simp only [membership, Bind.bind, Except.bind, Pure.pure, Except.pure] at rest
   cases rest
@@ -109,7 +109,7 @@ theorem parent (input : Inputs env owner spender request)
     rw [owner_path_eval h evaluated] at rest
     obtain ⟨s,changed,doneRun⟩ := bind_ok rest
     cases doneRun
-    mint_unfold_semantics resetMapAt
+    unfold resetMapAt at *
     simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, ite_false, root] at changed
     cases changed
     refine ⟨⟨input.fromAt,input.spenderAt,input.requested⟩,
@@ -135,10 +135,10 @@ theorem child (input : Inputs env owner spender request)
   simp only [spenderTest,runEffectWithEnv,root] at tested
   obtain ⟨path, evaluated, rest⟩ := bind_ok tested
   rw [escrow_path_eval input.fromAt input.spenderAt evaluated] at rest
-  have membership : (mint_semantics_helper% treeMember) (.map parents)
+  have membership : treeMember (.map parents)
       [.bytes 32 owner,.bytes 32 spender] = .ok (prior.map counterValue).isSome := by
-    mint_unfold_semantics treeMember
-    have oneKey : (mint_semantics_helper% treeLookup) (.map parents) [.bytes 32 owner] =
+    unfold treeMember at *
+    have oneKey : treeLookup (.map parents) [.bytes 32 owner] =
         some (.map children) := by
       change (parents.lookup (.bytes 32 owner)).bind some = _
       rw [parentAt]; rfl

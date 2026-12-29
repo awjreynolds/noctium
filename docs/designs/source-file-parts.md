@@ -59,7 +59,6 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 | File | KB | First line of each part (KB) | Private names exposed |
 | --- | --- | --- | --- |
-| `Noctium/Semantics.lean` | 153 | 1 (15) · 328 (45) · 1166 (2) · 1219 (45) · 2012 (45) · 2842 (1) | 19 |
 | `proofs/ConfidentialTokenTransferConservation.lean` | 114 | 1 (25) · 551 (44) · 1437 (44) | 9 |
 | `Noctium/Modules.lean` | 110 | 1 (34) · 801 (35) · 1429 (41) | 22 |
 | `proofs/EffectCallWalk.lean` | 99 | 1 (30) · 663 (37) · 1391 (32) | 7 |
@@ -69,8 +68,8 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Noctium/Verification/GenericStateExpressionScope.lean` | 91 | 1 (3) · 85 (88) · 1480 (1) | 6 |
 | `Noctium/Verification/ReuseNarrow.lean` | 83 | 1 (43) · 896 (40) | 9 |
 | `Noctium/Backend/NativeProducer.lean` | 81 | 1 (6) · 143 (45) · 988 (31) | 16 |
-| `proofs/ConfidentialTokenNativeExpression.lean` | 79 | 1 (33) · 692 (45) | 17 |
-| `proofs/EffectCallEffects.lean` | 78 | 1 (19) · 403 (45) · 1233 (14) | 1 |
+| `proofs/ConfidentialTokenNativeExpression.lean` | 73 | Next: arithmetic and curves, then Booleans and hashes | 12 |
+| `proofs/EffectCallEffects.lean` | 65 | Next: from "Changes" to the end (14) | 1 |
 | `Noctium/Helpers/Specialization.lean` | 78 | 1 (24) · 542 (42) · 1322 (12) | 12 |
 | `Noctium/Verification/GenericStateEncoding.lean` | 68 | 1 (21) · 473 (45) · 1397 (2) | 1 |
 | `proofs/ConfidentialTokenTransferLedger.lean` | 63 | 1 (35) · 732 (29) | 16 |
@@ -90,7 +89,6 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Noctium/Verification/ScalarValidationNativeDefinitions.lean` | 50 | 1 (43) · 882 (7) | 1 |
 | `tests/NominalUInt.lean` | 50 | 1 (43) | 0 |
 
-- `Noctium/Semantics.lean` waits for step S, the public interface. Divide it with S or after it.
 - `NativeProducer.lean`: `validateInstruction` (485 to 987) gets a file of its own before step B5. `RangeDedup.lean` divides by pass.
 - `GenericStateExpressionScope.lean` holds one theorem of 88 KB. Only a new proof makes it smaller.
 - The script does not read contract source. `ConfidentialToken.lean` and `NominalUInt.lean` divide by entry and by feature.

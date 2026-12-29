@@ -29,6 +29,10 @@ use transient_crypto::{
 };
 
 #[allow(dead_code)]
+#[expect(
+    clippy::wrong_self_convention,
+    reason = "The generated binding consumes its inputs to construct a target"
+)]
 mod generated_counter {
     include!(
         "fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"

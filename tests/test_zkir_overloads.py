@@ -350,6 +350,20 @@ fn waits() {}
         other = "runtime/tests/fixtures/b.zkir"
         self.refuse({"fixture": other}, "does not load", {other: {("not", NATIVE)}})
 
+    def test_only_a_module_of_the_test_file_itself_may_load_the_fixture(self):
+        other = "runtime/tests/fixtures/b.zkir"
+        for folder, accepted in (("a", True), ("common", False)):
+            with self.subTest(folder):
+                (self.root / "runtime/tests" / folder).mkdir()
+                (self.root / "runtime/tests" / folder / "data.rs").write_text('"../fixtures/b.zkir"')
+                (self.root / "runtime/tests/a.rs").write_text(
+                    f'#[path = "{folder}/data.rs"]\nmod data;\n{self.RUST}')
+                if accepted:
+                    row = {"not": {NATIVE: TESTED | {"fixture": other}}}
+                    checker.check_emission(self.root, row, {other: {("not", NATIVE)}})
+                else:
+                    self.refuse({"fixture": other}, "does not load", {other: {("not", NATIVE)}})
+
     def test_emitted_overload_cannot_stay_missing(self):
         self.refuse({"status": "missing"}, "but the compiler emits it")
         self.refuse({"status": "later"}, "but the compiler emits it")

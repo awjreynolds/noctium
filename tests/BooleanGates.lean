@@ -1,7 +1,7 @@
+import Noctium.Backend.Zkir
 import Noctium.Frontend
 import Noctium.Disclosure
 import Noctium.Backend.NativeProducer
-
 open scoped Noctium
 open Noctium
 open Lean

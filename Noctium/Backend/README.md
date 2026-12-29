@@ -19,4 +19,4 @@ Paths below are relative to this folder. Each citation names a declaration.
 
 - `Zkir.lean#lowerEntrypointBody` changes the in-memory lowering state and ends with public returns. `Zkir.lean#lowerPrunedEntrypoint` writes no files and runs no ledger. The caller in Compiler.lean serializes the logical plan. Rust applies root depth when preparing the call.
 - `AggregateFixture.lean#main` is a separate fixture command with IO. Keep fixture output outside the ordinary compilation path.
-- At the Rust boundary, `../../runtime/src/lib.rs#execute_next` turns an insert of depth n into Op::Ins at n + root_depth − 1. Zero n and adjusted depths above fifteen fail.
+- At the Rust boundary, `../../runtime/src/preparation/cursor/stack.rs#insert_value` turns an insert of depth n into Op::Ins at n + root_depth − 1. Zero n and adjusted depths above fifteen fail.

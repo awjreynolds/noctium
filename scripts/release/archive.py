@@ -36,11 +36,14 @@ PARTS = ("LICENSE", "FRONT.sha256", "SHA256SUMS", "profiles/pins.json",
          "profiles/native-zkir.json", "profiles/midnight-releases.json",
          "noctium/lean-toolchain", "noctium/.lake/build/lib/lean/Noctium.olean",
          "scripts/project-parameters.ts")
+TARGET_PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 SOURCES = {
+    TARGET_PROFILE: TARGET_PROFILE,
     "LICENSE": "LICENSE", "noctium/lean-toolchain": "lean-toolchain",
     "noctium/lake-manifest.json": "lake-manifest.json",
     "profiles/midnight-releases.json": "midnight-releases.json",
     "profiles/noctium_native.h": "runtime/include/noctium_native.h",
+    "sdk/node/project.mjs": "sdk/node/project.mjs",
     "template/Brief.json": "scripts/Brief.json",
     "template/Contract.lean": "examples/SharedPrice/Contract.lean",
     "template/Tests.lean": "examples/SharedPrice/Tests.lean",
@@ -138,6 +141,9 @@ def checkout_problems(root=ROOT):
 def source_problems(folder, commit, root=ROOT):
     """Compare the copied sources of a folder with the commit that it claims."""
     problems = []
+    for profile in (folder / "profiles").glob("*-target.json"):
+        if profile.name != Path(TARGET_PROFILE).name:
+            problems.append(f"unexpected target profile {profile.name}")
     scripts = {f"scripts/{path.name}": f"scripts/{path.name}"
                for path in sorted((folder / "scripts").glob("*"))}
     for name, source in (SOURCES | scripts).items():
@@ -148,16 +154,19 @@ def source_problems(folder, commit, root=ROOT):
     return problems
 
 
+def release_profile():
+    return output(sys.executable, "-B", ROOT / "scripts/project_pins.py", "--release").encode()
+
+
 def release_pins():
-    return json.loads(output(sys.executable, "-B", ROOT / "scripts/project_pins.py", "--release"))["parameters"]
+    return json.loads(release_profile())["parameters"]
 
 
 def profile_problems(folder):
-    """Check the parameters and the ZKIR record against the pins that the folder carries."""
-    pins = json.loads((folder / "profiles/pins.json").read_bytes())["parameters"]
+    pins = (folder / "profiles/pins.json").read_bytes()
     problems = []
-    if pins != release_pins():
-        problems.append("expected the six pinned parameter URLs, sizes and SHA-256 values")
+    if pins != release_profile():
+        problems.append("expected the release network and six pinned parameter URLs, sizes and SHA-256 values")
     if (folder / "params").exists() or (folder / "params").is_symlink():
         problems.append("the release must not contain params/")
     releases = json.loads((folder / "profiles/midnight-releases.json").read_bytes())["releases"]

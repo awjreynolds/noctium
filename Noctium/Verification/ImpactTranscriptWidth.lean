@@ -40,17 +40,26 @@ def operationWidth (keyWidth : Nat → Option Nat) : Operation → Option Nat
       (scalarAlignmentWidth alignment).map (fun width => 4 + width)
   | .popeq alignment _ =>
       (scalarAlignmentWidth alignment).map (fun width => 3 + width)
-  | .insert depth => if depth < 2 ^ 8 then some 1 else none
+  | .insert depth => if depth < 16 then some 1 else none
 
 private theorem slotKey_width (slot : Nat) : (Impact.slotKey slot).fields.length = 3 := rfl
 
+theorem insert_levels_bound {plan : Impact.Plan} (checked : plan.checkOperands = .ok ())
+    {levels : Nat} (inside : Impact.Op.insert levels ∈ plan.operations) : levels < 16 := by
+  apply Decidable.byContradiction
+  intro large
+  exact Impact.Plan.groups_nonempty checked []
+    (List.mem_flatMap.mpr ⟨_, inside, by simp [Impact.Op.fieldGroups, Impact.operandGroup, large]⟩) rfl
+
 /-- The modeled skip width equals the single emitted Impact field group for
 every operation recovered by `ImpactWireSoundness`, when keyed lookups use the
-declared scalar key width. -/
+declared scalar key width and an insert has fewer than 16 levels. Every plan
+that passes `checkOperands` meets the bound on inserts. -/
 theorem operationWidth_projects {keyWidth : Nat → Option Nat}
     {op : Impact.Op} {wire : Operation}
     (projects : ImpactWireSoundness.Projects op wire)
-    (keyWidths : ScalarKeyWidths keyWidth op) :
+    (keyWidths : ScalarKeyWidths keyWidth op)
+    (insertLevels : ∀ levels, op = .insert levels → levels < 16) :
     (operationWidth keyWidth wire).map List.singleton =
       some (op.fieldGroups.map List.length) := by
   cases projects with
@@ -68,18 +77,20 @@ theorem operationWidth_projects {keyWidth : Nat → Option Nat}
       simp [operationWidth, scalarAlignmentWidth_projects aligned, Impact.Op.fieldGroups, List.singleton]
   | «member» => simp [operationWidth, Impact.Op.fieldGroups,
       List.singleton]
-  | «insert» depth fits =>
-      simp [operationWidth, fits, Impact.Op.fieldGroups,
+  | «insert» depth _ =>
+      simp [operationWidth, insertLevels depth rfl, Impact.Op.fieldGroups, Impact.operandGroup,
         List.singleton]
 
 /-- Every projected scalar operation skips a positive number of fields, with
-seven as the largest width in this fragment. -/
+seven as the largest width in this fragment. An insert must have fewer than 16
+levels, as in every plan that passes `checkOperands`. -/
 theorem operationWidth_projects_bounds {keyWidth : Nat → Option Nat}
     {op : Impact.Op} {wire : Operation}
     (projects : ImpactWireSoundness.Projects op wire)
-    (keyWidths : ScalarKeyWidths keyWidth op) :
+    (keyWidths : ScalarKeyWidths keyWidth op)
+    (insertLevels : ∀ levels, op = .insert levels → levels < 16) :
     ∃ width, operationWidth keyWidth wire = some width ∧ 0 < width ∧ width ≤ 7 := by
-  have exact := operationWidth_projects projects keyWidths
+  have exact := operationWidth_projects projects keyWidths insertLevels
   cases result : operationWidth keyWidth wire with
   | none => simp [result] at exact
   | some width =>
@@ -91,6 +102,9 @@ theorem operationWidth_projects_bounds {keyWidth : Nat → Option Nat}
       | mapIndex _ _ aligned _ | push _ aligned | popeq aligned =>
           have length := (scalarAlignmentWidth_projects aligned).2
           simp [Impact.Op.fieldGroups, slotKey_width] at widthEq
+          omega
+      | «insert» depth _ =>
+          simp [Impact.Op.fieldGroups, Impact.operandGroup, insertLevels depth rfl] at widthEq
           omega
       | _ =>
           simp [Impact.Op.fieldGroups, Impact.Aligned.fields] at widthEq

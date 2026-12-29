@@ -47,13 +47,13 @@ class PrivatePairReplay(unittest.TestCase):
         self.work.mkdir()
         self.config, settings, pins = OLD["synthetic_config"](self.root)
         old_root = Path(settings[CALLEE]["bundle"])
-        settings[CALLEE], files = bundle(old_root, CALLEE, "tests/WitnessSource.lean")
+        settings[CALLEE], files = bundle(old_root, CALLEE, "contracts/WitnessSource.lean")
         pins[CALLEE] = settings[CALLEE]["manifestSha256"], files["entrypoint.verifier"]
         self.config.write_bytes(SDK["encoded"](settings))
         private, _ = bundle(self.root / "private", CALLER, "tests/PairPrivateCaller.lean")
         self.private = self.root / "private.json"
         self.private.write_bytes(SDK["encoded"]({CALLER: private}))
-        self.source = {"source": "WitnessSource", "sourceSha256": files["tests/WitnessSource.lean"],
+        self.source = {"source": "WitnessSource", "sourceSha256": files["contracts/WitnessSource.lean"],
                        "manifestSha256": files["noctium.json"], "files": files}
         self.registry = self.root / "registry.json"
         self.registry.write_bytes(SDK["encoded"]({"sources": [self.source]}))
@@ -361,6 +361,13 @@ class PrivatePairRetained(unittest.TestCase):
                 "installedVerifierSha256": "2fadaa8a4ba26405c4e27c0150472050edaf4387329df24a0b9309dff5d50af4",
             },
         )
+        saved = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_receipt"](self.PATH.stem)
+        if saved and saved["registrySha256"] != SDK["registry_pin"]:
+            with self.assertRaisesRegex(ValueError, "wrong pair deployment network or profile"):
+                self.check_public_record(self.report)
+            self.enterContext(patch.dict(SDK, registry_pin=saved["registrySha256"]))
+            caller = saved["deployments"][1]
+            self.deployments = self.deployments[0], {key: caller[key] for key in self.deployments[1]}
         self.check_public_record(self.report)
 
     def check_public_record(self, report):

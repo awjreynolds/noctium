@@ -7,7 +7,8 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (evaluate)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 /-- The names that an effect binds, in declaration order. -/
@@ -33,7 +34,7 @@ def Event.tape (e : Event) : List Scalar :=
 /-- One step of the source interpreter. -/
 abbrev advance (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (effect : Effect)
     (guard : Option (Expr .bool)) : Except String (EvalEnv × LedgerState) :=
-  (mint_semantics_helper% runGuardedEffectStep) ctx env state effect guard
+  runGuardedEffectStep ctx env state effect guard
 
 def activity (ctx : EvalContext) (env : EvalEnv) : Option (Expr .bool) → Except String _root_.Bool
   | none => .ok Bool.true
@@ -53,12 +54,12 @@ def observe (ctx : EvalContext) : List (Effect × Option (Expr .bool)) → EvalE
     let (last, final, log) ← observe ctx rest after next
     return (last, final, ⟨isActive ctx env guard, effect, values⟩ :: log)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
 
 theorem advance_active {effect : Effect} :
     advance ctx env state effect none = act ctx env state effect :=
-  (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
+  runGuardedEffectStep_unguarded ctx env state effect
 
 /-- The compiled step ran on both sides. -/
 def StepRan (ctx : EvalContext) (hash : Hash) (w : Witness) (host : EvalEnv) (p : Piece)
@@ -75,7 +76,7 @@ def StepRan (ctx : EvalContext) (hash : Hash) (w : Witness) (host : EvalEnv) (p 
       some (start xs' (reads ++ Event.cells ⟨active, effect, new⟩))
 
 /-- The compiled step ran on at least one side. -/
-def StepTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+def StepTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (host : EvalEnv) (p : Piece) (effect : Effect) (guard : Option (Expr .bool)) (env : EvalEnv)
     (state : LedgerState) (xs : Ledger) (reads : List Cell) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
@@ -96,13 +97,13 @@ private theorem require_ran {condition : Expr .bool} {p : Piece}
   obtain ⟨names, inScope, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨t, tested, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   cases compiled
-  have asserted : instr (.assert a) ∈ steps := by simpa [guard] using asserted
+  have asserted : Constraint.assert a ∈ steps := by simpa [guard] using asserted
   have run : advance ctx env state (.require condition) none = (do
       if !(← condition.eval ctx env) then throw "state transition guard failed"
       pure (env, state)) := by
     rw [advance_active]
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     rfl
   have good : Good ctx hash w steps (condition.eval ctx env) := by
     refine tried.imp And.left fun ⟨law, _, _, ran, _⟩ => ⟨law, ?_⟩
@@ -138,9 +139,9 @@ private theorem require_ran {condition : Expr .bool} {p : Piece}
 
 private theorem default_bindings {destinations : List (String × Ty)}
     (native : ∀ d ∈ destinations, d.2 = .native) :
-    (mint_semantics_helper% defaultBindings) destinations =
+    defaultBindings destinations =
       .ok (destinations.map fun d => (d.1, .native 0)) := by
-  mint_unfold_semantics defaultBindings
+  unfold defaultBindings at *
   induction destinations with
   | nil => rfl
   | cons d ds ih =>
@@ -261,7 +262,7 @@ private theorem advance_guard {effect : Effect} {condition : Expr .bool} {p : Pi
     | (refine ⟨_, .inr rfl, ?_⟩)
   all_goals
     unfold advance
-    mint_unfold_semantics runGuardedEffectStep
+    unfold runGuardedEffectStep at *
     dsimp only [Option.isSome_some] at shape ⊢
     cases condition.eval ctx env with
     | error _ => rfl
@@ -279,7 +280,7 @@ private theorem advance_guard {effect : Effect} {condition : Expr .bool} {p : Pi
 
 /-- An inactive guarded read is forced to zero, and its rows accept. -/
 private theorem zero_rows (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand}
-    {x : String} {rows : List Step} (found : zeroRows steps g x = some rows)
+    {x : String} {rows : List Constraint} (found : zeroRows steps g x = some rows)
     {active : _root_.Bool} (is : g.read w.native = bit active)
     (tried : (∀ step ∈ steps, Holds ctx hash w step) ∨
       (active = Bool.false → w.native x = zero)) :

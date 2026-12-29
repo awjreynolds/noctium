@@ -8,6 +8,7 @@ import importlib
 import io
 import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -22,9 +23,11 @@ CARGO = importlib.import_module("code_rules.cargo")
 RUNS = importlib.import_module("code_rules.run_records")
 WITHDRAWALS = importlib.import_module("code_rules.withdrawn_rows")
 REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
+REFUSALS = runpy.run_path(str(ROOT / "tests/refusal_rule_examples.py"))["REFUSALS"]
 NATIVE_ROWS = importlib.import_module("code_rules.native_rows")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
+DEPENDENCIES = importlib.import_module("code_rules.runtime_dependencies")
 SWITCH_OFF = "-".join(("ast-grep", "ignore"))
 
 REPORT = '{"Noctium.a": {"axioms": ["propext"]}}'
@@ -36,7 +39,10 @@ def pin(text: str) -> str:
     return f'REPORT = "{hashlib.sha256(text.encode()).hexdigest()}"\n'
 
 
+RUNS_LEAN = re.compile(r"(?<!\.)\b(?:lake|lean|noctium)\b")
+
 REFUSED = {
+    **REFUSALS,
     "runtime/Cargo.toml": ('[dependencies]\nscale-value = { version = "0.18" }\n', {"scale-parser": 1}),
     "runtime/Cargo.lock": ('[[package]]\nname = "base58"\n', {"scale-parser": 1}),
     "generated.rs": (SOURCES.GENERATED_HEADERS[".rs"] + "\n", {"comment": 1}),
@@ -58,6 +64,10 @@ REFUSED = {
     "runtime/tests/no_bindings.rs": (
         'fn plan() { json!({"schemaVersion":2,"entrypoint":"a","circuit":{},"operations":[]}) }',
         {"stale-impact-plan": 1},
+    ),
+    "Noctium/Backend/Impact.lean": (
+        "def sourceNames := []\n\ndef group n := [.native (0x90 + n)]",
+        {"unchecked-opcode": 1},
     ),
     "proofs/PartialReset.lean": (
         "def start s := {s with unshieldedInputs := [], unshieldedOutputs := [], "
@@ -120,20 +130,6 @@ REFUSED = {
         {"finality-height": 1},
     ),
     "runtime/src/comment.rs": ("// why\n/* a */\nfn a() {} //// b\n", {"comment": 3}),
-    "runtime/tests/outcome.rs": (
-        "fn a() {\n    if let Ok(b) = c() { assert!(d(b).is_err()); }\n"
-        "    if let Err(b) = c() { refused_in(b); }\n    match c() {\n        Err(_) => {}\n"
-        "        Ok(b) => assert_eq!(b, 1),\n    }\n"
-        "    match c() { Ok(b) => { refused(b); } Err(..) => (), }\n}\n",
-        {"either-outcome": 4},
-    ),
-    "runtime/tests/name.rs": (
-        "#[test]\nfn a_finalized_call() { FakeChain::new(); }\n"
-        '#[test]\n#[ignore = "b"]\nfn it_runs_on_localnet() { LedgerState::new("local"); }\n'
-        "#[tokio::test]\nasync fn a_node_answers() { serve(chain); }\n"
-        "#[test]\nfn the_ledger_refuses() { FakeChain::new(); }\n",
-        {"ledger-name": 4},
-    ),
     "scripts/features.sh": (
         "#!/bin/sh\ncargo build --features gone,lost\ncargo build --features=gone\n"
         "features=gone\necho $features\n",
@@ -257,26 +253,6 @@ REFUSED = {
     ),
     "sdk/b.mjs": ("export function a() {\n  /** B. */\n  return 1\n}\n", {"private-doc": 1}),
     "sdk/c.mjs": ("import {createCircuitContext} from 'runtime'\n", {"stand-in": 1}),
-    "sdk/skip.test.mjs": (
-        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\n",
-        {"skipped-test": 3},
-    ),
-    "sdk/refuse.test.mjs": (
-        "assert.throws(() => a())\nawait assert.rejects(b)\nassert.throws(c, TypeError, 'd')\n"
-        "assert.throws(c, 'd')\nassert.rejects(c, `d ${e}`)\nassert.rejects(c, 'd' + e)\n"
-        "assert.rejects(c, Error)\nassert.throws(c, assert.AssertionError)\n"
-        "assert.throws(c, undefined, 'd')\n",
-        {"vague-refusal": 9},
-    ),
-    "sdk/refuse.test.ts": (
-        "assert.throws(() => a())\nassert.rejects(b, Error)\nassert.throws(b, 'c')\n"
-        "assert.throws(b, undefined)\n",
-        {"vague-refusal": 4},
-    ),
-    "sdk/skip.test.ts": (
-        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\ndescribe.todo('g')\n",
-        {"skipped-test": 4},
-    ),
     "scripts/a.py": (
         '#!/usr/bin/env python3\n"""A."""\n# why\na = 1  # noqa: F401\n'
         'b = 2  # type: ignore\n"""c"""\n',
@@ -530,6 +506,143 @@ class Rules(unittest.TestCase):
         allowed = {("Noctium/A.lean", 2)}
         self.assertEqual(list(CHECK["new_docs"](delta, allowed)), [("runtime/src/a.rs", 4)])
 
+    def test_only_unrestricted_pub_exempts_rust_docs(self):
+        for visibility in ("", "pub(super)", "pub(crate)", "pub(self)", "pub(in crate::a)", "pub"):
+            for item in ("fn a() {}", "struct A;", "const A: u8 = 0;"):
+                with self.subTest(visibility=visibility, item=item):
+                    source = f"/// A.\n#[inline]\n{visibility} {item}\n"
+                    expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 1}}
+                    self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_docs_in_restricted_traits_and_enums(self):
+        for visibility in ("", "pub(super)", "pub(crate)", "pub"):
+            source = f"{visibility} trait T {{\n/// A.\nfn a();\n}}\n{visibility} enum E {{\n/// B.\nB,\n}}"
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 2}}
+            self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_listed_move_spends_its_removal_before_copies(self):
+        for first, second in (("b", "c"), ("c", "b")):
+            diff = "--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// A.\n"
+            for name in (first, second):
+                diff += f"diff --git a/{name} b/{name}\n+++ b/{name}\n@@ -0,0 +1 @@\n+/// A.\n"
+            self.assertEqual(list(CHECK["new_docs"](diff, {("b", 1)})), [("c", 1)])
+
+    def test_public_members_of_restricted_types(self):
+        for visibility in ("pub(crate)", "pub(super)", "pub"):
+            source = f"{visibility} struct A {{\n/// Field.\npub x: u8,\n}}\n"
+            source += "impl A {\n/// Method.\npub fn f() {}\n}\n"
+            source = "impl A {\n/// Earlier.\npub fn h() {}\n}\n" + source
+            source += "pub struct B;\nimpl B {\n/// Public.\npub fn g() {}\n}\n"
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 3}}
+            with self.subTest(visibility=visibility):
+                self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_doc_moves_in_git(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            def write(name, text):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            write(CHECK["KNOWN"], "{}")
+            write(CHECK["CHECK"], "")
+            write(CHECK["LIST"], "Noctium/A.lean#a\n")
+            write("Noctium/A.lean", "/-- A. -/\ndef a := 1\n")
+            blocks = {"runtime/src/b.rs": "/**\nold\n*/\npub fn b() {}\n",
+                      "Noctium/B.lean": "/--\nold\n-/\ndef b := 2\n"}
+            for name, block in blocks.items():
+                write(name, block)
+            write("runtime/src/old name.rs", "/// Space.\npub fn f() {}\n")
+            git("init", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+            git("mv", "runtime/src/old name.rs", "runtime/src/new name.rs")
+            with self.subTest(case="spaces"):
+                self.assertEqual(CHECK["raised"](root, "main"), [])
+            git("mv", "runtime/src/new name.rs", "runtime/src/old name.rs")
+            for name, block in blocks.items():
+                target = name.replace(".", "2.")
+                git("mv", name, target)
+                for body in ("old", "new", "old\nextra", ""):
+                    with self.subTest(name=name, body=body):
+                        write(target, block.replace("old", body))
+                        expected = [] if body == "old" else [f"{target}:1: unlisted core documentation"]
+                        self.assertEqual(CHECK["raised"](root, "main"), expected)
+                write(target, block)
+            write("runtime/src/café.rs", "++ b/other.rs\n/// New.\npub fn c() {}\n")
+            git("add", ".")
+            for prefix in ("false", "true"):
+                git("config", "diff.noprefix", prefix)
+                with self.subTest(prefix=prefix):
+                    self.assertEqual(CHECK["raised"](root, "main"),
+                                     ["runtime/src/café.rs:2: unlisted core documentation"])
+
+    def test_doc_moves_within_file(self):
+        diff = "--- a/a\n+++ b/a\n@@ -1 +0,0 @@\n-/// A.\n@@ -3,0 +4,2 @@\n+/// A.\n+/// A.\n"
+        self.assertEqual(list(CHECK["new_docs"](diff, set())), [("a", 5)])
+
+    def test_moved_docs(self):
+        for doc in ("/// A.", "/** A. */", "/-- A. -/"):
+            for removed, added, dest, generated, expected in (
+                ([], [doc], "b", None, [1]),
+                ([doc], [doc], "b", None, []),
+                ([doc], ["  " + doc], "b", None, []),
+                ([doc], [doc + "x"], "b", None, [1]),
+                ([doc], [doc, doc], "b", None, [2]),
+                ([doc, doc], [doc, doc], "b", None, []),
+                ([doc], [doc], "a", None, [1]),
+                ([doc], [doc], "b", "a", [1]),
+                ([doc], [doc], "b", "b", [1]),
+            ):
+                deletion = ["diff --git a/a b/a", "--- a/a", "+++ /dev/null", "@@ -1 +0,0 @@"]
+                addition = ["diff --git a/b b/b", "--- /dev/null", "+++ b/" + dest, "@@ -0,0 +1 @@"]
+                deletion += ["-" + line for line in removed]
+                addition += ["+" + line for line in added]
+                for rows in (deletion + addition, addition + deletion):
+                    with self.subTest(rows=rows, generated=generated):
+                        hits = CHECK["new_docs"]("\n".join(rows), set(), lambda path, old: path == generated)
+                        self.assertEqual(list(hits), [(dest, line) for line in expected])
+
+    def test_restricted_docs_at_the_merge_base_and_generated_moves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            def write(path, text):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(text)
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            source = "runtime/src/a.rs"
+            target = "runtime/src/b.rs"
+            doc = "/// A.\npub(crate) fn a() {}\n"
+            marker = "// Generated by Noctium\n"
+            write(CHECK["KNOWN"], "{}")
+            write(CHECK["CHECK"], '"private-doc": "private"')
+            write(CHECK["LIST"], "Noctium/A.lean#a\n")
+            write("Noctium/A.lean", "/-- A. -/\ndef a := 1\n")
+            write("scripts/code_rules/rules/docs.yml", "has: {kind: visibility_modifier}")
+            write(source, doc)
+            git("init", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+            git("mv", source, target)
+            write(CHECK["KNOWN"], json.dumps({target: {"private-doc": 1}}))
+            self.assertEqual(CHECK["raised"](root, "main"), [])
+            write(target, marker + doc)
+            self.assertEqual(CHECK["raised"](root, "main"), [f"{target}:2: unlisted core documentation"])
+            write(target, doc + doc)
+            write(CHECK["KNOWN"], json.dumps({target: {"private-doc": 2}}))
+            self.assertEqual(CHECK["raised"](root, "main"), [
+                f"{target}:3: unlisted core documentation",
+                f'{CHECK["KNOWN"]}: private-doc 2, 1 at the merge base. The list may only shrink.',
+            ])
+
     def test_core_promises(self):
         listing = "docs/review/core-promises.txt"
         lean = "Noctium/Core.lean"
@@ -540,6 +653,8 @@ class Rules(unittest.TestCase):
             rust: "/// Return zero.\nfn answer() -> u8 { 0 }\n",
         }
         self.assertEqual(example_hits(sources), {})
+        scoped = sources[rust].replace("fn answer", "pub(super) fn answer")
+        self.assertEqual(example_hits({**sources, rust: scoped}), {})
         for path, extra in [(lean, "/-- Return one. -/\nprivate def other := 1\n"),
                             (rust, "/// Return one.\nfn other() -> u8 { 1 }\n")]:
             self.assertEqual(example_hits({**sources, path: sources[path] + extra}),
@@ -549,6 +664,8 @@ class Rules(unittest.TestCase):
         for path, bad, reason in [
             (listing, sources[listing] * 2, "empty or repeated core promise entries"),
             (lean, sources[lean] * 2, declaration),
+            (rust, sources[rust] + scoped, declaration),
+            (rust, scoped.replace("zero.", "zero"), missing),
             (rust, "/// Another promise.\n" + sources[rust], missing),
             (lean, sources[lean].replace("zero.", "zero. TODO."), missing),
             (rust, sources[rust].replace("answer", "other"), declaration),
@@ -563,8 +680,24 @@ class Rules(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(found.get(name, {}), expected)
 
+    def test_no_runner_of_lean_takes_a_crash_for_a_refusal(self):
+        known = json.loads((ROOT / "scripts/code_rules/known-hits.json").read_text())
+        excused = [path for path, rules in known.items() if "crash-as-refusal" in rules]
+        self.assertTrue(excused)
+        self.assertEqual([path for path in excused
+                          if RUNS_LEAN.search((ROOT / path).read_text())], [])
+
+    def test_the_tests_load_from_the_root_of_the_repository(self):
+        command = [sys.executable, "-B", "-c", "import tests.test_code_rules"]
+        run = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
+
     def test_good_examples_are_accepted(self):
         self.assertEqual(example_hits(ACCEPTED), {})
+
+    def test_runtime_dependency_cycles(self):
+        graph = DEPENDENCIES.dependencies(DEPENDENCIES.production(ROOT / "runtime/src"))
+        self.assertEqual(DEPENDENCIES.cyclic_edges(graph), set())
 
     def test_missing_module_path_is_an_error(self):
         with self.assertRaisesRegex(TOOLS.ToolError, "missing.rs"):
@@ -611,45 +744,6 @@ class Rules(unittest.TestCase):
         good = 'def pos := fileMap.toPosition (stx.getPos?.getD 0)\ndef name := s!"${stem}_{index}"'
         self.assertEqual(list(LEAN.lean_hits(path, good)), [])
 
-    def test_a_listed_function_names_every_form(self):
-        path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"
-        named = before + "def Effect.writeTarget : Effect → Option String\n  | .write a | .put a => some a\n"
-        good = named + "  | .read _ | .size (_ :: _) => none\n\n" + before.replace("other", "last")
-
-        def texts(code):
-            code = LEAN.blanked(code, list(LEAN.spans(code)))
-            return [(hit.rule, hit.line, hit.text) for hit in LEAN.catch_all_hits(path, code)]
-
-        self.assertEqual(texts(good), [])
-        for pattern in (
-            "_", "other", "(_)", "effect@_", ".read _ | _", "_other", "other'", "Other", "élse",
-            "(_ : Effect)", "(_other : Effect)", "_ : Effect", "effect@(_)", "effect@same:_", "«else»",
-        ):
-            with self.subTest(pattern):
-                hits = texts(named + f"  | {pattern} => none\n")
-                self.assertEqual([(rule, line) for rule, line, _ in hits], [("silent-default", 5)])
-        self.assertEqual(
-            texts(before), [("silent-default", 1, "no definition of Effect.writeTarget")]
-        )
-        self.assertEqual(texts(named.replace("writeTarget", "writeTargets"))[0][1], 1)
-
-    def test_a_returning_catch_all_fails_in_each_listed_function(self):
-        for path, names in LEAN.COMPLETE_MATCHES.items():
-            text = (ROOT / path).read_text()
-            self.assertEqual(list(LEAN.catch_all_hits(path, text)), [])
-            for name in names:
-                with self.subTest(name), tempfile.TemporaryDirectory() as directory:
-                    start = text.index(f"def {name}")
-                    end = text.index("\n\n", start)
-                    last = text.rindex("\n", 0, end)
-                    broken = text[:last] + "\n    | _ => default" + text[last:]
-                    target = Path(directory, path)
-                    target.parent.mkdir(parents=True)
-                    target.write_text(broken)
-                    found = [hit for hit in LEAN.file_hits((Path(directory), path))
-                             if hit.rule == "silent-default"]
-                    self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
-
     def test_partial_call_reset(self):
         fields = ["unshieldedInputs", "unshieldedOutputs", "unshieldedSpendClaims",
                   "shieldedClaims", "shieldedMints", "unshieldedMints"]
@@ -669,6 +763,9 @@ class Rules(unittest.TestCase):
             with self.subTest(text):
                 found = list(LEAN.spans(text))
                 self.assertEqual([(s.kind, s.end) for s in found], [(kind, len(text))])
+
+LeanRules = runpy.run_path(str(ROOT / "tests/lean_rule_cases.py"))["LeanRules"]
+RuntimeDependencies = runpy.run_path(str(ROOT / "tests/runtime_dependency_cases.py"))["RuntimeDependencies"]
 
 
 COMMENTS = {
@@ -1286,357 +1383,7 @@ class RunRecords(unittest.TestCase):
         self.assertEqual(hits, [(f"docs/development/{name}.json", "command") for name in names])
 
 
-class NativeWithdrawals(unittest.TestCase):
-    def test_previous_withdrawals_survive_exactly_in_rows_or_resolved(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            path = root / WITHDRAWALS.MANIFEST
-            path.parent.mkdir(parents=True)
-            table = root / RUNS.TABLE
-            table.parent.mkdir(parents=True)
-            table.write_text('{"rows":[]}')
-            manifest = WITHDRAWALS.load(ROOT)
-            entry = next(iter(manifest["rows"].values()))
-            manifest.update(rows={"A": entry}, resolved={"B": entry}, corrections={}, domainWithdrawals={})
-            path.write_text(json.dumps(manifest))
-            for args in (["init", "-b", "main"], ["add", "."], ["commit", "-m", "base"]):
-                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid",
-                                *args], cwd=root, check=True, capture_output=True)
-
-            def findings():
-                return [hit.text for hit in RUNS.relabelled_hits(root, "main")
-                        if hit.path == WITHDRAWALS.MANIFEST]
-
-            base = subprocess.check_output(["git", "rev-parse", "main"], cwd=root, text=True).strip()
-            manifest["acceptedBaseRevisions"] = sorted([*manifest["acceptedBaseRevisions"], base])
-            manifest["resolved"]["A"] = manifest["rows"].pop("A")
-            path.write_text(json.dumps(manifest))
-            self.assertEqual(list(RUNS.relabelled_hits(root, "main")), [])
-            for key in ("A", "B"):
-                for replacement in (None, dict(entry, baseResultSha256="0" * 64),
-                                    dict(entry, baseSubjectSha256="1" * 64)):
-                    with self.subTest(key=key, replacement=replacement):
-                        current = manifest["resolved"].copy()
-                        if replacement is None:
-                            del current[key]
-                        else:
-                            current[key] = replacement
-                        path.write_text(json.dumps(dict(manifest, resolved=current)))
-                        self.assertEqual(findings(), [f"{key}: missing or changed withdrawal"])
-            path.unlink()
-            self.assertEqual(findings(), ["A: missing or changed withdrawal", "B: missing or changed withdrawal"])
-
-    def test_domain_and_correction_keys_cannot_disappear(self):
-        previous = WITHDRAWALS.load(ROOT)
-        for section in ("corrections", "domainWithdrawals"):
-            entries = previous[section].copy()
-            key, _ = entries.popitem()
-            current = {**previous, section: entries}
-            self.assertEqual(list(WITHDRAWALS.history_problems(previous, current)),
-                             [f"{key}: missing {section} entry"])
-
-    def test_only_the_exact_open_correction_keeps_its_old_result(self):
-        old = {"id": "A", "status": "accepted", "success": "old", "result": {"revision": "old"}}
-        row = {**old, "status": "needs evidence", "success": "new"}
-        observed = {"passed": True, "positive": "old"}
-        seen = {"passed": False, "positive": "new"}
-        recipes = {"commands": {"A": "run"}}
-        digest = WITHDRAWALS.text_digest
-        item = {"baseSha256": digest(old, observed, recipes), "correctedSha256": digest(row, seen, recipes)}
-        manifest = {"baseRevision": "base", "corrections": {"A": item}}
-
-        def matches(before=old, after=row, observation=seen, commands=recipes):
-            return WITHDRAWALS.correction_matches(manifest, "base", before, observed, recipes,
-                                                  after, observation, commands)
-
-        self.assertTrue(matches())
-        self.assertFalse(matches(before={**old, "success": "other"}))
-        self.assertFalse(matches(before={k: v for k, v in old.items() if k != "result"}))
-        self.assertFalse(matches(after={**row, "success": "other"}))
-        self.assertFalse(matches(after={**row, "result": {"revision": "new"}}))
-        self.assertFalse(matches(after={**row, "status": "accepted"}))
-        self.assertFalse(matches(observation={**seen, "positive": "other"}))
-        self.assertFalse(matches(observation={**seen, "passed": True}))
-        self.assertFalse(matches(commands={"commands": {"A": "other"}}))
-        self.assertFalse(matches(commands={**recipes, "replayChecks": {"A": ["other"]}}))
-
-    def test_map_correction_requires_both_domain_pins(self):
-        key = "C-ADT-MAP-INSERTCOIN"
-        old = {"id": key, "status": "needs evidence", "domain": "old", "result": {"revision": "old"}}
-        row = {**old, "domain": "current"}
-        seen = {"passed": False}
-        recipes = {"commands": {key: "run"}}
-        digest = WITHDRAWALS.text_digest
-        item = {"baseSha256": digest(old, seen, recipes), "correctedSha256": digest(row, seen, recipes)}
-        pins = {"unverifiedRowSha256": WITHDRAWALS.result_digest(old),
-                "correctedRowSha256": WITHDRAWALS.result_digest(row)}
-        manifest = {"baseRevision": "base", "corrections": {key: item}, "domainWithdrawals": {key: pins}}
-
-        def matches():
-            return WITHDRAWALS.correction_matches(manifest, "base", old, seen, recipes, row, seen, recipes)
-
-        self.assertTrue(matches())
-        for field in pins:
-            original = pins[field]
-            pins[field] = "0" * 64
-            self.assertFalse(matches())
-            pins[field] = original
-
-    def test_an_open_domain_only_changes_the_named_check(self):
-        row = {"id": "C-ADT-MAP-INSERTCOIN", "status": "needs evidence", "domain": "old"}
-        manifest = {"domainWithdrawals": {row["id"]: {"publishedRowSha256": WITHDRAWALS.result_digest(row)}}}
-        def allowed(command):
-            return WITHDRAWALS.domain_withdrawal(
-                manifest, WITHDRAWALS.HOST_BASE, row, row,
-                "test a_contract_with_an_opaque_byte_key_is_not_deployed", command)
-        self.assertTrue(allowed("test binary_keys_use_the_exact_compact_atom"))
-        self.assertFalse(allowed("test binary_keys_use_the_exact_compact_atom extra"))
-
-    def test_withdrawal_list_names_the_exact_base_and_rows(self):
-        manifest = WITHDRAWALS.load(ROOT)
-        self.assertEqual(manifest["baseRevision"], "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b")
-        self.assertEqual(manifest["acceptedBaseRevisions"],
-                         ["b71952b888f4c54958cf90e662497869383a73ec",
-                          "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"])
-        original = manifest["rows"] | manifest.get("resolved", {})
-        e0_rows = {key: row for key, row in original.items() if "baseRevision" not in row}
-        b719_rows = {key: row for key, row in original.items() if "baseRevision" in row}
-        self.assertEqual(len(e0_rows), 173)
-        self.assertEqual({row["baseStatus"] for row in e0_rows.values()}, {"accepted"})
-        self.assertEqual({row["withdrawnStatus"] for row in e0_rows.values()},
-                         {"needs evidence"})
-        self.assertEqual(set(b719_rows), {
-            "C-ARTIFACT-HOST", "C-STDLIB-CONTRACTADDRESS", "C-STDLIB-PUBLICADDRESS",
-            "C-STDLIB-SHIELDEDBURNADDRESS", "C-STDLIB-USERADDRESS",
-        })
-        self.assertEqual({row["baseRevision"] for row in b719_rows.values()},
-                         {"b71952b888f4c54958cf90e662497869383a73ec"})
-        self.assertEqual(
-            {(row["baseStatus"], row["withdrawnStatus"]) for row in b719_rows.values()},
-            {("accepted", "needs evidence"), ("needs evidence", "paused")},
-        )
-
-    def test_exact_historical_credit_losses_match_approved_bases(self):
-        manifest = WITHDRAWALS.load(ROOT)
-        current_rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
-        current_rows = {row["id"]: row for row in current_rows}
-        for revision in (manifest["baseRevision"], *manifest["acceptedBaseRevisions"]):
-            baseline = dict(current_rows)
-            for key, entry in manifest["rows"].items():
-                if revision != WITHDRAWALS.MERGED_BASE and entry.get("baseRevision", revision) == revision:
-                    baseline[key] = {**current_rows[key], "status": entry["baseStatus"]}
-            self.assertEqual(WITHDRAWALS.problems(revision, baseline, current_rows, manifest), [])
-
-    def test_quick_checkout_includes_native_run_ancestors(self):
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-        checkout = workflow.split("  quick:\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("          fetch-depth: 0\n", checkout)
-
-    def test_quick_rehearsal_uses_the_merged_base(self):
-        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
-        self.assertEqual(quick["BASE"], WITHDRAWALS.MERGED_BASE)
-
-    def test_merged_base_requires_a_new_withdrawal(self):
-        manifest = WITHDRAWALS.load(ROOT)
-        base = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
-        manifest["rows"] = {}
-        old = {"status": "accepted", "result": {"revision": "old"}}
-        for current in ({}, {"A": {**old, "status": "needs evidence"}},
-                        {"A": {"status": "needs evidence", "result": {"revision": "new"}}}):
-            self.assertIn("A: credit loss has no withdrawal entry",
-                          WITHDRAWALS.problems(base, {"A": old}, current, manifest))
-        self.assertTrue(WITHDRAWALS.problems("f" * 40, {}, {}, manifest))
-
-    def test_merged_correction_pins_the_previous_open_text(self):
-        base = WITHDRAWALS.MERGED_BASE
-        old = {"id": "A", "status": "needs evidence", "success": "before", "result": {"revision": "old"}}
-        row = {**old, "success": "after"}
-        seen, recipes = {"passed": False}, {"commands": {}}
-        item = {"mergedSha256": WITHDRAWALS.text_digest(old, seen, recipes),
-                "correctedSha256": WITHDRAWALS.text_digest(row, seen, recipes)}
-        manifest = {"baseRevision": "original", "acceptedBaseRevisions": [base], "corrections": {"A": item}}
-        matches = WITHDRAWALS.correction_matches
-        self.assertTrue(matches(manifest, base, old, seen, recipes, row, seen, recipes))
-        self.assertFalse(matches(manifest, base, row, seen, recipes, row, seen, recipes))
-        self.assertFalse(matches(manifest, base, old, seen, recipes, row, {**seen, "passed": True}, recipes))
-
-    def test_merged_replay_does_not_repeat_a_stale_reason(self):
-        manifest = WITHDRAWALS.load(ROOT)
-        rows = {key: {"needs": [REPLAY_WITHDRAWALS.STALE_REASON]} for key in manifest["rows"]}
-        mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
-        self.assertEqual(mask(WITHDRAWALS.MERGED_BASE, rows, rows, manifest), (rows, []))
-
-    def test_host_split_preserves_the_old_result_and_replay(self):
-        base = WITHDRAWALS.HOST_BASE
-        rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
-        report = json.loads((ROOT / "docs/compatibility/native-220-replay.json").read_bytes())
-        replay = report["rows"]
-        previous = "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee"
-        reviewed = REPLAY_WITHDRAWALS.reviewed_replays(rows, report["revision"], previous)
-        still_open = REPLAY_WITHDRAWALS.open_replays(rows, report, previous)
-        old = {}
-        for row in rows:
-            key = row["id"]
-            if key not in WITHDRAWALS.HOST_SPLITS:
-                continue
-            if key in reviewed:
-                self.assertNotIn("blockedBy", replay[key])
-                self.assertNotIn("awaitsReader", replay[key])
-                if key != "C-STDLIB-SHIELDEDBURNADDRESS":
-                    self.assertIn("history", replay[key])
-                old[key] = replay[key].get("history", {})
-                continue
-            paused = row.get("pausedHosts", {})
-            files = {**row["result"]["files"], **paused.get("files", {})}
-            previous = {**row, "result": {**row["result"], "files": files},
-                        "evidence": row["evidence"] + paused.get("evidence", [])}
-            self.assertTrue(WITHDRAWALS.host_split(base, previous, row))
-            self.assertFalse(WITHDRAWALS.host_split(base, previous, {**row, "domain": "changed"}))
-            self.assertFalse(WITHDRAWALS.host_split(base, {**previous, "result": {}}, row))
-            old[key] = replay[key].get("history", {k: v for k, v in replay[key].items() if k != "blockedBy"})
-        self.assertEqual(len(old), 8)
-        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}
-        mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
-        self.assertEqual(mask(base, old, replay, manifest, reviewed, still_open)[1], [])
-        for key in old.keys() - (reviewed & {"C-STDLIB-SHIELDEDBURNADDRESS"}):
-            edited = {**replay, key: {**replay[key], "history": {"steps": -1}}}
-            self.assertEqual(len(mask(base, old, edited, manifest, reviewed, still_open)[1]), 1)
-
-    def test_an_open_row_may_only_lose_its_pass_and_move_to_the_repeated_coin_record(self):
-        folder, record = "docs/compatibility", "docs/compatibility/native-values.json"
-        published, repeated = WITHDRAWALS.PUBLISHED_COINS, WITHDRAWALS.REPEATED_COINS
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / folder).mkdir(parents=True)
-
-            def git(*words):
-                command = ["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", *words]
-                return subprocess.run(command, cwd=root, check=True, capture_output=True,
-                                      text=True).stdout.strip()
-
-            def hits(row, seen, base):
-                (root / folder / "native-220.json").write_text(json.dumps({"rows": [row]}))
-                (root / folder / "native-220-recipes.json").write_text(json.dumps({"commands": {"A": "run"}}))
-                (root / record).write_text(json.dumps({"revision": "2" * 40, "observations": {"A": seen}}))
-                return [hit.text for hit in NATIVE_ROWS.native_row_hits(root, base)] if base else []
-
-            result = {"revision": "1" * 40, "record": record, "positive": "yes", "negative": "no"}
-            row = {"id": "A", "status": "needs evidence", "evidence": [published], "result": result}
-            seen = {"checks": ["check"], "positive": "yes", "negative": "no", "passed": True}
-            hits(row, seen, None)
-            git("init", "-q")
-            git("add", ".")
-            git("commit", "-qm", "base")
-            base = git("rev-parse", "HEAD")
-            moved, failed = {**row, "evidence": [repeated]}, {**seen, "passed": False}
-            for new_row, new_seen in ((row, failed), (moved, seen), (moved, failed)):
-                self.assertEqual(hits(new_row, new_seen, base), [])
-            for new_row, new_seen in ((row, {**failed, "positive": "more"}), ({**moved, "domain": "more"}, failed),
-                                      ({**row, "evidence": ["other"]}, failed), ({**moved, "status": "accepted"}, seen),
-                                      (moved, {**failed, "checks": ["other"]})):
-                self.assertTrue(hits(new_row, new_seen, base))
-            hits(row, failed, base)
-            git("commit", "-qam", "open")
-            self.assertTrue(hits(row, seen, git("rev-parse", "HEAD")))
-
-    def test_an_open_row_shows_its_new_replay_without_credit(self):
-        rows = [{"id": "A", "status": "needs evidence"}]
-        select, mask = REPLAY_WITHDRAWALS.open_replays, REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
-        fresh = {"state": "replayed on current source", "steps": 3, "receipts": {}, "awaitsReader": True}
-        replay = {"revision": "new", "rows": {"A": fresh}}
-        self.assertEqual(select(rows, replay, "old"), {"A"})
-        self.assertEqual(select(rows, replay, "new"), set())
-        self.assertEqual(select([{**rows[0], "status": "accepted"}], replay, "old"), set())
-        for change in ({"steps": 0}, {"awaitsReader": None}):
-            row = {k: v for k, v in (fresh | change).items() if v is not None}
-            self.assertEqual(select(rows, {**replay, "rows": {"A": row}}, "old"), set())
-        base = "a" * 40
-        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {"A": {}}}
-        old = {"A": {"state": "replayed on current source", "steps": 1, "receipts": {}}}
-        self.assertEqual(mask(base, old, replay["rows"], manifest, set(), {"A"}), (old, []))
-        self.assertEqual(len(mask(base, old, replay["rows"], manifest)[1]), 1)
-        host = "C-ADT-LIST-ITERATOR"
-        manifest = {"baseRevision": WITHDRAWALS.HOST_BASE, "acceptedBaseRevisions": [], "rows": {}}
-        kept, lost = fresh | {"history": old["A"]}, fresh
-        for row, found in ((kept, 7), (lost, 8)):
-            self.assertEqual(len(mask(WITHDRAWALS.HOST_BASE, {host: old["A"]}, {host: row},
-                                      manifest, set(), {host})[1]), found)
-
-    def test_a_coin_row_may_name_the_repeated_record_only_while_open(self):
-        old, new = WITHDRAWALS.PUBLISHED_COINS, WITHDRAWALS.REPEATED_COINS
-        row = {"id": "A", "status": "needs evidence", "domain": "old", "evidence": ["x", new]}
-        self.assertEqual(WITHDRAWALS.published_row(row), {**row, "evidence": ["x", old]})
-        accepted = {**row, "status": "accepted"}
-        self.assertEqual(WITHDRAWALS.published_row(accepted), accepted)
-
-    def test_a_replayed_host_keeps_its_history_and_needs_new_review(self):
-        key = "C-ADT-COUNTER-READ"
-        result = {"revision": "now", "acceptance": {"commit": "now"}}
-        rows = [{"id": key, "status": "accepted", "result": result}]
-        select = REPLAY_WITHDRAWALS.reviewed_replays
-        self.assertEqual(select(rows, "now", "now"), set())
-        self.assertEqual(select(rows, "now", "old"), {key})
-        result["acceptance"]["commit"] = "old"
-        self.assertEqual(select(rows, "now", "old"), set())
-
-    def test_only_a_listed_unchanged_result_can_lose_credit(self):
-        base = "a" * 40
-        result = {"subjectSha256": "b" * 64, "revision": "c" * 40}
-        old = {"status": "accepted", "result": result}
-        withdrawn = {"status": "needs evidence", "result": result}
-        entry = {
-            "baseStatus": "accepted",
-            "withdrawnStatus": "needs evidence",
-            "baseSubjectSha256": result["subjectSha256"],
-            "baseResultSha256": WITHDRAWALS.result_digest(result),
-        }
-        published = "b71952b888f4c54958cf90e662497869383a73ec"
-        manifest = {"baseRevision": base, "acceptedBaseRevisions": [published], "rows": {"A": entry}}
-        self.assertEqual(WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn}, manifest), [])
-
-        self.assertEqual(
-            WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn},
-                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
-            ["A: credit loss has no withdrawal entry"],
-        )
-        changed = {"status": "needs evidence", "result": {**result, "negative": "changed"}}
-        self.assertIn("A: withdrawal requires its old result to stay unchanged",
-                      WITHDRAWALS.problems(base, {"A": old}, {"A": changed}, manifest))
-        gained = {"status": "accepted", "result": result}
-        self.assertEqual(
-            WITHDRAWALS.problems(base, {"A": withdrawn}, {"A": gained},
-                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
-            ["A: status gains credit without a new result"],
-        )
-        new_result = {**result, "revision": "d" * 40}
-        rerun = {"status": "accepted", "result": new_result}
-        self.assertEqual(
-            WITHDRAWALS.problems(base, {"A": withdrawn}, {"A": rerun},
-                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
-            [],
-        )
-        self.assertEqual(WITHDRAWALS.problems(published, {"A": old}, {"A": withdrawn}, manifest), [])
-        self.assertEqual(WITHDRAWALS.problems("e" * 40, {"A": old}, {"A": withdrawn}, manifest),
-                         [f"withdrawn rows require an approved base, found {'e' * 40}"])
-
-    def test_historical_entry_does_not_authorize_a_loss_on_another_base(self):
-        base = "a" * 40
-        other = "d" * 40
-        result = {"subjectSha256": "b" * 64, "revision": "c" * 40}
-        old = {"status": "accepted", "result": result}
-        withdrawn = {"status": "needs evidence", "result": result}
-        entry = {
-            "baseRevision": other,
-            "baseStatus": "accepted",
-            "withdrawnStatus": "needs evidence",
-            "baseSubjectSha256": result["subjectSha256"],
-            "baseResultSha256": WITHDRAWALS.result_digest(result),
-        }
-        manifest = {"baseRevision": base, "acceptedBaseRevisions": [other], "rows": {"A": entry}}
-        self.assertEqual(
-            WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn}, manifest),
-            ["A: credit loss has no withdrawal entry"],
-        )
+NativeWithdrawals = runpy.run_path(str(ROOT / "tests/withdrawal_cases.py"))["NativeWithdrawals"]
 
 
 class ReplayWithdrawals(unittest.TestCase):

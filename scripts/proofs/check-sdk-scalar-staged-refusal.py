@@ -10,7 +10,7 @@ OPERATION = "TypedWitness.ScalarWitness.claim"
 SCOPE = "scalar-staged-refusal"
 SOURCE = "proofs/SDKScalarStagedRefusal.lean"
 SOURCE_SHA256 = "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
-FRAME = "tests/WitnessSource.lean"
+FRAME = "contracts/WitnessSource.lean"
 FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 SUPPORT = {
     "Noctium/Witness/Semantics.lean":

@@ -14,6 +14,7 @@ HEADER = "import Noctium.Compiler\nopen scoped Noctium\n"
 PLAIN = "noctium_circuit plain where\nend\n"
 TARGET = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LIMIT = "native producer invariant: native producer resource limit exceeded"
+ROLES = [[], *(["--emit", role] for role in ("control", "ledger", "observations", "specialization", "standalone"))]
 
 
 class CompilerFlow(unittest.TestCase):
@@ -52,6 +53,11 @@ class CompilerFlow(unittest.TestCase):
         result = self.run_command("lean", source)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, f"{source}:5:0: error: declaration name is not a safe artifact filename: «odd/name»\n")
+
+    def test_written_name_outside_ascii(self):
+        self.compile_refused(self.source("noctium_circuit «two words» where\nend\n"),
+                             "name '«two words»' has a character outside ASCII; "
+                             "use ASCII letters, digits and '_'")
 
     def test_prior_error(self):
         self.refused("cannot export Noctium artifacts after source elaboration errors",
@@ -175,27 +181,30 @@ end
         body = (HERE / "WitnessLimit.lean").read_text()
         source = self.work / f"{self._testMethodName}.lean"
         program = body + declaration + "\n#noctium_check\n"
-        source.write_text(program.replace(".bytes 1024", ".bytes 1"))
+        source.write_text(program.replace("1024", "1"))
         control = self.run_command("lean", source)
         self.assertEqual(control.returncode, 0, control.stdout)
         self.assertIn("checked 1 circuit(s)", control.stdout)
         declarations = body + declaration + "\n"
         source.write_text(declarations)
         declared = self.run_command("lean", source)
+        self.assertEqual((declared.returncode, declared.stdout), (0, ""))
         source.write_text(program)
         result = self.run_command("lean", source)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertNotIn("checked ", result.stdout)
         site = f"{source}:{len(declarations.splitlines()) + 1}:0: error: "
-        if declared.returncode == 0:
-            self.assertTrue(any(line.startswith(site) and line.endswith(LIMIT)
-                                for line in result.stdout.splitlines()), result.stdout)
-        else:
-            self.assertEqual(declared.returncode, 1, declared.stdout)
-            self.assertIn(site + "source contains no Noctium circuit declarations", result.stdout.splitlines())
-            for output in (declared.stdout, result.stdout):
-                self.assertTrue(any(": error: " in line and line.endswith(LIMIT)
-                                    for line in output.splitlines()), output)
+        errors = [line for line in result.stdout.splitlines() if ": error: " in line]
+        self.assertEqual(len(errors), 1, result.stdout)
+        self.assertTrue(errors[0].startswith(site) and errors[0].endswith(LIMIT), result.stdout)
+        self.assertNotIn("checked ", result.stdout)
+        source.write_text(declarations)
+        output = self.work / f"{self._testMethodName}-output"
+        for command in (["check"], *(["compile", "--output", output, *roles] for roles in ROLES)):
+            with self.subTest(command=command):
+                refused = self.run_command(CLI, command[0], source, *command[1:])
+                self.assertEqual(refused.returncode, 1, refused.stdout)
+                self.assertIn(LIMIT, refused.stdout)
+                self.assertFalse(output.exists())
 
     def test_witness_circuit_limit(self):
         self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')
@@ -205,6 +214,101 @@ end
   cell saved : Native
   entry pick from oversized entry "pick" end
 end''')
+
+    def module_witness(self):
+        return """def moduleSource : Specialization.Program := {
+  base := {witnesses := oversized.witnesses}
+  declarations := [{
+    id := ⟨0, 0⟩, name := "pick"
+    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
+    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
+  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
+    {name := "first", type := .bytes (.literal 1024), visibility := .private},
+    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
+def moduleRoot : Modules.Definition := {
+  members := [
+    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
+      program := `moduleSource, exportName := "pick"}},
+    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
+  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
+  exports := [{name := "pick", target := .localMember 1}]}
+noctium_module from moduleRoot
+def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
+noctium_module_contract ModuleLimit from moduleRequest"""
+
+    def test_module_witness_limit(self):
+        self.witness_limit(self.module_witness())
+
+    def test_an_imported_module_writes_its_witness_with_its_own_source(self):
+        owner = self.work / "Owner.lean"
+        body = (HERE / "WitnessLimit.lean").read_text() + self.module_witness()
+        owner.write_text(body.replace("1024", "1"))
+        built = self.run_command("lean", "-R", self.work, "-o", self.work / "Owner.olean", owner)
+        self.assertEqual(built.returncode, 0, built.stdout)
+        user = self.work / "User.lean"
+        user.write_text("import Owner\nopen scoped Noctium\n" + PLAIN)
+        for source in (owner, user):
+            output = self.work / source.stem
+            result = self.run_command(CLI, "compile", source, "--output", output)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            witnesses = sorted(path.name for path in output.glob("*.witness*.json"))
+            if source == owner:
+                self.assertIn("ModuleLimit.pick.witness.json", witnesses)
+                self.assertIn("ModuleLimit.pick.witness.control.json", witnesses)
+            else:
+                self.assertEqual(witnesses, [])
+
+
+    def test_lean_guards(self):
+        for name in ("HostedEntry", "Resolve", "AsciiNames"):
+            with self.subTest(name):
+                result = self.run_command("lean", f"tests/compiler-core/{name}.lean")
+                self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_a_witness_belongs_to_the_declaration_that_names_it(self):
+        text = (HERE / "WitnessDeclaration.lean").read_text()
+        written = {}
+        for name in ("pick", "other"):
+            source = self.work / "Declared.lean"
+            source.write_text(text.replace("noctium_circuit pick", f"noctium_circuit {name}")
+                              .replace("uses pick", f"uses {name}"))
+            output = self.work / f"declared-{name}"
+            result = self.run_command(CLI, "compile", source, "--output", output, "--bindings", "rust")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            written[name] = {path.relative_to(output).as_posix(): path.read_text()
+                             for path in output.rglob("*") if path.is_file()}
+        alone = {path: text for path, text in written["other"].items()}
+        for path in ("Outer.put.impact.json", "noctium.json"):
+            document = json.loads(alone[path])
+            circuits = [document["circuit"]] if "circuit" in document else document["circuits"]
+            for item in circuits:
+                if item["name"] == "other":
+                    item["name"] = "pick"
+                    if item.get("file") == "other.zkir":
+                        item["file"] = "pick.zkir"
+            for contract in document.get("contracts", []):
+                for entry in contract["entrypoints"]:
+                    if entry["circuit"] == "other":
+                        entry["circuit"] = "pick"
+            for row in document.get("artifacts", []):
+                if row["file"] == "other.zkir":
+                    row["file"] = "pick.zkir"
+            alone[path] = document
+        alone["pick.zkir"] = alone.pop("other.zkir")
+        both = dict(written["pick"])
+        for path in ("Outer.put.impact.json", "noctium.json"):
+            both[path] = json.loads(both[path])
+        for document in (alone["noctium.json"], both["noctium.json"]):
+            for contract in document["contracts"]:
+                for entry in contract["entrypoints"]:
+                    if contract["name"] == "Outer":
+                        entry.pop("nativePlanSha256")
+        self.assertEqual(sorted(both), sorted(alone))
+        for path in both:
+            with self.subTest(path):
+                self.assertEqual(both[path], alone[path])
+        self.assertIn("Inner.run.witness.json", both)
+        self.assertNotIn("Outer.put.witness.json", both)
 
     def test_rows(self):
         output = self.work / "rows"

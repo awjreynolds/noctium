@@ -82,7 +82,7 @@
         "sha256": "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
       }
     },
-    "source": "tests/ConstructorPreflight.lean"
+    "source": "contracts/ConstructorPreflight.lean"
   },
   "counter": {
     "args": [
@@ -163,7 +163,7 @@
         "sha256": "bb670600aef175736df57fc4584b08367f6a2ac50b4913c55fc7af50c1a9dc33"
       }
     },
-    "source": "tests/GuardedWitness.lean"
+    "source": "contracts/GuardedWitness.lean"
   },
   "map-counter": {
     "args": [
@@ -182,7 +182,7 @@
         "sha256": "2fb52c64a53d5f64220b5f3632f037530c2a7da3c5400bd64575469ae03ad6c2"
       }
     },
-    "source": "tests/MapCounter.lean"
+    "source": "contracts/MapCounter.lean"
   },
   "minter": {
     "args": [
@@ -232,7 +232,7 @@
         "sha256": "d4a84cb30ff99cb10d441b644de4932a2befbfbf690798a8b85d7382a4eefa9b"
       }
     },
-    "source": "tests/OpaqueByteWitnessCell.lean"
+    "source": "contracts/OpaqueByteWitnessCell.lean"
   },
   "opaque-ledger": {
     "args": [
@@ -258,7 +258,7 @@
         "sha256": "8f609299da46b540ca445e38b80c345882eab5e712a3b3a398b15654e43f4c59"
       }
     },
-    "source": "tests/OpaqueByteWitnessCell.lean"
+    "source": "contracts/OpaqueByteWitnessCell.lean"
   },
   "sdk": {
     "args": [
@@ -334,7 +334,7 @@
         "sha256": "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2"
       }
     },
-    "source": "tests/WitnessSource.lean"
+    "source": "contracts/WitnessSource.lean"
   },
   "single-escrow": {
     "args": [

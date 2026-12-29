@@ -41,8 +41,43 @@ theorem pinned_in {decls : List StateDecl} {call : Entrypoint} {circuit : Artifa
   intro ctx hash effects strong items rest state slots env out modulus law address time
   exact decides_in checked modulus law hash ⟨_, _, _, _, rfl, address, time⟩
 
+/-- `Accepted` in terms of the rows as they were emitted: their constraints, the run of the
+instructions that they publish, and the transcripts. A test of the VM is not a premise. -/
+theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
+    {circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash} {state : LedgerState}
+    {slots : List Node} {out : Outcome} (checked : check decls call circuit = _root_.Bool.true)
+    (encoded : encodeState decls state = some slots) :
+    Accepted circuit ctx hash slots state.events out ↔
+      ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
+        (∀ step ∈ steps, Zkir.Constraint.Holds ctx hash w step) ∧
+        out.streams.publicValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
+          (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«public» steps) ∧
+        out.streams.privateValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
+          (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«private» steps) ∧
+        execute (published w steps) (holding [] slots state.events) =
+          some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) :=
+  accepted_emitted checked encoded
+
+open Zkir OpenZeppelinPort.ConfidentialTokenNative in
+def comparedTwice (ranges : List String) (guard : String) : List Constraint :=
+  ranges.map (fun name => (.bits (.reference name) 1)) ++
+  [.lessThan (.reference "p") (.reference "q") 1 "less",
+    .testEq (.reference "less") (.immediate zero) "first",
+    .lessThan (.reference "p") (.reference "q") 1 "again",
+    .testEq (.reference "again") (.immediate zero) "second",
+    .select (.reference guard) (.immediate one) (.immediate zero) "result"]
+
+/-- Two equal comparisons share a guard only when rows hold both operands to the width. -/
+theorem sharing_needs_ranges :
+    shareGuards (comparedTwice ["p", "q"] "second") = comparedTwice ["p", "q"] "first" ∧
+    ∀ ranges ∈ [[], ["p"], ["q"]],
+      shareGuards (comparedTwice ranges "second") = comparedTwice ranges "second" := by
+  decide +kernel
+
 run_cmd do
-  for root in [``pinned, ``pinned_in, ``iff_source_in, ``effect_agrees, ``gather_agrees, ``call_ran,
+  for root in [``pinned, ``pinned_emitted, ``sharing_needs_ranges, ``accepted_emitted,
+      ``constraints_suffice_unshared, ``run_accepted, ``runs_iff, ``pinned_in, ``iff_source_in, ``effect_agrees, ``gather_agrees, ``call_ran,
       ``iff_source, ``decides, ``decides_in, ``constraints_suffice, ``constraints_suffice_in,
       ``check_applicable,
       ``transfer_owner_accepts, ``transfer_owner_refuses,
@@ -64,6 +99,39 @@ run_cmd do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
+
+run_cmd do
+  for (op, accepted, refused, limit) in
+      [("eq", maxCellSize 60, maxCellSize 61, eqLimit),
+       ("log", maxLogSize 955, maxLogSize 956, logLimit)] do
+    unless (checkCellLimit "boundary" op accepted limit).isOk do
+      throwError "refused the {op} boundary"
+    let .error reason := checkCellLimit "boundary" op refused limit
+      | throwError "accepted oversized {op}"
+    unless reason == s!"boundary: {op} needs up to {refused} bytes, limit {limit}" do
+      throwError "wrong size refusal: {reason}"
+
+run_cmd do
+  let count : Effect := .mapIsEmpty "members" "empty" []
+  let event : Effect := .emitEvent .shieldedSpend (.ref "nullifier")
+  for (bad, good, op, size, eqBytes, logBytes) in
+      [(count, event, "eq", 10, 9, logLimit), (event, count, "log", 101, eqLimit, 100)] do
+    let effects := [good, good, good]
+    for i in [:effects.length] do
+      let name := s!"call{i}"
+      let checkList := fun xs => checkSizesAt eqBytes logBytes
+        { name, circuit := { name }, effects := xs }
+      let changed := effects.set i bad
+      unless (checkList (changed.eraseIdx i)).isOk do
+        throwError "refused after removing {op} at {i}"
+      for xs in [changed, effects.insertIdx i bad] do
+        let .error reason := checkList xs | throwError "missed {op} at {i}"
+        unless reason == s!"{name}: {op} needs up to {size} bytes, limit {size - 1}" do
+          throwError "wrong named refusal: {reason}"
+
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered []
+  [.transientHash [.reference "%unknown"] "%h", .transientHash [.reference "%unknown"] "%h"]
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered [] [.transientHash [] "%h"]
 
 private def withRows (json : Json) (rows : Array Json) : Except String ArtifactBytes.Bytes := do
   let changed := Json.obj ((← json.getObj?).insert "instructions" (.arr rows))
@@ -132,6 +200,9 @@ private def strayWires (wire : String) : List Json :=
     .mkObj [("op", "public_input"), ("guard", wire), ("type", "Scalar<BLS12-381>"),
       ("output", "%stray")]]
 
+private def unusedHash : Json :=
+  .mkObj [("op", "transient_hash"), ("inputs", .arr #["0x01", "0x02"]), ("output", "%stray")]
+
 /-- The first input that no row holds to one bit. -/
 private def wideInput (rows : Array Json) : Option String := do
   let text (row : Json) key := (row.getObjValAs? String key).toOption
@@ -190,6 +261,7 @@ private def bitInputsOnly : List String := ["EventAssertionRollback.pauseThenAss
 private def replay (directory : System.FilePath) (file : String) (operation : Operation)
     (check := EffectCall.check) : IO Unit := do
   let bytes := (← IO.FS.readBinFile (directory / file)).data.toList
+  IO.ofExcept (checkSizes operation.source)
   let admits := check operation.state operation.source
   unless admits bytes do throw (IO.userError s!"{file}: the emitted bytes failed the check")
   let json ← IO.ofExcept (ArtifactBytes.parse bytes)
@@ -200,6 +272,9 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
   let decoded := (changed.filter fun copy => (circuitRows copy.2).isOk).length
   for (change, altered) in changed do
     if admits altered then throw (IO.userError s!"{file}: accepted {change}")
+  let hashed ← IO.ofExcept (withRows json (rows.insertIdx! (rows.size - 1) unusedHash))
+  unless (circuitRows hashed).isOk && !admits hashed do
+    throw (IO.userError s!"{file}: an unused transient hash was not read and refused")
   let merkle : StateDecl := {name := "$unused", kind := .merkleTree 4}
   for (what, state) in [("an unencodable declaration", operation.state ++ [merkle]),
       ("a repeated declaration", operation.state ++ operation.state.take 1)] do

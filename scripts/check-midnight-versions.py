@@ -18,6 +18,7 @@ documentation or recorded results.
 import argparse
 from collections.abc import Callable, Iterable, Iterator
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import runpy
@@ -26,7 +27,7 @@ import sys
 import time
 import tomllib
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -356,11 +357,15 @@ Fetch = Callable[[str], str]
 
 
 def fetch(url: str) -> str:
-    """Read a public URL. The request names nothing but the package."""
+    target = urlsplit(url)
+    token = os.environ.get("MIDNIGHT_RELEASE_TOKEN")
     for delay in (0, 5, 20):
         time.sleep(delay)
         try:
-            with urlopen(Request(url, headers={"User-Agent": "version-check"}), timeout=60) as page:
+            request = Request(url, headers={"User-Agent": "version-check"})
+            if token and target.scheme == "https" and target.netloc == "api.github.com":
+                request.add_unredirected_header("Authorization", f"Bearer {token}")
+            with urlopen(request, timeout=60) as page:
                 return page.read().decode()
         except HTTPError as error:
             if error.code == 404:

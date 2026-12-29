@@ -35,9 +35,9 @@ private theorem other_tree (state : LedgerState) (name : String) (payload : Ledg
 
 private theorem reset_frame (state next : LedgerState) (name : String) (keys : List Value)
     (other : (name != "encryptionKeys") = _root_.Bool.true)
-    (run : (mint_semantics_helper% resetMapAt) state name keys = .ok next) :
+    (run : resetMapAt state name keys = .ok next) :
     observed next = observed state := by
-  mint_unfold_semantics resetMapAt
+  unfold resetMapAt at *
   repeat' first
     | contradiction
     | (cases run; rfl)
@@ -46,9 +46,9 @@ private theorem reset_frame (state next : LedgerState) (name : String) (keys : L
 
 private theorem remove_frame (state next : LedgerState) (name : String) (keys : List Value)
     (other : (name != "encryptionKeys") = _root_.Bool.true)
-    (run : (mint_semantics_helper% removeMapAt) state name keys = .ok next) :
+    (run : removeMapAt state name keys = .ok next) :
     observed next = observed state := by
-  mint_unfold_semantics removeMapAt
+  unfold removeMapAt at *
   repeat' first
     | contradiction
     | (cases run; rfl)
@@ -60,9 +60,9 @@ private abbrev Frame := EvalEnv × LedgerState
 set_option maxHeartbeats 1800000 in
 private theorem active_frame (ctx : EvalContext) (frame after : Frame) (effect : Effect)
     (ok : admitted effect = _root_.Bool.true)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : observed after.2 = observed frame.2 := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [admitted, _root_.Bool.false_eq_true] at ok
   all_goals
     dsimp only at active
@@ -77,16 +77,16 @@ private theorem active_frame (ctx : EvalContext) (frame after : Frame) (effect :
 private theorem step_frame (ctx : EvalContext) (frame after : Frame) (effect : Effect)
     (guard : Option (Expr .bool)) (ok : admitted effect = _root_.Bool.true)
     (supported : supportedGuard effect guard = _root_.Bool.true)
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (run : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : observed after.2 = observed frame.2 := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at run
+    rw [runGuardedEffectStep_unguarded] at run
     exact active_frame ctx frame after effect ok run
   | some condition =>
     cases effect <;> simp [supportedGuard] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at run
       repeat' first
         | (cases run; rfl)

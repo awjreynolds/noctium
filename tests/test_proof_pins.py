@@ -24,6 +24,22 @@ class ProofPins(unittest.TestCase):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.root / name)
 
+        historical = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_input"]
+        manifest = historical("tests/fixtures/claim-manifests/deployment.json")
+        if manifest:
+            with self.assertRaisesRegex(ValueError, "^deployment ABI header mismatch$"):
+                claim_fixtures.write(self.root)
+            row, = [item for item in manifest["entries"] if item["role"] == "abi"]
+            self.assertEqual(row["name"], "abi.schema.json")
+            header = self.root / "runtime/include/noctium_native.h"
+            row.update(claim_fixtures.entry(header.name, header.read_bytes()))
+            path = self.directory / "deployment.json"
+            path.write_text(json.dumps(manifest))
+            pins = self.root / "scripts/record-pins/private-claim.json"
+            values = json.loads(pins.read_bytes())
+            values["nativeManifest"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            pins.write_text(json.dumps(values))
+
     def test_fixture_preserves_the_authenticated_deployment_header(self):
         claim_fixtures.write(self.root)
         manifest = json.loads((self.directory / "deployment.json").read_bytes())
@@ -168,12 +184,26 @@ class ProofPins(unittest.TestCase):
             path = self.root / f"{kind}-registration/replay.json"
             path.parent.mkdir()
             documents[kind] = json.loads((ROOT / checker["REPLAY_RECEIPT"]).read_bytes()) | identity
+            documents[kind]["proofReportSha256"] = checker["REPORT"]
+            if kind == "pair":
+                documents[kind]["registrySha256"] = checker["SDK"]["registry_pin"]
             path.write_bytes(writer["NAMED"]["render"](documents[kind]))
         maps = {k: v["artifactSha256"] for k, v in documents["pair"]["operations"].items()}
         with patch.dict(writer["NAMED"], committed_identity=lambda _: identity), \
                 patch.dict(scalar["SDK"], emitted_operation=lambda *_: (0, documents["scalar"]["artifactSha256"])), \
                 patch.dict(pair, artifact_snapshot=lambda _: maps):
             self.assertEqual(len(writer["registrations"](self.root)), 2)
+            for kind, field, reason in (
+                ("scalar", "proofReportSha256", "selected evidence"),
+                ("pair", "proofReportSha256", "selected artifacts"),
+                ("pair", "registrySha256", "selected artifacts"),
+            ):
+                with self.subTest(kind=kind, field=field):
+                    path = self.root / f"{kind}-registration/replay.json"
+                    path.write_bytes(writer["NAMED"]["render"](documents[kind] | {field: "0" * 64}))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        writer["registrations"](self.root)
+                    path.write_bytes(writer["NAMED"]["render"](documents[kind]))
             path = self.root / "pair-registration/replay.json"
             path.write_bytes(writer["NAMED"]["render"](documents["pair"] | {"commit": "3" * 40}))
             with self.assertRaisesRegex(ValueError, "another run"):

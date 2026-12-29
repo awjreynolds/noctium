@@ -1,3 +1,4 @@
+import Noctium.Backend.Rewrites
 import Noctium.IR
 import Noctium.Backend.Impact
 import Noctium.Passes
@@ -34,23 +35,6 @@ theorem validateProduced_ok (span : SourceSpan) (expected : Native.Expected) (pr
       result = program ∧ Native.validate expected program = .ok () := by
   cases checked : Native.validate expected program <;> simp [validateProduced, checked]
   constructor <;> intro equal <;> exact equal.symm
-
-inductive Rewrites where
-  | disabled
-  | rangeAndAssertions
-  | includingComparisons
-  deriving BEq
-
-def optimizedInstructions (rewrites : Rewrites) (instructions : Array Json) : Array Json :=
-  match rewrites with
-  | .disabled => instructions
-  | .rangeAndAssertions => RangeDedup.removeDuplicateAssertions (RangeDedup.run instructions)
-  | .includingComparisons =>
-    RangeDedup.removeDuplicateAssertions (RangeDedup.reuseComparisons (RangeDedup.run instructions))
-
-def optimizedExpected (rewrites : Rewrites) (expected : Native.Expected) : Native.Expected :=
-  if rewrites == .disabled then expected
-  else {expected with assertions := expected.assertions.eraseDups}
 
 private theorem bind_ok (first : Except ε α) (next : α → Except ε β) (value : β) :
     Except.bind first next = .ok value ↔ ∃ intermediate, first = .ok intermediate ∧ next intermediate = .ok value := by
@@ -5740,14 +5724,17 @@ theorem lowerLedgerReads_preservesOutputCapacityFrame (entry : Entrypoint)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
-/-- Bind each opcode group under its operation guard, defaulting to true. -/
-def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit := do
-  -- The ledger consumes one activity entry per VM opcode. Compound Impact
-  -- operations split their field vectors at each native opcode.
-  for (operation, index) in plan.operations.zipIdx do
-    let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
-    for fields in operation.fieldGroups do
-      bindPublicGuarded guard (← fields.mapM lowerExpr)
+/-- Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. -/
+def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit :=
+  if plan.Aligned then
+    match plan.checkOperands with
+    | .error message => rejectLowering message
+    | .ok () => do
+        for (operation, index) in plan.operations.zipIdx do
+          let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
+          for fields in operation.fieldGroups do
+            bindPublicGuarded guard (← fields.mapM lowerExpr)
+  else rejectLowering "native activity guard schedule length mismatch"
 
 theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
     (fieldsFrame : ∀ item ∈ plan.operations.zipIdx, ∀ fields ∈ item.1.fieldGroups,
@@ -5756,6 +5743,10 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
       (lowerExpr (((plan.activityGuards[item.2]?).getD none).getD (.bool true)))) :
     PreservesOutputCapacityFrame (lowerLedgerOperations plan) := by
   unfold lowerLedgerOperations
+  split
+  case isFalse => exact emit_preservesOutputCapacityFrame _ _
+  split
+  · exact emit_preservesOutputCapacityFrame _ _
   apply forIn_preservesOutputCapacityFrame_of_mem
   intro operationIndex member _
   obtain ⟨operation, index⟩ := operationIndex

@@ -79,7 +79,7 @@ private theorem scalarReturnField_evaluates (ctx : EvalContext) (hash : Hash)
         cases sourceValue <;> simp [number, implementation.modulus, Field.modulus]
       rw [eval_cast_scalar ctx values value ScalarType.bool ScalarType.native sourceValue sourceEvaluation]
       refine ⟨number ScalarType.bool sourceValue, ?_, rfl⟩
-      simp [scalarCast, range]
+      simp [ScalarNormalization.scalarCast, range]
     | uint maximum =>
       have fieldEq : field = .cast .native value := by
         change Except.ok [.cast .native value] = Except.ok [field] at projection
@@ -91,7 +91,7 @@ private theorem scalarReturnField_evaluates (ctx : EvalContext) (hash : Hash)
         simpa [number, sourceNumber?, implementation.modulus] using sourceCanonical.1
       rw [eval_cast_scalar ctx values value (.uint maximum) ScalarType.native sourceValue sourceEvaluation]
       refine ⟨number (.uint maximum) sourceValue, ?_, rfl⟩
-      simp [scalarCast, range]
+      simp [ScalarNormalization.scalarCast, range]
 
 /-- The operand emitted for one scalar return is the value of its sole native
 ABI field under the successful source evaluation. -/

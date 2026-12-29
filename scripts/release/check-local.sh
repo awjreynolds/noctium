@@ -19,9 +19,10 @@ isolated() {
     /usr/bin/sandbox-exec -p "$policy" "$@"
 }
 reject() {
-  local expected=$1
+  local expected=$1 status=0
   shift
-  if isolated "$@" > "$tmp/rejected" 2>&1 || ! grep -iF "$expected" "$tmp/rejected"; then
+  isolated "$@" > "$tmp/rejected" 2>&1 || status=$?
+  if ((status == 0 || status > 127)) || ! grep -iF "$expected" "$tmp/rejected"; then
     cat "$tmp/rejected" >&2
     exit 1
   fi
@@ -30,16 +31,12 @@ reject() {
 test "$(ls -A "$release/bin")" = noctium
 isolated noctium --help > "$tmp/help"
 time isolated noctium new Price | tee "$tmp/new"
-for cmd in report authority localnet; do grep -F "noctium $cmd" "$tmp/help"; done
-grep -F 'noctium authority Price' "$tmp/new"
+for cmd in report localnet; do grep -F "noctium $cmd" "$tmp/help"; done
 grep -F 'noctium test Price' "$tmp/new"
 echo 'PASS installed help and starter advice'
 test -s Price/Brief.json
 cd Price
 reject 'unfilled Brief.json' noctium report . --output report.json
-isolated noctium authority . > "$tmp/authority" 2>&1
-grep 'missing' "$tmp/authority"
-reject 'Choose who' noctium localnet .
 cp Contract.lean "$tmp/original"
 printf '\n#eval IO.FS.readFile "%s/lean-toolchain"\n' "$clone" >> Contract.lean
 reject 'Operation not permitted' noctium test
@@ -59,7 +56,7 @@ mv "$tmp/sums" "$release/SHA256SUMS"
 printf '\n' >> "$release/template/Contract.lean"
 reject 'template/Contract.lean: FAILED' noctium new Other
 sed -i '' '$d' "$release/template/Contract.lean"
-for part in scripts/project-report.ts profiles/pins.json libexec/native_client noctium/.lake/build/lib/lean/Noctium/Testing.olean libexec/noctium-replay; do
+for part in scripts/project-report.ts profiles/pins.json libexec/native_client noctium/.lake/build/lib/lean/Noctium/Testing.olean libexec/noctium-replay sdk/node/project.mjs; do
   mv "$release/$part" "$tmp/part"
   reject "$part: FAILED" noctium test
   mv "$tmp/part" "$release/$part"

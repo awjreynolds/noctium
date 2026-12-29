@@ -7,7 +7,8 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-- One value that a read bound. An inactive read binds a default value. -/
 structure Seen where
@@ -26,7 +27,7 @@ def bindsAll : Effect → Option (List (String × Ty))
   | .listHead _ _ _ _ fields => some fields
   | _ => none
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node} {root : LedgerValue} {ks : List Value}
   {name dst : String} {keys : List PathKey} {fields : List (String × Ty)}
@@ -37,14 +38,14 @@ variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
 def bindAll (ctx : EvalContext) : List (String × Ty) → List Value → Option (List Seen)
   | [], [] => some []
   | (name, ty) :: rest, raw :: vs => (raw.as ty).bind fun t =>
-    if (evaluator% canonical) ctx ty t then
+    if Noctium.canonical ctx ty t then
       (bindAll ctx rest vs).map (⟨name, ty, t, Bool.true⟩ :: ·)
     else none
   | _, _ => none
 
 private theorem fields_result (g : (String × Ty) × Value → Except String (String × Value))
     (same : ∀ name ty raw, result (g ((name, ty), raw)) = (raw.as ty).bind fun t =>
-      if (evaluator% canonical) ctx ty t then some (name, Value.pack ty t) else none)
+      if Noctium.canonical ctx ty t then some (name, Value.pack ty t) else none)
     {vs : List Value} (long : vs.length = fields.length) :
     result ((fields.zip vs).mapM g) = (bindAll ctx fields vs).map (·.map Seen.entry) := by
   induction fields generalizing vs with
@@ -72,7 +73,7 @@ private theorem fields_result (g : (String × Ty) × Value → Except String (St
         exact refused here
       | some t =>
         simp only [typed, Option.bind_some] at here ⊢
-        cases good : (evaluator% canonical) ctx field.2 t with
+        cases good : Noctium.canonical ctx field.2 t with
         | «false» =>
           rw [good] at here
           exact refused here
@@ -106,9 +107,9 @@ private theorem bindAll_long {vs : List Value} (long : vs.length ≠ fields.leng
       | some t => simp only [Option.bind_some, Option.map_none]; split <;> rfl
 
 private theorem bindings_result (vs : List Value) (a b : String) :
-    result ((evaluator% checkedRecordBindings) ctx fields vs a b) =
+    result (checkedRecordBindings ctx fields vs a b) =
       (bindAll ctx fields vs).map (·.map Seen.entry) := by
-  unfold_evaluator checkedRecordBindings
+  unfold checkedRecordBindings
   by_cases long : vs.length = fields.length
   · simp only [long, beq_self_eq_true, ite_true]
     refine fields_result _ (fun name ty raw => ?_) long
@@ -117,7 +118,7 @@ private theorem bindings_result (vs : List Value) (a b : String) :
     | none => rfl
     | some t =>
       simp only [Option.bind_some]
-      cases (evaluator% canonical) ctx ty t <;> rfl
+      cases Noctium.canonical ctx ty t <;> rfl
   · simp only [beq_eq_false_iff_ne.mpr long, bindAll_long long]
     rfl
 
@@ -125,7 +126,7 @@ private theorem bindings_result (vs : List Value) (a b : String) :
 theorem bindAll_typed {vs : List Value} {log : List Seen}
     (bound : bindAll ctx fields vs = some log) :
     log.map Seen.field = fields ∧ ∀ e ∈ log, e.active = Bool.true ∧
-      (evaluator% canonical) ctx e.ty e.value = Bool.true := by
+      Noctium.canonical ctx e.ty e.value = Bool.true := by
   induction fields generalizing vs log with
   | nil => cases vs <;> cases bound; exact ⟨rfl, nofun⟩
   | cons field rest ih =>
@@ -162,13 +163,13 @@ private theorem bindAll_encoded (modulus : ctx.modulus = Field.modulus) {vs : Li
 /-- The fields of the record at a path. -/
 def recordAt (root : LedgerValue) (ks : List Value) (type : Types.CompositeType) :
     Option (List Value) :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.composite found vs) => if found = type then some vs else none
   | _ => none
 
 /-- The fields of the first entry of the list at a path. -/
 def headAt (root : LedgerValue) (ks : List Value) : Option (List Value) :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.list entries) => entries.head?
   | _ => none
 
@@ -183,13 +184,13 @@ private theorem type_beq (a b : Types.CompositeType) : (a == b) = decide (a = b)
 
 /-- The part of a record read that follows the lookup. -/
 private theorem bind_result (vs : List Value) (a b : String) :
-    result ((evaluator% checkedRecordBindings) ctx fields vs a b >>= fun bs =>
+    result (checkedRecordBindings ctx fields vs a b >>= fun bs =>
       Except.ok (env ++ bs, state)) = gathered ctx env state fields (some vs) := by
   have bound := bindings_result (ctx := ctx) (fields := fields) vs a b
   unfold gathered
   rw [Option.bind_some]
   revert bound
-  generalize (evaluator% checkedRecordBindings) ctx fields vs a b = r
+  generalize checkedRecordBindings ctx fields vs a b = r
   cases r <;> cases bindAll ctx fields vs <;> intro bound <;> cases bound <;> rfl
 
 theorem act_readCompositePath {type : Types.CompositeType}
@@ -198,9 +199,9 @@ theorem act_readCompositePath {type : Types.CompositeType}
       gathered ctx env state fields (recordAt root ks type) := by
   unfold act recordAt
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -219,9 +220,9 @@ theorem act_readRecordMapComposite {type : Types.CompositeType}
       gathered ctx env state fields (recordAt root (parents ++ [last]) type) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv recordAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root (parents ++ [last]) with
+  cases treeLookup root (parents ++ [last]) with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -239,10 +240,10 @@ theorem act_listHead {type : Types.CompositeType}
       gathered ctx env state fields (headAt root ks) := by
   unfold act headAt
   unfold runEffectWithEnv
-  unfold_evaluator listPayloadAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold listPayloadAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -255,12 +256,12 @@ theorem act_listHead {type : Types.CompositeType}
 theorem act_fields {effect : Effect} {out : EvalEnv × LedgerState}
     (binds : bindsAll effect = some fields) (ran : act ctx env state effect = .ok out) :
     ∃ log : List Seen, out.1 = env ++ log.map Seen.entry ∧ log.map Seen.field = fields ∧
-      ∀ e ∈ log, e.active = Bool.true ∧ (evaluator% canonical) ctx e.ty e.value = Bool.true := by
+      ∀ e ∈ log, e.active = Bool.true ∧ Noctium.canonical ctx e.ty e.value = Bool.true := by
   have open_ {found : Option (List Value)}
       (acted : result (act ctx env state effect) = gathered ctx env state fields found) :
       ∃ log : List Seen, out.1 = env ++ log.map Seen.entry ∧ log.map Seen.field = fields ∧
         ∀ e ∈ log, e.active = Bool.true ∧
-          (evaluator% canonical) ctx e.ty e.value = Bool.true := by
+          Noctium.canonical ctx e.ty e.value = Bool.true := by
     rw [result_some.mpr ran] at acted
     obtain ⟨log, bound, rfl⟩ := Option.map_eq_some_iff.mp acted.symm
     obtain ⟨_, _, bound⟩ := Option.bind_eq_some_iff.mp bound
@@ -274,7 +275,7 @@ theorem act_fields {effect : Effect} {out : EvalEnv × LedgerState}
     | none =>
       revert ran
       unfold act runEffectWithEnv
-      simp only [at_, show (evaluator% evaluatePath) ctx env _ = _ from path, bind,
+      simp only [at_, show evaluatePath ctx env _ = _ from path, bind,
         Except.bind]
       exact nofun
   case listHead name _ _ _ _ =>
@@ -285,7 +286,7 @@ theorem act_fields {effect : Effect} {out : EvalEnv × LedgerState}
     | none =>
       revert ran
       unfold act runEffectWithEnv
-      simp only [at_, show (evaluator% evaluatePath) ctx env _ = _ from path, bind,
+      simp only [at_, show evaluatePath ctx env _ = _ from path, bind,
         Except.bind]
       exact nofun
   case readRecordMapComposite name _ _ _ _ _ =>
@@ -310,7 +311,7 @@ structure Bundle where
   syms : List Sym
 
 /-- Locate each field and join the fields into one cell. -/
-def readAll (steps : List Step) : List (String × Ty) → Option (List Read × SymCell)
+def readAll (steps : List Constraint) : List (String × Ty) → Option (List Read × SymCell)
   | [] => some ([], ⟨[], []⟩)
   | (name, ty) :: rest => do
     let r ← readOf steps name ty
@@ -318,7 +319,7 @@ def readAll (steps : List Step) : List (String × Ty) → Option (List Read × S
     let (rs, d) ← readAll steps rest
     return (r :: rs, ⟨c.tags ++ d.tags, c.parts ++ d.parts⟩)
 
-def gatherRecord (steps : List Step) (decls : List StateDecl) (name : String) (used : Cells)
+def gatherRecord (steps : List Constraint) (decls : List StateDecl) (name : String) (used : Cells)
     (type : Types.CompositeType) (fields : List (String × Ty)) : Option Bundle := do
   let (i, s) ← place decls name .tree used.tys
   let .record found tys := s | none
@@ -327,7 +328,7 @@ def gatherRecord (steps : List Step) (decls : List StateDecl) (name : String) (u
   return ⟨used, gets, load (slotSym i :: used.cells) [.popeq Bool.false whole]⟩
 
 /-- The head of a list is its first node. -/
-def gatherHead (steps : List Step) (decls : List StateDecl) (name : String) (used : Cells)
+def gatherHead (steps : List Constraint) (decls : List StateDecl) (name : String) (used : Cells)
     (fields : List (String × Ty)) : Option Bundle := do
   let (i, s) ← place decls name .tree used.tys
   guard (s = .list (fields.map Prod.snd))
@@ -336,7 +337,7 @@ def gatherHead (steps : List Step) (decls : List StateDecl) (name : String) (use
     [.index Bool.false [itemSym 0], .popeq Bool.false whole]⟩
 
 /-- The rows and instructions of an effect that binds a record. -/
-def compileGather (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
+def compileGather (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) :
     Effect → Option Bundle
   | .readCompositePath name _ keys type fields => do
     gatherRecord steps decls name (← locateKeys steps Γ keys) type fields
@@ -445,7 +446,7 @@ structure Gathered (ctx : EvalContext) (hash : Hash) (w : Witness) (b : Bundle) 
   moved : run (b.syms.map (·.op w)) m = some m
 
 /-- The read ran on at least one side. On the source side the wires carry its values. -/
-def GatherTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (b : Bundle)
+def GatherTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (b : Bundle)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (m : Machine) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
     ((∀ s ∈ b.syms, s.Fine w) → ∃ last, run (b.syms.map (·.op w)) m = some last)) ∨
@@ -552,7 +553,7 @@ private theorem gatherRecord_agrees (ready : Ready ctx w steps decls Γ env stat
           below, state.events.map eventNode, 0⟩ := load_run ..
   unfold recordAt
   revert look
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none =>
     intro look
     refine ran.trans ?_
@@ -603,7 +604,7 @@ private theorem gatherHead_agrees (ready : Ready ctx w steps decls Γ env state 
           (Bool.true, .array xs) :: below, state.events.map eventNode, 0⟩ := load_run ..
   unfold headAt
   revert look
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none =>
     intro look
     refine ran.trans ?_

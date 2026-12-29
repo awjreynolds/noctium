@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Compile every Lean file in tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
+"""Compile every Lean file in contracts/, tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
+
+Name files to compile only those. Their imports are compiled again first, so an old module file
+in .lake cannot crash them or change their result.
 
 With --all, compile every file there except the exercise solutions. Both leave out the files
 in PREPARED: only a script or a workflow step can prepare what those read or import, so each
@@ -27,6 +30,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -34,8 +38,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
+headers = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
+read_imports = headers["read"]
+local_source = headers["local_source"]
 EXPECTED = Path("tests/lean-expected-failures.json")
-CHECKED = ("tests/", "proofs/", "examples/", "scripts/", "sdk/")
+CHECKED = ("contracts/", "tests/", "proofs/", "examples/", "scripts/", "sdk/")
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
 UNIT_TESTS = "tests/test_"
 PREPARED = {
@@ -48,7 +55,15 @@ PREPARED = {
         "native-proofs:native-row-checks", "scripts/proofs/replay-always-on-rewrites.py"),
     "scripts/proofs/TicketPairReceipt.lean": (
         "native-proofs:native-row-checks", "scripts/proofs/replay-ticket-pair.py"),
+    "scripts/proofs/CompareEffectMachine.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/CompareEffectRows.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/EffectCallReplay.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/EffectCallPlanReplay.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/OwnedCalls.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/HelperLowering.lean": (
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
@@ -63,6 +78,7 @@ PREPARED = {
 }
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
+EXERCISE_JOB = "ci:review-workflow"
 OPEN_PROOFS = {
     "tests/exercises/start/BoothProof.lean": 2,
     "tests/exercises/start/ClaimProperty.lean": 5,
@@ -114,13 +130,14 @@ CELL_WARNINGS = {
     "tests/scalars/GuardedScalarCandidateFrame.lean": [("MixedGuardedScalarCandidateFrame", "nonce")],
 }
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
-MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
-IMPORT = re.compile(r"^(?:public )?import ([\w.]+)", re.MULTILINE)
+MODULE = re.compile(r"(?<![\w./])(?:contracts|tests|proofs|examples|scripts)(?:\.\w+)+")
+LIBRARIES = {"Noctium", "Lean", "LeanExport", "Std", "Init", "Lake"}
 COMMENT = re.compile(r"^\s*(?:#|//).*$", re.MULTILINE)
 ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
 WARNING = re.compile(r"^\S+:\d+:\d+: warning(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
 OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
+TIMED_OUT = 124
 
 
 def repository_files(root: Path) -> list[str]:
@@ -137,16 +154,24 @@ def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
     were the root.
     """
     found = {}
-    for source in lean:
+    for source, modules in read_imports(root, sorted(lean)).items():
         local = {}
-        for module in IMPORT.findall((root / source).read_text()):
-            path = module.replace(".", "/") + ".lean"
-            for candidate in (path, "tests/" + path, str(Path(source).parent / path)):
-                if candidate in lean and not candidate.startswith("Noctium"):
-                    local[module] = candidate
-                    break
+        for module in modules:
+            candidate = local_source(source, module, lean)
+            if candidate and not candidate.startswith("Noctium"):
+                local[module] = candidate
         found[source] = local
     return found
+
+
+def unresolved(root: Path, graph: dict[str, dict[str, str]], sources: set[str]) -> list[str]:
+    """Name each import that is no library and no file here, which an old module file would hide."""
+    return [
+        f"{source} imports {module}, which is no file here"
+        for source, modules in read_imports(root, sorted(sources)).items()
+        for module in modules
+        if module not in graph[source] and module.split(".")[0] not in LIBRARIES
+    ]
 
 
 def runners(root: Path) -> list[str]:
@@ -203,8 +228,20 @@ def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[
     return found
 
 
+def ended(code: int) -> str:
+    """Say how a run ended that gave neither an answer nor a refusal."""
+    if code == TIMED_OUT:
+        return "timeout"
+    number = -code if code < 0 else code - 128
+    if number in set(signal.Signals):
+        return f"crashed with {signal.Signals(number).name}"
+    return f"exit code {code}"
+
+
 def problem(source: str, code: int, output: str, errors: list[str]) -> str | None:
     """Explain why a result is wrong. The errors must match one for one, in order."""
+    if code not in (0, 1):
+        return f"did not finish: {ended(code)}\n{output}"
     warnings = WARNING.findall(output)
     expected = OPEN_PROOFS.get(source, 0)
     expected_warnings = [OPEN_PROOF] * expected + [
@@ -250,7 +287,7 @@ def compile_file(
             timeout=TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        return 124, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
+        return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
     return result.returncode, result.stdout, time.monotonic() - started
 
 
@@ -278,12 +315,19 @@ def library_modules(files: list[str]) -> list[str]:
     ]
 
 
-def lean_command(scratch: Path) -> list[str]:
-    """Build the library and load the compiled compiler.
+def imported_modules(sources: set[str]) -> list[str]:
+    """Name the library modules that these files import."""
+    found = {name for names in read_imports(ROOT, sorted(sources)).values() for name in names}
+    return sorted(name for name in found if name.split(".")[0] == "Noctium")
+
+
+def lean_command(scratch: Path, modules: list[str] | None = None) -> list[str]:
+    """Build these modules and load the compiled compiler.
 
     Without the compiled library, Lean interprets the compiler and large circuits take minutes.
     """
-    modules = library_modules(repository_files(ROOT))
+    if modules is None:
+        modules = library_modules(repository_files(ROOT))
     build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
     subprocess.run(build, check=True)
 
@@ -304,6 +348,7 @@ def emit_token(sources: list[str], scratch: Path) -> None:
     """Compile the confidential token now if a source reads its artifacts."""
     if not any(TOKEN_FIXTURE in (ROOT / source).read_text() for source in sources):
         return
+    subprocess.run(["lake", "build", "noctium"], check=True)
     output = scratch / "token-artifacts"
     command = [".lake/build/bin/noctium", "compile", "examples/openzeppelin/ConfidentialToken.lean"]
     command += ["--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"]
@@ -340,18 +385,56 @@ def compile_jobs(
     return failures
 
 
-def check(jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int) -> int:
+def check(
+    jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int, modules: list[str]
+) -> int:
     parent = ROOT / "build/experiments"
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent, prefix="unrun-lean.") as directory:
         scratch = Path(directory)
-        lean = lean_command(scratch)
+        lean = lean_command(scratch, modules)
         emit_token([source for _, source in jobs], scratch)
         return compile_jobs(lean, jobs, expected, workers, scratch)
 
 
+def check_imports(graph, jobs, expected, workers, *, all_library=False, extra_modules=()):
+    compiled = {source for _, source in jobs}
+    if missing := unresolved(ROOT, graph, compiled):
+        raise SystemExit("\n".join(missing))
+    modules = library_modules(sorted(graph)) if all_library else imported_modules(compiled)
+    return check(jobs, expected, workers, sorted(set(modules).union(extra_modules)))
+
+
+def check_selected(sources: list[str], *, all_library: bool = False) -> int:
+    files = {name for name in repository_files(ROOT) if name.endswith(".lean")}
+    graph = imports(ROOT, files)
+    jobs = jobs_for(sources, graph)
+    if missing := set(sources) - {source for _, source in jobs}:
+        raise ValueError(f"Missing Lean jobs: {sorted(missing)}")
+    failures = check_imports(graph, jobs, {}, 4, all_library=all_library)
+    print(f"{len(sources)} selected modules, {len(jobs)} files including imports, {failures} failures")
+    return failures
+
+
+def preflight(root: Path, graph: dict[str, dict[str, str]]) -> dict[str, dict]:
+    """Return the expected failures. Refuse a missing expected file and a prepared file without its job."""
+    expected = json.loads((root / EXPECTED).read_text())
+    if missing := sorted((set(expected) | set(CELL_WARNINGS)) - set(graph)):
+        raise SystemExit(f"diagnostic expectations name missing files: {missing}")
+    if gone := unprepared(root, PREPARED):
+        raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
+    return expected
+
+
+def separate_jobs(names: set[str]) -> dict[str, str]:
+    """Name the job of each given file that this check cannot compile."""
+    return {name: PREPARED[name][0] if name in PREPARED else EXERCISE_JOB
+            for name in names if name in PREPARED or name.startswith(EXERCISES)}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
@@ -359,20 +442,25 @@ def main() -> int:
     os.chdir(ROOT)
     files = repository_files(ROOT)
     graph = imports(ROOT, {name for name in files if name.endswith(".lean")})
-    expected = json.loads(EXPECTED.read_text())
-    if missing := sorted((set(expected) | set(CELL_WARNINGS)) - set(graph)):
-        raise SystemExit(f"diagnostic expectations name missing files: {missing}")
-    if gone := unprepared(ROOT, PREPARED):
-        raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
+    expected = preflight(ROOT, graph)
+    if refused := sorted(set(args.files) - every(graph)):
+        raise SystemExit(f"cannot compile these files alone: {refused}")
     selected = every(graph) if args.all else set(unrun(ROOT, graph))
-    sources = sorted(selected | set(expected))
+    sources = sorted(set(args.files) or selected | set(expected))
     if args.list:
         print("\n".join(sources))
         return 0
     started = time.monotonic()
-    failures = check(jobs_for(sources, graph), expected, args.jobs)
+    jobs = jobs_for(sources, graph)
+    compiled = {source for _, source in jobs}
+    if missing := unresolved(ROOT, graph, compiled):
+        raise SystemExit("\n".join(missing))
+    modules = library_modules(files)
+    if args.files:
+        modules = imported_modules(compiled)
+    failures = check(jobs, expected, args.jobs, modules)
     print(
-        f"{len(sources)} Lean files checked, {len(expected)} expected to fail, "
+        f"{len(sources)} Lean files checked, {len(set(expected) & set(sources))} expected to fail, "
         f"{failures} wrong, in {time.monotonic() - started:.0f}s"
     )
     return 1 if failures else 0

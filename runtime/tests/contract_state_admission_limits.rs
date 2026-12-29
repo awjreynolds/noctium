@@ -36,8 +36,10 @@ fn representative_one_mib_opaque_state_fits_dedicated_state_limit() {
         StateValue::Cell(Sp::new(AlignedValue::from(1u64))),
     ];
 
-    let mut contract = ContractState::<Db>::default();
-    contract.data = ChargedState::new(StateValue::Array(slots.into()));
+    let contract = ContractState::<Db> {
+        data: ChargedState::new(StateValue::Array(slots.into())),
+        ..Default::default()
+    };
     let mut tagged = Vec::new();
     tagged_serialize(&contract, &mut tagged).expect("tagged state encoding");
 

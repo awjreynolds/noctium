@@ -72,7 +72,9 @@ def internal_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         if name.endswith(".lean"):
             text = (root / name).read_text()
             codes[name] = plain(text) if "Internal" in text else ""
-            reached[name] = imports(name, text)
+            reached[name] = []
+    for name, line, target in imports(root, list(codes)):
+        reached[name].append((line, target))
     used: set[tuple[str, str]] = set()
     for name, code in codes.items():
         module = module_name(name)

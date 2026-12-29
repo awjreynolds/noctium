@@ -41,10 +41,8 @@ def driver(work):
         shutil.copy(ROOT / "runtime" / name, runtime)
     for name in ("src", "web", "examples", "tests/common", "tests/fixtures"):
         (runtime / name).symlink_to(ROOT / "runtime" / name)
-    proof = (ROOT / "runtime/src/proof.rs").read_text()
-    preview = proof.index("struct CallPreview<")
-    end_preview = proof.index("#[derive(serde::Deserialize)]", preview)
-    (tests / "preview.rs").write_text(proof[preview:end_preview])
+    preview = (ROOT / "runtime/src/proof/gas_preview.rs").read_text()
+    (tests / "preview.rs").write_text(preview[preview.index("pub(super) struct CallPreview<"):])
     fixture = (ROOT / "runtime/tests/confidential_token.rs").read_text()
     start = fixture.index("    let alice_account_secret", fixture.index("fn confidential_token_transfer_native_observation()"))
     end = fixture.index("    let output = serde_json::to_string(&result)?;", start)
@@ -87,7 +85,7 @@ def check_cost(directory, entries, probe):
                                         text=True, capture_output=True)
                 verb = "exceed" if key == "rows" else "exceeds"
                 message = f"{name} {key} {verb} baseline {limit}"
-                if not result.returncode or message not in result.stdout:
+                if result.returncode != 1 or message not in result.stdout:
                     raise ValueError(f"expected {message}, got {result.stdout}")
                 print("PASS", message, file=sys.stderr)
 

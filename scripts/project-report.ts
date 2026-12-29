@@ -4,7 +4,8 @@ import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSy
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
 import { finalizedRows } from "./project-receipts.mjs"
-import { authority, cli, declaration, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
+import { sessionDirectory } from "../sdk/node/project.mjs"
+import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
 const notPacked = "not a pack, other files in the directory are unchecked"
 const summary = "Verification report. Recomputed local source, front executable and artifact hashes, theorem dependencies and available tests. This is not an audit or approval. Source proofs cover neither emitted circuits nor ledger execution."
@@ -419,11 +420,6 @@ export function stagePack(project: string, work: string, sources: string[]) {
   }
   publicFile(project, "Brief.json")
   files.set("Brief.json", JSON.stringify(brief(project), null, 2) + "\n")
-  if (existsSync(join(project, "authority.txt"))) {
-    publicFile(project, "authority.txt")
-    declaration(project)
-    files.set("authority.txt", readFileSync(join(project, "authority.txt"), "utf8").trim() + "\n")
-  }
   if (existsSync(join(project, "localnet.txt"))) {
     const { Deploy, Call, additionalCalls } = finalizedRows(publicFile(project, "localnet.txt").toString())
     files.set("localnet.txt", [Deploy, Call, ...additionalCalls].map(({ height, transactionId }, i) =>
@@ -444,6 +440,57 @@ function writePack(path: string, files: Files) {
     rmSync(path, { recursive: true, force: true })
     throw error
   }
+}
+
+type Revision = {
+  source: string, bundle: string, transaction: string, block: {height: string, hash: string},
+  authority: {threshold: number, counter: number, committee: string[]}
+}
+
+export function deploymentEvidence(record: {address: string, revisions: Revision[]} | null, source: string) {
+  if (record === null) return { choice: missing }
+  const exact = (value: object, keys: string) => value && Object.keys(value).sort().join(" ") === keys
+  const hash = (value: string) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
+  if (!exact(record, "address revisions") || !hash(record.address) ||
+      !Array.isArray(record.revisions) || !record.revisions.length) fail("invalid deployment record")
+  for (const [index, row] of record.revisions.entries()) {
+    if (!exact(row, "authority block bundle source transaction") || !hash(row.bundle) || !hash(row.source) ||
+        !hash(row.transaction) || !exact(row.block, "hash height") || !hash(row.block.hash) ||
+        typeof row.block.height !== "string" || !/^[1-9][0-9]{0,19}$/.test(row.block.height) ||
+        BigInt(row.block.height) >= 1n << 64n || !exact(row.authority, "committee counter threshold"))
+      fail("invalid deployment revision")
+    const {threshold, counter, committee} = row.authority
+    if (!Number.isSafeInteger(threshold) || threshold < 1 || !Array.isArray(committee) ||
+        threshold > Math.max(1, committee.length) || counter !== index ||
+        new Set(committee).size !== committee.length || committee.some(key => typeof key !== "string" ||
+          !/^(schnorr:|ecdsa:0[23])[0-9a-f]{64}$/.test(key))) fail("invalid deployment authority")
+  }
+  const latest = record.revisions.at(-1)!
+  if (latest.source !== source) fail("Deployment source differs. Use deploy --new for a fresh deployment.")
+  const {threshold, counter, committee} = latest.authority
+  return { choice: committee.length ? threshold + " of " + committee.length + " keys at counter " + counter :
+    "locked at counter " + counter, deployment: record }
+}
+
+function localDeployment(project: string) {
+  const journal = sessionDirectory(project)
+  if (existsSync(journal)) {
+    try {
+      return JSON.parse(run(join(bin, release ? "native_client" : "examples/native_client"), ["--project-record", journal]))
+    } catch { fail("Cannot validate local deployment record") }
+  }
+  return undefined
+}
+
+export function recordedDeployment(project: string, checking: boolean, local = localDeployment(project)) {
+  const exported = join(project, "deployment.json")
+  if (checking && lstatSync(exported, {throwIfNoEntry:false})) {
+    publicFile(project, "deployment.json")
+    const portable = read(exported)
+    if (local !== undefined && difference(local, portable)) fail("Deployment copy differs from local journal")
+    return portable
+  }
+  return local ?? null
 }
 
 function main([project, action, file, ...rest]: string[]) {
@@ -477,7 +524,9 @@ function main([project, action, file, ...rest]: string[]) {
         }
       }
     }
-    const maintenanceAuthority = declaration(project)
+    const deployment = recordedDeployment(original, action === "--check")
+    const maintenanceAuthority = deploymentEvidence(deployment, evidence.source["Contract.lean"])
+    if (pack && deployment) pack.files.set("deployment.json", JSON.stringify(deployment, null, 2) + "\n")
     const packFiles = pack ? Object.fromEntries([...pack.files].map(([name, bytes]) => [name, sha256(bytes)])) :
       checked?.packFiles ?? notPacked
     const report = { summary, warning, schema: 5, packFiles,
@@ -492,7 +541,7 @@ function main([project, action, file, ...rest]: string[]) {
     console.log(report.assumptions)
     for (const [theorem, sentence] of Object.entries(contractBrief.ruleDescriptions ?? {}))
       console.log(theorem + " author description: " + sentence)
-    console.log(maintenanceAuthority.choice, maintenanceAuthority.cost, maintenanceAuthority.status)
+    console.log("Recorded replacement authority", maintenanceAuthority.choice)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
@@ -547,12 +596,14 @@ function main([project, action, file, ...rest]: string[]) {
 
 if (import.meta.main) try {
   const [command, project, ...args] = process.argv.slice(2)
-  if (command === "authority") authority(project, args)
-  else if (command === "localnet") {
+  if (command === "localnet") {
     const { localnet } = await import("./project-localnet.ts")
     await localnet(project, args)
   } else if (command === "report") main([project, ...args])
-  else fail("expected authority, localnet or report")
+  else if (["node", "deploy", "call", "read"].includes(command)) {
+    const { session } = await import("./project-session.ts")
+    await session(process.argv.slice(2))
+  } else fail("expected localnet, report, node, deploy, call or read")
 } catch (error) {
   console.error(error instanceof Error ? error.message : "report failed")
   process.exitCode = 1

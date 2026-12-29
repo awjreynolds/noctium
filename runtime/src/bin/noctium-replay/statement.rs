@@ -10,6 +10,7 @@ use storage::arena::Sp;
 use transient_crypto::{
     curve::Fr,
     fab::{AlignedValueExt, AlignmentExt},
+    merkle_tree::MerkleTree,
     repr::FieldRepr,
 };
 
@@ -77,6 +78,18 @@ impl Fields<'_> {
             (0, 0) => Ok(StateValue::Null),
             (1, 0) => Ok(StateValue::Cell(Sp::new(self.aligned()?))),
             (2, 0) => Ok(StateValue::Map(storage::storage::HashMap::new())),
+            (2, 1) => {
+                let key = self.aligned()?;
+                if self.number()? != 0 {
+                    return Err(Unread::Unsupported);
+                }
+                Ok(StateValue::Map(
+                    [(key, StateValue::Null)].into_iter().collect(),
+                ))
+            }
+            (4, height @ 2..=32) => Ok(StateValue::BoundedMerkleTree(MerkleTree::blank(
+                height as u8,
+            ))),
             (3, length) if length <= 16 => {
                 let mut items = Vec::new();
                 for _ in 0..length {
@@ -101,6 +114,7 @@ impl Fields<'_> {
             0x06 => Op::And,
             0x07 => Op::Or,
             0x08 => Op::Neg,
+            0x09 => Op::Log,
             0x0a => Op::Root,
             0x0b => Op::Pop,
             0x0c | 0x0d => Op::Popeq {
@@ -120,8 +134,18 @@ impl Fields<'_> {
                     .try_into_checked()
                     .map_err(|_| Unread::Malformed)?,
             },
+            0x12 => Op::Branch {
+                skip: self.number()?,
+            },
+            0x13 => Op::Jmp {
+                skip: self.number()?,
+            },
             0x14 => Op::Add,
             0x15 => Op::Sub,
+            0x16 | 0x17 => Op::Concat {
+                cached: code == 0x17,
+                n: self.number()?,
+            },
             0x18 => Op::Member,
             0x19 | 0x1a => Op::Rem {
                 cached: code == 0x1a,
@@ -213,3 +237,7 @@ pub(super) fn reads(statement: &[Fr], before: &QueryContext<Db>) -> Option<Vec<F
             + 1;
     }
 }
+
+#[cfg(test)]
+#[path = "statement_tests.rs"]
+mod tests;

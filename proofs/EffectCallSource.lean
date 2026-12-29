@@ -29,7 +29,7 @@ variable {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {name dst : S
 /-- An encoded value has its declared type and is canonical. -/
 theorem encodeValue_typed (modulus : ctx.modulus = Field.modulus) {ty : Ty} {v : Value} {c : Cell}
     (found : encodeValue ty v = some c) : ∃ t, v = Value.pack ty t ∧ v.as ty = some t ∧
-      (evaluator% canonical) ctx ty t = Bool.true := by
+      Noctium.canonical ctx ty t = Bool.true := by
   unfold encodeValue at found
   split at found <;> try contradiction
   · rw [Option.ite_none_right_eq_some] at found
@@ -57,14 +57,14 @@ def dropTree (k : Value) : LedgerValue → Option LedgerValue
   | _ => none
 
 theorem treeSet_snoc (value : LedgerValue) (k : Value) (ks : List Value) (root : LedgerValue) :
-    (evaluator% treeSet) root (ks ++ [k]) value = treeChange (putTree k value) root ks := by
+    treeSet root (ks ++ [k]) value = treeChange (putTree k value) root ks := by
   induction ks generalizing root with
   | nil =>
-    unfold_evaluator treeSet
+    unfold treeSet
     cases root <;> rfl
   | cons j ks ih =>
     rw [List.cons_append]
-    unfold_evaluator treeSet
+    unfold treeSet
     cases root <;> try rfl
     rename_i entries
     have more : (ks ++ [k]).isEmpty = Bool.false := by cases ks <;> rfl
@@ -76,10 +76,10 @@ theorem treeSet_snoc (value : LedgerValue) (k : Value) (ks : List Value) (root :
       cases treeChange (putTree k value) child ks <;> rfl
 
 theorem treeRemove_snoc (k : Value) (ks : List Value) (root : LedgerValue) :
-    (evaluator% treeRemove) root (ks ++ [k]) = treeChange (dropTree k) root ks := by
+    treeRemove root (ks ++ [k]) = treeChange (dropTree k) root ks := by
   induction ks generalizing root with
   | nil =>
-    unfold_evaluator treeRemove
+    unfold treeRemove
     cases root <;> rfl
   | cons j ks ih =>
     obtain ⟨a, rest, more⟩ : ∃ a rest, ks ++ [k] = a :: rest := by
@@ -88,7 +88,7 @@ theorem treeRemove_snoc (k : Value) (ks : List Value) (root : LedgerValue) :
       | cons x xs => exact ⟨_, _, rfl⟩
     rw [List.cons_append]
     rw [more] at ih ⊢
-    unfold_evaluator treeRemove
+    unfold treeRemove
     cases root <;> try rfl
     rename_i entries
     simp only [treeChange, ih]
@@ -99,41 +99,41 @@ theorem treeRemove_snoc (k : Value) (ks : List Value) (root : LedgerValue) :
       cases treeChange (dropTree k) child ks <;> rfl
 
 theorem treeMember_snoc (k : Value) (ks : List Value) (root : LedgerValue) :
-    result ((evaluator% treeMember) root (ks ++ [k])) =
-      match (evaluator% treeLookup) root ks with
+    result (treeMember root (ks ++ [k])) =
+      match treeLookup root ks with
       | some (.map entries) => some (entries.lookup k).isSome
       | _ => none := by
-  unfold_evaluator treeMember
+  unfold treeMember
   have more : (ks ++ [k]).isEmpty = Bool.false := by cases ks <;> rfl
   have front : (ks ++ [k]).take ((ks ++ [k]).length - 1) = ks := by simp
   simp only [more, front, Bool.false_eq_true, ite_false, List.getLast?_append,
     List.getLast?_singleton, Option.some_or]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some parent => cases parent <;> rfl
 
 /-- A change at a path reads the old value, then stores the new one. -/
 theorem treeChange_set (F : LedgerValue → Option LedgerValue) (ks : List Value)
     (root : LedgerValue) : treeChange F root ks =
-      ((evaluator% treeLookup) root ks).bind fun v => (F v).bind fun v' =>
-        (evaluator% treeSet) root ks v' := by
+      (treeLookup root ks).bind fun v => (F v).bind fun v' =>
+        treeSet root ks v' := by
   induction ks generalizing root with
   | nil =>
     rw [treeLookup_nil, Option.bind_some]
     unfold treeChange
-    unfold_evaluator treeSet
+    unfold treeSet
     cases F root <;> rfl
   | cons k ks ih =>
     cases root <;> try rfl
     rename_i entries
     rw [treeLookup_cons]
     unfold treeChange
-    unfold_evaluator treeSet
+    unfold treeSet
     cases there : entries.lookup k with
     | none => rfl
     | some child =>
       simp only [Option.bind_some, ih]
-      cases found : (evaluator% treeLookup) child ks with
+      cases found : treeLookup child ks with
       | none => rfl
       | some v =>
         simp only [Option.bind_some]
@@ -143,12 +143,12 @@ theorem treeChange_set (F : LedgerValue → Option LedgerValue) (ks : List Value
           simp only [Option.bind_some]
           cases ks with
           | nil =>
-            unfold_evaluator treeSet
+            unfold treeSet
             rfl
           | cons j ks =>
             simp only [there, List.isEmpty_cons, Bool.false_eq_true, ite_false,
               Option.bind_eq_bind, Option.bind_some]
-            cases (evaluator% treeSet) child (j :: ks) v' <;> rfl
+            cases treeSet child (j :: ks) v' <;> rfl
 
 /-! ### Stored values -/
 
@@ -269,7 +269,7 @@ private theorem result_bind {α β : Type} (r : Except String α) (f : α → Ex
 theorem act_readCell {ty : Ty} {t : ty.Denote}
     (at_ : state.cells.lookup name = some (Value.pack ty t))
     (typed : (Value.pack ty t).as ty = some t)
-    (good : (evaluator% canonical) ctx ty t = Bool.true) :
+    (good : Noctium.canonical ctx ty t = Bool.true) :
     act ctx env state (.readCell name dst ty) =
       .ok ((dst, Value.pack ty t) :: env, state) := by
   unfold act runEffectWithEnv
@@ -288,7 +288,7 @@ theorem act_readMap {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
     (at_ : state.maps.lookup name = some entries) :
     result (act ctx env state (.readMap name dst keyTy ty e)) =
       ((entries.lookup (Value.pack keyTy k)).bind (·.as ty)).bind fun t =>
-        if (evaluator% canonical) ctx ty t then some ((dst, Value.pack ty t) :: env, state)
+        if Noctium.canonical ctx ty t then some ((dst, Value.pack ty t) :: env, state)
         else none := by
   unfold act runEffectWithEnv
   simp only [at_, key, bind, Except.bind, pure, Except.pure]
@@ -300,14 +300,14 @@ theorem act_readMap {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
     | none => rfl
     | some t =>
       simp only [Option.bind_some]
-      cases (evaluator% canonical) ctx ty t <;> rfl
+      cases Noctium.canonical ctx ty t <;> rfl
 
 theorem act_readMember {keyTy ty : Ty} {e : Expr keyTy} {k : keyTy.Denote}
     {entries : List (Value × Value)} (key : e.eval ctx env = .ok k)
     (at_ : state.maps.lookup name = some entries)
     (typed : ∀ e ∈ entries, ∃ a b, e.1.as keyTy = some a ∧ e.2.as ty = some b ∧
-      (evaluator% canonical) ctx keyTy a = Bool.true ∧
-      (evaluator% canonical) ctx ty b = Bool.true) :
+      Noctium.canonical ctx keyTy a = Bool.true ∧
+      Noctium.canonical ctx ty b = Bool.true) :
     act ctx env state (.readMember name dst keyTy ty e) =
       .ok ((dst, .bool (entries.lookup (Value.pack keyTy k)).isSome) :: env, state) := by
   unfold act runEffectWithEnv
@@ -357,24 +357,24 @@ theorem act_emitEvent {kind : EventKind}
 
 /-- The evaluator reads the keys before it reads or changes a tree. -/
 abbrev Keys (ctx : EvalContext) (env : EvalEnv) (keys : List PathKey) (ks : List Value) : Prop :=
-  (evaluator% evaluatePath) ctx env keys = .ok ks
+  evaluatePath ctx env keys = .ok ks
 
 /-- The evaluator reads each field of a record and refuses a value outside its type. -/
 abbrev Fields (ctx : EvalContext) (env : EvalEnv) (values : List LedgerFieldExpr)
     (vs : List Value) : Prop :=
-  values.mapM ((evaluator% evalLedgerField) ctx env) = .ok vs
+  values.mapM (evalLedgerField ctx env) = .ok vs
 
 theorem field_eval {ty : Ty} (e : Expr ty) :
-    (evaluator% evalLedgerField) ctx env (.mk ty e) = e.eval ctx env >>= fun v =>
-      if (evaluator% canonical) ctx ty v then .ok (Value.pack ty v)
+    evalLedgerField ctx env (.mk ty e) = e.eval ctx env >>= fun v =>
+      if Noctium.canonical ctx ty v then .ok (Value.pack ty v)
       else .error "noncanonical ledger record field" := by
-  unfold_evaluator evalLedgerField
+  unfold evalLedgerField
   dsimp only
   cases e.eval ctx env with
   | error _ => rfl
   | ok v =>
     simp only [bind, Except.bind]
-    cases (evaluator% canonical) ctx ty v <;> rfl
+    cases Noctium.canonical ctx ty v <;> rfl
 
 /-- The payload that the source keeps for one record key field. -/
 def payloadOf : Value → Except String (List Nat)
@@ -387,13 +387,13 @@ def payloadOf : Value → Except String (List Nat)
   | _ => .error "unsupported record Set key field"
 
 theorem record_eval (values : List LedgerFieldExpr) :
-    (evaluator% evaluateRecordKey) ctx env values = (values.mapM fun value =>
-      (evaluator% evalLedgerField) ctx env value >>= fun v => payloadOf v >>= fun payload =>
+    evaluateRecordKey ctx env values = (values.mapM fun value =>
+      evalLedgerField ctx env value >>= fun v => payloadOf v >>= fun payload =>
         .ok (value.ty, payload)) >>= fun fields => .ok (.record fields) := by
-  unfold_evaluator evaluateRecordKey
+  unfold evaluateRecordKey
   congr 1
   refine congrArg (values.mapM ·) (funext fun value => ?_)
-  cases (evaluator% evalLedgerField) ctx env value with
+  cases evalLedgerField ctx env value with
   | error _ => rfl
   | ok v => cases v <;> rfl
 
@@ -413,10 +413,10 @@ private theorem payload_field {ty : Ty} {v : Value} {c : Cell}
 /-- Fields with an encoding make a record key with the same fields. -/
 theorem record_key {values : List LedgerFieldExpr} {vs : List Value} {c : Cell}
     (found : Fields ctx env values vs) (enc : encodeFields (values.map (·.ty)) vs = some c) :
-    ∃ fields, (evaluator% evaluateRecordKey) ctx env values = .ok (.record fields) ∧
+    ∃ fields, evaluateRecordKey ctx env values = .ok (.record fields) ∧
       fields.mapM fieldValue = some vs := by
   suffices ∃ fields, (values.mapM fun value =>
-      (evaluator% evalLedgerField) ctx env value >>= fun v => payloadOf v >>= fun payload =>
+      evalLedgerField ctx env value >>= fun v => payloadOf v >>= fun payload =>
         Except.ok (value.ty, payload)) = .ok fields ∧ fields.mapM fieldValue = some vs by
     obtain ⟨fields, ran, same⟩ := this
     exact ⟨fields, by rw [record_eval, ran]; rfl, same⟩
@@ -425,10 +425,10 @@ theorem record_key {values : List LedgerFieldExpr} {vs : List Value} {c : Cell}
   | cons value values ih =>
     unfold Fields at found
     rw [List.mapM_cons] at found
-    cases here : (evaluator% evalLedgerField) ctx env value with
+    cases here : evalLedgerField ctx env value with
     | error _ => rw [here] at found; cases found
     | ok v =>
-      cases others : values.mapM ((evaluator% evalLedgerField) ctx env) with
+      cases others : values.mapM (evalLedgerField ctx env) with
       | error _ => rw [here, others] at found; cases found
       | ok us =>
         rw [here, others] at found
@@ -446,11 +446,11 @@ theorem record_key {values : List LedgerFieldExpr} {vs : List Value} {c : Cell}
 
 /-- A record key that evaluates has fields that evaluate. -/
 theorem record_fields {values : List LedgerFieldExpr} {k : Value}
-    (ran : (evaluator% evaluateRecordKey) ctx env values = .ok k) :
+    (ran : evaluateRecordKey ctx env values = .ok k) :
     ∃ vs, Fields ctx env values vs := by
   rw [record_eval] at ran
   cases each : (values.mapM fun value =>
-      (evaluator% evalLedgerField) ctx env value >>= fun v => payloadOf v >>= fun payload =>
+      evalLedgerField ctx env value >>= fun v => payloadOf v >>= fun payload =>
         Except.ok (value.ty, payload)) with
   | error _ => rw [each] at ran; cases ran
   | ok fields =>
@@ -460,7 +460,7 @@ theorem record_fields {values : List LedgerFieldExpr} {k : Value}
     | nil => exact ⟨[], rfl⟩
     | cons value values ih =>
       rw [List.mapM_cons] at each ⊢
-      cases here : (evaluator% evalLedgerField) ctx env value with
+      cases here : evalLedgerField ctx env value with
       | error _ => rw [here] at each; cases each
       | ok v =>
         rw [here] at each
@@ -476,15 +476,15 @@ theorem record_fields {values : List LedgerFieldExpr} {k : Value}
 theorem act_readPath {ty : Ty} (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.readPath name dst keys ty)) =
-      match (evaluator% treeLookup) root ks with
+      match treeLookup root ks with
       | some (.scalar raw) => (raw.as ty).bind fun t =>
-        if (evaluator% canonical) ctx ty t then some ((dst, Value.pack ty t) :: env, state)
+        if Noctium.canonical ctx ty t then some ((dst, Value.pack ty t) :: env, state)
         else none
       | _ => none := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -494,26 +494,26 @@ theorem act_readPath {ty : Ty} (path : Keys ctx env keys ks)
     | none => rfl
     | some t =>
       simp only [Option.bind_some]
-      cases (evaluator% canonical) ctx ty t <;> rfl
+      cases Noctium.canonical ctx ty t <;> rfl
 
 theorem act_memberPath (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.memberPath name dst keys)) =
-      (result ((evaluator% treeMember) root ks)).map fun b => ((dst, .bool b) :: env, state) := by
+      (result (treeMember root ks)).map fun b => ((dst, .bool b) :: env, state) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeMember) root ks <;> rfl
+  cases treeMember root ks <;> rfl
 
 theorem act_counterRead (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.counterRead name dst keys)) =
-      (result ((evaluator% counterValueAt) ctx root ks)).map fun n =>
+      (result (counterValueAt ctx root ks)).map fun n =>
         ((dst, .uint (2 ^ 64 - 1) n) :: env, state) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% counterValueAt) ctx root ks <;> rfl
+  cases counterValueAt ctx root ks <;> rfl
 
 /-- A write that replaces the tree of a state. -/
 def written (env : EvalEnv) (state : LedgerState) (name : String) (next : Option LedgerValue) :
@@ -524,11 +524,11 @@ theorem act_putPath {ty : Ty} {e : Expr ty} {t : ty.Denote}
     (path : Keys ctx env keys ks) (value : e.eval ctx env = .ok t)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.insertPath name keys ty e)) = written env state name
-      ((evaluator% treeSet) root ks (.scalar (Value.pack ty t))) := by
+      (treeSet root ks (.scalar (Value.pack ty t))) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+  simp only [at_, show evaluatePath ctx env keys = _ from path, value,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root ks (.scalar (Value.pack ty t)) <;> rfl
+  cases treeSet root ks (.scalar (Value.pack ty t)) <;> rfl
 
 theorem act_writePath {ty : Ty} {e : Expr ty} :
     act ctx env state (.writePath name keys ty e) =
@@ -538,52 +538,52 @@ theorem act_writePath {ty : Ty} {e : Expr ty} :
 
 theorem act_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))} {limit : Nat}
     (path : Keys ctx env keys ks) (value : e.eval ctx env = .ok limit)
-    (good : (evaluator% canonical) ctx (.uint (2 ^ 64 - 1)) limit = Bool.true)
+    (good : Noctium.canonical ctx (.uint (2 ^ 64 - 1)) limit = Bool.true)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.counterLessThan name dst keys e)) =
-      (result ((evaluator% counterValueAt) ctx root ks)).map fun n =>
+      (result (counterValueAt ctx root ks)).map fun n =>
         ((dst, .bool (decide (n < limit))) :: env, state) := by
   unfold act runEffectWithEnv
-  unfold_evaluator counterLessThanValue
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+  unfold counterLessThanValue
+  simp only [at_, show evaluatePath ctx env keys = _ from path, value,
     good, ite_true, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% counterValueAt) ctx root ks <;> rfl
+  cases counterValueAt ctx root ks <;> rfl
 
 /-- Change a stored count as the source does. -/
 def bumpTree (ctx : EvalContext) (subtract : _root_.Bool) (amount : Nat) (v : LedgerValue) :
     Option LedgerValue :=
-  (result ((evaluator% counterValueAt) ctx v [])).bind fun n =>
-    (result ((evaluator% adjustCounter) n amount subtract)).map fun m =>
+  (result (counterValueAt ctx v [])).bind fun n =>
+    (result (adjustCounter n amount subtract)).map fun m =>
       .scalar (.uint (2 ^ 64 - 1) m)
 
-theorem counter_at : result ((evaluator% counterValueAt) ctx root ks) =
-    ((evaluator% treeLookup) root ks).bind fun v =>
-      result ((evaluator% counterValueAt) ctx v []) := by
-  unfold_evaluator counterValueAt
+theorem counter_at : result (counterValueAt ctx root ks) =
+    (treeLookup root ks).bind fun v =>
+      result (counterValueAt ctx v []) := by
+  unfold counterValueAt
   simp only [treeLookup_nil]
-  cases (evaluator% treeLookup) root ks <;> rfl
+  cases treeLookup root ks <;> rfl
 
 def boundTree (ctx : EvalContext) (bound : CounterBound) (limit : Nat) (v : LedgerValue) :
     Option LedgerValue :=
-  (result ((evaluator% counterValueAt) ctx v [])).map fun n =>
+  (result (counterValueAt ctx v [])).map fun n =>
     .scalar (.uint (2 ^ 64 - 1) (bound.select n limit))
 
 theorem act_counterBound {bound : CounterBound}
     {e : Expr (.uint (2 ^ 64 - 1))} {limit : Nat} (path : Keys ctx env keys ks)
     (value : e.eval ctx env = .ok limit)
-    (good : (evaluator% canonical) ctx (.uint (2 ^ 64 - 1)) limit = Bool.true)
+    (good : Noctium.canonical ctx (.uint (2 ^ 64 - 1)) limit = Bool.true)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.counterBound name keys bound e)) =
       written env state name (treeChange (boundTree ctx bound limit) root ks) := by
   rw [treeChange_set]
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+  simp only [at_, show evaluatePath ctx env keys = _ from path, value,
     good, ite_true, bind, Except.bind, pure, Except.pure]
   have current := counter_at (ctx := ctx) (root := root) (ks := ks)
-  cases count : (evaluator% counterValueAt) ctx root ks with
+  cases count : counterValueAt ctx root ks with
   | error _ =>
     rw [count] at current
-    cases found : (evaluator% treeLookup) root ks with
+    cases found : treeLookup root ks with
     | none => rfl
     | some v =>
       rw [found, Option.bind_some] at current
@@ -591,13 +591,13 @@ theorem act_counterBound {bound : CounterBound}
       rfl
   | ok n =>
     rw [count] at current
-    cases found : (evaluator% treeLookup) root ks with
+    cases found : treeLookup root ks with
     | none => rw [found] at current; cases current
     | some v =>
       rw [found, Option.bind_some] at current
       simp only [Option.bind_some, boundTree, ← current]
       simp only [result, Option.map_some, Option.bind_some]
-      cases (evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) (bound.select n limit))) <;> rfl
+      cases treeSet root ks (.scalar (.uint (2 ^ 64 - 1) (bound.select n limit))) <;> rfl
 
 theorem act_counterAdjust {subtract : _root_.Bool}
     {e : Expr (.uint (2 ^ 32 - 1))} {amount : Nat} (path : Keys ctx env keys ks)
@@ -606,13 +606,13 @@ theorem act_counterAdjust {subtract : _root_.Bool}
       written env state name (treeChange (bumpTree ctx subtract amount) root ks) := by
   rw [treeChange_set]
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+  simp only [at_, show evaluatePath ctx env keys = _ from path, value,
     bind, Except.bind, pure, Except.pure]
   have current := counter_at (ctx := ctx) (root := root) (ks := ks)
-  cases count : (evaluator% counterValueAt) ctx root ks with
+  cases count : counterValueAt ctx root ks with
   | error _ =>
     rw [count] at current
-    cases found : (evaluator% treeLookup) root ks with
+    cases found : treeLookup root ks with
     | none => rfl
     | some v =>
       rw [found, Option.bind_some] at current
@@ -620,30 +620,30 @@ theorem act_counterAdjust {subtract : _root_.Bool}
       rfl
   | ok n =>
     rw [count] at current
-    cases found : (evaluator% treeLookup) root ks with
+    cases found : treeLookup root ks with
     | none => rw [found] at current; cases current
     | some v =>
       rw [found, Option.bind_some] at current
       simp only [Option.bind_some, bumpTree, ← current]
       simp only [result, Option.bind_some]
-      cases (evaluator% adjustCounter) n amount subtract with
+      cases adjustCounter n amount subtract with
       | error _ => rfl
       | ok m =>
         simp only [Option.map_some, Option.bind_some]
-        cases (evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) m)) <;> rfl
+        cases treeSet root ks (.scalar (.uint (2 ^ 64 - 1) m)) <;> rfl
 
 theorem act_counterReset (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.counterReset name keys)) = written env state name
-      ((evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) 0))) := by
+      (treeSet root ks (.scalar (.uint (2 ^ 64 - 1) 0))) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root ks (.scalar (.uint (2 ^ 64 - 1) 0)) <;> rfl
+  cases treeSet root ks (.scalar (.uint (2 ^ 64 - 1) 0)) <;> rfl
 
 /-- The length of the list at a path. A popped empty list has none. -/
 def lengthAt (root : LedgerValue) (ks : List Value) : Option Nat :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.list entries) => if entries.length < 2 ^ 64 then some entries.length else none
   | _ => none
 
@@ -653,10 +653,10 @@ theorem act_listLength (path : Keys ctx env keys ks)
       (lengthAt root ks).map fun n => ((dst, .uint (2 ^ 64 - 1) n) :: env, state) := by
   unfold act lengthAt
   unfold runEffectWithEnv
-  unfold_evaluator listPayloadAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold listPayloadAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -678,16 +678,16 @@ theorem act_listPopFront (path : Keys ctx env keys ks)
       written env state name (treeChange popTree root ks) := by
   rw [treeChange_set]
   unfold act runEffectWithEnv
-  unfold_evaluator listPayloadAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold listPayloadAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
     rename_i entries
     simp only [Option.bind_some, popTree]
-    cases (evaluator% treeSet) root ks (.list entries.tail) <;> rfl
+    cases treeSet root ks (.list entries.tail) <;> rfl
 
 /-- Add a head as the source does. -/
 def pushTree (vs : List Value) : LedgerValue → Option LedgerValue
@@ -703,10 +703,10 @@ theorem act_listPushFront {type : Types.CompositeType}
   rw [treeChange_set]
   have full : vs.isEmpty = Bool.false := by cases vs <;> first | contradiction | rfl
   unfold act runEffectWithEnv
-  unfold_evaluator listPayloadAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold listPayloadAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     show items.mapM _ = _ from fields, full, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -714,7 +714,7 @@ theorem act_listPushFront {type : Types.CompositeType}
     by_cases fits : entries.length < 2 ^ 64 - 1
     · have : ¬ entries.length ≥ 2 ^ 64 - 1 := by omega
       simp only [Option.bind_some, pushTree, fits, this, ite_true, ite_false, Bool.false_eq_true]
-      cases (evaluator% treeSet) root ks (.list (vs :: entries)) <;> rfl
+      cases treeSet root ks (.list (vs :: entries)) <;> rfl
     · have : entries.length ≥ 2 ^ 64 - 1 := by omega
       simp only [Option.bind_some, pushTree, fits, this, ite_true, ite_false, Bool.false_eq_true]
       rfl
@@ -722,11 +722,11 @@ theorem act_listPushFront {type : Types.CompositeType}
 theorem act_listReset (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.listReset name keys)) =
-      written env state name ((evaluator% treeSet) root ks (.list [])) := by
+      written env state name (treeSet root ks (.list [])) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root ks (.list []) <;> rfl
+  cases treeSet root ks (.list []) <;> rfl
 
 theorem act_blockTimeCompare {before : _root_.Bool}
     {deadline : Expr (.uint (2 ^ 64 - 1))} {t : Nat} (value : deadline.eval ctx env = .ok t)
@@ -735,7 +735,7 @@ theorem act_blockTimeCompare {before : _root_.Bool}
         ((dst, .bool (if before then decide (n < t) else decide (t < n))) :: env, state) := by
   unfold act timeAt
   unfold runEffectWithEnv
-  unfold_evaluator blockTimeResult
+  unfold blockTimeResult
   simp only [bind, Except.bind, pure, Except.pure]
   cases ctx.blockTimeSeconds with
   | none => rfl
@@ -750,7 +750,7 @@ theorem act_readContractAddress :
       (addressAt ctx).map fun bytes => ((dst, .bytes 32 bytes) :: env, state) := by
   unfold act addressAt
   unfold runEffectWithEnv
-  unfold_evaluator contractAddressValue
+  unfold contractAddressValue
   simp only [bind, Except.bind, pure, Except.pure]
   cases ctx.ownContractAddress with
   | none => rfl
@@ -769,68 +769,68 @@ theorem act_readContractAddress :
 theorem act_setInsert (path : Keys ctx env keys ks)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.setInsert name keys)) =
-      written env state name ((evaluator% treeSet) root ks .null) := by
+      written env state name (treeSet root ks .null) := by
   unfold act runEffectWithEnv
-  unfold_evaluator insertSetAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold insertSetAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root ks .null <;> rfl
+  cases treeSet root ks .null <;> rfl
 
 theorem act_emptyMapPath (path : Keys ctx env keys ks)
     (missing : state.maps.lookup name = none) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.emptyMapPath name keys)) =
-      written env state name ((evaluator% treeSet) root ks (.map [])) := by
+      written env state name (treeSet root ks (.map [])) := by
   unfold act runEffectWithEnv
-  unfold_evaluator resetMapAt
-  simp only [at_, missing, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold resetMapAt
+  simp only [at_, missing, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure, Option.isSome_none, Bool.and_false, Bool.false_eq_true,
     ite_false]
-  cases (evaluator% treeSet) root ks (.map []) <;> rfl
+  cases treeSet root ks (.map []) <;> rfl
 
 theorem act_emptyMap {entries : List (Value × Value)}
     (at_ : state.maps.lookup name = some entries) :
     act ctx env state (.emptyMapPath name []) =
       .ok (env, { state with maps := updateAssoc name [] state.maps }) := by
   unfold act runEffectWithEnv
-  unfold_evaluator resetMapAt
-  unfold_evaluator evaluatePath
+  unfold resetMapAt
+  unfold evaluatePath
   simp [at_, bind, Except.bind, pure, Except.pure]
 
 theorem act_removePath (path : Keys ctx env keys ks)
     (missing : state.maps.lookup name = none) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.removePath name keys)) =
-      written env state name ((evaluator% treeRemove) root ks) := by
+      written env state name (treeRemove root ks) := by
   unfold act runEffectWithEnv
-  unfold_evaluator removeMapAt
-  simp only [at_, missing, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold removeMapAt
+  simp only [at_, missing, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeRemove) root ks <;> rfl
+  cases treeRemove root ks <;> rfl
 
 theorem act_removeKey {k : Value} {entries : List (Value × Value)}
     (path : Keys ctx env keys [k]) (at_ : state.maps.lookup name = some entries) :
     act ctx env state (.removePath name keys) = .ok (env, { state with
       maps := updateAssoc name (entries.filter fun e => !(e.1 == k)) state.maps }) := by
   unfold act runEffectWithEnv
-  unfold_evaluator removeMapAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold removeMapAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   rfl
 
 /-- The size of the map at a path. -/
 def sizeOf (root : LedgerValue) (ks : List Value) : Option Nat :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.map entries) => if entries.length < 2 ^ 64 then some entries.length else none
   | _ => none
 
 private theorem size_at (missing : state.maps.lookup name = none)
     (at_ : state.trees.lookup name = some root) :
-    result ((evaluator% mapSizeAt) state name ks) =
+    result (mapSizeAt state name ks) =
       (sizeOf root ks).map (Value.uint (2 ^ 64 - 1)) := by
-  unfold_evaluator mapSizeAt
+  unfold mapSizeAt
   unfold sizeOf
   simp only [missing, at_, Option.bind_some]
   have fits (n : Nat) : n > 2 ^ 64 - 1 ↔ ¬ n < 2 ^ 64 := by omega
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => cases ks.isEmpty <;> rfl
   | some v =>
     cases v <;> try (cases ks.isEmpty <;> rfl)
@@ -843,9 +843,9 @@ private theorem size_at (missing : state.maps.lookup name = none)
 
 private theorem size_map {entries : List (Value × Value)}
     (at_ : state.maps.lookup name = some entries) :
-    result ((evaluator% mapSizeAt) state name []) =
+    result (mapSizeAt state name []) =
       (sizeOf (.map (lifted entries)) []).map (Value.uint (2 ^ 64 - 1)) := by
-  unfold_evaluator mapSizeAt
+  unfold mapSizeAt
   unfold sizeOf
   have fits (n : Nat) : n > 2 ^ 64 - 1 ↔ ¬ n < 2 ^ 64 := by omega
   simp only [at_, treeLookup_nil, lifted_length, List.isEmpty_nil, ite_true, bind, Except.bind,
@@ -864,31 +864,31 @@ theorem act_mapSize (path : Keys ctx env keys ks)
     (rooted : Rooted state name root ks) :
     result (act ctx env state (.mapSize name dst keys)) =
       (sizeOf root ks).map fun n => ((dst, .uint (2 ^ 64 - 1) n) :: env, state) := by
-  have size : result ((evaluator% mapSizeAt) state name ks) =
+  have size : result (mapSizeAt state name ks) =
       (sizeOf root ks).map (Value.uint (2 ^ 64 - 1)) := by
     rcases rooted with ⟨missing, at_⟩ | ⟨entries, at_, rfl, rfl⟩
     · exact size_at missing at_
     · exact size_map at_
   unfold act runEffectWithEnv
-  simp only [show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases found : (evaluator% mapSizeAt) state name ks <;> rw [found] at size <;>
+  cases found : mapSizeAt state name ks <;> rw [found] at size <;>
     cases sizes : sizeOf root ks <;> rw [sizes] at size <;> simp_all [result]
 
 theorem act_mapIsEmpty (path : Keys ctx env keys ks)
     (rooted : Rooted state name root ks) :
     result (act ctx env state (.mapIsEmpty name dst keys)) =
       (sizeOf root ks).map fun n => ((dst, .bool (n == 0)) :: env, state) := by
-  have size : result ((evaluator% mapSizeAt) state name ks) =
+  have size : result (mapSizeAt state name ks) =
       (sizeOf root ks).map (Value.uint (2 ^ 64 - 1)) := by
     rcases rooted with ⟨missing, at_⟩ | ⟨entries, at_, rfl, rfl⟩
     · exact size_at missing at_
     · exact size_map at_
   unfold act runEffectWithEnv
-  unfold_evaluator mapIsEmptyAt
-  simp only [show (evaluator% evaluatePath) ctx env keys = _ from path,
+  unfold mapIsEmptyAt
+  simp only [show evaluatePath ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
-  cases found : (evaluator% mapSizeAt) state name ks <;> rw [found] at size <;>
+  cases found : mapSizeAt state name ks <;> rw [found] at size <;>
     cases sizes : sizeOf root ks <;> rw [sizes] at size <;> simp_all [result]
 
 /-! ### Record keys and record values -/
@@ -897,7 +897,7 @@ theorem act_mapIsEmpty (path : Keys ctx env keys ks)
 structure Entry (ctx : EvalContext) (env : EvalEnv) (keys : List PathKey)
     (values : List LedgerFieldExpr) (parents : List Value) (last : Value) : Prop where
   path : Keys ctx env keys parents
-  last : (evaluator% evaluateRecordKey) ctx env values = .ok last
+  last : evaluateRecordKey ctx env values = .ok last
 
 variable {values : List LedgerFieldExpr} {parents : List Value} {last : Value}
 
@@ -918,16 +918,16 @@ theorem act_entry {effect : Effect}
 theorem act_readRecordMap {ty : Ty}
     (path : Entry ctx env keys values parents last) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.readRecordMap name dst ty values keys)) =
-      match (evaluator% treeLookup) root (parents ++ [last]) with
+      match treeLookup root (parents ++ [last]) with
       | some (.scalar raw) => (raw.as ty).bind fun t =>
-        if (evaluator% canonical) ctx ty t then some ((dst, Value.pack ty t) :: env, state)
+        if Noctium.canonical ctx ty t then some ((dst, Value.pack ty t) :: env, state)
         else none
       | _ => none := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root (parents ++ [last]) with
+  cases treeLookup root (parents ++ [last]) with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -937,36 +937,36 @@ theorem act_readRecordMap {ty : Ty}
     | none => rfl
     | some t =>
       simp only [Option.bind_some]
-      cases (evaluator% canonical) ctx ty t <;> rfl
+      cases Noctium.canonical ctx ty t <;> rfl
 
 theorem act_memberRecordMap (path : Entry ctx env keys values parents last)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.memberRecordMap name dst values keys)) =
-      (result ((evaluator% treeMember) root (parents ++ [last]))).map fun b =>
+      (result (treeMember root (parents ++ [last]))).map fun b =>
         ((dst, .bool b) :: env, state) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeMember) root (parents ++ [last]) <;> rfl
+  cases treeMember root (parents ++ [last]) <;> rfl
 
 theorem act_memberRecordSet (path : Entry ctx env keys values parents last)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.memberRecordSet name dst keys values)) =
-      (result ((evaluator% treeMember) root (parents ++ [last]))).map fun b =>
+      (result (treeMember root (parents ++ [last]))).map fun b =>
         ((dst, .bool b) :: env, state) := by
   rw [treeMember_snoc]
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeLookup) root parents with
+  cases treeLookup root parents with
   | none => rfl
   | some v =>
     have one := treeMember_snoc last [] v
     rw [treeLookup_nil, List.nil_append] at one
     dsimp only at one ⊢
-    cases there : (evaluator% treeMember) v [last] with
+    cases there : treeMember v [last] with
     | error _ =>
       rw [there] at one
       cases v <;> first | rfl | cases one
@@ -979,12 +979,12 @@ theorem act_writeRecordMap {ty : Ty} {e : Expr ty} {t : ty.Denote}
     (path : Entry ctx env keys values parents last) (value : e.eval ctx env = .ok t)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.writeRecordMap name values ty e keys)) = written env state name
-      ((evaluator% treeSet) root (parents ++ [last]) (.scalar (Value.pack ty t))) := by
+      (treeSet root (parents ++ [last]) (.scalar (Value.pack ty t))) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, value, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root (parents ++ [last]) (.scalar (Value.pack ty t)) <;> rfl
+  cases treeSet root (parents ++ [last]) (.scalar (Value.pack ty t)) <;> rfl
 
 theorem act_writeRecordMapComposite {type : Types.CompositeType}
     {items : List LedgerFieldExpr} {vs : List Value}
@@ -992,46 +992,46 @@ theorem act_writeRecordMapComposite {type : Types.CompositeType}
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.writeRecordMapComposite name type values items keys)) =
       written env state name
-        ((evaluator% treeSet) root (parents ++ [last]) (.composite type vs)) := by
+        (treeSet root (parents ++ [last]) (.composite type vs)) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, show items.mapM _ = _ from fields, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root (parents ++ [last]) (.composite type vs) <;> rfl
+  cases treeSet root (parents ++ [last]) (.composite type vs) <;> rfl
 
 theorem act_writeCompositePath {type : Types.CompositeType}
     {items : List LedgerFieldExpr} {vs : List Value} (path : Keys ctx env keys ks)
     (fields : Fields ctx env items vs) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.writeCompositePath name keys type items)) =
-      written env state name ((evaluator% treeSet) root ks (.composite type vs)) := by
+      written env state name (treeSet root ks (.composite type vs)) := by
   unfold act runEffectWithEnv
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
+  simp only [at_, show evaluatePath ctx env keys = _ from path,
     show items.mapM _ = _ from fields, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root ks (.composite type vs) <;> rfl
+  cases treeSet root ks (.composite type vs) <;> rfl
 
 theorem act_setInsertRecord (path : Entry ctx env keys values parents last)
     (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.setInsertRecord name keys values)) =
-      written env state name ((evaluator% treeSet) root (parents ++ [last]) .null) := by
+      written env state name (treeSet root (parents ++ [last]) .null) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  unfold_evaluator insertSetAt
-  simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+  unfold insertSetAt
+  simp only [at_, show evaluatePath ctx env keys = _ from path.path,
     path.last, bind, Except.bind, pure, Except.pure]
-  cases (evaluator% treeSet) root (parents ++ [last]) .null <;> rfl
+  cases treeSet root (parents ++ [last]) .null <;> rfl
 
 theorem act_removeRecordMap (path : Entry ctx env keys values parents last)
     (missing : state.maps.lookup name = none) (at_ : state.trees.lookup name = some root) :
     result (act ctx env state (.removeRecordMap name values keys)) =
-      written env state name ((evaluator% treeRemove) root (parents ++ [last])) := by
+      written env state name (treeRemove root (parents ++ [last])) := by
   rw [act_entry rfl]
   unfold runEffectWithEnv
-  unfold_evaluator removeMapAt
+  unfold removeMapAt
   simp only [at_, missing,
-    show (evaluator% evaluatePath) ctx env keys = _ from path.path, path.last, bind, Except.bind,
+    show evaluatePath ctx env keys = _ from path.path, path.last, bind, Except.bind,
     pure, Except.pure]
   generalize parents ++ [last] = ks
-  cases (evaluator% treeRemove) root ks <;> rcases ks with _ | ⟨_, _ | _⟩ <;> rfl
+  cases treeRemove root ks <;> rcases ks with _ | ⟨_, _ | _⟩ <;> rfl
 
 theorem act_removeRecordSet :
     act ctx env state (.removeRecordSet name keys values) =
@@ -1045,7 +1045,7 @@ theorem act_removeRecordSet :
 set_option hygiene false in
 local macro "refuses " value:ident : tactic => `(tactic| (
   unfold act runEffectWithEnv
-  try unfold_evaluator counterLessThanValue
+  try unfold counterLessThanValue
   simp only [$value:ident, bind, Except.bind]
   repeat' first | rfl | split))
 
@@ -1131,9 +1131,9 @@ theorem ran_entry {effect : Effect}
       simp only [value, bind, Except.bind]
       repeat' first | rfl | split
   obtain ⟨parents, path⟩ := path
-  have last : ∃ k, (evaluator% evaluateRecordKey) ctx env values = .ok k := by
+  have last : ∃ k, evaluateRecordKey ctx env values = .ok k := by
     refine eval_ran ran fun _ value => ?_
-    replace path : (evaluator% evaluatePath) ctx env keys = .ok parents := path
+    replace path : evaluatePath ctx env keys = .ok parents := path
     unfold entryOf at has
     split at has <;> cases has
     all_goals
@@ -1150,7 +1150,7 @@ theorem ran_writeRecordMap {ty : Ty} {e : Expr ty}
   eval_ran ran fun _ value => by
     rw [act_entry rfl]
     unfold runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+    simp only [show evaluatePath ctx env keys = _ from path.path,
       path.last, value, bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1161,7 +1161,7 @@ theorem ran_writeRecordMapComposite {type : Types.CompositeType}
   eval_ran ran fun _ value => by
     rw [act_entry rfl]
     unfold runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path.path,
+    simp only [show evaluatePath ctx env keys = _ from path.path,
       path.last, value, bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1171,7 +1171,7 @@ theorem ran_writeCompositePath {type : Types.CompositeType}
     ∃ vs, Fields ctx env items vs :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1181,7 +1181,7 @@ theorem ran_listPushFront {type : Types.CompositeType}
     ∃ vs, Fields ctx env items vs :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1191,7 +1191,7 @@ theorem ran_blockTimeCompare {before : _root_.Bool}
     ∃ v, deadline.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    unfold_evaluator blockTimeResult
+    unfold blockTimeResult
     simp only [value, bind, Except.bind]
     cases ctx.blockTimeSeconds with
     | none => rfl
@@ -1203,8 +1203,8 @@ theorem ran_counterLessThan {e : Expr (.uint (2 ^ 64 - 1))}
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    unfold_evaluator counterLessThanValue
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    unfold counterLessThanValue
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     rfl
 
@@ -1214,7 +1214,7 @@ theorem ran_counterBound {bound : CounterBound}
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1224,7 +1224,7 @@ theorem ran_counterAdjust {subtract : _root_.Bool}
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1233,7 +1233,7 @@ theorem ran_insertPath {ty : Ty} {e : Expr ty} (path : Keys ctx env keys ks)
     ∃ v, e.eval ctx env = .ok v :=
   eval_ran ran fun _ value => by
     unfold act runEffectWithEnv
-    simp only [show (evaluator% evaluatePath) ctx env keys = _ from path, value,
+    simp only [show evaluatePath ctx env keys = _ from path, value,
       bind, Except.bind]
     repeat' first | rfl | split
 
@@ -1276,7 +1276,7 @@ theorem put_agrees {decls : List StateDecl} {xs : List Node} {i : Nat} {s inner 
     {tys : List Key} {cs parents : List Cell} {last : Cell} (at_ : s.at tys = some inner)
     (keys : encodeKeys tys ks = some cs) {value : LedgerValue} {node : Node}
     (enc : encodeTree inner value = some node) (split_ : slotCell i :: cs = parents ++ [last]) :
-    ∃ root, stored state d = some root ∧ match (evaluator% treeSet) root ks value with
+    ∃ root, stored state d = some root ∧ match treeSet root ks value with
       | some root' => ∃ n, nodeChange (store · last node) (.array xs) parents =
           some (.array (xs.set i n)) ∧ encodeTree s root' = some n
       | none => nodeChange (store · last node) (.array xs) parents = none := by
@@ -1294,7 +1294,7 @@ theorem put_agrees {decls : List StateDecl} {xs : List Node} {i : Nat} {s inner 
         | cons p ps => cases ps <;> cases split_
       obtain ⟨rfl, rfl⟩ := this
       refine ⟨root, have_, ?_⟩
-      unfold_evaluator treeSet
+      unfold treeSet
       exact ⟨node, store_slot (slotOf_some found).2.2.2 get, enc⟩
   · obtain ⟨tp, tl, kp, kl, cp, cl, rfl, rfl, rfl, shape, front, one⟩ := keys_last at_ keys empty
     have : parents = slotCell i :: cp ∧ last = cl := by
@@ -1320,7 +1320,7 @@ theorem drop_agrees {decls : List StateDecl} {xs : List Node} {i : Nat} {s inner
     {tys : List Key} {cs parents : List Cell} {last : Cell} (at_ : s.at tys = some inner)
     (keys : encodeKeys tys ks = some cs) (some_ : cs ≠ [])
     (split_ : slotCell i :: cs = parents ++ [last]) :
-    ∃ root, stored state d = some root ∧ match (evaluator% treeRemove) root ks with
+    ∃ root, stored state d = some root ∧ match treeRemove root ks with
       | some root' => ∃ n, nodeChange (removeKey last) (.array xs) parents =
           some (.array (xs.set i n)) ∧ encodeTree s root' = some n
       | none => nodeChange (removeKey last) (.array xs) parents = none := by

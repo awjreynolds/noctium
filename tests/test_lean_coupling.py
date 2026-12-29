@@ -46,6 +46,10 @@ REFUSED = {
             *("Noctium.Authoring.QuoteCircuit", "Noctium.Compiler", "Noctium.Cli"),
         )
     ],
+    "row reader": [
+        ("Noctium/Zkir/Row/Read.lean", "Noctium.Frontend"),
+        ("Noctium/IR.lean", "Noctium.Zkir.Row.Type"),
+    ],
     "examples": [("examples/A.lean", "proofs.A"), ("examples/a/A.lean", "tests.A")],
     "no proof in the compiler": [
         ("Noctium/Backend/A.lean", "Noctium.Verification.A"),
@@ -70,6 +74,10 @@ REFUSED = {
             *("Noctium/IR.lean", "Noctium/Semantics.lean", "Noctium/Control.lean", CORE),
             *("Noctium/Witness/Semantics.lean", "Noctium/Authoring.lean"),
         )
+    ],
+    "before the compile stage": [
+        (source, "Noctium.Compile.Witness")
+        for source in ("Noctium/Witness.lean", "Noctium/Control.lean", CORE)
     ],
     "front end": [(CORE, "Noctium.Authoring"), (CORE, "Noctium.Authoring.QuoteModule")],
 }
@@ -98,6 +106,8 @@ PLACES = {
     "Compiler": "Noctium/Compiler.lean",
     "Verification": "Noctium/Verification/A.lean",
     "audit": "Noctium/Verification.lean",
+    "umbrella": "Noctium/Frontend.lean",
+    "contracts": "contracts/A.lean",
     "root": "Noctium.lean",
     "proofs": "proofs/A.lean",
     "tests": "tests/A.lean",
@@ -117,21 +127,17 @@ LETTER_RANGES = (
     *((0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0xFF), (0x100, 0x17F), (0x41, 0x5A), (0x61, 0x7A)),
 )
 LATER_RANGES = ((0x30, 0x39), (0x21, 0x21), (0x3F, 0x3F), (0x27, 0x27))
-OUTSIDE = "proofs tests examples scripts"
-REFUSED_AREAS = {
-    "Base": f"Verification {OUTSIDE}",
-    "IR": f"Semantics Backend Verification {OUTSIDE}",
-    "Semantics": f"Backend Verification {OUTSIDE}",
-    "Helpers": f"Backend Verification {OUTSIDE}",
-    "Backend": f"Helpers Witness Authoring Frontend Compiler Verification root {OUTSIDE}",
-    "Witness": f"Backend Verification {OUTSIDE}",
-    "Authoring": f"Backend Verification {OUTSIDE}",
-    "Frontend": f"Backend Authoring Verification {OUTSIDE}",
-    "Compiler": f"Verification {OUTSIDE}",
-    "Verification": f"Witness Authoring Frontend Compiler root {OUTSIDE}",
-    "audit": f"Verification {OUTSIDE}",
-    "root": OUTSIDE,
-    "examples": "proofs tests scripts",
+EXPECTED_ORDER = (
+    "Base IR Semantics audit Helpers Backend Verification Witness Frontend Authoring "
+    "umbrella Compiler root contracts examples proofs tests scripts"
+).split()
+EXTRA = {
+    "Backend": ["Helpers"],
+    "Witness": ["Backend", "Verification"],
+    "Frontend": ["Backend", "Verification"],
+    "Authoring": ["Backend", "Verification"],
+    "umbrella": ["Backend", "Verification"],
+    "Compiler": ["Verification"],
 }
 
 
@@ -169,6 +175,14 @@ class LeanCoupling(unittest.TestCase):
         found = CHECK["coupling_hits"](self.root, sorted(sources))
         return [(hit.rule, hit.path, hit.line, hit.text) for hit in found]
 
+    def test_bare_test_import_and_proof_sibling(self):
+        proof = "proofs/A.lean"
+        hits = self.hits({proof: "import Bridge\n", "tests/Bridge.lean": "import tests.B\n",
+                          "tests/B.lean": ""})
+        self.assertEqual([hit[:3] for hit in hits], [(TEST_IMPORT, proof, 1)])
+        self.assertIn("import Bridge", hits[0][3])
+        self.assertEqual(self.hits({proof: "import Local\n", "proofs/Local.lean": ""}), [])
+
     def test_each_direction_refuses_its_imports(self):
         for direction, pairs in REFUSED.items():
             for source, target in pairs:
@@ -181,12 +195,57 @@ class LeanCoupling(unittest.TestCase):
         for source, path in PLACES.items():
             for target, other in PLACES.items():
                 module = other.removesuffix(".lean").replace("/", ".")
-                expected = [WRONG] if target in REFUSED_AREAS.get(source, "").split() else []
+                later = EXPECTED_ORDER.index(target) > EXPECTED_ORDER.index(source)
+                expected = [WRONG] if later or target in EXTRA.get(source, []) else []
                 if source == "proofs" and target in ("tests", "scripts"):
                     expected = [TEST_IMPORT]
                 with self.subTest(source=source, target=target):
                     found = self.hits({path: f"import {module}\n"})
                     self.assertEqual([hit[0] for hit in found], expected)
+
+    def test_every_area_through_an_intermediate_module(self):
+        for source, path in PLACES.items():
+            for target, other in PLACES.items():
+                module = other.removesuffix(".lean").replace("/", ".")
+                later = EXPECTED_ORDER.index(target) > EXPECTED_ORDER.index(source)
+                with self.subTest(source=source, target=target):
+                    found = self.hits({
+                        path: "import Bridge\n",
+                        "Bridge.lean": "import Middle\n",
+                        "Middle.lean": f"import Bridge\nimport {module}\n",
+                    })
+                    self.assertEqual(bool(found), later or target in EXTRA.get(source, []))
+                    if found:
+                        self.assertEqual(found[0][1:3], (path, 1))
+                        self.assertIn(f"Bridge reaches {module}", found[0][3])
+
+    def test_the_order_has_each_area_once(self):
+        self.assertEqual(list(COUPLING["ORDER"]), EXPECTED_ORDER)
+        self.assertEqual(set(PLACES), set(EXPECTED_ORDER))
+        self.assertEqual(list(COUPLING["PROGRAMS"]), EXPECTED_ORDER[-5:])
+        owners = {
+            "Base": "ArtifactRole AsciiNames EntryPointHash Evaluation Field Foreign Installation Merkle PlanFields RustBinding ScalarPolicy StateLayout Target TypeScriptBinding",
+            "IR": "CallContinuations Core Disclosure IR ExpressionNames GuardedExpression NativeExpression Types Wire Limits",
+            "Semantics": "Claim Migration Passes Semantics",
+            "Helpers": "AddressRole ComponentDisclosure Control Crypto Helpers Midnight Modules ShieldedBurn",
+            "Backend": "Backend Zkir",
+            "Witness": "Witness",
+            "Authoring": "Authoring",
+            "Frontend": "Frontend",
+            "Compiler": "Cli Compile Compiler Testing",
+            "Verification": "Verification",
+        }
+        expected = {key: tuple(f"Noctium.{name}" for name in names.split()) for key, names in owners.items()}
+        self.assertEqual(COUPLING["AREAS"], expected)
+        self.assertEqual({k: list(v) for k, v in COUPLING["INDEPENDENT"].items()}, EXTRA)
+
+    def test_excused_edge_leaves_other_routes_checked(self):
+        self.excuse({CORE: [IMPACT]})
+        found = self.hits({
+            CORE: f"import {IMPACT}\nimport Bridge\n",
+            "Bridge.lean": f"import {IMPACT}\n",
+        })
+        self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
 
     def test_every_owner_places_its_module_and_its_folder(self):
         for area, owners in COUPLING["AREAS"].items():
@@ -194,6 +253,8 @@ class LeanCoupling(unittest.TestCase):
                 for module in (owner, f"{owner}.A"):
                     with self.subTest(module):
                         place = "audit" if module == "Noctium.Verification" else area
+                        if module == "Noctium.Frontend":
+                            place = "umbrella"
                         self.assertEqual(COUPLING["area"](module), place)
                 self.assertIsNone(COUPLING["area"](f"{owner}A"))
 
@@ -244,7 +305,7 @@ class LeanCoupling(unittest.TestCase):
     def test_the_header_is_read_as_lean_reads_it(self):
         for text, line in (
             (f"/- a -/ import Lean import {IMPACT}\n", 1),
-            (f"/-! a\nimport Lean -/\nimport Lean -- a\nimport\n  {IMPACT}\n", 5),
+            (f"/- a\nimport Lean -/\nimport Lean -- a\nimport\n  {IMPACT}\n", 5),
             (f"module\nprelude\npublic meta import {IMPACT}\n", 3),
             ("import «Noctium».Backend.«Impact»\n", 1),
         ):
@@ -281,6 +342,12 @@ class LeanCoupling(unittest.TestCase):
                     self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
 
     def test_a_header_line_that_is_not_understood_stops_the_check(self):
+        for text, message in (
+            (f"/-! a -/\nimport {IMPACT}\n", "Lean read 0 of 1 imports"),
+            (f'import Lean\n"x"\nimport {IMPACT}\n', "import locations disagree with Lean"),
+        ):
+            with self.subTest(text), self.assertRaisesRegex(Exception, message):
+                self.hits({CORE: text})
         for text, line in (
             (f"import Lean\nimport Fooλ\nimport {IMPACT}\n", 2),
             (f"import Foo×Bar\nimport {IMPACT}\n", 1),
@@ -330,7 +397,7 @@ class LeanCoupling(unittest.TestCase):
             "def a (env : Lean.Environment) := Lean.mkPrivateName env `a\n",
             "def a := names.find? (privateToUserName? · == some `a)\n",
             "open_things in\n#eval openPrivate `Noctium.IR `Noctium #[]\n",
-            "import all Noctium.IR\n",
+            "module\nimport all Noctium.IR\n",
             "def a := Lean.privateHeader ++ `a\n",
             "def a := do\n  let env ← getEnv\n  return env.constants.toList\n",
             "def a := do\n  let found ← importModules #[] {}\n  return found.constants\n",

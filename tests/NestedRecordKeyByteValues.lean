@@ -1,5 +1,5 @@
 import Noctium.Frontend
-import Noctium.Backend.LedgerReadOptimization
+import Noctium.Verification.LedgerReadOptimization
 
 open scoped Noctium
 open Noctium

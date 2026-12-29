@@ -1,4 +1,4 @@
-import tests.MapCounter
+import contracts.MapCounter
 
 /-! Source semantics only. The SDK must supply the declared frame and commit
 the successful state once. No claim about native encoding or finality. -/

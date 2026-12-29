@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from functools import cache
 from itertools import pairwise
 import json
 from pathlib import Path
@@ -13,6 +13,7 @@ from code_rules.hits import Hit
 from code_rules.lean import DECLARATION, blanked, spans
 from code_rules.source_size import DIVIDED
 from code_rules.sources import ToolError
+from lean_imports import local_source, read as read_imports
 
 IMPORT = "wrong-import"
 STALE = "stale-import-exception"
@@ -24,7 +25,8 @@ EXCEPTIONS = "scripts/code_rules/import-exceptions.json"
 
 AREAS = {
     "Base": (
-        *("Noctium.ArtifactRole", "Noctium.EntryPointHash", "Noctium.Evaluation", "Noctium.Field"),
+        *("Noctium.ArtifactRole", "Noctium.AsciiNames", "Noctium.EntryPointHash"),
+        *("Noctium.Evaluation", "Noctium.Field"),
         *("Noctium.Foreign", "Noctium.Installation", "Noctium.Merkle", "Noctium.PlanFields"),
         *("Noctium.RustBinding", "Noctium.ScalarPolicy", "Noctium.StateLayout", "Noctium.Target"),
         "Noctium.TypeScriptBinding",
@@ -32,7 +34,7 @@ AREAS = {
     "IR": (
         *("Noctium.CallContinuations", "Noctium.Core", "Noctium.Disclosure", "Noctium.IR"),
         *("Noctium.ExpressionNames", "Noctium.GuardedExpression", "Noctium.NativeExpression"),
-        *("Noctium.Types", "Noctium.Wire"),
+        *("Noctium.Types", "Noctium.Wire", "Noctium.Limits"),
     ),
     "Semantics": ("Noctium.Claim", "Noctium.Migration", "Noctium.Passes", "Noctium.Semantics"),
     "Helpers": (
@@ -40,56 +42,29 @@ AREAS = {
         *("Noctium.Crypto", "Noctium.Helpers", "Noctium.Midnight", "Noctium.Modules"),
         "Noctium.ShieldedBurn",
     ),
-    "Backend": ("Noctium.Backend",),
+    "Backend": ("Noctium.Backend", "Noctium.Zkir"),
     "Witness": ("Noctium.Witness",),
     "Authoring": ("Noctium.Authoring",),
     "Frontend": ("Noctium.Frontend",),
-    "Compiler": ("Noctium.Cli", "Noctium.Compiler", "Noctium.Testing"),
+    "Compiler": ("Noctium.Cli", "Noctium.Compile", "Noctium.Compiler", "Noctium.Testing"),
     "Verification": ("Noctium.Verification",),
 }
 AUDIT = "Noctium.Verification"
 LIBRARY = "Noctium"
 FRONTEND_UMBRELLA = "Noctium.Frontend"
-PROGRAMS = ("proofs", "tests", "examples", "scripts")
-
-
-@dataclass(frozen=True)
-class Direction:
-    """An importing group, what it must not import, and the reason."""
-
-    sources: tuple[str, ...]
-    refused: tuple[str, ...]
-    reason: str
-
-
-DIRECTIONS = (
-    Direction(("library",), PROGRAMS, "the library needs no proof, test, example or script"),
-    Direction(
-        ("Backend",),
-        ("Helpers", "Witness", "Frontend", "Authoring", "Compiler", "root"),
-        "the back end reads only the IR and its meaning",
-    ),
-    Direction(
-        ("examples",), ("proofs", "tests", "scripts"), "an example needs no proof, test or script"
-    ),
-    Direction(
-        ("audit", *(area for area in AREAS if area != "Verification")),
-        ("Verification",),
-        "no compiler module needs a proof",
-    ),
-    Direction(
-        ("Verification",),
-        ("Compiler", "Frontend", "Authoring", "Witness", "root"),
-        "a library proof needs no front end",
-    ),
-    Direction(("IR",), ("Semantics",), "the IR does not know its evaluator"),
-    Direction(
-        ("IR", "Semantics", "Helpers", "Witness", "Frontend", "Authoring"),
-        ("Backend",),
-        "what comes before the back end does not know it",
-    ),
-    Direction(("Frontend",), ("Authoring",), "the authoring forms build on the front end"),
+PROGRAMS = ("contracts", "examples", "proofs", "tests", "scripts")
+ORDER = (
+    "Base", "IR", "Semantics", "audit", "Helpers", "Backend", "Verification",
+    "Witness", "Frontend", "Authoring", "umbrella", "Compiler", "root", *PROGRAMS,
 )
+INDEPENDENT = {
+    "Backend": ("Helpers",),
+    "Witness": ("Backend", "Verification"),
+    "Frontend": ("Backend", "Verification"),
+    "Authoring": ("Backend", "Verification"),
+    "umbrella": ("Backend", "Verification"),
+    "Compiler": ("Verification",),
+}
 
 LETTER = (
     r"a-zA-Z_\u03b1-\u03ba\u03bc-\u03c9\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03ca-\u03fb"
@@ -143,23 +118,30 @@ def plain(text: str) -> str:
     return blanked(text, [span for span in spans(text) if text[span.start] != "«"])
 
 
-def imports(path: str, text: str) -> list[tuple[int, str]]:
-    """Return the line and the module of each import in the header of a Lean source.
-
-    An import that is not understood stops the check, because it would hide the imports after it.
-    """
-    code, position, found = plain(text), 0, []
+def import_lines(path: str, text: str) -> dict[str, int]:
+    """Locate header names for diagnostics and refuse a truncated import."""
+    code, position, found = plain(text), 0, {}
     while word := HEADER_WORD.match(code, position):
         position = word.end()
     while line := IMPORT_LINE.match(code, position):
         position = line.end()
         module = line["module"].replace("«", "").replace("»", "")
-        found.append((code.count("\n", 0, line.start("module")) + 1, module))
+        if module != "Init":
+            found.setdefault(module, code.count("\n", 0, line.start("module")) + 1)
     if IMPORT_START.match(code, position):
         start = position + len(code[position:]) - len(code[position:].lstrip())
         line = code.count("\n", 0, start) + 1
         raise ToolError(f"{path}:{line}: this import is not understood")
     return found
+
+
+def imports(root: Path, files: list[str]) -> Iterator[tuple[str, int, str]]:
+    lines = {path: import_lines(path, (root / path).read_text()) for path in files}
+    for path, modules in read_imports(root, files).items():
+        if tuple(lines[path]) != modules:
+            raise ToolError(f"{path}:1: import locations disagree with Lean")
+        for module in modules:
+            yield path, lines[path][module], module
 
 
 def name_search(code: str) -> re.Pattern[str]:
@@ -174,8 +156,11 @@ def name_search(code: str) -> re.Pattern[str]:
     )
 
 
+@cache
 def area(module: str) -> str | None:
     """Return the area of a module, or None when it is no project module or has no place."""
+    if module == FRONTEND_UMBRELLA:
+        return "umbrella"
     if module == LIBRARY:
         return "root"
     if module.split(".")[0] in PROGRAMS:
@@ -186,16 +171,12 @@ def area(module: str) -> str | None:
     return None
 
 
-def broken_directions(source: str, target: str) -> list[str]:
-    """Return the reason of each direction that an import breaks."""
-    if source == FRONTEND_UMBRELLA and area(target) == "Authoring":
-        return []
-    groups = {area(source)} | ({"library"} if source.split(".")[0] == LIBRARY else set())
-    return [
-        rule.reason
-        for rule in DIRECTIONS
-        if groups & set(rule.sources) and area(target) in rule.refused
-    ]
+def forbidden(source: str, target: str) -> bool:
+    """Check the total order and the stricter boundaries between independent areas."""
+    left, right = area(source), area(target)
+    if left is None or right is None:
+        return False
+    return ORDER.index(left) < ORDER.index(right) or right in INDEPENDENT.get(left, ())
 
 
 def import_exceptions(root: Path) -> dict[str, list[str]]:
@@ -208,20 +189,38 @@ def import_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """Report each import against the direction, each proof on a test and each stale exception."""
     listed = import_exceptions(root).items()
     excused = {(path, module) for path, modules in listed for module in modules}
-    used = set()
+    paths = set(files)
+    graph: dict[str, list[tuple[int, str, str]]] = {}
     for path in files:
         source = module_name(path)
         if source.startswith(f"{LIBRARY}.") and area(source) is None:
             yield Hit(UNPLACED, path, 1, f"{source} has no area")
-        for line, target in imports(path, (root / path).read_text()):
-            if source.startswith("proofs.") and area(target) in ("tests", "scripts"):
-                yield Hit(TEST_IMPORT, path, line, f"import {target}")
-            reasons = broken_directions(source, target)
-            if reasons and (path, target) in excused:
-                used.add((path, target))
-            elif reasons:
-                yield Hit(IMPORT, path, line, f"import {target}: {reasons[0]}")
-    for path, target in sorted(excused - used):
+        graph[source] = []
+    for path, line, target in imports(root, files):
+        source = module_name(path)
+        original = target
+        if resolved := local_source(path, target, paths):
+            target = module_name(resolved)
+        if (path, target) in excused and forbidden(source, target):
+            excused.remove((path, target))
+        else:
+            graph[source].append((line, original, target))
+    for path in files:
+        source = module_name(path)
+        seen = {source}
+        pending = graph[source].copy()
+        for line, first, target in pending:
+            if target in seen:
+                continue
+            seen.add(target)
+            if forbidden(source, target):
+                rule = TEST_IMPORT if area(source) == "proofs" and area(target) in ("tests", "scripts") else IMPORT
+                via = "" if first == target else f" reaches {target}"
+                reason = "" if rule == TEST_IMPORT else f": {area(source)} cannot depend on {area(target)}"
+                yield Hit(rule, path, line, f"import {first}{via}{reason}")
+            else:
+                pending.extend((line, first, child) for _, _, child in graph.get(target, ()))
+    for path, target in sorted(excused):
         yield Hit(STALE, EXCEPTIONS, 1, f"{path} -> {target}")
 
 

@@ -38,7 +38,7 @@ cleanup() {
   rm -rf -- "$scratch"
 }
 trap cleanup EXIT
-source_file=tests/GuardedWitness.lean
+source_file=contracts/GuardedWitness.lean
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
@@ -47,14 +47,14 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.Na
   Noctium.Witness.HostCasCorrelation >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs" "$scratch/imports/scripts/proofs"
+mkdir -p "$scratch/imports/contracts" "$scratch/imports/proofs" "$scratch/imports/scripts/proofs"
 # The journal proof has no dependencies on the guarded compiler fixtures.
 lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/JournalLifecycle.olean" \
   proofs/JournalLifecycle.lean >&2 &
 journal_pid=$!
 lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/GuardedWitnessRelation.olean" \
   proofs/GuardedWitnessRelation.lean >&2
-module="$scratch/imports/tests/GuardedWitness.olean"
+module="$scratch/imports/contracts/GuardedWitness.olean"
 lean -D Elab.async=false -o "$module" "$source_file" >&2
 for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation GuardedWitnessControl \
     GuardedWitnessDisclosure; do
@@ -89,7 +89,7 @@ NOCTIUM_GUARDED_DIR="$scratch" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
-case_name=control::completed_invocation_tests::guarded_journal::guarded_journal_retries
+case_name=control::session::completed_invocation_tests::guarded_journal::guarded_journal_retries
 NOCTIUM_GUARDED_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
     --lib "$case_name" \

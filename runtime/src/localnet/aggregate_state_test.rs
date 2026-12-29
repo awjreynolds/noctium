@@ -26,8 +26,10 @@ fn aggregate_state_matches_compact_bytes() -> anyhow::Result<()> {
                 "mapped":"19", "included":true
             })
         );
-        let mut envelope = ContractState::<Db>::default();
-        envelope.data = call.state;
+        let envelope = ContractState::<Db> {
+            data: call.state,
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         serialize::tagged_serialize(&envelope, &mut bytes)?;
         let digest = hex::encode(Sha256::digest(bytes));
@@ -125,8 +127,10 @@ fn constructor_merkle_matches_compact_bytes() -> anyhow::Result<()> {
                 .to_string(),
             "MerkleTree insertion exceeds capacity"
         );
-        let mut envelope = ContractState::<Db>::default();
-        envelope.data = contract.state().clone();
+        let envelope = ContractState::<Db> {
+            data: contract.state().clone(),
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         serialize::tagged_serialize(&envelope, &mut bytes)?;
         let digest = hex::encode(Sha256::digest(bytes));

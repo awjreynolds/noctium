@@ -55,7 +55,7 @@ trailing NUL. The native checker rejects a changed public Compress field.
 
 ### OpaqueBytes witness release
 
-[The witness example](../../tests/OpaqueByteWitnessCell.lean) calls one typed provider
+[The witness example](../../contracts/OpaqueByteWitnessCell.lean) calls one typed provider
 with a public UInt8 case identifier. On every successful publish, the explicit
 disclosure releases the entire payload and length to the public Cell.
 The [source policy](../../proofs/OpaqueByteWitnessDisclosure.lean) observes the case,

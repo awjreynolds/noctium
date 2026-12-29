@@ -25,7 +25,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | File | Edit |
 | --- | --- |
 | `Noctium/IR.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
-| `Noctium/Semantics.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
+| `Noctium/Semantics/Expression.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
 | `Noctium/Frontend/Core.lean` | Syntax near line 409, the operand scan near line 1375 and `expression` near line 1948 |
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
 | `Noctium/Helpers.lean` | `CurveOp`, `operationName`, `signature`, `expressionUsesName` near line 2965 and the lowering near line 3570 |
@@ -34,7 +34,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
 | `Noctium/Backend/NativeMeaning.lean` | `normalize` cases with the new terms `mul_jubjub_scalar`, `add_jubjub_scalar` and `neg_jubjub_scalar` |
 | `Noctium/Backend/NativeProducer.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
-| `runtime/src/lib.rs`, `runtime/src/control.rs` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
+| `runtime/src/expression.rs`, `runtime/src/expression/evaluate.rs`, `runtime/src/control/operations.rs`, `runtime/src/control/operations/` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
 
 The separate term names matter. `ScalarTermMeaning.lean` reads `add`, `mul` and `neg` terms as Native arithmetic. A scalar operation under those names would get the wrong meaning.
 
@@ -44,7 +44,7 @@ Proof files affected:
 - `Noctium/Verification/ReuseLowering.lean` lists the cases of `lowerOpaqueBytes.mutual_induct` by number. New `lowerExpr` arms shift those numbers, so the lists need a recount.
 - `Noctium/Verification/ReuseEvaluator.lean` evaluates `add`, `mul` and `neg` for Native values, and `neg` for Bool. It needs scalar arms, or a relation with the new rows has no evaluation.
 - `Noctium/Verification/GenericStateExpressionEnvironment.lean`, `ReuseFrame.lean`, `ReuseNarrow.lean` and `ReuseSites.lean` cover every expression with general tactics. Rebuild them first. They may need no edit.
-- `proofs/ConfidentialTokenNativeExpression.lean` handles an unlisted constructor as not found. Its theorem should build unchanged. The token row parser admits only Native wires in the overloaded rows, so it refuses scalar arithmetic. Extend it only when a token circuit uses the new operations.
+- `proofs/ConfidentialTokenNativeLocate.lean` handles an unlisted constructor as not found. The theorem in `ConfidentialTokenNativeExpression.lean` should build unchanged. The token row parser admits only Native wires in the overloaded rows, so it refuses scalar arithmetic. Extend it only when a token circuit uses the new operations.
 
 `NativeRelationJson.lean` needs no change. It decodes Native inputs only and has no instruction that makes a Jubjub scalar.
 

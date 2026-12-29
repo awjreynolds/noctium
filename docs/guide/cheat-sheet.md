@@ -3,7 +3,7 @@
 | You want to | Write | Meaning |
 | --- | --- | --- |
 | Take an input | `public account : UInt 8` | Everyone sees a number from 0 to 255 |
-| Keep an input local | `private bonus : UInt 8` | One call supplies the value |
+| Keep an input off the public list | `private bonus : UInt 8` | One call supplies the value. The prover sees it |
 | Publish a sum | `disclose(add(base, bonus))` | Review what the total reveals |
 | Store a value | `cell reserve : UInt 16` | One public number from 0 to 65,535 |
 | Store balances | `map balances : UInt 8 => UInt 16` | Account number to balance |
@@ -16,7 +16,7 @@
 | Name a public result | `output amount : UInt 16 := disclose(add(base, bonus))` | Publish the total |
 | Check membership | `member balances[account] as known` | True even for a stored zero |
 | Read or start at zero | `when known read balances[account] as old` | Put this after the membership check. A plain read refuses a missing key. |
-| Skip an unsafe write | `when amount <= left write reserve := sub(left, amount)` | Evaluate only when covered |
+| Skip an unsafe write | `when amount <= left write reserve := sub(left, amount)` | Skip the write if false. The circuit keeps its rows. |
 | Fix an address | `sealed cell registry : Bytes32` | Set once in the constructor |
 | Run tests | `noctium test` | Run source tests and replay from page 5 |
 | Expect success | `let a ← call (← Token.deploy) (claim 7 9 3)` | Start fresh and save the new state |

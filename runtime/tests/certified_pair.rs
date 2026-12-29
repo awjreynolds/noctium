@@ -46,8 +46,10 @@ fn total(name: &str, value: u64) -> BTreeMap<String, Json> {
 }
 
 fn deployed(data: ChargedState<Db>, operations: &[(&str, VerifierKey)]) -> ContractState<Db> {
-    let mut state = ContractState::<Db>::default();
-    state.data = data;
+    let mut state = ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
     for (name, key) in operations {
         state.operations = state.operations.insert(
             EntryPointBuf(name.as_bytes().to_vec()),

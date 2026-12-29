@@ -54,19 +54,22 @@ def family_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     """
     if TREE_FILE not in files:
         return
-    common = imports(TREE_FILE, (root / TREE_FILE).read_text())
-    families = [name for _, target in common if (name := inside(target))]
-    for path in files:
+    placed = [path for path in files if path.endswith(".lean") and inside(module_name(path))]
+    imported: dict[str, list[tuple[int, str]]] = {path: [] for path in placed}
+    for path, line, target in imports(root, placed):
+        imported[path].append((line, target))
+    families = [name for _, target in imported[TREE_FILE] if (name := inside(target))]
+    for path in placed:
         module = module_name(path)
         name = inside(module)
-        if not path.endswith(".lean") or name is None or module == TREE:
+        if name is None or module == TREE:
             continue
         if len(below(module)) > 1:
             yield Hit(RULE, path, 1, f"{module} lies below a family; put it beside the family")
         own = family(module, families)
         if own is None and name not in SHARED:
             yield Hit(RULE, path, 1, f"{name} belongs to no family that {TREE} imports")
-        for line, target in imports(path, (root / path).read_text()):
+        for line, target in imported[path]:
             other = family(target, families)
             if target == TREE and name != HELPERS or other not in (None, own):
                 yield Hit(RULE, path, line, f"import {target}")

@@ -1,10 +1,12 @@
-# Proved native-capability Noctium
+# Long-term capability gates
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](pending-evidence.json) names each one.
 
-The active delivery goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR 4 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Compact is the reference for shared features, as [stated below](#compact-reference). The number of matching programs is not a delivery target or a completion measure.
+This page is reference for the long term. It is not the current plan. The [roadmap](../ROADMAP.md) says what comes next and what is not planned, and it applies where the two pages differ.
 
-The [roadmap](../ROADMAP.md) describes the local trial and proof goals. The release gates below cover the longer term. Include native composition beyond Compact and check guarded disclosure of private state into public state.
+The long-term goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR 4 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Compact is the reference for shared features, as [stated below](#compact-reference). The number of matching programs is not a delivery target or a completion measure.
+
+The release gates below cover the longer term. Include native composition beyond Compact and check guarded disclosure of private state into public state.
 
 The [dated local qualification record](../development/roadmap-local-qualification-2026-12-15.md) lists checked work and open limits against these long-term gates.
 
@@ -20,26 +22,26 @@ These six goals match the public capability graphic. Each goal requires implemen
 | G2. Lean contract language | Support the required scalar and composite types, functions, modules, generics, bounded loops and guarded control. Use ordinary Lean syntax and tactics for specifications and proofs. | Every admitted language capability has source-to-native semantics and checked positive and negative cases, including combinations of features and resource limits. Extend admission only with its preservation obligations. |
 | G3. Ledger capabilities and composition | Support native state ADTs, cryptography, constructors, sealed fields, Kernel effects, contract calls, events and assets. | Source-generated contracts demonstrate accepted state effects, call bindings and failure behavior on the pinned localnet. Native capabilities beyond Compact's exposed surface receive their own cases. |
 | G4. Private execution and disclosure | Support witnesses, host providers and private-state lifecycle. Track private value and control dependencies and require explicit authorized release at public sinks. | Positive and rejected-disclosure cases cover outputs, state writes, events and calls, including composite values and private guards. Privacy claims identify an observer, allowed releases, failure scope and host assumptions. |
-| G5. Native, web and mobile SDKs | Deliver Rust, C/C++, Kotlin for Android, Swift for iOS and [one TypeScript SDK for Node.js and browsers](../ROADMAP.md#one-typescript-client-for-nodejs-and-browsers-g5). Browser and native hosts run independently of Node.js. | Each target executes shared contract artifacts and conformance vectors. Node.js and Chrome run identical TypeScript application code and bindings generated from Lean. Proof, transaction, provider and private-state interfaces pass the declared target's integration tests. Runtime-only subsets stay labelled as subsets. |
+| G5. Native, web and mobile SDKs | Deliver Rust, C/C++, Kotlin for Android, Swift for iOS and one TypeScript SDK for Node.js and browsers. Browser and native hosts run independently of Node.js. | Each target executes shared contract artifacts and conformance vectors. Node.js and Chrome run identical TypeScript application code and bindings generated from Lean. Proof, transaction, provider and private-state interfaces pass the declared target's integration tests. Runtime-only subsets stay labelled as subsets. |
 | G6. Proof-to-deployment assurance | Bind actual-source specifications and proofs through compiler preservation, exact artifact bytes, keys and deployed operations. | Kernel replay, exact theorem-role checks, axiom policy, soundness and source completeness pass for the supported compilation path. Reproducible builds and public deployment audits authenticate the same artifacts and revision. Trust assumptions and independently reviewed limits accompany every verified-contract claim. |
 
 The private one-time claim on the isolated localnet is the regression workload and first assurance case. Public-network deployment requires separate qualification. Full coverage requires all six exit gates, with no open feature rows relabelled as delivered. Research-preview milestones remain useful without implying full coverage or unrestricted compilation of Lean programs.
 
 ## Fixed native milestone
 
-The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record a fixed milestone that was accepted at an earlier revision. On the current compiler some rows still need evidence, and the table marks them. The six release goals above extend beyond this milestone.
+The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record a fixed milestone that was accepted at an earlier revision. On the current compiler no row is accepted: 219 need evidence or a review, and one is paused. The six release goals above extend beyond this milestone.
 
 ## Compiler proof for BoundedScalars.apply
 
 The [source policy](../../proofs/BoundedScalarsVerification.lean) and [operation proofs](../../proofs/BoundedScalarsOperation.lean) cover the actual production entrypoint. The [replay instructions](../development/bounded-scalars-policy.md) connect source completeness and native soundness for arbitrary satisfying assignments to the decoded ZKIR and Impact artifacts. The [guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) handles the three unguarded effects. Its [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects shortened and active guard lists.
 
-The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) covers broader claims.
+The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. Broader claims have no evidence here. The [roadmap](../ROADMAP.md#outstanding) lists what is open.
 
 Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, Runtime path handling, register rows or parity counts. The tool pins follow the [Compact reference](#compact-reference) below. Receipts that name Compact 0.36.1 are historical evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 
 ## Baseline
 
-Noctium has one target, Ledger 10 with ZKIR 4.0.0-rc.2. [The target profile](../guide/README.md#the-target-profile) is unqualified. The individual runs below cover specific examples. General qualification of deployment, proofs and state comparisons stays open. The feature inventory compares with Compact 0.38.0, language 0.30.0, compiled for Ledger 10. [Midnight roadmap assessment](../research/midnight-roadmap.md)
+Noctium has one target, Ledger 10 with ZKIR 4.0.0-rc.2. [The target profile](../guide/README.md#the-target-profile) is unqualified. The individual runs below cover specific examples. General qualification of deployment, proofs and state comparisons stays open. The feature inventory compares with Compact 0.38.0, language 0.30.0, compiled for Ledger 10.
 
 The [machine inventory](compact-feature-matrix.json) names the language and library features of Compact 0.38.0, with the evidence for Noctium. [Implementation and proof gaps](comparison.md#implementation-and-proof-gaps) separates source features from proof coverage. The [baseline report](../research/compact-equivalence-baseline.md) is the older research with Compact 0.36.1.
 
@@ -50,8 +52,8 @@ published [Compact 0.38.0](https://github.com/LFDT-Minokawa/compact/releases/tag
 language 0.30.0, source `d542da7d7b9ea109ecf73f44eca43e7bdeedcc56`. Compile with
 `--feature-ledger-10` and run the result with `@midnightntwrk/compact-runtime-v2` 0.23.0.
 
-Where Compact has decided a rule, Noctium follows it. A difference needs a stated reason in the
-document of that feature. Compact stays outside the Noctium build. The programs in
+Use Compact as the reference and document departures. The [comparison](comparison.md#different-on-purpose)
+lists the known ones. Compact stays outside the Noctium build. The programs in
 [tests/compact](../../tests/compact) compile their contracts with this compiler and check what the
 generated JavaScript does. Every program stands in
 [comparisons.json](../../tests/compact/comparisons.json), with a reason for each one that does not run.
@@ -88,7 +90,7 @@ Unrestricted general-purpose Lean compilation and duplication of wallet UIs, ind
 
 ## Execution tracks
 
-Follow the [proof order](../ROADMAP.md#proof-order) from guarded mint effects through whole-source correctness, production preservation and reuse. The [offline scalar proof](../development/bounded-scalars-proof-binding.md) and [independent reproduction](https://github.com/awjreynolds/noctium/issues/2654) have distinct evidence requirements. Check the [issue map](https://github.com/awjreynolds/noctium/issues/1) for owners and blockers.
+The [offline scalar proof](../development/bounded-scalars-proof-binding.md) and [independent reproduction](https://github.com/awjreynolds/noctium/issues/2654) have distinct evidence requirements. Check the [issue map](https://github.com/awjreynolds/noctium/issues/1) for owners and blockers.
 
 ## Present evidence
 
@@ -102,9 +104,9 @@ The mandatory [scalar disclosure pass](../development/disclosure.md) tracks priv
 
 The [recipient-bound disclosure example](../development/directed-disclosure.md) combines a sealed key, a Lean proof of the actual source policy and a K12 ciphertext write. Its [receipt](../development/directed-disclosure-receipt.json) records a Ledger 10 deployment at height 448 and call at height 451, including receiver recovery. Midnight's standard wire format and full privacy preservation remain open.
 
-The [native producer gate](../development/native-producer-safety.md) validates emitted relations before artifact publication. The pinned inventory has 51 instruction names, including seven deprecated names. Noctium registers 40 of the 44 non-deprecated instructions, with scoped support across 15 of the 16 native value types. The other four instructions and the `Accumulator` type check other proofs. Noctium does not offer them yet. The [current source snapshot](zkir-feature-matrix.json) records the supported variants. Sixty-five producer cases and targeted native observations cover typing, range, SSA, assertion, output and public-binding rules. Formal source-to-native preservation remains separate.
+The [native producer gate](../development/native-producer-safety.md) validates emitted relations before artifact publication. The pinned inventory has 51 instruction names, including seven deprecated names. Noctium registers 40 of the 44 non-deprecated instructions, with scoped support across 15 of the 16 native value types. The other four instructions and the `Accumulator` type check other proofs. A contract entry cannot use them yet. The [current source snapshot](zkir-feature-matrix.json) records the supported variants. Sixty-five producer cases and targeted native observations cover typing, range, SSA, assertion, output and public-binding rules. Formal source-to-native preservation remains separate.
 
-[Standard public events](../development/standard-events.md) now bind all eleven event layouts and their execution order to the native transcript. The compiler checks payload and guard disclosure. The catalog bytes matched the pinned Compact reference and a proved catalog call finalized on a funded Ledger 10 localnet. In a separate run, the development indexer delivered three events for the active helper call and two for the inactive call. The [Midnight roadmap comparison](midnight-roadmap.md) records what the pinned target already supports and what needs new upstream interfaces.
+[Standard public events](../development/standard-events.md) now bind all eleven event layouts and their execution order to the native transcript. The compiler checks payload and guard disclosure. The catalog bytes matched the pinned Compact reference and a proved catalog call finalized on a funded Ledger 10 localnet. In a separate run, the development indexer delivered three events for the active helper call and two for the inactive call.
 
 [Scalar serialization](../development/scalar-serialization.md) adds type-sized wire encodings and checked decoding through direct native lowering. The focused reference comparison covers Bool, bounded UInt, fixed Bytes, Native, and a secp256k1 scalar. On Ledger 9, the K11 codec finalized on the funded localnet. Noctium refuses a frame with nonzero padding. Compact accepts it. The [aggregate helper codec](../development/aggregate-serialization.md) adds records, tuples, fixed vectors, fixed bytes and fieldless enums. A nested payment codec matches the pinned reference and, on Ledger 9, finalized at K10 on localnet. Both live runs need new evidence on Ledger 10. Readable generic aggregate syntax and comprehensive layout qualification remain open.
 
@@ -149,7 +151,7 @@ The [source proof-audit foundation](../development/proof-registration.md) provid
 
 [Native call forest assembly](../development/native-call-claims.md#assemble-a-native-call-forest) constructs an unbalanced intent and checks ledger order and each circuit preimage. The [native-composition receipt](../development/native-composition-receipt.json) records two deployments and composed calls on Ledger 10, finalized at height 391, with state hashes for both contracts. Broader verifier-key resolution and composition remain open.
 
-[Composed proof attachment](../development/native-call-claims.md#prove-a-composed-intent) now checks retained keys against installed operations and attaches two native V4 proofs to one intent. The sealed transaction passes the pinned ledger verifier with fee balancing disabled. Funded node submission, finality and state equality remain open.
+[Composed proof attachment](../development/native-call-claims.md#prove-a-composed-intent) now checks retained keys against installed operations and attaches two native V4 proofs to one intent. The sealed transaction passes the pinned ledger verifier with fee balancing disabled. This test stops before submission. The [composition receipt](../development/native-composition-receipt.json) records one finalized pair on Ledger 10. Other pairs remain open.
 
 The native Rust adapter composes a caller and one leaf callee in one transaction, and compares each finalized contract state with the strict ledger prediction. The [native-composition receipt](../development/native-composition-receipt.json) records this Ledger 10 run, finalized at height 391. Private-journal and foreign-language composition remain open.
 
@@ -165,7 +167,7 @@ The one-time claim from Swift needs evidence on Ledger 10.
 
 [TypeScript/WASM witness sessions](../development/web-witness-sdk.md) run in a dedicated Chrome worker. The typed test covers five correlated callbacks and staged private values, verifies a call proof against an authenticated bundle, and rejects a mismatched witness binding. The run that [finalizes and recovers a call in Chrome](../development/web-witness-sdk.md#recover-through-two-browser-workers) needs new evidence on Ledger 10. Production wallets and public networks remain open.
 
-[Explicit typed copy](../development/native-copy.md) brought the compiler to 40 of the 44 non-deprecated instruction names in the pinned inventory, across the scoped source paths. The other four check other proofs, and Noctium does not offer them yet. The inventory also lists seven deprecated names. Full type and overload coverage, compiler assurance and application flows remain separate gates.
+[Explicit typed copy](../development/native-copy.md) brought the compiler to 40 of the 44 non-deprecated instruction names in the pinned inventory, across the scoped source paths. The other four check other proofs, and a contract entry cannot use them yet. The inventory also lists seven deprecated names. Full type and overload coverage, compiler assurance and application flows remain separate gates.
 
 [Typed committed call arguments](../development/committed-returns.md#native-call-arguments) now cover scalar families and bounded bytes in direct entrypoints. The Rust checker exercises mixed ordered fields, preserves an independent private witness, and rejects a reordered header and malformed short byte chunk. Direct typed call declarations, full argument overload qualification and hosted argument authoring remain open.
 

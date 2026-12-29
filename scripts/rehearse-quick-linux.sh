@@ -26,13 +26,14 @@ ENV HOME=/home/ubuntu
 USER ubuntu
 WORKDIR /work
 DOCKERFILE
-git bundle create "$work/source.bundle" HEAD
+git bundle create "$work/source.bundle" HEAD refs/remotes/origin/main
 docker run --rm --network none --mount "type=bind,src=$work/source.bundle,dst=/source.bundle,readonly" \
   --mount "type=bind,src=$logs,dst=/logs" \
   -e GIT_AUTHOR_NAME=Rehearsal -e GIT_COMMITTER_NAME=Rehearsal \
   -e GIT_AUTHOR_EMAIL=local@example.invalid -e GIT_COMMITTER_EMAIL=local@example.invalid \
   "$(cat "$work/image")" bash -euc '
     git clone -q /source.bundle /work/source
+    git -C /work/source fetch -q /source.bundle refs/remotes/origin/main:refs/remotes/origin/main
     cd /work/source
     python3 -B scripts/rehearse-quick.py /logs
   '

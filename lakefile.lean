@@ -60,3 +60,16 @@ script compilerInputs do
     output.putStrLn (toJson names).compress
     output.flush
   return 0
+
+def checkProofs (dir : System.FilePath) (args : Array String) : IO UInt32 := do
+  let child ← IO.Process.spawn {
+    cmd := "python3", args := #["scripts/proofs/check-lake-target.py"] ++ args, cwd := some dir }
+  child.wait
+
+target Proofs pkg : Unit := Job.async do
+  unless (← checkProofs pkg.dir #[]) == 0 do
+    error "proof check failed"
+
+script proof (args) do
+  let [name] := args | throw (IO.userError "expected one module, such as proofs.PrivateClaim")
+  checkProofs (← getRootPackage).dir #[name]

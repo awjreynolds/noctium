@@ -1,10 +1,40 @@
-use super::*;
-
+use super::buffers::output;
+#[cfg(all(test, feature = "localnet"))]
+use super::buffers::{copy, noctium_native_result_free};
+#[cfg(feature = "localnet")]
+use super::buffers::{encoded, input};
+#[cfg(feature = "localnet")]
+use super::registry::Work;
+use super::registry::registry;
+#[cfg(all(test, feature = "localnet"))]
+use super::session::{noctium_native_advance, noctium_native_free, noctium_native_private_request};
+use super::slots::PendingCall;
+#[cfg(all(test, feature = "localnet"))]
+use super::status::OK;
+#[cfg(feature = "localnet")]
+use super::status::{INTERNAL, INVALID_ARGUMENT, LIMIT, MAX_BYTES, MAX_DESCRIPTOR, MAX_SESSIONS};
+use super::status::{INVALID_HANDLE, INVALID_STATE};
+use crate::abi_guard::guard;
 #[cfg(feature = "localnet")]
 use crate::{
+    artifacts,
     assembly::continuation::{Material, prepare_and_prove},
-    proof::{PrivateCallResult, SecretInputs},
+    proof::{PrivateCallResult, SecretInputs, TrustedParameters},
 };
+#[cfg(feature = "localnet")]
+use base_crypto::hash::HashOutput;
+#[cfg(feature = "localnet")]
+use coin_structure::contract::ContractAddress;
+#[cfg(feature = "localnet")]
+use futures::executor::block_on;
+#[cfg(feature = "localnet")]
+use serde::Deserialize;
+#[cfg(feature = "localnet")]
+use serde_json::json;
+#[cfg(all(test, feature = "localnet"))]
+use std::collections::BTreeMap;
+#[cfg(feature = "localnet")]
+use std::{path::PathBuf, time::Duration};
 
 #[cfg(feature = "localnet")]
 #[derive(Deserialize)]
@@ -42,15 +72,6 @@ struct Request {
     callee: Option<Operation>,
 }
 
-pub struct PendingCall {
-    pub proved: crate::proof::ProvedIntent,
-    pub policy: crate::client::NetworkPolicy,
-    pub height: u64,
-    pub block: String,
-    pub(super) summary: Vec<u8>,
-    pub(super) outputs: Zeroizing<Vec<u8>>,
-}
-
 #[cfg(feature = "localnet")]
 impl PendingCall {
     fn new(
@@ -82,7 +103,7 @@ impl PendingCall {
                 return Err(LIMIT);
             }
             let id = r.token()?;
-            r.typed_calls.insert(id, self);
+            r.insert_typed_call(id, self);
             Ok(id)
         })
     }
@@ -90,13 +111,14 @@ impl PendingCall {
 
 pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
     registry(|r| {
-        let call = r.typed_calls.remove(&token).ok_or(INVALID_HANDLE)?;
+        let call = r.remove_typed_call(token).ok_or(INVALID_HANDLE)?;
         r.revoke_private(token);
         Ok(call)
     })
 }
 
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+#[doc = "# Safety\nInputs must stay readable for their stated lengths until return. For one `u64`, `out_session` must be writable, correctly aligned and non-overlapping with all inputs."]
 pub unsafe extern "C" fn noctium_native_prepare_call(
     descriptor: *const u8,
     descriptor_len: usize,
@@ -108,7 +130,7 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
     callee_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, arguments, caller_srs, callee_srs, out_session] => {
         unsafe { output(out_session)? };
         #[cfg(not(feature = "localnet"))]
         {

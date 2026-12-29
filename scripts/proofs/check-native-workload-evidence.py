@@ -284,7 +284,7 @@ def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str
             "copy_runtime_profile_mismatch")
     copy_test_path = root / "docs/compatibility" / COPY_TEST
     copy_test = copy_test_path.read_text()
-    rejection = re.compile(r'refused\(\s*execute\(true, "8"\)\.preimage\.check\(&ir\),'
+    rejection = re.compile(r'refused\(\s*execute\(true, "8"\)\.preimage\.check\(ir\.as_ir\(\)\),'
                            r'\s*"Failed direct assertion",\s*\);')
     require("NativeCopy.store.impact.json" in copy_test
             and "NativeCopy.store.zkir" in copy_test

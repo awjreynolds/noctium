@@ -2399,7 +2399,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     };
 
     assert_eq!(
-        digest(include_bytes!("../../tests/WitnessSource.lean")),
+        digest(include_bytes!("../../contracts/WitnessSource.lean")),
         "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
     );
     assert_eq!(
@@ -2449,7 +2449,6 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     assert_eq!(preimage.private_transcript, [14u64, 1].map(Fr::from));
     assert_eq!(preimage.public_transcript_outputs, [Fr::from(14u64)]);
 
-    // Reconstruct the caller's ordered argument and return with its test opening.
     let commit = |amount: u64, okay: u64, result: u64, opening: u64| {
         let inputs = [amount, okay].map(|n| field_value(Fr::from(n)));
         communication_commitment(

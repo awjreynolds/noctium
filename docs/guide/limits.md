@@ -2,7 +2,7 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
-A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
+A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The [whole-call check](../compiler.md#run-the-check) still refuses calls that compare with `<` or `<=`. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
 
 ## Count votes from a separate proof
 
@@ -10,9 +10,9 @@ Suppose a vote contract accepts a tally only after checking a proof from a separ
 
 ## Use a payment receipt
 
-A typed call such as `let moved := call target.move(disclose(amount))` accepts scalar arguments and returns one scalar. Omit the binding for a call with no result. The application still has to include both calls in one transaction.
+For scalar arguments, write `let receipt := call target.pay(disclose(requested))`. Use `receipt.amount` and `receipt.approved` inside the branch where you bind the result. The [vault example](../../tests/GroupedCallResults.lean) uses one named group. A scalar result uses the binding directly. Omit the binding for unit.
 
-For a receipt containing an amount and an approval flag, the short form stops at the grouped result. The [paired example](../../tests/OrderedInterfaceCalls.lean) supplies both expected fields and a fresh opening, then binds them with `callCommitment` and `claimContractCall`. Use the same fields when deciding whether to release funds. This adds three inputs for each receipt. The [local guide runner](localnet.md) handles one contract at a time.
+The [paired example](../../tests/OrderedInterfaceCalls.lean) takes grouped arguments. This case still needs explicit expected fields, a fresh opening, `callCommitment` and `claimContractCall`. The typed runtime prepares one call site. The [local guide runner](localnet.md) handles one contract at a time.
 
 ## Exchange bytes with an application
 

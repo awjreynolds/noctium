@@ -20,6 +20,6 @@ Compare the first version of the [same faucet](first.md). Both start at 100 and 
 
 Start the Noctium file with the [two setup lines](first.md). A public account number carries no authority from `msg.sender`. Check ownership separately before spending another user’s balance.
 
-Solidity’s `private` limits source access. A Midnight private input stays with the prover, the party producing the proof. A public balance change still reveals the amount.
+Solidity’s `private` limits source access. A Midnight private input is not published. The prover, the party producing the proof, sees it, and so does the program that prepares the call. A public balance change still reveals the amount.
 
 [Set up the project](README.md#the-target-profile), then [write the first faucet](first.md).

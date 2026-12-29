@@ -59,7 +59,7 @@ class CoinReadinessTests(unittest.TestCase):
         root = self.compiled.parent
         parameters = root / "params"
         parameters.mkdir()
-        (parameters / "srs").write_bytes(b"srs")
+        (parameters / "bls_midnight_2p9").write_bytes(b"srs")
         for name in (*readiness.DRIVERS, readiness.PROFILE, readiness.SOURCE, "runtime/Cargo.lock",
                      "runtime/Cargo.toml", "midnight-releases.json", "lean-toolchain"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)

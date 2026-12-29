@@ -27,10 +27,10 @@ private theorem equal_packed (ctx : EvalContext) {ty : Ty}
       have rightBound : right < ctx.modulus := by
         simpa [ScalarNormalization.Canonical, ScalarNormalization.sourceNumber?, modulus]
           using rightCanonical
-      simp [equal, guard, canonical, scalarType?, Value.pack, scalarEq, leftBound, rightBound,
+      simp [equal, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack, scalarEq, leftBound, rightBound,
         BEq.beq, Noctium.instBEqTy.beq]
   | bool =>
-      simp [equal, guard, canonical, scalarType?, Value.pack, scalarEq,
+      simp [equal, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack, scalarEq,
         BEq.beq, Noctium.instBEqTy.beq]
   | uint maximum =>
       have leftCanonical' : left < Field.modulus ∧ maximum ≤ ScalarPolicy.maxUint ∧
@@ -47,7 +47,7 @@ private theorem equal_packed (ctx : EvalContext) {ty : Ty}
           left < ctx.modulus := ⟨leftMaxBound, leftValueBound, by simpa [modulus] using leftFieldBound⟩
       have rightBound : maximum ≤ ScalarPolicy.maxUint ∧ right ≤ maximum ∧
           right < ctx.modulus := ⟨rightMaxBound, rightValueBound, by simpa [modulus] using rightFieldBound⟩
-      simp [equal, guard, canonical, scalarType?, Value.pack, scalarEq,
+      simp [equal, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack, scalarEq,
         leftBound, rightBound, BEq.beq, Noctium.instBEqTy.beq]
 
 private theorem select_packed (ctx : EvalContext) {ty : Ty}
@@ -66,11 +66,11 @@ private theorem select_packed (ctx : EvalContext) {ty : Ty}
         simpa [ScalarNormalization.Canonical, ScalarNormalization.sourceNumber?, modulus]
           using noCanonical
       cases condition <;>
-        simp [select, guard, canonical, scalarType?, Value.pack, yesBound, noBound,
+        simp [select, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack, yesBound, noBound,
           BEq.beq, Noctium.instBEqTy.beq]
   | bool =>
       cases condition <;>
-        simp [select, guard, canonical, scalarType?, Value.pack,
+        simp [select, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack,
           BEq.beq, Noctium.instBEqTy.beq]
   | uint maximum =>
       have yesCanonical' : yes < Field.modulus ∧ maximum ≤ ScalarPolicy.maxUint ∧
@@ -88,7 +88,7 @@ private theorem select_packed (ctx : EvalContext) {ty : Ty}
       have noBound : maximum ≤ ScalarPolicy.maxUint ∧ no ≤ maximum ∧
           no < ctx.modulus := ⟨noMaxBound, noValueBound, by simpa [modulus] using noFieldBound⟩
       cases condition <;>
-        simp [select, guard, canonical, scalarType?, Value.pack, yesBound, noBound,
+        simp [select, guard, ImpactScalarPrimitives.canonical, scalarType?, Value.pack, yesBound, noBound,
           BEq.beq, Noctium.instBEqTy.beq]
 
 /-- Dynamic scalar equality agrees with the typed expression evaluator when

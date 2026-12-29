@@ -176,6 +176,7 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
     (keyWidth : Nat → Option Nat) (plan : Impact.Plan) (item : Impact.Op × Nat)
     {projected : Operation} (projects : Projects item.1 projected)
     (keys : ScalarKeyWidths keyWidth item.1)
+    (insertLevels : ∀ levels, item.1 = .insert levels → levels < 16)
     (guardAdmitted : ∀ guard, plan.activityGuards[item.2]?.getD none = some guard →
       ScalarExpression guard)
     (guardValid : ∀ guard, plan.activityGuards[item.2]?.getD none = some guard →
@@ -184,7 +185,7 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
       evaluateGroups fuel ctx env keyWidth
         ⟨(plan.activityGuards[item.2]?.getD none).map NativeExpression.toJson, projected⟩ =
         sourceGroups ctx env plan item := by
-  have width := operationWidth_projects projects keys
+  have width := operationWidth_projects projects keys insertLevels
   cases decodedWidth : operationWidth keyWidth projected with
   | none => simp [decodedWidth] at width
   | some count =>
@@ -213,7 +214,8 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
 
 /-- The exact emitted scalar schedule agrees with the compiler field-group
 widths at every guarded ordinal, including rejection when a guard fails.
-Keyed operations rely on the supplied declared scalar key-width lookup. -/
+Keyed operations rely on the supplied declared scalar key-width lookup. The plan
+must pass `checkOperands`. -/
 theorem evaluate_nativePlanJson_agrees
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
@@ -225,6 +227,7 @@ theorem evaluate_nativePlanJson_agrees
       Projects op (projected index))
     (keys : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       ScalarKeyWidths keyWidth op)
+    (operands : plan.checkOperands = .ok ())
     (guardsAdmitted : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       ∀ guard, plan.activityGuards[index]?.getD none = some guard →
         ScalarExpression guard)
@@ -251,6 +254,7 @@ theorem evaluate_nativePlanJson_agrees
           sourceGroups ctx env plan item :=
     evaluateGroups_agrees ctx modulus typed keyWidth plan item
       (projects item.1 item.2 inside) (keys item.1 item.2 inside)
+      (fun _ same => insert_levels_bound operands (same ▸ List.fst_mem_of_mem_zipIdx inside))
       (guardsAdmitted item.1 item.2 inside) (guardsValid item.1 item.2 inside)
   obtain ⟨minimum, agrees⟩ :=
     ImpactScheduleTraversal.mapM_eventually_agrees plan.operations.zipIdx

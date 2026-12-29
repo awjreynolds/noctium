@@ -2,7 +2,7 @@
 
 Run `noctium cost build/token-guide` after compiling the [Faucet example](../../docs/guide/testing.md). For your own contract, use its output directory. Find the entry you plan to call. The row count measures circuit work. The exponent `k` selects a proving domain with 2^k rows. A step from 9 to 10 doubles the domain, even for a small increase in work. The prover needs room for overhead too. Read k from the command.
 
-To catch growth, add `--save sizes.json` once with a new filename. After your next compile, use `--baseline sizes.json` instead. A single extra row fails the comparison even when k stays the same. A new or missing entry also fails. These limits come from your saved file. Faucet uses 56 rows at k 9. Lowering one saved value at a time produced `Faucet.reprice rows exceed baseline 55` and `Faucet.reprice k exceeds baseline 8`.
+To catch growth, add `--save sizes.json` once with a new filename. After your next compile, use `--baseline sizes.json` instead. A single extra row fails the comparison even when k stays the same. A new or missing entry also fails. These limits come from your saved file. In the untouched starter project, `Faucet.reprice` uses 56 rows at k 9. The guide replaces that entry with `Token.claim`. One local run reported 124 rows at k 9 for it. For the starter, lowering one saved value at a time produced `Faucet.reprice rows exceed baseline 55` and `Faucet.reprice k exceeds baseline 8`.
 
 ## Six offline calls
 
@@ -21,16 +21,16 @@ ZKIR counts the emitted entry file. Proof, prover key (PK), verifier key (VK) an
 
 ## Time, memory and fees
 
-All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 2.53 to 4.84 at trial start.
+All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 3.84 to 5.91 at trial start.
 
 | Entry | Compile (s) | Keys (s) | Proof (s) | Peak RSS (MiB) | Estimated fee (specks) |
 |---|---|---|---|---|---|
-| Faucet.reprice | 1.349 | 0.025 | 0.027 | 38.4 | 377590000000001 |
-| Token.debit | 1.351 | 0.026 | 0.029 | 39.0 | 382720000000001 |
-| PrivateClaim.claim | 1.368 | 0.029 | 0.034 | 38.7 | 436990000000001 |
-| Vault + registry | 1.369 | 0.056 | 0.060 | 40.4 | 742010000000001 to 742060000000001 |
-| Owned (Mine.mint) | 1.382 | 0.323 | 0.331 | 144.5 | 400820000000001 |
-| ConfidentialToken.transfer | 4.792 | 3.021 | 2.818 | 1029.9 | 672310000000001 to 672360000000001 |
+| Faucet.reprice | 1.401 | 0.026 | 0.027 | 38.4 | 377540000000001 to 377590000000001 |
+| Token.debit | 1.414 | 0.026 | 0.029 | 39.0 | 382670000000001 to 382720000000001 |
+| PrivateClaim.claim | 1.401 | 0.030 | 0.034 | 38.8 | 436990000000001 |
+| Vault + registry | 1.497 | 0.058 | 0.062 | 40.9 | 742060000000001 |
+| Owned (Mine.mint) | 1.486 | 0.328 | 0.333 | 142.8 | 400820000000001 |
+| ConfidentialToken.transfer | 4.822 | 3.034 | 2.822 | 1035.4 | 672360000000001 |
 
 The pair costs more in estimated fees than the single transfer despite fewer rows. The fee column shows the lowest and highest observations, or one value when all five agree. The calculation uses the pinned default prices for one unfunded intent on the offline network label. Units are specks of DUST. The estimator prices the transaction before proof attachment. Funding, live prices and settlement fall outside this measurement. No transaction was sent.
 

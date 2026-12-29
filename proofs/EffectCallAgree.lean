@@ -1,159 +1,17 @@
-import proofs.EffectCallEffects
+import proofs.EffectCallAddress
 
 /-! Every compiled effect runs in the source exactly when its instructions run. -/
 namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node} {name : String} {r : Reach}
   {used : Cells} {ks : List Value} {i : Nat} {inner : Shape} {d : StateDecl} {s : Shape}
   {root : LedgerValue}
-
-/-! ### The addressed state -/
-
-theorem Placed.named (p : Placed decls state xs w name r used ks i inner d s root) :
-    d.name = name := (slotOf_some p.slot).2.1
-
-theorem Placed.shaped (p : Placed decls state xs w name r used ks i inner d s root) :
-    declShape d = some s := (slotOf_some p.slot).2.2.1
-
-theorem Placed.encodes (p : Placed decls state xs w name r used ks i inner d s root)
-    (encoded : encodeState decls state = some xs) : ∃ n, encodeTree s root = some n := by
-  obtain ⟨_, n, stored, enc, _⟩ := slot_stored encoded p.slot
-  cases Option.some.inj (p.stored.symm.trans stored)
-  exact ⟨n, enc⟩
-
-private theorem keys_nil {ks : List Value} {cs : List Cell}
-    (keys : encodeKeys [] ks = some cs) : ks = [] := by
-  cases ks with
-  | nil => rfl
-  | cons _ _ => cases keys
-
-private theorem at_nil {s inner : Shape} (at_ : s.at [] = some inner) : s = inner :=
-  Option.some.inj ((show s.at [] = some s by cases s <;> rfl).symm.trans at_)
-
-/-- A cell effect addresses a scalar cell with an encodable value. -/
-theorem Placed.cell (p : Placed decls state xs w name .cell used ks i inner d s root)
-    (none_ : used.tys = []) (encoded : encodeState decls state = some xs) : ∃ ty v c,
-      d.kind = .cell ty ∧ inner = .scalar ty ∧ ks = [] ∧ root = .scalar v ∧
-        state.cells.lookup name = some v ∧ encodeValue ty v = some c := by
-  have reach := p.reach
-  have shaped := p.shaped
-  unfold declShape at shaped
-  have shape := p.shape
-  have keys := p.keys
-  rw [none_] at shape keys
-  unfold Reach.admits at reach
-  split at reach <;> try contradiction
-  rename_i ty kind
-  rw [kind] at shaped
-  cases shaped
-  obtain ⟨v, at_, rfl⟩ := stored_cell kind p.stored
-  obtain ⟨n, enc⟩ := p.encodes encoded
-  obtain ⟨c, enc, _⟩ := Option.map_eq_some_iff.mp enc
-  rw [p.named] at at_
-  exact ⟨ty, v, c, kind, (at_nil shape).symm, keys_nil keys, rfl, at_, enc⟩
-
-/-- A map effect addresses a scalar map with encodable entries. -/
-theorem Placed.flat {keyTy : Ty} (p : Placed decls state xs w name .flat used ks i inner d s root)
-    (one : used.tys = [.scalar keyTy]) (encoded : encodeState decls state = some xs) : ∃ ty entries,
-      d.kind = .map keyTy ty ∧ inner = .scalar ty ∧ root = .map (lifted entries) ∧
-        state.maps.lookup name = some entries ∧ ∀ e ∈ entries,
-          (∃ c, encodeValue keyTy e.1 = some c) ∧ ∃ c, encodeValue ty e.2 = some c := by
-  have reach := p.reach
-  have shaped := p.shaped
-  unfold declShape at shaped
-  have shape := p.shape
-  rw [one] at shape
-  unfold Reach.admits at reach
-  split at reach <;> try contradiction
-  rename_i key ty kind
-  rw [kind] at shaped
-  cases shaped
-  simp only [Shape.at] at shape
-  split at shape <;> try contradiction
-  rename_i agree
-  cases agree
-  obtain ⟨entries, at_, rfl⟩ := stored_map kind p.stored
-  obtain ⟨n, enc⟩ := p.encodes encoded
-  obtain ⟨_, nodes, same, _, enc⟩ := encodeTree_map enc
-  cases same
-  rw [p.named] at at_
-  refine ⟨ty, entries, kind, (Option.some.inj shape).symm, rfl, at_, fun e inside => ?_⟩
-  obtain ⟨left, n, right⟩ := entries_typed enc (e.1, .scalar e.2)
-    (List.mem_map.mpr ⟨e, inside, rfl⟩)
-  obtain ⟨c, right, _⟩ := Option.map_eq_some_iff.mp right
-  exact ⟨left, c, right⟩
-
-theorem Placed.tree (p : Placed decls state xs w name .tree used ks i inner d s root) :
-    ∃ t, d.kind = .tree t ∧ state.maps.lookup name = none ∧
-      state.trees.lookup name = some root := by
-  have reach := p.reach
-  unfold Reach.admits at reach
-  split at reach <;> try contradiction
-  rename_i t kind
-  exact ⟨t, kind, p.named ▸ stored_tree kind p.stored⟩
-
-/-- A whole scalar map, or any path of a tree. -/
-theorem Placed.whole (p : Placed decls state xs w name .whole used ks i inner d s root) :
-    (∃ t, d.kind = .tree t ∧ state.maps.lookup name = none ∧
-      state.trees.lookup name = some root) ∨
-    ∃ key ty entries, d.kind = .map key ty ∧ ks = [] ∧ root = .map (lifted entries) ∧
-      state.maps.lookup name = some entries := by
-  have reach := p.reach
-  have keys := p.keys
-  unfold Reach.admits at reach
-  split at reach <;> try contradiction
-  · rename_i key ty kind
-    have none_ : used.tys = [] := List.length_eq_zero_iff.mp (of_decide_eq_true reach)
-    rw [none_] at keys
-    obtain ⟨entries, at_, rfl⟩ := stored_map kind p.stored
-    exact .inr ⟨key, ty, entries, kind, keys_nil keys, rfl, p.named ▸ at_⟩
-  · rename_i t kind
-    exact .inl ⟨t, kind, p.named ▸ stored_tree kind p.stored⟩
-
-theorem Placed.rooted (p : Placed decls state xs w name .whole used ks i inner d s root) :
-    Rooted state name root ks := by
-  rcases p.whole with ⟨_, _, at_⟩ | ⟨_, _, entries, _, rfl, rfl, at_⟩
-  · exact .inl at_
-  · exact .inr ⟨entries, at_, rfl, rfl⟩
-
-/-- One key of a scalar map, or any path of a tree. -/
-theorem Placed.removal (p : Placed decls state xs w name .removal used ks i inner d s root) :
-    (∃ t, d.kind = .tree t ∧ state.maps.lookup name = none ∧
-      state.trees.lookup name = some root) ∨
-    ∃ key ty k entries, d.kind = .map key ty ∧ ks = [k] ∧ root = .map (lifted entries) ∧
-      state.maps.lookup name = some entries := by
-  have reach := p.reach
-  have keys := p.keys
-  unfold Reach.admits at reach
-  split at reach <;> try contradiction
-  · rename_i key ty kind
-    obtain ⟨_, one⟩ := List.length_eq_one_iff.mp (of_decide_eq_true reach)
-    rw [one] at keys
-    obtain ⟨entries, at_, rfl⟩ := stored_map kind p.stored
-    cases ks with
-    | nil => cases keys
-    | cons k ks =>
-      obtain ⟨_, _, _, _, same, _, _, more⟩ := encodeKeys_cons keys
-      cases same
-      cases keys_nil more
-      exact .inr ⟨key, ty, k, entries, kind, rfl, rfl, p.named ▸ at_⟩
-  · rename_i t kind
-    exact .inl ⟨t, kind, p.named ▸ stored_tree kind p.stored⟩
-
-theorem writes_tree {effect : Effect} {t : LedgerValueType} (kind : d.kind = .tree t)
-    (named : d.name = name) (missing : state.maps.lookup name = none) {next : Option LedgerValue}
-    (acted : result (act ctx env state effect) = written env state name next) :
-    Writes ctx env state effect d next := by
-  subst named
-  cases next with
-  | none => exact acted
-  | some root => exact ⟨_, result_some.mp acted, replace_tree kind missing root⟩
 
 private theorem counter_value {v : LedgerValue} {n : Node}
     (enc : encodeTree .counter v = some n) :
@@ -165,13 +23,13 @@ private theorem counter_value {v : LedgerValue} {n : Node}
   exact ⟨_, rfl, most⟩
 
 private theorem set_flat (k v : Value) (entries : List (Value × Value)) :
-    (evaluator% treeSet) (.map (lifted entries)) [k] (.scalar v) =
+    treeSet (.map (lifted entries)) [k] (.scalar v) =
       some (.map (lifted (updateAssoc k v entries))) := by
   rw [← lifted_update]
   exact treeSet_snoc (.scalar v) k [] _
 
 private theorem drop_flat (k : Value) (entries : List (Value × Value)) :
-    (evaluator% treeRemove) (.map (lifted entries)) [k] =
+    treeRemove (.map (lifted entries)) [k] =
       some (.map (lifted (entries.filter fun e => !(e.1 == k)))) := by
   rw [← lifted_filter]
   exact treeRemove_snoc k [] _
@@ -255,7 +113,7 @@ theorem readPath_agrees {dst : String} {keys : List PathKey} {ty : Ty} {p : Piec
   refine loadScalar_agrees ready compiled ok keys (fun i d s root placed => ?_) tried
   obtain ⟨_, _, _, at_⟩ := placed.tree
   rw [act_readPath path at_, scalarAt]
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -271,8 +129,8 @@ private theorem flat_canonical (modulus : ctx.modulus = Field.modulus) {keyTy ty
     {entries : List (Value × Value)} (typed : ∀ e ∈ entries,
       (∃ c, encodeValue keyTy e.1 = some c) ∧ ∃ c, encodeValue ty e.2 = some c) :
     ∀ e ∈ entries, ∃ a b, e.1.as keyTy = some a ∧ e.2.as ty = some b ∧
-      (evaluator% canonical) ctx keyTy a = Bool.true ∧
-      (evaluator% canonical) ctx ty b = Bool.true := by
+      Noctium.canonical ctx keyTy a = Bool.true ∧
+      Noctium.canonical ctx ty b = Bool.true := by
   intro e inside
   obtain ⟨⟨_, left⟩, _, right⟩ := typed e inside
   obtain ⟨a, _, one, good⟩ := encodeValue_typed (ctx := ctx) modulus left
@@ -356,21 +214,21 @@ omit ready in
 /-- The evaluator accepts every encoded count. -/
 private theorem count_value (modulus : ctx.modulus = Field.modulus) {count : Nat}
     (most : count ≤ 2 ^ 64 - 1) :
-    (evaluator% counterValueAt) ctx (.scalar (.uint (2 ^ 64 - 1) count)) [] = .ok count := by
+    counterValueAt ctx (.scalar (.uint (2 ^ 64 - 1) count)) [] = .ok count := by
   have fits : count < Field.modulus := Nat.lt_of_le_of_lt most (show 2 ^ 64 - 1 < _ by decide)
   have wide : 18446744073709551615 ≤ ScalarPolicy.maxUint := by decide
-  unfold_evaluator counterValueAt
+  unfold counterValueAt
   simp [treeLookup_nil, Value.as, canonical_eq, modulus, most, fits, wide, pure,
     Except.pure]
 
 private theorem count_at (placed : Placed decls state xs w name r used ks i .counter d s root) :
-    result ((evaluator% counterValueAt) ctx root ks) = countAt root ks := by
+    result (counterValueAt ctx root ks) = countAt root ks := by
   obtain ⟨_, _, look⟩ := read_agrees ready.encoded placed.slot placed.shape placed.keys
   cases Option.some.inj (placed.stored.symm.trans ‹_›)
   rw [counter_at]
   unfold countAt
   revert look
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => intro _; rfl
   | some v =>
     rintro ⟨n, _, enc⟩
@@ -438,7 +296,7 @@ theorem counterBound_agrees {keys : List PathKey} {bound : CounterBound}
     simp only [encodeTree, true_and, fits, ite_true, Option.some.injEq] at enc
     subst enc
     simp only [boundTree, count_value ready.modulus fits, result, Option.map_some, boundCount,
-      countCell, wide, at_, valid, small, and_self, ite_true]
+      countCell, number_one, Option.bind_eq_bind, Option.bind_some, wide, at_, valid, small, ite_true]
     cases bound with
     | raiseTo =>
       by_cases keep : t < count
@@ -481,8 +339,8 @@ theorem counterAdjust_agrees {keys : List PathKey} {subtract : _root_.Bool}
     simp only [encodeTree, true_and, fits, ite_true, Option.some.injEq] at enc
     subst enc
     simp only [bumpTree, count_value ready.modulus fits, result, Option.bind_some, bumpCount,
-      countCell, wide]
-    unfold_evaluator adjustCounter
+      countCell, number_one, wide, small, ite_true]
+    unfold adjustCounter
     unfold adjusted
     cases subtract
     · by_cases over : count + t < 2 ^ 64
@@ -516,7 +374,7 @@ private theorem storeScalar_agrees {ty : Ty} {v : ty.Denote} {more : Cells}
     (enc : encodeValue ty (Value.pack ty v) = some (c.read w))
     (keys : encodeKeys used.tys ks = some (used.cells.map (·.read w)))
     (acted : ∀ i d s root, Placed decls state xs w name r used ks i (.scalar ty) d s root →
-      Writes ctx env state effect d ((evaluator% treeSet) root ks (.scalar (Value.pack ty v)))) :
+      Writes ctx env state effect d (treeSet root ks (.scalar (Value.pack ty v)))) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨pushes, enc⟩ := scalar_pushes enc
   unfold storeScalar at compiled
@@ -704,7 +562,7 @@ theorem listPushFront_agrees {keys : List PathKey} {items : List LedgerFieldExpr
     have wide : (scalar entries.length).val = entries.length :=
       scalar_no_wrap _ (Nat.lt_trans most (by decide))
     unfold addHead pushTree
-    simp only [list_count node, Option.bind_some, bumpCount, countCell, wide, adjusted,
+    simp only [list_count node, Option.bind_some, bumpCount, countCell, number_one, wide, most, ite_true, adjusted,
       Bool.false_eq_true, ite_false]
     by_cases fits : entries.length < 2 ^ 64 - 1
     · have next : entries.length + 1 < 2 ^ 64 := by omega
@@ -790,7 +648,7 @@ theorem readRecordMap_agrees {dst : String} {keys : List PathKey} {values : List
   refine loadScalar_agrees ready compiled ok keys (fun i d s root placed => ?_) tried
   obtain ⟨_, _, _, at_⟩ := placed.tree
   rw [act_readRecordMap path at_, scalarAt]
-  cases (evaluator% treeLookup) root (parents ++ [last]) with
+  cases treeLookup root (parents ++ [last]) with
   | none => rfl
   | some v =>
     cases v <;> try rfl
@@ -847,7 +705,7 @@ private theorem storeRecord_agrees {type : Types.CompositeType} {vs : List Value
     (keys : encodeKeys used.tys ks = some (used.cells.map (·.read w)))
     (acted : ∀ root, state.trees.lookup name = some root →
       result (act ctx env state effect) = written env state name
-        ((evaluator% treeSet) root ks (.composite type vs))) :
+        (treeSet root ks (.composite type vs))) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨pushes, enc⟩ := record_pushes enc
   refine store_agrees ready compiled ok extra keys pushes

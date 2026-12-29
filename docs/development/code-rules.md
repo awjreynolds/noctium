@@ -30,6 +30,10 @@ These stay allowed:
 
 Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "...")]`, `#[ignore = "..."]`.
 
+The Rust private-doc rule checks declared visibility. Restricted types also make their public fields and methods private for this check when the type and its plain, named impl share a scope in one file. The rule does not resolve module paths, reexports or generic impl targets.
+
+The base comparison matches identical documentation across files once per removal. Listed promises take priority over copies. Rust and Lean block comments must match through the closing delimiter. Generated Rust bindings neither supply nor receive move credit.
+
 ## The rules
 
 | Rule | What it refuses | The harm |
@@ -60,6 +64,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `unknown-feature` | a Cargo feature that no crate has, in a workflow, a script or the SDKs | the command fails, and the tests after it never run |
 | `unpinned-rust` | `cargo build` and other build commands without `+1.100.0` in a workflow or a release script | the machine's default compiler builds the package, and nobody knows which one |
 | `vague-refusal` | `assert.throws(call)`, `assert.throws(call, TypeError)`, `assert.throws(call, "text")`, `assertRaises(ValueError)` without a look at the error | the test passes for the wrong reason |
+| `crash-as-refusal` | `returncode != 0`, `status > 0` or `if command > log; then exit 1` as the sign of a refusal | a program that crashes with a signal passes for one that refuses. Require exit code 1, in shell with `refused` from `tests/refused.sh` |
 | `stand-in` | a mock or simulator in a script that is no unit test, or in a record that says it is live | it is no evidence |
 | `comparison-evidence` | a comparison with Compact's in-process runtime that writes to an `evidence` path, or whose result does not say what it is | a comparison in Compact's in-process runtime passes for release evidence |
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
@@ -93,18 +98,17 @@ Never shorten names or join lines to pass. Move one concept to its own file.
 
 The check reads the import lines of every Lean file, with the letters that Lean allows in a name. An import line that it does not understand stops it. Each module of `Noctium/` belongs to one area. `AREAS` in `scripts/code_rules/lean_coupling.py` lists them. Give a new module an area there.
 
-| Importing files | Must not import |
-| --- | --- |
-| all of `Noctium/` | `proofs`, `tests`, `examples`, `scripts` |
-| Backend | Helpers, Witness, Frontend, Authoring, Compiler, `Noctium` |
-| `examples/` | `proofs`, `tests`, `scripts` |
-| all of `Noctium/` except `Noctium/Verification/` | `Noctium.Verification.*` |
-| `Noctium/Verification/` | Compiler, Frontend, Authoring, Witness, `Noctium` |
-| IR | Semantics |
-| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend |
-| Frontend, except the umbrella `Noctium/Frontend.lean` | Authoring |
+Read the following order from earliest to latest. Each area imports only its own modules or earlier ones. The check follows imports through local modules, including modules outside the named areas.
 
-Compiler includes `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
+1. Base, IR, Semantics, audit API (`Noctium.Verification`)
+2. Helpers, Backend, Verification proofs
+3. Witness, Frontend, Authoring, the `Noctium.Frontend` umbrella
+4. Compiler (including Compile, Cli and Testing), the `Noctium` root
+5. contracts, examples, proofs, tests, scripts
+
+Backend also excludes Helpers. Witness, Frontend, Authoring and the frontend umbrella exclude Backend and Verification proofs. Compiler excludes Verification proofs. Put fixtures shared by proofs and tests in `contracts/`. Keep guards and negative checks in `tests/`.
+
+Only a named exception stops traversal along its exact edge. Other paths to the same area still count.
 
 `scripts/code_rules/import-exceptions.json` names each import that may stay until its repair. Another import in the same file fails. When you repair one, take it out by hand, because a stale exception fails. With `--base`, a new exception fails.
 
@@ -210,7 +214,6 @@ The directions and the two counts have their tests in `tests/test_lean_coupling.
 
 ## What the rules cannot see
 
-- `wrong-import` reads direct imports. An IR file that imports a Helpers file reaches Semantics through it, and no direction refuses that.
 - The place of a module in `AREAS` is a choice of the reviewer. The check refuses a module without a place, but it does not see a wrong place unless one of its imports then breaks a direction.
 - `private-reach` knows an environment by `getEnv`, `importModules` or the type `Environment` in the same file. It does not see one that a function without a type receives, as in `fun env => env.constants.toList`.
 - `private-reach` does not count `reuse_free`, which copies private lowering helpers to public names. It does not see a command whose private name comes from a helper function other than `openPrivate`, but it counts that helper function.

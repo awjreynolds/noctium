@@ -283,21 +283,21 @@ theorem child_agrees {f : Encoder} {xs : List (Value × LedgerValue)} {ys : Entr
 
 theorem get_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {node : Node}
     (ok : nested ks.length f root = some node) :
-    Agree? f ((mint_semantics_helper% treeLookup) root (keys ks)) (getPath node ks) := by
+    Agree? f (treeLookup root (keys ks)) (getPath node ks) := by
   induction ks generalizing root node with
   | nil => exact ok
   | cons k ks ih =>
     obtain ⟨xs, ys, rfl, rfl, found⟩ := map_pair ok
     have here := child_agrees found k
     change Agree? f ((xs.lookup (.bytes 32 k)).bind fun value =>
-      (mint_semantics_helper% treeLookup) value (keys ks)) ((ys.lookup k).bind (getPath · ks))
+      treeLookup value (keys ks)) ((ys.lookup k).bind (getPath · ks))
     cases hx : xs.lookup (Value.bytes 32 k) <;> cases hy : ys.lookup k <;>
       rw [hx, hy] at here <;> first | trivial | contradiction | exact ih here
 
 theorem set_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {node : Node}
     {value : LedgerValue} {next : Node} (ok : nested ks.length f root = some node)
     (canonical : ∀ k ∈ ks, byteKey k = Bool.true) (encoded : f value = some next) :
-    Agree? (nested ks.length f) ((mint_semantics_helper% treeSet) root (keys ks) value)
+    Agree? (nested ks.length f) (treeSet root (keys ks) value)
       (setPath node ks next) := by
   induction ks generalizing root node with
   | nil => cases root <;> exact encoded
@@ -313,7 +313,7 @@ theorem set_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {no
       have here := child_agrees found k
       change Agree? (encodeTree (nested (ks.length + 1) f))
         ((xs.lookup (.bytes 32 k)).bind fun inner =>
-          ((mint_semantics_helper% treeSet) inner (keys (k' :: ks)) value).bind fun next =>
+          (treeSet inner (keys (k' :: ks)) value).bind fun next =>
             some (.map (updateAssoc (.bytes 32 k) next xs)))
         ((ys.lookup k).bind fun inner =>
           (setPath inner (k' :: ks) next).map fun next => .map (updateAssoc k next ys))
@@ -322,14 +322,14 @@ theorem set_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {no
       have below := ih here rest
       simp only [Option.bind_some]
       revert below
-      cases (mint_semantics_helper% treeSet) _ (keys (k' :: ks)) value <;>
+      cases treeSet _ (keys (k' :: ks)) value <;>
         cases setPath _ (k' :: ks) next <;> intro below <;> try first | trivial | contradiction
       exact ConfidentialTokenBurnFrom.SourceEncoding.tree_iff.mpr
         (ConfidentialTokenBurnFrom.MapUpdate.update found first below)
 
 theorem drop_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {node : Node}
     (ok : nested ks.length f root = some node) (canonical : ∀ k ∈ ks, byteKey k = Bool.true) :
-    Agree? (nested ks.length f) ((mint_semantics_helper% treeRemove) root (keys ks))
+    Agree? (nested ks.length f) (treeRemove root (keys ks))
       (dropPath node ks) := by
   induction ks generalizing root node with
   | nil => cases node <;> trivial
@@ -345,7 +345,7 @@ theorem drop_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {n
       have here := child_agrees found k
       change Agree? (encodeTree (nested (ks.length + 1) f))
         ((xs.lookup (.bytes 32 k)).bind fun inner =>
-          ((mint_semantics_helper% treeRemove) inner (keys (k' :: ks))).bind fun next =>
+          (treeRemove inner (keys (k' :: ks))).bind fun next =>
             some (.map (updateAssoc (.bytes 32 k) next xs)))
         ((ys.lookup k).bind fun inner =>
           (dropPath inner (k' :: ks)).map fun next => .map (updateAssoc k next ys))
@@ -354,7 +354,7 @@ theorem drop_agrees {f : Encoder} {ks : List (List Nat)} {root : LedgerValue} {n
       have below := ih here rest
       simp only [Option.bind_some]
       revert below
-      cases (mint_semantics_helper% treeRemove) _ (keys (k' :: ks)) <;>
+      cases treeRemove _ (keys (k' :: ks)) <;>
         cases dropPath _ (k' :: ks) <;> intro below <;> try first | trivial | contradiction
       exact ConfidentialTokenBurnFrom.SourceEncoding.tree_iff.mpr
         (ConfidentialTokenBurnFrom.MapUpdate.update found first below)

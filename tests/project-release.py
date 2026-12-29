@@ -60,8 +60,7 @@ def small_release(folder):
     zkir = next(item for item in releases if item["name"] == "zkir")
     (folder / "profiles/native-zkir.json").write_text(
         json.dumps({"revision": zkir["commit"], "rust": "1.100.0"}))
-    pins = ARCHIVE["release_pins"]()
-    (folder / "profiles/pins.json").write_text(json.dumps({"parameters": pins}))
+    (folder / "profiles/pins.json").write_bytes(ARCHIVE["release_profile"]())
 
 
 def run(*command, **options):
@@ -141,7 +140,7 @@ class Installer(unittest.TestCase):
             with self.subTest(step=step):
                 before = set(self.downloads.iterdir())
                 result = self.install(step)
-                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("REFUSED cannot install", result.stderr)
                 self.assertEqual(set(self.downloads.iterdir()), before)
                 if self.dest.is_symlink():
@@ -197,9 +196,71 @@ class Installer(unittest.TestCase):
                     if key in (self.signers, external):
                         self.assertEqual(result.returncode, 0, result.stderr)
                     else:
-                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertEqual(result.returncode, 1, result.stdout)
                         self.assertIn("REFUSED public key must be outside", result.stderr)
                         self.assertFalse(self.dest.exists())
+
+
+class ReleaseProfiles(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.folder = Path(work.name)
+        profiles = self.folder / "profiles"
+        profiles.mkdir()
+        self.target = profiles / "midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+        self.target.write_bytes(held("profiles/" + self.target.name))
+        self.path = profiles / "pins.json"
+        self.raw = subprocess.check_output([sys.executable, "-B", ROOT / "scripts/project_pins.py", "--release"])
+        self.path.write_bytes(self.raw)
+        (profiles / "midnight-releases.json").write_bytes(held("midnight-releases.json"))
+        revision = next(row["commit"] for row in json.loads(held("midnight-releases.json"))["releases"]
+                        if row["name"] == "zkir")
+        (profiles / "native-zkir.json").write_text(json.dumps({"revision": revision}))
+        self.assertEqual(ARCHIVE["profile_problems"](self.folder), [])
+
+    def test_all_pins(self):
+        pins = json.loads(self.raw)
+
+        def faults(obj, path):
+            with self.subTest(path=path, change="added"):
+                obj["extra"] = None
+                try:
+                    self.reject(pins)
+                finally:
+                    del obj["extra"]
+            for key, value in list(obj.items()):
+                with self.subTest(path=path + [key], change="removed"):
+                    del obj[key]
+                    self.reject(pins)
+                with self.subTest(path=path + [key], change="changed"):
+                    obj[key] = None
+                    self.reject(pins)
+                obj[key] = value
+                if isinstance(value, dict):
+                    faults(value, path + [key])
+
+        faults(pins, [])
+
+    def reject(self, pins):
+        self.path.write_text(json.dumps(pins) + "\n")
+        self.assertTrue(ARCHIVE["profile_problems"](self.folder))
+
+    def test_exact_target(self):
+        for change in ["added", "changed", "missing"]:
+            with self.subTest(change=change):
+                if change == "added":
+                    extra = self.target.with_name("extra-target.json")
+                    extra.write_bytes(self.target.read_bytes())
+                    self.assertTrue(any(extra.name in error for error in ARCHIVE["source_problems"](self.folder, COMMIT)))
+                    extra.unlink()
+                    continue
+                if change == "changed":
+                    self.target.write_bytes(b"{}")
+                else:
+                    self.target.unlink()
+                problems = ARCHIVE["source_problems"](self.folder, COMMIT)
+                self.assertTrue(any(self.target.name in error for error in problems))
 
 
 class OwnedParameters(unittest.TestCase):
@@ -251,7 +312,7 @@ class Release(unittest.TestCase):
 
     def refused(self, message, **options):
         done = self.install(**options)
-        self.assertNotEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(done.returncode, 1, done.stdout)
         self.assertIn(f"REFUSED {message}", done.stderr)
         self.assertFalse((self.work / "installed").exists())
         self.assertEqual(list(self.work.glob(".noctium-check*")), [])
@@ -474,6 +535,28 @@ class Release(unittest.TestCase):
         self.pack_refused(self.folder, "unexpected fault", owner=owner,
                           known=["unexpected fault"], rehearsal=True)
 
+    def test_a_changed_sdk_is_refused_by_the_packer_and_by_the_installed_start(self):
+        sdk = self.folder / "sdk/node/project.mjs"
+        sdk.parent.mkdir(parents=True, exist_ok=True)
+        original = held("sdk/node/project.mjs")
+        self.addCleanup(sdk.write_bytes, original)
+        manifest = self.folder / "SHA256SUMS"
+        self.addCleanup(manifest.write_bytes, manifest.read_bytes())
+        sdk.write_bytes(original + b" ")
+        self.pack_refused(self.folder, "sdk/node/project.mjs is not the file sdk/node/project.mjs")
+        sdk.write_bytes(original)
+        relink = (ROOT / "scripts/release/relink.sh").read_text()
+        [listing] = re.findall(r"^find .*?> SHA256SUMS$", relink, re.MULTILINE | re.DOTALL)
+        for name in ("template", "profiles", "noctium", "scripts", "toolchain", "libexec"):
+            (self.folder / name).mkdir(exist_ok=True)
+        run("/bin/bash", "-c", listing, cwd=self.folder, check=True)
+        startup = ["/usr/bin/shasum", "-a", "256", "-c", "--quiet", "SHA256SUMS"]
+        self.assertEqual(run(*startup, cwd=self.folder).returncode, 0)
+        sdk.write_bytes(original + b" ")
+        refused = run(*startup, cwd=self.folder)
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn("sdk/node/project.mjs: FAILED", refused.stdout)
+
     def test_wrong_signing_fingerprint(self):
         self.downloads.mkdir()
         shutil.copy2(self.packed / f"{self.name}.tar.xz", self.downloads)
@@ -510,9 +593,9 @@ class Release(unittest.TestCase):
         folder = self.copy_folder()
         path = folder / "profiles/pins.json"
         for field, value in (("size", 0), ("sha256", "0" * 64), ("url", "https://example.org")):
-            pins = ARCHIVE["release_pins"]()
-            pins["bls_midnight_2p13"][field] = value
-            path.write_text(json.dumps({"parameters": pins}))
+            pins = json.loads(ARCHIVE["release_profile"]())
+            pins["parameters"]["bls_midnight_2p13"][field] = value
+            path.write_text(json.dumps(pins) + "\n")
             self.pack_refused(folder, "six pinned parameter")
 
     def test_the_packer_refuses_another_zkir_commit(self):

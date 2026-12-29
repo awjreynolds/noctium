@@ -9,10 +9,10 @@ def failed (result : Except String α) (text : String) : Bool :=
 
 def main : IO Unit := do
   for n in [0, 1, 255, 256, modulus - 1] do
-    let bytes ← IO.ofExcept (encode n)
+    let bytes ← IO.ofExcept ((encode n).mapError fun error => s!"encode {n}: {error}")
     unless bytes.size == 32 do throw (IO.userError "incorrect width")
-    let decoded ← IO.ofExcept (decode bytes)
-    unless decoded == n do throw (IO.userError "canonical roundtrip failed")
+    let decoded ← IO.ofExcept ((decode bytes).mapError fun error => s!"decode {n}: {error}")
+    unless decoded == n do throw (IO.userError s!"canonical roundtrip failed for {n}")
   unless failed (encode modulus) "noncanonical Native field value" do
     throw (IO.userError "modulus accepted")
   unless failed (decode ByteArray.empty)

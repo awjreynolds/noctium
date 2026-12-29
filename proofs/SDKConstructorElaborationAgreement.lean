@@ -1,6 +1,6 @@
 import proofs.SDKConstructorSource
 
-/-! Translation validation for tests/ConstructorPreflight.lean. The syntax
+/-! Translation validation for contracts/ConstructorPreflight.lean. The syntax
 driver checks the tokens. The reconstruction must equal the production
 declarations, including the source locations of each command. -/
 namespace Noctium.SDKConstructorElaborationAgreement

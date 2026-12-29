@@ -53,8 +53,8 @@ class ReleaseLowering(unittest.TestCase):
     def test_default_runtime_inputs(self):
         suites = json.loads((ROOT / "docs/compatibility/runtime-suites.json").read_text())["suites"]
         for suite, key, directory, source in (
-            ("--lib", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
-            ("guarded_witness", "GUARDED_DIR", "baseline", "tests/GuardedWitness"),
+            ("--lib", "GUARDED_DIR", "baseline", "contracts/GuardedWitness"),
+            ("guarded_witness", "GUARDED_DIR", "baseline", "contracts/GuardedWitness"),
             ("aggregate_serialization", "AGGREGATE_WIRE_ARTIFACTS", "", "examples/AggregateSerialization"),
             ("bounded_scalars_cost", "BOUNDED_SCALARS_COST_DIR", "bs-baseline", "examples/BoundedScalars"),
             ("bounded_scalars_proof_binding", "BOUNDED_SCALARS_PROOF_DIR", "", "examples/BoundedScalars"),

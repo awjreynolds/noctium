@@ -11,18 +11,18 @@ variable {ctx : EvalContext} {env outputs : EvalEnv} {state next : LedgerState}
 private theorem current {parents children : Tree} {value : Nat}
     (outer : parents.lookup (.bytes 32 owner) = some (.map children))
     (inner : children.lookup (.bytes 32 spender) = some (counterValue n))
-    (ok : (mint_semantics_helper% counterValueAt) ctx (.map parents)
+    (ok : counterValueAt ctx (.map parents)
       [.bytes 32 owner,.bytes 32 spender] = .ok value) : value = n := by
-  have lookup : (mint_semantics_helper% treeLookup) (.map parents)
+  have lookup : treeLookup (.map parents)
       [.bytes 32 owner,.bytes 32 spender] = some (.scalar (.uint maximum n)) := by
     change (parents.lookup (.bytes 32 owner)).bind (fun v =>
-      (mint_semantics_helper% treeLookup) v [.bytes 32 spender]) = _
+      treeLookup v [.bytes 32 spender]) = _
     rw [outer]
     change (children.lookup (.bytes 32 spender)).bind some = _
     rw [inner]; rfl
   conv at ok => lhs; whnf
   rw [lookup] at ok
-  cases flag : (mint_semantics_helper% canonical) ctx (.uint maximum) n <;>
+  cases flag : Noctium.canonical ctx (.uint maximum) n <;>
     simp only [Value.as, beq_self_eq_true, ite_true, flag, Bool.not_true,
       Bool.not_false, Bool.false_eq_true, ite_false] at ok <;> cases ok
   rfl
@@ -85,11 +85,11 @@ private theorem epochMatches {ctx : EvalContext} {env : EvalEnv} {state : Ledger
   let frame := ("actualSpendEpoch", Value.uint maximum actual) :: env
   have named : frame.lookup "spendEpoch" = some (.uint maximum expected) := given
   have actualNamed : frame.lookup "actualSpendEpoch" = some (.uint maximum actual) := rfl
-  have same (a b : Nat) : (mint_semantics_helper% sameValue) (.uint maximum) a b =
+  have same (a b : Nat) : Noctium.sameValue (.uint maximum) a b =
       (a == b) := rfl
   change runEffectWithEnv ctx compareEpoch frame state = .ok next at ok
-  cases a : (mint_semantics_helper% canonical) ctx (.uint maximum) actual <;>
-    cases b : (mint_semantics_helper% canonical) ctx (.uint maximum) expected <;>
+  cases a : Noctium.canonical ctx (.uint maximum) actual <;>
+    cases b : Noctium.canonical ctx (.uint maximum) expected <;>
     simp only [runEffectWithEnv, compareEpoch, Expr.eval, named, actualNamed, Value.as,
       same, beq_self_eq_true, ite_true, a, b, _root_.Bool.not_true, _root_.Bool.not_false,
       _root_.Bool.false_eq_true, ite_false, Bind.bind, Except.bind, Pure.pure, Except.pure] at ok

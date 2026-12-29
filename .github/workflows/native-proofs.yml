@@ -280,7 +280,8 @@ jobs:
           persist-credentials: false
       - name: Check how the runner selects and counts tests
         run: |
-          python3 -B tests/test_run_native_checks.py
+          pipx install uv==0.14.0
+          uv run --project scripts/code_rules --locked python -B tests/test_run_native_checks.py
           python3 -B tests/test_rust_test_inventory.py
       - name: Install Rust 1.100.0
         run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
@@ -330,6 +331,7 @@ jobs:
         if: matrix.shard == 4
         run: |
           source scripts/noctium-dev-env.sh
+          python3 -B -m unittest tests/test_reuse_baseline.py
           python3 -B scripts/proofs/replay-always-on-rewrites.py build/native-220/published/zkir-v4
       - name: Prove the ticket pair certificates and compare its circuits with the record
         if: matrix.shard == 4
@@ -399,15 +401,12 @@ jobs:
           for package in zkir preview localnet10; do
             npm ci --prefix "scripts/$package" --ignore-scripts --no-audit --no-fund
           done
-          mkdir -p build/experiments/l10/params
-          chmod 0777 build/experiments/l10/params
           node scripts/localnet10/stack.mjs params
       - name: Build the compiler
         run: lake build noctium
       - name: Check a project on a disposable ledger
         if: matrix.program == 'counter.mjs'
         run: |
-          python3 -B scripts/proving_parameters.py --fetch build/verified-params
           node scripts/zkir/bootstrap-native.mjs build/zkir
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet \
             --bin noctium-replay --bin noctium-bundle --example native_client
@@ -451,7 +450,6 @@ jobs:
           NOCTIUM_MIN_FREE_GIB: '5'
         run: |
           cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
-          python3 -B scripts/proving_parameters.py --fetch build/verified-params
           node scripts/zkir/bootstrap-native.mjs build/zkir
           bash scripts/release/build-local.sh
           bash scripts/release/check-local.sh

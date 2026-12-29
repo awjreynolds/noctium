@@ -67,7 +67,7 @@ fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32
 }
 /// Release a handle even after a panic poisoned the registry, so that its private bytes go too.
 fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
+    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
 }
 fn services(token: u64) -> Result<Arc<Mutex<Services>>, i32> {
     registry(|r| r.services.get(&token).cloned().ok_or(INVALID_HANDLE))
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn noctium_localnet_open(
     seed_len: usize,
     out_adapter: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [config, seed, out_adapter] => {
         unsafe { ffi::output(out_adapter)? };
         let config: Configuration =
             serde_json::from_slice(unsafe { ffi::input(config, config_len, 65536)? })
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn noctium_localnet_open(
 /// out_result must reference writable memory. Returns public context for explicit TTL selection.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn noctium_localnet_context(adapter: u64, out_result: *mut u64) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_result] => {
         unsafe { ffi::output(out_result)? };
         let _work = Work::reserve()?;
         let service = services(adapter)?;
@@ -199,7 +199,7 @@ pub unsafe extern "C" fn noctium_localnet_resolve(
     coins_len: usize,
     out_reply: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [coins, out_reply] => {
         unsafe { ffi::output(out_reply)? };
         if approve > 1 {
             return Err(INVALID_ARGUMENT);
@@ -321,7 +321,7 @@ pub unsafe extern "C" fn noctium_localnet_private_value(
         namespace: String,
         key: String,
     }
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, out_private] => {
         unsafe { ffi::output(out_private)? };
         let r: Read = serde_json::from_slice(unsafe { ffi::input(request, request_len, 65536)? })
             .map_err(|_| INVALID_ARGUMENT)?;

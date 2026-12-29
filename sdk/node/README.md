@@ -15,6 +15,30 @@ attempt and a recovery both end at their first request. Proofs and source
 witnesses work without it. The [browser adapter](../web/README.md#what-the-provider-is-trusted-for)
 takes its services from the application.
 
+## Keep a local deployment
+
+`@noctium/node/project` opens the session that `noctium deploy`, `noctium call` and `noctium read` use. It
+needs no addon. Start the node with `noctium node start` first. For a package installed in
+`node_modules`, pass the absolute root of the trusted Noctium CLI installation as `installation`.
+The SDK loads `scripts/project-local-node.mjs` and reads `profiles/pins.json` from this root.
+The in-tree SDK uses the checkout scripts when you omit `installation`.
+
+```js
+import { openProject } from "@noctium/node/project"
+const project = openProject({
+  installation: "/abs/noctium", project: "/abs/Token",
+  client: "/abs/noctium/libexec/native_client", parameters: "/abs/parameters",
+})
+const { state } = await project.call("mint", {
+  inputs: { recipient: "7", amount: "100", sequence: "1" },
+  approve: async quote => confirmCost(quote.dust),
+})
+```
+
+Only `true` from `approve` sends the transaction. `deploy` also takes `authority`, the `bundles` that
+`noctium-bundle assemble` wrote, and `archive: true` for a new deployment. When a call fails because its
+outcome is open, `read` settles the same transaction.
+
 Run bash sdk/node/build.sh with Node 24 and a C++17 compiler. The script writes
 the addon to build/node-sdk/noctium_node.node. Build the Rust cdylib separately
 with the intended ZKIR profile and localnet feature. Pass absolute addon and

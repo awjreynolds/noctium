@@ -81,7 +81,7 @@ impl Rivals {
         )?;
         let endpoint = env::var("NOCTIUM_STAGED_UPGRADE_NODE")?;
         let stranger = FundedLedgerTest::connect_wallet(&endpoint, &cache, 2).await?;
-        let key = SigningKey::sample(&mut StdRng::from_entropy());
+        let key = SigningKey::sample(StdRng::from_entropy());
         let migration = layout_versions(key.verifying_key(), owner.ttl)?;
         Ok((Self { owner, stranger, migration }, key))
     }

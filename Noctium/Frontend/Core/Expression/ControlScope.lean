@@ -42,7 +42,10 @@ def lowerAssertion (walk : Walk) (scope : NameScope) (condition body : Source) :
 def lowerName (scope : NameScope) (name : Ident) : CommandElabM (Reading Checked) := do
   let key := name.getId.toString
   let some (_, type, term) := scope.bindings.find? (·.1 == key)
-    | throwErrorAt name
+    | if let .str (.str .anonymous root) _ := name.getId then
+        unless scope.bindings.any fun binding => binding.1.startsWith (root ++ ".") do
+          throwErrorAt name s!"unknown Noctium value '{name.getId}'. Use the projection inside the branch where '{root}' is bound"
+      throwErrorAt name
         s!"unknown Noctium value '{name.getId}'{spellingHint key (scope.bindings.map Prod.fst)}"
   let trace := (scope.traces.lookup key).getD {leaf := .raw}
   scope.read fun mode _ => pure (.named (type, scope.nominal? mode key) term trace)

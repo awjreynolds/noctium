@@ -1,4 +1,4 @@
-import Noctium.Backend.LedgerReadOptimization
+import Noctium.Verification.LedgerReadOptimization
 import Noctium.Verification.RangeDedupKernel
 import Noctium.Verification.ScalarTermMeaning
 

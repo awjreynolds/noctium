@@ -29,7 +29,7 @@ private def step (ctx : EvalContext) (f : Frame) (i : Item) : Except String Fram
 
 private def guardedSourceStep (ctx : EvalContext) (i : Item) (f : Frame) :
     Except String (ForInStep Frame) :=
-  ForInStep.yield <$> (mint_semantics_helper% runGuardedEffectStep) ctx f.1 f.2 i.1
+  ForInStep.yield <$> runGuardedEffectStep ctx f.1 f.2 i.1
     (mintPrefixGuards[i.2]?.getD none)
 
 private def accounted : Effect → _root_.Bool
@@ -48,23 +48,23 @@ private def supportedGuardShape (effect : Effect) (guard : Option (Expr .bool)) 
 private theorem activeStep_same (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (effect : Effect)
     (_supported : accounted effect = Bool.true) :
-    (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
+    runGuardedActiveEffect ctx env state effect =
       runEffectWithEnv ctx effect env state := rfl
 
 private theorem guardedStep_same (ctx : EvalContext)
     (frame : Frame) (effect : Effect) (guard : Option (Expr .bool))
     (supported : accounted effect = Bool.true)
     (shape : supportedGuardShape effect guard = Bool.true) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       stepWithGuard ctx frame effect guard := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+    rw [runGuardedEffectStep_unguarded]
     simpa [stepWithGuard] using activeStep_same ctx frame.1 frame.2 effect supported
   | some condition =>
     cases effect with
     | listReset name keys =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       cases evaluated : condition.eval ctx frame.1 with
       | error message => simp [evaluated, stepWithGuard, Bind.bind, Except.bind]
       | ok active =>
@@ -78,7 +78,7 @@ private theorem guardedStep_same (ctx : EvalContext)
             simp [evaluated, same, actual, stepWithGuard, Bind.bind, Except.bind,
               Pure.pure, Except.pure]
     | counterReset name keys =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       cases evaluated : condition.eval ctx frame.1 with
       | error message => simp [evaluated, stepWithGuard, Bind.bind, Except.bind]
       | ok active =>
@@ -173,11 +173,11 @@ variable {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
 
 private theorem path_ok (valid : ValidDigest addr)
     (input : env.lookup "recipient" = some (.bytes 32 addr)) (l c : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (path l c) = .ok [.bytes 32 addr] := by
+    evaluatePath ctx env (path l c) = .ok [.bytes 32 addr] := by
   change ([_].mapM (fun key : PathKey => match key with
     | .mk ty expression => do
       let v ← expression.eval ctx env
-      if !(mint_semantics_helper% canonical) ctx ty v then throw "noncanonical nested map key"
+      if !Noctium.canonical ctx ty v then throw "noncanonical nested map key"
       pure (Value.pack ty v))) = (Except.ok _ : Except String _)
   have all : addr.all (· ≤ 255) = Bool.true :=
     List.all_eq_true.mpr fun b mem => decide_eq_true (Nat.le_of_lt_succ (valid.2 b mem))
@@ -191,21 +191,21 @@ private theorem member_ok {name dst : String} {present : _root_.Bool}
     (existsKey : (es.lookup (.bytes 32 addr)).isSome = present) :
     runEffectWithEnv ctx (.memberPath name dst (path l c)) env state =
       .ok ((dst, .bool present) :: env, state) := by
-  have mem : (mint_semantics_helper% treeMember) (.map es) [.bytes 32 addr] =
+  have mem : treeMember (.map es) [.bytes 32 addr] =
       .ok present := by rw [← existsKey]; rfl
   simp only [runEffectWithEnv, path_ok valid input, root, mem, Bind.bind, Except.bind]
   rfl
 
 private theorem lookup_ok {value : LedgerValue}
     (found : es.lookup (.bytes 32 addr) = some value) :
-    (mint_semantics_helper% treeLookup) (.map es) [.bytes 32 addr] = some value := by
+    treeLookup (.map es) [.bytes 32 addr] = some value := by
   change (es.lookup (.bytes 32 addr)).bind (fun v => some v) = _
   rw [found]
   rfl
 
 private theorem bind_record (modulus : ctx.modulus = Field.modulus)
     (xs : List (String × Scalar)) (te ce : String) :
-    (mint_semantics_helper% checkedRecordBindings) ctx (xs.map fun x => (x.1, .native))
+    checkedRecordBindings ctx (xs.map fun x => (x.1, .native))
       (xs.map fun x => .native x.2.val) te ce =
       .ok (xs.map fun x => (x.1, .native x.2.val)) := by
   change (if ((xs.map _).length == (xs.map _).length) = Bool.true then
@@ -409,14 +409,14 @@ private theorem primed_epochs {old : Option Nat}
 
 private theorem epoch_valid {n : Nat} (modulus : ctx.modulus = Field.modulus)
     (bound : n ≤ epochMax) :
-    (mint_semantics_helper% canonical) ctx (.uint epochMax) n = Bool.true := by
+    Noctium.canonical ctx (.uint epochMax) n = Bool.true := by
   have small : n < Field.modulus := Nat.lt_of_le_of_lt bound (by decide)
   simp [canonical_eq, modulus, small, bound, show epochMax ≤ ScalarPolicy.maxUint by decide]
 
 private theorem counter_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
     (bound : n ≤ epochMax)
     (stored : es.lookup (.bytes 32 addr) = some (.scalar (.uint epochMax n))) :
-    (mint_semantics_helper% counterValueAt) ctx (.map es) [.bytes 32 addr] = .ok n := by
+    counterValueAt ctx (.map es) [.bytes 32 addr] = .ok n := by
   conv => lhs; whnf
   rw [lookup_ok stored]
   simp only [Value.as, beq_self_eq_true, ite_true, epoch_valid modulus bound]
@@ -432,7 +432,7 @@ private theorem adjust_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
         replace state "creditEpochs" es addr (.scalar (.uint epochMax (n + 1)))) := by
   have val : (Expr.uint (2 ^ 32 - 1) 1).eval ctx env = .ok 1 := by
     simp [Expr.eval, canonical_eq, modulus] <;> decide
-  have plus : (mint_semantics_helper% adjustCounter) n 1 Bool.false = .ok (n + 1) := by
+  have plus : adjustCounter n 1 Bool.false = .ok (n + 1) := by
     change (do
       if n > epochMax - 1 then throw "Counter addition overflow"
       pure (n + 1)) = (Except.ok _ : Except String Nat)
@@ -459,17 +459,17 @@ private theorem confirm_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
     (bound : n ≤ epochMax) :
     runEffectWithEnv ctx (.require (.eq (ty := .uint epochMax)
       (.ref "actualEpoch") (.ref "epoch"))) env state = .ok (env,state) := by
-  have eq (a b : Nat) : (mint_semantics_helper% sameValue) (.uint epochMax) a b = (a == b) := rfl
+  have eq (a b : Nat) : Noctium.sameValue (.uint epochMax) a b = (a == b) := rfl
   simp [runEffectWithEnv, Expr.eval, expected, observed, Value.as, epoch_valid modulus bound,
     eq, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 private theorem field_ok {name : String} {x : Scalar}
     (modulus : ctx.modulus = Field.modulus) (input : env.lookup name = some (.native x.val)) :
-    (mint_semantics_helper% evalLedgerField) ctx env (.mk .native (.ref name)) =
+    evalLedgerField ctx env (.mk .native (.ref name)) =
       .ok (.native x.val) := by
   change (do
     let value ← (Expr.ref name : Expr .native).eval ctx env
-    unless (mint_semantics_helper% canonical) ctx .native value do
+    unless Noctium.canonical ctx .native value do
       throw "noncanonical ledger record field"
     pure (Value.pack .native value)) = (Except.ok _ : Except String _)
   simp [Expr.eval, input, Value.as, canonical_eq, modulus, x.isLt] <;> rfl
@@ -488,7 +488,7 @@ private theorem push_ok {x y z : Scalar} {ms : List (List Value)}
        .mk .native (.ref "result.memoAmount")]) env state =
       .ok (env, replace state "memos" es addr
         (.list ([.native x.val, .native y.val, .native z.val] :: ms))) := by
-  have payload : (mint_semantics_helper% listPayloadAt) (.map es) [.bytes 32 addr] =
+  have payload : listPayloadAt (.map es) [.bytes 32 addr] =
       .ok ms := by
     conv => lhs; whnf
     rw [lookup_ok stored]

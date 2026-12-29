@@ -235,17 +235,17 @@ private theorem retains_append {initial : EvalEnv} {frame : Frame}
 theorem sender_path (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan)
     (account : List Nat) (keys : List Value)
     (input : env.lookup "accountId" = some (.bytes 32 account))
-    (evaluated : (mint_semantics_helper% evaluatePath) ctx env
+    (evaluated : evaluatePath ctx env
       [.mk (.bytes 32) (.disclose span (.ref "accountId"))] = .ok keys) :
     keys = [.bytes 32 account] := by
   change ([_].mapM (fun key : PathKey => match key with
     | .mk ty expression => do
       let value ← expression.eval ctx env
-      if !(mint_semantics_helper% canonical) ctx ty value then
+      if !Noctium.canonical ctx ty value then
         throw "noncanonical nested map key"
       pure (Value.pack ty value))) = (Except.ok keys : Except String _) at evaluated
   cases valid : (32 == 32 && account.length == 32 && account.all (· ≤ 255)) <;>
-    cases flag : (mint_semantics_helper% canonical) ctx (.bytes 32) account <;>
+    cases flag : Noctium.canonical ctx (.bytes 32) account <;>
     simp only [List.mapM_cons, List.mapM_nil, Expr.eval, input, Value.as, valid, flag,
       pure_bind, ite_true, ite_false, _root_.Bool.false_eq_true, _root_.Bool.not_true,
       _root_.Bool.not_false] at evaluated <;>
@@ -255,9 +255,9 @@ theorem sender_path (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan)
 private theorem active_retains (ctx : EvalContext) (initial : EvalEnv) (frame after : Frame)
     (effect : Effect) (admitted : keepsNames effect = _root_.Bool.true)
     (kept : retains initial frame)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : retains initial after := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [keepsNames, _root_.Bool.false_eq_true] at admitted
   all_goals
     dsimp only at active
@@ -274,16 +274,16 @@ private theorem step_retains (ctx : EvalContext) (initial : EvalEnv) (frame afte
     (admitted : keepsNames effect = _root_.Bool.true)
     (supported : transferGuardAllowed effect guard = _root_.Bool.true)
     (kept : retains initial frame)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (success : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : retains initial after := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact active_retains ctx initial frame after effect admitted kept success
   | some condition =>
     cases effect <;> simp [transferGuardAllowed] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at success
       repeat' first
         | exact kept
@@ -454,7 +454,7 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
         first | rw [source_unguarded.1] | rw [source_unguarded.2.1] |
           rw [source_unguarded.2.2]
         first | rw [sender_shape] | rw [recipient_shape] | rw [memo_shape]
-        rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+        rw [runGuardedEffectStep_unguarded]
         rfl
   obtain ⟨senderEnv, senderState, first, rest⟩ := ordinary_cons ctx
     senderWrite [recipientWrite, memoPush] preEnv preState (finalEnv, next) ordinary
@@ -551,7 +551,7 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
       first | rw [epoch_adjust_shape] | rw [epoch_read_shape] |
         rw [epoch_check_shape] | rw [sender_shape] | rw [recipient_shape] |
         rw [memo_shape]
-      rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+      rw [runGuardedEffectStep_unguarded]
       rfl
   exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved,
     sourcePrefix, ordinary⟩
@@ -615,7 +615,7 @@ theorem four_field_write (ctx : EvalContext) (env env' : EvalEnv)
     (state state' : LedgerState) (name : String) (keys : List PathKey)
     (ty : Types.CompositeType) (key : Value) (a b c d : String)
     (w x y z : Nat)
-    (path : (mint_semantics_helper% evaluatePath) ctx env keys = .ok [key])
+    (path : evaluatePath ctx env keys = .ok [key])
     (aw : env.lookup a = some (.native w))
     (bx : env.lookup b = some (.native x))
     (cy : env.lookup c = some (.native y))
@@ -662,7 +662,7 @@ theorem write_path_of_success (ctx : EvalContext) (env env' : EvalEnv)
     (ty : Types.CompositeType) (fields : List LedgerFieldExpr)
     (success : runEffectWithEnv ctx (.writeCompositePath name keys ty fields) env state =
       .ok (env', state')) :
-    ∃ selected, (mint_semantics_helper% evaluatePath) ctx env keys = .ok selected := by
+    ∃ selected, evaluatePath ctx env keys = .ok selected := by
   dsimp only [runEffectWithEnv] at success
   mint_peel_success success
   rename_i selected evaluated
@@ -971,12 +971,12 @@ theorem memo_push_lookup (ctx : EvalContext) (env env' : EvalEnv)
   obtain ⟨tail2, rfl, eval2⟩ := mint_native_cons _ _ _ _ _ _ memoY eval1
   obtain ⟨tail3, rfl, eval3⟩ := mint_native_cons _ _ _ _ _ _ memoAmount eval2
   cases eval3
-  have selected : (mint_semantics_helper% treeLookup) (.map entries)
+  have selected : treeLookup (.map entries)
       [.bytes 32 recipient] = some (.list old) := by
     change (entries.lookup (.bytes 32 recipient)).bind some = _
     rw [prior]
     rfl
-  have payload : (mint_semantics_helper% listPayloadAt) (.map entries)
+  have payload : listPayloadAt (.map entries)
       [.bytes 32 recipient] = .ok old := by
     conv => lhs; whnf
     rw [selected]
@@ -1081,16 +1081,16 @@ private theorem counter_at (ctx : EvalContext)
     (old value : Nat)
     (present : entries.lookup (.bytes 32 recipient) =
       some (.scalar (.uint (2 ^ 64 - 1) old)))
-    (ok : (mint_semantics_helper% counterValueAt) ctx (.map entries)
+    (ok : counterValueAt ctx (.map entries)
       [.bytes 32 recipient] = .ok value) : value = old := by
-  have selected : (mint_semantics_helper% treeLookup) (.map entries)
+  have selected : treeLookup (.map entries)
       [.bytes 32 recipient] = some (.scalar (.uint (2 ^ 64 - 1) old)) := by
     change (entries.lookup (.bytes 32 recipient)).bind some = _
     rw [present]
     rfl
   conv at ok => lhs; whnf
   rw [selected] at ok
-  cases flag : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) old <;>
+  cases flag : Noctium.canonical ctx (.uint (2 ^ 64 - 1)) old <;>
     simp only [Value.as, beq_self_eq_true, ite_true, flag, _root_.Bool.not_true,
       _root_.Bool.not_false, _root_.Bool.false_eq_true, ite_false] at ok <;> cases ok
   rfl
@@ -1174,11 +1174,11 @@ theorem epoch_check_equal (ctx : EvalContext) (env env' : EvalEnv)
   have named : frame.lookup "epoch" = some (.uint (2 ^ 64 - 1) expected) := given
   have actualNamed : frame.lookup "actualEpoch" =
       some (.uint (2 ^ 64 - 1) actual) := rfl
-  have same (a b : Nat) : (mint_semantics_helper% sameValue)
+  have same (a b : Nat) : Noctium.sameValue
       (.uint (2 ^ 64 - 1)) a b = (a == b) := rfl
   change runEffectWithEnv ctx epochCheck frame state = .ok (env', state') at success
-  cases a : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) actual <;>
-    cases b : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) expected <;>
+  cases a : Noctium.canonical ctx (.uint (2 ^ 64 - 1)) actual <;>
+    cases b : Noctium.canonical ctx (.uint (2 ^ 64 - 1)) expected <;>
     simp only [runEffectWithEnv, epoch_check_shape, Expr.eval, named, actualNamed,
       Value.as, same, beq_self_eq_true, ite_true, a, b, _root_.Bool.not_true,
       _root_.Bool.not_false, _root_.Bool.false_eq_true, ite_false, Bind.bind,

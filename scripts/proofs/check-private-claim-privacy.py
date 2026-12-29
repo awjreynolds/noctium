@@ -69,7 +69,7 @@ def main() -> int:
         scratch = Path(directory)
         imports = scratch / "imports"
         source_root = scratch / "source"
-        for child in ["examples", "proofs", "tests"]:
+        for child in ["examples", "proofs", "contracts"]:
             (imports / child).mkdir(parents=True)
             (source_root / child).mkdir(parents=True)
         # Freeze built library imports so another reversible build cannot remove
@@ -98,7 +98,7 @@ def main() -> int:
                                     input=contents if contents is not None and (ROOT / source).exists() else None,
                                     capture_output=True, text=True, timeout=240)
             if negative:
-                assert result.returncode and "error:" in result.stdout, result.stdout + result.stderr
+                assert result.returncode == 1 and "error:" in result.stdout, result.stdout + result.stderr
                 assert "unknown module" not in result.stdout and "unknown identifier" not in result.stdout
             else:
                 assert result.returncode == 0, str(command) + "\n" + result.stdout + result.stderr
@@ -106,7 +106,7 @@ def main() -> int:
 
         for source in ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean", "proofs/PrivateClaimVerification.lean",
                        "proofs/PrivateClaimLowering.lean", "proofs/PrivateClaimNativeState.lean",
-                       "proofs/PrivateClaimNativePrivacy.lean", "tests/Verification.lean", "proofs/PrivateClaimPrivacyFixtures.lean"]:
+                       "proofs/PrivateClaimNativePrivacy.lean", "contracts/Verification.lean", "proofs/PrivateClaimPrivacyFixtures.lean"]:
             report = build(source)
             if source.endswith("PrivateClaimNativePrivacy.lean"):
                 (output / "direct-axioms.txt").write_text(report)
@@ -193,7 +193,7 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
                                       str(model), str(candidate), policy, proof_name], cwd=ROOT, env=clean_env,
                                      text=True, capture_output=True, timeout=240)
             if error:
-                assert checked.returncode and error in checked.stderr, checked.stdout + checked.stderr
+                assert checked.returncode == 1 and error in checked.stderr, checked.stdout + checked.stderr
                 return json.loads(checked.stderr)
             assert checked.returncode == 0, checked.stdout + checked.stderr
             result = json.loads(checked.stdout)

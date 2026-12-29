@@ -1,6 +1,6 @@
 import proofs.SDKPairSource
 
-/-! Parse the prefix of tests/WitnessSource.lean through both pair wrappers.
+/-! Parse the prefix of contracts/WitnessSource.lean through both pair wrappers.
 The typed circuit has its own reconstruction proof. This driver reads surface
 commands and never elaborates or executes them. -/
 namespace Noctium.SDKPairSourceChecks
@@ -98,7 +98,7 @@ private def parse (env : Environment) (file : String) (helpers : List String × 
     unless !messages.hasErrors do throw "source parser reported an error"
     let [names, opened, scope, _, _, _, pairType, program, witnessCmd, first, second] := commands.toList
       | throw "expected the pair declaration prefix"
-    unless tokens header.raw == ["import", "Noctium.Frontend"] &&
+    unless tokens header.raw == ["import", "Noctium.Compile.Witness", "import", "Noctium.Frontend"] &&
         tokens names == ["open", "Noctium", "Noctium.Helpers"] &&
         tokens opened == ["open", "scoped", "Noctium"] do throw "unexpected source imports"
     let `(namespace $ns:ident) := scope | throw "expected a namespace"
@@ -121,7 +121,7 @@ set_option pp.fullNames true
 set_option pp.funBinderTypes true
 
 run_cmd do
-  let file := "tests/WitnessSource.lean"
+  let file := "contracts/WitnessSource.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   let parseFragment := parse env file (← reviewedHelpers)

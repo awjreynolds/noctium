@@ -15,7 +15,8 @@ private def ctx : EvalContext := {
 private def checkPayload (bytes : List Nat) (admit : Bool) : Bool :=
   let projection := Expr.opaqueBytesProjection (.ref "payload")
   let result := projection.eval ctx [("payload", .opaqueBytes bytes)]
-  Verification.SourceEffects.canonicalValue ctx .opaqueBytes bytes == admit &&
+  canonical ctx .opaqueBytes bytes == admit &&
+    ((Value.opaqueBytes bytes).as .opaqueBytes).isSome == admit &&
     match result with
     | .ok length => admit && length == (encodeOpaqueBytes bytes).length
     | .error _ => !admit

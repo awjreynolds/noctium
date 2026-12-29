@@ -22,6 +22,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Look up each tag, package, image and compiler file
+        env:
+          MIDNIGHT_RELEASE_TOKEN: ${{ github.token }}
         run: python3 -B scripts/check-midnight-versions.py --upstream
   lean:
     if: github.event_name == 'workflow_dispatch'
@@ -43,7 +45,7 @@ jobs:
       - name: Compile every test and proof file, including those named only by local scripts
         run: |
           set -euo pipefail
-          lake build noctium Noctium.Backend.LedgerReadOptimization
+          lake build noctium Noctium.Verification.LedgerReadOptimization
           python3 -B tests/compiler-core/test_compare.py
           python3 -B tests/compiler-core/test_flow.py
           python3 -B scripts/compare-compiler.py

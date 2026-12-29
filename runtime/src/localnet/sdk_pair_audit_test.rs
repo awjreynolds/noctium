@@ -4,7 +4,7 @@ fn check_public_inclusion(row: &Json, seen: &FinalizedReceipt) -> anyhow::Result
             && row["intentId"] == seen.intent_id
             && row["contractAddress"] == seen.contract_address
             && row["event"] == json!(seen.event)
-            && row["height"] == seen.height.to_string()
+            && row["height"].as_str() == Some(seen.height.to_string().as_str())
             && row["blockHash"] == seen.block_hash
             && row["extrinsicIndex"] == seen.extrinsic_index
             && row["extrinsicHash"] == seen.extrinsic_hash

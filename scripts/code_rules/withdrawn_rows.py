@@ -2,9 +2,10 @@ from pathlib import Path
 import hashlib
 import json
 import re
+import subprocess
 
 
-MERGED_BASE = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
+MERGED_BASE = "6effaab04d6beceb29acec7feb6b1f933a5a0af3"
 MANIFEST = "scripts/code_rules/withdrawn-rows.json"
 RANK = {"paused": 0, "blocked": 1, "needs implementation": 2,
         "needs evidence": 3, "accepted": 4}
@@ -26,7 +27,18 @@ def published_row(row):
     return {**row, "evidence": evidence} if "evidence" in row else row
 
 
-def load(root):
+def main_base(root):
+    base = subprocess.check_output(
+        ["git", "merge-base", "refs/remotes/origin/main", "HEAD"], cwd=root, text=True).strip()
+    subprocess.run(["git", "merge-base", "--is-ancestor", MERGED_BASE, base], cwd=root, check=True)
+    return base
+
+
+def merged(base, manifest):
+    return base != HOST_BASE and base in manifest.get("acceptedBaseRevisions", ())
+
+
+def load(root, base=None):
     value = json.loads((root / MANIFEST).read_bytes())
     fields = {"version", "baseRevision", "acceptedBaseRevisions", "rows", "domainWithdrawals"}
     if set(value) - {"resolved", "corrections"} != fields or value["version"] != 1:
@@ -38,6 +50,9 @@ def load(root):
             or any(not re.fullmatch(r"[0-9a-f]{40}", revision) for revision in accepted)
             or value["baseRevision"] in accepted):
         raise ValueError(f"{MANIFEST} has bad accepted base revisions")
+    if base and base not in {value["baseRevision"], *accepted}:
+        if base == main_base(root):
+            accepted.append(base)
     if not isinstance(value["rows"], dict):
         raise ValueError(f"{MANIFEST} has no row map")
     resolved = value.get("resolved", {})
@@ -91,8 +106,10 @@ def correction_matches(manifest, base, old, observed, previous_recipes, row, see
         return False
     if base == manifest["baseRevision"]:
         expected = item["baseSha256"]
-    elif base == MERGED_BASE and base in manifest["acceptedBaseRevisions"]:
-        expected = item.get("mergedSha256", item["correctedSha256"])
+    elif merged(base, manifest):
+        expected = item["correctedSha256"]
+        if base == "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628":
+            expected = item.get("mergedSha256", expected)
         old = published_row(old)
     elif base == HOST_BASE and base in manifest["acceptedBaseRevisions"]:
         expected = item.get("publishedSha256", item["baseSha256"])
@@ -101,7 +118,7 @@ def correction_matches(manifest, base, old, observed, previous_recipes, row, see
     if row["id"] == "C-ADT-MAP-INSERTCOIN":
         domain = manifest["domainWithdrawals"].get(row["id"], {})
         prior = "publishedRowSha256" if base == HOST_BASE else "unverifiedRowSha256"
-        if base == MERGED_BASE:
+        if merged(base, manifest):
             prior = "correctedRowSha256"
         if (result_digest(old) != domain.get(prior)
                 or result_digest(published_row(row)) != domain.get("correctedRowSha256")):
@@ -142,7 +159,7 @@ def problems(base, baseline, current, manifest):
     entries = manifest["rows"]
     for key, entry in entries.items():
         entry_base = entry.get("baseRevision")
-        historical = base == MERGED_BASE and entry_base != base
+        historical = merged(base, manifest) and entry_base != base
         if entry_base and entry_base != base and not historical:
             continue
         old, row = baseline.get(key), current.get(key)
@@ -170,9 +187,9 @@ def problems(base, baseline, current, manifest):
         before, after = RANK.get(old.get("status"), -1), RANK.get(row.get("status"), -1)
         if unchanged and after > before:
             found.append(f"{key}: status gains credit without a new result")
-        default_base = None if base == MERGED_BASE else base
+        default_base = None if merged(base, manifest) else base
         applies = key in entries and entries[key].get("baseRevision", default_base) == base
-        protected = unchanged or (base == MERGED_BASE and old.get("status") == "accepted")
+        protected = unchanged or (merged(base, manifest) and old.get("status") == "accepted")
         if after < before and protected and not applies:
             found.append(f"{key}: credit loss has no withdrawal entry")
     return sorted(set(found))

@@ -194,9 +194,11 @@ theorem mapIndex_fields_admitted (slot : Nat) {key : Impact.Aligned}
 theorem insert_fields_admitted (levels : Nat) :
     ∀ field ∈ (Impact.Op.insert levels).fields, ScalarExpression field := by
   intro field member
-  simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton, List.mem_singleton] at member
-  subst field
-  exact ScalarExpression.native (0x90 + levels)
+  by_cases fits : levels < 16
+  · simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.operandGroup, fits] at member
+    subst field
+    exact ScalarExpression.native (0x90 + levels)
+  · simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.operandGroup, fits] at member
 
 private theorem scalarOperation_groups_singleton {operation : Impact.Op}
     (supported : ScalarOperation operation) :

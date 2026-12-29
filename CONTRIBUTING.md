@@ -12,18 +12,20 @@ cd noctium
 lake build
 ```
 
-[How the compiler works](docs/compiler.md) shows the stages. Each top directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
+[How the compiler works](docs/compiler.md) shows the stages. Each top source directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
 
 ## Test
+
+Run `lake build Proofs` to check every Lean file under `Noctium/` and `proofs/`, including modules nobody imports. Plain `lake build` skips some of these files.
 
 Run one Lean test and one quick check of the repository:
 
 ```sh
-lake env lean tests/StructuredCells.lean
+python3 scripts/check-unrun-lean.py tests/StructuredCells.lean
 python3 scripts/check-branding.py
 ```
 
-A Lean test passes when Lean reports no error. [tests/README.md](tests/README.md) says which test belongs to which stage. To test a contract project, use [`noctium test`](docs/guide/testing.md).
+A Lean test passes when Lean reports no error. The command first compiles what the test imports. Plain `lean` loads old module files from a copied `.lake` without a warning, and then it can crash or give a wrong result. [tests/README.md](tests/README.md) says which test belongs to which stage. To test a contract project, use [`noctium test`](docs/guide/testing.md).
 
 ## Development checks
 
@@ -34,6 +36,12 @@ shows that the records agree, not that the current code works. They never build
 the compiler or run a Lean test. A PR that changes
 only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
+
+Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
+After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. Commit both `docs/compatibility/pin-runs.json` and the runner receipt under `docs/compatibility/pin-passes/` after `--renew`. Older checkpoints without receipts need a fresh run.
+
+Local renewal checks the log bytes against the checkpoint digest and requires the step’s completion line and a closed pass. The PR gate checks the step, pass result, log digest and commit against the separate receipt. It checks commit ancestry, the current pin set and the holders and pinned files against that revision, excluding declared step outputs from the file comparison. Missing or unverifiable renewals stay open. CI has no local log and does not repeat the run. The receipt is a contributor attestation. CI cannot authenticate the receipt, detect a coordinated forgery of both files or prove execution.
+Run `python3 -B scripts/refresh-evidence.py --dry` after you change a step or its programs. It starts every step without the work and names each fault.
 
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux
 integration, manually run [POC compiler checks](.github/workflows/ci.yml)
@@ -50,12 +58,15 @@ bash scripts/check-source.sh source-target-compatibility
 
 Choose the source example or focused test affected by your change. Cover essential invalid inputs and failure behavior. Broad proof audits, native proving and localnet qualification use the separate workflows in the [documentation index](docs/README.md).
 
-For Rust changes, install Rust 1.100.0 and a native C build toolchain, then run the runtime tests with the pinned dependencies:
+For Rust changes, install Rust 1.100.0 and a native C build toolchain, then run the local Clippy gate and the focused runtime tests with the pinned dependencies:
 
 ```sh
+bash scripts/check-clippy.sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
   --test structured_cells
 ```
+
+R4 runs Clippy on the whole workspace with all targets and features. The script checks the official component against a pinned SHA-256 and uses a temporary copy of Rust 1.100.0. For offline use, set `NOCTIUM_CLIPPY_ARCHIVE` to the matching `.tar.xz` file. The same hash check applies. Supported hosts are arm64 and x86-64 on macOS and GNU/Linux.
 
 The [native client guide](docs/development/native-client.md#retained-qualification) adds the optional `localnet` feature and real-chain prerequisites. Do not interpret an ordinary test pass as a new proof or ledger qualification.
 
@@ -63,7 +74,7 @@ For build, CI and backlog maintenance, use the [engineering baseline](docs/resea
 
 ## Add an operation
 
-An operation passes through every stage, so it touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
+An operation on the ledger touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
 
 ```sh
 git grep -n counterLessThan -- Noctium runtime/src tests proofs
@@ -72,12 +83,12 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | Step | Where | What you add |
 | --- | --- | --- |
 | 1 | [IR.lean](Noctium/IR.lean) | The operation as a Lean value, with its type rules and refusals |
-| 2 | [Semantics.lean](Noctium/Semantics.lean) | What it does to the state |
+| 2 | [EffectStep.lean](Noctium/Semantics/EffectStep.lean) | What it does to the state |
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
 | 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |
 | 5 | [Impact.lean](Noctium/Backend/Impact.lean) | The ledger instructions |
-| 6 | [Compiler.lean](Noctium/Compiler.lean) | The form in the plan file |
-| 7 | [lib.rs](runtime/src/lib.rs) | The host's reading of the plan file |
+| 6 | [OperationJson.lean](Noctium/Backend/OperationJson.lean) | The form in the plan file |
+| 7 | [plan.rs](runtime/src/plan.rs) | The host's reading of the plan file |
 | 8 | [tests](tests/README.md) | An accepted call, the limits, and each refusal |
 
 An operation that only computes a value has no ledger instruction. It needs a rule in [Zkir.lean](Noctium/Backend/Zkir.lean) in place of steps 5 to 7. Its grammar goes into [Syntax.lean](Noctium/Frontend/Syntax.lean). A form for numbers or Booleans is then read in [Surface/Number.lean](Noctium/Frontend/Surface/Number.lean), and Lean names every rule that misses the new case. Lean reports many of the places that you forget, but not all. The whole-call check refuses a new operation until it has a rule and a proof in [proofs](proofs/README.md). Without them the operation stays outside the main theorem. Say so in the pull request.
@@ -97,6 +108,7 @@ Ask in an issue first when the change adds syntax or changes what an existing co
 - Tests at the affected boundary, including invalid inputs and failure behavior where relevant.
 - For language or lowering changes, updated semantics, disclosure rules and preservation evidence, or an explicit unsupported gate.
 - For proof changes, the exact statement, subject, assumptions and observer scope. Include a negative case which rejects the relevant source or artifact mutation.
+- The result of `python3 -B scripts/refresh-evidence.py --touched main`, with the name of each reached step that did not run.
 - For native claims, the exact source revision, profile, toolchain and retained public evidence. Keep private witnesses, wallet seeds and private journals out of commits.
 
 Keep source semantics, formal models and native implementation evidence distinguishable. A passing fixture does not establish generic compiler correctness. A functional theorem does not establish privacy.
@@ -110,7 +122,7 @@ Keep secrets and private inputs out of pull requests. Report security issues thr
 | Lean authoring and compiler | [Architecture and boundaries](docs/designs/architecture.md), [example contracts](examples/README.md) and the matching [language implementation guide](docs/README.md#language-and-capability-references) |
 | Runtime, SDKs and private state | [Portable runtime](docs/designs/portable-runtime.md), [private-state lifecycle](docs/designs/private-state-lifecycle.md) and [native client](docs/development/native-client.md) |
 | Proof and release evidence | [Proof chain and reproduction](docs/README.md#follow-the-proof-chain), [proof registration](docs/development/proof-registration.md) and [native deployment audit](docs/development/private-claim-deployment-audit.md) |
-| Compiler proof and native conformance | [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
+| Compiler proof and native conformance | [Roadmap](docs/ROADMAP.md), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
 
 If a behavior or boundary is unspecified, capture the decision and proposed acceptance check in a linked Wayfinder issue. Once agreed, record the design in `docs/designs/` when later tickets will depend on it. Link the implementation issue and its focused evidence back to the design.
 
@@ -164,7 +176,7 @@ from. Do not share that directory between checkouts. Cargo gives our crates the
 same name in every checkout and compares only file times, so it can run the
 library, tools and tests of another checkout without a message. The same holds
 for an unpacked `git archive`, whose files keep the time of the commit: build it
-in an empty target. A worktree's target takes about 5 to 8 GB and goes away with
+in an empty target. A worktree's target can take several GB and goes away with
 `git worktree remove`.
 
 For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before

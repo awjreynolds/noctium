@@ -73,9 +73,9 @@ private theorem forIn_cells {α : Type} (items : List α) (before after : Frame)
 
 private theorem transfer_active_cells (ctx : EvalContext) (frame result : Frame)
     (effect : Effect) (admitted : transferAllowed effect = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (success : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok result) : result.2.cells = frame.2.cells := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [transferAllowed, _root_.Bool.false_eq_true] at admitted
   all_goals
     dsimp only at success
@@ -88,16 +88,16 @@ private theorem transfer_step_cells (ctx : EvalContext) (frame result : Frame)
     (effect : Effect) (guard : Option (Expr .bool))
     (admitted : transferAllowed effect = _root_.Bool.true)
     (supported : transferGuardAllowed effect guard = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (success : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok result) : result.2.cells = frame.2.cells := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact transfer_active_cells ctx frame result effect admitted success
   | some condition =>
     cases effect <;> simp [transferGuardAllowed] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at success
       repeat' first
         | (cases success; rfl)

@@ -1,309 +1,17 @@
-import proofs.ConfidentialTokenNativeSteps
-import proofs.ConfidentialTokenMintBalanceConstruction
+import proofs.ConfidentialTokenNativeLocate
 
-/-! Locate the wires that hold a source expression.
-
-`locate` walks a source expression and looks up the row that computes each
-subexpression. It returns the wires that hold the result and the rows that had
-to accept for the evaluation to succeed. Wire names come from the decoded rows.
-`locate_sound` covers both directions with one statement. The hypothesis is that
+/-! `locate_sound` covers both directions with one statement. The hypothesis is that
 the functional rows are computed, and either every row accepts or the source
 evaluation succeeds. The conclusion gives the evaluation, the wire values and
 the acceptance of each recorded row. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation NativeRelationJson
-open ConfidentialTokenMintRelation (Row Atom)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian preimage)
+open Zkir (Constraint HashAtom Witness ValidPoint ValidDigest littleEndian preimage)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenMintCreditCompleteness (high low)
 
-inductive Rep where
-  | field (a : Operand)
-  | bytes (hi lo : Operand)
-  | exponent (k : String)
-  | point (p : String)
-  deriving Repr, DecidableEq
-
-/-- The value of a typed source expression, as its wires carry it. -/
-def Rep.Is (ctx : EvalContext) (w : Witness) : Rep → (ty : Ty) → ty.Denote → Prop
-  | .field a, .native, v => (a.read w.native).val = v
-  | .field a, .bool, v => a.read w.native = bit v
-  | .field a, .uint maximum, v =>
-    (a.read w.native).val = v ∧ maximum ≤ ScalarPolicy.maxUint ∧ v ≤ maximum
-  | .bytes hi lo, .bytes 32, v =>
-    ValidDigest v ∧ hi.read w.native = scalar (high v) ∧ lo.read w.native = scalar (low v)
-  | .exponent k, .jubjubScalar, v => (w.exponent k).val = v
-  | .point p, .jubjubPoint, v => w.point p = v ∧ ValidPoint ctx v
-  | _, _, _ => False
-
-abbrev Symbols := List (String × (Ty × Rep))
-
-/-- Rows that accept whenever the expression evaluates, and operands that hold a
-Boolean. Both justify constraints that are more than an output definition. -/
-structure Found where
-  rep : Rep
-  rows : List Step := []
-  bits : List Operand := []
-
-/-- The output wire of the first row of the given form. -/
-def wire (steps : List Step) (form : String → Step) : Option String :=
-  steps.findSome? fun s => (outNames s).find? fun n => s = form n
-
-def wires (steps : List Step) (form : String → String → Step) : Option (String × String) :=
-  steps.findSome? fun s => match outNames s with
-    | [x, y] => if s = form x y then some (x, y) else none
-    | _ => none
-
-private def digestOf (steps : List Step) (alignment : List Atom) (inputs : List Operand)
-    (rows : List Step) : Option Found := do
-  let d ← wire steps fun d => row (.persistentHash alignment inputs d)
-  let (lo, hi) ← wires steps fun lo hi => row (.bytesIntoNatives d lo hi)
-  return ⟨.bytes (.reference hi) (.reference lo),
-    row (.persistentHash alignment inputs d) :: row (.bytesIntoNatives d lo hi) :: rows, []⟩
-
-/-- The operands, rows and flags of a list of located addresses. -/
-def joined : List Found → Option (List Operand × List Step × List Operand)
-  | [] => some ([], [], [])
-  | f :: rest => do
-    let .bytes hi lo := f.rep | none
-    let (inputs, rows, bits) ← joined rest
-    return (hi :: lo :: inputs, f.rows ++ rows, f.bits ++ bits)
-
-/-- The rows of a Boolean conjunction. Each operand selects a Bool constant, and the product
-of the two selections is encoded as a field. -/
-def conjunction (steps : List Step) (a b : Operand) : Option String := do
-  let yes ← wire steps fun d => instr (.add (.immediate one) (.immediate zero) d)
-  let no ← wire steps fun d => instr (.add (.immediate zero) (.immediate zero) d)
-  let left ← wire steps fun d => instr (.select a (.reference yes) (.reference no) d)
-  let right ← wire steps fun d => instr (.select b (.reference yes) (.reference no) d)
-  let both ← wire steps fun d => instr (.mul (.reference left) (.reference right) d)
-  wire steps fun d => instr (.add (.reference both) (.immediate zero) d)
-
-/-- The asserted comparisons of an operand with a literal. A repeated check has its own output. -/
-def comparisons (steps : List Step) (a : Operand) (limit width : Nat) : List Step :=
-  steps.filterMap fun s => (outNames s).findSome? fun d =>
-    let checked := instr (.assert (.reference d))
-    if s = instr (.lessThan a (.immediate (scalar limit)) width d) ∧ checked ∈ steps then
-      some checked
-    else none
-
-/-- The rows that hold an operand to a maximum. A maximum that does not fill its bit width
-needs a comparison with the next number as well. -/
-def limitRows (steps : List Step) (maximum : Nat) (a : Operand) : Option (List Step) := do
-  let width := Nat.log2 maximum + 1
-  let range := instr (.bits a width)
-  guard (range ∈ steps)
-  if maximum + 1 = 2 ^ width then return [range]
-  guard (maximum + 1 < 2 ^ width)
-  let checks := comparisons steps a (maximum + 1) width
-  guard (checks ≠ [])
-  return range :: checks
-
-/-- The operand that holds a sum. The compiler emits no row when a summand is literally zero. -/
-def sumOf (steps : List Step) (a b : Operand) : Option Operand :=
-  match wire steps fun d => instr (.add a b d) with
-  | some d => some (.reference d)
-  | none =>
-    if a = .immediate zero then some b else if b = .immediate zero then some a else none
-
-/-- The operand that holds a selection. Equal alternatives need no row. -/
-def chosen (steps : List Step) (g a b : Operand) : Option Operand :=
-  match wire steps fun d => instr (.select g a b d) with
-  | some d => some (.reference d)
-  | none => if a = b then some a else none
-
-/-- Decode a point, then compare its coordinates with the operands. -/
-def pointRows (a b : Operand) (d x y : String) : List Step :=
-  [row (.fromCoordinates a b d), row (.intoCoordinates d x y), instr (.equal a (.reference x)),
-    instr (.equal b (.reference y))]
-
-def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
-  | 0, _, _, _ => none
-  | fuel + 1, Γ, ty, e => match ty, e with
-    | _, .native n => do
-      guard (n < Field.modulus)
-      return ⟨.field (.immediate (scalar n)), [], []⟩
-    | _, .bool b => return ⟨.field (.immediate (bit b)), [], []⟩
-    | _, .uint maximum n => do
-      guard (maximum ≤ ScalarPolicy.maxUint ∧ n ≤ maximum)
-      return ⟨.field (.immediate (scalar n)), [], []⟩
-    | _, .bytes32Literal values => do
-      guard (values.length == 32 && values.all (· ≤ 255))
-      return ⟨.bytes (.immediate (scalar (high values))) (.immediate (scalar (low values))),
-        [], []⟩
-    | ty, .ref name => do
-      let (found, rep) ← Γ.lookup name
-      guard (found = ty)
-      return ⟨rep, [], []⟩
-    | _, .disclose _ value => locate steps fuel Γ value
-    | _, .letE (source := source) name value body => do
-      let v ← locate steps fuel Γ value
-      let b ← locate steps fuel ((name, (source, v.rep)) :: Γ) body
-      return ⟨b.rep, v.rows ++ b.rows, v.bits ++ b.bits⟩
-    | _, .bytesField (length := 32) value index => do
-      let v ← locate steps fuel Γ value
-      let .bytes hi lo := v.rep | none
-      match index with
-      | 0 => return { v with rep := .field hi }
-      | 1 => return { v with rep := .field lo }
-      | _ => none
-    | _, .cast (source := .native) .native value => locate steps fuel Γ value
-    | _, .cast (source := .uint _) .native value => locate steps fuel Γ value
-    | _, .cast (source := .uint n) (.uint m) value => do
-      guard (m ≤ ScalarPolicy.maxUint)
-      let v ← locate steps fuel Γ value
-      let .field a := v.rep | none
-      let rows ← if n ≤ m then some ((limitRows steps m a).getD []) else limitRows steps m a
-      return { v with rows := rows ++ v.rows }
-    | _, .cast (source := .native) (.uint m) value => do
-      guard (m ≤ ScalarPolicy.maxUint)
-      let v ← locate steps fuel Γ value
-      let .field a := v.rep | none
-      return { v with rows := (← limitRows steps m a) ++ v.rows }
-    | _, .assertE condition body => do
-      let c ← locate steps fuel Γ condition
-      let .field g := c.rep | none
-      let row := instr (.assert g)
-      guard (g = .immediate one ∨ row ∈ steps)
-      let b ← locate steps fuel Γ body
-      return ⟨b.rep, row :: (c.rows ++ b.rows), g :: (c.bits ++ b.bits)⟩
-    | _, .jubjubScalarFromNative value => do
-      let v ← locate steps fuel Γ value
-      let .field a := v.rep | none
-      return { v with rep := .exponent (← wire steps fun d => row (.scalarFromNative a d)) }
-    | _, .jubjubScalarToNative value => do
-      let v ← locate steps fuel Γ value
-      let .exponent k := v.rep | none
-      return { v with rep := .field (.reference (← wire steps fun d => row (.encode k d))) }
-    | _, .jubjubMulGenerator scalar => do
-      let v ← locate steps fuel Γ scalar
-      let .exponent k := v.rep | none
-      let d ← wire steps fun d => row (.mulGenerator k d)
-      return ⟨.point d, row (.mulGenerator k d) :: v.rows, v.bits⟩
-    | _, .jubjubMul point scalar => do
-      let p ← locate steps fuel Γ point
-      let s ← locate steps fuel Γ scalar
-      let .point a := p.rep | none
-      let .exponent k := s.rep | none
-      let d ← wire steps fun d => row (.pointMul a k d)
-      return ⟨.point d, row (.pointMul a k d) :: (p.rows ++ s.rows), p.bits ++ s.bits⟩
-    | _, .jubjubAdd left right => do
-      let p ← locate steps fuel Γ left
-      let q ← locate steps fuel Γ right
-      let .point a := p.rep | none
-      let .point b := q.rep | none
-      let d ← wire steps fun d => row (.pointAdd a b d)
-      return ⟨.point d, row (.pointAdd a b d) :: (p.rows ++ q.rows), p.bits ++ q.bits⟩
-    | _, .jubjubNeg point => do
-      let p ← locate steps fuel Γ point
-      let .point a := p.rep | none
-      let d ← wire steps fun d => .base (.pointNeg a d)
-      return ⟨.point d, .base (.pointNeg a d) :: p.rows, p.bits⟩
-    | _, .jubjubFromCoordinates x y => do
-      let p ← locate steps fuel Γ x
-      let q ← locate steps fuel Γ y
-      let .field a := p.rep | none
-      let .field b := q.rep | none
-      let d ← wire steps fun d => row (.fromCoordinates a b d)
-      let (u, v) ← wires steps fun u v => row (.intoCoordinates d u v)
-      return ⟨.point d, pointRows a b d u v ++ (p.rows ++ q.rows), p.bits ++ q.bits⟩
-    | _, .jubjubCoordinate point index => do
-      let p ← locate steps fuel Γ point
-      let .point a := p.rep | none
-      let (x, y) ← wires steps fun x y => row (.intoCoordinates a x y)
-      let rows := row (.intoCoordinates a x y) :: p.rows
-      match index with
-      | 0 => return ⟨.field (.reference x), rows, p.bits⟩
-      | 1 => return ⟨.field (.reference y), rows, p.bits⟩
-      | _ => none
-    | _, .persistentHash32 value => do
-      let v ← locate steps fuel Γ value
-      let .bytes hi lo := v.rep | none
-      let d ← digestOf steps [.bytes32] [hi, lo] v.rows
-      return { d with bits := v.bits }
-    | _, .persistentHashVector32 values => do
-      guard (1 ≤ values.length ∧ values.length ≤ 32)
-      let (inputs, rows, bits) ← joined (← values.mapM (locate steps fuel Γ))
-      let r ← digestOf steps (List.replicate values.length .bytes32) inputs rows
-      return { r with bits := bits }
-    | _, .persistentHashNative value => do
-      let v ← locate steps fuel Γ value
-      let .field a := v.rep | none
-      let r ← digestOf steps [.field] [a] v.rows
-      return { r with bits := v.bits }
-    | _, .persistentHashNativeVector [first, second] => do
-      let v ← locate steps fuel Γ first
-      let u ← locate steps fuel Γ second
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      let r ← digestOf steps [.field, .field] [a, b] (v.rows ++ u.rows)
-      return { r with bits := v.bits ++ u.bits }
-    | _, .toBytes32 (source := .native) value => do
-      let v ← locate steps fuel Γ value
-      let .field (.reference a) := v.rep | none
-      let d ← wire steps fun d => .base (.toBytes a d)
-      let (lo, hi) ← wires steps fun lo hi => row (.bytesIntoNatives d lo hi)
-      return ⟨.bytes (.reference hi) (.reference lo), row (.bytesIntoNatives d lo hi) :: v.rows,
-        v.bits⟩
-    | _, .add left right => do
-      let v ← locate steps fuel Γ left
-      let u ← locate steps fuel Γ right
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      return ⟨.field (← sumOf steps a b), v.rows ++ u.rows, v.bits ++ u.bits⟩
-    | _, .uadd (m := m) (n := n) left right => do
-      guard (m + n ≤ ScalarPolicy.maxUint)
-      let v ← locate steps fuel Γ left
-      let u ← locate steps fuel Γ right
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      let c ← sumOf steps a b
-      return ⟨.field c, (limitRows steps (m + n) c).getD [] ++ (v.rows ++ u.rows),
-        v.bits ++ u.bits⟩
-    | _, .usub (m := m) (n := n) left right => do
-      let v ← locate steps fuel Γ left
-      let u ← locate steps fuel Γ right
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      let k := Nat.log2 (m + 1)
-      guard (m + 1 = 2 ^ k ∧ m + 1 + n ≤ Field.modulus)
-      let neg ← wire steps fun d => instr (.neg b d)
-      let d ← wire steps fun d => instr (.add a (.reference neg) d)
-      guard (instr (.bits (.reference d) k) ∈ steps)
-      return ⟨.field (.reference d), instr (.bits (.reference d) k) :: (v.rows ++ u.rows),
-        v.bits ++ u.bits⟩
-    | _, .eq left right => do
-      let v ← locate steps fuel Γ left
-      let u ← locate steps fuel Γ right
-      match v.rep, u.rep with
-      | .field a, .field b =>
-        let d ← wire steps fun d => instr (.testEq a b d)
-        return ⟨.field (.reference d), v.rows ++ u.rows, .reference d :: (v.bits ++ u.bits)⟩
-      | .point a, .point b =>
-        let d ← wire steps fun d => .base (.pointTest a b d)
-        return ⟨.field (.reference d), .base (.pointTest a b d) :: (v.rows ++ u.rows),
-          .reference d :: (v.bits ++ u.bits)⟩
-      | _, _ => none
-    | _, .boolAnd left right => do
-      let v ← locate steps fuel Γ left
-      let u ← locate steps fuel Γ right
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      let d ← conjunction steps a b
-      return ⟨.field (.reference d), v.rows ++ u.rows,
-        .reference d :: a :: b :: (v.bits ++ u.bits)⟩
-    | _, .select condition yes no => do
-      let c ← locate steps fuel Γ condition
-      let v ← locate steps fuel Γ yes
-      let u ← locate steps fuel Γ no
-      let .field g := c.rep | none
-      let .field a := v.rep | none
-      let .field b := u.rep | none
-      return ⟨.field (← chosen steps g a b), c.rows ++ v.rows ++ u.rows,
-        g :: (c.bits ++ v.bits ++ u.bits)⟩
-    | _, _ => none
-
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {Γ : Symbols} {env : EvalEnv} {ty : Ty}
 
 /-- Each located name is bound in the source environment to the value its wires hold. -/
@@ -320,18 +28,18 @@ theorem Found.Ok.append {f g : Found} {rep : Rep} (a : f.Ok ctx hash w) (b : g.O
   ⟨fun _ m => (List.mem_append.mp m).elim (a.rows _) (b.rows _),
     fun _ m => (List.mem_append.mp m).elim (a.bits _) (b.bits _)⟩
 
-theorem Found.Ok.cons {f : Found} {rep : Rep} {step : Step} (a : f.Ok ctx hash w)
+theorem Found.Ok.cons {f : Found} {rep : Rep} {step : Constraint} (a : f.Ok ctx hash w)
     (b : Holds ctx hash w step) : Found.Ok ctx hash w ⟨rep, step :: f.rows, f.bits⟩ :=
   ⟨List.forall_mem_cons.mpr ⟨b, a.rows⟩, a.bits⟩
 
-theorem wire_mem {form : String → Step} {d : String} (h : wire steps form = some d) :
+theorem wire_mem {form : String → Constraint} {d : String} (h : wire steps form = some d) :
     form d ∈ steps := by
   obtain ⟨s, mem, found⟩ := List.exists_of_findSome?_eq_some h
   have := List.find?_some found
   simp only [decide_eq_true_eq] at this
   exact this ▸ mem
 
-theorem wires_mem {form : String → String → Step} {x y : String}
+theorem wires_mem {form : String → String → Constraint} {x y : String}
     (h : wires steps form = some (x, y)) : form x y ∈ steps := by
   obtain ⟨s, mem, found⟩ := List.exists_of_findSome?_eq_some h
   split at found <;> try contradiction
@@ -356,7 +64,7 @@ def Coordinates (ctx : EvalContext) : Prop :=
   ∀ {x y p}, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)
 
 /-- Either every row accepts or the source evaluation succeeds. -/
-def Good (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+def Good (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     {α : Type} (r : Except String α) : Prop :=
   (∀ step ∈ steps, Holds ctx hash w step) ∨ (Coordinates ctx ∧ ∃ v, r = .ok v)
 
@@ -372,8 +80,8 @@ private theorem then_ok {α β : Type} {r : Except String α} {g : α → Except
     {b : β} (ok : r = .ok a) (h : g a = .ok b) : (r >>= g) = .ok b := by rw [ok]; exact h
 
 private theorem point_ok (modulus : ctx.modulus = Field.modulus) (p v : Nat × Nat) :
-    (mint_semantics_helper% checkedJubjubPoint) ctx p = .ok v ↔ p = v ∧ ValidPoint ctx p := by
-  mint_unfold_semantics checkedJubjubPoint
+    checkedJubjubPoint ctx p = .ok v ↔ p = v ∧ ValidPoint ctx p := by
+  unfold checkedJubjubPoint at *
   unfold ValidPoint
   by_cases h : p.1 < Field.modulus ∧ p.2 < Field.modulus
   · cases e : ctx.jubjub.pointValid p <;>
@@ -386,9 +94,9 @@ private theorem point_ok (modulus : ctx.modulus = Field.modulus) (p v : Nat × N
     exact fun ⟨_, x, y, _⟩ => h ⟨x, y⟩
 
 private theorem hash_ok (pre v : List Nat) :
-    (mint_semantics_helper% evaluatePersistentHash) ctx pre = .ok v ↔
+    evaluatePersistentHash ctx pre = .ok v ↔
       ctx.persistentHash32 pre = .ok v ∧ ValidDigest v := by
-  mint_unfold_semantics evaluatePersistentHash
+  unfold evaluatePersistentHash at *
   unfold ValidDigest
   cases e : ctx.persistentHash32 pre with
   | error _ => simp [Bind.bind, Except.bind]
@@ -416,7 +124,7 @@ private theorem hash_vector (ctx : EvalContext) (env : EvalEnv) {values : List (
     (some_ : 1 ≤ values.length) (few : values.length ≤ 32) :
     (Expr.persistentHashVector32 values).eval ctx env =
       (values.mapM (fun e : Expr (.bytes 32) => e.eval ctx env) >>= fun xs =>
-        (mint_semantics_helper% evaluatePersistentHash) ctx xs.flatten) := by
+        evaluatePersistentHash ctx xs.flatten) := by
   have loop (values : List (Expr (.bytes 32))) (before : List Nat) :
       (forIn values before fun value (acc : List Nat) => do
         pure (.yield (acc ++ (← Expr.eval ctx env value)))) =
@@ -443,9 +151,9 @@ private theorem hash_vector (ctx : EvalContext) (env : EvalEnv) {values : List (
 private theorem hash_native_two (ctx : EvalContext) (env : EvalEnv) (a b : Expr .native) :
     (Expr.persistentHashNativeVector [a, b]).eval ctx env =
       (a.eval ctx env >>= fun x => b.eval ctx env >>= fun y =>
-        (mint_semantics_helper% evaluatePersistentHash) ctx
-          ((mint_semantics_helper% nativeFieldBytesLE) x ++
-            (mint_semantics_helper% nativeFieldBytesLE) y)) := by
+        evaluatePersistentHash ctx
+          (nativeFieldBytesLE x ++
+            nativeFieldBytesLE y)) := by
   rw [Expr.eval]
   cases ha : a.eval ctx env <;> cases hb : b.eval ctx env <;>
     simp [Bind.bind, Except.bind, pure, Except.pure, ha, hb]
@@ -454,8 +162,8 @@ private theorem hash_native_two (ctx : EvalContext) (env : EvalEnv) (a b : Expr 
 private theorem curve_row (modulus : ctx.modulus = Field.modulus) {r : Except String (Nat × Nat)}
     {d : String} (defines : w.point d = orOrigin r)
     (good : (r = .ok (w.point d) ∧ ValidPoint ctx (w.point d)) ∨
-      ∃ v, (r >>= (mint_semantics_helper% checkedJubjubPoint) ctx) = .ok v) :
-    (r >>= (mint_semantics_helper% checkedJubjubPoint) ctx) = .ok (w.point d) ∧
+      ∃ v, (r >>= checkedJubjubPoint ctx) = .ok v) :
+    (r >>= checkedJubjubPoint ctx) = .ok (w.point d) ∧
       r = .ok (w.point d) ∧ ValidPoint ctx (w.point d) := by
   rcases good with ⟨eq, valid⟩ | ⟨v, eq⟩
   · refine ⟨?_, eq, valid⟩
@@ -470,10 +178,10 @@ private theorem curve_row (modulus : ctx.modulus = Field.modulus) {r : Except St
 
 /-- The limb wires of a valid 32-byte value, and the row that splits it. -/
 private theorem limb_row (defined : ∀ step ∈ steps, Defines ctx w step) {d lo hi : String}
-    (split : wires steps (fun lo hi => row (.bytesIntoNatives d lo hi)) = some (lo, hi))
+    (split : wires steps (fun lo hi => (.bytesIntoNatives d lo hi)) = some (lo, hi))
     {v : List Nat} (at_ : w.digest d = v) (valid : ValidDigest v) :
     Rep.Is ctx w (.bytes (.reference hi) (.reference lo)) (.bytes 32) v ∧
-      Holds ctx hash w (row (.bytesIntoNatives d lo hi)) := by
+      Holds ctx hash w (.bytesIntoNatives d lo hi) := by
   have limbs := defined _ (wires_mem split)
   have lower : w.native lo = scalar (low v) := by
     have := limbs (lo, _) (List.mem_cons_self ..)
@@ -488,13 +196,13 @@ private theorem limb_row (defined : ∀ step ∈ steps, Defines ctx w step) {d l
   rw [at_, lower, upper]
   exact ⟨valid, small, top, eq⟩
 
-private theorem digest_row {alignment : List Atom} {inputs : List Operand} {pre : List Nat}
-    {rows : List Step} {f : Found} (defined : ∀ step ∈ steps, Defines ctx w step)
+private theorem digest_row {alignment : List HashAtom} {inputs : List Operand} {pre : List Nat}
+    {rows : List Constraint} {f : Found} (defined : ∀ step ∈ steps, Defines ctx w step)
     (found : digestOf steps alignment inputs rows = some f)
     (packed : preimage alignment (inputs.map (·.read w.native)) = some pre)
-    (good : Good ctx hash w steps ((mint_semantics_helper% evaluatePersistentHash) ctx pre))
+    (good : Good ctx hash w steps (evaluatePersistentHash ctx pre))
     (before : ∀ step ∈ rows, Holds ctx hash w step) :
-    ∃ v, (mint_semantics_helper% evaluatePersistentHash) ctx pre = .ok v ∧
+    ∃ v, evaluatePersistentHash ctx pre = .ok v ∧
       f.rep.Is ctx w (.bytes 32) v ∧ f.bits = [] ∧ ∀ step ∈ f.rows, Holds ctx hash w step := by
   obtain ⟨d, hashed, found⟩ := bind_some found
   obtain ⟨⟨lo, hi⟩, split, found⟩ := bind_some found
@@ -539,7 +247,7 @@ theorem Rep.Is.unique {rep : Rep} {v u : ty.Denote} (a : rep.Is ctx w ty v)
   all_goals first | exact a.symm.trans b | exact a.1.symm.trans b.1
 
 theorem Rep.Is.canonical (modulus : ctx.modulus = Field.modulus) {rep : Rep} {v : ty.Denote}
-    (a : rep.Is ctx w ty v) : (mint_semantics_helper% canonical) ctx ty v = Bool.true := by
+    (a : rep.Is ctx w ty v) : Noctium.canonical ctx ty v = Bool.true := by
   rw [canonical_eq]
   cases rep <;> cases ty <;> simp only [Rep.Is] at a <;> try contradiction
   case field.native => simpa using in_field modulus _ a
@@ -606,22 +314,22 @@ private theorem same_field {a b : Scalar} : (a.val == b.val) = decide (a = b) :=
   · rw [decide_eq_false h]; exact beq_false_of_ne fun e => h (Fin.ext e)
 
 /-- The claim of `locate_sound` for one expression. -/
-private def SoundAt (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+private def SoundAt (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (fuel : Nat) {ty : Ty} (e : Expr ty) : Prop :=
   ∀ {Γ : Symbols} {env : EvalEnv} {f : Found}, locate steps fuel Γ e = some f →
     Bound ctx w Γ env → Good ctx hash w steps (e.eval ctx env) →
     ∃ v, e.eval ctx env = .ok v ∧ f.rep.Is ctx w ty v ∧ f.Ok ctx hash w
 
-private abbrev Sound (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+private abbrev Sound (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (fuel : Nat) : Prop :=
   ∀ {ty : Ty} {e : Expr ty}, SoundAt ctx hash w steps fuel e
 
 variable {fuel : Nat}
 
-private theorem comparisons_mem {a : Operand} {limit width : Nat} {step : Step}
+private theorem comparisons_mem {a : Operand} {limit width : Nat} {step : Constraint}
     (mem : step ∈ comparisons steps a limit width) : step ∈ steps ∧
-      ∃ d, step = instr (.assert (.reference d)) ∧
-        instr (.lessThan a (.immediate (scalar limit)) width d) ∈ steps := by
+      ∃ d, step = (.assert (.reference d)) ∧
+        Constraint.lessThan a (.immediate (scalar limit)) width d ∈ steps := by
   obtain ⟨s, inside, found⟩ := List.mem_filterMap.mp mem
   obtain ⟨d, _, found⟩ := List.exists_of_findSome?_eq_some found
   dsimp only at found
@@ -631,12 +339,12 @@ private theorem comparisons_mem {a : Operand} {limit width : Nat} {step : Step}
 
 /-- The rows of a maximum hold exactly when the operand stays within it. -/
 private theorem limit_rows (defined : ∀ step ∈ steps, Defines ctx w step) {maximum : Nat}
-    {a : Operand} {rows : List Step} (found : limitRows steps maximum a = some rows)
+    {a : Operand} {rows : List Constraint} (found : limitRows steps maximum a = some rows)
     (small : maximum ≤ ScalarPolicy.maxUint) :
     (∀ step ∈ rows, step ∈ steps) ∧
       ((∀ step ∈ rows, Holds ctx hash w step) ↔ (a.read w.native).val ≤ maximum) := by
   obtain ⟨_, range, found⟩ := bind_some found
-  have range : instr (.bits a (Nat.log2 maximum + 1)) ∈ steps := by simpa [guard] using range
+  have range : Constraint.bits a (Nat.log2 maximum + 1) ∈ steps := by simpa [guard] using range
   split at found
   · rename_i power
     cases found
@@ -722,7 +430,7 @@ private theorem chosen_value (defined : ∀ step ∈ steps, Defines ctx w step) 
     subst eq
     exact (ite_self _).symm
 
-private theorem Found.Ok.prepend {f : Found} {rows : List Step} {rep : Rep}
+private theorem Found.Ok.prepend {f : Found} {rows : List Constraint} {rep : Rep}
     (a : f.Ok ctx hash w) (b : ∀ step ∈ rows, Holds ctx hash w step) :
     Found.Ok ctx hash w ⟨rep, rows ++ f.rows, f.bits⟩ :=
   ⟨List.forall_mem_append.mpr ⟨b, a.rows⟩, a.bits⟩
@@ -933,7 +641,7 @@ private theorem sound_jubjubNeg (modulus : ctx.modulus = Field.modulus)
 /-- The comparison rows accept as soon as the decoded point is valid. -/
 theorem pointRows_hold {a b : Operand} {d x y : String}
     (defined : ∀ step ∈ steps, Defines ctx w step)
-    (one : row (.fromCoordinates a b d) ∈ steps) (two : row (.intoCoordinates d x y) ∈ steps)
+    (one : Constraint.fromCoordinates a b d ∈ steps) (two : Constraint.intoCoordinates d x y ∈ steps)
     (decoded : ctx.jubjub.fromCoordinates (a.read w.native).val (b.read w.native).val =
       .ok (w.point d)) (valid : ValidPoint ctx (w.point d)) :
     ∀ step ∈ pointRows a b d x y, Holds ctx hash w step := by
@@ -1009,7 +717,7 @@ private theorem sound_jubjubCoordinate (defined : ∀ step ∈ steps, Defines ct
     rw [first]; exact scalar_no_wrap _ valid.1
   have yv : (w.native y).val = (w.point a).2 := by
     rw [second]; exact scalar_no_wrap _ valid.2.1
-  have held : Holds ctx hash w (row (.intoCoordinates a x y)) := ⟨valid, by rw [xv, yv]⟩
+  have held : Holds ctx hash w (.intoCoordinates a x y) := ⟨valid, by rw [xv, yv]⟩
   dsimp only at found
   split at found <;> try contradiction
   · cases found; exact ⟨_, then_ok ok rfl, xv, fine.cons held⟩
@@ -1048,7 +756,7 @@ private theorem sound_persistentHashNative (defined : ∀ step ∈ steps, Define
   obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
   rw [rep] at is
   have packed : preimage [.field] ([a].map (·.read w.native)) =
-      some ((mint_semantics_helper% nativeFieldBytesLE) x) := by
+      some (nativeFieldBytesLE x) := by
     rw [ConfidentialTokenMintBalanceConstruction.source_field_bytes, ← is]
     simp [preimage]
   obtain ⟨y, run, is', _, rows⟩ := digest_row defined two packed (good.after ok) fine.rows
@@ -1172,7 +880,7 @@ private theorem sound_uadd (modulus : ctx.modulus = Field.modulus)
   rw [canonical_eq] at fits
   refine ⟨x + y, then_ok ok (then_ok ok' ?_), total,
     (fine.append (rep := v.rep) fine').prepend (limit_known defined small (value ▸ within))⟩
-  mint_unfold_semantics scalarCast
+  unfold Noctium.scalarCast at *
   exact ite_eq_left fits
 
 private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Expr .bool}
@@ -1185,7 +893,7 @@ private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Ex
   obtain ⟨_, emitted, found⟩ := bind_some found
   obtain ⟨b, two, eq⟩ := bind_some found
   cases eq
-  have emitted : g = .immediate NativeRelation.one ∨ instr (.assert g) ∈ steps := by
+  have emitted : g = .immediate NativeRelation.one ∨ Constraint.assert g ∈ steps := by
     simpa [guard, Decidable.or_iff_not_imp_left] using emitted
   have shape : (Expr.assertE condition body).eval ctx env = (condition.eval ctx env >>= fun t =>
       if t then body.eval ctx env else .error "helper assertion failed") := by
@@ -1274,6 +982,173 @@ private theorem conjunction_value (defined : ∀ step ∈ steps, Defines ctx w s
   rw [d_, r_, p_, q_, left, right, yes_, no_]
   cases x <;> cases y <;> decide
 
+private theorem sound_ult (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {m n : Nat}
+    {left : Expr (.uint m)} {right : Expr (.uint n)} :
+    SoundAt ctx hash w steps (fuel + 1) (.ult left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨_, _, found⟩ := bind_some found
+  obtain ⟨d, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have top : max m n < 2 ^ (Nat.log2 (max m n) + 1) := Nat.lt_log2_self
+  have fixed := defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+  simp only [Has, is.1, is'.1] at fixed
+  have value := fixed (Nat.lt_of_le_of_lt (Nat.le_trans is.2.2 (Nat.le_max_left m n)) top)
+    (Nat.lt_of_le_of_lt (Nat.le_trans is'.2.2 (Nat.le_max_right m n)) top)
+  refine ⟨decide (x < y), then_ok ok (then_ok ok' rfl), value,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr
+      ⟨?_, (fine.append (rep := v.rep) fine').bits⟩⟩
+  change w.native d = _ ∨ w.native d = _
+  rw [value]
+  cases decide (x < y) <;> simp [bit]
+
+private theorem inverted_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a flag : Operand} {d : String} {x : _root_.Bool}
+    (found : inverted steps a = some (d, flag)) (left : a.read w.native = bit x) :
+    w.native d = bit (!x) ∧ (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  obtain ⟨_, at_, eq⟩ := bind_some found
+  cases eq
+  have fixed : w.native _ = if a.read w.native = one then zero else one :=
+    defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+  rw [fixed, left]
+  cases x <;> decide
+
+private theorem typedGate_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b flag : Operand} {d : String} {x y exclusive : _root_.Bool}
+    (found : typedGate steps exclusive a b = some (d, flag)) (left : a.read w.native = bit x)
+    (right : b.read w.native = bit y) :
+    w.native d = bit (if exclusive then x != y else x || y) ∧
+      (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  obtain ⟨yes, atYes, found⟩ := bind_some found
+  obtain ⟨no, atNo, found⟩ := bind_some found
+  obtain ⟨p, atLeft, found⟩ := bind_some found
+  obtain ⟨q, atRight, found⟩ := bind_some found
+  obtain ⟨⟨r, g⟩, gate, found⟩ := bind_some found
+  obtain ⟨_, out, eq⟩ := bind_some found
+  cases eq
+  have yes_ : w.native yes = one := defined _ (wire_mem atYes) _ (List.mem_cons_self ..)
+  have no_ : w.native no = zero := defined _ (wire_mem atNo) _ (List.mem_cons_self ..)
+  have p_ : w.native p = if a.read w.native = one then w.native yes else w.native no :=
+    defined _ (wire_mem atLeft) _ (List.mem_cons_self ..)
+  have q_ : w.native q = if b.read w.native = one then w.native yes else w.native no :=
+    defined _ (wire_mem atRight) _ (List.mem_cons_self ..)
+  have encoded : w.native _ = scalar (w.native r + zero) :=
+    defined _ (wire_mem out) _ (List.mem_cons_self ..)
+  rw [encoded]
+  cases exclusive
+  · obtain ⟨_, at_, eq⟩ := bind_some gate
+    cases eq
+    have result : w.native _ = if w.native p = one then one else w.native q :=
+      defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+    rw [left, yes_, no_] at p_
+    rw [right, yes_, no_] at q_
+    simp only [Operand.read, result, p_, q_]
+    cases x <;> cases y <;> decide
+  · obtain ⟨e, at_, inv⟩ := bind_some gate
+    have test : (Operand.reference e).read w.native = bit (decide (w.native p = w.native q)) :=
+      defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+    obtain ⟨result, flagOk⟩ := inverted_value defined inv test
+    refine ⟨?_, flagOk⟩
+    rw [result, p_, q_, left, right, yes_, no_]
+    cases x <;> cases y <;> decide
+
+private theorem exclusiveGate_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b flag : Operand} {d : String} {x y : _root_.Bool}
+    {l r : Expr .bool} (found : exclusiveGate steps l r a b = some (d, flag))
+    (left : a.read w.native = bit x)
+    (right : b.read w.native = bit y) :
+    w.native d = bit (x != y) ∧ (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  unfold exclusiveGate at found
+  split at found
+  · rename_i literal
+    obtain ⟨_, rfl⟩ := literal
+    cases x
+    · exact absurd left (by change one ≠ zero; decide)
+    · simpa using inverted_value defined found right
+  split at found
+  · rename_i literal
+    obtain ⟨_, rfl⟩ := literal
+    cases y
+    · exact absurd right (by change one ≠ zero; decide)
+    · simpa using inverted_value defined found left
+  exact typedGate_value defined found left right
+
+private theorem sound_boolXor (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
+    SoundAt ctx hash w steps (fuel + 1) (.boolXor left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨⟨d, g⟩, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have flag : ∀ {c : Operand} {z : _root_.Bool}, c.read w.native = bit z →
+      c.read w.native = zero ∨ c.read w.native = NativeRelation.one := by
+    intro c z eq
+    rw [eq]
+    cases z
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  obtain ⟨value, flagOk⟩ := exclusiveGate_value defined at_ is is'
+  have joined : (Operand.reference d).read w.native = bit (x != y) := value
+  exact ⟨x != y, then_ok ok (then_ok ok' rfl), joined,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr ⟨flag joined,
+      List.forall_mem_cons.mpr ⟨flagOk, List.forall_mem_cons.mpr ⟨flag is,
+        List.forall_mem_cons.mpr ⟨flag is', (fine.append (rep := v.rep) fine').bits⟩⟩⟩⟩⟩
+
+private theorem sound_boolOr (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
+    SoundAt ctx hash w steps (fuel + 1) (.boolOr left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨⟨d, g⟩, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have flag : ∀ {c : Operand} {z : _root_.Bool}, c.read w.native = bit z →
+      c.read w.native = zero ∨ c.read w.native = NativeRelation.one := by
+    intro c z eq
+    rw [eq]
+    cases z
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  obtain ⟨value, flagOk⟩ := typedGate_value defined at_ is is'
+  have joined : (Operand.reference d).read w.native = bit (x || y) := value
+  exact ⟨x || y, then_ok ok (then_ok ok' rfl), joined,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr ⟨flag joined,
+      List.forall_mem_cons.mpr ⟨flagOk, List.forall_mem_cons.mpr ⟨flag is,
+        List.forall_mem_cons.mpr ⟨flag is', (fine.append (rep := v.rep) fine').bits⟩⟩⟩⟩⟩
+
 private theorem sound_boolAnd (defined : ∀ step ∈ steps, Defines ctx w step)
     (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
     SoundAt ctx hash w steps (fuel + 1) (.boolAnd left right) := by
@@ -1350,7 +1225,7 @@ private theorem sound_eq (defined : ∀ step ∈ steps, Defines ctx w step)
       rw [here]
       congr 1
     · refine ⟨((fine.append (rep := v.rep) fine').cons (rep := v.rep)
-          (step := .base (.pointTest a b d)) ⟨valid, valid', here⟩).rows,
+          (step := .pointTest a b d) ⟨valid, valid', here⟩).rows,
         List.forall_mem_cons.mpr ⟨?_, (fine.append (rep := v.rep) fine').bits⟩⟩
       change w.native d = _ ∨ w.native d = _
       rw [here]
@@ -1358,7 +1233,7 @@ private theorem sound_eq (defined : ∀ step ∈ steps, Defines ctx w step)
 
 private theorem joined_sound (ih : Sound ctx hash w steps fuel) {values : List (Expr (.bytes 32))}
     {parts : List Found} (found : values.mapM (locate steps fuel Γ) = some parts)
-    {inputs bits : List Operand} {rows : List Step}
+    {inputs bits : List Operand} {rows : List Constraint}
     (join : joined parts = some (inputs, rows, bits))
     (bound : Bound ctx w Γ env) (good : Good ctx hash w steps (values.mapM (·.eval ctx env))) :
     ∃ xs, values.mapM (·.eval ctx env) = .ok xs ∧
@@ -1427,8 +1302,8 @@ private theorem sound_persistentHashNativeVector (defined : ∀ step ∈ steps, 
   rw [rep'] at is'
   have both := fine.append (rep := v.rep) fine'
   have packed : preimage [.field, .field] ([a, b].map (·.read w.native)) =
-      some ((mint_semantics_helper% nativeFieldBytesLE) x ++
-        (mint_semantics_helper% nativeFieldBytesLE) y) := by
+      some (nativeFieldBytesLE x ++
+        nativeFieldBytesLE y) := by
     simp only [ConfidentialTokenMintBalanceConstruction.source_field_bytes]
     rw [← is, ← is']
     simp [preimage]
@@ -1438,7 +1313,7 @@ private theorem sound_persistentHashNativeVector (defined : ∀ step ∈ steps, 
 
 /-- A narrowing conversion keeps the value within its maximum, from either side. -/
 private theorem limited (defined : ∀ step ∈ steps, Defines ctx w step) {k x : Nat} {a : Operand}
-    {rows : List Step} (range : limitRows steps k a = some rows)
+    {rows : List Constraint} (range : limitRows steps k a = some rows)
     (small : k ≤ ScalarPolicy.maxUint) (value : (a.read w.native).val = x)
     (good : Good ctx hash w steps
       (if k ≤ ScalarPolicy.maxUint && x ≤ k && x < ctx.modulus then Except.ok x
@@ -1552,7 +1427,7 @@ private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
   rw [rep'] at is'
   have bounds : m + 1 = 2 ^ Nat.log2 (m + 1) ∧ m + 1 + n ≤ Field.modulus := by
     simpa [guard] using bounds
-  have range : instr (.bits (.reference d) (Nat.log2 (m + 1))) ∈ steps := by
+  have range : Constraint.bits (.reference d) (Nat.log2 (m + 1)) ∈ steps := by
     simpa [guard] using range
   have one' : w.native neg = _ := defined _ (wire_mem at_) _ (List.mem_cons_self ..)
   have two' : w.native d = _ := defined _ (wire_mem at_') _ (List.mem_cons_self ..)
@@ -1580,7 +1455,7 @@ private theorem sound_usub (modulus : ctx.modulus = Field.modulus)
   rw [canonical_eq] at fits
   refine ⟨x - y, then_ok ok (then_ok ok' ?_), diff, (fine.append (rep := v.rep) fine').cons ?_⟩
   · simp only [Nat.not_lt.mpr ordered, ite_false]
-    mint_unfold_semantics scalarCast
+    unfold Noctium.scalarCast at *
     exact ite_eq_left fits
   · change (w.native d).val < _
     rw [← bounds.1, eq]
@@ -1619,6 +1494,9 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case add => exact sound_add modulus defined ih
       case uadd => exact sound_uadd modulus defined ih
       case assertE => exact sound_assertE ih
+      case ult => exact sound_ult defined ih
+      case boolXor => exact sound_boolXor defined ih
+      case boolOr => exact sound_boolOr defined ih
       case boolAnd => exact sound_boolAnd defined ih
       case select => exact sound_select defined ih
       case eq => exact sound_eq defined ih

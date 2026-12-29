@@ -11,15 +11,15 @@ open GenericStateCellAdmission GenericStateInputValues
 private theorem sourceCanonical (ctx : EvalContext) (ty : Ty)
     (value : ty.Denote) (modulus : ctx.modulus = Field.modulus)
     (canonical : Canonical ty value) :
-    SourceEffects.canonicalValue ctx ty value = true := by
+    Noctium.canonical ctx ty value = true := by
   cases ty with
   | native =>
-    simpa [SourceEffects.canonicalValue, Canonical, sourceNumber?, modulus] using canonical.1
+    simpa [Noctium.canonical, Canonical, sourceNumber?, modulus] using canonical.1
   | bool => rfl
   | uint maximum =>
     rcases canonical with ⟨bound, maximumBound, valueBound⟩
     have fieldBound : value < Field.modulus := by simpa [number] using bound
-    simp [SourceEffects.canonicalValue, modulus, fieldBound,
+    simp [Noctium.canonical, modulus, fieldBound,
       maximumBound, valueBound]
   | _ => simp [Canonical, sourceNumber?] at canonical
 
@@ -85,7 +85,7 @@ theorem readCell_candidate_source_step (ctx : EvalContext)
     candidate value canonical sourceCanonicalValue sameEncoding
   subst value
   have checkedCanonical := sourceCanonical ctx ty candidate modulus canonical
-  unfold SourceEffects.canonicalValue at checkedCanonical
+  unfold Noctium.canonical at checkedCanonical
   constructor
   · rw [sourceStep_eq_runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current]
     cases scalarType <;>

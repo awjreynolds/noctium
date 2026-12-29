@@ -27,7 +27,7 @@ NATIVE_ROLES = [{"role": "native-" + role, "proofDeclaration": PREFIX + role,
 
 def source_snapshot():
     return {name: digest((SDK["ROOT"] / name).read_bytes()) for name in (
-        "tests/WitnessSource.lean", "proofs/SDKPairWitnessPolicy.lean",
+        "contracts/WitnessSource.lean", "proofs/SDKPairWitnessPolicy.lean",
         "proofs/SDKPairWitnessVerification.lean", "proofs/SDKPairWitnessRelation.lean",
         "proofs/SDKPairWitnessImpact.lean", "proofs/SDKPairWitnessBridge.lean",
         "proofs/SDKPairWitnessOperation.lean")}
@@ -50,7 +50,7 @@ def profile(data, inventory, native_roles, proof_pin):
         claim["binding"], claim["plan"], claim["zkir"], OP + ".witness.json", OP + ".witness.control.json")}
     artifacts["noctium.json"] = source["manifestSha256"]
     sources = source_snapshot()
-    require(sources["tests/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
+    require(sources["contracts/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
     provenance = {"sourceSha256": sources, "modelSha256": MODEL,
                   "proofExportSha256": data["proofExportSha256"], "artifactSha256": artifacts,
                   "relatedEvidenceSha256": {"sdk-registry.json": digest(inventory)}}

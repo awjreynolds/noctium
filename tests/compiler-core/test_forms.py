@@ -206,7 +206,7 @@ class Forms(unittest.TestCase):
         self.assertIn("extra core add(", against)
 
     def test_every_message_counts(self):
-        lines = (ROOT / "tests/compiler-core/FormMessages.lean").read_text()
+        lines = (ROOT / "tests/compiler-core/FormMessages.lean.in").read_text()
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
             work = Path(directory).relative_to(ROOT)
             records = script["planted_records"](work, lines)

@@ -1,5 +1,5 @@
 import Noctium.Verification.HelperShipped
-import tests.HelperLowering
+import contracts.HelperLowering
 
 /-! Emitted relation files that follow their source helpers. `transfer` nests
 helpers and can use one storage key twice. `batch` unrolls a loop over a vector.

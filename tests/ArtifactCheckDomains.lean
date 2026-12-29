@@ -9,9 +9,9 @@ import proofs.SDKConstructorInspectImpact
 import proofs.SDKPairArgumentsImpact
 import proofs.SDKPairCallerImpact
 import proofs.SDKScalarImpact
-import tests.ConstructorPreflight
-import tests.GuardedWitness
-import tests.WitnessSource
+import contracts.ConstructorPreflight
+import contracts.GuardedWitness
+import contracts.WitnessSource
 
 namespace Noctium.ArtifactCheckDomains
 

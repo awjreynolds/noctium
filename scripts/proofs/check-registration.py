@@ -7,11 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+with_imports = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))["lake_command_with_imports"]
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",
@@ -36,7 +38,8 @@ def run(args: list[str], env: dict[str, str] | None = None) -> subprocess.Comple
 
 def main() -> int:
     run(["lake", "build", "Noctium.Verification.ExportAudit"])
-    source = (ROOT / "tests/Verification.lean").read_text()
+    source = (ROOT / "contracts/Verification.lean").read_text()
+    tests = (ROOT / "tests/Verification.lean").read_text()
     with tempfile.TemporaryDirectory(prefix="noctium-registration-test-") as directory:
         scratch = Path(directory)
         sources, objects = scratch / "source", scratch / "objects"
@@ -47,12 +50,18 @@ def main() -> int:
         environment["LEAN_PATH"] = str(objects)
 
         def build(text: str) -> None:
-            candidate.write_text(text)
+            fixture = sources / "contracts/Verification.lean"
+            fixture.parent.mkdir(exist_ok=True)
+            (objects / "contracts").mkdir(exist_ok=True)
+            fixture.write_text(text)
             run(["lake", "env", "lean", "-D", "Elab.async=false", "--root", str(sources),
-                 "-o", str(objects / "tests/Verification.olean"), str(candidate)], environment)
+                 "-o", str(objects / "contracts/Verification.olean"), str(fixture)], environment)
+            candidate.write_text(tests)
+            run(with_imports(objects, ["lean", "-D", "Elab.async=false", "--root", str(sources),
+                 "-o", str(objects / "tests/Verification.olean"), str(candidate)]), environment)
 
         def export(name: str, roots: list[str]) -> Path:
-            result = run(["lake", "env", "leanexport", "tests.Verification", "--", *roots], environment)
+            result = run(with_imports(objects, ["leanexport", "tests.Verification", "--", *roots]), environment)
             path = scratch / name
             path.write_text(result.stdout)
             return path
@@ -68,7 +77,7 @@ def main() -> int:
             checked = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=180)
             result = json.loads(checked.stdout)
             if expected_error:
-                require(checked.returncode != 0, result)
+                require(checked.returncode == 1, result)
                 require(expected_error in result["error"], result)
             else:
                 require(checked.returncode == 0, result)

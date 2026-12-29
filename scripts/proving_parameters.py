@@ -90,7 +90,8 @@ def main():
     if options.fetch:
         fetch(options.directory, wrong)
     elif wrong:
-        raise SystemExit(f"missing or changed: {', '.join(wrong)}. Run with --fetch to get them")
+        raise SystemExit(f"missing or changed: {', '.join(wrong)}. "
+                         f"Run python3 scripts/proving_parameters.py --fetch {options.directory}")
 
 
 if __name__ == "__main__":

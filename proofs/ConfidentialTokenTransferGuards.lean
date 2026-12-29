@@ -69,9 +69,9 @@ private theorem key_prefix_unguarded :
 evaluator takes the ordinary effect path when the corresponding guard is absent. -/
 private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     (state : LedgerState) (_kind : keyEffect effect = _root_.Bool.true) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx env state effect none =
+    runGuardedEffectStep ctx env state effect none =
       runEffectWithEnv ctx effect env state := by
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
+  exact runGuardedEffectStep_unguarded ctx env state effect
 
 private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × Nat))
     (step : Step) (start finish : Frame)
@@ -212,7 +212,7 @@ private theorem before_sender_read {ctx : EvalContext} {env : EvalEnv}
 private theorem account_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line column : Nat} {account : List Nat} {path : List Value}
     (input : env.lookup "accountId" = some (.bytes 32 account))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (accountPath line column) =
+    (success : evaluatePath ctx env (accountPath line column) =
       .ok path) : path = [.bytes 32 account] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success
@@ -240,7 +240,7 @@ private theorem read_sender_record {ctx : EvalContext} {env e : EvalEnv}
       state.trees.lookup "encryptionKeys" = some (.map entries) ∧
       entries.lookup (.bytes 32 account) = some (.composite
         (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey") fields) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx
+      checkedRecordBindings ctx
         [("senderKey_x", .native), ("senderKey_y", .native)] fields
         "nested composite state type mismatch 'encryptionKeys'"
         "noncanonical nested composite value 'encryptionKeys'" = .ok added ∧
@@ -253,7 +253,7 @@ private theorem read_sender_record {ctx : EvalContext} {env e : EvalEnv}
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries)
+  have lookup : treeLookup (.map entries)
       [.bytes 32 account] = entries.lookup (.bytes 32 account) := by
     change (entries.lookup (.bytes 32 account)).bind some = _
     simp
@@ -270,7 +270,7 @@ private theorem read_sender_record {ctx : EvalContext} {env e : EvalEnv}
 
 private theorem native_fields {ctx : EvalContext} {names : List String}
     {values : List Value} {added : EvalEnv} {te ce : String}
-    (success : (mint_semantics_helper% checkedRecordBindings) ctx
+    (success : checkedRecordBindings ctx
        (names.map fun n => (n, Ty.native)) values te ce = .ok added) :
     ∃ nums : List Nat, nums.length = names.length ∧
       values = nums.map Value.native ∧ added = names.zip values := by

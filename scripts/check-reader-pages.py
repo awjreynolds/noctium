@@ -61,7 +61,7 @@ ABSOLUTE = re.compile(
     r"\b(?:nobody|no ?one|never|cannot|impossible|inputs do not share|no two)\b", re.IGNORECASE
 )
 ATTACK = "too much work for any real attacker, under Midnight's assumptions"
-RULES = "proofs/ConfidentialTokenNativeExpression.lean"
+RULES = "proofs/ConfidentialTokenNativeLocate.lean"
 WITHOUT_RULE = {
     "`<`": "ult",
     "`<=`": "ult",
@@ -178,6 +178,8 @@ def compiler_errors(root):
     axioms = re.search(r"uses three axioms.*?: ([^\n]+)$", text, re.MULTILINE)
     if not axioms or set(re.findall(r"`([^`]+)`", axioms[1])) != AXIOMS:
         errors.append(f"{COMPILER}: wrong list of axioms")
+    if "whose published ledger instructions also run from the given state" not in text:
+        errors.append(f"{COMPILER}: an accepted call also needs its ledger instructions to run")
     line = re.search(r"The check has no rule for ([^.\n]+)\.", text)
     if set(re.findall(r"`[^`]+`", line[1]) if line else []) != without_rule(root):
         errors.append(f"{COMPILER}: the check has no rule for {sorted(without_rule(root))}")
@@ -264,7 +266,7 @@ def trust_errors(root):
     }
     cargo = (root / "runtime/Cargo.toml").read_text()
     read = {
-        "ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
+        "ledger": re.search(r"rs at ([0-9a-f]{7})\b", (root / MACHINE).read_text())[1],
         "zkir": re.search(
             r"compared the model with ZKIR [\w.-]+, revision `([0-9a-f]{7})",
             (root / RECORDED_COMPARISON).read_text(),
@@ -360,19 +362,24 @@ def theorem_errors(root):
 
 def model_limit_errors(root):
     """Require the missing size limits on each page while the model lacks them, and not after."""
-    missing = "the size limits of cells and logs are not modeled" in " ".join(
-        (root / MACHINE).read_text().split()
-    )
+    machine = " ".join((root / MACHINE).read_text().split())
+    missing = not all(part in machine for part in (
+        "def eqLimit : Nat := 64 ",
+        "def logLimit : Nat := 1024 ",
+        "if dataSize ≤ logLimit then",
+        "if a.serializedSize ≤ eqLimit ∨ b.serializedSize ≤ eqLimit then",
+    ))
     errors = []
     for page in (README, TRUST, THEOREMS):
         text = (root / page).read_text()
         said = [
             "two size limits" in text,
             "not yet shown that no accepted contract reaches" in text,
-            "repair is under way" in text,
         ]
-        if said != [missing] * 3:
+        if said != [missing] * 2:
             errors.append(f"{page}: say whether the ledger model lacks the two size limits")
+        if "under way" in text:
+            errors.append(f"{page}: name work that this tree shows, not work under way")
     return errors
 
 

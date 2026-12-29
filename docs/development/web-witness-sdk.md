@@ -85,7 +85,7 @@ The [WASM target test](../../runtime/web/tests/retained-target.mjs) generates an
 
 The measurements below are from Ledger 9 and ZKIR 3.2.1. TypeScript 5.9.3 checked the generated declarations. Chrome 157.0.8103.79 produced and verified the K7 proof in 380 ms in one local worker run, excluding preparation and loading. The public projection was 4,126 bytes. The test rejected a modified control payload, a mismatched binding under recomputed fixture pins, a crossed callback reply and an incomplete witness. The separate control case checked cancellation and its input limit.
 
-The size-optimized module measured 13,212,519 bytes raw and 2,158,023 bytes gzip-compressed. The same proof-enabled development build measured 36,549,903 bytes raw and 4,014,271 bytes gzipped. [TypeScript browser test](../../sdk/web/tests/witness-smoke.ts) · [Browser qualification ticket](https://github.com/awjreynolds/noctium/issues/90)
+The size-optimized module measured 13,212,519 bytes raw and 2,158,023 bytes gzip-compressed. The same proof-enabled development build measured 36,549,903 bytes raw and 4,014,271 bytes gzipped. [TypeScript browser test](../../sdk/web/tests/witness-smoke.ts) · [Browser and Rust recovery check](https://github.com/awjreynolds/noctium/issues/1657)
 
 ### Replay a nested Either argument
 

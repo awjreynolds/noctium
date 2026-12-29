@@ -45,20 +45,20 @@ WITNESS = (*LEDGER, "--emit", "witness")
 TOKEN = "examples/openzeppelin/ConfidentialToken.lean"
 EMISSIONS = {
     "scalar": (
-        "tests/WitnessSource.lean", *WITNESS, "--emit", "control", "--bindings", "typescript",
+        "contracts/WitnessSource.lean", *WITNESS, "--emit", "control", "--bindings", "typescript",
     ),
-    "constructor": ("tests/ConstructorPreflight.lean", *LEDGER, "--bindings", "typescript"),
+    "constructor": ("contracts/ConstructorPreflight.lean", *LEDGER, "--bindings", "typescript"),
     "composition": ("examples/EligibilityEscrowComposition.lean", *WITNESS),
     "escrow": ("examples/EligibilityEscrow.lean", *LEDGER),
     "claim-standalone": ("examples/PrivateClaim.lean", "--emit", "standalone"),
     "claim": ("examples/PrivateClaim.lean", *LEDGER),
     "bounded-standalone": ("examples/BoundedScalars.lean", "--emit", "standalone"),
     "bounded": ("examples/BoundedScalars.lean", *LEDGER),
-    "guarded-cell": ("tests/GuardedScalarCellAdmission.lean", *LEDGER),
+    "guarded-cell": ("contracts/GuardedScalarCellAdmission.lean", *LEDGER),
     "counter": ("examples/PrivateStateCounter.lean", *WITNESS),
-    "helpers": ("tests/HelperLowering.lean", *WITNESS),
-    "opaque": ("tests/OpaqueByteWitnessCell.lean",),
-    "guarded/baseline": ("tests/GuardedWitness.lean", *WITNESS),
+    "helpers": ("contracts/HelperLowering.lean", *WITNESS),
+    "opaque": ("contracts/OpaqueByteWitnessCell.lean",),
+    "guarded/baseline": ("contracts/GuardedWitness.lean", *WITNESS),
     "token": (TOKEN, *WITNESS),
 }
 MINT = "OpenZeppelinPort.ConfidentialToken.mint"

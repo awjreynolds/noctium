@@ -10,7 +10,7 @@ OPERATION = "TypedWitness.ScalarWitness.claim"
 SCOPE = "scalar-compiler-agreement"
 SOURCE = "proofs/SDKScalarCompilerAgreement.lean"
 SOURCE_SHA256 = "4346ebe64c865e654a3c5ad7e647b666154d5697a59622c2b1460c07d35c1de4"
-FRAME = "tests/WitnessSource.lean"
+FRAME = "contracts/WitnessSource.lean"
 FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
 SUPPORT = {
     "Noctium/Frontend/Core.lean":

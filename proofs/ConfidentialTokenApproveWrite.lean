@@ -30,7 +30,7 @@ private theorem approval_key {ctx : EvalContext} {env : EvalEnv} {span : SourceS
     (input : env.lookup name = some (.bytes 32 key))
     (step : (do
       let value ← (Expr.disclose span (.ref name) : Expr (.bytes 32)).eval ctx env
-      if !(mint_semantics_helper% canonical) ctx (.bytes 32) value then
+      if !Noctium.canonical ctx (.bytes 32) value then
         throw "noncanonical nested map key"
       pure (Value.pack (.bytes 32) value)) = (Except.ok selected : Except String Value)) :
     selected = .bytes 32 key := by
@@ -47,7 +47,7 @@ theorem approval_path_eval {ctx : EvalContext} {env : EvalEnv}
     {owner spender : List Nat} {path : List Value}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
     (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
-    (success : (mint_semantics_helper% evaluatePath) ctx env approvalPath = .ok path) :
+    (success : evaluatePath ctx env approvalPath = .ok path) :
     path = [.bytes 32 owner, .bytes 32 spender] := by
   change ([_, _] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success

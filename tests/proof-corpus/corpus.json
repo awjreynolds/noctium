@@ -132,7 +132,7 @@
           "category": "source-functional",
           "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
           "propositionSha256": "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60",
-          "modelSha256": "77224874a197eab4e62f197d9b3f15c9b0003ac098c43190f3d5e317d2d804a9",
+          "modelSha256": "11315cc1fb4265a6608af15cf944da70bfa580f3d73a444ceeff23288e7530d4",
           "axioms": [
             "propext",
             "Classical.choice",
@@ -146,7 +146,7 @@
           "category": "disclosure",
           "declaration": "OpenZeppelinPort.ConfidentialTokenMintObserver.mint_observation_eq_iff",
           "propositionSha256": "7e98d491583b872d87f9b075f81de91c47282b49c978234280ea63c169fa1c1a",
-          "modelSha256": "f00706ff7b323e8a48003305b0624b6a7bf13c1913ab9c23d459a855d4df4066",
+          "modelSha256": "491834fa2b92d94cafa04b6f955d32c896535c93070fb332ac6381e7b8d1bb84",
           "axioms": [
             "propext",
             "Classical.choice",
@@ -160,7 +160,7 @@
           "category": "failure",
           "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_supply_overflow",
           "propositionSha256": "7a761142a9f1f81dd8af7680911f08c3d13b8d47c265e764536e77f41dd0ccfe",
-          "modelSha256": "f81e8292fe2de5c3351271e4302cc9453dd09e708e2ba25c34871a59c5106c19",
+          "modelSha256": "1e2ba5b006fbd047f05c86b2b0b248499541d333c857c7fe180144589adcf5c4",
           "axioms": [
             "propext",
             "Classical.choice",

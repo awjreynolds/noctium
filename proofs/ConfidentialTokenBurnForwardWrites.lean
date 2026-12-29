@@ -12,11 +12,11 @@ variable {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
 
 theorem path_ok (valid : ValidDigest addr)
     (input : env.lookup "accountId" = some (.bytes 32 addr)) (l c : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (burnAccountPath l c) = .ok [.bytes 32 addr] := by
+    evaluatePath ctx env (burnAccountPath l c) = .ok [.bytes 32 addr] := by
   change ([_].mapM (fun key : PathKey => match key with
     | .mk ty expression => do
       let v ← expression.eval ctx env
-      if !(mint_semantics_helper% canonical) ctx ty v then throw "noncanonical nested map key"
+      if !Noctium.canonical ctx ty v then throw "noncanonical nested map key"
       pure (Value.pack ty v))) = (Except.ok _ : Except String _)
   have all : addr.all (· ≤ 255) = Bool.true :=
     List.all_eq_true.mpr fun b mem => decide_eq_true (Nat.le_of_lt_succ (valid.2 b mem))
@@ -30,11 +30,11 @@ private def replace (s : LedgerState) (name : String) (xs : Entries)
 
 private theorem field_ok {name : String} {x : Scalar}
     (modulus : ctx.modulus = Field.modulus) (input : env.lookup name = some (.native x.val)) :
-    (mint_semantics_helper% evalLedgerField) ctx env (.mk .native (.ref name)) =
+    evalLedgerField ctx env (.mk .native (.ref name)) =
       .ok (.native x.val) := by
   change (do
     let value ← (Expr.ref name : Expr .native).eval ctx env
-    unless (mint_semantics_helper% canonical) ctx .native value do
+    unless Noctium.canonical ctx .native value do
       throw "noncanonical ledger record field"
     pure (Value.pack .native value)) = (Except.ok _ : Except String _)
   simp [Expr.eval, input, Value.as, canonical_eq, modulus, x.isLt] <;> rfl

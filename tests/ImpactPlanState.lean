@@ -1,6 +1,6 @@
 import Noctium.Compiler
-import tests.WitnessSource
-import tests.ConstructorPreflight
+import contracts.WitnessSource
+import contracts.ConstructorPreflight
 import proofs.SDKConstructorInspectImpact
 import proofs.SDKInitializerRelation
 import proofs.SDKPairCallerImpact

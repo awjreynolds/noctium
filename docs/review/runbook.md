@@ -227,6 +227,6 @@ Do not use a public network. Localnet identities are public test data.
 These need a person outside the implementation team and have not been performed:
 
 1. Build the frozen commit on separate hardware and compare artifact digests.
-2. Replay rollback, malformed interface and profile migration cases for [issue #102](https://github.com/awjreynolds/noctium/issues/102).
+2. Replay rollback, malformed interface and profile migration cases.
 3. Change a policy and observer, then confirm with the [revision comparison](#7-compare-sequences-and-revisions) that the earlier approval cannot be reused for [issue #104](https://github.com/awjreynolds/noctium/issues/104).
 4. Answer the [specification questions](specification-questions.md).

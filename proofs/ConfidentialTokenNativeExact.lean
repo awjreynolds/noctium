@@ -10,7 +10,8 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (evaluate)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 /-! ### The check -/
@@ -72,7 +73,7 @@ def agrees (call : Entrypoint) (c : Compiled) (plan : Plan) : _root_.Bool :=
     c.tests.all (·.refs.all names.contains) && c.items.all (·.refs.all names.contains)
 
 /-- The circuit's Impact rows carry the plan's operations, in order and without a remainder. -/
-def publishes (steps : List Step) (call : Entrypoint) (c : Compiled) : _root_.Bool :=
+def publishes (steps : List Constraint) (call : Entrypoint) (c : Compiled) : _root_.Bool :=
   tied steps (published (hidden call) c.symbols) c.items (steps.filterMap impactRow)
 
 def check (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
@@ -126,7 +127,7 @@ def Called (call : Entrypoint) (ctx : EvalContext) (state : LedgerState)
       log.flatMap Event.cells) ∧
     outputs = made ++ values ∧ returned = returnTape values
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState} {xs : Ledger}
 
 /-! ### The plan -/

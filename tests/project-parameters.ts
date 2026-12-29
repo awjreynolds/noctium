@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { operationSizes, parameters } from "../scripts/project-localnet.ts"
+import { operationSizes, parameters } from "../scripts/project-build.ts"
 
 mkdirSync("build/experiments", { recursive: true })
 const source = mkdtempSync("build/experiments/parameters-")

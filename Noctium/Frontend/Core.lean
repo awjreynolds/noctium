@@ -1,3 +1,4 @@
+import Noctium.Frontend.QuoteTypes
 import Noctium.AddressRole
 import Noctium.CallContinuations
 import Noctium.Disclosure
@@ -12,6 +13,7 @@ import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
+import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Frontend.Core.Expression.Aggregates
@@ -108,7 +110,6 @@ private inductive CallAbiPart where
   | viewField
   deriving BEq
 
--- Keep physical field positions in the ABI shape independently of source labels.
 private def callAbiShape (fields : List (String × Ty))
     (views : List (String × List (String × Ty))) : List CallAbiPart :=
   let fieldNames := fields.map Prod.fst
@@ -119,6 +120,14 @@ private def callAbiShape (fields : List (String × Ty))
       if members.head?.map Prod.fst == some name then
         .view (members.map fun (member, type) => (fieldNames.idxOf member, type))
       else .viewField
+
+private def Frontend.Core.Internal.CallInterface.singleGroup? (method : CallInterface) : Option String := do
+  let [(name, members)] := method.resultViews | none
+  guard (members == method.resultFields)
+  guard (members.all fun (_, ty) => match ty with
+    | .native | .bool | .uint _ | .opaqueBytes | .opaqueString => _root_.Bool.true
+    | _ => _root_.Bool.false)
+  pure name
 
 private def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
   expected.argumentViews.length == actual.argumentViews.length &&
@@ -148,6 +157,7 @@ initialize controlRegistry : SimplePersistentEnvExtension Name (Array Name) ←
 
 structure WitnessInfo where
   circuitName : Name
+  declaration : Name := circuitName
   sourceName : Name
   exportName : String
   outputName : String := ""
@@ -186,10 +196,6 @@ initialize witnessRegistry : SimplePersistentEnvExtension WitnessInfo (Array Wit
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
-
-/-- Reuse checked witness compilations within this elaboration environment. -/
-initialize checkedWitnesses : EnvExtension (NameMap Witness.Compiled) ←
-  registerEnvExtension (pure {})
 
 initialize moduleSourceRegistry : SimplePersistentEnvExtension ModuleSourceInfo (Array ModuleSourceInfo) ←
   registerSimplePersistentEnvExtension {
@@ -986,7 +992,7 @@ private def numberedComponent (index : Nat) : CommandElabM (TSyntax `term) :=
   `(Noctium.PathKey.mk (Noctium.Ty.uint 255) (Noctium.Expr.uint 255 $(natTerm index)))
 
 private def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
-  if env.any (fun p => p.1 == id.getId.toString) then
+  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ ".")) then
     throwErrorAt id "duplicate Noctium value '{id.getId}'"
 
 private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
@@ -995,6 +1001,7 @@ private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
 /-- Evaluate only the typed AST definitions constructed by these elaborators. -/
 private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Circuit ``Circuit name
+  checkAsciiCircuit value
   match Disclosure.circuit value with
   | .ok _ => pure ()
   | .error diagnostic => failDisclosure diagnostic
@@ -1056,11 +1063,23 @@ private unsafe def checkGeneratedContract (name : Name)
       for entrypoint in value.entrypoints do
         let interfaceRefs := sourceRefs.find? fun refs =>
           refs.contract == name && refs.operation == entrypoint.name
-        let resultViews ← entrypoint.returnViews.mapM fun view => do
+        let views ← entrypoint.returnViews.mapM fun view => do
           let checked ← match Types.checkedExpansion Types.defaultLimits view.environment view.type entrypoint.span with
             | .ok checked => pure checked
             | .error diagnostic => throwError diagnostic.message
-          pure (view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value))
+          let members := match checked.value with
+            | .structure _ fields =>
+              if view.packedBytesFields.isEmpty && fields.all (fun (_, layout) => match layout with
+                | .scalar _ | .opaque _ => _root_.Bool.true
+                | _ => _root_.Bool.false) then fields.map Prod.fst else []
+            | _ => []
+          let identities := (members.zip view.fields).filterMap fun (logicalName, physical) =>
+            (view.nominalUIntFields.find? (·.path == [logicalName])).map fun identity =>
+              (physical, identity.nominalUInt)
+          pure ((view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value)), members, identities)
+        let resultViews := views.map Prod.fst
+        let resultMembers := views.flatMap (·.2.1)
+        let resultIdentities := views.flatMap (·.2.2)
         modifyEnv fun env => callInterfaceRegistry.addEntry env {
           contract := name, operation := entrypoint.name
           sourceExport? := interfaceRefs.bind (·.sourceExport?)
@@ -1077,9 +1096,10 @@ private unsafe def checkGeneratedContract (name : Name)
           argumentViews := entrypoint.callInputViews.map fun view => (view.name, view.fields)
           resultFields := entrypoint.returns.map fun result => (result.name, result.ty)
           resultContractRefs := (interfaceRefs.map (·.resultContractRefs)).getD []
-          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD []
+          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD [] ++ resultIdentities
           resultNominalFields := (interfaceRefs.map (·.resultNominalFields)).getD []
           resultViews
+          resultMembers
         }
 
 /-- This assumption authorizes one digest at an ordinary circuit output.
@@ -1191,6 +1211,7 @@ private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
 private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit := do
   let run := do
     checkContractSyntax stx
+    checkAsciiNames stx
     body
   if (← readThe Lean.Elab.Command.Context).currRecDepth != 1 then return ← run
   let failed := failedDeclarations.getState (← getEnv)
@@ -1347,9 +1368,6 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           contractRefEnv value sourceType
         let value := checked.term
         if retain then
-          -- Equality keeps partial range/underflow checks in unused bindings.
-          -- Byte expressions have no equality operator on the source surface, so
-          -- retain their evaluation in a typed let whose body is true.
           match t with
           | .bytes _ =>
             constraints := constraints.push
@@ -1648,7 +1666,7 @@ private def lowerListPath (schema : List (String × StateKind)) (state : EntryEf
       Types.CompositeType × List (String × Ty)) := do
   let (storage, sourceKeys) ← sourcePathParts path
   unless sourceKeys.length ≤ 13 do
-    throwErrorAt path "List paths support at most 13 map keys"
+    throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
   let treeSchema ← treeStateSchema schema storage
   let (keys, value) ← lowerMapPath state storage treeSchema sourceKeys
   let .«list» environment type := value
@@ -2226,7 +2244,7 @@ private def collectionResetTerm (path : TSyntax `nlpath) (storage : TSyntax `ide
   match value with
   | .counter => `(Noctium.Effect.counterReset $name $keys)
   | .«list» .. =>
-    unless keyCount ≤ 13 do throwErrorAt path "List paths support at most 13 map keys"
+    unless keyCount ≤ 13 do throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
     `(Noctium.Effect.listReset $name $keys)
   | .map .. | .set _ | .recordSet .. | .recordMapKey .. | .recordMapComposite .. =>
     `(Noctium.Effect.emptyMapPath $name $keys)
@@ -2640,12 +2658,12 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
   | "length" => elaborateListLength schema path destination depth state
   | "isEmpty" => do
     unless sourceKeys.length < 16 do
-      throwErrorAt path "map or set emptiness path exceeds the native index limit"
+      throwErrorAt path "map or set emptiness path exceeds the native index limit of 15 keys in '{storage.getId}'"
     let valueType ← statePathSchema schema storage
     let (keys, selected) ← lowerMapPath state storage valueType sourceKeys
     if let .«list» .. := selected then
       unless sourceKeys.length ≤ 13 do
-        throwErrorAt path "List paths support at most 13 map keys"
+        throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
       ensureFresh state.env destination
       let (updated, isZero) ← listLengthIsZero storage (← pathKeysTerm keys)
         "noctiumListEmptyLength" state
@@ -2665,7 +2683,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     bindReadName updated destination.getId.toString readName .bool
   | "size" => do
     unless sourceKeys.length < 16 do
-      throwErrorAt path "map or set size path exceeds the native index limit"
+      throwErrorAt path "map or set size path exceeds the native index limit of 15 keys in '{storage.getId}'"
     let valueType ← statePathSchema schema storage
     let (keys, selected) ← lowerMapPath state storage valueType sourceKeys
     unless selected.isCollection do
@@ -3280,6 +3298,8 @@ private def elaborateEffect (schema : List (String × StateKind))
             | throwErrorAt call s!"contract interface '{interfaceName}' has no entry '{operation}'"
           if method.argumentViews.isEmpty && method.resultViews.isEmpty && method.resultFields.length ≤ 1 then
             throwErrorAt payload "use call target.method(arguments) for a typed scalar call"
+          if method.argumentViews.isEmpty && method.singleGroup?.isSome then
+            throwErrorAt payload s!"bind the grouped result with 'let receipt := call target.{operation}(arguments)'"
           let (_, commitment) ← commitmentHash state.env
             (fun value ty contractRef nominalUInt =>
               checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
@@ -4304,9 +4324,13 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
     | throwErrorAt path "call requires a typed contract reference"
   let some method := (← interfaceMethods interfaceName).find? (·.operation == operation)
     | throwErrorAt path s!"contract interface '{interfaceName}' has no entry '{operation}'"
-  unless method.argumentViews.isEmpty && method.resultViews.isEmpty &&
-      method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
-    throwErrorAt statement "call requires scalar interface fields"
+  unless method.argumentViews.isEmpty do
+    throwErrorAt statement "call requires scalar arguments. Use callCommitment for grouped arguments"
+  let group := method.singleGroup?
+  unless group.isSome || (method.resultViews.isEmpty && method.resultFields.length ≤ 1) do
+    throwErrorAt statement "call requires one flat group of scalar or opaque fields, one scalar or unit. Use callCommitment for other layouts"
+  unless method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
+    throwErrorAt statement "call does not support nominal Field values"
   unless args.size == method.argumentFields.length do
     throwErrorAt statement "call argument count does not match the interface"
   let span ← spanTerm statement
@@ -4323,11 +4347,15 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
   let mut bound := {state with nextLocal := next, usedLocalNames := opening :: state.usedLocalNames}
   let mut results := #[]
   let mut wires := #[]
-  match destination, method.resultFields with
-  | none, [] => pure ()
-  | some id, [(name, ty)] =>
+  if method.resultFields.isEmpty && destination.isSome then
+    throwErrorAt statement s!"'{operation}' returns unit. Write 'call {path.getId}(arguments)' without let"
+  if let some id := destination then
     ensureFresh state.env id
-    let localName := id.getId.toString
+  for (name, ty) in method.resultFields do
+    let some id := destination
+      | throwErrorAt statement s!"bind the result with 'let receipt := call {path.getId}(arguments)'"
+    let localName := if group.isSome then s!"{id.getId}.{name}" else id.getId.toString
+    if group.isSome then ensureFresh bound.env (mkIdentFrom id (.mkSimple localName))
     let (wire, next) := chooseBranchLocalName bound.env bound.usedLocalNames bound.nextLocal "noctium_result_"
     results := results.push (← `(($(stringTerm name), $(← tyTerm ty))))
     wires := wires.push (stringTerm wire)
@@ -4342,11 +4370,16 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
       usedLocalNames := wire :: bound.usedLocalNames
       contractRefBindings := bindContractRef bound.contractRefBindings localName (method.resultContractRefs.lookup name)
       nominalUIntBindings := bindCircuitNominal bound.nominalUIntBindings localName (method.resultNominalUInts.lookup name)}
-  | _, _ => throwErrorAt statement "call requires one binding for a scalar result and none for unit"
+  let resultNominals ← method.resultNominalUInts.toArray.mapM fun (field, nominal) =>
+    `(($(stringTerm field), $(stringTerm nominal.name)))
+  let resultGroup ← match group with
+    | some name => `(some $(stringTerm name))
+    | none => `(none)
   let site ← `({
     span := $span, index := $(natTerm state.terms.size), guard := $guard,
     target := $address, interfaceName := $(stringTerm interfaceName.toString),
     method := $(stringTerm operation), arguments := [$arguments,*], results := [$results,*],
+    resultGroup := $resultGroup, resultNominals := [$resultNominals,*],
     opening := $(stringTerm opening), wires := [$wires,*] : Noctium.CallContinuation})
   return {(bound.pushEffect span guard (← `(Noctium.CallContinuation.claim $site))) with sites := state.sites.push site}
 
@@ -5196,7 +5229,7 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
     CommandElabM (TSyntax `term) := do
   let ty := resultType.type
   let circuitName ← liftCoreM <| resolveGlobalConstNoOverload source
-  let some info := (witnessRegistry.getState (← getEnv)).find? (·.circuitName == circuitName)
+  let some info := (witnessRegistry.getState (← getEnv)).find? (·.declaration == circuitName)
     | throwErrorAt source "constructor witness requires a registered witness circuit"
   let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
   let some exported := program.exports.find? (·.name == info.exportName)
@@ -5226,14 +5259,14 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
         declaration.nominalFieldParameters.lookup formal.name == actual.nominalField.map (·.name) &&
         actual.nominalEnum.isNone && actual.contractRef.isNone do
       throwErrorAt source "constructor witness requires matching public scalar parameters"
-  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with
-    | .ok compiled => pure compiled
+  let prepared ← match Witness.prepare program info.exportName circuitName.toString info.outputName with
+    | .ok prepared => pure prepared
     | .error diagnostic => throwErrorAt source diagnostic.message
-  let [result] := compiled.circuit.outputs
+  let [result] := prepared.circuit.outputs
     | throwErrorAt source "constructor witness must return one disclosed scalar"
   unless result.ty == ty do throwErrorAt source "constructor witness result type mismatch"
   `(some (Noctium.ConstructorWitness.mk $(stringTerm name) $(← tyTerm ty)
-    $(stringTerm compiled.plan.compress)))
+    $(stringTerm circuitName.toString) $(stringTerm prepared.plan.compress)))
 
 -- The caller is always absent at deployment. Resolve the four components
 -- locally so the deployer cannot supply them as constructor arguments.
@@ -6747,7 +6780,10 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
               pure (valueSchema, valueTerm)
           match LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType parentTypes.length with
           | .ok _ => pure ()
-          | .error message => throwErrorAt state message
+          | .error message =>
+            if parentTypes.length > 13 then
+              throwErrorAt state "{message} for '{id.getId}' (limit 13 parent keys)"
+            throwErrorAt state message
           let valueSchema := parentTypes.reverse.foldl
             (fun value keyType => LedgerValueType.map keyType value) recordValueSchema
           let mut valueTerm := recordValueTerm
@@ -7194,6 +7230,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | .ok _ => modifyEnv fun env => migrationRegistry.addEntry env name
 
 @[command_elab migrationCommand] def elabMigration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_migration $name:ident where $slots:nlmigrationcell* end) => do
     let mut state : EntryEffects := {env := []}
@@ -7222,6 +7259,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | _ => throwUnsupportedSyntax
 
 @[command_elab interfaceCommand] def elabContractInterface : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_interface $name:ident where $entries:nlinterfaceentry* end) => do
     let interfaceName := (← getCurrNamespace) ++ name.getId
@@ -7284,6 +7322,13 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       let some actual := contractEntries.find? (fun item =>
           item.contract == contractName && item.operation == expected.operation)
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
+      if expected.argumentViews.isEmpty then
+        if let some group := expected.singleGroup? then
+          if actual.resultMembers.isEmpty then
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with direct scalar or opaque fields"
+          unless actual.resultViews.map Prod.fst == [group] &&
+              actual.resultMembers == expected.resultFields.map Prod.fst do
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with fields in order: {String.intercalate ", " (expected.resultFields.map Prod.fst)}"
       unless sameCallInterfaceShape expected actual do
         throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'"
       -- Analyze only the requested export and its reachable helpers. A provider in
@@ -7310,6 +7355,7 @@ scoped syntax (name := helperCircuitCommand) "noctium_helper_circuit" ident
 open scoped Noctium
 
 @[command_elab helperCircuitCommand] unsafe def elabHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_helper_circuit $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -7345,6 +7391,7 @@ scoped syntax (name := genericHelperCircuitCommand) "noctium_generic_circuit" id
 open scoped Noctium
 
 @[command_elab genericHelperCircuitCommand] unsafe def elabGenericHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_generic_circuit $name:ident from $source:ident entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -7406,13 +7453,14 @@ scoped syntax (name := controlPlanCommand) "noctium_control" ident
 open scoped Noctium
 
 @[command_elab controlPlanCommand] unsafe def elabControlPlan : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_control $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     match Control.compile program exportName.getString with
     | .error diagnostic => throwErrorAt stx diagnostic.message
-    | .ok _ => pure ()
+    | .ok plan => checkAsciiCircuit {name := ""} [plan]
     let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Lean.Json :=
       match Noctium.Control.compile $sourceTerm $exportName with
@@ -7431,7 +7479,7 @@ scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" i
 `describeOutputs` also names each output and its leaves. -/
 unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportName : String)
     (outputName : String := "") (observationArtifact? : Option String := none)
-    (describeOutputs : Helpers.Program → Witness.Compiled →
+    (describeOutputs : Helpers.Program → Witness.Prepared →
       CommandElabM (List (String × Ty × Name) × List (String × Name × List String) ×
         List LeafTrace.OutputName × List (String × NominalUIntType)) :=
       fun _ _ => pure ([], [], [], []))
@@ -7440,19 +7488,20 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     (nominalUIntInputs : List (String × NominalUIntType) := []) : CommandElabM Unit := do
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     let fullName := (← getCurrNamespace) ++ name.getId
-    let compiled ← match Witness.compile program exportName fullName.toString outputName with
+    let prepared ← match Witness.prepare program exportName fullName.toString outputName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
+    checkAsciiCircuit prepared.circuit [prepared.plan, prepared.binding]
     let (logicalOutputs, aggregateOutputs, outputNames, nominalUIntOutputs) ←
-      describeOutputs program compiled
-    let outputs := compiled.circuit.outputs.map fun value => (value.name, value.ty)
+      describeOutputs program prepared
+    let outputs := prepared.circuit.outputs.map fun value => (value.name, value.ty)
     let sourceTerm := mkCIdent sourceName
     let fullNameTerm := stringTerm fullName.toString
     let exportNameTerm := stringTerm exportName
     let outputNameTerm := stringTerm outputName
     let name : TSyntax `ident := ⟨name⟩
     if useCheckedCircuitValue then do
-      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr compiled.circuit
+      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr prepared.circuit
       let hints := ReducibilityHints.regular (getMaxHeight (← getEnv) circuitValue + 1)
       liftCoreM <| Lean.addAndCompile <| Declaration.defnDecl {
         name := fullName
@@ -7465,11 +7514,11 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       Lean.Elab.addDeclarationRangesFromSyntax fullName name.raw
     else do
       let circuitDefinition ← `(def $name : Noctium.Circuit :=
-        match Noctium.Witness.compile $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
+        match Noctium.Witness.prepare $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
         | .ok value => value.circuit
         | .error _ => {name := $fullNameTerm, inputs := [], outputs := [], constraints := []})
       elabCommand circuitDefinition
-    match Disclosure.circuit compiled.circuit with
+    match Disclosure.circuit prepared.circuit with
     | .ok _ => pure ()
     | .error diagnostic => failDisclosure diagnostic
     let some exported := program.exports.find? (·.name == exportName)
@@ -7483,8 +7532,8 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       pure (CallInputView.mk input.name fields)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
-      inputs := compiled.circuit.inputs.map fun input => (input.name, input.ty),
-      publicInputs := (compiled.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
+      inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
+      publicInputs := (prepared.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
       outputs,
       nominalUIntInputs,
       nominalUIntOutputs,
@@ -7497,9 +7546,9 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       specializationArtifact?}
     modifyEnv fun env => witnessRegistry.addEntry env {
       circuitName := fullName, sourceName, exportName, outputName, observationArtifact?}
-    modifyEnv fun env => checkedWitnesses.modifyState env (·.insert fullName compiled)
 
 @[command_elab witnessCircuitCommand] unsafe def elabWitnessCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from $source:ident entry $exportName:str
       $[expose $exposure:ident]?) => do
@@ -7507,14 +7556,13 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       unless option.getId == `checkedCircuit do
         throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
-    -- Direct program declarations already have a checked circuit. Quote it once
-    -- so proofs reduce the same value without evaluating the host compiler.
     registerWitnessCircuit name sourceName exportName.getString
       (useCheckedCircuitValue := Bool.true)
   | _ => throwUnsupportedSyntax
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :
     CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from generic($source:ident) entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -7546,8 +7594,12 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
 private def moduleProgramDeclName (contractName : Name) (ordinal : Nat) : Name :=
   contractName ++ Name.str .anonymous ("__moduleProgram_" ++ toString ordinal)
 
-private def moduleCircuitDeclName (contractName : Name) (outputName : String) : Name :=
+def moduleCircuitDeclName (contractName : Name) (outputName : String) : Name :=
   contractName ++ Name.str .anonymous "__moduleCircuit" ++ Name.str .anonymous outputName
+
+def circuitDeclaration (env : Environment) (contract : Name) (circuit : String) : String :=
+  let own := moduleCircuitDeclName contract circuit
+  if (circuitRegistry.getState env).any (·.declName == own) then own.toString else circuit
 
 private def moduleCapabilities : Capabilities := {
   typedBoolean := Bool.true
@@ -7614,8 +7666,8 @@ unsafe def rebuildModuleBuild (buildInfo : ModuleBuildInfo) : CommandElabM Modul
     | .error diagnostic => failDisclosure diagnostic
     let circuit ← match source.kind with
       | .witness => do
-        match Witness.compile program source.outputName source.outputName with
-        | .ok compiled => pure compiled.circuit
+        match Witness.prepare program source.outputName source.outputName with
+        | .ok prepared => pure prepared.circuit
         | .error diagnostic => failDisclosure diagnostic *> throwError "module witness compilation failed"
       | .circuit =>
         match Helpers.compile program source.outputName with
@@ -7698,7 +7750,7 @@ private def moduleCircuitBodyTerm (source : Modules.ModuleCircuitSource)
   let outputName := stringTerm source.outputName
   match source.kind with
   | .witness =>
-    `(match Noctium.Witness.compile $program $outputName $outputName with
+    `(match Noctium.Witness.prepare $program $outputName $outputName with
       | .ok value => value.circuit
       | .error _ => {name := $outputName, inputs := [], outputs := [], constraints := []})
   | .circuit =>
@@ -7730,6 +7782,7 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
   "with" str "," str : command
 
 @[command_elab moduleTypeCommand] unsafe def elabModuleType : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_type $binding:ident from $requestSource:ident with $viewName:str, $memberName:str) => do
     let aliasName := (← getCurrNamespace) ++ binding.getId.eraseMacroScopes
@@ -7763,6 +7816,7 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
   "from" ident : command
 
 @[command_elab moduleContractCommand] unsafe def elabModuleContract : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_contract $name:ident from $requestSource:ident) => do
     let requestName ← liftCoreM <| resolveGlobalConstNoOverload requestSource
@@ -7804,10 +7858,9 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
       if circuitInfo.source.kind == .witness then
         modifyEnv fun env => witnessRegistry.addEntry env {
           circuitName := Name.str .anonymous circuitInfo.source.outputName
+          declaration := circuitInfo.declarationName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    -- Use a closed term for the supported cell fragment. Keep witness and
-    -- other module declarations on the existing specialization path.
     let quoted := if builtModule.circuits.all (·.source.kind == .circuit) then
         Authoring.QuoteModule.contractValue? builtModule.contract
       else none

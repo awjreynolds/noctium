@@ -180,12 +180,12 @@ def Surrounds (ctx : EvalContext) (below : List (_root_.Bool × Node)) : Prop :=
 
 theorem child_item (items : List Node) {i : Nat} (small : i < 256) :
     child (.array items) (atom 1 i) = items[i]? := by
-  simp [child, atom, Cell.position, scalar_small small, small]
+  simp [child, atom, Cell.position, number_one, scalar_small small, small]
 
 /-! ### Paths from the root array -/
 
 theorem slot_position (small : i < 256) : (slotCell i).position = some i := by
-  simp [slotCell, Cell.position, scalar_small small, small]
+  simp [slotCell, Cell.position, number_one, scalar_small small, small]
 
 theorem child_slot (small : i < 256) : child (.array xs) (slotCell i) = xs[i]? := by
   simp [child, slot_position small]
@@ -200,7 +200,7 @@ theorem read_agrees (encoded : encodeState decls state = some xs)
     (found : slotOf decls name = some (i, d, s)) {tys : List Key} {inner : Shape}
     {ks : List Value} {cs : List Cell} (at_ : s.at tys = some inner)
     (keys : encodeKeys tys ks = some cs) : ∃ root, stored state d = some root ∧
-      match (evaluator% treeLookup) root ks with
+      match treeLookup root ks with
       | some v => ∃ n, nodeAt (.array xs) (slotCell i :: cs) = some n ∧ encodeTree inner v = some n
       | none => ∀ n, nodeAt (.array xs) (slotCell i :: cs) = some n → n = .null := by
   obtain ⟨root, node, have_, enc, get⟩ := slot_stored encoded found
@@ -398,7 +398,7 @@ theorem remove_run (parents : List Cell) (last : Cell) (n : Node) :
 
 /-- Change a count in place. -/
 def bumpCount (subtract : _root_.Bool) (amount : Nat) : Node → Option Node
-  | .cell ⟨_, [v]⟩ => (adjusted subtract v.val amount).map fun n => .cell (countCell n)
+  | .cell c => ((c.number (2 ^ 64)).bind (adjusted subtract · amount)).map fun n => .cell (countCell n)
   | _ => none
 
 theorem bump_run (subtract : _root_.Bool) (amount : Nat) (ks : List Cell) (n : Node) :
@@ -409,20 +409,21 @@ theorem bump_run (subtract : _root_.Bool) (amount : Nat) (ks : List Cell) (n : N
   refine change_run n fun c rest => ?_
   rw [run_cons]
   match c with
-  | .cell ⟨_, [v]⟩ =>
+  | .cell c =>
     simp only [step, perform, bumpCount]
-    cases adjusted subtract v.val amount with
+    cases (c.number (2 ^ 64)).bind (adjusted subtract · amount) with
     | none => rfl
     | some _ => exact insert_run ..
-  | .cell ⟨_, []⟩ | .cell ⟨_, _ :: _ :: _⟩ | .null | .map _ | .array _ => rfl
+  | .null | .map _ | .array _ => rfl
 
 def boundCount (bound : CounterBound) (limit : Scalar) : Node → Option Node
-  | .cell ⟨tags, [v]⟩ =>
-    if v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64 then
+  | .cell c => do
+    let v ← c.number (2 ^ 64)
+    if limit.val < 2 ^ 64 then
       let keep := match bound with
-        | .raiseTo => decide (limit.val < v.val)
-        | .lowerTo => decide (v.val < limit.val)
-      some (if keep then .cell ⟨tags, [v]⟩ else .cell ⟨[scalar 8], [limit]⟩)
+        | .raiseTo => decide (limit.val < v)
+        | .lowerTo => decide (v < limit.val)
+      some (if keep then .cell c else .cell ⟨[scalar 8], [limit]⟩)
     else none
   | _ => none
 
@@ -440,32 +441,29 @@ theorem bound_run (bound : CounterBound) (limit : Scalar) (ks : List Cell) (n : 
         ⟨(Bool.true, n') :: below, events, 0⟩ := by
   refine change_run n fun c rest => ?_
   match c with
-  | .cell ⟨tags, [v]⟩ =>
+  | .cell c =>
     cases bound with
     | raiseTo =>
       change run [.less, .branch 1, .swap, .pop, .insert ks.length]
-        ⟨(Bool.true, .cell ⟨tags, [v]⟩) :: (Bool.true, .cell ⟨[scalar 8], [limit]⟩) ::
-         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) :: rest,
+        ⟨(Bool.true, .cell c) :: (Bool.true, .cell ⟨[scalar 8], [limit]⟩) ::
+         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell c) :: rest,
           events, 0⟩ = _
       rw [run_cons]
-      simp only [step, perform, boundCount]
-      by_cases fits : v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64
-      · simp only [fits.1, fits.2, and_self, ite_true, Option.bind_some]
-        cases decide (limit.val < v.val) <;> exact insert_run ..
-      · have reverse := mt And.symm fits
-        simp only [fits, reverse, ite_false, Option.bind_none]
+      simp only [step, perform, boundCount, number_one, Option.bind_eq_bind, Option.pure_def]
+      cases h : c.number (2 ^ 64) <;> split <;> simp only [Option.bind_none, Option.bind_some] <;> try rfl
+      rename_i v _
+      cases decide (limit.val < v) <;> exact insert_run ..
     | lowerTo =>
       change run [.less, .branch 1, .swap, .pop, .insert ks.length]
-        ⟨(Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) ::
-         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell ⟨tags, [v]⟩) :: rest,
+        ⟨(Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell c) ::
+         (Bool.true, .cell ⟨[scalar 8], [limit]⟩) :: (Bool.true, .cell c) :: rest,
           events, 0⟩ = _
       rw [run_cons]
-      simp only [step, perform, boundCount]
-      by_cases fits : v.val < 2 ^ 64 ∧ limit.val < 2 ^ 64
-      · simp only [fits]
-        cases decide (v.val < limit.val) <;> exact insert_run ..
-      · simp only [fits, ite_false, Option.bind_none]
-  | .cell ⟨_, []⟩ | .cell ⟨_, _ :: _ :: _⟩ | .null | .map _ | .array _ => cases bound <;> rfl
+      simp only [step, perform, boundCount, number_one, Option.bind_eq_bind, Option.pure_def]
+      cases h : c.number (2 ^ 64) <;> split <;> simp only [Option.bind_none, Option.bind_some] <;> try rfl
+      rename_i v _
+      cases decide (v < limit.val) <;> exact insert_run ..
+  | .null | .map _ | .array _ => cases bound <;> rfl
 
 /-! ### Lists -/
 
@@ -510,12 +508,12 @@ theorem drop_run (ks : List Cell) (n : Node) :
     | none => rfl
     | some code =>
       by_cases zero : (scalar code).val = 0
-      · simp only [zero, ite_true, Option.map_some, Option.bind_some, run_cons, step, perform,
+      · simp only [Cell.branchSkip, zero, ite_true, Option.map_some, Option.bind_some, run_cons, step, perform,
           descend, Option.bind_eq_bind, Bool.false_eq_true, ite_false]
         cases child c (atom 1 1) with
         | none => rfl
         | some tail => exact insert_run ..
-      · simp only [zero, ite_false, Option.map_some, Option.bind_some, run_cons, step, perform]
+      · simp only [Cell.branchSkip, zero, ite_false, Option.map_some, Option.bind_some, run_cons, step, perform]
         exact insert_run ..
 
 /-- Put a head before a list node and count it. -/
@@ -538,11 +536,11 @@ theorem add_run (head : Node) (ks : List Cell) (n : Node) :
     simp only [Option.bind_eq_bind, Option.bind_some, Option.map_some, Bool.false_eq_true,
       ite_false]
     match count with
-    | .cell ⟨_, [v]⟩ =>
+    | .cell c =>
       simp only [bumpCount, run_cons, step, perform]
-      cases adjusted Bool.false v.val 1 with
+      cases (c.number (2 ^ 64)).bind (adjusted Bool.false · 1) with
       | none => rfl
       | some _ => exact insert_run ..
-    | .cell ⟨_, []⟩ | .cell ⟨_, _ :: _ :: _⟩ | .null | .map _ | .array _ => rfl
+    | .null | .map _ | .array _ => rfl
 
 end Noctium.EffectCall

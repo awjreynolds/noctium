@@ -9,10 +9,11 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation Verification.ScalarNormalization
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 open Backend.Impact (expressionNames)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState}
 
 /-! ### Operands that cannot fail -/
@@ -26,7 +27,7 @@ def scalarExpr : {ty : Ty} → Expr ty → _root_.Bool
   | _, .native _ | _, .bool _ | _, .uint .. => Bool.true
   | ty, .ref _ => scalarType ty
   | _, .add a b | _, .mul a b | _, .sub a b | _, .uadd a b | _, .usub a b | _, .umul a b
-  | _, .boolAnd a b => scalarExpr a && scalarExpr b
+  | _, .boolAnd a b | _, .boolOr a b | _, .boolXor a b | _, .ult a b => scalarExpr a && scalarExpr b
   | ty, .cast (source := source) _ value => scalarType source && scalarType ty && scalarExpr value
   | _, .letE (source := source) _ value body =>
     scalarType source && scalarExpr value && scalarExpr body
@@ -40,6 +41,9 @@ def scalarExpr : {ty : Ty} → Expr ty → _root_.Bool
 which has the same value. -/
 def flat : {ty : Ty} → Expr ty → Expr ty
   | _, .boolAnd a b => .select (flat a) (flat b) (.bool Bool.false)
+  | _, .boolOr a b => .select (flat a) (.bool Bool.true) (flat b)
+  | _, .boolXor a b => .eq (.eq (flat a) (flat b)) (.bool Bool.false)
+  | _, .ult a b => .ult (flat a) (flat b)
   | _, .add a b => .add (flat a) (flat b)
   | _, .mul a b => .mul (flat a) (flat b)
   | _, .sub a b => .sub (flat a) (flat b)
@@ -63,15 +67,17 @@ theorem flat_scalar {ty : Ty} (e : Expr ty) (ok : scalarExpr e = Bool.true) :
   all_goals try simp only [Bool.and_eq_true, reduceCtorEq] at ok
   all_goals simp only [flat]
   all_goals constructor
+  all_goals try exact .eq _ _ .bool (by simp_all) (by simp_all)
   all_goals first | assumption | exact ScalarType.bool | exact .bool _ | exact kind (by simp_all) |
     simp_all
 
 private theorem flat_eval {ty : Ty} {e : Expr ty} (ok : scalarExpr e = Bool.true)
     (env : EvalEnv) : (flat e).eval ctx env = e.eval ctx env := by
   fun_induction scalarExpr e generalizing env <;> simp_all [flat, Expr.eval]
-  rename_i a b _ _
-  cases a.eval ctx env <;> cases b.eval ctx env <;>
-    first | rfl | (rename_i x y; cases x <;> cases y <;> rfl)
+  all_goals
+    rename_i a b _ _
+    cases a.eval ctx env <;> cases b.eval ctx env <;>
+      first | rfl | (rename_i x y; cases x <;> cases y <;> rfl)
 
 private theorem flat_zero {ty : Ty} : flat (GuardedExpression.zeroValue ty) =
     GuardedExpression.zeroValue ty := by
@@ -115,7 +121,8 @@ def calm (copied : _root_.Bool) : {ty : Ty} → Expr ty → _root_.Bool
     calm copied value && (n ≤ m || blankable copied value)
   | _, .cast (source := .native) (.uint _) value => calm copied value && blankNative copied value
   | _, .usub a b => calm copied a && calm copied b && blankable copied a && blankable copied b
-  | _, .add a b | _, .eq a b | _, .boolAnd a b | _, .uadd a b =>
+  | _, .add a b | _, .eq a b | _, .boolAnd a b | _, .uadd a b
+  | _, .boolXor a b | _, .boolOr a b | _, .ult a b =>
     calm copied a && calm copied b
   | _, .assertE c body => calm copied c && blankTrue copied c && calm copied body
   | _, .select c a b => calm copied c && calm copied a && calm copied b
@@ -255,7 +262,7 @@ theorem calm_eval (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx
       obtain ⟨x, left⟩ := ih one_ bound off still.1
       obtain ⟨y, right⟩ := ih two bound off still.2
       exact ⟨_, by rw [Expr.eval, ok_bind left, ok_bind right]; rfl⟩
-    case boolAnd a b =>
+    case boolAnd a b | boolOr a b | boolXor a b | ult a b =>
       simp only [locate] at found
       obtain ⟨_, one_, found⟩ := some_ found
       obtain ⟨_, two, _⟩ := some_ found
@@ -413,13 +420,13 @@ theorem gateRequire_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool
 
 theorem gateKeys_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (keys : List PathKey) :
-    (evaluator% evaluatePath) ctx env (gateKeys c keys) =
-      (evaluator% evaluatePath) ctx env keys := by
+    evaluatePath ctx env (gateKeys c keys) =
+      evaluatePath ctx env keys := by
   induction keys with
   | nil => rfl
   | cons head rest ih =>
     obtain ⟨ty, e⟩ := head
-    change (evaluator% evaluatePath) ctx env (.mk ty (gate c e) :: gateKeys c rest) = _
+    change evaluatePath ctx env (.mk ty (gate c e) :: gateKeys c rest) = _
     rw [path_cons, path_cons, gate_eval modulus on, ih]
 
 def gateFields (c : Expr .bool) (values : List LedgerFieldExpr) : List LedgerFieldExpr :=
@@ -427,14 +434,14 @@ def gateFields (c : Expr .bool) (values : List LedgerFieldExpr) : List LedgerFie
 
 private theorem gate_field (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) {ty : Ty} (e : Expr ty) :
-    (evaluator% evalLedgerField) ctx env (.mk ty (gate c e)) =
-      (evaluator% evalLedgerField) ctx env (.mk ty e) := by
+    evalLedgerField ctx env (.mk ty (gate c e)) =
+      evalLedgerField ctx env (.mk ty e) := by
   rw [field_eval, field_eval, gate_eval modulus on]
 
 theorem gateFields_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (values : List LedgerFieldExpr) :
-    (gateFields c values).mapM ((evaluator% evalLedgerField) ctx env) =
-      values.mapM ((evaluator% evalLedgerField) ctx env) := by
+    (gateFields c values).mapM (evalLedgerField ctx env) =
+      values.mapM (evalLedgerField ctx env) := by
   induction values with
   | nil => rfl
   | cons head rest ih =>
@@ -444,8 +451,8 @@ theorem gateFields_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
 
 theorem gateRecord_eval (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     (on : c.eval ctx env = .ok Bool.true) (values : List LedgerFieldExpr) :
-    (evaluator% evaluateRecordKey) ctx env (gateFields c values) =
-      (evaluator% evaluateRecordKey) ctx env values := by
+    evaluateRecordKey ctx env (gateFields c values) =
+      evaluateRecordKey ctx env values := by
   rw [record_eval, record_eval]
   congr 1
   induction values with
@@ -531,11 +538,11 @@ theorem gateAll_act (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     simp only [gateRequire_eval modulus on]
   case blockTimeCompare =>
     unfold act runEffectWithEnv
-    unfold_evaluator blockTimeResult
+    unfold blockTimeResult
     simp only [value]
   case «counterLessThan» =>
     unfold act runEffectWithEnv
-    unfold_evaluator counterLessThanValue
+    unfold counterLessThanValue
     simp only [keys, value]
   case readMap | readMember | readPath | memberPath | mapSize | mapIsEmpty | counterRead |
       counterBound | «counterAdjust» | writeCell | writeMap | insertPath | writePath |
@@ -571,7 +578,7 @@ theorem gateAll_binds (c : Expr .bool) (effect : Effect) :
 /-! ### The rows of an inactive effect -/
 
 /-- A located copy whose rows accept while the condition is false. -/
-def steady (steps : List Step) (Γ : Symbols) (c : Expr .bool) {ty : Ty} (e : Expr ty) :
+def steady (steps : List Constraint) (Γ : Symbols) (c : Expr .bool) {ty : Ty} (e : Expr ty) :
     Option Found := do
   guard (if guards e then calm Bool.true (copy e) else calm Bool.false e)
   locate steps fuel Γ (gate c e)
@@ -605,20 +612,20 @@ where
   fields (values : List LedgerFieldExpr) : List (Sigma Expr) := values.map fun | .mk ty e => ⟨ty, e⟩
 
 /-- The rows and flags that accept while the condition of an effect is false. -/
-def idle (steps : List Step) (Γ : Symbols) (c : Expr .bool) (effect : Effect) :
-    List Step × List Operand :=
+def idle (steps : List Constraint) (Γ : Symbols) (c : Expr .bool) (effect : Effect) :
+    List Constraint × List Operand :=
   let found := (operands effect).filterMap fun e => steady steps Γ c e.2
   let asserted := match effect with
     | .require condition => if guards condition && calm Bool.true (copy condition) then
         match locate steps fuel Γ (gateRequire c condition) with
-        | some ⟨.field a, rows, bits⟩ => [⟨.field a, instr (.assert a) :: rows, a :: bits⟩]
+        | some ⟨.field a, rows, bits⟩ => [⟨.field a, (.assert a) :: rows, a :: bits⟩]
         | _ => []
       else []
     | _ => []
   ((asserted ++ found).flatMap (·.rows), (asserted ++ found).flatMap (·.bits))
 
 /-- Every row accepts, or the source operations that the check admits are available. -/
-abbrev Side (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) : Prop :=
+abbrev Side (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) : Prop :=
   (∀ step ∈ steps, Holds ctx hash w step) ∨ Coordinates ctx
 
 private theorem copy_idle (modulus : ctx.modulus = Field.modulus)

@@ -17,7 +17,7 @@ TRACES = {"scalar_staged_refusal_trace": "STAGED_TRACE", "scalar_pending_lookup_
           "scalar_compiler_agreement_trace": "AGREEMENT_TRACE", "scalar_source_trace": "SOURCE_TRACE",
           "scalar_body_trace": "BODY_TRACE", "scalar_host_inputs_trace": "HOST_INPUTS_TRACE"}
 ROW = {"operation": OPERATION, "index": 0, "kind": "entrypoint", "declaration": "TypedWitness.ScalarWitness",
-       "circuit": "TypedWitness.scalarRelation", "source": "tests/WitnessSource.lean",
+       "circuit": "TypedWitness.scalarRelation", "source": "contracts/WitnessSource.lean",
        "sourceSha256": COVERAGE["BODY_TRACE"]["FRAME_SHA256"], "binding": f"bindings/typescript/{OPERATION}.ts",
        "plan": f"{OPERATION}.impact.json", "zkir": f"{OPERATION}.zkir", "artifactSha256": RECEIPT["artifactSha256"]}
 
@@ -36,6 +36,7 @@ class ScalarTraceTest(unittest.TestCase):
                 target.write_bytes((ROOT / name).read_bytes())
         self.enterContext(patch.dict(snapshot.__globals__, ROOT=folder))
         reports = {name: RECEIPT[name] for name in RECEIPT if name.endswith("ReportSha256")}
+        reports["proofReportSha256"] = REGISTRATION["REPORT"]
         current = REGISTRATION["receipt_bytes"](
             OPERATION, 0, RECEIPT["artifactSha256"],
             {**reports, "diagnosticSha256": RECEIPT["diagnosticSha256"]}, RECEIPTS["RUN"])
@@ -48,6 +49,12 @@ class ScalarTraceTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(COVERAGE[name]({OPERATION: ROW}, ROOT), COVERAGE[checker]["SCOPE"])
                 self.assertFalse([path for path in COVERAGE[checker]["SUPPORT"] if "edition" in path])
+
+    def test_a_different_proof_report_is_refused(self):
+        with patch.dict(REGISTRATION["validate_receipt"].__globals__, REPORT="0" * 64):
+            for name in TRACES:
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "receipt.proofReportSha256"):
+                    COVERAGE[name]({OPERATION: ROW}, ROOT)
 
     def test_a_changed_file_is_refused(self):
         self.assertEqual(len(ROW["artifactSha256"]), 6)

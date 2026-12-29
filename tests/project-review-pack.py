@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from refused import refused
+
 root = Path(__file__).resolve().parents[1]
 installed = len(sys.argv) == 2
 cli = Path(sys.argv[1]).resolve() if installed else root / ".lake/build/bin/noctium"
@@ -28,7 +30,7 @@ def run(*args, refusal=None):
     result = subprocess.run(command, cwd=home if installed else root, env=env, capture_output=True, text=True)
     log = result.stdout + result.stderr
     if refusal:
-        assert result.returncode == 1 and refusal in log, (refusal, log)
+        assert refused(result) and refusal in log, (refusal, log)
         print("PASS refused", refusal, flush=True)
     else:
         assert result.returncode == 0, log
@@ -47,7 +49,6 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     secret = "PRIVATE-PLANTED-166"
     brief = json.loads(block("audit", "json"))
     (project / "Brief.json").write_text(json.dumps({**brief, "wallet": secret}))
-    (project / "authority.txt").write_text("locked\n")
     (project / "keys").mkdir()
     for path in ["openings.json", "wallet", "Private.lean", "keys/Token.claim.prover", "keys/Other.verifier"]:
         (project / path).write_text(secret)
@@ -91,7 +92,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
         path.write_text(changed)
         run(*check, refusal="mismatch: report." + reason)
         path.write_bytes(prior)
-    for name in ["AUDIT.md", "keys/Token.refund.verifier", "More.lean"]:
+    for name in ["deployment.json", "AUDIT.md", "keys/Token.refund.verifier", "More.lean"]:
         (pack / name).write_text("added")
         run(*check, refusal="mismatch: report.packFiles." + name)
         (pack / name).unlink()

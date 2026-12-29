@@ -1,6 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,14 +11,13 @@ const name = 'noctium-l10';
 const label = 'org.noctium.localnet10';
 const turnPort = 29945;
 export const checkout = resolve(fileURLToPath(import.meta.url), '../../..');
-export const params = resolve(process.env.NOCTIUM_L10_PROOF_CACHE ?? `${checkout}/build/experiments/l10/params`);
+export const params = resolve(process.env.NOCTIUM_L10_PROOF_CACHE ?? `${process.env.NOCTIUM_CHECKOUT ?? checkout}/build/verified-params`);
 const images = {
   node: serviceImage('node'),
   indexer: serviceImage('indexer'),
   proof: 'midnightntwrk/proof-server@sha256:3b460952b1faece4568719e28227c7a7f282a84d848b1997c3023973a7f98cd8',
   relay: 'node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf',
 };
-const sizesTheProofServerSkips = [9, 16];
 const specVersion = 3000000;
 const genesis = '0x1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf';
 export const endpoints = {
@@ -76,18 +74,14 @@ export async function waitFor(check, title, seconds = 90) {
 
 const healthy = (port) => async () =>
   (await fetch(`http://127.0.0.1:${port}/ready`, { signal: AbortSignal.timeout(2000) })).ok;
-const proofArgs = ['--mount', `type=bind,source=${params},target=/params`, '--env', 'MIDNIGHT_PP=/params',
+const proofArgs = ['--mount', `type=bind,source=${params},target=/params,readonly`, '--env', 'MIDNIGHT_PP=/params',
   '--env', 'MIDNIGHT_PROOF_SERVER_JOB_CAPACITY=2'];
 
-/** Let the proof server fetch and check Midnight's public parameters. The stack itself has no network. */
-async function fetchParams() {
-  await mkdir(params, { recursive: true });
-  await start('params', '3g', '-p', '127.0.0.1:26300:6300', ...proofArgs, images.proof);
-  await waitFor(healthy(26300), 'the public parameters', 900);
-  for (const k of sizesTheProofServerSkips) {
-    const answer = await fetch(`${endpoints.proof}/fetch-params/${k}`, { signal: AbortSignal.timeout(120_000) });
-    if (!answer.ok) throw new Error(`Fetching the parameters for k = ${k} failed: ${await answer.text()}`);
-  }
+/** Check every pinned parameter file. Only `params` has a network connection. */
+export async function checkParams(directory = params, ...options) {
+  const program = `${checkout}/scripts/proving_parameters.py`;
+  try { await exec('python3', ['-B', program, ...options, directory], { timeout: 900_000 }); }
+  catch (error) { throw new Error(`The proof server cannot start. ${error.stderr.trim()}`, { cause: error }); }
 }
 
 export function checkGenesis(first) {
@@ -96,6 +90,7 @@ export function checkGenesis(first) {
 }
 
 async function up() {
+  await checkParams();
   for (const image of Object.values(images)) await docker('image', 'inspect', image);
   await docker('network', 'create', '--internal', '--label', `${label}=${name}`, name);
   await start('node', '2g', '--network', name, '--env', 'CFG_PRESET=dev', images.node,
@@ -194,14 +189,17 @@ async function main([mode, ...command]) {
     console.log(pins.join('\n'));
     return 0;
   }
-  if (mode !== 'params' && (mode !== 'run' || !command.length)) {
+  if (mode === 'params' && !command.length) {
+    await checkParams(params, '--fetch');
+    return 0;
+  }
+  if (mode !== 'run' || !command.length) {
     console.error('Usage: node scripts/localnet10/stack.mjs images | params | run COMMAND [ARG ...]');
     return 1;
   }
   await turn();
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => down().finally(() => process.exit(1)));
   try {
-    if (mode === 'params') { await fetchParams(); return 0; }
     await up();
     return await run(command);
   } catch (error) {

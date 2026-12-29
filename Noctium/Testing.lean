@@ -1,4 +1,5 @@
 import Noctium.EntryPointHash
+import Noctium.Compile.Witness
 import Noctium.Frontend
 
 namespace Noctium.Testing
@@ -427,19 +428,21 @@ def context : EvalContext := {
   poseidon2 := fun _ _ _ => .error "unsupported test oracle: poseidon2"
 }
 
-structure Snapshot where
-  contract : Contract
+structure Snapshot (contract : Contract) where
   ledger : LedgerState
   deployment : Option EvalEnv := none
   wallet : EvalEnv := []
   lastCall : Option (String × EvalEnv) := none
 
-structure Action where
+structure Action (contract : Contract) where
   request : Call
   guards : List (Nat × Nat × String)
   constraints : List String
   reads : List (String × String)
   stages : List (String × String)
+
+section
+variable {contract : Contract}
 
 private def validateInputs (inputs : EvalEnv) : Except String Unit := do
   for (name, value) in inputs do
@@ -453,13 +456,14 @@ private def validateInputs (inputs : EvalEnv) : Except String Unit := do
         if byte > 255 then throw (invalid 255)
     | _ => pure ()
 
-def deployContract (contract : Contract) (args wallet : EvalEnv) : Check Snapshot := do
+def deployContract (contract : Contract) (args wallet : EvalEnv) :
+    Check (Snapshot contract) := do
   let _ ← liftM ((contract.validate .source).mapError fun _ => "invalid contract")
   liftM (validateInputs args)
   liftM (validateInputs wallet)
-  return ⟨contract, ← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
+  return ⟨← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
 
-private def Action.message (action : Action) (before : LedgerState) (reason : String) :
+private def Action.message (action : Action contract) (before : LedgerState) (reason : String) :
     Option String := do
   let request := action.request
   if reason == "state transition guard failed" || reason == "state map key already present" then
@@ -478,16 +482,16 @@ private inductive Expectation where
   | reject (message : String)
   | either
 
-private def perform (before : Snapshot) (action : Action) (expected : Expectation) :
-    Check (Snapshot × _root_.Bool) := do
-  let some operation := before.contract.entrypoints.find? (·.name == action.request.entry.name)
+private def perform (before : Snapshot contract) (action : Action contract)
+    (expected : Expectation) : Check (Snapshot contract × _root_.Bool) := do
+  let some operation := contract.entrypoints.find? (·.name == action.request.entry.name)
     | throw s!"unknown call {action.request.entry.name}"
   let mut inputs := action.request.inputs
   liftM ((validateInputs inputs).mapError fun reason => s!"{reason}\n  {action.request.publicAction}")
   for (slot, key) in action.reads do
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
-  let action := {action with request := ⟨operation, inputs⟩}
+  let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked context before.ledger fun result => do
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
@@ -515,34 +519,35 @@ private def perform (before : Snapshot) (action : Action) (expected : Expectatio
     modify fun rows => rows.modify (rows.size - 1) fun row =>
       { row with json := (row.json.setObjVal! "wallet" prior).setObjVal! "walletAfter" next }
   let lastCall := if refused then none else some (operation.name, outputs)
-  return (⟨before.contract, after, none, wallet, lastCall⟩, refused)
+  return (⟨after, none, wallet, lastCall⟩, refused)
 
-def call (before : Snapshot) (action : Action) := Prod.fst <$> perform before action .accept
+def call (before : Snapshot contract) (action : Action contract) := Prod.fst <$> perform before action .accept
 
-def refuse (before : Snapshot) (message : String) (action : Action) :=
+def refuse (before : Snapshot contract) (message : String) (action : Action contract) :=
   Prod.fst <$> perform before action (.reject message)
 
-def scenario (name : String) (initial : Check Snapshot) (actions : List α)
-    (step : Snapshot → α → Check Snapshot) (describe : α → Action) : Test :=
+def scenario (name : String) (initial : Check (Snapshot contract)) (actions : List α)
+    (step : Snapshot contract → α → Check (Snapshot contract))
+    (describe : α → Action contract) : Test :=
   { kind := "state machine", name, check := do
       let start ← initial
       (stateMachine name start actions step (some fun a => (describe a).request)).check }
 
-structure SequenceConfig where
+structure SequenceConfig (contract : Contract) where
   seed : Nat
   runs : Nat
   depth : Nat
   replayRun : Nat := 1
-  calls : List (StdGen → Action)
-  invariants : List (String × (Snapshot → _root_.Bool))
+  calls : List (StdGen → Action contract)
+  invariants : List (String × (Snapshot contract → _root_.Bool))
 
 private structure History where
   accepted : List String := []
   refused : Nat := 0
   failure : Option String := none
 
-private def exercise (initial : Snapshot) (config : SequenceConfig)
-    (calls : List Action) : Except String History := do
+private def exercise (initial : Snapshot contract) (config : SequenceConfig contract)
+    (calls : List (Action contract)) : Except String History := do
   let mut state := initial
   let mut history : History := {}
   for action in calls do
@@ -557,8 +562,8 @@ private def exercise (initial : Snapshot) (config : SequenceConfig)
         unless holds state do return { history with failure := some label }
   return history
 
-private def shrink (initial : Snapshot) (config : SequenceConfig)
-    (calls : List Action) (label : String) : List Action := Id.run do
+private def shrink (initial : Snapshot contract) (config : SequenceConfig contract)
+    (calls : List (Action contract)) (label : String) : List (Action contract) := Id.run do
   let mut best := calls
   for _ in [:calls.length] do
     let mut changed := Bool.false
@@ -572,7 +577,7 @@ private def shrink (initial : Snapshot) (config : SequenceConfig)
     unless changed do break
   return best
 
-private def recordSequence (initial : Snapshot) (calls : List Action) : Check Unit := do
+private def recordSequence (initial : Snapshot contract) (calls : List (Action contract)) : Check Unit := do
   let mut state := initial
   let mut previous : Option Lean.Json := none
   for action in calls do
@@ -585,7 +590,7 @@ private def recordSequence (initial : Snapshot) (calls : List Action) : Check Un
         throw "disconnected replay sequence"
     previous := some row
 
-private def campaign (deploy : Check Snapshot) (config : SequenceConfig) :
+private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Except String (String × Check Unit × Option String × SequenceResult) := do
   unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
       config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
@@ -595,7 +600,7 @@ private def campaign (deploy : Check Snapshot) (config : SequenceConfig) :
   unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&
       labels.all (· != "") do throw "provide distinct named calls and invariants"
   for name in names do
-    unless initial.contract.entrypoints.any (·.name == name) do throw s!"unknown call {name}"
+    unless contract.entrypoints.any (·.name == name) do throw s!"unknown call {name}"
   let generators := names.zip config.calls
   let mut rng := mkStdGen config.seed
   let mut accepted := 0
@@ -641,7 +646,7 @@ private def campaign (deploy : Check Snapshot) (config : SequenceConfig) :
     return ("", pure (), some reason, { evidence with failure := some reason })
   return (stats ++ s!", replay run {config.replayRun}", recordSequence initial selected, none, evidence)
 
-def sequences (name : String) (deploy : Check Snapshot) (config : SequenceConfig) :
+def sequences (name : String) (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Test :=
   let title := s!"{name} (seed {config.seed})"
   match campaign deploy config with
@@ -653,6 +658,8 @@ def sequences (name : String) (deploy : Check Snapshot) (config : SequenceConfig
         | none => replay
       failureReplay := if evidence.shortSequence.isEmpty then none else some replay
       sequenceResult := some evidence }
+
+end
 
 open Lean Elab Command
 
@@ -674,23 +681,23 @@ private def arguments (fields : List (String × Ty)) (labels : List (String × S
     values := values.push (← `(($(quote name), Noctium.Value.pack $type $id)))
   return (binders, ← `([$values,*]))
 
-def lookupTree (s : Snapshot) (name : String) (keys : List Value) : Option LedgerValue := do
+def lookupTree {contract : Contract} (s : Snapshot contract) (name : String) (keys : List Value) : Option LedgerValue := do
   let mut current ← s.ledger.trees.lookup name
   for key in keys do
     let .map entries := current | none
     current ← entries.lookup key
   return current
 
-private def treeReaders (field : String → Ident) (name : String)
+private def treeReaders (source : Ident) (field : String → Ident) (name : String)
     (schema : LedgerValueType) (keys : List (String × Ty) := []) : CommandElabM Unit := do
   let (params, args) ← arguments keys
-  let lookup ← `(fun (s : Snapshot) => lookupTree s $(quote name) (List.map Prod.snd ($args : Noctium.EvalEnv)))
+  let lookup ← `(fun (s : Snapshot $source) => lookupTree s $(quote name) (List.map Prod.snd ($args : Noctium.EvalEnv)))
   match schema with
   | .map key child =>
-    treeReaders field name child (keys ++ [(s!"key{keys.length}", key)])
+    treeReaders source field name child (keys ++ [(s!"key{keys.length}", key)])
   | .scalar ty =>
     let t ← scalarTerm ty
-    elabCommand (← `(def $(field name):ident (s : Snapshot) $params:bracketedBinder* :=
+    elabCommand (← `(def $(field name):ident (s : Snapshot $source) $params:bracketedBinder* :=
       match ($lookup s) with
       | some (.scalar value) => Noctium.Value.as $t value
       | _ => none))
@@ -699,18 +706,18 @@ private def treeReaders (field : String → Ident) (name : String)
       | throwError "unsupported record: {name}"
     for (component, ty) in fields, index in [:fields.length] do
       let t ← scalarTerm ty
-      elabCommand (← `(def $(field (name ++ "_" ++ component)):ident (s : Snapshot) $params:bracketedBinder* :=
+      elabCommand (← `(def $(field (name ++ "_" ++ component)):ident (s : Snapshot $source) $params:bracketedBinder* :=
         match ($lookup s) with
         | some (.composite _ values) => values[$(quote index)]?.bind (Noctium.Value.as $t)
         | _ => none))
   | .set key =>
     let k ← scalarTerm key
-    elabCommand (← `(def $(field name):ident (s : Snapshot) $params:bracketedBinder* (key : Noctium.Ty.Denote $k) :=
+    elabCommand (← `(def $(field name):ident (s : Snapshot $source) $params:bracketedBinder* (key : Noctium.Ty.Denote $k) :=
       match ($lookup s) with
       | some (.map entries) => (entries.lookup (Noctium.Value.pack $k key)).isSome
       | _ => Bool.false))
   | .counter =>
-    elabCommand (← `(def $(field name):ident (s : Snapshot) $params:bracketedBinder* : Option Nat :=
+    elabCommand (← `(def $(field name):ident (s : Snapshot $source) $params:bracketedBinder* : Option Nat :=
       match ($lookup s) with
       | some (.scalar (.uint _ n)) => some n
       | _ => none))
@@ -720,7 +727,7 @@ private def treeReaders (field : String → Ident) (name : String)
     for (component, ty) in fields, index in [:fields.length] do
       let t ← scalarTerm ty
       let reader := if type matches .scalar _ then name else name ++ "_" ++ component
-      elabCommand (← `(def $(field reader):ident (s : Snapshot) $params:bracketedBinder* :
+      elabCommand (← `(def $(field reader):ident (s : Snapshot $source) $params:bracketedBinder* :
           Option (List (Noctium.Ty.Denote $t)) :=
         match ($lookup s) with
         | some (.list entries) => entries.mapM fun row => row[$(quote index)]?.bind (Noctium.Value.as $t)
@@ -737,8 +744,8 @@ private structure Hosted where
 private def privateName (key : String) : String :=
   String.intercalate "_" ((key.splitOn "/").drop 1 |>.map fun part => (part.splitOn ".").getLast!)
 
-private def hosted (circuit : Circuit) : CommandElabM Hosted := do
-  let some info := (witnessRegistry.getState (← getEnv)).find? (·.circuitName.toString == circuit.name)
+private def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := do
+  let some info := (witnessRegistry.getState (← getEnv)).find? (·.declaration.toString == declaration)
     | if circuit.privateOrigins.isEmpty then return {}
       else throwError "unsupported private state: {circuit.name}"
   let program ← unsafe Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
@@ -784,7 +791,8 @@ elab "test_interface " source:ident : command => do
     let .scalar ty := p.type | throwError "unsupported constructor argument: {p.name}"
     return (p.name, ty)
   let (params, args) ← arguments parameters
-  let plans ← contract.entrypoints.mapM fun op => hosted op.circuit
+  let declared := fun (circuit : Circuit) => return circuitDeclaration (← getEnv) name circuit.name
+  let plans ← contract.entrypoints.mapM fun op => do hosted op.circuit (← declared op.circuit)
   let cells := (plans.flatMap (·.cells)).eraseDups
   let (walletParams, wallet) ← arguments cells (cells.map fun (key, _) => (key, privateName key))
   let deployParams := params ++ walletParams
@@ -792,13 +800,13 @@ elab "test_interface " source:ident : command => do
     deployContract $source $args $wallet))
   for (key, ty) in cells do
     let t ← scalarTerm ty
-    elabCommand (← `(def $(field (privateName key)):ident (s : Snapshot) :=
+    elabCommand (← `(def $(field (privateName key)):ident (s : Snapshot $source) :=
       (s.wallet.lookup $(quote key)).bind (Noctium.Value.as $t)))
   for «entry» in contract.entrypoints, plan in plans, index in [:contract.entrypoints.length] do
     for published in «entry».circuit.outputs ++ «entry».returns do
       let reader := mkIdentFrom source ((field «entry».name).getId ++ Name.mkSimple published.name)
       let ty ← scalarTerm published.ty
-      elabCommand (← `(def $reader:ident (s : Snapshot) : Option (Noctium.Ty.Denote $ty) := do
+      elabCommand (← `(def $reader:ident (s : Snapshot $source) : Option (Noctium.Ty.Denote $ty) := do
         let (op, outputs) ← s.lastCall
         guard (op == $(quote «entry».name))
         (outputs.lookup $(quote published.name)).bind (Noctium.Value.as $ty)))
@@ -812,24 +820,24 @@ elab "test_interface " source:ident : command => do
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       guards := guards.push (← `(($(quote line), $(quote column), $(quote msg))))
     let mut constraints : Array Term := plan.assertions.toArray.map quote
-    for row in messages «entry».circuit.name.toName none do
+    for row in messages (← declared «entry».circuit).toName none do
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       constraints := constraints.push (quote msg)
-    elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action :=
+    elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
       ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages)⟩))
   for state in contract.state do
     match state.kind with
     | .cell ty =>
       let type ← scalarTerm ty
-      elabCommand (← `(def $(field state.name):ident (s : Snapshot) :=
+      elabCommand (← `(def $(field state.name):ident (s : Snapshot $source) :=
         (s.ledger.cells.lookup $(quote state.name)).bind (Noctium.Value.as $type)))
     | .map key value =>
       let k ← scalarTerm key
       let v ← scalarTerm value
-      elabCommand (← `(def $(field state.name):ident (s : Snapshot) (key : Noctium.Ty.Denote $k) :=
+      elabCommand (← `(def $(field state.name):ident (s : Snapshot $source) (key : Noctium.Ty.Denote $k) :=
         ((s.ledger.maps.lookup $(quote state.name)).getD []).lookup (Noctium.Value.pack $k key)
           |>.bind (Noctium.Value.as $v)))
-    | .tree schema => treeReaders field state.name schema
+    | .tree schema => treeReaders source field state.name schema
     | _ => throwError "unsupported test state {state.name}: {repr state.kind}"
 
 end Noctium.Testing

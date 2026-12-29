@@ -30,7 +30,7 @@ NATIVE_ROLES = [{"role": "native-" + role, "proofDeclaration": PREFIX + role,
 
 def source_snapshot():
     return {name: digest((ROOT / name).read_bytes()) for name in (
-        "tests/WitnessSource.lean", "proofs/SDKScalarPolicy.lean", "proofs/SDKScalarSource.lean",
+        "contracts/WitnessSource.lean", "proofs/SDKScalarPolicy.lean", "proofs/SDKScalarSource.lean",
         "proofs/SDKScalarVerification.lean", "proofs/SDKScalarBridge.lean", "proofs/SDKScalarOperation.lean",
         "proofs/SDKScalarRelation.lean", "proofs/SDKScalarImpact.lean", "proofs/SDKScalarObserver.lean")}
 
@@ -66,7 +66,7 @@ def source_audit(work, roles, policy, model, prefix, swapped=False):
     ], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     data = json.loads(result.stdout)
     if swapped:
-        require(result.returncode != 0 and "wrong_obligation" in data.get("error", ""),
+        require(result.returncode == 1 and "wrong_obligation" in data.get("error", ""),
                 "swapped SDK source proof roles did not fail at obligation checking")
     else:
         require(result.returncode == 0, f"SDK source kernel replay failed: {data.get('error')}")
@@ -93,7 +93,7 @@ def profile(data, inventory, native_roles, proof_pin):
         claim["binding"], claim["plan"], claim["zkir"], OP + ".witness.json", OP + ".witness.control.json")}
     artifacts["noctium.json"] = source["manifestSha256"]
     sources = source_snapshot()
-    require(sources["tests/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
+    require(sources["contracts/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
     provenance = {"sourceSha256": sources, "modelSha256": MODEL,
                   "proofExportSha256": data["proofExportSha256"], "artifactSha256": artifacts,
                   "relatedEvidenceSha256": {"sdk-registry.json": digest(inventory)}}

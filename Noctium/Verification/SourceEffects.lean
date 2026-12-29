@@ -4,20 +4,6 @@ namespace Noctium.Verification.SourceEffects
 
 abbrev Frame := EvalEnv × LedgerState
 
-def canonicalValue (ctx : EvalContext) (ty : Ty) (value : ty.Denote) : Bool :=
-  match ty with
-  | .native => value < ctx.modulus
-  | .bool => true
-  | .uint maximum => maximum ≤ ScalarPolicy.maxUint && value ≤ maximum && value < ctx.modulus
-  | .bytes length => value.length == length && value.all (· ≤ 255)
-  | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255)
-  | .opaqueString => value.utf8ByteSize ≤ maxOpaqueStringBytes &&
-      (value.toUTF8.data.isEmpty || value.toUTF8.data.back! != 0)
-  | .jubjubScalar => value < Jubjub.scalarOrder
-  | .jubjubPoint => value.1 < ctx.modulus && value.2 < ctx.modulus &&
-      (ctx.jubjub.pointValid value).isOk
-  | .foreign kind => kind.canonical value
-
 def updateEntry [BEq α] (key : α) (value : β) (entries : List (α × β)) : List (α × β) :=
   (key, value) :: entries.filter (fun item => !(item.1 == key))
 

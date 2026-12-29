@@ -10,17 +10,7 @@ namespace Noctium.EffectCall
 
 open Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (ValidDigest)
-
-/-- A private definition of the source evaluator. -/
-elab "evaluator% " helper:ident : term => do
-  let name := Lean.mkPrivateNameCore `Noctium.Semantics (`Noctium ++ helper.getId)
-  return Lean.mkConst name
-
-/-- Unfold one private definition of the source evaluator in the goal. -/
-elab "unfold_evaluator " helper:ident : tactic => do
-  let name := Lean.mkPrivateNameCore `Noctium.Semantics (`Noctium ++ helper.getId)
-  Lean.Elab.Tactic.evalTactic (← `(tactic| unfold $(Lean.mkIdent name)))
+open Zkir (ValidDigest)
 
 /-! ### Values -/
 
@@ -464,18 +454,18 @@ theorem nodeChange_null {f : Node → Option Node} (empty : f .null = none) (ks 
   | cons _ _ => rfl
 
 theorem treeLookup_nil (root : LedgerValue) :
-    (evaluator% treeLookup) root [] = some root := rfl
+    treeLookup root [] = some root := rfl
 
 theorem treeLookup_cons (entries : List (Value × LedgerValue)) (k : Value) (ks : List Value) :
-    (evaluator% treeLookup) (.map entries) (k :: ks) =
-      (entries.lookup k).bind ((evaluator% treeLookup) · ks) := rfl
+    treeLookup (.map entries) (k :: ks) =
+      (entries.lookup k).bind (treeLookup · ks) := rfl
 
 /-- A present source value has its encoding at the encoded path. Below a missing key the
 ledger finds null or rejects. -/
 theorem lookup_agrees {s inner : Shape} {tys : List Key} {root : LedgerValue} {node : Node}
     {ks : List Value} {cs : List Cell} (at_ : s.at tys = some inner)
     (stored : encodeTree s root = some node) (keys : encodeKeys tys ks = some cs) :
-    match (evaluator% treeLookup) root ks with
+    match treeLookup root ks with
     | some v => ∃ n, nodeAt node cs = some n ∧ encodeTree inner v = some n
     | none => ∀ n, nodeAt node cs = some n → n = .null := by
   induction ks generalizing s tys root node cs with

@@ -274,9 +274,9 @@ for part in SourceCalls SourcePrepare Forward Recover RecoverRecord RecoverCurve
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFrom$part.olean" \
     "proofs/ConfidentialTokenBurnFrom$part.lean"
 done
-for part in NativeSteps NativeExpression NativeInputs NativePlan NativeLedger NativeMachine \
-  NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter NativeCircuit \
-  NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative \
+for part in NativeSteps NativeLocate NativeExpression NativeInputs NativePlan NativeLedger \
+  NativeMachine NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter \
+  NativeCircuit NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative \
   RegisterNative SweepNative TransferFromNative MoveNative ClearMemosNative BurnNative \
   BurnFromNative ReadsNative; do
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialToken$part.olean" \
@@ -849,8 +849,6 @@ isolated_lean --root="$scratch" "$scratch/Axioms.lean"
     OpenZeppelinPort.ConfidentialToken.{computeAccountId,allowance}.{zkir,impact.json}
 )
 
-# The full Rust history embeds fixtures relative to the driver at compile time.
-# Supply only the fresh artifacts. Share sources and the existing Cargo cache.
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"

@@ -1,6 +1,6 @@
+import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Witness
-
 open scoped Noctium
 open Noctium Noctium.Helpers
 

@@ -43,7 +43,7 @@ private theorem approval_key {ctx : EvalContext} {env : EvalEnv} {span : SourceS
     (input : env.lookup name = some (.bytes 32 key))
     (step : (do
       let value ← (Expr.disclose span (.ref name) : Expr (.bytes 32)).eval ctx env
-      if !(mint_semantics_helper% canonical) ctx (.bytes 32) value then
+      if !Noctium.canonical ctx (.bytes 32) value then
         throw "noncanonical nested map key"
       pure (Value.pack (.bytes 32) value)) = (Except.ok selected : Except String Value)) :
     selected = .bytes 32 key := by
@@ -60,7 +60,7 @@ theorem allowance_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line : Nat} {owner spender : List Nat} {path : List Value}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
     (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (allowancePath line) = .ok path) :
+    (success : evaluatePath ctx env (allowancePath line) = .ok path) :
     path = [.bytes 32 owner, .bytes 32 spender] := by
   change ([_, _] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success
@@ -76,7 +76,7 @@ theorem allowance_path_eval {ctx : EvalContext} {env : EvalEnv}
 private theorem owner_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line col : Nat} {owner : List Nat} {path : List Value}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (ownerPath line col) = .ok path) :
+    (success : evaluatePath ctx env (ownerPath line col) = .ok path) :
     path = [.bytes 32 owner] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success
@@ -116,8 +116,8 @@ private theorem spender_membership {ctx : EvalContext} {env e : EvalEnv} {state 
   cases doneRun
   cases root <;> try (cases membership; done)
   rename_i owners
-  mint_unfold_semantics treeMember
-  have oneKey : (mint_semantics_helper% treeLookup) (.map owners) [.bytes 32 owner] =
+  unfold treeMember at *
+  have oneKey : treeLookup (.map owners) [.bytes 32 owner] =
       owners.lookup (.bytes 32 owner) := by
     change (owners.lookup (.bytes 32 owner)).bind some = _
     simp
@@ -137,33 +137,33 @@ private theorem creation_guard (ctx : EvalContext) (env : EvalEnv) (present : _r
 private theorem ensure_map {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {owner : List Nat} (present : _root_.Bool)
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx
+    (run : runGuardedEffectStep ctx
       (ownerEnv present env) state createMap (some creationGuard) = .ok (e,s)) :
     e = ownerEnv present env ∧
       (present = Bool.true → s = state) ∧
       (present = Bool.false → ∃ owners, s.trees.lookup "escrow" = some (.map owners) ∧
         owners.lookup (.bytes 32 owner) = some (.map [])) := by
-  mint_unfold_semantics runGuardedEffectStep
+  unfold runGuardedEffectStep at *
   simp only [createMap, Option.isSome_some, ↓reduceIte, creation_guard] at run
   cases present
   case «true» =>
     cases run
     exact ⟨rfl, fun _ => rfl, by simp⟩
   case «false» =>
-    change (((mint_semantics_helper% runGuardedActiveEffect) ctx
+    change ((runGuardedActiveEffect ctx
       (ownerEnv Bool.false env) state createMap) >>= fun frame =>
         (pure (frame.1, frame.2) : Except String (EvalEnv × LedgerState))) = .ok (e,s) at run
     obtain ⟨⟨_, _⟩, active, finish⟩ := bind_ok run
     cases finish
     unfold createMap at active
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     obtain ⟨path, pathRun, active⟩ := bind_ok active
     have account : (ownerEnv Bool.false env).lookup "accountId" = some (.bytes 32 owner) := by
       simpa [ownerEnv, List.lookup] using ownerAt
     rw [owner_path_eval account pathRun] at active
     obtain ⟨updated, changed, doneRun⟩ := bind_ok active
     cases doneRun
-    mint_unfold_semantics resetMapAt
+    unfold resetMapAt at *
     simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at changed
     split at changed <;> try contradiction
     rename_i root lookup
@@ -184,7 +184,7 @@ theorem membership_result {ctx : EvalContext} {env a b c : EvalEnv}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
     (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
     (ownerTest : runEffectWithEnv ctx ownerMember env state = .ok (a,sa))
-    (create : (mint_semantics_helper% runGuardedEffectStep) ctx
+    (create : runGuardedEffectStep ctx
       a sa createMap (some creationGuard) = .ok (b,sb))
     (allowanceTest : runEffectWithEnv ctx spenderMember b sb = .ok (c,sc)) :
     ∃ hasOwner hasAllowance, c = allowanceEnv hasAllowance (ownerEnv hasOwner env) ∧

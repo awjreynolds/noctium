@@ -632,6 +632,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
     [$witnesses,*] [$proves,*] [$releases,*] [$validity,*] [$assertionDiagnostics,*])
 
 @[command_elab noctiumPrivateStateCommand] unsafe def elabPrivateState : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_private_state $name:ident where $fields:noctium_private_field* end) => do
     let schemaName ← lowerSchemaName name
@@ -685,6 +686,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumWitnessDeclarationCommand] unsafe def elabWitnessDeclaration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness $name:ident ($params:noctium_witness_parameter,*) : $result:noctium_witness_result) => do
     let fullName := ((← getCurrNamespace) ++ name.getId).toString
@@ -1586,7 +1588,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       match Helpers.Wire.attach program (codecs.map (·.2)) with
       | .ok _ => pure ()
       | .error message => throwErrorAt stx message
-    let describeOutputs (program : Program) (compiled : Witness.Compiled) : CommandElabM _ := do
+    let describeOutputs (program : Program) (prepared : Witness.Prepared) : CommandElabM _ := do
       let mut logicalEnv : List (String × Ty × TSyntax `term) := []
       for input in inputs do
         let value ← `(@Noctium.Expr.ref $(← tyTerm input.ty) $(stringTerm input.name))
@@ -1615,7 +1617,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           | .expression source =>
             Noctium.quoteSourceExpression logicalEnv source binding.ty
           | .call site => do
-            let some call := compiled.calls.find? (·.site == site)
+            let some call := prepared.calls.find? (·.site == site)
               | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
             unless call.result == .scalar binding.ty do
               throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical alias"
@@ -1631,7 +1633,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
             | .expression expression =>
               Noctium.quoteSourceExpression logicalEnv expression fieldType
             | .call site => do
-              let some call := compiled.calls.find? (·.site == site)
+              let some call := prepared.calls.find? (·.site == site)
                 | throwErrorAt stx s!"compiled witness call '{site}' is missing its result binding"
               unless call.result == .scalar fieldType do
                 throwErrorAt stx s!"witness call '{site}' does not produce a scalar logical output"
@@ -1642,7 +1644,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           logicalOutputAliases := logicalOutputAliases ++ [(item.name, fieldType, aliasName)]
       let mut registeredAggregates := []
       if useOutputViews then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"
@@ -1695,7 +1697,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         unless remaining.isEmpty do
           throwErrorAt stx "circuit output layout did not consume the compiled Native fields"
       else if authoredOutputs.any (·.value.nominalUInt.isSome) then
-        let mut remaining := compiled.circuit.outputs.map (·.name)
+        let mut remaining := prepared.circuit.outputs.map (·.name)
         for item in authoredOutputs do
           let .ok layout := Types.compileType program.composites item.layoutType
             | throwErrorAt stx s!"invalid circuit output layout for '{item.name}'"
@@ -1860,13 +1862,14 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumAuthoredWitnessCircuitCommand] unsafe def elabAuthoredWitnessCircuit : CommandElab :=
-  fun stx => elabReadableProgram stx _root_.Bool.false
+  fun stx => checkAsciiNames stx *> elabReadableProgram stx _root_.Bool.false
 
 scoped syntax (name := sourceFunctionCommand) "noctium_function" ident
   "(" noctium_witness_parameter,* ")" ":" nltype ("with" ident,+)? "where"
   noctium_witness_statement* "return" nlexpr "end" : command
 
 @[command_elab sourceFunctionCommand] unsafe def elabSourceFunction : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_function $name:ident ($params:noctium_witness_parameter,*) : $result:nltype
       $[with $libraries:ident,*]? where $body:noctium_witness_statement* return $value:nlexpr end) =>

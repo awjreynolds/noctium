@@ -67,7 +67,7 @@ fn root(segments: Vec<Vec<Field>>) -> ChargedState<Db> {
 }
 
 #[test]
-fn a_call_may_change_only_scalar_cells_in_every_segment() {
+fn a_call_may_change_typed_cells_and_maps_in_every_segment() {
     for (total, shift) in TOTALS.into_iter().flat_map(|n| [(n, 0), (n, 1), (n, 2)]) {
         let plan = plan(total, shift);
         let fields = fields(&plan);
@@ -91,9 +91,8 @@ fn a_call_may_change_only_scalar_cells_in_every_segment() {
                 refused_in(&place, check(index, number(256)), &reason);
                 refused_in(&place, check(index, map(0)), &reason);
             } else {
-                let reason =
-                    format!("field {name} is not a scalar cell and differs from the deployment");
-                refused_in(&place, check(index, map(1)), &reason);
+                let reason = format!("field {name} is not a map");
+                check(index, map(1)).unwrap();
                 refused_in(&place, check(index, number(14)), &reason);
             }
         }
@@ -166,14 +165,16 @@ fn a_flat_root_of_a_wide_contract_is_refused() {
 fn the_marker_of_opaque_bytes_must_stay() {
     let mut plan = plan(14, 0);
     plan.state[3].kind = serde_json::json!({"cell": "OpaqueBytes"});
-    plan.opaque_bytes_codec = Some(crate::OPAQUE_BYTES_CODEC.into());
+    plan.opaque_bytes_codec = Some(crate::ledger_schema::key_codec::OPAQUE_BYTES_CODEC.into());
     let mut values = fields(&plan);
     let bytes = |bytes: &[u8]| {
         let value = crate::Value::OpaqueBytes(bytes.to_vec());
-        StateValue::Cell(Sp::new(crate::aligned_opaque_bytes(&value).unwrap()))
+        StateValue::Cell(Sp::new(
+            crate::value::encoding::aligned_opaque_bytes(&value).unwrap(),
+        ))
     };
     values[3] = bytes(&[0]);
-    values.push(crate::opaque_bytes_marker_cell());
+    values.push(crate::ledger_schema::key_codec::opaque_bytes_marker_cell());
     let state = |fields: &[Field]| ChargedState::new(StateValue::Array(fields.to_vec().into()));
     let deployed = state(&values);
     let check = |fields: &[Field]| check_staged_storage(&plan, &deployed, &state(fields));
@@ -194,4 +195,43 @@ fn the_marker_of_opaque_bytes_must_stay() {
         check(&called),
         "contract state root has 14 entries, not 15",
     );
+}
+
+#[test]
+fn review_map_writes_survive_replacement_without_accepting_invalid_cells() {
+    let plan = plan(3, 0);
+    let mut values = fields(&plan);
+    let deployed = ChargedState::new(join_root(values.clone()));
+    values[2] = map(2);
+    check_staged_storage(
+        &plan,
+        &deployed,
+        &ChargedState::new(join_root(values.clone())),
+    )
+    .unwrap();
+    for (key, value) in [(1u8.into(), number(256)), (256u16.into(), number(1))] {
+        values[2] = StateValue::Map(HashMap::new().insert(key, value));
+        refused_in(
+            "map entry",
+            check_staged_storage(
+                &plan,
+                &deployed,
+                &ChargedState::new(join_root(values.clone())),
+            ),
+            "unsigned value outside declared type",
+        );
+    }
+}
+
+#[test]
+fn review_coin_movements_keep_authority_and_operations_bound() {
+    use base_crypto::hash::HashOutput;
+    use coin_structure::coin::{TokenType, UnshieldedTokenType};
+    let original = ContractState::<Db>::default();
+    let mut current = original.clone();
+    let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
+    current.balance = current.balance.insert(token, 91);
+    assert!(matches_staged_identity(&current, &original));
+    current.maintenance_authority.counter += 1;
+    assert!(!matches_staged_identity(&current, &original));
 }

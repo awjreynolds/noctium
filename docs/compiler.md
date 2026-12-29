@@ -19,14 +19,14 @@ The compiler does not run this check today. A script runs it.
 | 2. Validate | [IR.lean](../Noctium/IR.lean), [Disclosure.lean](../Noctium/Disclosure.lean) | Tested | No general theorem says that an accepted contract leaks nothing. |
 | 3. Prune | [Passes.lean](../Noctium/Passes.lean) | Proved | [`pruneEntrypoint_run`](../Noctium/Passes.lean) covers every entrypoint. |
 | 4. Lower the effects | [Impact.lean](../Noctium/Backend/Impact.lean) | Tested | Theorems cover the plans of some token calls. None covers every plan. |
-| 5. Lower the circuit | [Zkir.lean](../Noctium/Backend/Zkir.lean) | Checked after | Only for the [listed effects](compatibility/compositions.md#state-effects). The check has no rule for `<`, `<=`, `boolNot`, `boolOr` or `boolXor`. |
+| 5. Lower the circuit | [Zkir.lean](../Noctium/Backend/Zkir.lean) | Checked after | Only for the [listed effects](compatibility/compositions.md#state-effects). |
 | 6. Remove repeats | [RangeDedup.lean](../Noctium/Backend/RangeDedup.lean) | Proved | [Two theorems](development/zkir-optimization-readiness.md#readiness-by-rewrite) cover circuits whose rows decode as scalar instructions. Curve and byte rows need one more check. |
 | 7. Gate and print | [NativeProducer.lean](../Noctium/Backend/NativeProducer.lean), [Compiler.lean](../Noctium/Compiler.lean) | Tested | The gate runs on every circuit. No theorem says that it refuses every wrong circuit. It sees the rows before they are printed. |
-| 8. Print | [Compiler.lean](../Noctium/Compiler.lean) | Tested | The whole-call check does not read the plan file. |
+| 8. Print | [Compiler.lean](../Noctium/Compiler.lean) | Tested | The [plan check](compatibility/compositions.md#plan-file) compares the plan with the circuit and source call. |
 | Rust host | [runtime](../runtime) | Tested | No theorem covers the Rust code. |
 | Midnight prover and ledger | Midnight's own code | Assumed | Proof system, hash functions and ledger. |
 
-The whole-call check reads the bytes of the circuit file. So it covers stages 5, 6 and 7 together.
+The whole-call check reads the bytes of one finished circuit file. When that file passes, the theorem holds for it, whatever stages 5, 6 and 7 did. It says nothing about a file that was not checked.
 
 ## The main theorem
 
@@ -37,18 +37,18 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. The theorem holds for every assignment that a prover can choose, so it also covers a dishonest prover.
+In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. Take any assignment that satisfies the circuit and whose published ledger instructions also run from the given state. It belongs to a call that the typed contract accepts from that state. So a dishonest prover who chooses other private values gets no other outcome in this model. The theorem does not say that Midnight's proof system is sound.
 
 - [`check`](../proofs/EffectCallExact.lean) is a program that answers yes or no. `circuit` is the bytes of the file.
 - [`Accepted`](../proofs/EffectCallExact.lean) is a Lean model of ZKIR and of the ledger instructions. It is not Midnight's code.
 - [`Called`](../proofs/EffectCallExact.lean) says that the typed contract succeeds with this outcome.
 - `modulus` says that the model uses Midnight's field.
-- `law` says that decoding the coordinates of a Jubjub point gives back those coordinates.
+- `law` says that decoding the coordinates of a Jubjub point, when it succeeds, gives back those coordinates.
 - `encoded` says that the state before the call has a ledger encoding.
 
 The theorem is [`iff_source`](../proofs/EffectCallExact.lean). Its proof uses three axioms, all from Lean itself: `propext`, `Classical.choice` and `Quot.sound`.
 
-The theorem leaves out the contract text, the plan file, gas, size limits, key generation and the constructor. No theorem says that the check accepts everything that the compiler writes.
+The theorem leaves out the contract text, the plan file, gas, the stack limit, key generation and the constructor. No theorem says that the check accepts everything that the compiler writes.
 
 ## Run the check
 
@@ -58,7 +58,7 @@ bash scripts/proofs/replay-effect-calls.sh
 
 The script compiles its test contracts and runs the check on 31 entrypoints. The check refuses two more, because they read the block time or the contract address. Those two pass a weaker form of the check, with its own theorem [`iff_source_in`](../proofs/EffectCallExact.lean).
 
-The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses a proof with an axiom outside the three above. The CI job for it is started by hand.
+The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses the theorems that it lists if they use an axiom outside the three above. The CI job for it is started by hand.
 
 ## Read on
 
