@@ -53,8 +53,11 @@ NEGATIVE_TESTS = (
 KERNEL_PATHS = ("Noctium/", "proofs/")
 COMPLETE_MATCHES = {
     "Noctium/Backend/Impact.lean": ("sourceNames",),
+    "Noctium/Backend/OperationJson.lean": ("operationJsonBare", "effectJson"),
     "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
     "Noctium/IR/Effect.lean": ("Effect.writeTarget",),
+    "Noctium/IR/EntrypointValidation.lean": ("Entrypoint.validateEffectGuard",),
+    "Noctium/Semantics.lean": ("runGuardedEffectStep",),
 }
 BINDER = r"(?:[^\W\d][\w'!?]*)"
 CATCH_ALL = re.compile(

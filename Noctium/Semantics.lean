@@ -2176,7 +2176,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
     | .requireAbsent .. => throw "native guards are supported only on ledger reads, writes, and require effects"
   let active ← match guard with
     | some condition => condition.eval ctx env
-    | _ => pure true
+    | .none => pure true
   if active then
     let (updatedEnv, updatedState) ← runGuardedActiveEffect ctx env next effect
     env := updatedEnv
@@ -2189,9 +2189,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
       env := (destination, ← defaultValue ty) :: env
     | .readMember _ destination .. =>
       env := (destination, .bool false) :: env
-    | .memberRecordSet _ destination .. =>
-      env := (destination, .bool false) :: env
-    | .memberRecordMap _ destination .. =>
+    | .memberRecordSet _ destination .. | .memberRecordMap _ destination .. =>
       env := (destination, .bool false) :: env
     | .readRecordMap _ destination ty .. =>
       env := (destination, ← defaultValue ty) :: env
