@@ -43,8 +43,13 @@ def constructor_record(program, plan, config):
 
 
 def check_initialization(record, initialization):
-    if encode(record["initialization"]) != encode(initialization):
-        raise ValueError("deployment initialization differs from evaluated constructor")
+    expected = record["initialization"]
+    mismatch = "deployment initialization differs from evaluated constructor"
+    if not isinstance(initialization, dict) or initialization.keys() != expected.keys():
+        raise ValueError(f"{mismatch}: field names")
+    for name, value in expected.items():
+        if encode(initialization[name]) != encode(value):
+            raise ValueError(f"{mismatch}: {name}")
 
 
 def git(checkout, *arguments):
@@ -195,6 +200,7 @@ class Run:
                 "--material-sha256", digest(self.root / "material/manifest.json"))
 
     def verify(self, output, endpoint):
+        self.check_constructor()
         record = self.root / "execution/deployment.json"
         self.controller("verify", output, *self.material(), "--endpoint", endpoint, "--record", record,
                         "--record-sha256", digest(record), "--expected-address", load(record)["address"])
