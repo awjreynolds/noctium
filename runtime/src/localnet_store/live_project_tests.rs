@@ -30,6 +30,30 @@ fn files(folder: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
+fn damaged_incoming_bundle_does_not_poison_a_retry() {
+    let fixture = Fixture::new();
+    fixture.assemble("built");
+    let bundles = ContractBundleSet::new(vec![fixture.verified("built")]).unwrap();
+    let session = fixture.path("session");
+    let sources = [("call".to_owned(), fixture.path("built"))];
+    let save = || retained_bundles::save(&session, &bundles, &sources);
+    for file in files(&fixture.path("built")) {
+        let bytes = fs::read(&file).unwrap();
+        fs::write(&file, [&bytes[..], b" "].concat()).unwrap();
+        assert!(save().is_err());
+        fs::write(&file, bytes).unwrap();
+        assert_eq!(fs::read_dir(session.join("bundles")).unwrap().count(), 0);
+    }
+    save().unwrap();
+    assert_eq!(
+        retained_bundles::load(&session, bundles.identity())
+            .unwrap()
+            .identity(),
+        bundles.identity()
+    );
+}
+
+#[test]
 fn a_saved_bundle_loads_only_while_every_file_is_unchanged() {
     let (fixture, session, identity) = stored();
     let damaged = "The saved contract bundle is missing or changed. Restore the session directory.";

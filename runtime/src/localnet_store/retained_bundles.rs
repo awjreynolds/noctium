@@ -14,6 +14,10 @@ const UNSAVED: &str = "Cannot save the contract bundle. Nothing sent.";
 
 pub(super) fn load(session: &Path, identity: &str) -> Result<ContractBundleSet, &'static str> {
     let folder = session.join(FOLDER).join(identity);
+    verify_folder(&folder, identity)
+}
+
+fn verify_folder(folder: &Path, identity: &str) -> Result<ContractBundleSet, &'static str> {
     let mut bundles = Vec::new();
     for entry in fs::read_dir(folder).map_err(|_| DAMAGED)? {
         let directory = entry.map_err(|_| DAMAGED)?.path();
@@ -42,8 +46,10 @@ fn copy_bundle(source: &Path, target: &Path, bundle: &VerifiedBundle) -> std::io
     let entries = bundle.manifest().entries.iter();
     for path in entries.map(|entry| entry.path.as_str()).chain([MANIFEST]) {
         let destination = target.join(path);
-        fs::create_dir_all(destination.parent().unwrap_or(target))?;
+        let directory = destination.parent().unwrap_or(target);
+        provision_directory(directory).map_err(|_| std::io::Error::other(UNSAVED))?;
         copy_file(&source.join(path), &destination)?;
+        sync_directory(directory).map_err(|_| std::io::Error::other(UNSAVED))?;
     }
     Ok(())
 }
@@ -65,7 +71,8 @@ pub(super) fn save(
         copy_bundle(source, &incoming.join(name), bundle).map_err(|_| UNSAVED)
     });
     let saved = copied
-        .and_then(|()| fs::rename(&incoming, &folder).map_err(|_| UNSAVED))
+        .and_then(|()| verify_folder(&incoming, bundles.identity()).map_err(|_| UNSAVED))
+        .and_then(|_| fs::rename(&incoming, &folder).map_err(|_| UNSAVED))
         .and_then(|()| sync_directory(&parent).map_err(|_| UNSAVED))
         .and_then(|()| load(session, bundles.identity()).map(|_| ()));
     if incoming.exists() {
