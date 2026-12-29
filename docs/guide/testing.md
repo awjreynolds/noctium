@@ -121,6 +121,18 @@ Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
+## Check a refusal during preparation
+
+For `assert missing(balances[account]), "already claimed"`, use the assertion text in `refuse`. A stored zero still counts as a duplicate. Three operations have fixed refusal names without an assertion.
+
+| Operation | Text for `refuse` |
+|---|---|
+| Read an absent key from a map | `"missingKey"` |
+| Read the head of an empty list | `"emptyList"` |
+| Decrement a counter below zero | `"counterUnderflow"` |
+
+Replay counts a refusal only when source and native preparation agree on the kind, with unchanged state and no outputs. A preparation refusal stops before the circuit check. A different reason, a source success, an unguarded unsigned subtraction or an unknown preparation fault fails the test. Find the test name and step before the global call number. Steps count recorded calls and refused deployments from one in each test.
+
 ## Test a deadline
 
 Use a separate project for this example. Save the contract as `Contract.lean`. A deadline of zero fails at deployment. At the deadline, `blockTimeBefore` returns false and `blockTimeAtOrAfter` returns true.

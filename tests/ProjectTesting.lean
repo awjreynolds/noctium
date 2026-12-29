@@ -108,6 +108,7 @@ private def missingFunction (ctx : Noctium.EvalContext) : String :=
   ("qualified Jubjub byte-serialization oracle is unavailable", "jubjubToBytes32"),
   ("qualified Jubjub byte-decoding oracle is unavailable", "jubjubFromBytes32"),
   ("unsupported test oracle: poseidon2", "poseidon2"),
+  ("reference evaluator does not execute cross-contract claims", "claimContractCall"),
   ("missing execution contract address", "readSelf")].all fun (reason, name) =>
     missingFunction {ctx with poseidon2 := fun _ _ _ => .error reason} ==
       s!"source tests do not provide {name}\n  pay(amount=7) at Contract.lean:12:5"

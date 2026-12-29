@@ -115,8 +115,16 @@ private def stateJson (state : LedgerState) : Except String Lean.Json := do
     result := result.setObjVal! name (← treeJson root)
   return result
 
-private def refusals :=
-  ["state transition guard failed", "circuit constraint failed", "state map key already present"]
+private def preparationRefusal (reason : String) : Option String :=
+  match reason with
+  | "state map key already present" => some "duplicateKey"
+  | "cannot read the head of an empty List" => some "emptyList"
+  | "Counter subtraction underflow" => some "counterUnderflow"
+  | _ => if reason.startsWith "missing map key in '" then some "missingKey" else none
+
+private def isRefusal (reason : String) : _root_.Bool :=
+  reason == "state transition guard failed" || reason == "circuit constraint failed" ||
+    (preparationRefusal reason).isSome
 
 private def otherValues : Value → List Value
   | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
@@ -233,6 +241,7 @@ private def unavailableFunction : String → Option String
   | "qualified Jubjub byte-serialization oracle is unavailable" => some "jubjubToBytes32"
   | "qualified Jubjub byte-decoding oracle is unavailable" => some "jubjubFromBytes32"
   | "unsupported test oracle: poseidon2" => some "poseidon2"
+  | "reference evaluator does not execute cross-contract claims" => some "claimContractCall"
   | "missing execution contract address" => some "readSelf"
   | _ => none
 
@@ -263,6 +272,11 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
         ("operation", .str call.entry.name), ("inputs", ← valuesJson call.inputs),
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
+    let record := match result with
+      | .error reason => match preparationRefusal reason with
+        | some kind => record.setObjVal! "preparationRefusal" (.str kind)
+        | none => record
+      | .ok _ => record
     let record := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
@@ -369,7 +383,17 @@ def withChanges (calls : Array Record) : Array Lean.Json := Id.run do
       result := result.push call.json
   return result
 
+private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
+  let "call" :: number :: _ := message.splitOn " " | return message
+  let some index := number.toNat? | return message
+  let mut start := 0
+  for (name, stop) in ends do
+    if start < index && index ≤ stop then return s!"test {name}, step {index - start}: {message}"
+    start := stop
+  return message
+
 private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
+    (ends : Array (String × Nat))
     (summary : _root_.Bool := Bool.false) (save : String → Nat → Lean.Json → IO Unit := fun _ _ _ => pure ()) : IO Unit := do
   if calls.isEmpty then
     save "missing" 0 (.mkObj [])
@@ -381,7 +405,7 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
     else pure (Lean.Json.mkObj [])
   let count := (calls.filter fun row => (row.getObjVal? "operation").isOk).size
   save (if replay.exitCode == 0 then "pass" else "fail") count checked
-  if replay.exitCode != 0 then throw (IO.userError replay.stdout.trimAscii.toString)
+  if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString ends))
   IO.print replay.stdout
 
 private def replayCoverage (artifacts : String) (calls : Array Lean.Json) : IO Lean.Json := do
@@ -420,6 +444,7 @@ def run (tests : List Test) (artifacts runner : String)
     throw (IO.userError (reason ++ "\nNo source tests ran. The replay check failed before the first test."))
   let mut failures := 0
   let mut calls := #[]
+  let mut ends := #[]
   let mut counterexamples := #[]
   for test in tests do
     let outcome := test.checked.run calls
@@ -430,6 +455,7 @@ def run (tests : List Test) (artifacts runner : String)
     match outcome with
     | .ok (_, next) =>
       calls := next
+      ends := ends.push (test.name, next.size)
       IO.println s!"PASS {test.kind} {test.name}"
     | .error reason =>
       failures := failures + 1
@@ -439,7 +465,7 @@ def run (tests : List Test) (artifacts runner : String)
         | .ok (_, shortened) =>
           try
             let trace := shortened.map (·.json)
-            replayCalls runner artifacts trace
+            replayCalls runner artifacts trace #[(test.name, trace.size)]
             counterexamples := counterexamples ++ trace
             row := row.setObjVal! "counterexampleReplay" (.str "pass")
           catch e =>
@@ -452,7 +478,7 @@ def run (tests : List Test) (artifacts runner : String)
     save results counterexamples "not run" 0 (.mkObj [])
     throw (IO.userError "source tests failed")
 
-  replayCalls runner artifacts (withChanges calls) evidence.isSome fun status count checked =>
+  replayCalls runner artifacts (withChanges calls) ends evidence.isSome fun status count checked =>
     save results (if status == "pass" then calls.map (·.json) else #[]) status count checked
 
 
@@ -542,10 +568,12 @@ private def perform (before : Snapshot contract) (action : Action contract)
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
     | .either, .error reason =>
-      unless refusals.contains reason do throw (.evaluator reason)
+      unless isRefusal reason do throw (.evaluator reason)
       return some ((action.message ctx before.ledger reason).getD reason)
     | _, .error reason =>
-      let some actual := action.message ctx before.ledger reason | throw (.evaluator reason)
+      let some actual := action.message ctx before.ledger reason <|>
+          (if expected matches .reject _ then preparationRefusal reason else none)
+        | throw (.evaluator reason)
       let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
