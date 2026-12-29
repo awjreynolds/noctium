@@ -8,18 +8,18 @@ Each line names its evidence and its limit.
 
 - **Compile.** A contract written in Lean becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
 - **Prove.** You can prove a rule about the source of a contract. [A token rule](guide/proof.md) and [an ownership rule](../examples/Owned/Proof.lean). Limit: the proof covers the source, not the circuit.
-- **Compare.** A script compares 33 compiled entrypoints with their typed contracts. A theorem says what a pass means. [The main theorem](compiler.md#the-main-theorem). Limit: it holds under stated assumptions and for a [listed set of operations](compatibility/compositions.md#state-effects). Two of the 33 use a weaker form.
+- **Compare.** The [replay](../scripts/proofs/EffectCallReplay.lean) compares 33 compiled entrypoints with their typed contracts. A theorem says what a pass means. [The main theorem](compiler.md#the-main-theorem). Limit: it holds under stated assumptions and for a [listed set of operations](compatibility/compositions.md#state-effects). Two of the 33 need an extra assumption about the call context.
 - **Test.** The test command replays calls through the compiled circuit and tries changed values. [Tests](guide/testing.md). Limit: this is a sample and makes no proof.
-- **Run.** The Rust client can deploy, call and read on a local network. [Local run](guide/localnet.md). One recorded run also [upgraded a contract](development/staged-verifier-upgrade.md). Limit: the local node uses ledger 10.1.0.0-rc.0, not the target version.
+- **Run.** The Rust client can deploy, call and read on a local network. [Local run](guide/localnet.md). One recorded run also [replaced a verifier](development/staged-verifier-upgrade.md). Limit: the local node uses ledger 10.1.0.0-rc.0, not the target version.
 
 ## Outstanding
 
 - The comparison of source and circuit runs by script, not inside the compiler. It runs as a compiled Lean program. [Lean's kernel](trust.md#in-lean), the part that accepts or refuses proofs, does not confirm its result.
-- Most calls in our [examples](../examples/README.md) are outside this comparison. The main reasons are Poseidon hashes, Merkle trees, coins, and byte strings of another length than 32. We have no counted table yet.
+- The comparison does not cover all [example calls](../examples/README.md). [Limits](compatibility/compositions.md#state-effects) include Poseidon hashes, Merkle tree operations, sending or minting coins, and byte strings of lengths other than 32. We have no counted table yet.
 - The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit.
 - No proof says that our model of a circuit row equals Midnight's circuit. [What the tests compare](trust.md#our-models-of-midnight)
-- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes its ledger reads. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
-- No proof covers the first state on the ledger or the installed key. We read both back and compare them.
+- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes ledger reads for successful calls under the stated assumptions. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
+- No proof covers the first state on the ledger or the installed key. We check both by reading them back in deployment tests.
 - Our [list of requirements](compatibility/native-220.md) shows which ones have accepted evidence for the target. Much evidence for the hosts [must be collected again](development/typescript-sdk-replay.md#runs-not-repeated-on-the-current-build).
 - The target is a release candidate, not a final version.
 - There is no independent audit.
