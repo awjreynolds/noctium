@@ -1,0 +1,59 @@
+import Noctium.Testing.Hash
+
+namespace Noctium.Testing
+
+structure Record where
+  json : Lean.Json
+  changes : Hash.Fetch → IO (List Lean.Json)
+  refusalMessage : Option String := none
+  contractName : Option String := none
+
+def Record.replayJson (row : Record) : Lean.Json :=
+  match row.contractName with
+  | some name => row.json.setObjVal! "contract" (.str name)
+  | none => row.json
+
+def Record.localnetJson (row : Record) : Lean.Json :=
+  match row.refusalMessage with
+  | some message => row.json.setObjVal! "message" (.str message)
+  | none => row.json
+
+structure TestState where
+  calls : Array Record
+  seconds : Option Nat := none
+  hashes : Hash.Table := {}
+
+abbrev Check := StateT TestState (ExceptT String Hash.Pending)
+
+def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) := do
+  let (result, state) ← Hash.offline (StateT.run check { calls }).run
+  return (result, state.calls)
+
+def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
+  Prod.fst <$> check.run calls
+
+def warp (seconds : Nat) : Check Unit := do
+  unless seconds < 2 ^ 64 do throw "block time must fit UInt 64 seconds"
+  if let some previous := (← get).seconds then
+    if seconds < previous then
+      throw s!"block time cannot go backwards from {previous} to {seconds} seconds"
+  modify fun state => { state with seconds := some seconds }
+
+def sampleSize := 4
+
+def changedCalls (calls : Array Record) (fetch : Hash.Fetch) : IO (Array Lean.Json) := do
+  let mut sampled : List (String × String) := []
+  let mut result := #[]
+  for call in calls do
+    let field := fun name => ((call.json.getObjVal? name).toOption.getD .null).compress
+    let operation := call.contractName.getD "" ++ "." ++ field "operation"
+    let key := field "before" ++ field "inputs" ++ field "blockTimeSeconds"
+    let known := sampled.filter (·.1 == operation)
+    if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
+      sampled := (operation, key) :: sampled
+      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes fetch).toArray))
+    else
+      result := result.push call.replayJson
+  return result
+
+end Noctium.Testing

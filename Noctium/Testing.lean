@@ -1,5 +1,5 @@
 import Noctium.EntryPointHash
-import Noctium.Testing.Hash
+import Noctium.Testing.Check
 import Noctium.Compile.Witness
 import Noctium.Frontend
 
@@ -58,29 +58,6 @@ private def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerS
   let number := ((call.entry.effects.take i).filterMap (refusalField kind)).length + 1
   return Lean.Json.mkObj [("field", .str field), ("number", Lean.toJson number)]
 
-structure Record where
-  json : Lean.Json
-  changes : Hash.Fetch → IO (List Lean.Json)
-  refusalMessage : Option String := none
-  contractName : Option String := none
-
-def Record.replayJson (row : Record) : Lean.Json :=
-  match row.contractName with
-  | some name => row.json.setObjVal! "contract" (.str name)
-  | none => row.json
-
-def Record.localnetJson (row : Record) : Lean.Json :=
-  match row.refusalMessage with
-  | some message => row.json.setObjVal! "message" (.str message)
-  | none => row.json
-
-structure TestState where
-  calls : Array Record
-  seconds : Option Nat := none
-  hashes : Hash.Table := {}
-
-abbrev Check := StateT TestState (ExceptT String Hash.Pending)
-
 private def fetchHash (runner : String) (fields : List Nat) : IO Nat := do
   let response ← IO.Process.output { cmd := runner, args := #["test-hash"] }
     (some (Lean.toJson (fields.map toString)).compress)
@@ -92,20 +69,6 @@ def Check.runNative (check : Check α) (calls : Array Record) (runner : String) 
   Hash.resolve (fetchHash runner) fun hashes =>
     (StateT.run check { calls, hashes }).run.map fun result =>
       result.map fun (value, state) => (value, state.calls)
-
-def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) := do
-  let (result, state) ← Hash.offline (StateT.run check { calls }).run
-  return (result, state.calls)
-
-def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
-  Prod.fst <$> check.run calls
-
-def warp (seconds : Nat) : Check Unit := do
-  unless seconds < 2 ^ 64 do throw "block time must fit UInt 64 seconds"
-  if let some previous := (← get).seconds then
-    if seconds < previous then
-      throw s!"block time cannot go backwards from {previous} to {seconds} seconds"
-  modify fun state => { state with seconds := some seconds }
 
 private def updateCalls (f : Array Record → Array Record) : Check Unit :=
   modify fun state => { state with calls := f state.calls }
@@ -405,22 +368,8 @@ def stateMachine (name : String) (initial : σ) (actions : List α)
             "\n  public actions: " ++ String.intercalate " -> " history
         throw s!"step {index}: {reason}{trace}", none, none⟩
 
-def sampleSize := 4
-
-def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) := do
-  let mut sampled : List (String × String) := []
-  let mut result := #[]
-  for call in calls do
-    let field := fun name => ((call.json.getObjVal? name).toOption.getD .null).compress
-    let operation := call.contractName.getD "" ++ "." ++ field "operation"
-    let key := field "before" ++ field "inputs" ++ field "blockTimeSeconds"
-    let known := sampled.filter (·.1 == operation)
-    if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
-      sampled := (operation, key) :: sampled
-      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes (fetchHash runner)).toArray))
-    else
-      result := result.push call.replayJson
-  return result
+def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) :=
+  changedCalls calls (fetchHash runner)
 
 private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
   let "call" :: number :: _ := message.splitOn " " | return message
