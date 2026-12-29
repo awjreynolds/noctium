@@ -164,11 +164,13 @@ function sourceTests(work: string, search: string): { tests: object[], calls: Ca
 }
 
 function moduleFacts(modules: string[], work: string, search: string) {
-  const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, ...modules],
-    { ...process.env, LEAN_PATH: search }).split("\n")
-  if (lines.length !== 2) fail("expected two rows of module facts")
-  const [proved, read] = lines.map(line => exact(line, "module facts"))
-  return modules.map(name => ({ name, ...proved[name], ...read[name] }))
+  return modules.map(name => {
+    const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, name, ...modules],
+      { ...process.env, LEAN_PATH: search }).split("\n")
+    if (lines.length !== 2) fail("expected two rows of module facts for " + name)
+    const [proved, read] = lines.map(line => exact(line, "module facts"))
+    return { name, ...proved, ...read }
+  })
 }
 
 export function replayCounts(calls: Call[], operation: string): Counts {
