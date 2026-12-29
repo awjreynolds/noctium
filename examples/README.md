@@ -212,7 +212,7 @@ What carries each sentence:
 | 4. | Proof about the circuit file |
 | 5. | Read back from the network, not proved |
 
-The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md#a-rule-of-eitherkey-that-was-changed-later) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
+The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
 
 Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. Every code with one of the two fingerprints works. A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 
