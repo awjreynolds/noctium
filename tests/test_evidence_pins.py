@@ -696,8 +696,8 @@ class DryStart(Repository):
         tools = {name: {} for name in GRAPH} | {"R3": {"cargo": {"scripts/proofs/compare.py"}}}
         if evidence_overlap.SANDBOX.is_file():
             self.refuse('Declare "cargo"', "R3", tools=tools)
-        else:
-            self.assertEqual(self.start(tools=tools)[0], set())
+        with patch.object(evidence_overlap, "SANDBOX", self.root / "no-sandbox"):
+            self.refuse("missing cargo overlap", "R3", tools=tools)
         self.assertEqual(self.start(tools=tools, graph=GRAPH | {"R3": GRAPH["R3"] | {"overlap": ["cargo"]}})[0], set())
 
     def test_a_missing_image_compact_tool_or_helper_is_a_fault(self):
