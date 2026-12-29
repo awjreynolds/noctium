@@ -664,9 +664,12 @@ def tests : List Test := [
     def test_record(self):
         with linked_repository("records-") as work:
             (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
-            (work / "Tests.lean").write_text(DEADLINE_TESTS + CAPTURE)
+            evidence = '#eval Noctium.Testing.run tests "out" "runtime/target/debug/noctium-replay" (some "evidence.json")\n'
+            (work / "Tests.lean").write_text(DEADLINE_TESTS + CAPTURE + evidence)
             result = shell("noctium compile Contract.lean --output out && noctium test", work)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            summary = json.loads((work / "evidence.json").read_text())
+            self.assertEqual((summary["calls"], summary["refusedDeployments"]), (2, 1))
             deployment, early, due = [
                 row for line in result.stdout.splitlines() if line.startswith("TRACE ")
                 for row in json.loads(line[6:])
