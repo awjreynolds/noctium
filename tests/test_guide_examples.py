@@ -460,6 +460,8 @@ class ReplayTime(unittest.TestCase):
             project = Path(folder)
             (project / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
             (project / "Tests.lean").write_text(DEADLINE_TESTS)
+            fields = json.loads((ROOT / "scripts/Brief.json").read_text())
+            (project / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Deadline test")))
             report = project / "report.json"
             result = noctium("report", project, "--output", report)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
