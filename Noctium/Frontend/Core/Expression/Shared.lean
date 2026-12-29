@@ -347,12 +347,17 @@ private def freshBinderName (written : String) (values : List (TSyntax `term)) :
     suffix := suffix + 1
   return candidate
 
+def freshBinder (env : Bindings) (written : String) (type : Ty) (values : List (TSyntax `term)) :
+    CommandElabM (TSyntax `term × TSyntax `term) := do
+  let name := stringTerm (← freshBinderName written (env.map (·.2.2) ++ values))
+  return (name, ← `(Noctium.Expr.ref (ty := $(← tyTerm type)) $name))
+
 def bindExpression (env : Bindings) (written : String) (type : Ty)
     (value : TSyntax `term) (values : List (TSyntax `term))
     (body : TSyntax `term → CommandElabM (α × TSyntax `term)) :
     CommandElabM (α × TSyntax `term) := do
-  let name := stringTerm (← freshBinderName written (env.map (·.2.2) ++ values))
-  let (result, body) ← body (← `(Noctium.Expr.ref (ty := $(← tyTerm type)) $name))
+  let (name, reference) ← freshBinder env written type values
+  let (result, body) ← body reference
   return (result, ← `(Noctium.Expr.letE $name $value $body))
 
 def diagnosticType : Ty → String
@@ -431,57 +436,122 @@ inductive NominalMode
   | ignored
   | uint
   | field
+  deriving BEq
 
 def enumForOrdinal (ordinal : Option NominalUIntType) : CommandElabM (Option NominalEnumType) := do
   let some ordinal := ordinal | return none
   let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
   return (registry.find? (·.2.ordinalType == ordinal)).map Prod.snd
 
+structure MeasuredTrace where
+  leaf : LeafTrace
+  measured : _root_.Bool := Bool.true
+  deriving Inhabited
+
+def MeasuredTrace.join (left right : MeasuredTrace) : MeasuredTrace :=
+  {leaf := left.leaf.join right.leaf, measured := left.measured || right.measured}
+
+def MeasuredTrace.append (left : MeasuredTrace) (leftLength rightLength : Nat)
+    (right : MeasuredTrace) : MeasuredTrace :=
+  if left.measured && right.measured then
+    {leaf := left.leaf.append leftLength rightLength right.leaf}
+  else if left.leaf matches .raw && right.leaf matches .raw then
+    {leaf := .raw, measured := Bool.false}
+  else {leaf := .undetermined, measured := Bool.false}
+
+def MeasuredTrace.reverse (trace : MeasuredTrace) : MeasuredTrace :=
+  {trace with leaf := trace.leaf.reverse}
+
+def measuredTraces (traces : List (String × LeafTrace)) : List (String × MeasuredTrace) :=
+  traces.map fun (name, leaf) => (name, {leaf})
+
 structure NameScope where
   bindings : Bindings
   nominalUInts : List (String × Option NominalUIntType) := []
   nominalFields : List (String × Option NominalFieldType) := []
-  traces : List (String × LeafTrace) := []
+  traces : List (String × MeasuredTrace) := []
   mode : NominalMode := .ignored
 
 structure Checked where
   type : Ty
   term : TSyntax `term
   nominal : Option NominalType
-  trace : LeafTrace
+  trace : MeasuredTrace
   deriving Inhabited
 
-abbrev Walk := NameScope → Surface.Tree → CommandElabM Checked
+structure Reading (α : Type) where
+  top : α
+  uint : Except Exception α
+  plain : Except Exception α
+  deriving Inhabited
 
-def Checked.named (type : Ty × Option NominalType) (term : TSyntax `term) (trace : LeafTrace) :
+abbrev Walk := NameScope → Surface.Tree → CommandElabM (Reading Checked)
+
+abbrev Visit := Surface.Tree → CommandElabM Checked
+
+private def completed : Except Exception α → CommandElabM α
+  | .ok value => pure value
+  | .error error => throw error
+
+private def attempt (action : CommandElabM α) : CommandElabM (Except Exception α) := do
+  try return .ok (← action) catch error => return .error error
+
+def Reading.at (reading : Reading α) : NominalMode → CommandElabM α
+  | .ignored => completed reading.plain
+  | .uint => completed reading.uint
+  | .field => pure reading.top
+
+private def Reading.same (value : α) : Reading α := {top := value, uint := .ok value, plain := .ok value}
+
+def NameScope.read (scope : NameScope) (rule : NominalMode → CommandElabM α → CommandElabM α) :
+    CommandElabM (Reading α) := do
+  let plain := rule .ignored (throwError "a plain rule has no simpler reading")
+  let .ignored := scope.mode | do
+    let plain ← attempt plain
+    let uint := rule .uint (completed plain)
+    let .field := scope.mode | do
+      let top ← uint
+      return {top, uint := .ok top, plain}
+    let uint ← attempt uint
+    return {top := ← rule .field (completed uint), uint, plain}
+  return .same (← plain)
+
+def Checked.named (type : Ty × Option NominalType) (term : TSyntax `term) (trace : MeasuredTrace) :
     Checked :=
   {type := type.1, term, nominal := type.2, trace}
 
 def Checked.moved (value : Checked) (operation : Helpers.BytesOp) : LeafTrace :=
   match value.trace with
-  | .raw => .raw
-  | trace => .ofBytesOp operation [trace]
+  | {leaf := .raw, ..} => .raw
+  | {leaf, measured} => if measured then .ofBytesOp operation [leaf] else .undetermined
 
-def raw (value : Ty × TSyntax `term) : Checked := .named (value.1, none) value.2 .raw
+def raw (value : Ty × TSyntax `term) : Checked :=
+  .named (value.1, none) value.2 {leaf := .raw, measured := value.1.isBytes}
 
 def NameScope.bind (scope : NameScope) (name : String) (value : Checked) (reference : TSyntax `term) :
-    NameScope := {scope with
-  bindings := (name, value.type, reference) :: scope.bindings
-  nominalUInts := (name, match value.nominal with | some (.uint type) => some type | _ => none) ::
-    scope.nominalUInts.filter (·.1 != name)
-  nominalFields := (name, match value.nominal with | some (.field type) => some type | _ => none) ::
-    scope.nominalFields.filter (·.1 != name)
-  traces := (name, value.trace) :: scope.traces}
+    NameScope :=
+  let scope := {scope with
+    bindings := (name, value.type, reference) :: scope.bindings
+    traces := (name, value.trace) :: scope.traces}
+  match scope.mode, value.nominal with
+  | .ignored, _ => scope
+  | .uint, nominal =>
+    let nominal := match nominal with | some (.uint type) => some type | _ => none
+    {scope with nominalUInts := (name, nominal) :: scope.nominalUInts.filter (·.1 != name)}
+  | .field, nominal =>
+    let nominal := match nominal with | some (.field type) => some type | _ => none
+    {scope with nominalFields := (name, nominal) :: scope.nominalFields.filter (·.1 != name)}
 
-def NameScope.nominal? (scope : NameScope) (name : String) : Option NominalType :=
-  match scope.mode with
+def NameScope.nominal? (scope : NameScope) (mode : NominalMode) (name : String) :
+    Option NominalType :=
+  match mode with
   | .ignored => none
   | .uint => (scope.nominalUInts.lookup name).join.map .uint
   | .field => (scope.nominalFields.lookup name).join.map .field
 
-def NameScope.readType (scope : NameScope) (type : TSyntax `nltype) :
+def readTypeIn (type : TSyntax `nltype) (mode : NominalMode) :
     CommandElabM (Ty × Option NominalType) := do
-  match scope.mode with
+  match mode with
   | .ignored => pure (← readTy type, none)
   | .uint =>
     let source ← readCircuitSourceType type
@@ -524,27 +594,50 @@ def requireSameNominal (site : Syntax) (left right : Checked)
     | _ => "nominal UInt"
   throwErrorAt site (message kind)
 
-def withoutFields (walk : Walk) (scope : NameScope) (site : Surface.Tree)
-    (rule : CommandElabM Checked) : CommandElabM Checked := do
-  let .field := scope.mode | rule
+def NameScope.within (scope : NameScope) (site : Syntax) : NameScope :=
+  match scope.mode with
+  | .uint => if scope.mentionsUInt site then scope else {scope with mode := .ignored}
+  | .ignored | .field => scope
+
+def withoutFields (scope : NameScope) (site : Surface.Tree)
+    (rule : NameScope → CommandElabM (Reading Checked)) : CommandElabM (Reading Checked) := do
+  let .field := scope.mode | rule (scope.within site)
   if scope.mentionsField site then
     throwErrorAt site "nominal Field values require an explicit cast before this operation"
-  walk {scope with mode := .uint} site
+  let found ← rule ({scope with mode := .uint}.within site)
+  pure {found with top := {found.top with nominal := none}}
 
 def withoutNominals (walk : Walk) (scope : NameScope) (site : Surface.Tree)
-    (rule : Lower → CommandElabM Checked) : CommandElabM Checked :=
-  withoutFields walk scope site do
+    (rule : Visit → Lower → CommandElabM Checked) : CommandElabM (Reading Checked) :=
+  withoutFields scope site fun scope => do
     if let .uint := scope.mode then
       throwErrorAt site "nominal UInt values require an explicit cast before this operation"
-    rule fun source => do
-      let value ← walk scope source
+    let visit := fun source => return (← walk scope source).top
+    let lower := fun source => do
+      let value ← visit source
       pure (value.type, value.term)
+    return .same (← rule visit lower)
 
-def walkAs (walk : Walk) (scope : NameScope) (source : Surface.Tree) (type : Ty) :
-    CommandElabM Checked := do
+def visitAs (visit : Visit) (source : Surface.Tree) (type : Ty) : CommandElabM Checked := do
   if let some numeral ← numeralAs? source type then return raw (type, numeral)
-  let value ← walk scope source
+  let value ← visit source
   pure {value with type, term := ← coerceExpression source value.type type value.term}
+
+def NameScope.towards (scope : NameScope) (source : Syntax) (target : CircuitSourceType) : NameScope :=
+  let mode := if target.nominalField.isSome || scope.mentionsField source then .field
+    else if target.nominalUInt.isSome || scope.mentionsUInt source then .uint
+    else .ignored
+  {scope with mode}
+
+def refuseNominal (site : Syntax) (found expected : Option NominalType) : CommandElabM Unit := do
+  for nominal in [found, expected] do
+    if let some (.uint ordinal) := nominal then
+      if (← enumForOrdinal (some ordinal)).isSome then throwErrorAt site
+        "enum values must match the declared enum type. Use an explicit cast to store an ordinal"
+  let kind := match expected <|> found with
+    | some (.field _) => "nominal Field"
+    | _ => "nominal UInt"
+  throwErrorAt site s!"{kind} values require an explicit cast and must match the target type"
 
 def nativeExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
   | [] => `(([] : List (Noctium.Expr Noctium.Ty.native)))

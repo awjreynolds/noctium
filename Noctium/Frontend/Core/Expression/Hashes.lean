@@ -166,8 +166,8 @@ private def lowerTransientValue (lower : Lower) (source : Source) : CommandElabM
   pure (.native, ← `(Noctium.Expr.transientHash [$value]))
 
 def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Source) :
-    CommandElabM Checked :=
-  withoutNominals walk scope site fun lower => do
+    CommandElabM (Reading Checked) :=
+  withoutNominals walk scope site fun _ lower => do
     match form with
     | .poseidon2 domain left right => do
       let left ← lowerAs lower left .native
@@ -197,7 +197,7 @@ def lowerHash (walk : Walk) (scope : NameScope) (site : Source) (form : Hash Sou
       let nonce ← lowerAs lower nonce (.bytes 32)
       pure (raw (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce)))
     | .burnKey => pure (.named (.bytes 32, none) (← `(Noctium.shieldedBurnAddress.recipient))
-        (.ofRole (.nominal .zswapCoinPublicKey)))
+        {leaf := .ofRole (.nominal .zswapCoinPublicKey)})
 
 def hashMayFail (mayFail : Tree → _root_.Bool) : Hash Tree → _root_.Bool
   | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value

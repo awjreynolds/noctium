@@ -259,8 +259,26 @@ SHADOWED = {
     "call": [["helper", "score"], ["helper", "number"], ["helper", "pair"], ["helper", "small, small"],
              ["helper", "witness FormCases.lookup(number)"], ["FormCases.helper", "small"]],
 }
+FIELD_SCOPE = [
+    "default(FormCases.Score)", "add(score, score)", "select(flag, score, score)", "eq(score, score)",
+    "select(flag, score, small)", "add(cast(UInt 8, score), small)", "add(amount, amount)",
+    "eq(serialize(score, 3), serialize(score, 3))", "let held := score in add(held, held)",
+    "let held := add(score, score) in select(eq(small, small), held, held)",
+    "let score := small in add(score, score)",
+    "select(flag, let held := score in add(held, held), score)",
+]
+WITHIN_ADDITION = [
+    "let held := add(score, score) in cast(UInt 8, held)", "let held := score in cast(UInt 8, held)",
+    "select(eq(serialize(score, 3), serialize(score, 3)), small, small)",
+    "let kept := amount in let held := score in add(held, held)",
+]
+UNMEASURED = "foreignToBytes(secp256k1Base(0))"
 ONCE = {
     **SHADOWED,
+    "let": [*SHADOWED["let"], *(["kept", "amount", body] for body in FIELD_SCOPE)],
+    "add(": [[value, "small"] for value in WITHIN_ADDITION],
+    "sliceBytes(": [[f"concatBytes({UNMEASURED}, shieldedBurnKey())", "32", "64"],
+                    ["concatBytes(digest, shieldedBurnKey())", "32", "64"]],
     "ite(": [["flag", value, 'bytes32("")'] for value in NOMINAL_BYTES],
     "if": [["flag", 'bytes32("")', value] for value in NOMINAL_BYTES],
     "eq(": [[value, 'bytes32("")'] for value in NOMINAL_BYTES],

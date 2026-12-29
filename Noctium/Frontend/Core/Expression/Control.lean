@@ -1,36 +1,29 @@
 import Noctium.Frontend.Core.Expression.ControlCommitment
+import Noctium.Frontend.Core.Expression.ControlScope
 
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
 private abbrev Source := Surface.Tree
 
+private def wrapped (scope : NameScope) (value : Reading Checked)
+    (wrap : TSyntax `term → CommandElabM (TSyntax `term)) : CommandElabM (Reading Checked) :=
+  scope.read fun mode _ => do
+    let value ← value.at mode
+    pure {value with term := ← wrap value.term}
+
 def lowerControl (walk : Walk) (scope : NameScope) (site : Source) :
-    Control Source → CommandElabM Checked
-  | .name name => do
-    let key := name.getId.toString
-    let some (_, type, term) := scope.bindings.find? (·.1 == key)
-      | throwErrorAt name
-          s!"unknown Noctium value '{name.getId}'{spellingHint key (scope.bindings.map Prod.fst)}"
-    pure (.named (type, scope.nominal? key) term ((scope.traces.lookup key).getD .raw))
-  | .binding name source body => do
-    let value ← walk scope source
-    let name := name.getId.toString
-    let (body, term) ← bindExpression scope.bindings name value.type value.term [] fun reference => do
-      let body ← walk (scope.bind name value reference) body
-      pure (body, body.term)
-    pure {body with term}
-  | .assertThen condition _ body => withoutFields walk scope site do
-    let condition ← walkAs walk scope condition .bool
-    let body ← walk scope body
-    pure {body with term := ← `(Noctium.Expr.assertE $(condition.term) $(body.term))}
+    Control Source → CommandElabM (Reading Checked)
+  | .name name => lowerName scope name
+  | .binding name source body => lowerBinding walk scope name.getId.toString source body
+  | .assertThen condition _ body => withoutFields scope site fun scope =>
+    lowerAssertion walk scope condition body
   | .disclose value => do
-    let value ← walk scope value
-    pure {value with term := ← `(Noctium.Expr.disclose $(← spanTerm site) $(value.term))}
+    wrapped scope (← walk scope value) fun term => do
+      `(Noctium.Expr.disclose $(← spanTerm site) $term)
   | .copyValue value => do
-    let value ← walk scope value
-    pure {value with term := ← `(Noctium.Expr.copyValue $(value.term))}
-  | .commitment form => withoutNominals walk scope site fun lower =>
+    wrapped scope (← walk scope value) fun term => `(Noctium.Expr.copyValue $term)
+  | .commitment form => withoutNominals walk scope site fun _ lower =>
     raw <$> lowerCommitment scope.bindings lower form site
   | .call function _ =>
     let name := function.getId.toString

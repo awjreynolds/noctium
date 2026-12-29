@@ -44,56 +44,33 @@ private def nominalArithmetic (site : Source) (operation : ScalarPolicy.Binary)
     let (type, term) ← rawArithmetic site operation site site (left.type, left.term)
       (right.type, right.term)
     unless type == .native do throwErrorAt site "nominal Field arithmetic requires Native operands"
-    pure (.named (type, nominal) term .raw)
+    pure (.named (type, nominal) term {leaf := .raw, measured := Bool.false})
   | .uint {maximum, ..} => do
     unless left.type == .uint maximum && right.type == .uint maximum do
       throwErrorAt site "nominal UInt arithmetic operands do not match their declared bound"
     let (_, term) ← rawArithmetic site operation site site (left.type, left.term)
       (right.type, right.term)
     let term ← `(Noctium.Expr.cast $(← tyTerm (.uint maximum)) $term)
-    pure (.named (.uint maximum, nominal) term .raw)
+    pure (.named (.uint maximum, nominal) term {leaf := .raw, measured := Bool.false})
 
 def lowerArithmetic (walk : Walk) (scope : NameScope) (site : Source)
     (operation : ScalarPolicy.Binary) (leftSource rightSource : Source) :
-    CommandElabM Checked := do
+    CommandElabM (Reading Checked) := do
   let left ← walk scope leftSource
   let right ← walk scope rightSource
-  requireNumeric site left
-  requireNumeric site right
-  requireSameNominal site left right
-    fun kind => s!"{kind} arithmetic requires matching nominal operands"
-  if let some nominal := left.nominal then
-    return ← nominalArithmetic site operation nominal left right
-  match scope.mode with
-  | .ignored =>
-    raw <$> rawArithmetic site operation leftSource rightSource (left.type, left.term)
-      (right.type, right.term)
-  | .uint => walk {scope with mode := .ignored} site
-  | .field => walk {scope with mode := .uint} site
-
-def lowerCast (walk : Walk) (scope : NameScope) (site : Source) (target : TSyntax `nltype)
-    (value : Source) : CommandElabM Checked := do
-  let target ← scope.readType target
-  let type := target.1
-  let ofField := match scope.mode with
-    | .field => Bool.true
-    | .ignored | .uint => Bool.false
-  if let some number := value.numeral? then
-    if takesNumeral type && (!ofField || type == .native) then
-      return .named target (← numeralTerm number type) .raw
-  let value ← walk scope value
-  if ofField then
-    unless value.type == .native && type == .native do
-      throwErrorAt site "nominal Field casts require Native representation"
-  if type.isOpaqueBytes || value.type.isOpaqueBytes then
-    throwErrorAt site "OpaqueBytes do not support scalar casts"
-  if type.isOpaqueString || value.type.isOpaqueString then
-    throwErrorAt site "OpaqueString does not support scalar casts"
-  if type.isJubjub || value.type.isJubjub || type.isForeign || value.type.isForeign then
-    throwErrorAt site "curve values require explicit typed conversions"
-  if type.isBytes || value.type.isBytes then
-    throwErrorAt site "byte strings do not support scalar casts"
-  pure (.named target (← `(Noctium.Expr.cast $(← tyTerm type) $(value.term)))
-    (if type == .bool then .raw else value.trace))
+  scope.read fun mode simpler => do
+    let left ← left.at mode
+    let right ← right.at mode
+    requireNumeric site left
+    requireNumeric site right
+    requireSameNominal site left right
+      fun kind => s!"{kind} arithmetic requires matching nominal operands"
+    if let some nominal := left.nominal then
+      return ← nominalArithmetic site operation nominal left right
+    match mode with
+    | .ignored =>
+      raw <$> rawArithmetic site operation leftSource rightSource (left.type, left.term)
+        (right.type, right.term)
+    | .uint | .field => return {← simpler with nominal := none}
 
 end Noctium.Frontend.Core.Internal

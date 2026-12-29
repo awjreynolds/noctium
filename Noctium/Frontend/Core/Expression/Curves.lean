@@ -162,8 +162,8 @@ private def lowerEd25519 (lower : Lower) (site message r s key : Source) :
   pure (.bool, ← `(Noctium.Crypto.ed25519Verify $message $r $s $key))
 
 def lowerCurve (walk : Walk) (scope : NameScope) (site : Source) (form : Curve Source) :
-    CommandElabM Checked :=
-  withoutNominals walk scope site fun lower => do
+    CommandElabM (Reading Checked) :=
+  withoutNominals walk scope site fun visit lower => do
     match form with
     | .jubjubUnary operation value => raw <$> lowerJubjubUnary lower operation value
     | .jubjubBinary operation left right => raw <$> lowerJubjubBinary lower operation left right
@@ -187,11 +187,11 @@ def lowerCurve (walk : Walk) (scope : NameScope) (site : Source) (form : Curve S
       let operation ← foreignBinaryOpTerm operation
       pure (raw (result, ← `(Noctium.Expr.foreignBinary $operation $(left.2) $(right.2))))
     | .toBytes value =>
-      let value ← walk scope value
+      let value ← visit value
       let .foreign kind := value.type
         | throwErrorAt site "foreignToBytes requires a foreign curve value"
       pure (.named (.bytes kind.byteLength, none) (← `(Noctium.Expr.foreignToBytes $(value.term)))
-        (value.moved (.foreignToBytes kind)))
+        {leaf := value.moved (.foreignToBytes kind), measured := value.trace.measured})
     | .ecdsa curve digest r s key => raw <$> lowerEcdsa lower curve site digest r s key
     | .schnorr messages announcement response key =>
       raw <$> lowerSchnorr lower scope.bindings site messages (announcement, response, key)

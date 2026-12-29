@@ -744,55 +744,40 @@ private partial def hasPartialScalar (stx : Tree) : _root_.Bool :=
   | .aggregate form => aggregateMayFail form
   | .unknown => Bool.false
 
-private partial def walk (scope : NameScope) (source : Tree) : CommandElabM Checked := do
-  let isCast := match source.form with
-    | .number (.cast ..) => Bool.true
-    | _ => Bool.false
-  if let .uint := scope.mode then
-    if !isCast && !scope.mentionsUInt source.source then
-      return ← walk {scope with mode := .ignored} source
+private partial def walk (scope : NameScope) (source : Tree) : CommandElabM (Reading Checked) := do
+  let scope := match source.form with
+    | .number (.cast ..) => scope
+    | _ => scope.within source
   match source.form with
   | .number form => lowerNumber walk scope source form
   | .bytes form => lowerBytes walk scope source form
   | .curve form => lowerCurve walk scope source form
   | .hash form => lowerHash walk scope source form
-  | .aggregate form => lowerAggregate walk scope source form
+  | .aggregate form => lowerAggregate scope source form
   | .control form => lowerControl walk scope source form
   | .unknown => throwErrorAt source "unsupported Noctium expression"
 
-private def towards (scope : NameScope) (source : Syntax) (target : CircuitSourceType) : NameScope :=
-  let mode := if target.nominalField.isSome || scope.mentionsField source then .field
-    else if target.nominalUInt.isSome || scope.mentionsUInt source then .uint
-    else .ignored
-  {scope with mode}
+private def checkedPlainly (scope : NameScope) (source : TSyntax `nlexpr) (type : Ty) :
+    CommandElabM Checked :=
+  let visit := fun source => return (← walk {scope with mode := .ignored} source).top
+  visitAs visit (readTree source) type
 
 private def checkedIn (scope : NameScope) (source : TSyntax `nlexpr) (target : CircuitSourceType) :
     CommandElabM Checked := do
-  let scope := towards scope source target
+  let scope := scope.towards source target
   let expected := match scope.mode with
     | .field => target.nominalField.map NominalType.field
     | .uint => target.nominalUInt.map .uint
     | .ignored => none
   let value ← if let some numeral ← numeralAs? (readTree source) target.type then
       pure (raw (target.type, numeral))
-    else walk scope (readTree source)
+    else pure (← walk scope (readTree source)).top
   unless value.nominal == expected do refuseNominal source value.nominal expected
   pure {value with
     type := target.type, term := ← coerceExpression source value.type target.type value.term}
-where
-  refuseNominal (site : Syntax) (found expected : Option NominalType) := do
-    for nominal in [found, expected] do
-      if let some (.uint ordinal) := nominal then
-        if (← enumForOrdinal (some ordinal)).isSome then throwErrorAt site
-          "enum values must match the declared enum type. Use an explicit cast to store an ordinal"
-    let kind := match expected <|> found with
-      | some (.field _) => "nominal Field"
-      | _ => "nominal UInt"
-    throwErrorAt site s!"{kind} values require an explicit cast and must match the target type"
-
 private def checkedExpression (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) :
     CommandElabM (TSyntax `term) :=
-  return (← checkedIn {bindings := env} stx {type := ty}).term
+  return (← checkedPlainly {bindings := env} stx ty).term
 
 private abbrev CircuitNominalEnv := List (String × Option NominalUIntType)
 
@@ -1142,8 +1127,14 @@ initialize assertionRegistry : SimplePersistentEnvExtension
 
 private def circuitScope (env : Bindings) (nominalUInts : CircuitNominalEnv)
     (nominalFields : List (String × Option NominalFieldType)) (contractRefs : List (String × Name))
-    (traces : List (String × LeafTrace)) : NameScope :=
-  {bindings := env, nominalUInts, nominalFields, traces := withContractAddresses contractRefs traces}
+    (traces : List (String × LeafTrace)) : NameScope := {
+  bindings := env, nominalUInts, nominalFields
+  traces := measuredTraces (withContractAddresses contractRefs traces)}
+
+private def checkedCircuitValue (scope : NameScope) (contractRefs : List (String × Name))
+    (value : TSyntax `nlexpr) (target : CircuitSourceType) : CommandElabM Checked :=
+  if target.nominalField.isSome || scope.mentionsField value then checkedIn scope value target
+  else checkedValue scope contractRefs value target
 
 private structure LedgerFunction where
   name : Name
@@ -1356,7 +1347,8 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
         let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar (readTree value)
-        let checked ← checkedValue (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
+        let checked ← checkedCircuitValue
+          (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
         let value := checked.term
         if retain then
@@ -1370,7 +1362,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
           | _ =>
             constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
-        traces := (id.getId.toString, checked.trace) :: traces
+        traces := (id.getId.toString, checked.trace.leaf) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
         nominalEnumEnv := bindNominalEnum nominalEnumEnv id.getId.toString sourceType.nominalEnum
@@ -1379,8 +1371,9 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
       | `(nlcstmt| assert $value:nlexpr, $_:str) =>
         let value ← resolveCircuitTupleProjections tupleInputs value
-        constraints := constraints.push (← checkedSourceValue env nominalEnv contractRefEnv value
-          {type := .bool} nominalFieldEnv)
+        constraints := constraints.push (← checkedCircuitValue
+          (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
+          contractRefEnv value {type := .bool}).term
       | `(nlcstmt| output $id:ident : $ty:nltype := $value:nlexpr) =>
         if outputInfo.any (fun p => p.1 == id.getId.toString) ||
             inputInfo.any (fun p => p.1 == id.getId.toString) ||
@@ -1394,10 +1387,11 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
-        let checked ← checkedValue (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
+        let checked ← checkedCircuitValue
+          (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
-        unless checked.trace matches .raw do
-          outputTraces := (id.getId.toString, checked.trace) :: outputTraces
+        unless checked.trace.leaf matches .raw do
+          outputTraces := (id.getId.toString, checked.trace.leaf) :: outputTraces
         let value := checked.term
         let span ← spanTerm stmt
         outputs := outputs.push (← `({ name := $(stringTerm id.getId.toString), ty := $tt, value := $value, span := $span : Noctium.Output }))
@@ -1566,10 +1560,10 @@ private def EntryEffects.addressTraces (state : EntryEffects) : List (String × 
 
 private def EntryEffects.scope (state : EntryEffects) : NameScope := {
   bindings := state.env, nominalUInts := state.nominalUIntBindings
-  nominalFields := state.nominalFieldBindings, traces := state.addressTraces}
+  nominalFields := state.nominalFieldBindings, traces := measuredTraces state.addressTraces}
 
 private def EntryEffects.plainScope (state : EntryEffects) : NameScope :=
-  {bindings := state.env, traces := state.addressTraces}
+  {bindings := state.env, traces := measuredTraces state.addressTraces}
 
 private def elaborateLedgerFieldValues (state : EntryEffects) (payload : TSyntax `nlleaves)
     (fields : List (String × Ty)) (fieldTypes : List (String × CircuitSourceType) := []) :
@@ -1699,8 +1693,10 @@ private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
 /-- The address type of an expression, or `none` for raw Bytes32. -/
 private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexpr)
     (operation : String) : CommandElabM (Option NominalBytes32) := do
-  let value ← walk (towards state.scope expression {type := .bytes 32}) (readTree expression)
-  match value.trace.role with
+  let source := readTree expression
+  let value ← try walk state.plainScope source
+    catch _ => walk (state.scope.towards expression {type := .bytes 32}) source
+  match value.top.trace.leaf.role with
   | .nominal type => pure (some type)
   | .raw => pure none
   | .undetermined => throwErrorAt expression
@@ -1837,7 +1833,7 @@ private def merkleLeafValues (state : EntryEffects) (ty : MerkleLeafType)
       let `(nlledgervalue| $value:nlexpr) := payload
         | throwErrorAt payload "fieldless enum MerkleTree leaf expects one enum value"
       let found ← walk {state.scope with mode := .uint} (readTree value)
-      let ordinal := match found.nominal with
+      let ordinal := match found.top.nominal with
         | some (.uint ordinal) => some ordinal
         | _ => none
       let some actual ← enumForOrdinal ordinal
@@ -3127,13 +3123,14 @@ private def plainCoinTerms (env : Bindings) (traces : List (String × LeafTrace)
     CommandElabM ShieldedCoinTerms := do
   let [nonce, color, value] := values
     | throwErrorAt source "a coin record has three fields: nonce, color and value"
-  let field := fun value type => checkedIn {bindings := env, traces} value {type}
+  let field := checkedPlainly {bindings := env, traces := measuredTraces traces}
   let nonce ← field nonce (.bytes 32)
   let color ← field color (.bytes 32)
   let amount ← field value (.uint coinMaximum)
   pure {
     nonce := nonce.term, color := color.term, amount := amount.term
-    nonceTrace := nonce.trace, colorTrace := color.trace, amountTrace := amount.trace}
+    nonceTrace := nonce.trace.leaf, colorTrace := color.trace.leaf
+    amountTrace := amount.trace.leaf}
 
 private def leafExpressions (payload : TSyntax `nlleaves) :
     CommandElabM (List (TSyntax `nlexpr)) := do
@@ -3179,8 +3176,8 @@ private def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term
   let whole := match amount with
     | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
     | _ => _root_.Bool.false
-  let {term := amount, trace := amountTrace, ..} ←
-    checkedIn state.plainScope amount {type := .uint coinMaximum}
+  let {term := amount, trace := {leaf := amountTrace, ..}, ..} ←
+    checkedPlainly state.plainScope amount (.uint coinMaximum)
   let recipient ← coinRecipient state recipient
   let (state, coin) ← state.takeSpendable name
   let (state, self) ← shieldedAddress state span guard
@@ -3227,10 +3224,10 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
     (domain amount nonce : TSyntax `nlexpr) (recipient : Option (TSyntax `nlcoinrecipient))
     (result : TSyntax `ident) : CommandElabM EntryEffects := do
   let domainValue ← checkedExpression state.env domain (.bytes 32)
-  let {term := amount, trace := amountTrace, ..} ←
-    checkedIn state.plainScope amount {type := .uint (2 ^ 64 - 1)}
-  let {term := nonce, trace := nonceTrace, ..} ←
-    checkedIn state.plainScope nonce {type := .bytes 32}
+  let {term := amount, trace := {leaf := amountTrace, ..}, ..} ←
+    checkedPlainly state.plainScope amount (.uint (2 ^ 64 - 1))
+  let {term := nonce, trace := {leaf := nonceTrace, ..}, ..} ←
+    checkedPlainly state.plainScope nonce (.bytes 32)
   let recipient ← recipient.mapM fun source => do
     let recipient ← coinRecipient state source
     if recipient.isOwn then
@@ -4206,9 +4203,9 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
   ensureFresh state.env id
   let name := id.getId.toString
   let interface ← checkedContractRef state.contractRefBindings (readTree source)
-  let scope := towards state.scope source {type := .bool}
+  let scope := state.scope.towards source {type := .bool}
   let scope := if scope.mode matches .field then scope else {scope with mode := .uint}
-  let {type := ty, term := value, nominal, trace} ← walk scope (readTree source)
+  let {type := ty, term := value, nominal, trace} := (← walk scope (readTree source)).top
   let ordinal := match nominal with
     | some (.uint type) => some type
     | _ => none
@@ -4219,7 +4216,7 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     env := (name, ty, value) :: state.env
     nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
     nominalFieldBindings := (name, field) :: state.nominalFieldBindings
-    traces := (name, trace) :: state.traces
+    traces := (name, trace.leaf) :: state.traces
     contractRefBindings := bindContractRef state.contractRefBindings name interface}
   unless hasPartialScalar (readTree source) do return bound
   let guard ← match parent with

@@ -1,4 +1,6 @@
 import Noctium.Frontend.Core.Expression.NumberArithmetic
+import Noctium.Frontend.Core.Expression.NumberCast
+import Noctium.Frontend.Core.Expression.NumberChoice
 import Noctium.Frontend.Core.Expression.NumberJoin
 import Noctium.Frontend.Surface.Number
 import Noctium.GuardedExpression
@@ -28,44 +30,44 @@ private def lowerShortCircuit (lower : Lower) (env : Bindings) (site : Source)
       return (.bool, ← `(Noctium.Expr.select $leftRef (Noctium.Expr.bool Bool.true) $safeRight))
 
 def lowerNumber (walk : Walk) (scope : NameScope) (site : Source) :
-    Number Source → CommandElabM Checked
+    Number Source → CommandElabM (Reading Checked)
   | .cast target value => lowerCast walk scope site target value
   | .arithmetic operation left right => lowerArithmetic walk scope site operation left right
   | .equal left right => lowerEqual walk scope site left right
   | .select condition yes no => lowerSelect walk scope site condition yes no
   | .order comparison left right =>
-    withoutFields walk scope site (lowerOrder walk scope site comparison left right)
-  | .literal value => plain fun _ => do
+    withoutFields scope site fun scope => lowerOrder walk scope site comparison left right
+  | .literal value => plain fun _ _ => do
     let type := Ty.uint value.getNat
     pure (raw (type, ← numeralTerm value type))
-  | .boolean value => plain fun _ => do
+  | .boolean value => plain fun _ _ => do
     pure (raw (.bool, ← if value then `(Noctium.Expr.bool Bool.true)
       else `(Noctium.Expr.bool Bool.false)))
-  | .uint value => plain fun _ => do
+  | .uint value => plain fun _ _ => do
     if let .error message := ScalarPolicy.validate (.uint value.getNat) then
       throwErrorAt site message
     pure (raw (.uint value.getNat, ← `(Noctium.Expr.uint $value $value)))
-  | .inverse source => plain fun _ => do
+  | .inverse source => plain fun visit _ => do
     let {type, term, ..} ← match ← numeralAs? source .native with
       | some numeral => pure (raw (.native, numeral))
-      | none => walk scope source
+      | none => visit source
     unless type == .native || type == .jubjubScalar do
       throwErrorAt site "inv accepts only Native and JubjubScalar values"
     pure (raw (type, ← `(Noctium.Expr.inv $term)))
-  | .gate gate left right => plain fun lower => do
+  | .gate gate left right => plain fun _ lower => do
     let left ← lowerAs lower left .bool
     let right ← lowerAs lower right .bool
     pure (raw (.bool, ← match gate with
       | .conjunction => `(Noctium.Expr.boolAnd $left $right)
       | .disjunction => `(Noctium.Expr.boolOr $left $right)
       | .difference => `(Noctium.Expr.boolXor $left $right)))
-  | .negation value => plain fun lower => do
+  | .negation value => plain fun _ lower => do
     let value ← lowerAs lower value .bool
     pure (raw (.bool, ← `(Noctium.Expr.boolXor $value (Noctium.Expr.bool Bool.true))))
-  | .shortCircuit operation left right => plain fun lower =>
+  | .shortCircuit operation left right => plain fun _ lower =>
     raw <$> lowerShortCircuit lower scope.bindings site operation left right
-  | .conditional .call condition yes no => plain fun _ =>
-    lowerConditional walk scope site condition yes no
+  | .conditional .call condition yes no => plain fun visit _ =>
+    lowerConditional visit scope.bindings site condition yes no
   | .conditional .words _ _ _ | .foreignOperator .. =>
     throwErrorAt site "unsupported Noctium expression"
 where
