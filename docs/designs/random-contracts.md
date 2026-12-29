@@ -6,7 +6,7 @@ Most tested contracts were written by us, so they test what we thought of. This 
 
 | Part | Used for |
 | --- | --- |
-| [`Surface.Form`](../../Noctium/Frontend/Surface/Form.lean) | The expression tree. The generator builds values of it, and a printer writes them as source text. |
+| [`Surface.Form`](../../Noctium/Frontend/Surface/Tree.lean) | The expression tree. The generator builds values of it, and a printer writes them as source text. |
 | `#noctium_compile_target` | The ordinary compiler, from text to the two files |
 | [`Noctium.Testing`](../../Noctium/Testing.lean) | The Lean meaning of a call, and the changed inputs and states of a call |
 | [`noctium-replay`](../../runtime/src/bin/noctium-replay.rs) | The judge |
@@ -17,7 +17,7 @@ Each random decision is a number below a bound. The seed fixes the numbers, and 
 
 A value carries its Noctium type in its Lean type, and tuples, vectors, folds, Maybe and Either take only the element types that the readable syntax supports. So Lean refuses a construction in the generator that breaks these rules. This is no proof that every generated text is valid: ranges, disclosure and conditions that can never hold are left to the compiler. A value also knows whether it holds a private input. It is disclosed before it reaches state, control or a result. When the compiler refuses a generated contract, the run counts the refusal with its message, and the short run expects exactly the refusals that are recorded for its seeds.
 
-A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur.
+A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur, the readable one also with an `if` statement.
 
 The generator also writes down what its text means: values, guards, branches, loops and state, in [Meaning.lean](../../tests/RandomContracts/Meaning.lean) and [World.lean](../../tests/RandomContracts/World.lean). This meaning shares no code with the front end. It is needed because the Lean meaning of a contract starts after the front end. A front end that reads `<=` as `<` gives a wrong contract, and its circuit agrees with it.
 

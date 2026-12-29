@@ -1,5 +1,5 @@
 import Noctium.Field
-import Noctium.IR.Expression
+import Noctium.IR
 import Noctium.EntryPointHash
 import Lean.Data.Json
 

@@ -1,5 +1,5 @@
 import tests.RandomContracts.Choices
-import Noctium.IR.Expression
+import Noctium.IR
 import Noctium.ScalarPolicy
 
 namespace RandomContracts

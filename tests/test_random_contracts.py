@@ -101,6 +101,14 @@ class FailureKinds(unittest.TestCase):
         self.assertEqual(found, ["replay: a change was accepted and not judged"])
 
 
+class Standing(unittest.TestCase):
+    def test_only_a_judged_contract_has_files_to_plant_in(self):
+        refused = {"stage": "frontend", "messages": ["unknown name"]}
+        self.assertEqual(random.standing(refused), "refused")
+        self.assertEqual(random.standing(contract()), "passed")
+        self.assertEqual(random.standing(contract(text=[TEXT])), "failed")
+
+
 class Verdict(unittest.TestCase):
     def known(self, *kinds):
         return {"r1": [command.mark(kind) for kind in kinds]}

@@ -40,6 +40,32 @@ private structure Arguments where
   scope : Scope
   promise : Promise
 
+private structure Arm where
+  lines : Lines := []
+  meaning : Known := fun _ => .number 1
+
+private def arm (scope : Scope) : Gen Arm := do
+  match ← below 3 with
+  | 0 => return {}
+  | 1 => do
+    let type ← scalarType
+    let value ← exact scope type 1
+    let bound ← fresh "v"
+    return ⟨[s!"  let {bound} := {value.tree.text}"], scope.meaning value⟩
+  | _ => do
+    let claim ← exact scope .bool 1
+    let meaning := scope.meaning claim
+    return ⟨[s!"  assert {claim.published.tree.text}, \"arm refused\""], fun names =>
+      (meaning names).onNumber fun held => if held == 1 then .number 1 else .fails⟩
+
+private def branches (scope : Scope) : Gen Arm := do
+  let test ← exact scope .bool 1
+  let yes ← arm scope
+  let no ← arm scope
+  let otherwise := if no.lines.isEmpty then [] else "else" :: no.lines
+  return ⟨[s!"if {test.published.tree.text} then"] ++ yes.lines ++ otherwise ++ ["end"],
+    fun names => (scope.meaning test names).either (yes.meaning names) (no.meaning names)⟩
+
 private def arguments (name : String) (functions : List Function) : Gen Arguments := do
   let values ← inputs
   let readable ← if functions.isEmpty then oneIn 3 else pure true
@@ -54,6 +80,10 @@ private def arguments (name : String) (functions : List Function) : Gen Argument
     lines := lines ++ [s!"let {bound} : {typeText type} := {value.tree.text}"]
     promise := {promise with steps := scope.meaning value :: promise.steps}
     scope := scope.bind bound value
+  if readable && (← oneIn 2) then
+    let both ← branches scope
+    lines := lines ++ both.lines
+    promise := {promise with steps := both.meaning :: promise.steps}
   if ← oneIn 3 then
     let condition ← exact scope .bool 2
     lines := lines ++ [s!"assert {condition.tree.text}, \"input refused\""]

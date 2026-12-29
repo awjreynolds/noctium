@@ -1,5 +1,5 @@
 import Noctium.Frontend.Syntax
-import Noctium.IR.Expression
+import Noctium.IR
 
 namespace RandomContracts
 open Lean

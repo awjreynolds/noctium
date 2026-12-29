@@ -36,6 +36,7 @@ private def numberText (text : α → String) : Number α → String
   | .select condition yes no => call "select" [text condition, text yes, text no]
   | .conditional .call condition yes no => call "ite" [text condition, text yes, text no]
   | .conditional .words condition yes no => s!"if {text condition} then {text yes} else {text no}"
+  | .foreignOperator .. => "unprinted_operator"
 
 private def bytesText (text : α → String) : ByteForm α → String
   | .digestLiteral value => call "bytes32" [leaf value]
@@ -87,7 +88,7 @@ private def aggregateText (text : α → String) : Aggregate α → String
   | .payloadVector .. | .enumTag _ | .enumMember .. | .enumCast .. | .enumDecode ..
   | .codec .. => unprinted "aggregate"
 
-private def stepText (text : α → String) : Noctium.CallbackStep α → String
+private def stepText (text : α → String) : CallbackStep α → String
   | .bind _ name value => s!"let {leaf name} := {text value} "
   | .require _ condition message => s!"assert {text condition}, {leaf message} "
 
@@ -106,7 +107,7 @@ private def controlText (text : α → String) : Control α → String
   | .disclose value => call "disclose" [text value]
   | .copyValue value => call "copyValue" [text value]
   | .call function arguments => call (leaf function) (arguments.map text)
-  | .assertUnit .. | .assumeFreshOpening _ | .tupleAt .. | .witness .. | .commitment _ =>
+  | .assertUnit .. | .publicAddress .. | .assumeFreshOpening _ | .tupleAt .. | .witness .. | .commitment _ =>
     unprinted "control"
 
 partial def Tree.text : Tree → String

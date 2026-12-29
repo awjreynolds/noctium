@@ -352,7 +352,7 @@ def run_jobs(env, jobs, workers=4, size=25, keep=(), fault=None):
                 if fault:
                     random_faults.plant(fault, place / "artifacts")
                 judge(result, place)
-            if ("failed" if failure(result) else "passed") not in keep:
+            if standing(result) not in keep:
                 shutil.rmtree(place, ignore_errors=True)
             else:
                 result["folder"] = place.as_posix()
@@ -402,6 +402,13 @@ def failures(result):
 def failure(result):
     """Return the gravest kind of failure, or None. An ordinary refusal is none."""
     return next((kind for kind in failures(result) if not kind.startswith("refusal")), None)
+
+
+def standing(result):
+    """Say which folder this is: only a passed contract surely has compiled files."""
+    if failure(result):
+        return "failed"
+    return "passed" if result["stage"] == "judge" else "refused"
 
 
 def shorter(choices, width):
