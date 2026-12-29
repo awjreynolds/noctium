@@ -39,8 +39,12 @@ open Noctium.Frontend.Core.Internal Noctium.Surface
 private def offeredCoinInputs (name : String) : List (String × Ty) := [
   (s!"{name}_nonce", .bytes 32), (s!"{name}_color", .bytes 32), (s!"{name}_value", .uint (2 ^ 128 - 1))]
 
+structure CircuitChecks where
+  checks : List Helpers.SourceCheck
+
 /-- Declarations registered through the supported Noctium circuit surface. -/
 structure CircuitInfo where
+  sourceChecks : Option (List Helpers.SourceCheck) := none
   declName : Name
   inputs : List (String × Ty)
   publicInputs : List (String × Ty)
@@ -1595,13 +1599,12 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value sourceType
         else checkedSourceValue env nominalEnv contractRefEnv value sourceType
         if retain then
-          match t with
-          | .bytes _ =>
-            constraints := constraints.push
-              (← bindExpression env "$byteRetain" t value [] fun _ =>
+          let check ← match t with
+            | .bytes _ => do
+              pure (← bindExpression env "$byteRetain" t value [] fun _ =>
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
-          | _ =>
-            constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
+            | _ => `(Noctium.Expr.eq $value $value)
+          constraints := constraints.push (← `(Noctium.Helpers.SourceCheck.mk $(← spanTerm stmt) $check Bool.false))
         traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) source).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
@@ -1611,9 +1614,10 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
       | `(nlcstmt| assert $value:nlexpr, $_:str) =>
         let value ← resolveCircuitTupleProjections tupleInputs value
-        constraints := constraints.push (← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
+        let check ← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value {type := .bool}
-          else checkedSourceValue env nominalEnv contractRefEnv value {type := .bool})
+        else checkedSourceValue env nominalEnv contractRefEnv value {type := .bool}
+        constraints := constraints.push (← `(Noctium.Helpers.SourceCheck.mk $(← spanTerm stmt) $check Bool.true))
       | `(nlcstmt| output $id:ident : $ty:nltype := $value:nlexpr) =>
         if outputInfo.any (fun p => p.1 == id.getId.toString) ||
             inputInfo.any (fun p => p.1 == id.getId.toString) ||
@@ -1648,11 +1652,16 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
       | _ => throwErrorAt stmt "unsupported Noctium circuit statement"
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
-    elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$constraints,*], span := $span }))
+    let checksName := name.getId ++ `sourceChecks
+    let checks := mkIdent checksName
+    elabCommand (← `(def $checks : Noctium.CircuitChecks := { checks := [$constraints,*] }))
+    let located ← unsafe Evaluation.evalComplete CircuitChecks ``CircuitChecks ((← getCurrNamespace) ++ checksName)
+    elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := ($checks).checks.map (·.predicate), span := $span }))
     unsafe checkGeneratedCircuit fullName
     registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {
       declName := fullName
+      sourceChecks := some located.checks
       inputs := inputInfo
       publicInputs := publicInputInfo
       outputs := outputInfo
@@ -7588,9 +7597,10 @@ open scoped Noctium
     match ComponentDisclosure.checkProgram program exportName.getString with
     | .ok _ => pure ()
     | .error diagnostic => failDisclosure diagnostic
-    let value ← match Helpers.compile program exportName.getString with
+    let hosted ← match Helpers.compileHostedWithLimits {} program exportName.getString with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "helper compilation failed"
+    let value := hosted.circuit
     let fullName := (← getCurrNamespace) ++ name.getId
     let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Noctium.Circuit :=
@@ -7600,6 +7610,7 @@ open scoped Noctium
     checkGeneratedCircuit fullName
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName
+      sourceChecks := some hosted.sourceChecks
       inputs := value.inputs.map fun input => (input.name, input.ty)
       publicInputs := (value.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty)
       outputs := value.outputs.map fun item => (item.name, item.ty)
@@ -7628,9 +7639,10 @@ open scoped Noctium
     match ComponentDisclosure.checkProgram specialized.program specialized.exportName with
     | .ok _ => pure ()
     | .error diagnostic => failDisclosure diagnostic
-    let value ← match Helpers.compile specialized.program specialized.exportName with
+    let hosted ← match Helpers.compileHostedWithLimits {} specialized.program specialized.exportName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "generic helper compilation failed"
+    let value := hosted.circuit
     let fullName := (← getCurrNamespace) ++ name.getId.eraseMacroScopes
     let programName := fullName ++ `specializedProgram
     if (← getEnv).contains programName then
@@ -7650,6 +7662,7 @@ open scoped Noctium
     let signatureText := (Lean.toJson specialized.signatureArtifact).pretty
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName
+      sourceChecks := some hosted.sourceChecks
       inputs := value.inputs.map fun input => (input.name, input.ty)
       publicInputs := (value.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty)
       outputs := value.outputs.map fun item => (item.name, item.ty)
@@ -7757,6 +7770,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       pure (CallInputView.mk input.name fields, scalarRecordFields checked.value)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
+      sourceChecks := some prepared.sourceChecks,
       inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
       publicInputs := (prepared.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
       outputs,
