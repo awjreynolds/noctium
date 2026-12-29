@@ -1,10 +1,10 @@
-import Noctium.Semantics.Values
+import Noctium.Testing.Point
 
 namespace Noctium.Testing.Hash
 
-abbrev Table := Std.HashMap (List Nat) Nat
-abbrev Pending := Except (List Nat)
-abbrev Fetch := List Nat → IO Nat
+abbrev Table := Native.Table
+abbrev Pending := Native.Pending
+abbrev Fetch := Native.Fetch
 
 def unavailable := "missing or incompatible native test hash implementation"
 
@@ -17,21 +17,22 @@ def decode (response : String) : Except String Nat := do
   unless toString value == digest && value < Field.modulus do throw unavailable
   return value
 
-private def requestPrefix := "native test hash request "
+def decodeReply (request : Native.Request) (response : String) : Except String (List Nat) := do
+  if request.operation == "hash" then return [← decode response]
+  Native.decodePoint revision request.operation response
 
 private def lookup (table : Table) (fields : List Nat) : Except String Nat := do
-  if fields.any (· ≥ Field.modulus) then throw "noncanonical test hash input"
-  let some value := table[fields]? | throw (requestPrefix ++ (Lean.toJson fields).compress)
+  let [value] ← Native.lookup table "hash" fields | throw unavailable
   return value
 
 def supply (ctx : EvalContext) (table : Table) : EvalContext :=
-  { ctx with transientHash := lookup table,
+  { ctx with jubjub := Native.oracle table, transientHash := lookup table,
              poseidon2 := fun domain left right => lookup table [domain, left, right] }
 
 def capture (result : Except String α) : Pending (Except String α) := do
   if let .error reason := result then
-    if reason.startsWith requestPrefix then
-      let .ok fields := Lean.Json.parse (reason.drop requestPrefix.length).toString >>= Lean.fromJson? (α := List Nat)
+    if reason.startsWith Native.requestPrefix then
+      let .ok fields := Lean.Json.parse (reason.drop Native.requestPrefix.length).toString >>= Lean.fromJson? (α := Native.Request)
         | return .error unavailable
       throw fields
   return result

@@ -631,8 +631,8 @@ fn replay(
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args == ["test-hash"] {
-        return hash::run();
+    if args == ["test-hash"] || args == ["test-point"] {
+        return hash::run(args == ["test-point"]);
     }
     let [command, dir, rest @ ..] = args.as_slice() else {
         bail!("expected artifact directory")

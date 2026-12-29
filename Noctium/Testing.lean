@@ -58,15 +58,19 @@ private def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerS
   let number := ((call.entry.effects.take i).filterMap (refusalField kind)).length + 1
   return Lean.Json.mkObj [("field", .str field), ("number", Lean.toJson number)]
 
-private def fetchHash (runner : String) (fields : List Nat) : IO Nat := do
-  let response ← IO.Process.output { cmd := runner, args := #["test-hash"] }
-    (some (Lean.toJson (fields.map toString)).compress)
-  unless response.exitCode == 0 && response.stderr.isEmpty do throw (IO.userError Hash.unavailable)
-  IO.ofExcept (Hash.decode response.stdout)
+private def fetchNative (runner : String) (request : Native.Request) : IO (List Nat) := do
+  let fields := request.fields.map toString
+  let hash := request.operation == "hash"
+  let body := if hash then Lean.toJson fields else Lean.toJson (request.operation, fields)
+  let response ← IO.Process.output { cmd := runner, args := #[if hash then "test-hash" else "test-point"] }
+    (some body.compress)
+  unless response.exitCode == 0 && response.stderr.isEmpty do
+    throw (IO.userError (if hash then Hash.unavailable else Native.invalidPoint))
+  IO.ofExcept (Hash.decodeReply request response.stdout)
 
 def Check.runNative (check : Check α) (calls : Array Record) (runner : String) :
     IO (Except String (α × Array Record)) :=
-  Hash.resolve (fetchHash runner) fun hashes =>
+  Hash.resolve (fetchNative runner) fun hashes =>
     (StateT.run check { calls, hashes }).run.map fun result =>
       result.map fun (value, state) => (value, state.calls)
 
@@ -77,7 +81,7 @@ private def valueJson : Value → Except String Lean.Json
   | .native n | .uint _ n => pure (Lean.toJson (toString n))
   | .bool b => pure (Lean.toJson b)
   | .bytes _ bs => pure (Lean.Json.mkObj [("kind", .str "bytes"), ("values", Lean.toJson bs)])
-  | _ => throw "unsupported native replay scalar"
+  | value => Native.pointJson value
 
 private def valuesJson (values : EvalEnv) : Except String Lean.Json := do
   unless uniqueNames (values.map Prod.fst) do throw "duplicate replay field"
@@ -206,7 +210,10 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     starts.map fun (names, inputs) => (names, inputs, state, some field)
   let trials ← (given ++ stored).mapM fun (names, inputs, start, state) => do
     let result ← Hash.resolve fetch fun table =>
-      Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
+      Hash.capture do
+        let trial := Hash.supply ctx table
+        Native.validatePoints trial inputs
+        call.entry.run trial inputs start
     return (names, inputs, start, state, result)
   return trials.filterMap fun (names, inputs, start, state, result) => (Except.toOption <| show Except String Lean.Json from do
     let (outputs, after) := result.toOption.getD ([], start)
@@ -369,7 +376,7 @@ def stateMachine (name : String) (initial : σ) (actions : List α)
         throw s!"step {index}: {reason}{trace}", none, none⟩
 
 def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) :=
-  changedCalls calls (fetchHash runner)
+  changedCalls calls (fetchNative runner)
 
 private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
   let "call" :: number :: _ := message.splitOn " " | return message
@@ -523,6 +530,8 @@ def deployContract (contract : Contract) (args wallet : EvalEnv) :
   liftM (validateInputs args)
   liftM (validateInputs wallet)
   let ctx := Hash.supply context (← get).hashes
+  let admission ← liftM (Hash.capture (Native.validatePoints ctx (args ++ wallet)))
+  liftM admission
   let result ← liftM (Hash.capture ((contract.constructor.getD {}).run ctx args contract.state))
   return ⟨← liftM result, some args, wallet, none⟩
 
@@ -543,7 +552,7 @@ private def Action.message (action : Action contract) (ctx : EvalContext) (befor
     let (_, _, message) ← action.guards.find? fun (l, c, _) => span.line == l && span.column == c
     return message
   if reason == "circuit constraint failed" then
-    let conditions := request.entry.circuit.constraints
+    let conditions := Native.authoredConditions request.entry.circuit.constraints action.constraints.length
     guard (conditions.length == action.constraints.length)
     for condition in conditions, message in action.constraints do
       unless ← (condition.eval ctx request.inputs).toOption do return message
@@ -564,6 +573,8 @@ private def perform (before : Snapshot contract) (action : Action contract)
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
   let ctx := Hash.supply { context with blockTimeSeconds := (← get).seconds } (← get).hashes
+  let admission ← liftM (Hash.capture (Native.validatePoints ctx inputs))
+  liftM admission
   inputs ← liftM (← liftM (Hash.capture (Wallet.selectInputs ctx operation.circuit inputs action.schedule)))
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
@@ -748,6 +759,8 @@ private def scalarTerm : Ty → CommandElabM Term
   | .bool => `(Noctium.Ty.bool)
   | .uint n => `(Noctium.Ty.uint $(quote n))
   | .bytes n => `(Noctium.Ty.bytes $(quote n))
+  | .jubjubPoint => `(Noctium.Ty.jubjubPoint)
+  | .jubjubScalar => `(Noctium.Ty.jubjubScalar)
   | ty => throwError "unsupported test scalar: {repr ty}"
 
 private def arguments (fields : List (String × Ty)) (labels : List (String × String) := []) :

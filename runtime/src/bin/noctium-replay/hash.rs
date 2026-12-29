@@ -1,3 +1,5 @@
+#[path = "point.rs"]
+mod point;
 use anyhow::{Result, ensure};
 use noctium_runtime::{MAX_TRANSIENT_HASH_FIELDS, canonical_field, field_decimal};
 use transient_crypto::{curve::Fr, hash::transient_hash};
@@ -30,8 +32,11 @@ fn check_library() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn run() -> Result<()> {
+pub(super) fn run(curve: bool) -> Result<()> {
     check_library()?;
+    if curve {
+        return point::run(REVISION).map_err(|_| anyhow::anyhow!("invalid native curve request"));
+    }
     let values: Vec<String> = serde_json::from_reader(std::io::stdin().lock())?;
     ensure!(
         values.len() <= MAX_TRANSIENT_HASH_FIELDS,
