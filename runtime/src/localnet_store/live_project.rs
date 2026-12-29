@@ -6,6 +6,7 @@ use super::{
     retained_bundles,
     store::hash,
 };
+use crate::constructor::check_constructor_argument;
 use crate::{
     Plan, ScalarType,
     artifacts::{self, ContractBundleSet, Role},
@@ -372,20 +373,60 @@ fn parse_inputs(text: &str) -> Result<Private<Fields>, String> {
         .map_err(|_| "Inputs must be one JSON object with unique names.".into())
 }
 
-fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
+fn check_names(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
     if let Some(name) = expected.keys().find(|name| !given.contains_key(*name)) {
         return Err(format!("Missing input {name}."));
     }
     if let Some(name) = given.keys().find(|name| !expected.contains_key(*name)) {
         return Err(format!("Unknown input {name}."));
     }
+    Ok(())
+}
+
+fn check_values(
+    given: &Fields,
+    expected: &BTreeMap<String, String>,
+    check: fn(&str, &Json) -> anyhow::Result<()>,
+) -> Result<(), String> {
     for (name, ty) in expected {
         if ScalarType::parse(ty).is_ok() {
-            input_value(ty, &given[name])
-                .map_err(|_| format!("Input {name} is not a {ty} value."))?;
+            check(ty, &given[name]).map_err(|error| {
+                crate::OversizedCell::within(name, &error).map_or_else(
+                    || format!("Input {name} is not a {ty} value."),
+                    |oversized| format!("Input {oversized}."),
+                )
+            })?;
         }
     }
     Ok(())
+}
+
+fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
+    check_names(given, expected)?;
+    check_values(given, expected, |ty, value| {
+        input_value(ty, value).map(|_| ())
+    })
+}
+
+fn check_deploy_inputs(
+    given: &Fields,
+    arguments: &BTreeMap<String, String>,
+    cells: &[(String, String)],
+) -> Result<(), String> {
+    let mut expected = arguments.clone();
+    let mut private = BTreeMap::new();
+    for (key, ty) in cells {
+        let name = private_name(key);
+        if expected.insert(name.clone(), ty.clone()).is_some() {
+            return Err(format!("Input name {name} has two meanings."));
+        }
+        private.insert(name, ty.clone());
+    }
+    check_names(given, &expected)?;
+    check_values(given, arguments, check_constructor_argument)?;
+    check_values(given, &private, |ty, value| {
+        input_value(ty, value).map(|_| ())
+    })
 }
 
 impl Prepared {
@@ -403,15 +444,8 @@ impl Prepared {
                 vec![contract.operation(name)?.k]
             }
             Command::Deploy { .. } => {
-                let mut expected = contract.constructor_inputs()?;
-                let cells = contract.private_cells()?;
-                for (key, ty) in &cells {
-                    if expected.insert(private_name(key), ty.clone()).is_some() {
-                        let name = private_name(key);
-                        return Err(format!("Input name {name} has two meanings."));
-                    }
-                }
-                check_inputs(&inputs, &expected)?;
+                let cells: Vec<_> = contract.private_cells()?.into_iter().collect();
+                check_deploy_inputs(&inputs, &contract.constructor_inputs()?, &cells)?;
                 for (key, ty) in cells {
                     let value = inputs.remove(&private_name(&key)).unwrap_or_default();
                     initial.push((key, ty, value));

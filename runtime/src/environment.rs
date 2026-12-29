@@ -1,6 +1,7 @@
 use crate::call_inputs::{call_input_header, validate_circuit_input_byte_scope};
 use crate::expression::evaluate::{evaluate, unbound_reference};
 use crate::expression::{Environment, Expr};
+use crate::ledger_cell::in_field;
 use crate::ledger_schema::key_codec::{BINARY_KEY_CODEC, validate_opaque_bytes_codec};
 use crate::ledger_schema::operations::{
     validate_record_operation_schemas, validate_typed_key_pushes,
@@ -154,8 +155,11 @@ pub(crate) fn parse_input_environment(
         );
         ScalarType::parse(&input.ty)?;
         if let Some(value) = inputs.get(&input.name) {
-            let parsed = plan_input_value(plan, &input.ty, value)
-                .with_context(|| format!("invalid input '{}'", input.name))?;
+            let parsed = in_field(
+                &input.name,
+                plan_input_value(plan, &input.ty, value)
+                    .with_context(|| format!("invalid input '{}'", input.name)),
+            )?;
             env.insert(input.name.clone(), parsed);
         } else {
             ensure!(

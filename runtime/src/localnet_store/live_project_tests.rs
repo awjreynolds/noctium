@@ -421,3 +421,87 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
     assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
     assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
 }
+
+#[test]
+fn an_input_above_a_ledger_cell_is_refused_with_its_size() {
+    let expected = BTreeMap::from([("note".to_owned(), "OpaqueString".to_owned())]);
+    let given = |length: usize| {
+        let text = json!({"kind":"opaqueString", "value":"a".repeat(length)});
+        serde_json::from_value(json!({ "note": text })).unwrap()
+    };
+    check_inputs(&given(32_764), &expected).unwrap();
+    assert_eq!(
+        check_inputs(&given(32_765), &expected).unwrap_err(),
+        "Input note has 32765 bytes, the limit is 32764 bytes."
+    );
+}
+
+fn assemble_titled(fixture: &Fixture) {
+    let state = json!([{"name":"title","kind":{"cell":"OpaqueString"}}]);
+    let constructor = json!({
+        "parameters":[{"name":"title","type":"OpaqueString"}],
+        "initializers":[{"state":"title","type":"OpaqueString",
+            "value":{"kind":"opaqueStringParameter","name":"title"}}]
+    });
+    let mut plan = fixture.json("entry.impact.json");
+    plan["state"] = state.clone();
+    plan["constructor"] = constructor.clone();
+    fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
+    let mut metadata = fixture.json("noctium.json");
+    metadata["contracts"][0]["state"] = state;
+    metadata["contracts"][0]["constructor"] = constructor;
+    fs::write(fixture.path("noctium.json"), metadata.to_string()).unwrap();
+    fixture.record("call", "entry.impact.json", "entry.zkir");
+    fixture.assemble("built");
+}
+
+#[test]
+fn the_console_and_the_deployment_read_the_same_title() {
+    let fixture = Fixture::new();
+    assemble_titled(&fixture);
+    let arguments = BTreeMap::from([("title".to_owned(), "OpaqueString".to_owned())]);
+    let cells = [("noctium/wallet/note".to_owned(), "OpaqueString".to_owned())];
+    let console = |title: Json, note: Json| {
+        let given: Fields =
+            serde_json::from_value(json!({"title":title, "wallet_note":note})).unwrap();
+        check_deploy_inputs(&given, &arguments, &cells)
+    };
+    let deploy = |title: Json| {
+        let state = json!({"state":{"title":title}}).to_string();
+        let mut rng = StdRng::from_seed([7; 32]);
+        WitnessContractTarget::from_state_config(
+            ContractBundleSet::new(vec![fixture.verified("built")]).unwrap(),
+            state.as_bytes(),
+            2_000_000_000,
+            &mut rng,
+        )
+        .map(|_| ())
+    };
+    let note = |length: usize| json!({"kind":"opaqueString", "value":"q".repeat(length)});
+    let refusal = "has 32765 bytes, the limit is 32764 bytes";
+    for title in ["abc".to_owned(), "q".repeat(32_764)] {
+        console(json!(title), note(1)).unwrap();
+        deploy(json!(title)).unwrap();
+    }
+    let long = json!("q".repeat(32_765));
+    assert_eq!(
+        console(long.clone(), note(1)),
+        Err(format!("Input title {refusal}."))
+    );
+    assert_eq!(
+        deploy(long).unwrap_err().to_string(),
+        format!("noctium_proof_OversizedPrivateInput: title {refusal}")
+    );
+    assert_eq!(
+        console(note(3), note(1)),
+        Err("Input title is not a OpaqueString value.".into())
+    );
+    assert_eq!(
+        deploy(note(3)).unwrap_err(),
+        ProofError::InvalidPrivateInput
+    );
+    assert_eq!(
+        console(json!("abc"), note(32_765)),
+        Err(format!("Input wallet_note {refusal}."))
+    );
+}

@@ -9,6 +9,7 @@ use super::super::types::{Type, parse_type};
 use super::task::Task;
 use super::tracked::Tracked;
 use super::{Phase, SecretInputs, Session};
+use crate::ledger_cell::in_field;
 use crate::{host, value::input_value};
 use anyhow::{Result, anyhow, ensure};
 use serde_json::Value as Json;
@@ -191,9 +192,11 @@ impl Session {
                     value.control_taint = *private;
                     value
                 }
-                Type::Scalar(_) => Tracked::scalar(input_value(ty, raw)?, *private),
+                Type::Scalar(_) => {
+                    Tracked::scalar(in_field(input, input_value(ty, raw))?, *private)
+                }
                 Type::Aggregate(token) => {
-                    plan.registry.validate(ty, raw)?;
+                    in_field(input, plan.registry.validate(ty, raw))?;
                     let leaf_values = plan.registry.flatten_leaves(ty, raw)?;
                     Tracked::aggregate(
                         token,

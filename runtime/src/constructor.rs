@@ -1,4 +1,5 @@
 //! Constructor evaluation and immutable deployment cells.
+use crate::ledger_cell::in_field;
 use crate::{
     Db, Expr, Plan, ScalarType, StateDecl, Value,
     aggregates::Schema,
@@ -101,10 +102,9 @@ pub fn decode_opaque_string(value: &AlignedValue) -> Result<String> {
             && value.value.0.len() == 1,
         "invalid opaque string alignment"
     );
-    let atom = &value.value.0[0];
-    let bytes = &atom.0;
-    scalars::validate_opaque_string_atom(atom)?;
-    Ok(String::from_utf8(bytes.clone())?)
+    let text = String::from_utf8(value.value.0[0].0.clone())?;
+    scalars::check_opaque_string(&text)?;
+    Ok(text)
 }
 
 pub(crate) fn cell_type(decl: &StateDecl) -> Result<&str> {
@@ -807,5 +807,7 @@ mod bounded_byte_defaults;
 use actions::apply_ordered_actions;
 mod actions;
 mod initialization;
+#[cfg(feature = "localnet")]
+pub(crate) use initialization::check_constructor_argument;
 pub(crate) use initialization::initialize;
 pub use initialization::{construct_state, deployment_state};
