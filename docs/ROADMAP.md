@@ -17,8 +17,9 @@ Each line names its evidence and its limit.
 - The comparison of source and circuit runs by script, not inside the compiler. It runs as a compiled Lean program. [Lean's kernel](trust.md#in-lean), the part that accepts or refuses proofs, does not confirm its result.
 - Most calls in our [examples](../examples/README.md) are outside this comparison. The main reasons are order comparisons (`<` and `<=`), Poseidon hashes, Merkle trees, coins, and byte strings of another length than 32. We have no counted table yet.
 - The model of the ledger lacks [two size limits](trust.md#our-models-of-midnight), gas and the stack limit.
-- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes its ledger reads.
-- No proof covers the step from the constructor to the first state on the ledger. We read that state back and compare it.
+- No proof says that our model of a circuit row equals Midnight's circuit. [What the tests compare](trust.md#our-models-of-midnight)
+- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes its ledger reads. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
+- No proof covers the first state on the ledger or the installed key. We read both back and compare them.
 - 0 of [220 listed requirements](compatibility/native-220.md) have accepted evidence for the target. Much evidence for the hosts [must be collected again](development/typescript-sdk-replay.md#runs-not-repeated-on-the-current-build).
 - The target is a release candidate, not a final version.
 - There is no independent audit.
@@ -27,12 +28,13 @@ Each line names its evidence and its limit.
 
 We have one goal for about one month: one small private contract, from rules that a person writes first to a finalized transaction on a local network.
 
-The contract is an emergency stop with two recovery codes. The public record of a successful call must not show which code was used.
+The contract is an emergency stop with two recovery codes. For a successful call, the public reads and ledger instructions must not depend on which code was used.
 
 1. A person fixes the rules before an AI writes the contract.
 2. The comparison of source and circuit becomes a theorem that Lean's kernel confirms.
 3. Four variants that cheat must each be refused for the right reason. One of them leaks only through the data that it reads.
-4. The deployed key and the first state match the file that was proved.
+4. A test gives hostile values to Midnight's constraints for this one circuit.
+5. The deployed key and the first state match the file that was proved. We read them back for this.
 
 We stop if the kernel cannot confirm the comparison in reasonable time and memory. We also stop if we cannot match the deployed key and state with the proved file.
 
