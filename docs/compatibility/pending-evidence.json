@@ -1,5 +1,5 @@
 {
-  "sources": "3bcac2fea6bb6f05259aff717f12dc985e6686c8a15b15d774e209be0696330d",
+  "sources": "09640cad4467c0f706f3ed57ffb99d9888aaf655d21c671303ead4256fe47535",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "ce4feb426f963d870cc4467c46c2dd949cba002bafb179626b5a5a7103004ca1",
@@ -99,7 +99,7 @@
     "docs/development/mint-processor-scalar.md": "19c70810591f01683ec5c68d0c0d72cf72ed205630bb891e99186f0f7a09798d",
     "docs/development/mint-processor-typed.md": "0a90a3d54284e13d548556d8b8b2f0bad370f95500935861952f36bcbf829583",
     "docs/development/mint-settled-release-public.txt": "276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112",
-    "docs/development/module-quotation.md": "87a16ac16812f6cdd0a2f0019ffee4887481c703cc95569ba53cc52e8118ab99",
+    "docs/development/module-quotation.md": "926ce418581310d43c1fe508e88b847327c0ac83882f8798297d2c1d567a1c2b",
     "docs/development/modules.md": "077ff35958e394773237e8124b0d747237de4bd120a0df363babb450e3012502",
     "docs/development/named-enum-c-aggregate.md": "8e6bab078569ec9ea5c65ef6d1aa3824c953193abb61de95ffaeceb118176d5d",
     "docs/development/named-helpers.md": "9373113f254877265648142c6305d462b3e1afc2524ed6c9b0d9576c85cb2c60",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "b948e7183cd79b97f2afcfc37e623c5d1125178eb76349c91c9a02c97d73e778"
+      "digest": "d6c836a1bb01444a0f2cfafb8979fec2cd6aa91d9c768147c8aa580cf2355646"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6341,7 +6341,7 @@
       "record": "docs/designs/code-map.md",
       "step": "R16-review",
       "reason": "Batch 25 divides the compiler files and moves the names on this map. Read it against the new folders.",
-      "digest": "4e163a103fc2a91ae60c9e239d6fadddd6ab3e680db8f76aedcf5ad33397c711"
+      "digest": "b572c87cdc35c2d1b0063f6802b3d7484971d36c4fa0a21a84a9bb843d744b34"
     },
     {
       "record": "docs/development/code-rules.md",
@@ -6383,7 +6383,7 @@
       "record": "docs/research/contract-interface-width.md",
       "step": "R16-review",
       "reason": "Its links into Frontend/Core follow the divided file. Read them again.",
-      "digest": "91c59c2b1e304d6e9182bf6cf05d38c5ff5aa7c24e3a380c5db356cac2570ede"
+      "digest": "f4db9f88df0a28c641b5b31ddccb8360401acaa9e1976861a0ed5609eb72a438"
     },
     {
       "record": "docs/research/engineering-readiness.md",
@@ -6407,13 +6407,13 @@
       "record": "docs/review/core-promises.txt",
       "step": "R16-review",
       "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
-      "digest": "7a1d311db2e594bebd364eff4ad2b8c8b05b2c3e478ff3d0cc3281a45c75b151"
+      "digest": "7c0e2fb6393129ec19d19052e947dcb001d85be674055fd2ff3c9e423050b2a0"
     },
     {
       "record": "docs/review/reading-path.md",
       "step": "R16-review",
       "reason": "The reading path names divided files. Read it against the new folders.",
-      "digest": "6a9c62fc004e995eb75bd8127912fef2729e2e42a1cb4ec3be42d3abed910b06"
+      "digest": "5b63e6082c65b11c5fb6ae1cc968e5c4e41656e64ce0e32b44a8cd8b5367680a"
     },
     {
       "record": "runtime/src/lifecycle.rs",
@@ -7368,6 +7368,456 @@
       "step": "R6-i0",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Circuits.lean@8bbc0ab1b058",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8bbc0ab1b058919db04b3775101fcbe31828f7c0e4aad76ce4a7f582eacd7d8d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CoinState.lean@c4aa1e521ea1",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c4aa1e521ea1a9dbd8e2bce0c84c4b7bb3f7459c79c1f53ce90efb582eddc917"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Coins.lean@a5ff4739dacd",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "a5ff4739dacde933dfc50e097392a80473765e789e3d048f0a47d1295da0166a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Commands.lean@81823e25b0c4",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "81823e25b0c49e61459e2f3f51ba07e4f1cecd2c4ce40e5eeb14794274e7bc78"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Constructor.lean@de14655f1fcb",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "de14655f1fcb1f369d2dadcb411c7299c5191630d963176ea6dc506f9a74c6ca"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/ConstructorInputs.lean@bb5b4c84c9e4",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "bb5b4c84c9e40d675344ac9989a426de969e348543f814ae887e831061bb25ff"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Contract.lean@fa65f2bd4656",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "ddb5dacdb57d69f00d199dad935ac093f8808082d60e12090c76d4e84a956566"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Entry.lean@f7b510c20807",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7b510c2080766fd3dedd4c093b2079dcbdcb50938735c128c6d58821d3cc244"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/EntryChecks.lean@497ef83e75b8",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "497ef83e75b879d9a33c340948879467006ff5117754be9910d8092a81846431"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Events.lean@9419acc561ea",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "9419acc561ea865d00400e53761de6366e4fa7383a2444c880aa0ca0e9ecb4a6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expressions.lean@4266f41f0a55",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "4266f41f0a55fb253e014343c25ce5a1416a660e2a39b7e555ef9b2be391211d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Fields.lean@f7a672aabcc4",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7a672aabcc455549c60489c0e9e9ae72af9fa11650fc4cdf6899fccb09efe00"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Grammar.lean@1607939eef9a",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "1607939eef9a55febf54943dd1588d6ee05450543d1c8dd30e9146ec58ce1937"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/MerkleLeaves.lean@5db5a5556ef5",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "5db5a5556ef5cde4acabf71f59333c76784300c24cc4c4d907629700c9471235"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/ModuleCommands.lean@0d160d4bfc5f",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0d160d4bfc5f847015e2ad810d335cdb5338c01aa8cb71ebf248adccc395d4e2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/NominalPositions.lean@841ef0599fa9",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "841ef0599fa9dfe669fd0f5e65caf23dd310c47aa60e2d0b9cc7c839b5cfdcbe"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Operations.lean@0da091ef4c96",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0da091ef4c965ecc865cd1b6ccdd4318741c8705fdb8df74afd4184da9dc2f0f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Paths.lean@07670c62ca8d",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "07670c62ca8d6392422931677a52279da2af2154c9fce9b69e1f9fadf51a882b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Records.lean@dbcc5be5bbc8",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "dbcc5be5bbc8028142a9dc7f49ba95fa7c9da2879e85e2893c47432a5d097aa3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Registry.lean@b0b55c180169",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "b0b55c1801694fd6ac8328030792fd73109011adc7686898e917b3cf3621d271"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Returns.lean@e0015f27c50d",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "e0015f27c50d08f1dff236a8052790f9fd8b4ba67e857b6a1c486118f63a354e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/StateDeclarations.lean@8024df6b3a6e",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8024df6b3a6e53aa124620fb3f16b04f90633a69aef184b253fbceb8c8c07930"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Statements.lean@c89532865ab4",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c89532865ab41b12e6141c4e923d41ceb82ef8d2e17fc272caafcf4381b85566"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Storage.lean@88f753dd270e",
+      "step": "R6-core",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "88f753dd270e36c85602a107f9ed7f399aa9c6291044005b6f0a15297b1491b9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Circuits.lean@8bbc0ab1b058",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8bbc0ab1b058919db04b3775101fcbe31828f7c0e4aad76ce4a7f582eacd7d8d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/CoinState.lean@c4aa1e521ea1",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c4aa1e521ea1a9dbd8e2bce0c84c4b7bb3f7459c79c1f53ce90efb582eddc917"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Coins.lean@a5ff4739dacd",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "a5ff4739dacde933dfc50e097392a80473765e789e3d048f0a47d1295da0166a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Commands.lean@81823e25b0c4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "81823e25b0c49e61459e2f3f51ba07e4f1cecd2c4ce40e5eeb14794274e7bc78"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Constructor.lean@de14655f1fcb",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "de14655f1fcb1f369d2dadcb411c7299c5191630d963176ea6dc506f9a74c6ca"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/ConstructorInputs.lean@bb5b4c84c9e4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "bb5b4c84c9e40d675344ac9989a426de969e348543f814ae887e831061bb25ff"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Contract.lean@fa65f2bd4656",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "ddb5dacdb57d69f00d199dad935ac093f8808082d60e12090c76d4e84a956566"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Entry.lean@f7b510c20807",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7b510c2080766fd3dedd4c093b2079dcbdcb50938735c128c6d58821d3cc244"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/EntryChecks.lean@497ef83e75b8",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "497ef83e75b879d9a33c340948879467006ff5117754be9910d8092a81846431"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Events.lean@9419acc561ea",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "9419acc561ea865d00400e53761de6366e4fa7383a2444c880aa0ca0e9ecb4a6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Expressions.lean@4266f41f0a55",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "4266f41f0a55fb253e014343c25ce5a1416a660e2a39b7e555ef9b2be391211d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Fields.lean@f7a672aabcc4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7a672aabcc455549c60489c0e9e9ae72af9fa11650fc4cdf6899fccb09efe00"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Grammar.lean@1607939eef9a",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "1607939eef9a55febf54943dd1588d6ee05450543d1c8dd30e9146ec58ce1937"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/MerkleLeaves.lean@5db5a5556ef5",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "5db5a5556ef5cde4acabf71f59333c76784300c24cc4c4d907629700c9471235"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/ModuleCommands.lean@0d160d4bfc5f",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0d160d4bfc5f847015e2ad810d335cdb5338c01aa8cb71ebf248adccc395d4e2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/NominalPositions.lean@841ef0599fa9",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "841ef0599fa9dfe669fd0f5e65caf23dd310c47aa60e2d0b9cc7c839b5cfdcbe"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Operations.lean@0da091ef4c96",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0da091ef4c965ecc865cd1b6ccdd4318741c8705fdb8df74afd4184da9dc2f0f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Paths.lean@07670c62ca8d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "07670c62ca8d6392422931677a52279da2af2154c9fce9b69e1f9fadf51a882b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Records.lean@dbcc5be5bbc8",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "dbcc5be5bbc8028142a9dc7f49ba95fa7c9da2879e85e2893c47432a5d097aa3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Registry.lean@b0b55c180169",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "b0b55c1801694fd6ac8328030792fd73109011adc7686898e917b3cf3621d271"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Returns.lean@e0015f27c50d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "e0015f27c50d08f1dff236a8052790f9fd8b4ba67e857b6a1c486118f63a354e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/StateDeclarations.lean@8024df6b3a6e",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8024df6b3a6e53aa124620fb3f16b04f90633a69aef184b253fbceb8c8c07930"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Statements.lean@c89532865ab4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c89532865ab41b12e6141c4e923d41ceb82ef8d2e17fc272caafcf4381b85566"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Frontend/Core/Storage.lean@88f753dd270e",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "88f753dd270e36c85602a107f9ed7f399aa9c6291044005b6f0a15297b1491b9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Circuits.lean@8bbc0ab1b058",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8bbc0ab1b058919db04b3775101fcbe31828f7c0e4aad76ce4a7f582eacd7d8d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/CoinState.lean@c4aa1e521ea1",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c4aa1e521ea1a9dbd8e2bce0c84c4b7bb3f7459c79c1f53ce90efb582eddc917"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Coins.lean@a5ff4739dacd",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "a5ff4739dacde933dfc50e097392a80473765e789e3d048f0a47d1295da0166a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Commands.lean@81823e25b0c4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "81823e25b0c49e61459e2f3f51ba07e4f1cecd2c4ce40e5eeb14794274e7bc78"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Constructor.lean@de14655f1fcb",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "de14655f1fcb1f369d2dadcb411c7299c5191630d963176ea6dc506f9a74c6ca"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/ConstructorInputs.lean@bb5b4c84c9e4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "bb5b4c84c9e40d675344ac9989a426de969e348543f814ae887e831061bb25ff"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Contract.lean@fa65f2bd4656",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "fa65f2bd4656e301d5f18ab6f40786b040998329814be6bd1e2f18ca857249f2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Effects.lean@ddb5dacdb57d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "ddb5dacdb57d69f00d199dad935ac093f8808082d60e12090c76d4e84a956566"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Entry.lean@f7b510c20807",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7b510c2080766fd3dedd4c093b2079dcbdcb50938735c128c6d58821d3cc244"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/EntryChecks.lean@497ef83e75b8",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "497ef83e75b879d9a33c340948879467006ff5117754be9910d8092a81846431"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Events.lean@9419acc561ea",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "9419acc561ea865d00400e53761de6366e4fa7383a2444c880aa0ca0e9ecb4a6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Expressions.lean@4266f41f0a55",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "4266f41f0a55fb253e014343c25ce5a1416a660e2a39b7e555ef9b2be391211d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Fields.lean@f7a672aabcc4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "f7a672aabcc455549c60489c0e9e9ae72af9fa11650fc4cdf6899fccb09efe00"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Grammar.lean@1607939eef9a",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "1607939eef9a55febf54943dd1588d6ee05450543d1c8dd30e9146ec58ce1937"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/MerkleLeaves.lean@5db5a5556ef5",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "5db5a5556ef5cde4acabf71f59333c76784300c24cc4c4d907629700c9471235"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/ModuleCommands.lean@0d160d4bfc5f",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0d160d4bfc5f847015e2ad810d335cdb5338c01aa8cb71ebf248adccc395d4e2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/NominalPositions.lean@841ef0599fa9",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "841ef0599fa9dfe669fd0f5e65caf23dd310c47aa60e2d0b9cc7c839b5cfdcbe"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Operations.lean@0da091ef4c96",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "0da091ef4c965ecc865cd1b6ccdd4318741c8705fdb8df74afd4184da9dc2f0f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Paths.lean@07670c62ca8d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "07670c62ca8d6392422931677a52279da2af2154c9fce9b69e1f9fadf51a882b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Records.lean@dbcc5be5bbc8",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "dbcc5be5bbc8028142a9dc7f49ba95fa7c9da2879e85e2893c47432a5d097aa3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Registry.lean@b0b55c180169",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "b0b55c1801694fd6ac8328030792fd73109011adc7686898e917b3cf3621d271"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Returns.lean@e0015f27c50d",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "e0015f27c50d08f1dff236a8052790f9fd8b4ba67e857b6a1c486118f63a354e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/StateDeclarations.lean@8024df6b3a6e",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "8024df6b3a6e53aa124620fb3f16b04f90633a69aef184b253fbceb8c8c07930"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Statements.lean@c89532865ab4",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "c89532865ab41b12e6141c4e923d41ceb82ef8d2e17fc272caafcf4381b85566"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#Noctium/Frontend/Core/Storage.lean@88f753dd270e",
+      "step": "R6-i0",
+      "reason": "Replay the source checks after dividing Frontend/Core.",
+      "digest": "88f753dd270e36c85602a107f9ed7f399aa9c6291044005b6f0a15297b1491b9"
     }
   ]
 }
