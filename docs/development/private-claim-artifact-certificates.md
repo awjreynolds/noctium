@@ -44,7 +44,7 @@ equivalence, key identity and deployment outside this review.
 
 ## Exact byte semantics
 
-`Noctium/Verification/ArtifactBytes.lean` defines `Bytes := List UInt8` and a total, fuel-bounded parser. No UTF-8 conversion or whitespace normalization precedes parsing. The accepted qualification subset is:
+`Noctium/Backend/ArtifactBytes.lean` defines `Bytes := List UInt8` and a total, fuel-bounded parser. No UTF-8 conversion or whitespace normalization precedes parsing. The accepted qualification subset is:
 
 - At most 65,536 bytes and 64 nested containers.
 - Objects, arrays, strings, booleans, null and minimal nonnegative decimal UInt64 integers.

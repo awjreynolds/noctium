@@ -3,7 +3,7 @@
 A map stores one value per key. In `UInt 8 => UInt 16`, the key is an account number from 0 through 255. The value is a balance. The map starts empty. Replace `Contract.lean` and check again.
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where

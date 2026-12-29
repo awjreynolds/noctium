@@ -1,5 +1,5 @@
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit depositRelation where
@@ -36,7 +36,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_function withinLimit(amount : UInt 8, limit : UInt 16) : Bool where
@@ -61,7 +61,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit noInputs where
@@ -84,7 +84,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit guardRelation where
@@ -106,7 +106,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit scalarOperations where
@@ -125,7 +125,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_enum Phase where draft live settled end
@@ -146,7 +146,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit voteRelation where
@@ -168,7 +168,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit messageRelation where
@@ -198,7 +198,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_witness_circuit sumBytes where
@@ -211,7 +211,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_private_state Wallet where
@@ -232,7 +232,7 @@ end
 ```
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_require_source_api ">=0.1.0, <0.2.0"

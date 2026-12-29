@@ -1,6 +1,10 @@
 """Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
 REFUSALS = {
+    "Noctium/Compile/SecondWrite.lean": (
+        "def save := IO.FS.writeFile path text\n",
+        {"second-write": 1},
+    ),
     "runtime/tests/name.rs": (
         "#[test]\nfn a_finalized_call() { FakeChain::new(); }\n"
         '#[test]\n#[ignore = "b"]\nfn it_runs_on_localnet() { LedgerState::new("local"); }\n'

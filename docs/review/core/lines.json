@@ -36,24 +36,23 @@
   "nativePlanJsonCheckedText": {
     "source": "Noctium/Backend/PlanJson.lean#nativePlanJsonChecked",
     "lines": {
-      "5": "checkContinuations ep",
-      "8": "| some value => discard (constructorJsonChecked value)",
-      "12": "let encoded ← stateJsonChecked declaration",
-      "15": "discard (returnViewsJsonChecked ep.returnViews)",
-      "16": "plan.checkOperands",
-      "17": "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)"
+      "6": "checkContinuations ep",
+      "9": "| some value => discard (constructorJsonChecked value)",
+      "13": "let encoded ← stateJsonChecked declaration",
+      "16": "discard (returnViewsJsonChecked ep.returnViews)",
+      "17": "plan.validateActivitySchedule",
+      "18": "plan.checkOperands",
+      "19": "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews declaration)"
     }
   },
   "compileArtifactsText": {
     "source": "Noctium/Compiler.lean#compileArtifacts",
     "lines": {
-      "3": "checkRequiredTarget profile",
-      "4": "let moduleOutputs ← unsafe rebuildModuleOutputs",
-      "5": "let source ← unsafe evaluatedSource moduleOutputs",
-      "6": "let {circuits, contracts, migrations, controls, hosted, witnesses} ← accepted (Compile.resolve source)",
-      "232": "liftIO <| IO.FS.createDirAll path",
-      "235": "for (_, name, content) in lowered do",
-      "236": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
+      "2": "checkRequiredTarget request.profile",
+      "3": "let made ← accepted (Compile.compile request (← unsafe do evaluatedSource (← rebuildModuleOutputs)))",
+      "5": "for file in made.files do",
+      "7": "liftIO <| IO.FS.createDirAll (target.parent.getD root)",
+      "8": "liftIO <| IO.FS.writeBinFile target file.text.toUTF8"
     }
   },
   "execute_nextText": {

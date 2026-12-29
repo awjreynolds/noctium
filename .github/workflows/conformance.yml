@@ -48,6 +48,7 @@ jobs:
           lake build noctium Noctium.Verification.LedgerReadOptimization
           python3 -B tests/compiler-core/test_compare.py
           python3 -B tests/compiler-core/test_flow.py
+          python3 -B tests/compiler-core/test_editor.py
           python3 -B scripts/compare-compiler.py
           python3 -B tests/compiler-core/test_forms.py
           python3 -B scripts/compare-forms.py

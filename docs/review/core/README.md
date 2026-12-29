@@ -44,7 +44,7 @@ The middle column quotes the [25 promises](../core-promises.txt). A text pin com
 | operationJsonBare | Encode one unguarded operation with its operands in the plan format. | bareDup covers unguarded dup via nativeOperationJson. |
 | nativeOperationsJson | Encode operations in plan order with the guard at each matching index. | nativeOperationsBody copies indexed guard selection. |
 | nativePlanJsonChecked | Return the plan JSON only after checking constructor, state and return schemas. | nativePlanJsonCheckedText selects schema checks. |
-| compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, source evaluation, resolution, first directory creation and first file write. |
+| compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, the compile step that accepts the files, and the one place that creates folders and writes files. |
 | execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index and the one increment that the active and inactive branches share. The inactive branch return is absent. |
 | finish | Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds. | finishText selects poison, completion, query and return. Activity count, read count and sealed-state checks are absent. |
 | advance | Resume pending ledger calls until the session yields a private result or an error. | advanceText selects pending, return, resume and failure cleanup. |

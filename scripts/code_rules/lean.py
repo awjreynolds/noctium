@@ -51,6 +51,20 @@ NEGATIVE_TESTS = (
     "tests/proof-corpus/negatives/",
 )
 KERNEL_PATHS = ("Noctium/", "proofs/")
+FILE_SYSTEM = re.compile(
+    r"\bFS(?:\s*\.\s*\w+)*|\bHandle\b(?:\.\w+)*|\bIO\s*\.\s*Process\b(?:\.\w+)*"
+    r"|\b(?:open|export|namespace)\b[^\n]*\bIO\b"
+    r"|\b(?:writeFile|writeBinFile|withFile|createTempFile|createTempDir|removeDirAll)\b"
+)
+READ = "FS.readFile"
+APPROVED_CALLS = ["FS.createDirAll", "FS.writeBinFile"]
+ONE_WRITE = "Noctium/Compiler.lean"
+WRITERS = (
+    "Noctium/Cli.lean",
+    "Noctium/Installation.lean",
+    "Noctium/Testing.lean",
+    "Noctium/Backend/AggregateFixture.lean",
+)
 COMPLETE_MATCHES = {
     "Noctium/Backend/Impact.lean": ("sourceNames",),
     "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
@@ -158,11 +172,26 @@ def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
             yield Hit("silent-default", path, line, f"{name}: {found[0].strip()}")
 
 
+def write_hits(path: str, code: str) -> Iterator[Hit]:
+    """Report each use of the file system in the compiler, except its one write of the output."""
+    if not path.startswith("Noctium/") or path.startswith((*WRITERS, "Noctium/Verification/")):
+        return
+    approved = list(APPROVED_CALLS) if path == ONE_WRITE else []
+    for found in FILE_SYSTEM.finditer(code):
+        if found[0] == READ:
+            continue
+        if found[0] in approved:
+            approved.remove(found[0])
+        else:
+            yield Hit("second-write", path, 1 + code.count("\n", 0, found.start()), found[0])
+
+
 def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
     """Report every rule that a Lean source breaks. The text starts at line first of the file."""
     found = list(spans(text))
     code = blanked(text, found)
     yield from comment_hits(path, text, code, found, first)
+    yield from write_hits(path, code)
     if path.startswith("Noctium/Frontend"):
         for span in found:
             if span.kind == "literal" and text[max(0, span.start - 2) : span.start] == "s!":

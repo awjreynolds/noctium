@@ -115,6 +115,11 @@ protected def bind (prepared : Prepared) (relation : Json) : Except Diagnostic C
   let plan ← boundedNativePlan prepared.plan binding
   pure {circuit := prepared.circuit, plan, binding, calls := prepared.calls}
 
+def nameCircuit (compiled : Compiled) (name : String) : Except Diagnostic Compiled := do
+  let binding ← setField compiled.binding "circuitName" (toJson name)
+  let plan ← boundedNativePlan compiled.plan binding
+  return {compiled with circuit := {compiled.circuit with name}, plan, binding}
+
 private def describeHosted (program : Program) (entry : Export) (entryName : String)
     (plan : Json) (circuit : Circuit) (calls : List Helpers.WitnessCallBinding)
     (bindingOutputs : List Output) (forceGuards : Bool := false) :

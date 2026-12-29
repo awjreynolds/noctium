@@ -75,12 +75,13 @@ theorem lowerEntrypoint_checked_guarded_state
       ⟨native.flatMap ImpactStatementScalar.opFields, final.reads.map NativeState.Cell.value⟩ =
         some observations)
     (profile : TargetProfile) (contractName : Name) (ctor : Option Constructor)
-    (standaloneFile : _root_.Bool) (impactBytes : ArtifactBytes.Bytes) (budget : Nat)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
+    (impactBytes : ArtifactBytes.Bytes) (budget : Nat)
     (keyWidth : Nat → Option Nat)
     (statementAdmitted : ImpactPlanStatementAgreement.admitsScalarPlan keyWidth plan = Bool.true)
     (statementMatched : ImpactPlanStatementAgreement.matchesBytes budget impactBytes
       (Compiler.nativePlanJson profile contractName state ctor (Passes.pruneEntrypoint sourceEntry)
-        plan standaloneFile) = Bool.true) :
+        plan standaloneFile (declaration := file)) = Bool.true) :
     (GuardedZkirArtifact.decodeBytes zkirBytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
     (emittedObservations assignment rows = some observations ∧
       native.flatMap ImpactStatementScalar.opFields =

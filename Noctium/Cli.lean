@@ -95,12 +95,13 @@ private def error (message : String) : IO UInt32 := do
   (← IO.getStderr).putStrLn s!"noctium: error: {message}"
   return 1
 
-private def runFrontend (install : Option Installation) (input source command : String) (extra : Array String := #[]) : IO IO.Process.Output := do
+private def runFrontend (install : Option Installation) (input source command : String)
+    (extra : Array String := #[]) (paths : Array (String × Option String) := #[]) : IO IO.Process.Output := do
   if let some i := install then
     return ← IO.Process.output {
       cmd := i.lean.toString
       args := extra ++ #["-D", "Elab.async=false", "--stdin", input]
-      env := #[("LEAN_PATH", some i.library.toString), ("LEAN_SYSROOT", none)]
+      env := #[("LEAN_PATH", some i.library.toString), ("LEAN_SYSROOT", none)] ++ paths
     } (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
   -- Only load a library Lake considers current for this workspace.
   let shared ← IO.Process.output {cmd := "lake", args := #["--no-build", "-J", "query", "Noctium:shared"]}
@@ -112,8 +113,8 @@ private def runFrontend (install : Option Installation) (input source command : 
   if shared.exitCode == 0 then
     if let .ok (.str path) := Lean.Json.parse shared.stdout then
       args := args.push ("--load-dynlib=" ++ path)
-  IO.Process.output
-    {cmd := (if isolated then "lean" else "lake"), args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]}
+  args := args ++ extra ++ #["-D", "Elab.async=false", "--stdin", input]
+  IO.Process.output {cmd := (if isolated then "lean" else "lake"), args, env := paths}
     (some ("import Noctium.Compiler " ++ source ++ "\n" ++ command ++ "\n"))
 
 private def compile (install : Option Installation) (opts : Options) (source profileLiteral : String) (extra : Array String) : IO IO.Process.Output := do
@@ -130,12 +131,12 @@ private def compile (install : Option Installation) (opts : Options) (source pro
   let stage := parent / s!".noctium-{← IO.Process.getPID}-{← IO.monoNanosNow}"
   IO.FS.createDir stage
   let result ← try
-    let directory := (Lean.toJson stage.toString).compress
-    let display := (Lean.toJson opts.output).compress
+    let paths := #[("NOCTIUM_COMPILE_OUTPUT", some stage.toString),
+      ("NOCTIUM_COMPILE_DISPLAY", some opts.output)]
     let roles := (Lean.toJson (Lean.toJson (opts.emit.map ArtifactRole.label)).compress).compress
     let bindings := reprStr opts.bindings
     let result ← runFrontend install opts.input source
-      s!"#noctium_compile_target {directory} {profileLiteral} {display} {roles} {bindings}" extra
+      s!"#noctium_compile_target \"\" {profileLiteral} \"\" {roles} {bindings}" extra paths
     if result.exitCode == 0 then
       unless ← (stage / "noctium.json").pathExists do
         throw (IO.userError "Lean exited before producing Noctium artifacts")
@@ -155,7 +156,7 @@ private def authorHelp (message line : String) : Option String := do
   if message.startsWith "unexpected token 'set'" && code.startsWith "entry " then
     return "'set' is reserved. Rename the entry, for example to 'update'."
   if message == "unexpected identifier; expected command" && code.startsWith "noctium_" then
-    return "Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration."
+    return "Put 'import Noctium' at the top and 'open scoped Noctium' before this declaration."
   if message == "unsigned width exceeds target maximum" then
     return "Use UInt 248 or fewer bits for numbers. Use Bytes32 for 32 bytes of data."
   if message == "unsigned type exceeds target maximum" then

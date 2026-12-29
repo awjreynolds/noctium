@@ -1,4 +1,4 @@
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 /- The page docs/development/exercises/voucher-operation.md states what the operation must do.

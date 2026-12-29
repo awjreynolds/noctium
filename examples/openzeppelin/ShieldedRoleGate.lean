@@ -1,4 +1,4 @@
-import Noctium.Frontend
+import Noctium
 import Noctium.Types.MerklePath
 
 /-!

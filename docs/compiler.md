@@ -21,8 +21,8 @@ The compiler does not run this check today. A script runs it.
 | 4. Lower the effects | [Impact.lean](../Noctium/Backend/Impact.lean) | Tested | Theorems cover the plans of some token calls. None covers every plan. |
 | 5. Lower the circuit | [Zkir.lean](../Noctium/Backend/Zkir.lean) | Checked after | Only for the [listed effects](compatibility/compositions.md#state-effects). |
 | 6. Remove repeats | [RangeDedup.lean](../Noctium/Backend/RangeDedup.lean) | Proved | [Two theorems](development/zkir-optimization-readiness.md#readiness-by-rewrite) cover circuits whose rows decode as scalar instructions. Curve and byte rows need one more check. |
-| 7. Gate and print | [NativeProducer.lean](../Noctium/Backend/NativeProducer.lean), [Compiler.lean](../Noctium/Compiler.lean) | Tested | The gate runs on every circuit. No theorem says that it refuses every wrong circuit. It sees the rows before they are printed. |
-| 8. Print | [Compiler.lean](../Noctium/Compiler.lean) | Tested | The [plan check](compatibility/compositions.md#plan-file) compares the plan with the circuit and source call. |
+| 7. Gate and print | [NativeProducer.lean](../Noctium/Backend/NativeProducer.lean), [Accepted.lean](../Noctium/Compile/Accepted.lean) | Tested | No theorem says that the gate refuses every wrong circuit. It runs on the rows and again on the bytes of the file. [`written_circuits`](../Noctium/Compile.lean) says only that each written circuit file passed it, and that no selected circuit is missing. |
+| 8. Print | [Compile](../Noctium/Compile), [Compiler.lean](../Noctium/Compiler.lean) | Tested | The [plan check](compatibility/compositions.md#plan-file) compares the plan with the circuit and source call. |
 | Rust host | [runtime](../runtime) | Tested | No theorem covers the Rust code. |
 | Midnight prover and ledger | Midnight's own code | Assumed | Proof system, hash functions and ledger. |
 

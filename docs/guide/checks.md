@@ -5,7 +5,7 @@ An `assert` needs a true or false condition. A false condition refuses the call 
 Without the guard, the source tests pass and replay reports “call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`.” Restore the guard before `write reserve`. The source checker alone won’t catch this case.
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where

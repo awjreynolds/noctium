@@ -387,8 +387,9 @@ def inputViewsJson (views : List CallInputView) : Json :=
       ("name", toJson name), ("type", toJson (NativeExpression.typeName ty))]))])
 
 def circuitSchemaJson (name : Name) (circuit : Circuit)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) : Json :=
-  let files := if standaloneFile then [("file", toJson (name.toString ++ ".zkir"))] else []
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
+    (declaration : Name := name) : Json :=
+  let files := if standaloneFile then [("file", toJson (declaration.toString ++ ".zkir"))] else []
   let views := if inputViews.isEmpty then [] else [("inputViews", inputViewsJson inputViews)]
   let outputExpressions := circuit.outputs.map fun out => NativeExpression.toJson out.value
   let sharedBindings := commonSharedPrefix outputExpressions (circuit.inputs.map (·.name))

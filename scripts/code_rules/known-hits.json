@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61946, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61941, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -25,7 +25,7 @@
 "Noctium/Backend/Zkir/Circuit.lean": {"proof-budget": 600},
 "Noctium/Backend/Zkir/ExpressionCapacity.lean": {"proof-budget": 700},
 "Noctium/Cli.lean": {"comment": 7},
-"Noctium/Compiler.lean": {"comment": 1, "outside-kernel": 6, "private-doc": 1},
+"Noctium/Compiler.lean": {"outside-kernel": 6, "private-doc": 1},
 "Noctium/ComponentDisclosure.lean": {"comment": 2, "outside-kernel": 4},
 "Noctium/Control.lean": {"outside-kernel": 8, "private-doc": 2},
 "Noctium/Core.lean": {"private-doc": 1},

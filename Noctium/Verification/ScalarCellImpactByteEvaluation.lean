@@ -52,7 +52,7 @@ by the generic scalar interpreter for an unguarded scalar-cell plan. -/
 theorem evaluations_fromBytes_agree
     (profile : TargetProfile) (contractName : Lean.Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     {env : EvalEnv} (typed : TypedScalarEnv (plan.typeEnvironment ep) env)
     (keyWidth : Nat → Option Nat)
@@ -62,7 +62,8 @@ theorem evaluations_fromBytes_agree
     (unguarded : ep.effectGuards = [])
     (cellEffects : ScalarCellSourceReads.ScalarCellEffects state ep.effects)
     (matched : ImpactPlanStatementAgreement.matchesBytes budget bytes
-      (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) = Bool.true)
+      (Compiler.nativePlanJson profile contractName state ctor ep plan
+        standaloneFile (declaration := file)) = Bool.true)
     {native : List NativeState.Op}
     (evaluated : GenericStateOps.evalPlan ctx env plan = .ok native) :
     ∃ minimum, ∀ fuel, minimum ≤ fuel → ∃ raw,

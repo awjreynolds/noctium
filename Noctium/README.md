@@ -15,8 +15,8 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 | 3. Prune | `Passes.lean` |
 | 4 to 7. Lower, remove repeats, gate | [`Backend/`](Backend/README.md) |
 | The rows of a circuit file: types, reader and meaning | `Zkir/` |
-| 7 and 8. Choose and print files | `Compiler.lean`, `ArtifactRole.lean`, `PlanFields.lean`, `Wire.lean`, `StateLayout.lean`, `EntryPointHash.lean` |
-| 4 to 8. Join the lowered relation with the host plan | `Compile/` |
+| 7 and 8. Choose, print and accept files | `Compile.lean`, `Compile/`, `ArtifactRole.lean`, `PlanFields.lean`, `Wire.lean`, `StateLayout.lean`, `EntryPointHash.lean` |
+| Commands: evaluate the source, write the accepted files | `Compiler.lean` |
 | Private values for the host | `Witness.lean`, `Witness/`, `Control.lean` |
 | Client code | `RustBinding.lean`, `TypeScriptBinding.lean` |
 | Moving to a new contract version | `Migration.lean` |

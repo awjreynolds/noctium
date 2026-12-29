@@ -89,7 +89,7 @@ index. Source scalar admission is explicit for each expression-bearing field. -/
 theorem decode_nativePlanJson_operations_with_expression_matches
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool) (projected : Nat → Operation)
+    (standaloneFile : _root_.Bool) {file : Lean.Name} (projected : Nat → Operation)
     (projects : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       Projects op (projected index))
     (operandsAdmitted : ∀ op index, (op, index) ∈ plan.operations.zipIdx →
@@ -98,7 +98,8 @@ theorem decode_nativePlanJson_operations_with_expression_matches
       ∀ guard, activityGuardAt plan index = some guard →
         ScalarExpression guard) :
     decodePlanOperations
-        (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) =
+        (Compiler.nativePlanJson profile contractName state ctor ep plan
+          standaloneFile (declaration := file)) =
       .ok (projectedSchedule plan projected) ∧
     ∀ op index, (op, index) ∈ plan.operations.zipIdx →
       TypedOperandMatches op (projected index) ∧ ScheduleGuardMatches plan index := by

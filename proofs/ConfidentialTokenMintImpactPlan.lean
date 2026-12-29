@@ -1,5 +1,5 @@
 import proofs.ConfidentialTokenPlanState
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 import Noctium.Verification.ImpactWireDecoder
 import Noctium.Verification.ImpactExpressionNode
 import Noctium.Verification.ImpactScalarType

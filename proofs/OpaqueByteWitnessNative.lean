@@ -1,5 +1,5 @@
 import proofs.OpaqueByteWitnessDisclosure
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 import Noctium.Verification.NativeRelationJson
 import Noctium.Verification.SourceEffects
 import Noctium.Target

@@ -16,6 +16,26 @@ TARGET = "midnight-ledger-10-zkir-4.0.0-rc.2"
 LIMIT = "native producer invariant: native producer resource limit exceeded"
 ROLES = [[], *(["--emit", role] for role in ("control", "ledger", "observations", "specialization", "standalone"))]
 
+MODULE = """def moduleSource : Specialization.Program := {
+  base := {witnesses := oversized.witnesses}
+  declarations := [{
+    id := ⟨0, 0⟩, name := "pick"
+    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
+    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
+  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
+    {name := "first", type := .bytes (.literal 1024), visibility := .private},
+    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
+def moduleRoot : Modules.Definition := {
+  members := [
+    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
+      program := `moduleSource, exportName := "pick"}},
+    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
+  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
+  exports := [{name := "pick", target := .localMember 1}]}
+noctium_module from moduleRoot
+def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
+"""
+
 
 class CompilerFlow(unittest.TestCase):
     @classmethod
@@ -198,6 +218,13 @@ end
         self.assertTrue(errors[0].startswith(site) and errors[0].endswith(LIMIT), result.stdout)
         self.assertNotIn("checked ", result.stdout)
         source.write_text(declarations)
+        edited = self.run_command(*self.compiled_lean(), "-D", "Elab.inServer=true", source)
+        start = len(declarations.splitlines()) - len(declaration.splitlines()[-1:]) + 1
+        errors = [line for line in edited.stdout.splitlines() if ": error: " in line]
+        self.assertEqual(len(errors), 1, edited.stdout)
+        self.assertTrue(errors[0].endswith(LIMIT), edited.stdout)
+        place = int(errors[0].removeprefix(f"{source}:").split(":")[0])
+        self.assertIn(place, range(len(body.splitlines()) + 1, start + 1), edited.stdout)
         output = self.work / f"{self._testMethodName}-output"
         for command in (["check"], *(["compile", "--output", output, *roles] for roles in ROLES)):
             with self.subTest(command=command):
@@ -205,6 +232,61 @@ end
                 self.assertEqual(refused.returncode, 1, refused.stdout)
                 self.assertIn(LIMIT, refused.stdout)
                 self.assertFalse(output.exists())
+
+    def compiled_lean(self):
+        library = next(path for path in (ROOT / ".lake/build/lib").glob("libnoctium_Noctium.*")
+                       if path.suffix in (".dylib", ".so"))
+        return ["lean", f"--load-dynlib={library}"]
+
+    def place_of_refusal(self, inputs, value, message, control, first=""):
+        before = (f"{HEADER}open Noctium\ndef flagsWire : Helpers.Wire.Codec := "
+                  "{payload := .vector 2 (.scalar .bool), frameBytes := 2}\n"
+                  f"noctium_witness_circuit later using flagsWire where\n{inputs}{first}")
+        source = self.work / f"{self._testMethodName}.lean"
+        output = self.work / f"{self._testMethodName}-output"
+        editor = [*self.compiled_lean(), "-D", "Elab.inServer=true", source]
+        commands = [editor, [CLI, "check", source], [CLI, "compile", source, "--output", output]]
+        source.write_text(f"{before}  output answer := disclose(tuple({control}))\nend\n")
+        for command in commands[:2]:
+            result = self.run_command(*command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertNotIn("error", result.stdout)
+        source.write_text(f"{before}  output answer := disclose(tuple({value}))\nend\n")
+        self.assertEqual(self.run_command(*self.compiled_lean(), source).returncode, 0)
+        line = before.count("\n") + 1
+        expected = f"{source}:{line}:2: error: {source}:{line}:3: {message}"
+        for command in commands:
+            with self.subTest(command=command[1]):
+                result = self.run_command(*command)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual([text for text in result.stdout.splitlines() if ": error: " in text], [expected])
+                self.assertFalse(output.exists())
+
+    def test_place_of_a_refused_fold(self):
+        inputs = "  public small : UInt 8\n  public blob : OpaqueBytes\n  public flags : Payload flagsWire\n"
+        self.place_of_refusal(inputs, "fold(blob, [flags], fun total item => total)",
+                              "unsupported OpaqueBytes expression in Compress projection",
+                              "fold(small, [flags], fun total item => total)")
+
+    def test_place_of_a_refused_map(self):
+        inputs = "  public small : UInt 8\n  public text : OpaqueString\n"
+        self.place_of_refusal(inputs, "map([tuple(small, small)], fun item => text)",
+                              "unsupported OpaqueString expression in Compress projection",
+                              "map([tuple(small, small)], fun item => item)")
+
+    def test_a_shared_cause_marks_the_declaration(self):
+        source = self.work / "like.lean"
+        source.write_text(f"{HEADER}noctium_witness_circuit like where\n  public small : UInt 8\n"
+                          "  public text : OpaqueString\n  output a := disclose(tuple(small))\n"
+                          "  output ab := disclose(tuple(map([tuple(small, small)], fun item => text)))\nend\n")
+        result = self.run_command(CLI, "check", source)
+        self.assertTrue(result.stdout.startswith(f"{source}:3:0: error: {source}:3:1: unsupported OpaqueString"),
+                        result.stdout)
+
+    def test_place_of_a_refused_size(self):
+        inputs = "  public small : UInt 8\n  public digest : Bytes32\n"
+        self.place_of_refusal(inputs, "map([digest], fun item => add(item, 1))", LIMIT,
+                              "map([digest], fun item => item)", "  output first := disclose(tuple(small))\n")
 
     def test_witness_circuit_limit(self):
         self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')
@@ -215,33 +297,12 @@ end
   entry pick from oversized entry "pick" end
 end''')
 
-    def module_witness(self):
-        return """def moduleSource : Specialization.Program := {
-  base := {witnesses := oversized.witnesses}
-  declarations := [{
-    id := ⟨0, 0⟩, name := "pick"
-    values := [("first", .bytes (.literal 1024)), ("second", .bytes (.literal 1024))]
-    body := [.evaluate (.witnessCall "pick-value" "choose" []), .return none]}]
-  exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
-    {name := "first", type := .bytes (.literal 1024), visibility := .private},
-    {name := "second", type := .bytes (.literal 1024), visibility := .private}]}]}
-def moduleRoot : Modules.Definition := {
-  members := [
-    {id := 0, name := "invoke", kind := .witness, sourceExport? := some {
-      program := `moduleSource, exportName := "pick"}},
-    {id := 1, name := "dispatch", kind := .entrypoint, visibility := .public}]
-  entrypoints := [{«member» := 1, name := "dispatch", circuit := .localMember 0}]
-  exports := [{name := "pick", target := .localMember 1}]}
-noctium_module from moduleRoot
-def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
-noctium_module_contract ModuleLimit from moduleRequest"""
-
     def test_module_witness_limit(self):
-        self.witness_limit(self.module_witness())
+        self.witness_limit(f"{MODULE}noctium_module_contract ModuleLimit from moduleRequest")
 
     def test_an_imported_module_writes_its_witness_with_its_own_source(self):
         owner = self.work / "Owner.lean"
-        body = (HERE / "WitnessLimit.lean").read_text() + self.module_witness()
+        body = (HERE / "WitnessLimit.lean").read_text() + f"{MODULE}noctium_module_contract ModuleLimit from moduleRequest"
         owner.write_text(body.replace("1024", "1"))
         built = self.run_command("lean", "-R", self.work, "-o", self.work / "Owner.olean", owner)
         self.assertEqual(built.returncode, 0, built.stdout)
@@ -260,10 +321,39 @@ noctium_module_contract ModuleLimit from moduleRequest"""
 
 
     def test_lean_guards(self):
-        for name in ("HostedEntry", "Resolve", "AsciiNames"):
+        for name in ("Accepted", "HostedEntry", "Resolve", "AsciiNames"):
             with self.subTest(name):
                 result = self.run_command("lean", f"tests/compiler-core/{name}.lean")
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_output_folder_leaves_no_trace(self):
+        for name in ("prior", "replacement"):
+            made = []
+            for folder in ("a", "a-much-longer-folder-name"):
+                output = self.work / name / folder
+                result = self.run_command(CLI, "compile", f"tests/staged-layouts/{name}/StagedLayouts.lean",
+                                          "--output", output)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                made.append({path.relative_to(output).as_posix(): path.read_bytes()
+                             for path in output.rglob("*") if path.is_file()})
+            self.assertGreater(len(made[0]), 10)
+            self.assertEqual(sorted(made[0]), sorted(made[1]))
+            self.assertEqual([path for path in made[0] if made[0][path] != made[1][path]], [])
+
+    def test_each_copy_of_a_relation_is_the_circuit_file(self):
+        output = self.work / "copies"
+        result = self.run_command(CLI, "compile", "examples/PrivateStateCounter.lean", "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        rows = json.loads((output / "noctium.json").read_text())["hostWitnessPlans"]
+        self.assertEqual(sorted(row["target"] for row in rows), ["entrypoint", "standalone"])
+        for row in rows:
+            with self.subTest(row["bindingFile"]):
+                stem = row["bindingFile"].removesuffix(".witness.json")
+                relation = json.loads((output / f"{stem}.zkir").read_text())
+                binding = json.loads((output / row["bindingFile"]).read_text())
+                control = json.loads((output / row["controlFile"]).read_text())
+                self.assertEqual(binding["nativeRelation"], relation)
+                self.assertEqual(json.loads(control["binding"]), binding)
 
     def test_a_witness_belongs_to_the_declaration_that_names_it(self):
         text = (HERE / "WitnessDeclaration.lean").read_text()
@@ -309,6 +399,56 @@ noctium_module_contract ModuleLimit from moduleRequest"""
                 self.assertEqual(both[path], alone[path])
         self.assertIn("Inner.run.witness.json", both)
         self.assertNotIn("Outer.put.witness.json", both)
+        for files in written.values():
+            self.names_its_own_file(files, "Inner.run", "Inner.__moduleCircuit.pick.zkir")
+        self.names_its_own_file(written["pick"], "Outer.put", "pick.zkir")
+        output = self.work / "declared-ledger"
+        result = self.run_command(CLI, "compile", source, "--output", output,
+                                  "--emit", "ledger", "--emit", "witness")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for entry in ("Inner.run", "Outer.put"):
+            plan = json.loads((output / f"{entry}.impact.json").read_text())
+            self.assertNotIn("file", plan["circuit"])
+
+    def names_its_own_file(self, files, entry, circuit):
+        plan = json.loads(files[f"{entry}.impact.json"])["circuit"]
+        self.assertEqual(plan["file"], circuit)
+        self.assertIn(circuit, files)
+        rows = [row for row in json.loads(files["noctium.json"])["circuits"] if row["file"] == circuit]
+        self.assertEqual(len(rows), 1)
+        schema = {key: value for key, value in rows[0].items() if key != "assertionDiagnostics"}
+        self.assertEqual(schema | {"name": plan["name"]}, plan)
+
+    def test_two_contracts_from_one_module(self):
+        body = (HERE / "WitnessLimit.lean").read_text()
+        owners = ("First", "Second")
+        source = self.work / "TwoOwners.lean"
+        source.write_text((body + MODULE).replace("1024", "1") + "".join(
+            f"noctium_module_contract {owner} from moduleRequest\n" for owner in owners))
+        output = self.work / "two-owners"
+        result = self.run_command(CLI, "compile", source, "--output", output, "--bindings", "rust")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        files = {path.relative_to(output).as_posix(): path.read_text()
+                 for path in output.rglob("*") if path.is_file()}
+        metadata = json.loads(files["noctium.json"])
+        circuits = {row["name"]: row for row in metadata["circuits"]}
+        alone = [row for row in metadata["hostWitnessPlans"] if row["target"] == "standalone"]
+        self.assertEqual(sorted(row["circuit"] for row in alone), sorted(circuits))
+        self.assertEqual(len({row["bindingFile"] for row in alone}), len(owners))
+        for row in alone:
+            name = row["circuit"]
+            self.assertEqual(row["bindingFile"], f"{name}.witness.json")
+            self.assertEqual(row["controlFile"], f"{name}.witness.control.json")
+            binding = json.loads(files[row["bindingFile"]])
+            self.assertEqual(binding["circuitName"], name)
+            self.assertEqual(binding["nativeRelation"], json.loads(files[circuits[name]["file"]]))
+            self.assertEqual(json.loads(json.loads(files[row["controlFile"]])["binding"]), binding)
+        for owner in owners:
+            own = [name for name in circuits if name.startswith(f"{owner}.")]
+            self.assertEqual(len(own), 1, circuits)
+            self.names_its_own_file(files, f"{owner}.pick", f"{own[0]}.zkir")
+            target = json.loads(files[f"{owner}.pick.witness.json"])["target"]
+            self.assertEqual((target["contractName"], target["entrypoint"]), (owner, "pick"))
 
     def test_rows(self):
         output = self.work / "rows"
