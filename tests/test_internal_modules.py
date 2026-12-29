@@ -102,7 +102,8 @@ class InternalModules(unittest.TestCase):
                 )
 
     def test_every_listed_folder_is_guarded(self):
-        listed = json.loads((ROOT / LISTED).read_text())
+        entries = json.loads((ROOT / LISTED).read_text())
+        listed = {module: {**entry, "users": []} for module, entry in entries.items()}
         sources = {}
         for module in listed:
             path = module.replace(".", "/")

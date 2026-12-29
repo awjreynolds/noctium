@@ -41,6 +41,14 @@ inductive Hash (α : Type)
   | indexedNonce (index nonce : α)
   | burnKey
 
+def Hash.children : Hash α → List α
+  | .nativeToken | .burnKey => []
+  | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
+  | .valueToCurve value | .outputNonce value => [value]
+  | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right => [left, right]
+  | .vector _ values | .typed _ _ _ values => values
+  | .commit _ _ _ opening values => opening :: values
+
 def readHashes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Hash α) :=
   match source with
   | `(nlexpr| poseidon2($domain:num, $left, $right)) =>

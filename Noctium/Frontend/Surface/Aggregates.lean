@@ -63,6 +63,16 @@ private def recordFields (read : TSyntax `nlexpr → α) (fields : Array (TSynta
     | `(noctium_record_field| ..$value:nlexpr) => some {site, name := none, value := read value}
     | _ => none
 
+def Aggregate.children : Aggregate α → List α
+  | .absentScalar _ | .absentNamed _ | .absentPayload _ | .defaultScalar _ | .defaultPayload _
+  | .enumMember .. => []
+  | .branch _ _ value | .present value | .slice value .. | .field value _ | .enumTag value
+  | .enumCast _ value | .enumDecode _ value | .codec _ _ value => [value]
+  | .element value index => [value, index]
+  | .either tag left right => [tag, left, right]
+  | .record _ fields => fields.map (·.value)
+  | .sequence _ items | .payloadVector _ items => items.map (·.value)
+
 def readAggregates (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Aggregate α) :=
   match source with
   | `(nlexpr| left(Payload $codec:ident, $value)) => some (.branch .left codec (read value))

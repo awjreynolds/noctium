@@ -101,17 +101,36 @@ class Families(unittest.TestCase):
         self.assertEqual([text for _, _, text in found], [f"import {SURFACE}.Tree"])
 
     def test_a_pattern_over_expressions_belongs_in_a_reader(self):
-        lines = ["  | `(nlexpr| add($left, $right)) => left", "  let `(nlexpr| $n:num) := x | none",
-                 "  | `(nlexpr| one($a))", "  | `(nlexpr| two($a)) | `(nlexpr| three($a)) => a",
-                 "  let made ← `(nlexpr| add($left, $right))", "  | `(nltype| Native) => none"]
+        lines = {
+            "  | `(nlexpr| add($left, $right)) => left": 1,
+            "  let `(nlexpr| $n:num) := x | return none": 1,
+            "  if let `(nlexpr| $n:num) := x then n else y": 1,
+            "  | `(nlexpr| two($a)) | `(nlexpr| three($a)) => a": 2,
+            "  | some `(nlexpr| add($x, $y)) => x": 1,
+            "  | _, `(nlexpr| add($x, $y)) => x": 1,
+            "  | (`(nlexpr| one($x)), some `(nlexpr| two(\")\"))) => x": 2,
+            "  let some `(nlexpr| $x:ident) := value | return none": 1,
+            "  let some `(nlexpr| $x:ident) ← value | return none": 1,
+            "  | `(nlexpr| map([$xs,*], fun $x:ident* => $body))\n  | `(nlexpr| one($a)) =>\n    a": 2,
+            "  fun `(nlexpr| one($x)) => x": 1,
+            "  value matches `(nlexpr| one($_))": 1,
+            "  let made ← `(nlexpr| add($left, $right))": 0,
+            "  let made := f `(nlexpr| add($left, $right))": 0,
+            "  | value => do wrap (← `(nlexpr| disclose($value)))": 0,
+            "  let some x := y | return ← `(nlexpr| one($x))\n  match x with\n  | z => z": 0,
+            "  | `(nltype| Native) => none": 0,
+        }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ("Noctium/Frontend/Core.lean", "Noctium/Frontend/Surface/Number.lean"):
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                (root / name).write_text("\n".join(lines))
             files = ["Noctium/Frontend/Core.lean", "Noctium/Frontend/Surface/Number.lean"]
-            found = [(hit.path, hit.line) for hit in CHECK["walk_hits"](root, files)]
-        self.assertEqual(found, [("Noctium/Frontend/Core.lean", line) for line in (1, 2, 3, 4, 4)])
+            for name in files:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+            for line, count in lines.items():
+                with self.subTest(line=line):
+                    for name in files:
+                        (root / name).write_text(f"def f :=\n{line}\n")
+                    found = [hit.path for hit in CHECK["walk_hits"](root, files)]
+                    self.assertEqual(found, [files[0]] * count)
 
     def test_a_file_without_a_family_is_refused(self):
         found = self.found({**CLEAN, f"{CORE}.Helpers": []})

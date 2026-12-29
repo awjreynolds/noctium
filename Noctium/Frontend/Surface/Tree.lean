@@ -39,12 +39,12 @@ private def readForm (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) 
 partial def readTree (source : TSyntax `nlexpr) : Tree :=
   .node source (readForm readTree source)
 
-private def nearestTrees (source : Syntax) : List Tree :=
+def expressionRoots (source : Syntax) : List Tree :=
   match source with
   | .node info kind children =>
     match readTree ⟨.node info kind children⟩ with
     | .node _ .unknown =>
-      (children.attach.map fun ⟨child, _⟩ => nearestTrees child).toList.flatten
+      (children.attach.map fun ⟨child, _⟩ => expressionRoots child).toList.flatten
     | tree => [tree]
   | _ => []
 termination_by sizeOf source
@@ -55,7 +55,14 @@ decreasing_by
   omega
 
 def Tree.children (tree : Tree) : List Tree :=
-  tree.source.raw.getArgs.toList.flatMap nearestTrees
+  match tree.form with
+  | .number form => form.children
+  | .bytes form => form.children
+  | .curve form => form.children
+  | .hash form => form.children
+  | .aggregate form => form.children
+  | .control form => form.children
+  | .unknown => []
 
 def Tree.numeral? (tree : Tree) : Option (TSyntax `num) :=
   match tree.form with

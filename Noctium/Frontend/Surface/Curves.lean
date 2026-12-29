@@ -50,6 +50,15 @@ inductive Curve (α : Type)
   | ed25519 (message r s key : α)
   | ethereumAddress (key : α)
 
+def Curve.children : Curve α → List α
+  | .fieldConstant .. | .pointConstant .. | .identity _ => []
+  | .jubjubUnary _ value | .unary _ value | .toBytes value | .ethereumAddress value => [value]
+  | .jubjubBinary _ left right | .binary _ left right => [left, right]
+  | .hashToCurve values => values
+  | .ecdsa _ digest r s key => [digest, r, s, key]
+  | .schnorr messages announcement response key => messages ++ [announcement, response, key]
+  | .ed25519 message r s key => [message, r, s, key]
+
 def readCurves (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Curve α) :=
   match source with
   | `(nlexpr| reduceToJubjubScalar($value)) => some (.jubjubUnary .reduceScalar (read value))

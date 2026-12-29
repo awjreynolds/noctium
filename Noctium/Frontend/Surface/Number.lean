@@ -37,6 +37,13 @@ inductive Number (α : Type)
   | foreignOperator (operator : ForeignOperator) (left right : α)
   | conditional (spelling : ConditionalSpelling) (condition yes no : α)
 
+def Number.children : Number α → List α
+  | .literal _ | .boolean _ | .uint _ => []
+  | .inverse value | .cast _ value | .negation value => [value]
+  | .arithmetic _ left right | .order _ left right | .equal left right | .gate _ left right
+  | .shortCircuit _ left right | .foreignOperator _ left right => [left, right]
+  | .select condition yes no | .conditional _ condition yes no => [condition, yes, no]
+
 def readNumber (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Number α) :=
   match source with
   | `(nlexpr| $value:num) => some (.literal value)

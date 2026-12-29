@@ -29,6 +29,12 @@ inductive ByteForm (α : Type)
   | serialize (value : α) (length : TSyntax `num)
   | decode (decoder : Decoder) (target : TSyntax `nltype) (value : α)
 
+def ByteForm.children : ByteForm α → List α
+  | .digestLiteral _ | .literal .. => []
+  | .byte value _ | .reverse _ value | .slice value .. | .convert _ value | .encode value _
+  | .serialize value _ | .decode _ _ value => [value]
+  | .concat left right => [left, right]
+
 def readBytes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (ByteForm α) :=
   match source with
   | `(nlexpr| bytes32($text:str)) => some (.digestLiteral text)

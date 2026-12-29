@@ -271,6 +271,27 @@ run_meta do
   let some (.absentScalar _) := absent ⟨type⟩ | throwError "none(type) alone is a type"
   if (absent ⟨name⟩).isSome then throwError "none(name) alone cannot be written"
 
+private def emptyNatives : Noctium.Helpers.Wire.Codec :=
+  {payload := .vector 0 (.scalar .native), frameBytes := 0}
+
+noctium_witness scannedNatives(values : Payload emptyNatives) : Native
+
+private def stored (form : Noctium.Surface.Form Noctium.Surface.Tree) : Noctium.Surface.Tree :=
+  (List.range 40).foldl (init := .node default form) fun inner _ =>
+    .node default (.control (.disclose inner))
+
+run_cmd do
+  let name := mkIdent `held
+  let held := Noctium.Surface.readTree (← `(nlexpr| $name:ident))
+  let equality := stored (.number (.equal held held))
+  let compares := Noctium.Authoring.Internal.hasShapeEqualityUse
+  unless compares ["held"] equality && !compares ["other"] equality do
+    throwError "the shape scan does not follow the stored children"
+  let call := stored (.control (.witness (mkIdent `scannedNatives) [held]))
+  let types ← Noctium.Authoring.Internal.expectedVectorWitnessArguments ["held"] call
+  unless types == [.composite emptyNatives.payload] do
+    throwError "the witness scan does not follow the stored children"
+
 syntax "unhandledExpression(" nlexpr ")" : nlexpr
 syntax "unhandledEffect(" nlexpr ")" : nleffect
 

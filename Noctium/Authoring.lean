@@ -351,7 +351,7 @@ private def hasFollowingShapeEqualityUse (name : String)
   let mut aliases := [name]
   for statement in following do
     if aliases.isEmpty then break
-    if hasShapeEqualityUse aliases (Surface.readTree ⟨statement.raw⟩) then return _root_.Bool.true
+    if (Surface.expressionRoots statement.raw).any (hasShapeEqualityUse aliases) then return _root_.Bool.true
     if let `(noctium_witness_statement| let $id:ident $[: $_:nltype]? := $value:nlexpr) := statement then
       aliases := aliasAfterBinding aliases id.getId.toString (Surface.readTree value)
   return _root_.Bool.false

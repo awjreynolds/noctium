@@ -73,6 +73,22 @@ private def commitment (read : TSyntax `nlexpr → α) (callee : Callee) (operat
   let outputs ← callValues read outputs
   pure (.commitment {callee, operation, opening, inputs, outputs})
 
+def CallValue.children : CallValue α → List α
+  | .single value => [value]
+  | .fields _ _ values => values
+
+def Control.children : Control α → List α
+  | .name _ | .tupleAt .. => []
+  | .disclose value | .copyValue value | .assumeFreshOpening value | .assertUnit value _
+  | .publicAddress _ value => [value]
+  | .binding _ value body | .assertThen value _ body => [value, body]
+  | .block steps result => steps.map (·.parts.2) ++ [result]
+  | .map sequences _ body => sequences ++ [body]
+  | .fold initial sequences _ body => initial :: sequences ++ [body]
+  | .call _ arguments | .witness _ arguments => arguments
+  | .commitment {opening, inputs, outputs, ..} =>
+    opening :: (inputs ++ outputs).flatMap CallValue.children
+
 def readControl (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Control α) :=
   match source with
   | `(nlexpr| $name:ident) => some (.name name)
