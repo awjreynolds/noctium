@@ -1,34 +1,9 @@
+import Noctium.PublicView
 import Noctium.Compiler
 import Noctium.Verification
 
 namespace Noctium
 open Lean Verification
-
-private def publication (out : Output) : Json :=
-  Json.mkObj [("name", toJson out.name), ("expression", NativeExpression.reportJson out.value)]
-
-private def publicOperand : Disclosure.LedgerOperand → Json
-  | .selector name sink value | .payload name sink value =>
-    Json.mkObj [("name", toJson name), ("sink", toJson sink), ("expression", NativeExpression.reportJson value)]
-  | .path sink keys => Json.mkObj [("sink", toJson sink),
-      ("path", toJson (keys.map fun | .mk _ value => NativeExpression.reportJson value))]
-
-private def operation (name : Name) (ep : Entrypoint) : Json :=
-  let exposed := fun (i : Input) => i.visibility == .«public» || ep.callInputs.contains i.name
-  let inputs := ep.circuit.inputs
-  let ledger := ep.effects.zipIdx.filterMap fun (effect, index) =>
-    match Disclosure.describeEffect effect with
-    | .proofConstraint .. => none
-    | .publicEffect kind _ _ sink operands reads =>
-      some (Json.mkObj [("effect", toJson kind), ("sink", toJson sink),
-        ("guard", toJson ((ep.effectGuardAt index).map NativeExpression.reportJson)),
-        ("operands", toJson (operands.map publicOperand)), ("reads", toJson reads)])
-  Json.mkObj [("name", toJson s!"{name}.{ep.name}"),
-    ("publicInputs", toJson ((inputs.filter exposed).map (·.name))),
-    ("privateInputs", toJson ((inputs.filter (!exposed ·)).map (·.name))),
-    ("publicValues", Json.mkObj [
-      ("outputs", toJson (ep.circuit.outputs.map publication)),
-      ("returns", toJson (ep.returns.map publication)), ("ledger", toJson ledger)])]
 
 private def entriesOf [Inhabited σ] (ext : SimplePersistentEnvExtension α σ) (env : Environment) : Array α :=
   (Array.range env.header.moduleNames.size).flatMap fun index => ext.getModuleEntries env index
@@ -67,7 +42,7 @@ private unsafe def values (facts : Facts) : CoreM Json := do
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map (operation name)).toArray
+      operations := operations ++ (contract.entrypoints.map (fun ep => (PublicView.operation name ep).report)).toArray
     for (subject, r) in facts.registered do
       if subject == name then
         let policy ← Evaluation.evalComplete AuditPolicy ``AuditPolicy r.policy
