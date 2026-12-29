@@ -73,3 +73,6 @@ class Review(unittest.TestCase):
         self.check_case(CELLS.replace("initial :", "Wallet_first :").replace(":= initial", ":= Wallet_first"),
                         "discard (call (← Probe.deploy 5 1 2) (Probe.go 1))",
                         "constructor argument Wallet_first and wallet cell Wallet_first")
+
+    def test_cell_order(self):
+        self.check_case(CELLS, "discard (call (← Probe.deploy 5 1 2) (Probe.go 1))")

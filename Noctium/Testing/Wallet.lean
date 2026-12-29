@@ -51,7 +51,7 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
     if let some key := signature.privateKey then
       let [slot] := binding.inputs | throwError "unsupported private cell shape"
       let .scalar ty := binding.result | throwError "unsupported private cell type"
-      plan := { plan with cells := (key, ty) :: plan.cells, reads := (slot, key) :: plan.reads }
+      plan := { plan with cells := plan.cells ++ [(key, ty)], reads := (slot, key) :: plan.reads }
     else
       let label := (binding.name.splitOn ".").getLast!
       for slot in binding.inputs, i in [:binding.inputs.length] do
@@ -67,7 +67,7 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
       bindings := (localName, slot) :: bindings
     | .stage _ key (.scalar ty) (.at _ (.ref source)) =>
       let some slot := bindings.lookup source | throwError "unsupported private stage source: {source}"
-      plan := { plan with cells := (key, ty) :: plan.cells, stages := plan.stages ++ [(key, slot)] }
+      plan := { plan with cells := plan.cells ++ [(key, ty)], stages := plan.stages ++ [(key, slot)] }
     | .assert _ (some msg) => plan := { plan with assertions := plan.assertions ++ [msg] }
     | .return .. | .bind .. | .evaluate .. => pure ()
     | _ => throwError "unsupported private state statement in {circuit.name}"
