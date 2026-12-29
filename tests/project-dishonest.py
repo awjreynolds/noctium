@@ -50,8 +50,8 @@ fi
     assert result.returncode == 0, result.stdout + result.stderr
     accepted = [call for call in json.loads(calls.read_text()) if "operation" in call and not call["refused"]]
     for call in accepted:
-        call.pop("wallet", None)
-        call.pop("walletAfter", None)
+        for field in ("wallet", "walletAfter", "walletCalls", "uncheckedWallet"):
+            call.pop(field, None)
     metadata = json.loads((bundle / "noctium.json").read_text())
     metadata.pop("hostWitnessPlans", None)
     (bundle / "noctium.json").write_text(json.dumps(metadata))
