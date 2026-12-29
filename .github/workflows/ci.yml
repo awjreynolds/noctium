@@ -91,7 +91,7 @@ jobs:
           python3 -B scripts/check-review-page.py
           python3 -B tests/test_operation_sequences.py
           python3 -B tests/test_sdk_host_conformance.py
-          python3 -B -m unittest tests/test_{compositions,check_either_key,zkir_overloads}.py
+          python3 -B -m unittest tests/test_{compositions,check_either_key,second_kernel,zkir_overloads}.py
           python3 -B tests/test_confidential_token_fixtures.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check the frozen native 220 matrix
