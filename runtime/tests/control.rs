@@ -851,3 +851,41 @@ fn authored_assertion_rolls_back_staged_writes_in_host_and_c_abi() {
     assert_eq!(trace, direct.private_trace());
     assert_eq!(callbacks, calls);
 }
+
+#[test]
+fn a_private_text_above_a_ledger_cell_is_refused_by_name() {
+    let text = |length: usize| json!({"kind":"opaqueString","value":"a".repeat(length)});
+    let answer = |length: usize| {
+        let source = plan(
+            vec![expr(w("memo", "OpaqueString")), ret(c(5))],
+            vec![json!({"name":"memo","type":"OpaqueString"})],
+        );
+        let host = serde_json::from_value(json!({
+            "protocolVersion":1, "namespace":"test", "baseRevision":"r0",
+            "attemptId":"a".repeat(64), "commitCapability":"store",
+            "capabilities":[{"id":"store","namespace":"test","keyPrefix":"local/",
+                "operations":["witness.text.v1","private_state.compare_exchange.v1"]}],
+            "operations":[{"operation":"witness.text.v1","argumentSchema":{},
+                "resultSchema":"OpaqueString"}],
+            "providers":[{"input":"memo","operation":"witness.text.v1",
+                "capability":"store","arguments":{}}]
+        }))
+        .unwrap();
+        let mut session = Session::from_json(source, BTreeMap::new(), host).unwrap();
+        let request = session.advance().unwrap()["request"].clone();
+        session.resume(response(&request, text(length))).map(|_| ())
+    };
+    let argument = |length: usize| {
+        let mut source = plan(vec![ret(c(5))], vec![]);
+        source["inputs"] = json!([{"name":"secret","type":"OpaqueString","visibility":"private"}]);
+        source["functions"][0]["parameters"] = json!([{"name":"secret","type":"OpaqueString"}]);
+        let given = BTreeMap::from([("secret".into(), text(length))]);
+        Session::from_json(source, given, context(&[])).map(|_| ())
+    };
+    let size = "takes 32769 bytes in a ledger cell, the limit is 32768 bytes";
+    answer(32_764).unwrap();
+    argument(32_764).unwrap();
+    for (refusal, name) in [(answer(32_765), "memo"), (argument(32_765), "secret")] {
+        assert_eq!(refusal.unwrap_err().to_string(), format!("{name} {size}"));
+    }
+}

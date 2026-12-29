@@ -2,7 +2,7 @@ pub(crate) mod encoding;
 pub(crate) mod unsigned;
 
 use crate::primitives::canonical_field;
-use crate::scalars::{MAX_OPAQUE_BYTES_LENGTH, binary_key_atom, opaque_string_atom};
+use crate::scalars::{binary_key_cell, opaque_bytes_cell, opaque_string_cell};
 use crate::{ScalarType, canonical_unsigned, foreign, jubjub, scalars};
 use anyhow::{Result, anyhow, bail, ensure};
 use num_bigint::BigUint;
@@ -126,10 +126,6 @@ fn input_opaque_bytes(json: &Json) -> Result<Value> {
         .get("values")
         .and_then(Json::as_array)
         .ok_or_else(|| anyhow!("expected opaque byte array"))?;
-    ensure!(
-        values.len() <= scalars::MAX_OPAQUE_BYTES_LENGTH,
-        "opaque byte value exceeds native limit"
-    );
     let bytes = values
         .iter()
         .map(|value| {
@@ -156,10 +152,6 @@ fn input_opaque_string(json: &Json) -> Result<Value> {
         .get("value")
         .and_then(Json::as_str)
         .ok_or_else(|| anyhow!("expected opaque UTF-8 string value"))?;
-    ensure!(
-        text.len() <= scalars::MAX_OPAQUE_STRING_LENGTH,
-        "opaque string exceeds byte limit"
-    );
     let value = Value::OpaqueString(text.to_owned());
     value.validate()?;
     Ok(value)
@@ -315,16 +307,13 @@ impl Value {
             ensure!(number <= maximum, "unsigned value outside declared type");
         }
         if let Self::BinaryKey(bytes) = self {
-            binary_key_atom(bytes)?;
+            binary_key_cell(bytes)?;
         }
         if let Self::OpaqueBytes(bytes) = self {
-            ensure!(
-                bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
-                "opaque byte value exceeds native limit"
-            );
+            opaque_bytes_cell(bytes)?;
         }
         if let Self::OpaqueString(text) = self {
-            let _ = opaque_string_atom(text)?;
+            opaque_string_cell(text)?;
         }
         Ok(())
     }

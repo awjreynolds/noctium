@@ -453,8 +453,10 @@ fn run() -> Result<()> {
                 "unexpected private state change"
             );
         }
-        let execution = replay(call, plan, circuit)
-            .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
+        let execution = replay(call, plan, circuit).map_err(|error| {
+            let reason = noctium_runtime::refusal_reason(&error);
+            anyhow::anyhow!("call {} {name}: {reason}", index + 1)
+        })?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;

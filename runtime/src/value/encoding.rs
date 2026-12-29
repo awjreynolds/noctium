@@ -25,12 +25,12 @@ pub(crate) fn aligned_bytes(value: &Value) -> Result<AlignedValue> {
 pub(crate) fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
     value.validate()?;
     if let Value::BinaryKey(bytes) = value {
-        return aligned_compressed_atom(scalars::binary_key_atom(bytes)?);
+        return scalars::binary_key_cell(bytes);
     }
     let Value::OpaqueBytes(bytes) = value else {
         bail!("expected opaque bytes value")
     };
-    aligned_compressed_atom(scalars::opaque_bytes_atom(bytes)?)
+    scalars::opaque_bytes_cell(bytes)
 }
 
 pub(crate) fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
@@ -38,16 +38,9 @@ pub(crate) fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
     let Value::OpaqueString(text) = value else {
         bail!("expected opaque string value")
     };
-    aligned_compressed_atom(scalars::opaque_string_atom(text)?)
+    scalars::opaque_string_cell(text)
 }
 
-fn aligned_compressed_atom(atom: ValueAtom) -> Result<AlignedValue> {
-    AlignedValue::new(
-        FabValue(vec![atom]),
-        Alignment::singleton(AlignmentAtom::Compress),
-    )
-    .ok_or_else(|| anyhow!("invalid opaque compressed alignment"))
-}
 pub(crate) fn byte_alignment_length(alignment: &str) -> Result<Option<usize>> {
     if alignment == "bytes32" {
         return Ok(Some(32));
@@ -286,7 +279,6 @@ pub(crate) fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str)
         let decoded = if parsed == ScalarType::OpaqueBytes {
             Value::OpaqueBytes(scalars::decode_opaque_bytes_atom(atom)?)
         } else {
-            scalars::validate_opaque_string_atom(atom)?;
             Value::OpaqueString(String::from_utf8(atom.0.clone())?)
         };
         decoded.validate()?;
@@ -396,10 +388,5 @@ pub(crate) fn opaque_string(value: &Json) -> Result<AlignedValue> {
     let text = value
         .as_str()
         .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
-    let atom = scalars::opaque_string_atom(text)?;
-    AlignedValue::new(
-        FabValue(vec![atom]),
-        Alignment::singleton(AlignmentAtom::Compress),
-    )
-    .ok_or_else(|| anyhow!("invalid opaque string alignment"))
+    scalars::opaque_string_cell(text)
 }

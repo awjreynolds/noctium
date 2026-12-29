@@ -421,3 +421,17 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
     assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
     assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
 }
+
+#[test]
+fn an_input_above_a_ledger_cell_is_refused_with_its_size() {
+    let expected = BTreeMap::from([("note".to_owned(), "OpaqueString".to_owned())]);
+    let given = |length: usize| {
+        let text = json!({"kind":"opaqueString", "value":"a".repeat(length)});
+        serde_json::from_value(json!({ "note": text })).unwrap()
+    };
+    check_inputs(&given(32_764), &expected).unwrap();
+    assert_eq!(
+        check_inputs(&given(32_765), &expected).unwrap_err(),
+        "Input note takes 32769 bytes in a ledger cell, the limit is 32768 bytes."
+    );
+}

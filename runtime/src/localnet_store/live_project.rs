@@ -6,6 +6,7 @@ use super::{
     retained_bundles,
     store::hash,
 };
+use crate::ledger_cell::in_field;
 use crate::{
     Plan, ScalarType,
     artifacts::{self, ContractBundleSet, Role},
@@ -381,8 +382,12 @@ fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(
     }
     for (name, ty) in expected {
         if ScalarType::parse(ty).is_ok() {
-            input_value(ty, &given[name])
-                .map_err(|_| format!("Input {name} is not a {ty} value."))?;
+            in_field(name, input_value(ty, &given[name])).map_err(|error| {
+                error.downcast_ref::<crate::OversizedCell>().map_or_else(
+                    || format!("Input {name} is not a {ty} value."),
+                    |oversized| format!("Input {oversized}."),
+                )
+            })?;
         }
     }
     Ok(())

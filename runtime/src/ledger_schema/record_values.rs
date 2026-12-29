@@ -1,5 +1,6 @@
 use crate::expression::evaluate::evaluate;
 use crate::expression::{Environment, Expr};
+use crate::ledger_cell::{fit_ledger_cell, in_field};
 use crate::ledger_schema::records::{CheckedRecordSchema, checked_root_cell_record_schema};
 use crate::primitives::field_decimal;
 use crate::value::encoding::{
@@ -106,7 +107,10 @@ pub(crate) fn record_values_from_json(
                 let value = object
                     .get(name)
                     .ok_or_else(|| anyhow!("mixed record value is missing a field"))?;
-                input_value(record_type_name(&field.ty)?.as_ref(), value)
+                in_field(
+                    name,
+                    input_value(record_type_name(&field.ty)?.as_ref(), value),
+                )
             })
             .collect::<Result<Vec<_>>>()?
     };
@@ -140,7 +144,15 @@ pub(crate) fn aligned_record_value(
         .iter()
         .map(aligned_storage_cell)
         .collect::<Result<Vec<_>>>()?;
-    Ok(AlignedValue::concat(parts.iter()))
+    let names: Vec<_> = schema
+        .fields
+        .iter()
+        .filter_map(|field| field.name.as_deref())
+        .collect();
+    in_field(
+        &format!("record {{{}}}", names.join(", ")),
+        fit_ledger_cell(AlignedValue::concat(parts.iter())),
+    )
 }
 pub(crate) fn decode_record_value(
     schema: &CheckedRecordSchema,

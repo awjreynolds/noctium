@@ -29,6 +29,8 @@ mod recorded_receipt;
 mod refusal;
 
 mod jubjub;
+mod ledger_cell;
+pub use ledger_cell::{OversizedCell, refusal_reason};
 mod scalars;
 mod sha256;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};

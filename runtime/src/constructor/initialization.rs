@@ -117,7 +117,6 @@ fn bind_constructor_arguments<'plan, 'input>(
     let mut names = BTreeSet::new();
     let mut scalars = BTreeMap::new();
     let mut strings = BTreeMap::new();
-    let mut string_bytes = 0usize;
     for parameter in &constructor.parameters {
         ensure!(
             !parameter.name.is_empty()
@@ -128,15 +127,15 @@ fn bind_constructor_arguments<'plan, 'input>(
         let value = arguments
             .get(&parameter.name)
             .ok_or_else(|| anyhow!("missing constructor argument"))?;
-        bind_constructor_parameter(
+        let bound = bind_constructor_parameter(
             plan,
             parameter,
             value,
             &mut names,
             &mut scalars,
             &mut strings,
-            &mut string_bytes,
-        )?;
+        );
+        in_field(&parameter.name, bound)?;
     }
     ensure!(
         arguments.len() == expected.len()
@@ -159,7 +158,6 @@ fn bind_constructor_parameter<'plan, 'input>(
     names: &mut BTreeSet<&'plan str>,
     scalars: &mut BTreeMap<String, Value>,
     strings: &mut BTreeMap<&'plan str, &'input str>,
-    string_bytes: &mut usize,
 ) -> Result<()> {
     if parameter.ty != "Composite" {
         ensure!(
@@ -169,7 +167,7 @@ fn bind_constructor_parameter<'plan, 'input>(
     }
     match parameter.ty.as_str() {
         "Composite" => bind_constructor_composite(parameter, value, names, scalars),
-        "OpaqueString" => bind_constructor_opaque_string(parameter, value, strings, string_bytes),
+        "OpaqueString" => bind_constructor_opaque_string(parameter, value, strings),
         _ => {
             let scalar = input_value(&parameter.ty, value)?;
             let scalar = if plan.opaque_bytes_codec.as_deref()
@@ -244,18 +242,11 @@ fn bind_constructor_opaque_string<'plan, 'input>(
     parameter: &'plan Parameter,
     value: &'input Json,
     strings: &mut BTreeMap<&'plan str, &'input str>,
-    string_bytes: &mut usize,
 ) -> Result<()> {
     let text = value
         .as_str()
         .ok_or_else(|| anyhow!("expected opaque UTF-8 string"))?;
-    *string_bytes = string_bytes
-        .checked_add(text.len())
-        .ok_or_else(|| anyhow!("constructor byte size overflow"))?;
-    ensure!(
-        *string_bytes <= scalars::MAX_OPAQUE_STRING_LENGTH,
-        "constructor string byte limit"
-    );
+    scalars::opaque_string_cell(text)?;
     strings.insert(parameter.name.as_str(), text);
     Ok(())
 }

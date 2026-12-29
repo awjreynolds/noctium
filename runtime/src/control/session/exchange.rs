@@ -9,6 +9,7 @@ use super::super::types::{Type, parse_type};
 use super::tracked::{Tracked, tracked_from_json};
 use super::{Phase, Session, TypedInvocation, WitnessRecord, WitnessValue};
 use crate::host::private_json::wipe_json;
+use crate::ledger_cell::in_field;
 use crate::value::input_value;
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value as Json, json};
@@ -63,7 +64,7 @@ impl Session {
             response.abi_version == 1 && response.request_id == pending.id,
             "invalid control host response"
         );
-        let value = input_value(&pending.ty, &response.value)?;
+        let value = in_field(&pending.name, input_value(&pending.ty, &response.value))?;
         self.host
             .as_mut()
             .ok_or_else(|| anyhow!("invalid control lifecycle state"))?
@@ -197,7 +198,8 @@ impl Session {
             raw,
             true,
             &self.aggregate_budget,
-        )?;
+        );
+        let result = in_field(&invocation.name, result)?;
         if self.plan.mode.as_deref() == Some("native") {
             let bound = self
                 .plan
