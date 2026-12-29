@@ -260,8 +260,10 @@ class Runs:
         self.keep(written, set(node["outputs"]) | set(node.get("prepare", ())))
         if state == "PASS":
             (self.folder / f"{name}.current").symlink_to(work.name)
-            self.refresh["save"](self.folder / f"{name}.json", dict(
-                proofHead=head, log=str(log.relative_to(self.folder)), sha256=evidence_pins.sha(log.read_bytes())))
+            digest = evidence_pins.sha(log.read_bytes())
+            self.refresh["save"](self.folder / f"{name}.json", {
+                "proofHead": head, "log": str(log.relative_to(self.folder)), "sha256": digest,
+                "pass": evidence_pins.pass_receipt(name, head, digest)})
         return state, spent, f"{detail}, see {log}"
 
     def keep(self, written, allowed):

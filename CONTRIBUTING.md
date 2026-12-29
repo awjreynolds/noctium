@@ -38,7 +38,9 @@ only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
 
 Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
-After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. A new digest without a run stays open. Every pull request checks this.
+After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. Commit both `docs/compatibility/pin-runs.json` and the runner receipt under `docs/compatibility/pin-passes/` after `--renew`. Older checkpoints without receipts need a fresh run.
+
+Local renewal checks the log bytes against the checkpoint digest and requires the step’s completion line and a closed pass. The PR gate checks the step, pass result, log digest and commit against the separate receipt. It checks commit ancestry, the current pin set and the holders and pinned files against that revision, excluding declared step outputs from the file comparison. Missing or unverifiable renewals stay open. CI has no local log and does not repeat the run. The receipt is a contributor attestation. CI cannot authenticate the receipt, detect a coordinated forgery of both files or prove execution.
 Run `python3 -B scripts/refresh-evidence.py --dry` after you change a step or its programs. It starts every step without the work and names each fault.
 
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux

@@ -335,6 +335,20 @@ def unlisted_holders(root):
                     yield holder, name, row["sha256"], "R1"
 
 
+def pass_receipt(step, commit, log):
+    return {"step": step, "commit": commit, "log": log, "result": "PASS"}
+
+
+def pass_path(root, step):
+    return root / "docs/compatibility/pin-passes" / f"{step}.json"
+
+
+def unique(items):
+    if len(dict(items)) != len(items):
+        raise ValueError("duplicate evidence field")
+    return dict(items)
+
+
 class Pins:
     """All pins of one checkout, compared with its files and, when there is one, with its base."""
 
@@ -399,8 +413,29 @@ class Pins:
 
     def verified(self, step):
         path = self.root / RUNS
-        runs = json.loads(path.read_bytes()) if path.is_file() else {}
-        return runs.get(step, {}).get("pins") == self.state(step)
+        try:
+            runs = json.loads(path.read_bytes(), object_pairs_hook=unique)
+            row = runs[step]
+            if set(row) != {"pins", "commit", "log"} or row["pins"] != self.state(step):
+                return False
+            passed = json.loads(pass_path(self.root, step).read_bytes(), object_pairs_hook=unique)
+            return (DIGEST.fullmatch(row["log"]) is not None
+                    and passed == pass_receipt(step, row["commit"], row["log"])
+                    and self.matches(step, row["commit"]))
+        except (OSError, TypeError, KeyError, ValueError):
+            return False
+
+    def matches(self, step, commit):
+        if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
+            return False
+        inputs = sorted(self.reads(step) - set(self.graph[step]["outputs"]))
+        try:
+            git(self.root, "merge-base", "--is-ancestor", commit, "HEAD")
+            if inputs:
+                git(self.root, "diff", "--quiet", commit, "--", *inputs)
+            return True
+        except subprocess.CalledProcessError:
+            return False
 
     def since(self, base, opened):
         """Add each pin that changed since base, or was open there, and has no run of its step."""
