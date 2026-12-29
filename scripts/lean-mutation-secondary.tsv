@@ -104,7 +104,7 @@ vmguards8	#guard match lower boundaryState guardedRead with	false
 vmguards8	#guard match lower boundaryState boundaryEntry with	false
 vmgas1,vmgas2,vmgas3,vmgas4,vmgas5	#guard match previewProgram [Op.checkpoint] (mapSkips ++ listSkips ++ [none] ++ mapSkips) with	false
 vmroot2,vmroot3	#guard Impact.rootPath 16 1 == [1, 0]	false
-vmroot10,vmroot3,vmroot7,vmroot8	#guard match nestedWrite.nestRoot 226 with	false
+vmroot3,vmroot7,vmroot8	#guard match nestedWrite.nestRoot 226 with	false
 zkops1,zkbytes3	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
 zkops1,zkbytes3	#guard emitted (lowerExpr (chunk 1)) r#"[	false
 zkops1,zkops4,zkops5,zkops11	#guard emitted (lowerLedgerRead {name := "balance", ty := .native, guard := some (.ref "enabled")})	false

@@ -64,7 +64,7 @@ CASES = {
         ("rest.dropLast.map slotKey", "rest.map slotKey"),
         ("slotKey final", "slotKey first"),
         ("nested.map fun _ => guard", "nested.map fun _ => (none : Option (Expr .bool))"),
-        ("≤", "<", "else if total «HERE» rootSegmentLength then pure plan"),
+        ("{total} ledger fields", "{total + 1} ledger fields", "a contract has «HERE»"),
         (">", ">=", "if levels + depth «HERE» 15 then"),
         ("> 15", "> 16"),
         (">", ">=", "if total «HERE» maxS"),

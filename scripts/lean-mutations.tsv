@@ -179,7 +179,7 @@ vmroot6	#guard match nestedWrite.nestRoot 226 with	false
 vmroot7	#guard (groups 15).map (·.map literals) == some [	false
 vmroot8	#guard (groups 15).map (·.map literals) == some [	false
 vmroot9	#guard match nestedWrite.nestRoot 226 with	false
-vmroot10	#guard (groups 15).map (·.map literals) == some [	false
+vmroot10	#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"	false
 vmroot11	#guard (nestedError [.insert 13]).isNone	false
 vmroot12	#guard nestedError [.insert 14] ==	false
 vmroot13	#guard (refusal 3373).isNone	false
