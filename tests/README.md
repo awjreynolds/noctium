@@ -15,6 +15,7 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |
+| Check read plans and the parcel counter proof | `SlotTrace/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
 | Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/` |
 | Deployed contracts | `layout-migration/`, `staged-layouts/`, `verifier-maintenance/`, `live-outcomes/`, `deployment57-public/` |
