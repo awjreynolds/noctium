@@ -122,6 +122,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
             limits.insert(format!("operation {op}"));
         }
     }
+    if rows(&plan["continuations"]).next().is_some() {
+        limits.insert("a typed call does not run yet, a pair test needs claimContractCall".into());
+    }
     let constructor = &plan["constructor"];
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
@@ -492,6 +495,7 @@ fn operation_name(step: &Instruction) -> &'static str {
         ListReset { .. } => "listReset",
         EmitEvent { .. } => "emitEvent",
         BlockTimeCompare { .. } => "blockTimeCompare",
+        ReadContractAddress { .. } => "readContractAddress",
         RequireContractCaller { .. } => "requireContractCaller",
         ClaimContractCall { .. } => "claimContractCall",
         _ => "unsupported",

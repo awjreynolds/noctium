@@ -1,7 +1,7 @@
 use super::*;
 use transient_crypto::hash::transient_hash;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Claim {
     sequence: u64,
@@ -36,6 +36,12 @@ pub(super) fn check(execution: &Execution, claims: &[Claim]) -> Result<()> {
 }
 
 impl Claim {
+    pub(super) fn same_call(&self, other: &Claim) -> bool {
+        self.address == other.address
+            && self.selector == other.selector
+            && self.fields.iter().skip(1).eq(other.fields.iter().skip(1))
+    }
+
     fn fields(&self) -> Result<Vec<Fr>> {
         self.fields.iter().map(|value| field(value)).collect()
     }

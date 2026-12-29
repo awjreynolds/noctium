@@ -15,6 +15,7 @@ pub(crate) struct Change<'a> {
     pub(crate) before: &'a Fields,
     pub(crate) duplicate: bool,
     pub(crate) opening: Fr,
+    pub(crate) context: QueryContext<Db>,
 }
 
 #[derive(Default)]
@@ -116,14 +117,15 @@ impl<'a> Leg<'a> {
                 "the change of '{name}' does not change its wires"
             );
         }
-        let mut before = trial.before.clone();
+        let mut before = change.context.clone();
         before.state = replay_state(plan, change.before)?;
         let mut seed = trial.honest.preimage.clone();
         seed.communications_commitment = Some((Fr::from(0u64), change.opening));
-        let adapted =
-            trial
-                .subject
-                .with_ledger_reads(trial.circuit, &assignment, &seed, &before)?;
+        let other_caller = before.call_context.caller != trial.before.call_context.caller;
+        let adapted = trial
+            .subject
+            .with_ledger_reads(trial.circuit, &assignment, &seed, &before)?
+            .or_else(|| other_caller.then(|| assignment.clone()));
         let Some(adapted) = adapted else {
             return Ok(ResultOfChange::Untried(if change.duplicate {
                 DUPLICATE_UNJUDGED
@@ -140,7 +142,10 @@ impl<'a> Leg<'a> {
             Outcome::LedgerUnsupported => return Ok(ResultOfChange::Untried(UNJUDGED)),
             Outcome::Accepted(statement, after) => (statement, after),
         };
-        if change.before == &trial.call.before {
+        let same_context = before.call_context.caller == trial.before.call_context.caller
+            && before.call_context.tblock == trial.before.call_context.tblock
+            && before.address == trial.before.address;
+        if same_context && change.before == &trial.call.before {
             trial.ranges_after(change.names, &adapted)?;
         }
         Ok(ResultOfChange::Ready(Box::new(ChangedCall {

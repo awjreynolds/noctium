@@ -25,7 +25,7 @@ private def Call.publicAction (call : Call) : String := Id.run do
     | _, _ => continue
   return call.entry.name ++ "(" ++ String.intercalate ", " args.toList ++ ")"
 
-private def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
+def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
     SourceSpan × Option Nat := Id.run do
   let «entry» := call.entry
   let .ok _ := Disclosure.entrypoint «entry» | return («entry».span, none)

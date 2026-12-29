@@ -1,4 +1,5 @@
 import tests.PairContracts
+import tests.PairFaults
 import tests.PairFeatures
 import Noctium.Testing.Pair
 
@@ -8,6 +9,8 @@ test_interface Vault
 test_interface Token
 test_interface Shares
 test_interface Shop
+test_interface Coins
+test_interface Till
 
 private def key (n : Nat) := List.replicate 32 n
 
@@ -69,6 +72,34 @@ private def twice : Check Unit := do
   modify fun state => { state with seconds := none }
   discard (callPair (← initial) (deposit 7 13) (leg 13 (move 1 3 7)))
 
+private def till (coins : Nat := 4) : Check (PairState Till Coins) := do
+  let child ← atAddress (key coins) Coins.deploy
+  pair (← atAddress (key 5) (Till.deploy (key 4))) child
+
+private def paid (amount : Nat) := leg 11 (Coins.pay (key 7) amount)
+
+private def one (action : Action Till) (amount : Nat) : Check Unit := do
+  discard (callPair (← till) action (paid amount))
+
+private def refusedOne (message : String) (coins : Nat) (action : Action Till) (amount : Nat) : Check Unit := do
+  discard (refusePair (← till coins) message action (paid amount))
+
+private def wide := 4294967296
+
+private def tills : List (String × Check Unit) :=
+  [("exact amount", one (Till.exact (key 7) 20 11) 20),
+   ("no amount", one (Till.positive (key 4) (key 7) 20 false 11) 20),
+   ("no clock", one (Till.timed (key 4) (key 7) 20 false 11) 20),
+   ("clock", do warp 200; one (Till.timed (key 4) (key 7) 20 true 11) 20),
+   ("single call", do
+     let p ← callRight (← till) (Coins.pay (key 8) 3)
+     discard (callPair p (Till.exact (key 7) 20 11) (paid 20))),
+   ("two claims", refusedOne "unmatched claim: no call" 4 (Till.double (key 4) (key 7) 20 true 11) 20),
+   ("wide amount", one (Till.wide (key 7) 20 11) 20),
+   ("chosen coins", one (Till.chosen (key 4) (key 7) 20 false 11) 20),
+   ("wide amount refused", refusedOne "unmatched claim: arguments" 4 (Till.wide (key 7) wide 11) 1),
+   ("chosen coins refused", refusedOne "unmatched claim: address" 9 (Till.chosen (key 9) (key 7) 20 false 11) 20)]
+
 private def cases : List (String × Check Unit) :=
   let child := leg 12 (move 1 3 5)
   let probe := fun address selector twice => Vault.probe address selector twice 110 (account 1) 5 12
@@ -87,7 +118,7 @@ private def cases : List (String × Check Unit) :=
    ("credit alone", trial "unmatched claim: no call" (silent 81 12) missing),
    ("other child refused", trial "Token.transfer: balance" (deposit 5 12) (leg 99 (move 1 2 101))),
    ("wrong opening hides a gift",
-     trial "unmatched claim: arguments" (generous 20 12) (leg 13 (move 1 3 20)))]
+     trial "unmatched claim: arguments" (generous 20 12) (leg 13 (move 1 3 20)))] ++ tills
 
 private def reason (check : Check Unit) : String :=
   match (unit "pending" check).result with
@@ -109,6 +140,20 @@ private def detached : Check Unit := do
   discard (liftM ((trial "unmatched claim: no call" (deposit 5 12) missing).run' #[]))
 
 #guard (reason detached).startsWith "a pair waits for its native replay"
+
+private def openMint : Check Unit := do
+  discard (refuseRight (← till) "Coins.pay: wrongCaller" (Coins.pay (key 7) 20))
+
+#guard reason openMint == "expected refusal: Coins.pay: wrongCaller, actual: accepted"
+
+private def ignoredResult : Check Unit := do
+  let p ← callPair (← till) (Till.lax (key 4) (key 7) 101 false 11) (leg 11 (Coins.tryPay (key 7) 101))
+  unless Till.credits p.left (key 7) == some 0 do throw "credit without coins"
+
+#guard reason ignoredResult == "credit without coins"
+
+#guard reason (do discard (callLeft (← till) (Till.wide (key 7) 20 11))) ==
+  "Till.wide makes a contract call claim, use callPair or refusePair"
 
 private def mixed : Check Unit := do
   let p ← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))
