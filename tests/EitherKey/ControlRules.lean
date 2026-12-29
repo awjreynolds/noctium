@@ -6,7 +6,7 @@ import tests.EitherKey.SourcePairs
 namespace EitherKeyControlRules
 
 open EitherKeyCircuit EitherKeyControlKernel EitherKeyRules
-open EitherKeyEachHash
+open EitherKeyAddedAfterFreeze
 open EitherKeyLiterals (control controlStop)
 open EitherKeySourcePairs (phrase)
 open EitherKeyView (digest flag operations_run readSlot reads_first reads_second reads_third slots
@@ -249,8 +249,13 @@ theorem d_as_frozen_fails : ¬ ViewDependsOnStateAlone control := by
   rw [same_view rule one_ other, five] at six
   cases six
 
+theorem control_judged : SourceRules EitherKeyControl ∧ EveryRunHasOpeningCode control ∧
+    EveryOpeningCodeRuns control ∧ EveryRunOnlyStops control ∧ ¬ ViewDependsOnStateAlone control ∧
+    ViewDependsOnStateForEachHash control :=
+  ⟨EitherKeySourcePairs.control_meets_source_rules, a, b, c, d_as_frozen_fails, d_for_each_hash⟩
+
 run_cmd do
-  for root in [``checked, ``a, ``b, ``c, ``d_for_each_hash, ``two_views, ``d_as_frozen_fails] do
+  for root in [``checked, ``a, ``b, ``c, ``d_for_each_hash, ``two_views, ``d_as_frozen_fails, ``control_judged] do
     let used ← Lean.collectAxioms root
     Lean.logInfo m!"{root}: {used}"
     for assumed in used do

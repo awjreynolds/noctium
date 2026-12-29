@@ -74,9 +74,10 @@ theorem joined : Joined EitherKeyLeak.state leakStop leak :=
     EitherKeySourcePairs.leak_meets_source_rules.accepts _ (List.getElem_mem _)⟩
 
 theorem only_the_view_rule_fails : SourceRules EitherKeyLeak ∧ EveryRunHasOpeningCode leak ∧
-    EveryOpeningCodeRuns leak ∧ EveryRunOnlyStops leak ∧ ¬ ViewDependsOnStateAlone leak :=
+    EveryOpeningCodeRuns leak ∧ EveryRunOnlyStops leak ∧ ¬ ViewDependsOnStateAlone leak ∧
+    ¬ EitherKeyAddedAfterFreeze.ViewDependsOnStateForEachHash leak :=
   ⟨EitherKeySourcePairs.leak_meets_source_rules, joined.run_has_code c, joined.code_has_run, c,
-    EitherKeyRefusals.leak_refuted⟩
+    EitherKeyRefusals.leak_refuted, EitherKeyRefusals.leak_refuted_for_one_hash⟩
 
 run_cmd do
   let used ← Lean.collectAxioms ``only_the_view_rule_fails

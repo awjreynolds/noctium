@@ -1,6 +1,6 @@
 import proofs.EitherKeyRules
 
-namespace EitherKeyEachHash
+namespace EitherKeyAddedAfterFreeze
 
 open EitherKeyRules
 open Noctium.Verification
@@ -13,4 +13,4 @@ theorem frozen_implies_each {circuit : ArtifactBytes.Bytes}
   let ⟨view, fixed⟩ := rule
   fun H => ⟨view, fixed H⟩
 
-end EitherKeyEachHash
+end EitherKeyAddedAfterFreeze

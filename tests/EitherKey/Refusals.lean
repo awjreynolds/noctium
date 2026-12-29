@@ -32,7 +32,7 @@ theorem shown_run {tried : Except String Run} {extra : List Scalar}
   | error _ => contradiction
 
 theorem leak_refuted_for_one_hash :
-    ¬ EitherKeyEachHash.ViewDependsOnStateForEachHash leak := by
+    ¬ EitherKeyAddedAfterFreeze.ViewDependsOnStateForEachHash leak := by
   intro rule
   obtain ⟨view, fixed⟩ := rule id
   obtain ⟨left, one_, reads⟩ := shown_run first_code_reads
@@ -41,7 +41,7 @@ theorem leak_refuted_for_one_hash :
   exact absurd reads (by decide)
 
 theorem leak_refuted : ¬ ViewDependsOnStateAlone leak :=
-  fun rule => leak_refuted_for_one_hash (EitherKeyEachHash.frozen_implies_each rule)
+  fun rule => leak_refuted_for_one_hash (EitherKeyAddedAfterFreeze.frozen_implies_each rule)
 
 theorem both_codes_open : Opens id start codeA ∧ Opens id start codeB :=
   ⟨⟨rfl, .inl rfl⟩, rfl, .inr rfl⟩
