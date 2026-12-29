@@ -16,14 +16,25 @@ structure Function where
   name : String
   parameters : List Ty
   result : Ty
+  meaning : List Meaning → Meaning := fun _ => .unknown
 
 structure Scope where
   variables : List Variable := []
   functions : List Function := []
   readable : Bool := false
+  environment : Environment → Environment := id
 
 def Scope.with (scope : Scope) (name : String) (type : Ty) (secret : Bool) : Scope :=
   {scope with variables := {name, type, secret} :: scope.variables}
+
+def Scope.bind (scope : Scope) (name : String) (value : Typed type) : Scope :=
+  {scope.with name type value.secret with
+    environment := fun given =>
+      let known := scope.environment given
+      (name, value.meaning known) :: known}
+
+def Scope.meaning (scope : Scope) (value : Typed type) : Environment → Meaning :=
+  fun given => value.meaning (scope.environment given)
 
 def Scope.typed (scope : Scope) (type : Ty) : List (Typed type) :=
   scope.variables.filterMap fun item =>
@@ -155,10 +166,13 @@ partial def operation (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type
 
 partial def anyType (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
   match ← below 5 with
-  | 0 => return (← exact scope .bool fuel).select (← exact scope type fuel) (← exact scope type fuel)
+  | 0 => do
+    let test ← exact scope .bool fuel
+    return test.select (← exact scope type fuel) (← exact scope type fuel)
   | 1 => do
     let words := scope.readable && (← oneIn 2)
-    return Typed.conditional (if words then .words else .call) (scope.control (← exact scope .bool fuel))
+    return Typed.conditional (if words then .words else .call) (scope.control
+        (← exact scope .bool fuel))
       (← exact scope type fuel) (← exact scope type fuel)
   | 2 => do
     let bound ← scalarType
@@ -179,10 +193,9 @@ partial def readable (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type)
     if matching.isEmpty then return ← exact scope type fuel
     let function ← pick (matching.map some)
     let some function := function | exact scope type fuel
-    let arguments ← function.parameters.mapM fun parameter => do
-      let value ← exact scope parameter fuel
-      return (value.secret, value.tree)
-    return Typed.application function.name arguments
+    let arguments ← function.parameters.mapM fun parameter =>
+      return ⟨parameter, ← exact scope parameter fuel⟩
+    return Typed.application function.name arguments function.meaning
   | 1 => do
     let values ← several (1 + (← below 3)) (exact scope type fuel)
     return Typed.element values (Typed.literal (← below values.length))
@@ -228,14 +241,16 @@ partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
     return Typed.gate gate (← exact scope .bool fuel) (← exact scope .bool fuel)
   | 4 => do
     let operation := if ← oneIn 2 then .orElse else .andThen
-    return Typed.shortCircuit operation (scope.control (← exact scope .bool fuel)) (← exact scope .bool fuel)
+    return Typed.shortCircuit operation (scope.control (← exact scope .bool fuel))
+        (← exact scope .bool fuel)
   | 5 => return (← exact scope .bool fuel).negation
   | 6 => do
     let length ← pick lengths
     return Typed.equal (← exact scope (.bytes length) fuel) (← exact scope (.bytes length) fuel)
   | 7 => return (← unsigned scope maxUint fuel).2.cast .bool
   | 8 => return Typed.equal (← exact scope .bool fuel) (← exact scope .bool fuel)
-  | _ => return Typed.isPresent (scope.control (← exact scope .bool fuel)) (← exact scope (← elementType) fuel)
+  | _ => return Typed.isPresent (scope.control (← exact scope .bool fuel)) (← exact scope
+        (← elementType) fuel)
 
 partial def bounded (scope : Scope) (maximum fuel : Nat) : Gen (Typed (.uint maximum)) := do
   match ← weighted [(6, 0), (1, 1), (1, 2), (2, 3)] with
@@ -268,7 +283,9 @@ partial def fieldValue (scope : Scope) (fuel : Nat) : Gen (Typed .native) := do
   | 1 => do
     let operation := [Noctium.ScalarPolicy.Binary.add, .sub].getD (← below 3) .mul
     let left ← exact scope .native fuel
-    if ← oneIn 3 then return Typed.fieldArithmetic operation left (← unsigned scope maxUint fuel).2.widened
+    if ← oneIn 3 then
+      let right ← unsigned scope maxUint fuel
+      return Typed.fieldArithmetic operation left right.2.widened
     return Typed.fieldArithmetic operation left (← exact scope .native fuel)
   | 2 => return (← exact scope .bool fuel).cast _
   | 3 => return (← exact scope (.bytes 32) fuel).bytesNative
@@ -328,8 +345,10 @@ partial def digestValue (scope : Scope) (fuel : Nat) : Gen (Typed (.bytes 32)) :
   | 5 => return Typed.digestNative (← exact scope .native fuel)
   | _ => do
     if ← oneIn 2 then
-      return Typed.digestVector .persistentBytes (← several (1 + (← below 2)) (exact scope (.bytes 32) fuel))
-    return Typed.digestVector .persistentNative (← several (1 + (← below 2)) (exact scope .native fuel))
+      return Typed.digestVector .persistentBytes (← several (1 + (← below 2)) (exact scope
+          (.bytes 32) fuel))
+    return Typed.digestVector .persistentNative (← several (1 + (← below 2))
+        (exact scope .native fuel))
 
 end
 

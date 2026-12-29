@@ -13,8 +13,15 @@ def identifier (name : String) : Ident := mkIdent (Name.mkSimple name)
 section
 open scoped Noctium
 
-def orders : List (TSyntax `nlorder) := Unhygienic.run do
-  return [← `(nlorder| <), ← `(nlorder| <=), ← `(nlorder| >), ← `(nlorder| >=)]
+structure Comparison where
+  sign : TSyntax `nlorder
+  holds : Nat → Nat → _root_.Bool
+
+instance : Inhabited Comparison := ⟨⟨⟨.missing⟩, fun _ _ => _root_.Bool.false⟩⟩
+
+def orders : List Comparison := Unhygienic.run do
+  return [⟨← `(nlorder| <), (· < ·)⟩, ⟨← `(nlorder| <=), (· ≤ ·)⟩, ⟨← `(nlorder| >), (· > ·)⟩,
+    ⟨← `(nlorder| >=), (· ≥ ·)⟩]
 
 private def unsigned (maximum : Nat) : TSyntax `nltype := Unhygienic.run do
   let bits := maximum.log2 + 1

@@ -114,6 +114,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "listPushFront"
                 | "listPopFront"
                 | "listReset"
+                | "counterLessThan"
+                | "counterRaiseTo"
+                | "counterLowerTo"
                 | "emitEvent"
         ) {
             limits.insert(format!("operation {op}"));

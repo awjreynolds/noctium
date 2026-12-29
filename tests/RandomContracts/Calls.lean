@@ -1,3 +1,4 @@
+import tests.RandomContracts.Contract
 import tests.RandomContracts.Values
 import Noctium.Testing
 
@@ -12,6 +13,7 @@ structure Attempt where
   refusal : Option String
   record : Json
   changes : List Json
+  outputs : EvalEnv
   deployed : Option EvalEnv := none
 
 private def acceptedReasons :=
@@ -31,22 +33,23 @@ def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
   let refusal := match result with
     | .ok _ => none
     | .error reason => some reason
-  return {start, inputs, after, refusal, record := record.json, changes := record.changes ()}
+  return {start, inputs, after, refusal, record := record.json, changes := record.changes ()
+          outputs := (result.toOption.map (·.1)).getD []}
 
-private def field (attempt : Attempt) (name : String) : Json :=
+private def recorded (attempt : Attempt) (name : String) : Json :=
   (attempt.record.getObjVal? name).toOption.getD .null
 
 private def offeredFrom (honest other : Attempt) : Option Json := do
   let names := other.inputs.map Prod.fst
-  let same := field honest "before" == field other "before"
-  guard !(same && field honest "inputs" == field other "inputs")
+  let same := recorded honest "before" == recorded other "before"
+  guard !(same && recorded honest "inputs" == recorded other "inputs")
   let refused : Json := match other.refusal with
     | none => .bool false
     | some reason => if reason.startsWith "unsupported" then .null else .bool true
   return Json.mkObj [("names", toJson names),
-    ("state", if same then .null else .str "state"), ("inputs", field other "inputs"),
-    ("before", field other "before"), ("after", field other "after"),
-    ("outputs", field other "outputs"), ("refused", refused)]
+    ("state", if same then .null else .str "state"), ("inputs", recorded other "inputs"),
+    ("before", recorded other "before"), ("after", recorded other "after"),
+    ("outputs", recorded other "outputs"), ("refused", refused)]
 
 private def sample (limit : Nat) (values : List α) : List α :=
   if values.length ≤ limit then values else
@@ -62,29 +65,30 @@ def Attempt.json (attempt : Attempt) (others : Option (List Attempt)) : Json := 
   let changes := sample 24 attempt.changes ++ others.filterMap (offeredFrom attempt)
   return record.setObjVal! "changes" (.arr changes.toArray)
 
-private def deployment (known : Known) (contract : Contract) : Gen (Option (EvalEnv × LedgerState)) := do
+private def deployment (hints : Hints) (contract : Contract) : Gen (Option
+    (EvalEnv × LedgerState)) := do
   let some constructor := contract.constructor | return none
   let mut arguments := []
   for parameter in constructor.parameters do
     let .scalar type := parameter.type | return none
-    arguments := arguments ++ [(parameter.name, ← value known type)]
+    arguments := arguments ++ [(parameter.name, ← value hints type)]
   match constructor.run Noctium.Testing.context arguments contract.state with
   | .ok state => return some (arguments, state)
   | .error _ => return none
 
-def attempts (known : Known) (contract : Contract) (operation : Entrypoint) (count : Nat) :
+def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (count : Nat) :
     Gen (List Attempt × List String) := do
   let mut kept := []
   let mut failed := []
   let mut previous := none
   for _ in [0:count] do
-    let deployed ← deployment known contract
+    let deployed ← deployment hints contract
     let start ← match ← below 3, previous, deployed with
       | 0, some state, _ => pure state
       | 1, _, some (_, state) => pure state
-      | _, _, _ => startingState known contract.state
+      | _, _, _ => startingState hints contract.state
     let inputs ← operation.circuit.inputs.mapM fun input =>
-      return (input.name, ← value known input.ty)
+      return (input.name, ← value hints input.ty)
     match attempt operation inputs start with
     | .error reason => failed := reason :: failed
     | .ok result =>

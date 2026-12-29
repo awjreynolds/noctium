@@ -10,45 +10,45 @@ open Noctium (Ty Value LedgerValue LedgerValueType StateDecl LedgerState EvalEnv
 instance : Inhabited Value := ⟨.native 0⟩
 instance : Inhabited LedgerValue := ⟨.null⟩
 
-structure Known where
+structure Hints where
   numbers : List Nat := []
   words : List String := ["", "a", "zz", "~~~~", "Noctium"]
 
-def Known.ofText (text : String) : Known :=
+def Hints.ofText (text : String) : Hints :=
   let numbers := (text.splitToList fun letter => !letter.isDigit).filterMap String.toNat?
   {numbers := (numbers.flatMap fun value => [value, value + 1, value - 1]).eraseDups}
 
-private def number (known : Known) (maximum : Nat) (ends : List Nat) : Gen Nat := do
+private def number (hints : Hints) (maximum : Nat) (ends : List Nat) : Gen Nat := do
   match ← below 6 with
   | 0 => below (maximum + 1)
   | 1 | 2 =>
-    let near := known.numbers.filter (· ≤ maximum)
+    let near := hints.numbers.filter (· ≤ maximum)
     if near.isEmpty then pick ends else pick near
   | 3 => return min maximum (← below 4)
   | _ => pick ends
 
-private def byteValues (known : Known) (length : Nat) : Gen (List Nat) := do
+private def byteValues (hints : Hints) (length : Nat) : Gen (List Nat) := do
   match ← below 6 with
   | 0 => return List.replicate length 0
   | 1 => return List.replicate length 255
   | 2 => return (List.range length).map fun index => if index == 0 then 1 else 0
   | 3 => several length (below 256)
   | 4 => do
-    let value ← pick (known.numbers ++ [1])
+    let value ← pick (hints.numbers ++ [1])
     return (List.range length).map fun index => value / 256 ^ index % 256
   | _ => do
-    let text := (← pick known.words).toUTF8.toList.map UInt8.toNat
+    let text := (← pick hints.words).toUTF8.toList.map UInt8.toNat
     return (text ++ List.replicate length 0).take length
 
-def value (known : Known) : Ty → Gen Value
-  | .native => return .native (← number known (Noctium.Field.modulus - 1) fieldEdges)
+def value (hints : Hints) : Ty → Gen Value
+  | .native => return .native (← number hints (Noctium.Field.modulus - 1) fieldEdges)
   | .bool => return .bool ((← below 2) == 1)
-  | .uint maximum => return .uint maximum (← number known maximum (edges maximum))
-  | .bytes length => return .bytes length (← byteValues known length)
+  | .uint maximum => return .uint maximum (← number hints maximum (edges maximum))
+  | .bytes length => return .bytes length (← byteValues hints length)
   | type => panic! s!"no random value of {repr type}"
 
-private def distinct (known : Known) (key : Ty) : Gen (List Value) :=
-  return (← several (← below 4) (value known key)).eraseDups
+private def distinct (hints : Hints) (key : Ty) : Gen (List Value) :=
+  return (← several (← below 4) (value hints key)).eraseDups
 
 private def leaves (environment : Noctium.Types.CompositeEnv) (type : Noctium.Types.CompositeType) :
     List Ty :=
@@ -64,32 +64,32 @@ private def recordLeaves (environment : Noctium.Types.CompositeEnv)
 
 def counterMaximum : Nat := 2 ^ 64 - 1
 
-partial def stored (known : Known) : LedgerValueType → Gen LedgerValue
-  | .scalar type => return .scalar (← value known type)
+partial def stored (hints : Hints) : LedgerValueType → Gen LedgerValue
+  | .scalar type => return .scalar (← value hints type)
   | .map key child => do
-    let keys ← distinct known key
-    return .map (← keys.mapM fun key => return (key, ← stored known child))
-  | .set key => return .map ((← distinct known key).map (·, .null))
+    let keys ← distinct hints key
+    return .map (← keys.mapM fun key => return (key, ← stored hints child))
+  | .set key => return .map ((← distinct hints key).map (·, .null))
   | .counter => do
-    let count ← number known counterMaximum (edges counterMaximum)
+    let count ← number hints counterMaximum (edges counterMaximum)
     return .scalar (.uint counterMaximum count)
   | .list environment type => do
     let types := leaves environment type
-    return .list (← several (← below 4) (types.mapM (value known)))
+    return .list (← several (← below 4) (types.mapM (value hints)))
   | .composite environment type =>
-    return .composite type (← (recordLeaves environment type).mapM (value known))
+    return .composite type (← (recordLeaves environment type).mapM (value hints))
   | type => panic! s!"no random state of {repr type}"
 
-def startingState (known : Known) (fields : List StateDecl) : Gen LedgerState := do
+def startingState (hints : Hints) (fields : List StateDecl) : Gen LedgerState := do
   let mut state : LedgerState := {}
   for field in fields do
     match field.kind with
-    | .cell type => state := {state with cells := state.cells ++ [(field.name, ← value known type)]}
+    | .cell type => state := {state with cells := state.cells ++ [(field.name, ← value hints type)]}
     | .map key type => do
-      let entries ← (← distinct known key).mapM fun key => return (key, ← value known type)
+      let entries ← (← distinct hints key).mapM fun key => return (key, ← value hints type)
       state := {state with maps := state.maps ++ [(field.name, entries)]}
     | .tree schema =>
-      state := {state with trees := state.trees ++ [(field.name, ← stored known schema)]}
+      state := {state with trees := state.trees ++ [(field.name, ← stored hints schema)]}
     | kind => panic! s!"no random state of {repr kind}"
   return state
 
@@ -119,32 +119,37 @@ partial def readStored : LedgerValueType → Json → Except String LedgerValue
       return (← readValue key (← row.getArrVal? 0), ← readStored child (← row.getArrVal? 1))
     return .map rows
   | .set key, source => do
-    return .map (← (← source.getArr?).toList.mapM fun row => return (← readValue key (← row.getArrVal? 0), .null))
+    return .map (← (← source.getArr?).toList.mapM fun row => return (← readValue key
+        (← row.getArrVal? 0), .null))
   | .list environment type, source => do
     let types := leaves environment type
     return .list (← (← source.getArr?).toList.mapM fun row => do
       (types.zip (← row.getArr?).toList).mapM fun (type, item) => readValue type item)
   | .composite environment type, source => do
     let types := recordLeaves environment type
-    return .composite type (← (types.zip (← source.getArr?).toList).mapM fun (type, item) => readValue type item)
+    return .composite type (← (types.zip (← source.getArr?).toList).mapM fun (type, item) =>
+        readValue type item)
   | _, _ => throw "unsupported state"
 
 def readInputs (inputs : List Noctium.Input) (source : Json) : Except String EvalEnv :=
-  inputs.mapM fun input => return (input.name, ← readValue input.ty (← source.getObjVal? input.name))
+  inputs.mapM fun input => return (input.name, ← readValue input.ty
+      (← source.getObjVal? input.name))
 
 def readState (fields : List StateDecl) (source : Json) : Except String LedgerState := do
   let mut state : LedgerState := {}
   for field in fields do
     let held ← source.getObjVal? field.name
     match field.kind with
-    | .cell type => state := {state with cells := state.cells ++ [(field.name, ← readValue type held)]}
+    | .cell type => state := {state with cells := state.cells ++ [(field.name,
+          ← readValue type held)]}
     | .map key type =>
       let .map entries ← readStored (.map key (.scalar type)) held | throw "unsupported map"
       let entries := entries.filterMap fun (key, item) => match item with
         | .scalar item => some (key, item)
         | _ => none
       state := {state with maps := state.maps ++ [(field.name, entries)]}
-    | .tree schema => state := {state with trees := state.trees ++ [(field.name, ← readStored schema held)]}
+    | .tree schema => state := {state with trees := state.trees ++ [(field.name,
+          ← readStored schema held)]}
     | _ => throw "unsupported field"
   return state
 

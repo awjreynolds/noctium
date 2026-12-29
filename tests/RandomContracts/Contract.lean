@@ -3,6 +3,15 @@ import tests.RandomContracts.Statement
 namespace RandomContracts
 open Noctium (Ty)
 
+structure Promise where
+  entry : String := ""
+  steps : List Known := []
+  required : List Known := []
+  outputs : List (String × Known) := []
+  start : Environment → Environment := id
+  act : Act := id
+  returns : List (String × Known) := []
+
 private def indent (depth : Nat) (lines : Lines) : Lines :=
   lines.map ("".pushn ' ' (2 * depth) ++ ·)
 
@@ -15,8 +24,10 @@ private def functionText : Gen (Function × Lines) := do
     readable := true}
   let value ← exact scope result 1
   let parameters := (names.zip types).map fun (name, type) => s!"{name} : {typeText type}"
-  let header := s!"noctium_function helper({String.intercalate ", " parameters}) : {typeText result} where"
-  return ({name := "helper", parameters := types, result},
+  let header := s!"noctium_function helper({String.intercalate ",
+      " parameters}) : {typeText result} where"
+  let meaning := fun given => value.meaning (names.zip given)
+  return ({name := "helper", parameters := types, result, meaning},
     [header, s!"  return {value.tree.text}", "end", ""])
 
 private def inputs : Gen (List Variable) := do
@@ -27,6 +38,7 @@ private def inputs : Gen (List Variable) := do
 private structure Arguments where
   lines : Lines
   scope : Scope
+  promise : Promise
 
 private def arguments (name : String) (functions : List Function) : Gen Arguments := do
   let values ← inputs
@@ -34,14 +46,18 @@ private def arguments (name : String) (functions : List Function) : Gen Argument
   let mut scope : Scope := {variables := values, functions, readable}
   let mut lines := values.map fun item =>
     s!"{if item.secret then "private" else "public"} {item.name} : {typeText item.type}"
+  let mut promise : Promise := {}
   for _ in [0:← below 3] do
     let type ← scalarType
     let value ← exact scope type 2
     let bound ← fresh "v"
     lines := lines ++ [s!"let {bound} : {typeText type} := {value.tree.text}"]
-    scope := scope.with bound type value.secret
+    promise := {promise with steps := scope.meaning value :: promise.steps}
+    scope := scope.bind bound value
   if ← oneIn 3 then
-    lines := lines ++ [s!"assert {(← exact scope .bool 2).tree.text}, \"input refused\""]
+    let condition ← exact scope .bool 2
+    lines := lines ++ [s!"assert {condition.tree.text}, \"input refused\""]
+    promise := {promise with required := [scope.meaning condition]}
   let mut results := []
   for index in List.range (← below 3) do
     let type ← scalarType
@@ -49,30 +65,39 @@ private def arguments (name : String) (functions : List Function) : Gen Argument
     let bound := s!"o{index}"
     lines := lines ++ [s!"output {bound} : {typeText type} := {value.published.tree.text}"]
     results := {name := bound, type} :: results
+    promise := {promise with outputs := (bound, scope.meaning value) :: promise.outputs}
+  let outputs := promise.outputs
+  let start := fun (inputs : Environment) =>
+    outputs.map (fun (name, meaning) => (name, meaning inputs)) ++ inputs
   let keyword := if readable then "noctium_witness_circuit" else "noctium_circuit"
   let libraries := if functions.isEmpty then "" else
     s!" with {String.intercalate ", " (functions.map (·.name))}"
   return {lines := [s!"{keyword} {name}{libraries} where"] ++ indent 1 lines ++ ["end", ""]
-          scope := {variables := results ++ values}}
+          scope := {variables := results ++ values}
+          promise := {promise with start}}
 
-private def entryText (name circuit : String) (scope : Scope) (fields : List Field)
-    (procedures : List Procedure) : Gen Lines := do
-  let (lines, body) ← statements {scope, fields, procedures} 2 (1 + (← below 5))
+private def entryText (name circuit : String) (item : Arguments) (fields : List Field)
+    (procedures : List Procedure) : Gen (Lines × Promise) := do
+  let (lines, body) ← statements {scope := item.scope, fields, procedures} 2 (1 + (← below 5))
+  let mut returns := []
   let mut results := []
   for index in List.range (← below 3) do
     let type ← scalarType
     let value ← assignable body.scope type 1
     results := results ++ [s!"return out{index} : {typeText type} := {value.published.tree.text}"]
-  return [s!"entry {name} uses {circuit} where"] ++ indent 1 (lines ++ results) ++ ["end"]
+    returns := (s!"out{index}", value.meaning) :: returns
+  return ([s!"entry {name} uses {circuit} where"] ++ indent 1 (lines ++ results) ++ ["end"],
+    {item.promise with entry := name, act := body.act, returns})
 
 private def procedureText (fields : List Field) : Gen (Procedure × Lines) := do
   let types ← several (1 + (← below 2)) scalarType
   let names ← types.mapM fun _ => fresh "x"
   let scope : Scope :=
     {variables := (names.zip types).map fun (name, type) => {name, type}}
-  let (lines, _) ← statements {scope, fields, fuel := 1, shared := true} 1 (1 + (← below 2))
+  let (lines, body) ← statements {scope, fields, fuel := 1, shared := true} 1 (1 + (← below 2))
+  let run := fun given => Act.within (fun _ => names.zip given) body.act
   let parameters := (names.zip types).map fun (name, type) => s!"{name} : {typeText type}"
-  return ({name := "shared", parameters := types},
+  return ({name := "shared", parameters := types, run},
     [s!"noctium_function shared({String.intercalate ", " parameters}) : Unit where"] ++
       indent 1 lines ++ ["end"])
 
@@ -90,7 +115,7 @@ private def constructorText (fields : List Field) : Gen Lines := do
   return [s!"constructor({String.intercalate ", " parameters}) where"] ++
     indent 1 (lines ++ steps) ++ ["end"]
 
-def contract : Gen String := do
+def contract : Gen (String × List Promise) := do
   let functions ← if ← oneIn 4 then some <$> functionText else pure none
   let functions := functions.toList
   let fields ← (List.range (1 + (← below 4))).mapM field
@@ -99,13 +124,14 @@ def contract : Gen String := do
   let procedures ← if ← oneIn 4 then some <$> procedureText fields else pure none
   let procedures := procedures.toList
   let bodies ← (argumentSets.zip entries).mapM fun (item, index) =>
-    entryText s!"e{index}" s!"Inputs{index}" item.scope fields (procedures.map (·.1))
+    entryText s!"e{index}" s!"Inputs{index}" item fields (procedures.map (·.1))
   let records := fields.any fun item => item.shape matches .record ..
   let constructed ← if !records && (← oneIn 3) then constructorText fields else pure []
   let lines := functions.flatMap (·.2) ++ argumentSets.flatMap (·.lines) ++
     ["noctium_contract Subject where"] ++
-    indent 1 (fields.map Field.text ++ constructed ++ procedures.flatMap (·.2) ++ bodies.flatten) ++
+    indent 1 (fields.map Field.text ++ constructed ++ procedures.flatMap (·.2) ++ bodies.flatMap
+        (·.1)) ++
     ["end"]
-  return String.intercalate "\n" lines ++ "\n"
+  return (String.intercalate "\n" lines ++ "\n", bodies.map (·.2))
 
 end RandomContracts

@@ -30,7 +30,9 @@ def below (bound : Nat) : Gen Nat := do
     set {source with random, taken := value :: source.taken}
     return value
 
-def pick [Inhabited α] (values : List α) : Gen α := return values.getD (← below values.length) default
+def pick [Inhabited α] (values : List α) : Gen α := do
+  let index ← below values.length
+  return values.getD index default
 
 def oneIn (count : Nat) : Gen Bool := return (← below count) + 1 == max count 2
 
