@@ -9,12 +9,16 @@ noctium_contract Escrow where
   sealed cell buyer : Bytes32
   sealed cell seller : Bytes32
   sealed cell arbiter : Bytes32
+  sealed cell deadline : UInt 64
   cell locked : UInt 8
   map credits : Bytes32 => UInt 8
-  constructor(b : Bytes32, s : Bytes32, a : Bytes32) where
+  constructor(b : Bytes32, s : Bytes32, a : Bytes32, d : UInt 64) where
     assert boolNot(eq(b, s)), "buyer is seller"
     assert boolNot(eq(b, a)), "buyer is arbiter"
     assert boolNot(eq(s, a)), "seller is arbiter"
+    assert d > 1700000000, "deadline too early"
+    assert d < 100000000000, "deadline too late"
+    initialize deadline := d
     initialize buyer := b
     initialize seller := s
     initialize arbiter := a
@@ -25,8 +29,10 @@ noctium_contract Escrow where
     read seller as payee
     read arbiter as judge
     read locked as amount
+    assert missing(credits[payee]), "already credited"
     assert amount > 0, "closed"
-    blockTimeBefore(100) as early
+    read deadline as limit
+    blockTimeBefore(limit) as early
     assert early, "release expired"
     assert boolOr(eq(persistentHash32(secret), payer), eq(persistentHash32(secret), judge)), "wrong releaser"
     insert credits[payee] := amount
@@ -35,8 +41,10 @@ noctium_contract Escrow where
   entry refund uses settlement where
     read buyer as payer
     read locked as amount
+    assert missing(credits[payer]), "already credited"
     assert amount > 0, "closed"
-    blockTimeAtOrAfter(100) as due
+    read deadline as limit
+    blockTimeAtOrAfter(limit) as due
     assert due, "refund too early"
     assert eq(persistentHash32(secret), payer), "wrong buyer"
     insert credits[payer] := amount

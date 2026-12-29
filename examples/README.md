@@ -179,7 +179,7 @@ invariant, shortened public calls and separate counterexample replay outcome.
 ## What is in this directory
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
-- `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
+- `SharedPrice/`, `Token/`, `Owned/`, [Escrow/](Escrow/README.md), `DoubleBooking/`: projects with tests
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
 - `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
