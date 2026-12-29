@@ -141,21 +141,27 @@ elab_rules : tactic
     evalTactic (← `(tactic| first
       | exact given_nil | exact constraints_nil | exact yields_nil | exact answers_nil))
 
-macro "accept_entry" : tactic => `(tactic| (
-  apply Exists.intro
-  apply accept_run
-  · first | rfl | assumption
-  · decide +kernel
-  · decide +kernel
-  · rfl
-  · repeat first | exact List.forall_mem_nil _ | refine List.forall_mem_cons.mpr ⟨rfl, ?_⟩
-  · accept_parts
-  · accept_parts
-  · accept_parts
-  · accept_effects
-  · accept_parts))
+elab "accept_entry" : tactic => completely do
+  evalTactic (← `(tactic| (
+    apply Exists.intro
+    apply accept_run
+    · first
+      | rfl
+      | assumption
+      | fail "accept_entry needs ctx.modulus = Field.modulus as a fact in the context"
+    · decide +kernel
+    · decide +kernel
+    · rfl
+    · repeat first
+        | exact List.forall_mem_nil _
+        | refine List.forall_mem_cons.mpr ⟨rfl, ?_⟩
+    · accept_parts
+    · accept_parts
+    · accept_parts
+    · accept_effects
+    · accept_parts)))
 
-elab "accept_constructor" : tactic => do
+elab "accept_constructor" : tactic => completely do
   evalTactic (← `(tactic| (apply accept_construction; rfl; rfl)))
   repeat
     let inits ← withMainContext do whnf ((← instantiateMVars (← getMainTarget)).getArg! 2)

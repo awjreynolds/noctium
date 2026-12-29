@@ -593,14 +593,8 @@ def openEvaluated (source : Ident) : TacticM Unit := withMainContext do
       return mkApp3 (mkConst ``Eq [1]) kind (withArgument left 3 expression) right
     openValue depth fact source.getId.toString : OpenM Unit).run context
 
-def checkedOpening (act : TacticM Unit) : TacticM Unit :=
-  Term.withoutErrToSorry <| Tactic.withoutRecover <| Tactic.focus do
-    let goal ← getMainGoal
-    act
-    if (← instantiateMVars (.mvar goal)).hasSorry then throwError "a step is left unproved"
+elab "open_entry " source:ident : tactic => completely (openEntry source)
 
-elab "open_entry " source:ident : tactic => checkedOpening (openEntry source)
-
-elab "open_value " source:ident : tactic => checkedOpening (openEvaluated source)
+elab "open_value " source:ident : tactic => completely (openEvaluated source)
 
 end Noctium.Verification.Entry

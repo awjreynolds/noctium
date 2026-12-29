@@ -57,4 +57,10 @@ def withoutRule (kind : RuleKind) : CoreM (List Name) := do
   info.ctors.filterM fun constructor =>
     return constructor != ``Expr.ref && (← rulesFor (kind, constructor)).isEmpty
 
+def completely (act : Elab.Tactic.TacticM Unit) : Elab.Tactic.TacticM Unit :=
+  Elab.Term.withoutErrToSorry <| Elab.Tactic.withoutRecover <| Elab.Tactic.focus do
+    let goal ← Elab.Tactic.getMainGoal
+    act
+    if (← instantiateMVars (.mvar goal)).hasSorry then throwError "a step is left unproved"
+
 end Noctium.Verification.Entry
