@@ -7,6 +7,9 @@ noctium_circuit noteInputs where
   private tag : Bytes 3
   private memo : Bytes 64
   private hidden : Bytes 33
+  private memo_call_chunk_0 : Bytes 3
+  private empty : Bytes 0
+  private only : UIntRange 1
   private memo_call_chunk_3 : UInt 8
   private amount : UInt 16
   private urgent : Bool
@@ -25,7 +28,9 @@ noctium_contract Notes where
   cell place : Native
   cell level : UInt 8
   cell marked : Bool
-  entry send uses noteInputs arguments [sender, tag, memo, hidden, memo_call_chunk_3, amount, urgent, point, pair] where
+  entry send uses noteInputs
+      arguments [sender, tag, memo, hidden, memo_call_chunk_0, empty, only, memo_call_chunk_3,
+        amount, urgent, point, pair] where
     assert eq(persistentHash32(secret), sender), "wrong sender"
     insert memos[disclose(sender)] := disclose(memo)
     write lastTag := disclose(tag)

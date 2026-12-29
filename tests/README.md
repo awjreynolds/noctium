@@ -13,6 +13,7 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayArguments/`, `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
+| Typed argument kinds, called by `project-dishonest.py` | `ReplayKinds/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
 | Exercises and guide examples | [`exercises/`](exercises/README.md), `guide-cases/` |
 | Deployed contracts | `layout-migration/`, `staged-layouts/`, `verifier-maintenance/`, `live-outcomes/`, `deployment57-public/` |

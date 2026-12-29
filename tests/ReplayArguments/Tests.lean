@@ -11,7 +11,8 @@ private def owner :=
 
 private def send (sender : List Nat) :=
   Notes.send (secret := bytes 32) (sender := sender) (tag := bytes 3) (memo := bytes 64)
-    (hidden := bytes 33) (memo_call_chunk_3 := 4) (amount := 513) (urgent := true) (point := 12345) («pair.0» := 7) («pair.1» := true)
+    (hidden := bytes 33) (memo_call_chunk_0 := bytes 3) (empty := []) (only := 0)
+    (memo_call_chunk_3 := 4) (amount := 513) (urgent := true) (point := 12345) («pair.0» := 7) («pair.1» := true)
 
 def tests : List Test := [
   unit "one note" do
