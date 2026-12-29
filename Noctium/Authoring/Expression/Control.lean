@@ -5,7 +5,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private def lowerName (context : LowerContext) (expected : Option ResultType)
     (allowShapeOnly : _root_.Bool) (name : Ident) : ExprM Lowered := do
@@ -77,7 +77,7 @@ private def siblingSourceTypes (context : LowerContext) (steps : List (CallbackS
     | .false, .true => pure (no, yes)
     | _, _ => return []
   let bound := steps.filterMap fun step => step.parts.1.map (·.getId.toString)
-  let inScope := !containsIdentifierName bound sibling.raw &&
+  let inScope := !containsIdentifierName bound sibling &&
     (resultReferenceNames sibling).all fun name => context.env.any (·.1 == name)
   unless inScope do return []
   let some type ← probeIterationResultType (context.lower sibling none Bool.false) state
@@ -145,7 +145,7 @@ def lowerControl (scope : LowerScope) (context : LowerContext) (expected : Optio
     pure {value with term := .disclose (← liftM (spanValue site)) value.term}
   | .call function arguments => lowerCall context site function arguments
   | .witness function arguments => lowerWitness context site function arguments
-  | .copyValue _ | .assumeFreshOpening _ | .tupleAt .. | .commitment _ =>
+  | .copyValue _ | .assumeFreshOpening _ | .tupleAt .. | .commitment _ | .publicAddress .. =>
     throwErrorAt site "unsupported readable witness expression"
 
 end Noctium.Authoring.Internal

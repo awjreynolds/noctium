@@ -55,7 +55,7 @@ private def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
   pure (.composite payload leaves)
 
 private def vectorPayload (site : Syntax) (codecName : Option (TSyntax `ident))
-    (items : List (TSyntax `nlexpr × Types.CompositeType)) : ExprM Types.CompositeType := do
+    (items : List (Tree × Types.CompositeType)) : ExprM Types.CompositeType := do
   match codecName with
   | some name =>
     let (codec, _) ← selectedCodec name
@@ -100,7 +100,7 @@ private def joinByteSegments : List (Nat × Helpers.Term) → Nat × Helpers.Ter
 termination_by parts => parts.length
 decreasing_by all_goals simp only [List.length_take, List.length_drop, List.length_cons]; omega
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 private abbrev Placed := _root_.Bool × Source × Lowered
 
 private def packed (values : List Placed) : ExprM (Nat × Helpers.Term) := do
@@ -151,8 +151,8 @@ private def assemble (context : LowerContext) (site : Source)
   pure {mergeLowered (.composite payload) term values with
     before, nominalUIntFields := indexedNominalUIntFields fields}
 
-def lowerSequence (context : LowerContext) (site : TSyntax `nlexpr) (kind : SequenceKind)
-    (items : List (SequenceItem (TSyntax `nlexpr))) : ExprM Lowered := do
+def lowerSequence (context : LowerContext) (site : Tree) (kind : SequenceKind)
+    (items : List (SequenceItem Tree)) : ExprM Lowered := do
   match kind with
   | .tuple => assemble context site items fun fields => pure (.tuple (fields.map (·.2)))
   | .vector => assemble context site items (vectorPayload site none)
@@ -161,11 +161,11 @@ def lowerSequence (context : LowerContext) (site : TSyntax `nlexpr) (kind : Sequ
     let (length, term) ← packed placed
     pure {mergeLowered (.scalar (.bytes length)) term values with before}
 
-def lowerPayloadVector (context : LowerContext) (site : TSyntax `nlexpr) (codec : Ident)
-    (items : List (SequenceItem (TSyntax `nlexpr))) : ExprM Lowered :=
+def lowerPayloadVector (context : LowerContext) (site : Tree) (codec : Ident)
+    (items : List (SequenceItem Tree)) : ExprM Lowered :=
   assemble context site items (vectorPayload site (some codec))
 
-def lowerSlice (context : LowerContext) (site source : TSyntax `nlexpr) (start stop : Nat) :
+def lowerSlice (context : LowerContext) (site source : Tree) (start stop : Nat) :
     ExprM Lowered := do
   let value ← context.lower source none Bool.false
   let length := stop - start

@@ -18,7 +18,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 def nominalUIntByName (name : String) : CommandElabM NominalUIntType := do
   let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)

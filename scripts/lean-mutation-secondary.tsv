@@ -267,6 +267,7 @@ frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNomina
 frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsNominalDefaultReturn where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsMixedAliasBinding where	error: invalid declaration
 frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAndNominalUIntMix where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit retainsNominalUIntChecksInsideFieldExpression where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_contract RejectForeignFieldErasure where	error: invalid declaration
 frontCoreMsg46	#guard_msgs (substring := true) in noctium_circuit rejectsImplicitOutputCast where	error: invalid declaration
 frontCoreMsg55	#guard_msgs in spend_to either recipient false	error: invalid declaration

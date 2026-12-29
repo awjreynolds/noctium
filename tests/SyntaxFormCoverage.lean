@@ -31,20 +31,16 @@ private def formsIn (constants : Array ConstantInfo) : MetaM NameSet := do
         forms.modify (·.insert kind)
   forms.get
 
-private def familyReaders : MetaM (List Name) := do
-  let some value := (← getConstInfo ``Noctium.Surface.readForm).value?
-    | throwError "readForm has no value"
-  return value.getUsedConstants.toList.filter fun name =>
-    name.getPrefix == `Noctium.Surface && name.getString!.startsWith "read"
-
 private def namedForms (walk : Name) : MetaM NameSet := do
-  let constants ← walkConstants walk
-  let mut forms ← formsIn constants
-  if constants.any fun info => (info.value? (allowOpaque := Bool.true)).any
-      (·.getUsedConstants.contains ``Noctium.Surface.readForm) then
-    for reader in ← familyReaders do
-      forms := (← formsIn (← walkConstants reader)).foldl (·.insert ·) forms
+  let mut forms ← formsIn (← walkConstants walk)
+  if walk == ``Noctium.Surface.readTree then
+    let some value := (← getConstInfo readForm).value? | throwError "readForm has no value"
+    for reader in value.getUsedConstants do
+      if reader.getPrefix == `Noctium.Surface && reader.getString!.startsWith "read" then
+        forms := (← formsIn (← walkConstants reader)).foldl (·.insert ·) forms
   return forms
+where
+  readForm := Name.num (`_private ++ `Noctium.Frontend.Surface.Tree) 0 ++ `Noctium.Surface.readForm
 
 private def parserForms (category : Name) : MetaM (Array Name) := do
   let some found := (Parser.parserExtension.getState (← getEnv)).categories.find? category
@@ -182,39 +178,9 @@ private structure Walk where
   handled : Handled
 
 private def walks : List Walk := [
-  { category := `nlexpr, file := `Noctium.Frontend.Core, function := `expression
-    default := "refused with a message"
-    handled := .allBut [
-      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "solidityEquality"] },
-  { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
-    default := "an undetermined leaf"
-    handled := .allBut [
-      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "solidityEquality"] },
-  { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
-    default := "a total expression"
-    handled := .allBut [
-      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "solidityEquality"] },
-  { category := `nlexpr, file := `Noctium.Authoring, function := `lowerExpr
-    default := "refused with a message"
-    handled := .allBut [
-      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "solidityEquality"] },
-  { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitSourceExpression
-    default := "handed to `expression`, or refused if it uses a nominal UInt"
-    handled := .only [
-      "nlexprAdd(_,_)", "nlexprAssert(_,_,_)", "nlexprCast(_,_)", "nlexprCopyValue(_)",
-      "nlexprDefault(_)", "nlexprDeserialize(_,_)", "nlexprDisclose(_)", "nlexprEq(_,_)",
-      "nlexprLet_:=_In_", "nlexprMul(_,_)", "nlexprSelect(_,_,_)", "nlexprSerialize(_,_)",
-      "nlexprSub(_,_)", "nlexpr_", "nlexpr__1", "nlexpr___"] },
-  { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitFieldExpression
-    default := "handed to `circuitSourceExpression`, or refused if it uses a nominal Field"
-    handled := .only [
-      "nlexprAdd(_,_)", "nlexprCast(_,_)", "nlexprCopyValue(_)", "nlexprDeserialize(_,_)",
-      "nlexprDisclose(_)", "nlexprEq(_,_)", "nlexprLet_:=_In_", "nlexprMul(_,_)",
-      "nlexprSelect(_,_,_)", "nlexprSerialize(_,_)", "nlexprSub(_,_)", "nlexpr_", "nlexpr__1"] },
+  { category := `nlexpr, file := .anonymous, function := ``Noctium.Surface.readTree
+    default := "an unknown form, which both front ends refuse"
+    handled := .allBut [] },
   { category := `nleffect, file := `Noctium.Frontend.Core, function := `elaborateEntryEffect
     default := "handed to `elaborateEffect`"
     handled := .only coinStatements },
@@ -262,7 +228,8 @@ private def Walk.left (walk : Walk) : List String :=
 
 private def Walk.check (walk : Walk) (added : List String) : MetaM Unit := do
   let expected := (walk.left ++ added).mergeSort
-  let found ← leftToDefault walk.category (inFile walk.file walk.function)
+  let function := if walk.file.isAnonymous then walk.function else inFile walk.file walk.function
+  let found ← leftToDefault walk.category function
   unless found == expected do
     throwError "{walk.function} answers a form that it does not name with: {walk.default}. \
       Name these forms or list them: {found.filter (!expected.contains ·)}. \
@@ -289,8 +256,10 @@ run_meta do
   delegates `elaborateCoinState `elaborateEffect
 
 private def absent (source : TSyntax `nlexpr) :
-    Option (Noctium.Surface.Aggregate (TSyntax `nlexpr)) :=
-  Noctium.Surface.readAggregates source
+    Option (Noctium.Surface.Aggregate Noctium.Surface.Tree) :=
+  match (Noctium.Surface.readTree source).form with
+  | .aggregate form => some form
+  | _ => none
 
 run_meta do
   let .ok written := Parser.runParserCategory (← getEnv) `nlexpr "none(Name)"
