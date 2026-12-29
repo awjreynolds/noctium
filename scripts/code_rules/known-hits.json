@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61915, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61890, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -7,7 +7,7 @@
 ".github/workflows/native-proofs.yml": {"comment": 2},
 ".github/workflows/sdk-linux-qualification.yml": {"comment": 3, "swallowed-error": 5},
 "Noctium/AddressRole.lean": {"comment": 2, "outside-kernel": 3, "private-doc": 8},
-"Noctium/Authoring.lean": {"comment": 1, "outside-kernel": 13, "oversized-file": 104197, "private-doc": 1, "syntax-walk": 2},
+"Noctium/Authoring.lean": {"comment": 1, "outside-kernel": 13, "oversized-file": 104197, "private-doc": 1, "syntax-walk": 3},
 "Noctium/Authoring/Expression/ControlUses.lean": {"outside-kernel": 3},
 "Noctium/Authoring/Expression/Shared.lean": {"outside-kernel": 3},
 "Noctium/Backend/Impact.lean": {"comment": 1},

@@ -54,4 +54,61 @@ The history holds calls of `claim` and nothing else. The theorem says nothing ab
 
 Use `payoutCap` as a pattern for your own rule. Here the faucet pays at most 100 in total. `obtain` gives a name to the remaining balance and the sum from `allClaims`. The underscore skips the lookup. Since the balance never goes below zero, `omega` proves the cap. Try 99 instead of 100. A claim for all 100 is legal, so the proof fails. Restore 100 before continuing.
 
+## Prove a rule about another contract
+
+`payout_rule` knows one contract. For your own rule about one entry, use `open_entry`. This [token](../../examples/Token/Contract.lean) has one entry that takes an amount from an account. The rule stands in `debitMoves`. Save the block as [`Proof.lean`](../../examples/Token/Proof.lean) beside the contract, in a folder of its own.
+
+```lean token
+import Contract
+import Noctium.Verification.EntryTactic
+
+namespace Token.Accounting
+open Noctium Noctium.Verification.Entry
+
+def debit := Token.entrypoints[0]'(by decide)
+
+def balance (state : LedgerState) (account : Nat) : Option Value :=
+  (state.maps.lookup "balances").bind (·.lookup (.native account))
+
+def amountOf (tokens : Nat) : Value := .uint 4294967295 tokens
+
+theorem debitMoves {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    (h : debit.run ctx inputs before = .ok (outputs, after)) :
+    ∃ account amount held, inputs.lookup "account" = some (.native account) ∧
+      inputs.lookup "amount" = some (amountOf amount) ∧
+      balance before account = some (amountOf held) ∧ amount ≤ held ∧
+      balance after account = some (amountOf (held - amount)) ∧
+      ∀ other, other ≠ account → balance after other = balance before other := by
+  open_entry h
+  refine ⟨account_value, amount_value, available_value, (ref_ok account_given).1,
+    (ref_ok amount_given).1, ?_, checked_2, ?_, fun other apart => ?_⟩
+  · simp [balance, amountOf, balances_map, available_stored]
+  · simp [balance, amountOf, after_is, lookup_update]
+  · simp [balance, after_is, balances_map, lookup_update, apart]
+
+end Token.Accounting
+```
+
+Read the rule before the proof. It covers every accepted call from any state. The account and the amount come from the inputs. The account held at least the amount, and holds that much less afterwards. No other account changes. To understand it, open `balance` and `amountOf` above it. A refused call has no effect, so the rule leaves it out.
+
+`open_entry h` follows the accepted call step by step and gives each fact a name from the contract:
+
+| Name | Fact |
+| --- | --- |
+| `amount_value`, `amount_given`, `amount_fits` | the value of the input `amount`, that the call received it, and its range |
+| `checked_1`, `checked_2` | the first and the second `assert` of the entry |
+| `available_value`, `available_stored`, `available_fits` | what `read ... as available` found |
+| `into_stored`, `into_skipped` | for `when known read ... as into`: the stored value if `known` is true, zero if it is false |
+| `balances_entries`, `balances_map` | the rows of the map before the call |
+| `checked_1_hash` | the hash that the first `assert` compared |
+| `after_is`, `outputs_are` | the new state and the results |
+
+Then your proof uses these names. Lean shows every fact that is left when a proof fails. A write under a `when` condition that the asserts do not decide gives two cases, such as `reserve_active` and `reserve_inactive`.
+
+`open_entry` stops when it meets a step without a proved theorem. The message names the step, such as `step 2 of 2, 'counterRead' of 'visits' as 'seen'`, and says which theorem is missing. It covers `read`, `member`, `insert`, `write` and `assert` on cells and maps, unsigned and Native arithmetic, comparisons, 32-byte account keys and `persistentHash32`. Counters, lists, sets, trees, records, events and coins have no theorem here. The rule is about the source contract. It says nothing about the compiled circuit.
+
+A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, asserts and a guarded cell read, and names the fact or the rule that is missing.
+
+The idea comes from [clean](https://github.com/Verified-zkEVM/clean), a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
+
 [Next, require registration](calls.md)

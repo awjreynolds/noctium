@@ -248,7 +248,7 @@ class UnrunLeanTests(unittest.TestCase):
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
                     "sdk/web/tests/E.lean", "runtime/tests/G.lean", "site/H.lean", "docs/I.lean"}
-        files = [*compiled, *check.PREPARED]
+        files = [*compiled, *check.PREPARED, *check.LOCAL]
         files.append(check.EXERCISES + "F.lean")
         self.assertEqual(check.every(dict.fromkeys(files, {})), compiled)
         self.assertTrue(all((check.ROOT / name).is_file() for name in check.PREPARED))
@@ -262,7 +262,9 @@ class UnrunLeanTests(unittest.TestCase):
         counter = "scripts/proofs/CounterArtifactReaders.lean"
         grammar = "scripts/LanguageKinds.lean"
         self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"}})
+                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"},
+                          "tests/EitherKey/Fields.lean": {"EITHER_KEY_FIELDS"},
+                          "tests/EitherKeyRules.lean": {"EITHER_KEY_PRINT"}})
         self.assertEqual(
             [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
             ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
@@ -320,6 +322,43 @@ class UnrunLeanTests(unittest.TestCase):
     def test_every_prepared_file_of_this_repository_has_its_job(self):
         self.assertEqual(check.unprepared(check.ROOT, check.PREPARED), [])
 
+    def test_a_local_file_runs_in_evidence_and_in_no_workflow(self):
+        source, script = "proofs/Slow.lean", "scripts/replay.sh"
+        workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
+        good = {
+            ".github/workflows/ci.yml": workflow % f"bash {script}",
+            script: f"lean {source}\n",
+            check.EVIDENCE: f'bash "$P/replay.sh" --kernel "$work"\n',
+        }
+        for changed, reason in [
+            ({}, None),
+            ({script: "true\n"}, f"{script} does not name it"),
+            ({check.EVIDENCE: 'bash "$P/replay.sh" "$work"\n'},
+             f"no evidence step passes --kernel to {script}"),
+            ({".github/workflows/ci.yml": workflow % f"bash {script} --kernel"},
+             f"a workflow passes --kernel to {script}"),
+        ]:
+            with self.subTest(reason=reason):
+                for name, text in (good | changed).items():
+                    path = self.root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text)
+                found = check.misplaced(self.root, {source: (script, "--kernel")})
+                self.assertEqual(found, [f"{source}: {reason}"] if reason else [])
+
+    def test_every_local_file_of_this_repository_stays_local(self):
+        self.assertEqual(check.misplaced(check.ROOT, check.LOCAL), [])
+
+    def test_no_hosted_file_imports_a_local_one(self):
+        files = check.repository_files(check.ROOT)
+        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        compiled = {source for _, source in check.jobs_for(sorted(check.every(graph)), graph)}
+        self.assertEqual(compiled & check.LOCAL.keys(), set())
+        proofs = {name for name in graph if name.startswith("proofs/")}
+        self.assertEqual(set(check.hosted_proofs(check.ROOT)), proofs - check.LOCAL.keys())
+        target = (check.ROOT / "scripts/proofs/check-lake-target.py").read_text()
+        self.assertIn('proofs = runner["hosted_proofs"](ROOT)', target)
+
     def test_the_check_stops_when_a_prepared_file_has_no_job(self):
         lost = {"tests/EffectCallInventory.lean": ("ci:gone", None)}
         with (mock.patch.object(check, "PREPARED", lost),
@@ -333,7 +372,7 @@ class UnrunLeanTests(unittest.TestCase):
             listed = subprocess.run(command, capture_output=True, text=True, check=True).stdout
             with self.subTest(flags=flags):
                 self.assertIn("proofs/", listed)
-                self.assertEqual(set(check.PREPARED) & set(listed.split()), set())
+                self.assertEqual({*check.PREPARED, *check.LOCAL} & set(listed.split()), set())
 
     def test_expected_errors_must_match_one_for_one(self):
         one = "tests/A.lean:1:0: error: first\n  detail\n"
@@ -468,7 +507,7 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertLess(len(modules), len(self.main()[3]))
 
     def test_a_file_that_cannot_be_compiled_alone_is_refused(self):
-        for name in ("tests/Missing.lean", *check.PREPARED):
+        for name in ("tests/Missing.lean", *check.PREPARED, *check.LOCAL):
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, re.escape(name)):
                 self.main(name)
 

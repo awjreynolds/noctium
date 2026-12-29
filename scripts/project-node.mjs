@@ -114,7 +114,7 @@ async function ready(endpoint, genesis) {
   throw Error("disposable node unavailable: no genesis after 60 attempts")
 }
 
-export async function disposable(pins, port, run) {
+export async function disposable(pins, port, run, { volume = false } = {}) {
   const name = "noctium-project-" + randomUUID()
   const cleanup = []
   const create = (remove, ...args) => {
@@ -125,7 +125,8 @@ export async function disposable(pins, port, run) {
   try {
     create(["network", "rm"], "network", "create", "--internal", name)
     const bridge = create(["network", "rm"], "network", "create", "--driver", "bridge", name + "-bridge")
-    const node = create(["rm", "-f", "-v"], ...nodeArguments(pins.node, name, name, "/tmp/noctium-dev", ["--cpus=2", "--memory=3g"]))
+    const node = create(["rm", "-f", "-v"], ...nodeArguments(pins.node, name, name, "/tmp/noctium-dev", ["--cpus=2", "--memory=3g"],
+      ...(volume ? ["--volume", "/tmp/noctium-dev"] : [])))
     docker("start", node)
     cleanup.unshift(["stop", "--time", "10", node])
     const relay = create(["rm", "-f", "-v"], ...relayArguments(pins.relay, bridge, name + "-relay", name, port))
