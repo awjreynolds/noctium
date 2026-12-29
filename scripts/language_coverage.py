@@ -25,7 +25,8 @@ CONTEXT = branches(definition("proofs/EffectCallCompile.lean", "contextual"))
 SHAPES = definition("proofs/EffectCallValues.lean", "shapeOf")
 ENCODINGS = definition("proofs/EffectCallValues.lean", "encodeValue")
 PAYLOAD = definition("proofs/EffectCallPieces.lean", "locatePayload")
-HELPERS = definition("Noctium/Frontend/Core.lean", "expandTokenHelperSyntax")
+TOKENS = {form: definition("Noctium/Frontend/Surface/Hashes.lean", name) for form, name in (
+    ("NativeToken()", "nativeTokenSource"), ("TokenType(_,_)", "tokenTypeSource"))}
 
 LOWERED = set("""
 Do_Return_End Map([_],Fun_=>_) Fold(_,[_],Fun_=>_) AssertThenAssertUnit_(_) Cast(Payload_,_)
@@ -79,11 +80,10 @@ def event_status(width):
 
 
 def expression_status(form):
-    if form in ("NativeToken()", "TokenType(_,_)"):
+    if form in TOKENS:
         expansion = 'bytes32("")' if form == "NativeToken()" else "persistentHashVector32(["
         rule = "bytes32Literal" if form == "NativeToken()" else "persistentHashVector32"
-        branch = HELPERS.split("nlexpr| " + form[0].lower() + form[1:].split("(")[0] + "(")[1]
-        require(expansion in branch.split("\n  |")[0] and rule in EXPRESSIONS, form)
+        require("nlexpr| " + expansion in TOKENS[form] and rule in EXPRESSIONS, form)
         return "After"
     if form in LOWERED:
         return "After"

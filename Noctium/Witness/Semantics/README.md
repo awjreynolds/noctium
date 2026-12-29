@@ -20,4 +20,3 @@ The model of what a host does with private values. Import a part only from here,
 | `../Semantics.lean` | Records a run and replays it |
 
 Both replay folders have the same files: `Relation` defines the simulation and its rules. `WitnessCall`, `HelperCall`, `Term` and `Body` treat one construct each. `Evaluator` joins them by induction.
-
