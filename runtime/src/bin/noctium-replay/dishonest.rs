@@ -315,6 +315,7 @@ fn owns(source: &str, slot: &str) -> bool {
     };
     slot == source
         || part("").is_some_and(|rest| rest.strip_prefix("byte_").is_some_and(index))
+        || part("").is_some_and(|rest| rest.strip_prefix("call_chunk_").is_some_and(index))
         || part("_noctium_bytes_").is_some_and(index)
         || part("_noctium_bytes32_").is_some_and(|rest| matches!(rest, "high" | "low31"))
 }
