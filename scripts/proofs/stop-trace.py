@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Join the accepted rule, the proof, the hostile values and the live run of the emergency stop.
 
-  stop-trace.py                    check docs/development/stop-trace.json, without a network
-  stop-trace.py write LIVE CLAIM   write it from the record of replay-either-key-localnet.sh and
-                                   the signed claim
+  stop-trace.py              check docs/development/stop-trace.json, without a network
+  stop-trace.py write LIVE   write it from the record of replay-either-key-localnet.sh
 """
 from hashlib import sha256
 import json
@@ -22,6 +21,7 @@ PROOF = "proofs/EitherKeyProof.lean"
 FILES = (CONTRACT, *(f"proofs/EitherKey{part}.lean" for part in (
     "Rules", "Source", "Bytes", "BytesFront", "BytesBack", "Kernel", "View", "Circuit", "Reader",
     "Proof")))
+ACCEPTED = "examples/EitherKey/CLAIM.md"
 CLAIM = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
 VERIFIER = "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
@@ -110,11 +110,12 @@ def proved(root):
     return LITERAL["read_literal"](texts)
 
 
-def build(root, live, claim):
+def build(root, live):
     """Return the trace of one live run and this repository, or refuse them."""
     fit(live, LIVE)
     readbacks(live)
-    require(digest(claim.encode()) == CLAIM, "this is not the signed claim")
+    claim = (root / ACCEPTED).read_text().partition("\n---\n")[0]
+    require(digest(claim.encode()) == CLAIM, f"{ACCEPTED} is not the accepted claim")
     circuit = {"file": "EitherKey.stop.zkir", "bytes": live["circuitBytes"], "sha256": live["circuitSha256"]}
     require("`{file}`, {bytes:,} bytes, SHA-256 {sha256},".format(**circuit) in claim,
             "the run installed another circuit than the claim names")
@@ -143,7 +144,8 @@ def build(root, live, claim):
             | {key: hostile[key] for key in counts},
             "target": {key: target[key] for key in ("ledger", "zkir")},
             "node": {key: nodes[0][key] for key in ("version", "ledger")},
-            "assumptions": assumptions(claim), "live": live, "claim": claim}
+            "assumptions": assumptions(claim), "live": live,
+            "claim": {"file": ACCEPTED, "sha256": CLAIM}}
 
 
 def differences(found, expected, place=""):
@@ -169,8 +171,7 @@ def at_commit(root, commit, files):
 
 def check(root, trace):
     """Refuse a trace that this repository does not give. Return what was not checked."""
-    require(isinstance(trace, dict) and isinstance(trace.get("claim"), str), "the claim is missing")
-    expected = build(root, trace.get("live"), trace["claim"])
+    expected = build(root, trace.get("live"))
     changed = list(differences(trace, expected))
     require(not changed, f"the record differs from this repository in {', '.join(changed)}")
     files, hostile = trace["files"], trace["hostile"]
@@ -181,8 +182,8 @@ def check(root, trace):
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "write":
-        trace = build(ROOT, read(ROOT, sys.argv[2]), Path(sys.argv[3]).read_text())
+    if len(sys.argv) == 3 and sys.argv[1] == "write":
+        trace = build(ROOT, read(ROOT, sys.argv[2]))
         unchecked = check(ROOT, trace)
         require(not any(row.startswith("commit") for row in unchecked), "a named commit is missing")
         (ROOT / TRACE).write_text(json.dumps(trace, indent=2, ensure_ascii=False) + "\n")

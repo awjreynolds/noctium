@@ -16,7 +16,7 @@ build, check, digest = TRACE["build"], TRACE["check"], TRACE["digest"]
 PROOF, VERIFIER, SIGNED = TRACE["PROOF"], TRACE["VERIFIER"], TRACE["LITERAL"]["SIGNED"]
 HOSTILE_TEST = "tests/EitherKey/Hostile.lean"
 KEPT = TRACE["read"](ROOT, TRACE["HOSTILE"])
-COPIED = (*TRACE["FILES"], *KEPT["testFiles"], "midnight-releases.json",
+COPIED = (*TRACE["FILES"], *KEPT["testFiles"], TRACE["HOSTILE"], "midnight-releases.json",
           f"profiles/{TRACE['PROFILE']}-target.json")
 NOT_COMPARED = re.compile(
     r"live\.(planSha256|manifestSha256|stops\.(B\.stop\.readAtHeight|.\.(address|(deploy|stop)\."
@@ -80,6 +80,7 @@ class StopTrace(unittest.TestCase):
         for name in COPIED:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.root / name)
+        (self.root / TRACE["ACCEPTED"]).write_text(CLAIM + "\n---\nA note.")
         self.commit = self.save()
         self.kernel = {"commit": self.commit, "theorem": "EitherKeyProof.rules",
                        "axioms": "Classical.choice Quot.sound propext"}
@@ -89,7 +90,7 @@ class StopTrace(unittest.TestCase):
                     if row["name"] == "node"]
         self.live = given_live(self.commit, "@".join(next(iter(images.items()))))
         self.enterContext(mock.patch.dict(build.__globals__, {"CLAIM": digest(CLAIM.encode())}))
-        self.trace = build(self.root, self.live, CLAIM)
+        self.trace = build(self.root, self.live)
 
     def save(self):
         for words in ("init --quiet", "add .", "-c user.name=t -c user.email=t@localhost commit "
@@ -99,7 +100,6 @@ class StopTrace(unittest.TestCase):
         return done.stdout.strip()
 
     def records(self):
-        (self.root / "docs/development").mkdir(parents=True, exist_ok=True)
         for name, record in ((TRACE["KERNEL"], self.kernel), (TRACE["HOSTILE"], self.hostile)):
             (self.root / name).write_text(json.dumps(record))
 
@@ -153,10 +153,11 @@ class StopTrace(unittest.TestCase):
             if value is None:
                 del item[last]
             with self.subTest(place=place), self.assertRaisesRegex(SystemExit, reason):
-                build(self.root, live, CLAIM)
+                build(self.root, live)
 
     def test_another_claim_or_theorem_is_refused(self):
-        self.refuses("not the signed claim", self.trace | {"claim": CLAIM + "More."})
+        with mock.patch.dict(build.__globals__, {"CLAIM": "9" * 64}):
+            self.refuses("CLAIM.md is not the accepted claim")
         self.edit(PROOF, "theorem rules : Rules EitherKey", "theorem rules : Rules EitherKeyLeak")
         self.refuses("states another theorem")
         shutil.copyfile(ROOT / PROOF, self.root / PROOF)
@@ -174,22 +175,21 @@ class StopTrace(unittest.TestCase):
         self.refuses("hostile record: tests/EitherKey/Hostile.lean is another file")
         self.hostile["testFiles"][HOSTILE_TEST] = digest((self.root / HOSTILE_TEST).read_bytes())
         self.records()
-        self.refuses("Hostile.lean is another file than", build(self.root, self.live, CLAIM))
-        for count, key in ((self.hostile, "changedCases"), *((self.hostile["wires"]["%v0"], name)
-                           for name in ("cases", "accepted"))):
-            count[key] += 1
+        self.refuses("Hostile.lean is another file than", build(self.root, self.live))
+        wire = self.hostile["wires"]["%v0"]
+        self.hostile["changedCases"], wire["cases"], wire["accepted"] = 5330, wire["cases"] + 1, 1
         self.records()
         self.refuses("another number of values than the claim")
 
     def test_files_of_another_commit_are_refused(self):
-        absent = build(self.root, self.live | {"commit": "8" * 40}, CLAIM)
+        absent = build(self.root, self.live | {"commit": "8" * 40})
         self.assertIn(f"commit {'8' * 40}, which this clone does not have", check(self.root, absent))
         self.edit("proofs/EitherKeyView.lean", "namespace", "namespace ")
         self.refuses("differs from this repository in files.proofs/EitherKeyView.lean")
         later = self.save()
         for self.live["commit"] in (self.commit, later):
             with self.assertRaisesRegex(SystemExit, "another file than in commit " + self.commit[:9]):
-                check(self.root, build(self.root, self.live, CLAIM))
+                check(self.root, build(self.root, self.live))
 
 
 if __name__ == "__main__":
