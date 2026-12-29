@@ -48,10 +48,26 @@ def every_wire(rows, scenario):
         raise SystemExit(f"{scenario['scenario']}: a wire is missing")
 
 
+def controls(report):
+    """Refuse a report whose harness cannot accept what it must accept."""
+    freed = report["without the range row"]
+    if len(freed) != 1 or not freed[0]["accepted"] or freed[0]["refusals"]:
+        raise SystemExit("the wide code byte is refused without its range row")
+    for scenario in report["scenarios"]:
+        helpers = scenario["damaged helpers"]
+        runs = scenario["cases"][0]["accepted"]
+        for helper in helpers:
+            if not helper["refusals"] or (runs and not helper["repaired"]):
+                raise SystemExit(f"{scenario['scenario']}: a damaged helper in row {helper['row']}")
+        if not helpers:
+            raise SystemExit(f"{scenario['scenario']}: no damaged helper")
+
+
 def compare(report, judged):
     """Return the table rows of one contract and the cases that only one side allows."""
     if (report["contract"], report["digest"]) != (judged["contract"], judged["digest"]):
         raise SystemExit("the two sides read other files")
+    controls(report)
     table, single = [], []
     for scenario, refused in zip(report["scenarios"], judged["refused"], strict=True):
         every_wire(report["rows"], scenario)
@@ -71,7 +87,7 @@ def main():
     path = Path(sys.argv[1])
     reports = json.loads(path.read_text())
     judged = json.loads(Path(f"{path}.lean").read_text())
-    gaps = 0
+    differences = 0
     for report, lean in zip(reports, judged, strict=True):
         table, single = compare(report, lean)
         counts = Counter((scenario, way, found) for scenario, _, way, found, *_ in table)
@@ -79,9 +95,9 @@ def main():
             print(f"{report['contract']}, {scenario}, {way}: {count} {found}")
         for scenario, name, way, found in single:
             print(f"  {found}: {scenario}, {name}, {way}")
-        gaps += sum(found.startswith("GAP") for *_, found in single)
-    if gaps:
-        raise SystemExit(f"{gaps} assignments pass Midnight's constraints and fail the model")
+        differences += len(single)
+    if differences:
+        raise SystemExit(f"Midnight's constraints and the row model differ on {differences} cases")
 
 
 if __name__ == "__main__":

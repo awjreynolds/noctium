@@ -62,13 +62,13 @@ struct Cut {
     name: String,
     wire: String,
     kind: Kind,
-    known_bit: bool,
+    read_as_bit: bool,
 }
 
 impl Cut {
     fn value(&self, wires: &Wires) -> IrValue {
         let value = &wires[&self.wire];
-        if self.known_bit {
+        if self.read_as_bit {
             return self.kind.witness(&[flag(value[0] != flag(false))]);
         }
         self.kind.witness(value)
@@ -259,15 +259,14 @@ impl<'a> Layout<'a> {
                 if kind == Kind::Native {
                     out.instructions.push(materialize(&cut)?);
                 }
-                let known_bit = self.is_known_bit(&name, kind, index)?;
-                if known_bit {
+                if self.is_known_bit(&name, kind, index)? {
                     out.instructions.push(constrain_to_boolean(&cut)?);
                 }
                 out.cuts.push(Cut {
                     name: cut.clone(),
                     wire: name.clone(),
                     kind,
-                    known_bit,
+                    read_as_bit: self.is_known_bit(&name, kind, self.rows.len() - 1)?,
                 });
                 current.insert(name, cut);
             }

@@ -135,6 +135,48 @@ impl Bench<'_> {
     }
 }
 
+impl Bench<'_> {
+    fn damaged_helpers(&self, statement: &[Scalar]) -> Result<Vec<Json>> {
+        let system = constraint_system(self.layout.ir, self.layout.k);
+        let mut found = vec![];
+        let mut seen = BTreeSet::new();
+        for (index, region) in self.layout.recording.regions.iter().enumerate() {
+            let Part::Row(row) = self.layout.part_of_region(index) else {
+                continue;
+            };
+            let search = Repair::new(self.layout, &system);
+            let mut classes = region
+                .cells
+                .iter()
+                .map(|(cell, _)| search.free_class(*cell));
+            let op = &self.layout.rows[row].op;
+            let Some(class) = classes
+                .find_map(|class| class)
+                .filter(|_| !seen.contains(op))
+            else {
+                continue;
+            };
+            let mut table = self.table.clone();
+            for cell in class {
+                *table.entry(cell).or_default() += Scalar::from(1);
+            }
+            let refusals = self.judge(table.clone(), statement)?;
+            if refusals.is_empty() {
+                continue;
+            }
+            seen.insert(op);
+            let (_, tables) = search.tables(&table);
+            let mut repaired = false;
+            for table in tables {
+                repaired |= self.judge(table, statement)?.is_empty();
+            }
+            found.push(json!({"row": row, "op": op, "refusals": refusals,
+                "repaired": repaired}));
+        }
+        Ok(found)
+    }
+}
+
 fn run_all(bench: &Bench, cases: &[Case]) -> Result<Vec<Json>> {
     let next = AtomicUsize::new(0);
     let work = || {
@@ -254,12 +296,13 @@ impl Contract<'_> {
             honest: witness,
             table: &same,
         };
+        let helpers = bench.damaged_helpers(&cases[0].statement)?;
         let results = run_all(&bench, cases)?;
         let base: serde_json::Map<String, Json> = wires
             .iter()
             .map(|(name, value)| (name.clone(), json!(encoded(value))))
             .collect();
-        let report = json!({"scenario": scenario.name, "wires": base, "cases": results});
+        let report = json!({"scenario": scenario.name, "damaged helpers": helpers, "wires": base, "cases": results});
         Ok((report, places(&layout)))
     }
 

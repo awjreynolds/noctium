@@ -119,7 +119,7 @@ impl<'a> Repair<'a> {
         )
     }
 
-    fn free_class(&self, cell: Cell) -> Option<HashSet<Cell>> {
+    pub fn free_class(&self, cell: Cell) -> Option<HashSet<Cell>> {
         let mut class = HashSet::from([cell]);
         let mut open = vec![cell];
         let mut home = None;

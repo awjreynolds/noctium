@@ -18,7 +18,10 @@ def given():
     closed = {"steps": 3, "judged": [["row 1 add: gate"]], "accepted": False}
     report = {"contract": "EitherKey", "digest": "ab", "k": 13, "places": {"%a": "constant"},
               "rows": [{"op": "private_input", "writes": ["%a"]}, {"op": "add", "writes": ["%b"]}],
-              "scenarios": [{"scenario": "code A", "wires": {"%a": ["1"], "%b": ["2"]}, "cases": [
+              "without the range row": [{"case": "wide", "wire": "%a", "accepted": True,
+                                         "refusals": []}],
+              "scenarios": [{"scenario": "code A", "damaged helpers": [
+                  {"row": 1, "op": "add", "refusals": ["row 1"], "repaired": True}], "wires": {"%a": ["1"], "%b": ["2"]}, "cases": [
                   case("honest", "honest", {}, True),
                   case("field", "statement", {}, False),
                   case("a", "alone", {"%a": ["5"]}, False, closed),
@@ -50,6 +53,9 @@ def changes(value):
 
 REPORTED_ONLY = re.compile(
     r"k(\.changed)?|places(\..*)?|rows\.\d+\.op(\.changed)?"
+    r"|without the range row\.0\.(case|wire)(\..+)?"
+    r"|scenarios\.0\.damaged helpers\.(\d+ twice|added|0\.(op|row|refusals\..+)(\..+)?)"
+    r"|scenarios\.0\.damaged helpers\.0\.row"
     r"|scenarios\.0\.wires\.%\w+\..+"
     r"|scenarios\.0\.cases\.\d+\.(statement|repair\.steps)(\..+)?"
     r"|scenarios\.0\.cases\.\d+\.(changed\.%\w+|repair\.judged)\..+")
