@@ -45,6 +45,57 @@ function change(data: object, fields: (string | number)[], remove = false, comma
   console.log("PASS refused", label)
 }
 
+function duplicateRules() {
+  mkdirSync(project)
+  cpSync("examples/SharedPrice/Brief.json", file("Brief.json"))
+  writeFileSync(file("Contract.lean"), `import Noctium
+open scoped Noctium
+noctium_circuit pair where
+  public first : UInt 8
+  public second : UInt 8
+end
+noctium_contract Registry where
+  map taken : UInt 8 => UInt 8
+  entry register uses pair where
+    assert missing(taken[first]), "first"
+    assert missing(taken[second]), "second"
+    assert missing(taken[first]), "again"
+    insert taken[first] := 0
+  end
+end
+`)
+  writeFileSync(file("Tests.lean"), `import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Registry
+def tests := [unit "duplicates" do
+  let s ← Registry.deploy
+  for i in [:4] do discard (call s (Registry.register i i))
+  discard (call s (Registry.register 4 5))]
+`)
+  const notices = (log: string) => log.split("\n").filter(line => line.includes("duplicate rule not judged"))
+  const expected = notices(invoke(["test", project]))
+  assert.equal(expected.length, 2)
+  assert.match(expected[0], /^Registry\.register: duplicate rule not judged for taken \(check 2\)/)
+  assert.match(expected[1], /^Registry\.register: duplicate rule not judged for taken \(check 3\)/)
+  assert.deepEqual(notices(output("report.json")), expected)
+  const report = read("report.json")
+  assert.deepEqual(report.suite.unjudgedDuplicateRules, expected)
+  assert.match(expected[0], /outside the four sampled calls/)
+  assert.doesNotMatch(expected[1], /outside the four sampled calls/)
+  const fields = ["suite", "unjudgedDuplicateRules"]
+  change(report, fields, true)
+  change(report, fields, false, false)
+  for (const i of expected.keys()) change(report, [...fields, i], false, false)
+  const removals = expected.map((_, i) => expected.filter((_, j) => i !== j))
+  for (const lines of [...removals, [...expected, "extra"], [...expected].reverse()]) {
+    const altered = structuredClone(report)
+    altered.suite.unjudgedDuplicateRules = lines
+    assert.ok(difference(report, altered)?.startsWith("report.suite.unjudgedDuplicateRules"))
+  }
+  console.log("PASS test and report agree on unsampled and shadowed duplicate rules")
+}
+
 function local() {
   invoke(["new", project])
   assert.deepEqual(Object.keys(read("Price/Brief.json")).sort(),
@@ -161,6 +212,8 @@ function selectedReplay() {
     source.slice(source.indexOf('  sequences "bookings"')).replace("depth := 8", "depth := 1"))
   const log = output("selected.json")
   const data = read("selected.json")
+  assert.ok(!Object.hasOwn(data.suite, "unjudgedDuplicateRules"))
+  assert.doesNotMatch(log, /duplicate rule not judged/)
   assert.equal(data.suite.tests[0].sequence.accepted, 5)
   assert.equal(data.suite.calls, 1)
   assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0, refusedBeforeCircuit: 0 })
@@ -432,7 +485,7 @@ function reviewInputs() {
 }
 
 const selected = process.argv.slice(2)
-const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+const known: Record<string, () => void> = { duplicateRules, reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {

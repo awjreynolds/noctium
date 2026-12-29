@@ -54,7 +54,8 @@ def warp (seconds : Nat) : Check Unit := do
 
 def sampleSize := 4
 
-def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
+def changedCallsWithNotices (calls : Array Record) (session : Hash.Session) :
+    IO (Array Lean.Json × Array String) := do
   let mut sampled : List (String × String) := []
   let mut result := #[]
   let mut checks := #[]
@@ -75,14 +76,23 @@ def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lea
           (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
         row.refusalStart)
     let (rules, changes) ← call.changes sample session
-    for (number, name, judged) in rules do
-      checks := checks.push ((operation, number, name), judged)
+    for (number, name, isolated) in rules do
+      checks := checks.push ((operation, number, name), isolated, sample.isSome)
     result := result.push (if sample.isSome then call.replayJson.setObjVal! "changes" (.arr changes.toArray)
       else call.replayJson)
+  let mut notices := #[]
   for key in (checks.toList.map Prod.fst).eraseDups do
-    unless checks.any (fun row => row.1 == key && row.2) do
+    let isolated := checks.filter fun row => row.1 == key && row.2.1
+    unless isolated.any (·.2.2) do
       let (op, number, field) := key
-      IO.println s!"{op}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
-  return result
+      let advice := if isolated.isEmpty then "Add a call where this check fails first."
+        else "A call where this check fails first is outside the four sampled calls. Move it earlier."
+      notices := notices.push s!"{op}: duplicate rule not judged for {field} (check {number}). {advice}"
+  return (result, notices)
+
+def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
+  let (rows, notices) ← changedCallsWithNotices calls session
+  for notice in notices do IO.println notice
+  return rows
 
 end Noctium.Testing
