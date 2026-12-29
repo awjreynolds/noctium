@@ -236,6 +236,34 @@ private def logicalInsertBoundary : _root_.Bool :=
 
 #guard logicalInsertBoundary
 
+private def refusesEmpty (op : Impact.Op) : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [.dup, op]}
+  let refused {α : Type} (result : Except String α) : _root_.Bool := match result with
+    | .error message => message == "operation 1 has no ledger instruction"
+    | .ok _ => Bool.false
+  refused plan.checkOperands &&
+    ConstantKey.entrypoints.any fun ep => refused (plan.validate ep) &&
+      refused (Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep plan)
+
+#guard refusesEmpty (.mapRemove 7 [])
+#guard refusesEmpty (.merkleTreeResetAt 7 4 Bool.true [])
+#guard (Impact.Plan.checkOperands {operations := [.mapRemove 7 [Impact.slotKey 1]]}).isOk
+
+private def scheduled (guards : Nat) : Except String Lean.Json := do
+  let some ep := ConstantKey.entrypoints.head? | throw "missing entrypoint"
+  Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep {
+    operations := [.checkpoint, .checkpoint]
+    activityGuards := List.replicate guards (some (.bool Bool.false)) }
+
+private def refusesSchedule (guards : Nat) : _root_.Bool := match scheduled guards with
+  | .error message => message == "native activity guard schedule length mismatch"
+  | .ok _ => Bool.false
+
+#guard (scheduled 0).isOk
+#guard refusesSchedule 1
+#guard (scheduled 2).isOk
+#guard refusesSchedule 3
+
 private def refusesSize (op : Impact.Op) : _root_.Bool :=
   match Impact.Plan.checkOperands {operations := [.dup, op]} with
   | .error message => message == "operation 1 stores a value of 2^32 or more bytes or fields"
