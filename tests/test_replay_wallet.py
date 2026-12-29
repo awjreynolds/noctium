@@ -69,9 +69,9 @@ def tests := [
 
 class ReplayWallet(unittest.TestCase):
     def test_private_calls(self):
-        for source, tests, count, expected in [
-            (BRANCH, BRANCH_TESTS, 3, "wrong branch"),
-            (PAIR, PAIR_TESTS, 2, "wrong pair"),
+        for source, tests, count, expected, old, new, reason in [
+            (BRANCH, BRANCH_TESTS, 3, "wrong branch", "if enabled", "if eq(enabled, false)", "private state"),
+            (PAIR, PAIR_TESTS, 2, "wrong pair", "field(receipt, amount)", "field(receipt, count)", "refusal"),
         ]:
             with self.subTest(expected=expected), linked_repository("wallet-") as work:
                 (work / "Contract.lean").write_text(source)
@@ -85,13 +85,12 @@ class ReplayWallet(unittest.TestCase):
                 result = shell("noctium test", work)
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertIn(expected, result.stdout + result.stderr)
-                changed = source.replace("eq(released, seed)", "eq(released, 29)").replace(
-                    "eq(first, expected)", "eq(first, 29)"
-                )
+                self.assertEqual(source.count(old), 1)
+                changed = source.replace(old, new)
                 (work / "Changed.lean").write_text(changed)
                 result = shell("noctium compile Changed.lean --output changed", work)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 suite.write_text(tests + '\n#eval Noctium.Testing.run tests "changed" "runtime/target/debug/noctium-replay"\n')
                 result = shell("noctium test", work)
                 self.assertTrue(REFUSED(result), result.stdout)
-                self.assertIn("call 1 Probe.go: refusal", result.stdout + result.stderr)
+                self.assertIn(f"call 1 Probe.go: {reason}", result.stdout + result.stderr)

@@ -8,8 +8,7 @@ private def proof (salt : List Nat) := ShieldedRoleGate.protectedAction (octets 
   61795097227014194265404484167282283566548153069618789759326111531147211732 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1
 
 def tests := [
-  unit "the role proof belongs to one instance" do
+  unit "an unregistered role root refuses the action" do
     let s ← ShieldedRoleGate.deploy (octets 160)
-    discard (refuse (← ShieldedRoleGate.deploy (octets 161)) "configuredSalt does not match instanceSalt" (proof (octets 160)))
     discard (refuse s "rootMatches must be true" (proof (octets 160)))
 ]

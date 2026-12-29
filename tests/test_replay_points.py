@@ -61,11 +61,23 @@ class ReplayPoints(unittest.TestCase):
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertIn(reason, result.stdout + result.stderr)
                 self.assertNotIn("PASS compiled circuit replay", result.stdout)
-            (work / "Changed.lean").write_text(source.replace("jubjubAdd(message, jubjubMul(recipient, nonce))",
-                                                             "jubjubAdd(c1, jubjubMul(recipient, nonce))"))
-            result = shell("noctium compile Changed.lean --output changed", work)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            suite.write_text(tests + '\n#eval Noctium.Testing.run tests "changed" "runtime/target/debug/noctium-replay"\n')
-            result = shell("noctium test", work)
-            self.assertTrue(REFUSED(result), result.stdout)
-            self.assertIn("call 1 DirectedDisclosure.Inbox.publish: outputs", result.stdout + result.stderr)
+            faults = [
+                ("jubjubAdd(message,", "jubjubAdd(c1,", 1, "outputs"),
+                ("jubjubMul(recipient, nonce)", "jubjubMul(c1, nonce)", 1, "outputs"),
+                ("jubjubMulGenerator(nonce)", "jubjubMulGenerator(reduceToJubjubScalar(cast(Native, value)))", 1, "outputs"),
+                ("initialize receiver := receiverKey", "initialize receiver := jubjubFromCoordinates(0, 1)", 1, "constructor state"),
+            ]
+            for index, message in enumerate(["recipient does not match authorized", "recipient key is the identity",
+                                             "nonce must be nonzero"], 2):
+                assertion, = [line for line in source.splitlines() if message in line]
+                faults.append((assertion, "", index, "refusal"))
+            for i, (old, new, index, reason) in enumerate(faults):
+                with self.subTest(change=old):
+                    self.assertEqual(source.count(old), 1)
+                    (work / "Changed.lean").write_text(source.replace(old, new))
+                    result = shell(f"noctium compile Changed.lean --output changed{i}", work)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    suite.write_text(tests + f'\n#eval Noctium.Testing.run tests "changed{i}" "runtime/target/debug/noctium-replay"\n')
+                    result = shell("noctium test", work)
+                    self.assertTrue(REFUSED(result), result.stdout)
+                    self.assertIn(f"call {index} DirectedDisclosure.Inbox.publish: {reason}", result.stdout + result.stderr)
