@@ -33,6 +33,7 @@ parameters and sdk/typescript development packages. Build with
     .lake/build/bin/noctium test examples/CheckIn
     sh examples/CheckIn/build.sh
     node --test tests/check-in.test.mjs
+    node tests/check-in-bundle.mjs
 
 Start the managed node once. Approve each exact transaction at the terminal.
 Replace ADDRESS with the printed public address. Choose node or chrome on

@@ -16,7 +16,7 @@ export async function run(platform, host, action, address) {
 async function approve(quote) {
   const terminal = createInterface({ input: process.stdin, output: process.stderr })
   try {
-    console.error("LOCAL DEVELOPMENT ONLY", quote.account, "locked", quote.address, quote.transaction,
+    console.error("LOCAL DEVELOPMENT ONLY", quote.account, quote.authority, quote.address, quote.transaction,
       "DUST cost", quote.dust, "cap", quote.cap)
     return process.stdin.isTTY && await terminal.question("Type yes to send this transaction: ") === "yes"
   } finally { terminal.close() }
