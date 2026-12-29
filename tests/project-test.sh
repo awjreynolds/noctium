@@ -22,6 +22,10 @@ cp "$project/Tests.lean" "$scratch/legacy"
 printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
+for suite in examples/EligibilityEscrow/Tests.lean examples/PrivateClaim/Tests.lean examples/NoctiumPrivateClaim/Tests.lean; do
+  "$cli" test "${suite%/Tests.lean}.lean" | tee "$report"
+  grep -Fq 'PASS compiled circuit replay (' "$report"
+done
 PYTHONPATH=tests python3 -B -m unittest -v tests/test_replay_preparation.py tests/test_replay_steps.py \
   tests/test_replay_hash.py tests/test_replay_identity.py tests/test_language_guidance.py
 bash tests/owned.sh
