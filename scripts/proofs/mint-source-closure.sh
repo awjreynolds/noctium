@@ -36,6 +36,10 @@ def visit(module):
         raise SystemExit(f'cyclic mint import: {module}')
     if module in ('Lean', 'Init') or module.startswith(('Lean.', 'Init.')):
         return
+    if module == 'Noctium':
+        lake_roots.add(module)
+        seen.add(module)
+        return
     if (not module.startswith(('Noctium.', 'proofs.', 'examples.'))
             or not all(module.split('.')) or '/' in module):
         raise SystemExit(f'unreviewed mint import: {module}')

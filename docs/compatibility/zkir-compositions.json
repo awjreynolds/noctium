@@ -806,7 +806,7 @@
    }
   },
   {
-   "message": "counter operation requires a Counter value",
+   "message": "storage path 's': counter operation requires a Counter value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -818,7 +818,7 @@
    }
   },
   {
-   "message": "counter path must select a Counter value",
+   "message": "storage path 's': counter path must select a Counter value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -890,7 +890,7 @@
    }
   },
   {
-   "message": "entry path must select a map or set",
+   "message": "storage path 's': entry path must select a map or set",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1106,7 +1106,7 @@
    }
   },
   {
-   "message": "invalid NumberedSet component",
+   "message": "storage path 's': invalid NumberedSet component",
    "kind": "leak",
    "issue": 97,
    "reason": "A read path selects the internal pair instead of a public NumberedSet operation.",
@@ -1130,7 +1130,7 @@
    }
   },
   {
-   "message": "list operation path must select a List value",
+   "message": "storage path 's': list operation path must select a List value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1142,7 +1142,7 @@
    }
   },
   {
-   "message": "map or set key type mismatch",
+   "message": "storage path 's': map or set key type mismatch",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1154,7 +1154,7 @@
    }
   },
   {
-   "message": "map or set operation requires a key",
+   "message": "storage path 's': map or set operation requires a key",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1346,7 +1346,7 @@
    }
   },
   {
-   "message": "nested MerkleTree path requires at least one map key",
+   "message": "storage path 's': nested MerkleTree path requires at least one map key",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1394,7 +1394,7 @@
    }
   },
   {
-   "message": "nested map key type mismatch",
+   "message": "storage path 's': nested map key type mismatch",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1406,7 +1406,7 @@
    }
   },
   {
-   "message": "nested map path continues through a Counter value",
+   "message": "storage path 's': nested map path continues through a Counter value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1418,7 +1418,7 @@
    }
   },
   {
-   "message": "nested map path continues through a MerkleTree value",
+   "message": "storage path 's': nested map path continues through a MerkleTree value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1430,7 +1430,7 @@
    }
   },
   {
-   "message": "nested map path continues through a composite value",
+   "message": "storage path 's': nested map path continues through a composite value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1442,7 +1442,7 @@
    }
   },
   {
-   "message": "nested map path continues through a list value",
+   "message": "storage path 's': nested map path continues through a list value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1454,7 +1454,7 @@
    }
   },
   {
-   "message": "nested map path continues through a scalar value",
+   "message": "storage path 's': nested map path continues through a scalar value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1490,7 +1490,7 @@
    }
   },
   {
-   "message": "nested path does not select a MerkleTree",
+   "message": "storage path 's': nested path does not select a MerkleTree",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1610,7 +1610,7 @@
    }
   },
   {
-   "message": "path must select a Map or Set",
+   "message": "storage path 's': path must select a Map or Set",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1718,7 +1718,7 @@
    }
   },
   {
-   "message": "record Map values are composite and have no nested path",
+   "message": "storage path 's': record Map values are composite and have no nested path",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1730,7 +1730,7 @@
    }
   },
   {
-   "message": "record Map values are scalar and have no nested path",
+   "message": "storage path 's': record Map values are scalar and have no nested path",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1742,7 +1742,7 @@
    }
   },
   {
-   "message": "record Set members have no readable value",
+   "message": "storage path 's': record Set members have no readable value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
@@ -1838,7 +1838,7 @@
    }
   },
   {
-   "message": "set members have no readable value",
+   "message": "storage path 's': set members have no readable value",
    "kind": "rule",
    "issue": null,
    "reason": "No issue is needed for a deliberate rule.",
