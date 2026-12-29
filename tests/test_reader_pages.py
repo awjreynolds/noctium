@@ -374,7 +374,7 @@ class ReaderPages(unittest.TestCase):
     def test_every_theorem_of_the_proof_index(self):
         text = (self.root / INDEX).read_text()
         rows = re.findall(r"^\| (?!Subject|---).*$", text, re.M)
-        self.assertEqual(len(rows), 10)
+        self.assertEqual(len(rows), 11)
         self.refuse_each(
             INDEX, r"^\| .*\| (\[`\w+`\]\([^)]+\)) \|", "", "name a theorem and its script"
         )

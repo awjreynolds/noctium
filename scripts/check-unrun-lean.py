@@ -431,6 +431,12 @@ def check_imports(graph, jobs, expected, workers, *, all_library=False):
     return check(jobs, expected, workers, modules)
 
 
+def hosted_proofs(root: Path) -> list[str]:
+    """Every file in proofs/ that a workflow may compile."""
+    found = {path.relative_to(root).as_posix() for path in (root / "proofs").rglob("*.lean")}
+    return sorted(found - LOCAL.keys())
+
+
 def check_selected(sources: list[str], *, all_library: bool = False) -> int:
     files = {name for name in repository_files(ROOT) if name.endswith(".lean")}
     graph = imports(ROOT, files)
