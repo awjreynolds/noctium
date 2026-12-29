@@ -137,3 +137,27 @@ def tests := [sequences "hash" Digest.deploy {
                                ("../development/transient-hash.md", "Compact oracle")]:
             self.assertIn("](" + link, guide)
             self.assertIn(expected, (ROOT / "docs/guide" / link).read_text())
+
+    def test_suite_fetches_each_vector_once(self):
+        with linked_repository("hash-cache-", "runtime") as work:
+            path = work / "runtime/target/debug/noctium-replay"
+            path.parent.mkdir(parents=True)
+            path.write_text(f'''#!/bin/sh
+if [ "$1" = test-hash ]; then
+  payload=$(cat)
+  printf '%s\\n' "$payload" >> requests
+  printf '%s' "$payload" | "{RUNNER}" "$@"
+else
+  exec "{RUNNER}" "$@"
+fi
+''')
+            path.chmod(0o755)
+            (work / "Contract.lean").write_text(CONTRACT)
+            source = TESTS.replace("PIN", REVISION).replace("LIMIT", MODULUS)
+            (work / "Tests.lean").write_text(source.replace("def tests", "def cases") + "def tests := cases ++ cases\n")
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("PASS compiled circuit replay (8 calls)", result.stdout)
+            requests = (work / "requests").read_text().splitlines()
+            self.assertGreater(len(requests), 3)
+            self.assertEqual(len(requests), len(set(requests)))

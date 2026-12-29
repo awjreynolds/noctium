@@ -142,11 +142,12 @@ import Noctium.Testing
 #eval show IO Unit from do
   let some runner ← IO.getEnv "NOCTIUM_TEST_RUNNER" | throw (IO.userError "missing test runner")
   if tests.isEmpty then throw (IO.userError "empty test suite")
+  let session ← Noctium.Testing.hashSession runner
   let mut rows := #[]
   let mut calls := #[]
   for test in tests do
     let label := test.kind ++ " " ++ test.name
-    match ← test.check.runNative calls runner with
+    match ← test.check.runNative calls session with
     | .error reason => throw (IO.userError ("suite did not pass, " ++ label ++ ": " ++ reason))
     | .ok (_, next) =>
       unless (next.extract calls.size).any (!·.isDeployment) do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
@@ -155,7 +156,7 @@ import Noctium.Testing
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
-    ("calls", .arr (← Noctium.Testing.withChanges calls runner))]).compress
+    ("calls", .arr (← Noctium.Testing.changedCalls calls session))]).compress
 `
 
 function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {

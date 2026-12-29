@@ -65,9 +65,12 @@ private def fetchHash (runner : String) (fields : List Nat) : IO Nat := do
   unless response.exitCode == 0 && response.stderr.isEmpty do throw (IO.userError Hash.unavailable)
   IO.ofExcept (Hash.decode response.stdout)
 
-def Check.runNative (check : Check α) (calls : Array Record) (runner : String) :
+def hashSession (runner : String) : IO Hash.Session := do
+  return ⟨fetchHash runner, ← IO.mkRef {}⟩
+
+def Check.runNative (check : Check α) (calls : Array Record) (session : Hash.Session) :
     IO (Except String (α × Array Record)) :=
-  Hash.resolve (fetchHash runner) fun hashes =>
+  Hash.resolve session fun hashes =>
     (StateT.run check { calls, hashes }).run.map fun result =>
       result.map fun (value, state) => (value, state.calls)
 
@@ -153,7 +156,7 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
   return trials.reverse
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (refusals : List LedgerState) (fetch : Hash.Fetch) : IO (List Lean.Json) := do
+    (refusals : List LedgerState) (session : Hash.Session) : IO (List Lean.Json) := do
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
   let states := (changedStates before).filter (·.2 != before)
@@ -166,7 +169,7 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     ([], call.inputs, state, some field)
   let starts := refusals.map fun state => ([], call.inputs, state, some (changedFields before state))
   let trials ← (duplicates ++ starts ++ given ++ stored).zipIdx.mapM fun ((names, inputs, start, state), i) => do
-    let result ← Hash.resolve fetch fun table =>
+    let result ← Hash.resolve session fun table =>
       Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
     return (names, inputs, start, state, result, i)
   return trials.filterMap fun (names, inputs, start, state, result, i) => (Except.toOption <| show Except String Lean.Json from do
@@ -332,8 +335,8 @@ def stateMachine (name : String) (initial : σ) (actions : List α)
             "\n  public actions: " ++ String.intercalate " -> " history
         throw s!"step {index}: {reason}{trace}", none, none⟩
 
-def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) :=
-  changedCalls calls (fetchHash runner)
+def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) := do
+  changedCalls calls (← hashSession runner)
 
 private def replayFailure (message : String) (ends : Array (String × Nat)) : String := Id.run do
   let "call" :: number :: _ := message.splitOn " " | return message
@@ -407,12 +410,13 @@ def run (tests : List Test) (artifacts runner : String)
   if support.exitCode != 0 then
     let reason := support.stdout.trimAscii.toString
     throw (IO.userError (reason ++ "\nNo source tests ran. The replay check failed before the first test."))
+  let session ← hashSession runner
   let mut failures := 0
   let mut calls := #[]
   let mut ends := #[]
   let mut counterexamples := #[]
   for test in tests do
-    let outcome ← test.checked.runNative calls runner
+    let outcome ← test.checked.runNative calls session
     let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name),
       ("result", .str (if outcome.isOk then "pass" else "fail"))]
     if let some sequence := test.sequenceResult then
@@ -426,7 +430,7 @@ def run (tests : List Test) (artifacts runner : String)
       failures := failures + 1
       IO.println s!"FAIL {test.kind} {test.name}: {reason}"
       if let some record := test.failureReplay then
-        match ← record.runNative #[] runner with
+        match ← record.runNative #[] session with
         | .ok (_, shortened) =>
           try
             let trace := shortened.map (·.replayJson)
@@ -443,7 +447,7 @@ def run (tests : List Test) (artifacts runner : String)
     save results counterexamples "not run" 0 (.mkObj [])
     throw (IO.userError "source tests failed")
 
-  replayCalls runner artifacts (← withChanges calls runner) ends evidence.isSome fun status count checked =>
+  replayCalls runner artifacts (← changedCalls calls session) ends evidence.isSome fun status count checked =>
     save results (if status == "pass" then calls.map (·.replayJson) else #[]) status count checked
 
 

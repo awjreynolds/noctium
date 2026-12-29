@@ -4,7 +4,9 @@ namespace Noctium.Testing.Hash
 
 abbrev Table := Std.HashMap (List Nat) Nat
 abbrev Pending := Except (List Nat)
-abbrev Fetch := List Nat → IO Nat
+structure Session where
+  fetch : List Nat → IO Nat
+  answers : IO.Ref Table
 
 def unavailable := "missing or incompatible native test hash implementation"
 
@@ -36,14 +38,15 @@ def capture (result : Except String α) : Pending (Except String α) := do
       throw fields
   return result
 
-def resolve (fetch : Fetch) (evaluate : Table → Pending α) : IO α := do
-  let mut table : Table := {}
+def resolve (session : Session) (evaluate : Table → Pending α) : IO α := do
+  let mut table ← session.answers.get
   repeat
     match evaluate table with
     | .ok value => return value
     | .error fields =>
       if table.contains fields then throw (IO.userError unavailable)
-      table := table.insert fields (← fetch fields)
+      table := table.insert fields (← session.fetch fields)
+      session.answers.set table
   throw (IO.userError unavailable)
 
 def offline (value : Pending (Except String α)) : Except String α :=

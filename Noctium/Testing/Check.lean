@@ -5,7 +5,7 @@ namespace Noctium.Testing
 
 structure Record where
   json : Lean.Json
-  changes : List LedgerState → Hash.Fetch → IO (List Lean.Json)
+  changes : List LedgerState → Hash.Session → IO (List Lean.Json)
   refusalMessage : Option String := none
   contractName : Option String := none
   refusalStart : Option LedgerState := none
@@ -46,7 +46,7 @@ def warp (seconds : Nat) : Check Unit := do
 
 def sampleSize := 4
 
-def changedCalls (calls : Array Record) (fetch : Hash.Fetch) : IO (Array Lean.Json) := do
+def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
   let mut sampled : List (String × String) := []
   let mut result := #[]
   for call in calls do
@@ -60,7 +60,7 @@ def changedCalls (calls : Array Record) (fetch : Hash.Fetch) : IO (Array Lean.Js
         guard (row.contractName == call.contractName &&
           (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
         row.refusalStart
-      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes starts fetch).toArray))
+      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes starts session).toArray))
     else
       result := result.push call.replayJson
   return result
