@@ -8,11 +8,11 @@ Noctium/Backend/Impact/AppendEffect.lean#appendEffect
 Noctium/Backend/Impact.lean#lowerWithEffectBoundaries
 Noctium/Backend/Impact.lean#lower
 Noctium/Backend/Impact.lean#nestPlan
-Noctium/Backend/Zkir.lean#bindPublicGuarded
-Noctium/Backend/Zkir.lean#lowerLedgerOperations
-Noctium/Backend/Zkir.lean#lowerEntrypointBody
+Noctium/Backend/Zkir/Circuit.lean#bindPublicGuarded
+Noctium/Backend/Zkir/Ledger.lean#lowerLedgerOperations
+Noctium/Backend/Zkir/Ledger.lean#lowerEntrypointBody
 Noctium/Backend/Zkir.lean#lowerPrunedEntrypoint
-Noctium/Backend/Zkir.lean#validateProduced
+Noctium/Backend/Zkir/Checks.lean#validateProduced
 Noctium/Backend/NativeExpected.lean#expectedEntrypoint
 Noctium/Backend/NativeProducer.lean#validate
 Noctium/Backend/OperationJson.lean#operationJsonBare

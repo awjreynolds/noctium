@@ -6,7 +6,7 @@ namespace Noctium.Verification.ReuseAdds
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseTrace
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
   lowerBytes32VectorFields lowerNativeVectorFields rejectLowering lowerPersistentHash
   lowerAlignedDigest encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
   lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
@@ -19,7 +19,7 @@ open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lo
   encodeFixedBytes lowerAlignedDigestFresh lowerFixedByteHash
   lowerForeignToBytes lowerForeignFromBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value
+  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value)
 
 /-- The operation adds to the state it starts in. -/
 def Adds (operation : StateM LowerState α) : Prop :=

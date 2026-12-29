@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import runpy
 import tempfile
@@ -6,6 +7,7 @@ from pathlib import Path
 
 import helper_mutations
 import impact_mutation_cases
+import zkir_mutation_cases
 import lean_answer
 from lean_mutation_result import classify, library_stop, load_checks, load_library, load_secondary, load_silent
 
@@ -22,6 +24,12 @@ def group(prefix, module, cases, suite=None):
         key = f"{prefix}{i}"
         suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
         faults[key] = fault(module, *case)
+
+
+def divided(module, parts):
+    """Name the part of a divided module that holds each case."""
+    return [(old, new, context, f"{module}/{part}") for part, cases in parts
+            for old, new, context in ((*case, None)[:3] for case in cases)]
 
 
 group("privacy", "Disclosure", [
@@ -180,33 +188,8 @@ group("field", "Field", [
 ])
 for prefix, (suite, module, cases) in impact_mutation_cases.CASES.items():
     group(prefix, module, cases, suite)
-group("zkops", "Backend/Zkir", [
-    ("(\"a\", toJson a), (\"b\", toJson b)", "(\"a\", toJson b), (\"b\", toJson a)", "emit op [«HERE», (\"output\", toJson output)]"),
-    ("(op, [a, b]", "(\"\", [a, b]"),
-    ("[a, b]", "[a]"),
-    ("toJson yes", "toJson no", "emit \"cond_select\" [(\"bit\", toJson bit), (\"a\", «HERE»),"),
-    ("\"cond_select\"", "\"select\"", "emit «HERE» [(\"bit\", toJson bit), (\"a\", toJson yes),"),
-    ("domain, a, b", "domain, b, a", "emit \"transient_hash\" [(\"inputs\", toJson [fieldImmediate «HERE»]),"),
-    ("fieldImmediate domain, ", "", "let key : ExpressionKey := (\"transient_hash\", [«HERE»a, b], none)"),
-    (", a, b]", ", a]", "let key : ExpressionKey := (\"transient_hash\", [fieldImmediate domain«HERE», none)"),
-    ("fieldImmediate n", "fieldImmediate (n % 128)", "| .uint _ n => pure («HERE»)"),
-    ("fieldImmediate domain, ", "", "emit \"transient_hash\" [(\"inputs\", toJson [«HERE»a, b]),"),
-    ("toJson value", "toJson (\"0x01\" : String)", "emit \"assert\" [(\"cond\", «HERE»)]"),
-    ("toJson values", "toJson values.reverse", "emit \"impact\" [(\"guard\", toJson (← lowerExpr guard)), (\"inputs\", «HERE»)]"),
-    ("activityJson", "Json.null", "(\"guard\", «HERE»),\n            (\"type\", nativeType), (\"output\", toJson output)]\n          constrainType ty output"),
-    ("values.reverse", "values", "(scalarRead.name, {values := «HERE», packed := true}) :: state.byteAliases}"),
-], "Zkir")
-group("zkbytes", "Backend/Zkir", [
-    ("% 256", "% 255"),
-    ("/ 256", "/ 255"),
-    ("byte / 16", "byte % 16"),
-    (".reverse", "", "pure value.values«HERE»[index]!"),
-    ("length - 1 - index", "length - 1"),
-    ("* 31", "* 30", "packBytes ((value.values.drop ((Noctium.bytesChunkCount length - 1 - index) «HERE»)).take 31)"),
-    ("≥", ">", "if index «HERE» Noctium.bytesChunkCount length then"),
-    ("!=", "<", "if value.values.length «HERE» Noctium.bytesChunkCount length then"),
-    ("index ≥", "index + 1 ≥", "if «HERE» Noctium.bytesChunkCount length then"),
-], "Zkir")
+group("zkops", "Backend/Zkir", divided("Backend/Zkir", zkir_mutation_cases.OPERATIONS), "Zkir")
+group("zkbytes", "Backend/Zkir", divided("Backend/Zkir", zkir_mutation_cases.BYTES), "Zkir")
 
 
 frontend_suites = {}

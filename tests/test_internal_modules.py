@@ -132,6 +132,38 @@ class InternalModules(unittest.TestCase):
                     }
                     self.assertEqual(self.found({**sources, outside: text}, users), [])
 
+    def test_the_folder_of_the_lowering_is_guarded(self):
+        entry = json.loads((ROOT / LISTED).read_text())["Noctium.Backend.Zkir"]
+        listed = {"Noctium.Backend.Zkir": entry}
+        front, part = "Noctium/Backend/Zkir.lean", "Noctium/Backend/Zkir/Bytes.lean"
+        helper = "namespace Noctium.Backend.Zkir.Internal\ndef packBytes := 1\n"
+        users = listed["Noctium.Backend.Zkir"]["users"]
+        reach = "import Noctium.Backend.Zkir\nopen Noctium.Backend.Zkir.Internal (packBytes)\n"
+        sources = {f"{user.replace('.', '/')}.lean": reach for user in users}
+        sources |= {front: "import Noctium.Backend.Zkir.Bytes\n", part: helper}
+        self.assertGreater(len(users), 1)
+        self.assertEqual(self.found(sources, listed), [])
+        outside = "Noctium/Verification/Unlisted.lean"
+        self.assertNotIn("Noctium.Verification.Unlisted", users)
+        added = json.loads(json.dumps(listed))
+        added["Noctium.Backend.Zkir"]["users"].append("Noctium.Verification.Unlisted")
+        for text in (
+            "import Noctium.Backend.Zkir.Bytes\n",
+            "import Noctium.Backend.Zkir open Noctium.Backend.Zkir.Internal (packBytes)\n",
+            "import Noctium.Backend.Zkir open Noctium Backend.Zkir example := Internal.packBytes\n",
+        ):
+            with self.subTest(text):
+                found = self.found({**sources, outside: text}, listed)
+                self.assertEqual([hit[:2] for hit in found], [("internal-reach", outside)])
+                self.assertEqual(self.found({**sources, outside: text}, added), [])
+
+    def test_every_listed_user_of_this_checkout_exists_and_reaches_in(self):
+        listed = json.loads((ROOT / LISTED).read_text())
+        names = {name for entry in listed.values() for name in [*entry["users"], *entry.get("public", [])]} | {*listed}
+        files = sorted(f"{name.replace('.', '/')}.lean" for name in names)
+        hits = CHECK["internal_hits"](ROOT, files)
+        self.assertEqual([hit for hit in hits if hit.rule == "stale-internal-user"], [])
+
     def test_the_users_of_a_divided_folder_may_only_shrink(self):
         def entry(*users: str) -> dict:
             return {"Noctium.Core": {"namespace": "Noctium.Core.Internal", "users": [*users]}}

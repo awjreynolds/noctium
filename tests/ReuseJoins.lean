@@ -15,7 +15,7 @@ open ReuseSemantics ReuseLeaves ReuseBounds ReuseChunks ReuseNarrow ReuseSplice 
 open ReuseCompiled (fabLayout)
 open ShippedRewrites (defaultRewrites rewrittenRows)
 
-open_lowering lowerBytes lowerFixedConcat byteChunks
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerFixedConcat byteChunks)
 
 /-- One private field of 31 bytes, one name for each byte. -/
 private def front : Expr (.bytes 31) := .ref "front"

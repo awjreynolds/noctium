@@ -7,9 +7,9 @@ namespace Noctium.Verification.ReuseProgram
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers ReuseTactic ReuseLowering
 
-open_lowering lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
+open Noctium.Backend.Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
   insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering
-  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative
+  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative)
 open_native_meaning byteChunkRequirements
 
 variable {layout : String → Json} {inputs : List String} {clean : Prop}

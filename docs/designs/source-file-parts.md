@@ -17,19 +17,6 @@ A number is the first line of a piece. The piece ends before the next number, wh
 
 Nobody divides 1091 to 1227 otherwise, nor 1448 to 1513 and 1515 to 1769. Steps A0b to A3 rewrite them.
 
-**`Noctium/Backend/Zkir.lean`** (row 15) → `Noctium/Backend/Zkir/`, internal
-
-- LowerState: 154 to 183 without `fieldImmediate`, and `LowerM` 331
-- JsonRows: 18 to 24, 150 to 151, 187 to 195, 333 to 335, 349 to 351, 676 to 695, 821 to 863, 1052 to 1073, 2532 to 2540. Steps B3 and B4 delete this file
-- Steps: the rest of 1 to 413
-- ScalarsAndCurves: 414 to 1390, 1627 to 1670
-- Bytes: 1391 to 1626, 1671 to 2200
-- ForeignValues: 2201 to 2499
-- Expressions: 2500 to 3553
-- HashFieldCapacity: 3554 to 4115
-- ExpressionCapacity: 4116 to 5157
-- Entrypoint: 5158 to the end
-
 Rust: see the three designs named in [the design](source-file-size.md#no-tight-coupling).
 
 **Clean ends**
@@ -115,7 +102,7 @@ This departs from the cut with the fewest shared names, 78, which put unrelated 
 
 ## What makes a move hard
 
-- **Private names.** Lean ties a private name to its module. `open_lowering` gives 72 names of `Zkir.lean` to 37 files through [one module name](../../Noctium/Verification/ReuseAccess.lean), and `open_source` does so for one name of `IR.lean`. `open_source` points to `IR.HashLayout`.
+- **Private names.** Lean ties a private name to its module. `open_source` gives one name of `IR/HashLayout.lean` to a proof through [one module name](../../Noctium/Verification/ReuseAccess.lean).
 - **Recursion and syntax.** A mutual block moves whole. Syntax must be imported before a file can quote it. Options, `open` lines and `set_option … in` do not cross files.
 - **Rust tests.** They move to child modules, which may use private items of the parent. Their paths get one more segment, and `runtime-suites.json`, `native-row-checks.txt` and scripts name them.
 - **The evidence register.** 83 files name one of the 16 largest files. Update `known-hits.json`, `bare-refusals.json`, `core-promises.txt`, `runtime-suites.json`, the feature matrices and `reviewed-inputs.json`. Hashes in records of past runs stay. The compiler digest covers all of `Noctium/`, so **every Lean move makes the evidence stale although the output is the same**. Do them in one batch.

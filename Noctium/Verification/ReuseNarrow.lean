@@ -10,11 +10,10 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseHelpers ReuseLowering ReuseFrame ReuseRuns ReuseBounds ReuseTactic ReuseChunks
   ReuseLeaves ReuseWhole
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering selectOperands
-  encodeByte lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  lowerFixedSlice lowerFixedConcat lowerFixedReverse encodeFixedBytes byteChunks
-  lowerFixedBytesFromChunks lowerForeignToBytes lowerFixedByteHash lowerAlignedDigest
-  lowerToBytes32Bytes lowerBoolGate lowerNativeToBool
+open Zkir.Internal (lowerBytes selectOperands encodeByte lowerByteAtFromBytes lowerFixedByteAt
+  lowerRawFixedByteAt lowerReversedBytes32ByteAt lowerFixedSlice lowerFixedConcat lowerFixedReverse
+  encodeFixedBytes byteChunks lowerFixedBytesFromChunks lowerForeignToBytes lowerFixedByteHash
+  lowerAlignedDigest lowerBoolGate lowerNativeToBool)
 
 /-- `text` reads a byte wherever the rows so far are accepted. A rejected
 lowering has no accepted program. -/

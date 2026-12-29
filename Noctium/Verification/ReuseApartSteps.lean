@@ -9,7 +9,7 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseProgram
   ReuseCompiled ReuseSites ReuseShipped ReuseWhole
 
-open_lowering lowerBytes lowerOpaqueBytes lowerOpaqueString insertAlias insertByteAlias
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerOpaqueBytes lowerOpaqueString insertAlias insertByteAlias)
 
 variable {layout : String → Json} {env before middle after : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop}

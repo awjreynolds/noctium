@@ -8,7 +8,7 @@ namespace Noctium.Verification.ReusePacking
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseKeys ReuseTrace ReuseHelpers
   ReuseRuns
 
-open_lowering scalePackedBytes packBytesRecAux packBytesRec packBytes
+open Noctium.Backend.Zkir.Internal (scalePackedBytes packBytesRecAux packBytesRec packBytes)
 
 /-- The two operations packing emits, on canonical field values. -/
 structure Arithmetic (evaluate : Evaluator) : Prop where

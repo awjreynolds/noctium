@@ -5,7 +5,7 @@ namespace ReusePackingTests
 
 open Lean Noctium Noctium.Backend Noctium.Verification ReuseSemantics NativeRelation
 
-open_lowering packBytes
+open Noctium.Backend.Zkir.Internal (packBytes)
 
 private def packed (bytes : List String) : String × List String :=
   let run := (packBytes bytes).run {}

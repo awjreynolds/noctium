@@ -6,10 +6,10 @@ namespace Noctium.Verification.ReuseLowering
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers ReuseTactic
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
   lowerBytes32VectorFields lowerNativeVectorFields rejectLowering fabHashAlignmentAtoms
   bytesAlignmentAtom lowerPersistentHash bytes32Alignment nativeFieldAlignment
-  bytes32VectorAlignment nativeFieldVectorAlignment lowerAlignedDigest
+  bytes32VectorAlignment nativeFieldVectorAlignment lowerAlignedDigest)
 
 variable {layout : String → Json}
 

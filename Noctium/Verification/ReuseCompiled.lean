@@ -22,7 +22,7 @@ theorem unshares_same {shared apart : List Json} (steps : Unshares shared apart)
 
 section Fab
 
-open_lowering fabHashAlignmentAtoms bytesAlignmentAtom
+open Noctium.Backend.Zkir.Internal (fabHashAlignmentAtoms bytesAlignmentAtom)
 open_source validateFabHashLayoutUsing
 
 private theorem layout_checked {limit : Nat}

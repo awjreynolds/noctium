@@ -8,8 +8,8 @@ namespace Noctium.Verification.ReuseWhole
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseTrace ReuseReroute ReuseCompiled
   ReuseRuns ReusePacking ReuseLeaves ReuseShipped ReuseSplice
 
-open_lowering packBytes byteChunks lowerFixedSlice lowerFixedConcat lowerFixedByteAt
-  lowerReversedBytes32ByteAt lowerFixedReverse
+open Noctium.Backend.Zkir.Internal (packBytes byteChunks lowerFixedSlice lowerFixedConcat lowerFixedByteAt
+  lowerReversedBytes32ByteAt lowerFixedReverse)
 
 /-- What a byte operand of `length` bytes reads: leaves below 256, or the chunks
 that hold them. -/

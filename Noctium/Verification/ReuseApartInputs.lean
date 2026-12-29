@@ -8,9 +8,9 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseProgram
   ReuseCompiled ReuseSites ReuseShipped
 
-open_lowering lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
+open Noctium.Backend.Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
   insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering
-  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative
+  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative)
 
 variable {layout : String → Json} {env : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}

@@ -330,7 +330,7 @@ theorem Twin.cached {clean : Prop} {name op : String} {number : Option Nat}
       simp
     · exact .inl old
 
-open_lowering encodeCachedOutputs encodeFreshOutputs
+open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
 
 theorem free_group (opcode field : String) (value : Json) (keys : List Zkir.ExpressionKey)
     (some_ : 0 < keys.length) :

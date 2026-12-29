@@ -8,7 +8,7 @@ namespace Noctium.Verification.ReuseTrace
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
 
-open_lowering rejectLowering encodeFreshOutputs encodeCachedOutputs
+open Noctium.Backend.Zkir.Internal (rejectLowering encodeFreshOutputs encodeCachedOutputs)
 
 /-- The lowerer marks a rejected source shape with this row. The native
 validator refuses it, so no accepted artifact contains one. -/

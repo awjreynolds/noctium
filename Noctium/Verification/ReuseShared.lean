@@ -7,8 +7,8 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
-open_lowering rejectLowering lowerPointCoordinates lowerPointFromCoordinates
-  lowerPointFromCoordinatesFresh lowerTypedBoolConstant lowerNativeToBool lowerBoolGate
+open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinates
+  lowerPointFromCoordinatesFresh lowerTypedBoolConstant lowerNativeToBool lowerBoolGate)
 
 variable {layout : String → Json} {pairs : Pairs} {one two : LowerState} {a b a' b' : String}
 

@@ -8,9 +8,9 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCod
   ReuseTrace
   ReuseTactic
 
-open_lowering rejectLowering insertAlias insertByteAlias lowerPersistentHash bytes32Alignment
+open Noctium.Backend.Zkir.Internal (rejectLowering insertAlias insertByteAlias lowerPersistentHash bytes32Alignment
   nativeFieldAlignment bytes32VectorAlignment nativeFieldVectorAlignment
-  lowerAlignedDigest encodeCachedOutputs encodeFreshOutputs encodeForeign selectOperands
+  lowerAlignedDigest encodeCachedOutputs encodeFreshOutputs encodeForeign selectOperands)
 
 variable {layout : String → Json} {inputs : List String} {clean : Prop}
 

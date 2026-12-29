@@ -11,8 +11,8 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseProgram
   ReuseCompiled ReuseSites ReuseShipped ReuseWhole ReuseChunks
 
-open_lowering lowerBytes lowerOpaqueBytes lowerOpaqueString insertAlias insertByteAlias
-  nativeType lowerJubjubScalarFromNative lowerJubjubScalarToNative lowerPointFromCoordinates
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerOpaqueBytes lowerOpaqueString insertAlias insertByteAlias
+  nativeType lowerJubjubScalarFromNative lowerJubjubScalarToNative lowerPointFromCoordinates)
 
 variable {layout : String → Json} {env before after : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop}

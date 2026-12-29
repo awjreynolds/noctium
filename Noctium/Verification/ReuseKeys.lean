@@ -7,8 +7,8 @@ namespace Noctium.Verification.ReuseKeys
 
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache
 
-open_lowering bytesAlignmentAtom bytes32Alignment bytes32VectorAlignment nativeFieldAlignment
-  nativeFieldVectorAlignment fabHashAlignmentAtoms
+open Noctium.Backend.Zkir.Internal (bytesAlignmentAtom bytes32Alignment bytes32VectorAlignment nativeFieldAlignment
+  nativeFieldVectorAlignment fabHashAlignmentAtoms)
 
 /-- The part of a key's operation name before the first colon. -/
 def family (name : String) : String := String.ofList (name.toList.takeWhile (· != ':'))
