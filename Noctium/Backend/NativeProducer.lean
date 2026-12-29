@@ -1,5 +1,5 @@
 import Noctium.Backend.Native
-import Noctium.Backend.NativeMeaning
+import Noctium.Backend.NativeBounds
 import Lean
 
 namespace Noctium.Backend.Native
@@ -1457,14 +1457,14 @@ def checkBound (state : State) (term : Term) (maximum : Nat) : Except String Uni
   let bounded := match term with
     | .constant value => value ≤ maximum
     | _ => state.definitions.any fun (_, fact) => fact.term == term && fact.maximum ≤ maximum
-  ensure bounded "typed source range/Boolean requirement is absent from native constraints"
+  ensure bounded (missingBound [(term, maximum)])
 
 /-- Check the same exact relation as `checkBound` for all source bounds in one
 canonical arena. This avoids repeatedly traversing a large shared term DAG. -/
 def checkBounds (state : State) (bounds : List (Term × Nat)) : Except String Unit :=
   ensure (Term.boundsCovered
     (state.definitions.map fun (_, fact) => (fact.term, fact.maximum)) bounds)
-    "typed source range/Boolean requirement is absent from native constraints"
+    (missingBound bounds)
 
 /-- Validate the source type and required constraints for a bound input. -/
 def checkInputRequirement (state : State) (input : InputRequirement) : Except String Unit := do
