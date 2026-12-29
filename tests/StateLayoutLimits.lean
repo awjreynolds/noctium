@@ -4,14 +4,21 @@ open Lean Elab Command Noctium
 
 private def commandLines (lines : List String) : String := "\n".intercalate lines
 
+private def depth (place : String) : Nat := if place == "last" then 2 else 4
+
 private def fields (place : String) : List String := [
   s!"cell {place}Cell : Native", s!"counter {place}Count", s!"map {place}Table : Bytes32 => Native",
-  s!"list {place}Queue : Native", s!"merkleTree {place}Tree : 4"]
+  s!"list {place}Queue : Native", s!"merkleTree {place}Tree : {depth place}"]
+
+private def again (place : String) (statements : List String) : List String :=
+  if place == "last" then statements else []
 
 private def writes (place : String) : List String := [
-  s!"write {place}Cell := amount", s!"increment {place}Count by count",
-  s!"insert {place}Table[owner] := amount", s!"pushFront {place}Queue := amount",
-  s!"insertField {place}Tree := amount"]
+  s!"write {place}Cell := {place}Amount", s!"increment {place}Count by {place}Step",
+  s!"insert {place}Table[owner] := {place}Price", s!"pushFront {place}Queue := {place}Amount",
+  s!"insertField {place}Tree := {place}Amount"] ++
+  again place (s!"pushFront {place}Queue := {place}Amount" ::
+    List.replicate 3 s!"insertField {place}Tree := {place}Amount")
 
 private def reads (place : String) : List String := [
   s!"read {place}Cell as {place}Value", s!"read {place}Count as {place}Total",
@@ -25,7 +32,7 @@ private def results (place : String) : List String := [
 
 private def clears (place : String) : List String := [
   s!"reset {place}Cell", s!"reset {place}Count", s!"remove {place}Table[owner]",
-  s!"popFront {place}Queue", s!"reset {place}Tree"]
+  s!"popFront {place}Queue", s!"reset {place}Tree"] ++ again place [s!"popFront {place}Queue"]
 
 private def bothEnds (part : String → List String) : List String := part "first" ++ part "last"
 
@@ -45,8 +52,12 @@ private def elaborateSource (source : String) : CommandElabM Unit := do
 noctium_circuit wideInputs where
   public enabled : Bool
   public owner : Bytes32
-  public amount : Native
-  public count : UInt 16
+  public firstAmount : Native
+  public firstPrice : Native
+  public firstStep : UInt 16
+  public lastAmount : Native
+  public lastPrice : Native
+  public lastStep : UInt 16
 end
 
 noctium_circuit wideOwner where
