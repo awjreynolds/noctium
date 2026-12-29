@@ -290,6 +290,79 @@ fn a_contract_names_the_source_inside_its_bundle() {
 }
 
 #[test]
+fn conditional_private_write_uses_only_the_declared_wallet_grant() {
+    let fixture = Fixture::new();
+    fixture.assemble("built");
+    let mut contract =
+        Contract::new(ContractBundleSet::new(vec![fixture.verified("built")]).unwrap()).unwrap();
+    let attempt = "a".repeat(64);
+    let stage = json!({"tag":"stage","capability":"WalletB","key":"noctium/WalletB/saved",
+        "type":"Native","value":{"tag":"constant","value":"1"}});
+    for taken in [true, false] {
+        let control = json!({
+            "schemaVersion":2,"kind":"host-control","mode":"host","binding":null,"types":[],
+            "name":"store","entry":"s0","limits":{"maxSteps":131072},
+            "inputs":[{"name":"active","type":"Bool","visibility":"public"}],
+            "witnesses":[{"name":"readA","operation":host::READ,"capability":"WalletA",
+                "privateKey":"noctium/WalletA/value","parameters":[],"resultType":"Native"}],
+            "functions":[{"id":"s0","name":"store","resultType":"Native",
+                "parameters":[{"name":"active","type":"Bool"}],"body":[
+                {"tag":"if","condition":{"tag":"reference","name":"active"},
+                    "yes":if taken {vec![&stage]} else {vec![]},
+                    "no":if taken {vec![]} else {vec![&stage]}},
+                {"tag":"evaluate","value":{"tag":"witnessCall","name":"readA","site":"readA.1","arguments":[]}},
+                {"tag":"return","value":{"tag":"constant","value":"7"}}]}]
+        });
+        contract.operations.get_mut("call").unwrap().control = Some(control.clone());
+        let expected = contract
+            .private_cells()
+            .unwrap()
+            .into_iter()
+            .map(|(key, ty)| (private_name(&key), ty))
+            .collect();
+        let inputs = parse_inputs(r#"{"WalletA_value":"0","WalletB_saved":"2"}"#).unwrap();
+        check_inputs(&inputs, &expected).unwrap();
+        for active in [false, true] {
+            let context = Context::for_control_plan(&control, "test", "r0", &attempt).unwrap();
+            let grant = |name: &str| context.capabilities.iter().find(|c| c.id == name).unwrap();
+            assert_eq!(grant("WalletB").operations, [host::STAGE]);
+            assert_eq!(grant("WalletB").key_prefix, "noctium/WalletB/saved");
+            assert_eq!(grant("WalletA").operations, [host::READ]);
+            assert_eq!(grant(COMMIT).operations, [host::CAS]);
+            let mut session = crate::control::Session::from_json(
+                control.clone(),
+                BTreeMap::from([("active".into(), json!(active))]),
+                context,
+            )
+            .unwrap();
+            let status = session.advance().unwrap();
+            let request = &status["request"];
+            assert_eq!(request["operation"], host::READ);
+            let writes = if active == taken {
+                json!({"noctium/WalletB/saved":{"type":"Native","value":"1"}})
+            } else {
+                json!({})
+            };
+            assert_eq!(
+                session.private_request().unwrap()["invocationWrites"],
+                writes
+            );
+            session
+                .resume_typed(
+                    serde_json::from_value(json!({
+                        "protocolVersion":2,"requestId":request["requestId"],"attemptId":attempt,
+                        "operation":host::READ,"capability":"WalletA","schema":request["schema"],
+                        "outcome":"value","value":"3"
+                    }))
+                    .unwrap(),
+                )
+                .unwrap();
+            assert_eq!(session.advance().unwrap()["status"], "completed");
+        }
+    }
+}
+
+#[test]
 fn private_cells_get_the_names_of_the_test_interface() {
     assert_eq!(private_name("noctium/Wallet/nonce"), "Wallet_nonce");
     assert_eq!(private_name("noctium/Token.Wallet/nonce"), "Wallet_nonce");

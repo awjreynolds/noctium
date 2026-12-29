@@ -315,11 +315,10 @@ impl Contract {
                 }
                 Ok((text(read, "privateKey"), text(read, "resultType")))
             });
-            let stages = rows(control, "functions")
-                .iter()
-                .flat_map(|function| rows(function, "body"))
-                .filter(|statement| statement["tag"] == "stage")
-                .map(|stage| Ok((text(stage, "key"), text(stage, "type"))));
+            let stages = host::private_reads::private_stages(control)
+                .map_err(|_| "Cannot read private stages.")?
+                .into_iter()
+                .map(|stage| Ok((stage.key, stage.ty)));
             for cell in reads.chain(stages) {
                 let (key, ty) = cell?;
                 if let Some(other) = cells.insert(key.clone(), ty.clone())
