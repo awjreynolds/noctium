@@ -1,6 +1,5 @@
 import Noctium.Backend.Operations
 import Noctium.Verification.LedgerInstruction
-import Noctium.Wire
 
 namespace Noctium.Verification.LedgerInstructionMeaning
 
@@ -182,6 +181,70 @@ def caller (names : CallerBindings) : List Meaning :=
       (.select (.ref names.isContract) (.native 1) (.native 0))
       [.bytesField contract 0, .bytesField contract 1, .bytesField user 0, .bytesField user 1])]
 
+def eventTag : EventKind → Nat
+  | .shieldedSpend => 0
+  | .shieldedReceive => 1
+  | .shieldedMint => 2
+  | .shieldedBurn => 3
+  | .unshieldedSpend => 4
+  | .unshieldedReceive => 5
+  | .unshieldedMint => 6
+  | .unshieldedBurn => 7
+  | .paused => 8
+  | .unpaused => 9
+  | .misc => 10
+
+def eventSize : EventKind → Nat
+  | .shieldedSpend => 32
+  | .shieldedReceive => 578
+  | .shieldedMint => 81
+  | .shieldedBurn => 49
+  | .unshieldedSpend | .unshieldedReceive => 145
+  | .unshieldedMint => 80
+  | .unshieldedBurn => 113
+  | .paused | .unpaused => 0
+  | .misc => 288
+
+def eventCell (kind : EventKind) (payload : Expr (.bytes kind.payloadSize)) : Cell Scalar :=
+  [⟨.bytes (eventSize kind), (List.range ((eventSize kind + 30) / 31)).map (.bytesField payload)⟩]
+
+def claimSlot : ShieldedClaimKind → Nat
+  | .nullifier => 0
+  | .receive => 1
+  | .spend => 2
+
+def actionSlot : ShieldedAction → Nat
+  | .input => 0
+  | .receive => 1
+  | .output _ => 2
+
+def commitmentDomain : Expr (.bytes 21) :=
+  .bytesLiteral 21 [109, 105, 100, 110, 105, 103, 104, 116, 58, 122, 115, 119, 97, 112, 45, 99, 99,
+    91, 118, 49, 93]
+
+def nullifierDomain : Expr (.bytes 21) :=
+  .bytesLiteral 21 [109, 105, 100, 110, 105, 103, 104, 116, 58, 122, 115, 119, 97, 112, 45, 99, 110,
+    91, 118, 49, 93]
+
+def coinHash (domain : Expr (.bytes 21)) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (recipient : Expr (.bytes 1)) (address : Expr (.bytes 32)) :
+    Expr (.bytes 32) :=
+  .persistentHashFab {} (.tuple [.bytes 21, .bytes 32, .bytes 32, .scalar (.uint (2 ^ 128 - 1)),
+    .bytes 1, .bytes 32])
+    [.mk _ domain, .mk _ nonce, .mk _ color, .mk _ amount, .mk _ recipient, .mk _ address]
+
+def contractOrUser : Expr .bool → Expr (.bytes 1)
+  | .bool true => .bytesLiteral 1 [0]
+  | .bool false => .bytesLiteral 1 [1]
+  | isContract => .sliceBytes (.toBytes32 (.select isContract (.native 0) (.native 1))) 0 1
+
+def actionHash (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  match action with
+  | .receive => coinHash commitmentDomain nonce color amount (.bytesLiteral 1 [0]) address
+  | .input => coinHash nullifierDomain nonce color amount (.bytesLiteral 1 [0]) address
+  | .output isContract => coinHash commitmentDomain nonce color amount (contractOrUser isContract) address
+
 def meaning : Op → List Meaning
   | .dup => [.dup 0]
   | .index slot pushPath => [.idx false pushPath (path slot [])]
@@ -259,9 +322,9 @@ def meaning : Op → List Meaning
     [.swap 0, .idx true true [byte 3], .dup 0, .size,
       pushCell false [bytesAtom 32 address, bytesAtom 32 entryPointHash, fieldAtom commitment],
       .concat true 160, .push false .null, .ins true 2, .swap 0]
-  | .claimShielded kind digest => effectSet kind.slot digest
+  | .claimShielded kind digest => effectSet (claimSlot kind) digest
   | .shielded action nonce color amount address =>
-    effectSet action.kind.slot (Wire.shieldedActionDigest action nonce color amount address)
+    effectSet (actionSlot action) (actionHash action nonce color amount address)
   | .mintShielded domain amount => effectSum 4 [bytesAtom 32 domain] (counter amount)
   | .mintUnshielded domain amount => effectSum 5 [bytesAtom 32 domain] (counter amount)
   | .incUnshieldedInputs color amount isUnshielded =>
@@ -284,7 +347,7 @@ def meaning : Op → List Meaning
       else [pushCell false (counter deadline), .dup 3, lookAt 2]) ++
     [.lt, .popeq false (flag destination)]
   | .emitEvent kind payload =>
-    [.push false (.array [.cell (number 4 1), .cell (number 1 kind.tag),
-      .cell [bytesAtom kind.payloadSize payload]]), .log]
+    [.push false (.array [.cell (number 4 1), .cell (number 1 (eventTag kind)),
+      .cell (eventCell kind payload)]), .log]
 
 end Noctium.Verification.LedgerInstructionMeaning

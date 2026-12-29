@@ -235,11 +235,23 @@ private def refusesSize (op : Impact.Op) : _root_.Bool :=
   | .ok _ => Bool.false
 
 private def wide (length : Nat) : Impact.Aligned := .bytes length (.ref "wide")
+private def validatorsRefuseSize : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [.dup, .push (wide (2 ^ 32))]}
+  let refused (result : Except String Unit) : _root_.Bool := match result with
+    | .error message => message == "operation 1 stores a value of 2^32 or more bytes or fields"
+    | .ok _ => Bool.false
+  ConstantKey.entrypoints.any fun ep =>
+    refused (plan.validate ep) && refused (plan.validateWithCapabilities ep Capabilities.crypto)
+
+#guard validatorsRefuseSize
+
 private def wideRecord (length : Nat) : List LedgerFieldExpr :=
   [.mk .native (.native 1), .mk (.bytes length) (.ref "wide")]
 
 #guard refusesSize (.push (wide (2 ^ 32)))
 #guard refusesSize (.popeq (wide (2 ^ 32)))
+#guard refusesSize (.push (.sized (2 ^ 32) (.native 0)))
+#guard (Impact.Op.push (.sized (2 ^ 32 - 1) (.native 0))).sizesFit
 #guard refusesSize (.mapIndex 0 (wide (2 ^ 32)))
 #guard refusesSize (.numberedInsert 0 [Impact.slotKey 1] (wide (2 ^ 32)) Bool.true)
 #guard refusesSize (.indexPath 0 Bool.true [Impact.slotKey 1, wide (2 ^ 32)])

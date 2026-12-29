@@ -328,20 +328,82 @@ fn is_instruction(words: &[Fr]) -> bool {
     program(words).is_ok_and(|ops| ops.len() == 1)
 }
 
-fn is_projected_instruction(words: &[Fr]) -> bool {
-    let marks: Vec<_> = (0..words.len())
-        .filter(|index| words[*index] == (-1).into())
-        .collect();
-    matches!(program(words), Err(Unread::Unsupported))
-        && (1..1usize << marks.len()).any(|chosen| {
-            let mut fields = words.to_vec();
-            for (bit, index) in marks.iter().enumerate() {
-                if chosen >> bit & 1 == 1 {
-                    fields[*index] = (-2).into();
-                }
+struct Marks<'a> {
+    words: &'a [Fr],
+    at: usize,
+    projections: Vec<usize>,
+}
+
+impl Marks<'_> {
+    fn number(&mut self) -> Option<u32> {
+        let word = *self.words.get(self.at)?;
+        self.at += 1;
+        word.try_into().ok()
+    }
+
+    fn cell(&mut self) -> Option<()> {
+        let mut width = 0;
+        for _ in 0..self.number()? {
+            let tag = *self.words.get(self.at)?;
+            if tag == (-1).into() {
+                self.projections.push(self.at);
             }
-            is_instruction(&fields)
-        })
+            if tag == (-1).into() || tag == (-2).into() {
+                self.at += 1;
+                width += 1;
+            } else {
+                width += self.number()?.div_ceil(31) as usize;
+            }
+        }
+        self.at += width;
+        Some(())
+    }
+
+    fn state(&mut self) -> Option<()> {
+        let tag = self.number()?;
+        match (tag & 15, tag >> 4) {
+            (1, 0) => self.cell(),
+            (2, 1) => {
+                self.cell()?;
+                self.number().map(|_| ())
+            }
+            (3, length) => (0..length).try_for_each(|_| self.state()),
+            _ => Some(()),
+        }
+    }
+
+    fn instruction(&mut self) -> Option<()> {
+        let code = self.number()?;
+        match code {
+            0x0c | 0x0d => self.cell(),
+            0x10 | 0x11 => self.state(),
+            0x50..=0x8f => (0..=code & 15).try_for_each(|_| {
+                if self.words.get(self.at) == Some(&(-1).into()) {
+                    self.at += 1;
+                    Some(())
+                } else {
+                    self.cell()
+                }
+            }),
+            _ => Some(()),
+        }
+    }
+}
+
+fn is_projected_instruction(words: &[Fr]) -> bool {
+    let mut marks = Marks {
+        words,
+        at: 0,
+        projections: vec![],
+    };
+    if marks.instruction().is_none() || marks.projections.is_empty() {
+        return false;
+    }
+    let mut fields = words.to_vec();
+    for index in marks.projections {
+        fields[index] = (-2).into();
+    }
+    matches!(program(words), Err(Unread::Unsupported)) && is_instruction(&fields)
 }
 
 #[test]

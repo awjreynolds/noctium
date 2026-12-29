@@ -5,7 +5,8 @@ namespace Noctium.Backend.Impact
 
 private def expressionCapabilities : Capabilities := Capabilities.crypto
 
-private def Plan.validateBeforeGuards (entry : Entrypoint) : Except String Unit := do
+private def Plan.validateBeforeGuards (plan : Plan) (entry : Entrypoint) : Except String Unit := do
+  plan.checkSizes
   unless (entry.returns.map Output.nativeReturnFieldCount).sum ≤ maxEntrypointReturnFields do
     throw "entrypoint return field limit exceeded"
   unless entry.returnViews.length ≤ maxEntrypointReturnFields do
@@ -85,7 +86,7 @@ private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except Stri
 their native representation is uniformly a field. -/
 def Plan.validateWithCapabilities (plan : Plan) (entry : Entrypoint) (caps : Capabilities) :
     Except String Unit := do
-  Plan.validateBeforeGuards entry
+  plan.validateBeforeGuards entry
   let env := plan.typeEnvironment entry
   for field in plan.fields do field.validate caps env
   plan.validateGuardConstraintsWithCapabilities entry env caps
@@ -94,7 +95,7 @@ def Plan.validateWithCapabilities (plan : Plan) (entry : Entrypoint) (caps : Cap
 
 def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit :=
   do
-    Plan.validateBeforeGuards entry
+    plan.validateBeforeGuards entry
     let env := plan.typeEnvironment entry
     for field in plan.fields do field.validate expressionCapabilities env
     plan.validateGuardConstraints entry env

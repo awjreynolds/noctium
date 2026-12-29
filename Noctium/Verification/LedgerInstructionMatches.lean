@@ -376,6 +376,37 @@ private theorem token_good (color : Expr (.bytes 32)) (isUnshielded : Expr .bool
         .select isUnshielded (.native 0) (.bytesField color 1)]) (token color isUnshielded) := by
   literal_cell
 
+private theorem claim_slot (kind : ShieldedClaimKind) : claimSlot kind = kind.slot := by
+  cases kind <;> rfl
+
+private theorem action_slot (action : ShieldedAction) : actionSlot action = action.kind.slot := by
+  cases action <;> rfl
+
+private theorem recipient_tag (isContract : Expr .bool) :
+    Wire.recipientTag isContract = contractOrUser isContract := by
+  cases isContract with
+  | bool value => cases value <;> rfl
+  | _ => rfl
+
+private theorem action_hash (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) :
+    actionHash action nonce color amount address =
+      Wire.shieldedActionDigest action nonce color amount address := by
+  cases action with
+  | receive | input => rfl
+  | output isContract =>
+    unfold actionHash
+    dsimp only
+    rw [← recipient_tag]
+    rfl
+
+private theorem event_tag (kind : EventKind) : eventTag kind = kind.tag := by cases kind <;> rfl
+
+private theorem event_cell (kind : EventKind) (payload : Expr (.bytes kind.payloadSize)) :
+    eventCell kind payload = [bytesAtom kind.payloadSize payload] := by
+  have size : eventSize kind = kind.payloadSize := by cases kind <;> rfl
+  rw [eventCell, size, bytesAtom]
+
 private theorem effect_set (effect : Nat) (digest : Expr (.bytes 32)) (kind : ShieldedClaimKind)
     (same : effect = kind.slot) : Paired (Match ctx env) (Op.claimShielded kind digest).fieldGroups
       (effectSet effect digest) := by
@@ -581,8 +612,9 @@ private theorem event_match (modulus : ctx.modulus = Field.modulus) (kind : Even
       [[.native 0x10, .native 0x33, .native 1, .native 1, .native 4, .native 1,
         .native 1, .native 1, .native 1, .native kind.tag, .native 1] ++ eventData kind payload,
         [.native 0x09]] := rfl
-  unfold Pairs meaning
-  rw [groups]
+  have meant : meaning (.emitEvent kind payload) = [.push false (.array [.cell (number 4 1),
+      .cell (number 1 (eventTag kind)), .cell (eventCell kind payload)]), .log] := rfl
+  rw [Pairs, groups, meant, event_tag, event_cell]
   refine .cons (fun _ => ⟨?_, (number_good 4 1 (by decide) (by decide)).2,
     (number_good 1 kind.tag (by decide) (by decide)).2, good.2, trivial⟩) (.cons (plain rfl trivial) .nil)
   have same : fields Expr.native (.push false (.array [.cell (number 4 1), .cell (number 1 kind.tag),
@@ -633,8 +665,10 @@ theorem operation_matches (modulus : ctx.modulus = Field.modulus) (op : Op) (pla
   case listReset => exact (resets_match modulus _ 0 placed.2 false false).2.2.2.1
   case mapRemove => exact (resets_match modulus _ 0 placed.2 false false).2.2.2.2
   case claimContractCall => exact claims_match _ _ _
-  case claimShielded => exact effect_set _ _ _ rfl
-  case shielded action _ _ _ _ => exact effect_set _ _ action.kind rfl
+  case claimShielded => exact effect_set _ _ _ (claim_slot _)
+  case shielded action nonce color amount address =>
+    rw [Pairs, meaning, action_hash]
+    exact effect_set _ _ action.kind (action_slot action)
   case mintShielded => exact sum_match 4 (digest_good _) (counter_good _)
   case mintUnshielded => exact sum_match 5 (digest_good _) (counter_good _)
   case incUnshieldedInputs => exact sum_match 6 (token_good _ _) (amount_good _)
