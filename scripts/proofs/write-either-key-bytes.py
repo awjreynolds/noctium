@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """Write the emitted EitherKey circuit as a Lean literal, or compare the literal with the file.
 
-  write-either-key-bytes.py ZKIR_FILE            write proofs/EitherKeyBytes.lean
+  write-either-key-bytes.py ZKIR_FILE            write proofs/EitherKeyBytes*.lean
   write-either-key-bytes.py ZKIR_FILE --check    fail unless each byte of the literal is the file's
 """
 from pathlib import Path
 import re
 import sys
 
-TARGET = Path(__file__).resolve().parents[2] / "proofs/EitherKeyBytes.lean"
+PROOFS = Path(__file__).resolve().parents[2] / "proofs"
+WHOLE, FRONT, BACK = (f"EitherKeyBytes{part}.lean" for part in ("", "Front", "Back"))
 PART = 256
-HEAD = """import Noctium.Verification.ArtifactBytes
-
-namespace EitherKeyBytes
-
-open Noctium.Verification
-"""
+IMPORTED = {WHOLE: ("proofs.EitherKeyBytesFront", "proofs.EitherKeyBytesBack"),
+            FRONT: ("Noctium.Verification.ArtifactBytes",),
+            BACK: ("Noctium.Verification.ArtifactBytes",)}
 
 
 def lines(values):
@@ -31,18 +29,21 @@ def lines(values):
 
 def literal(data):
     parts = [data[i:i + PART] for i in range(0, len(data), PART)]
-    text = HEAD
-    for i, part in enumerate(parts):
-        text += f"\nprivate def part{i} : ArtifactBytes.Bytes := [\n  "
-        text += "\n  ".join(lines(part)) + "\n"
     names = [f"part{i}" for i in range(len(parts))]
+    bodies = [f"def {name} : ArtifactBytes.Bytes := [\n  " + "\n  ".join(lines(part)) + "\n"
+              for name, part in zip(names, parts, strict=True)]
+    half = (len(parts) + 1) // 2
     rows = [" ++ ".join(names[i:i + 8]) for i in range(0, len(names), 8)]
-    return (text + "\ndef circuit : ArtifactBytes.Bytes :=\n  " + " ++\n  ".join(rows)
-            + "\n\nend EitherKeyBytes\n")
+    joined = ["def circuit : ArtifactBytes.Bytes :=\n  " + " ++\n  ".join(rows) + "\n"]
+    content = {FRONT: bodies[:half], BACK: bodies[half:], WHOLE: joined}
+    return {name: "".join(f"import {module}\n" for module in IMPORTED[name])
+            + "\nnamespace EitherKeyBytes\n\nopen Noctium.Verification\n\n" + "\n".join(items)
+            + "\nend EitherKeyBytes\n" for name, items in content.items()}
 
 
-def read_literal(text):
-    parts = re.findall(r"^private def (part\d+) : ArtifactBytes\.Bytes := \[([\d,\s]*)\]$", text,
+def read_literal(texts):
+    text = "\n".join(texts[name] for name in (FRONT, BACK, WHOLE))
+    parts = re.findall(r"^def (part\d+) : ArtifactBytes\.Bytes := \[([\d,\s]*)\]$", text,
                        re.MULTILINE)
     named = {name: bytes(int(value) for value in body.split(",")) for name, body in parts}
     if len(named) != len(parts):
@@ -56,13 +57,13 @@ def read_literal(text):
     return b"".join(named[name] for name in order)
 
 
-def compare(text, data):
-    held = read_literal(text)
+def compare(texts, data):
+    held = read_literal(texts)
     if held != data:
         place = next((i for i, pair in enumerate(zip(held, data)) if pair[0] != pair[1]),
                      min(len(held), len(data)))
         raise SystemExit(f"the literal differs from the file at byte {place}")
-    if text != literal(data):
+    if texts != literal(data):
         raise SystemExit("the literal holds more than the bytes of the file")
 
 
@@ -70,12 +71,13 @@ def main():
     source, *mode = sys.argv[1:]
     data = Path(source).read_bytes()
     if mode == ["--check"]:
-        compare(TARGET.read_text(), data)
+        compare({name: (PROOFS / name).read_text() for name in IMPORTED}, data)
         print(f"PASS {len(data)} bytes of proofs/EitherKeyBytes.lean equal {source}")
     elif mode:
         raise SystemExit(__doc__)
     else:
-        TARGET.write_text(literal(data))
+        for name, text in literal(data).items():
+            (PROOFS / name).write_text(text)
 
 
 if __name__ == "__main__":
