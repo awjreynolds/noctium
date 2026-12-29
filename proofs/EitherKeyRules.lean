@@ -137,14 +137,9 @@ def EveryOpeningCodeRuns (circuit : ArtifactBytes.Bytes) : Prop :=
 def EveryRunOnlyStops (circuit : ArtifactBytes.Bytes) : Prop :=
   ∀ H hash s run, Runs circuit H hash s run → run.final = machine s.stop ∧ run.returned = [one]
 
-/-- Rule (d). Changed on 29 December 2026, after the contract was written, with the owner's
-approval. The rules fixed before the contract asked for `ViewDependsOnStateAlone`. Reason:
-`EitherKeyControlRules.two_views`. A public condition on a hash gives two views for two hash
-functions, although it tells nothing about the code. -/
 def ViewDependsOnStateForEachHash (circuit : ArtifactBytes.Bytes) : Prop :=
   ∀ H, ∃ view : Switch → View, ∀ hash s run, Runs circuit H hash s run → run.view = view s
 
-/-- The stricter earlier form of rule (d), fixed before the contract was written. -/
 def ViewDependsOnStateAlone (circuit : ArtifactBytes.Bytes) : Prop :=
   ∃ view : Switch → View, ∀ H hash s run, Runs circuit H hash s run → run.view = view s
 

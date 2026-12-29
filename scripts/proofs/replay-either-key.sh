@@ -68,7 +68,9 @@ if [[ $kernel == 1 ]]; then
   module proofs/EitherKeyKernel.lean
   module proofs/EitherKeyView.lean
   four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
-  check proofs/EitherKeyProof.lean
+  module proofs/EitherKeyProof.lean
+  LEAN_PATH="$scratch/oleans:$base_lean_path" \
+    python3 -B scripts/proofs/check-either-key-second-kernel.py
   module tests/EitherKey/Refusals.lean
   module tests/EitherKey/ControlKernel.lean
   module tests/EitherKey/ControlRules.lean

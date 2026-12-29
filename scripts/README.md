@@ -7,7 +7,8 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 - [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
 - [query-capability.py](query-capability.py): the evidence for one capability.
 - [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs. With `--kernel` it also proves the two Owned files in the kernel. Hosted CI does not do that.
-- [replay-either-key.sh](proofs/replay-either-key.sh): EitherKey rules 1 to 4, cheats and twelve real proofs. With `--kernel` it also proves the rules for the exact circuit file. Hosted CI does not do that.
+- [replay-either-key.sh](proofs/replay-either-key.sh): the source proofs of EitherKey, cheats and twelve real proofs, four for each of three contracts. With `--kernel` it also proves the circuit rules for the exact file. Hosted CI does not do that.
+- [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only the local [replay-either-key.sh](proofs/replay-either-key.sh) with `--kernel` runs it. Hosted CI does not.
 
 | Part | Content |
 | --- | --- |

@@ -22,4 +22,14 @@ Keep running the scripts below for artifact and axiom checks. Proofs import the 
 | Operations and recovery of the client | `SDK*.lean`, `Journal*.lean` | [`run_preserves_authorizedWritesFrom`](JournalLifecycle.lean) | [replay-journal-lifecycle.sh](../scripts/proofs/replay-journal-lifecycle.sh) |
 | Accepted contract declarations | `FoundationSource*.lean` | [`claim_decision`](FoundationSourceExecution.lean) | [replay-foundation-syntax.sh](../scripts/proofs/replay-foundation-syntax.sh) |
 
+## A rule of EitherKey that was changed later
+
+[`EitherKeyRules.lean`](EitherKeyRules.lean) was fixed before the contract was written, except circuit rule (d). (d) was changed on 29 December 2026, after the contract was written, with the owner's approval. It says that the public reads and instruction fields of a stop depend on the state alone.
+
+- Fixed before: `ViewDependsOnStateAlone`, one view for all hash functions.
+- Now: `ViewDependsOnStateForEachHash`, one view for each hash function.
+- Reason: `two_views` in [`ControlRules.lean`](../tests/EitherKey/ControlRules.lean). A public condition on a hash gives two views for two hash functions, although it tells nothing about the code.
+
+The contract meets both forms: see `rules_with_the_earlier_form` in [`EitherKeyProof.lean`](EitherKeyProof.lean).
+
 These files have no script of their own: `ByteTotalMigration.lean`, `IndependentCalleeAdvance.lean`, and the tests of what a theorem can read, `*ArtifactReaders.lean`, `ArtifactCheckDomains.lean` and `EmittedPlan.lean`. The [long Lean check](../scripts/check-lean.sh) compiles them.

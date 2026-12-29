@@ -167,6 +167,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
             "scripts/noctium-dev-env.sh": 'PATH="$ROOT/bin:$PATH"\nCARGO_TARGET_DIR=$ROOT\n',
             "scripts/proofs/mint-source-closure.sh": (
                 'work "$((NOCTIUM_PROOF_JOBS * LEAN_NUM_THREADS))" closure\n'
+                'base_lean_path=/library\n'
                 'isolated_lean() { work "$LEAN_NUM_THREADS" "$@"; }\n'),
         }.items():
             path = self.root / name
@@ -199,7 +200,8 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         for options, runs in (((), False), (("--kernel",), True)):
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
-            for name in [*local, "check-either-key-disjunction.py"]:
+            for name in [*local, "check-either-key-disjunction.py",
+                         "check-either-key-second-kernel.py"]:
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
 
@@ -208,7 +210,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 25)
+        self.assertEqual(len(names), 26)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)
