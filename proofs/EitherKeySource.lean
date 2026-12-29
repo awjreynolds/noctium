@@ -28,15 +28,17 @@ theorem matches_key (either : H code = s.A ∨ H code = s.B) :
     ((H code).bytes == s.A.bytes || (H code).bytes == s.B.bytes) = true := by
   rcases either with same | same <;> simp [same]
 
-structure StopsByCode (entry : Entrypoint) : Prop where
+structure StopsByCode (entry : Entrypoint) (label : String := "done") : Prop where
   facts : ∀ H s before args outputs after, Stores before s →
     entry.run (context H) args before = .ok (outputs, after) →
-      ∃ code, args = arguments code ∧ Opens H s code ∧ outputs = [("done", .bool true)] ∧
+      ∃ code, args = arguments code ∧ Opens H s code ∧ outputs = [(label, .bool true)] ∧
         after = setCell before.resetCallEffects "stopped" (.bool true)
   runs : ∀ H s before code, Stores before s → Opens H s code →
     ∃ result, entry.run (context H) (arguments code) before = .ok result
 
-theorem StopsByCode.accepts (stops : StopsByCode entry) : SourceAccepts entry := by
+variable {label : String}
+
+theorem StopsByCode.accepts (stops : StopsByCode entry label) : SourceAccepts entry := by
   intro H s before args stores
   constructor
   · rintro ⟨⟨outputs, after⟩, ran⟩
@@ -45,14 +47,14 @@ theorem StopsByCode.accepts (stops : StopsByCode entry) : SourceAccepts entry :=
   · rintro ⟨code, rfl, opens⟩
     exact stops.runs _ _ _ _ stores opens
 
-theorem StopsByCode.success (stops : StopsByCode entry) : SourceSuccess entry := by
+theorem StopsByCode.success (stops : StopsByCode entry label) : SourceSuccess entry := by
   intro H s before args outputs after stores ran
   obtain ⟨_, _, _, rfl, rfl⟩ := stops.facts _ _ _ _ _ _ stores ran
   obtain ⟨A, B, _⟩ := stores
   exact ⟨rfl, ⟨by simpa [Switch.stop] using A, by simpa [Switch.stop] using B,
     by simp [Switch.stop]⟩, fun name other => by simp [other], rfl⟩
 
-theorem StopsByCode.refusal (stops : StopsByCode entry) : SourceRefusal entry := by
+theorem StopsByCode.refusal (stops : StopsByCode entry label) : SourceRefusal entry := by
   intro H s before args stores closed
   unfold settled
   split
@@ -62,7 +64,7 @@ theorem StopsByCode.refusal (stops : StopsByCode entry) : SourceRefusal entry :=
   · rfl
 
 theorem source_rules_of (interface : Interface contract) (first : FirstState contract)
-    (single : contract.entrypoints = [entry]) (stops : StopsByCode entry) :
+    (single : contract.entrypoints = [entry]) (stops : StopsByCode entry label) :
     SourceRules contract := by
   have only {P : Entrypoint → Prop} (proved : P entry) : ∀ call ∈ contract.entrypoints, P call := by
     rw [single]
