@@ -40,7 +40,10 @@ fn damaged_incoming_bundle_does_not_poison_a_retry() {
     for file in files(&fixture.path("built")) {
         let bytes = fs::read(&file).unwrap();
         fs::write(&file, [&bytes[..], b" "].concat()).unwrap();
-        assert!(save().is_err());
+        assert_eq!(
+            save(),
+            Err("Cannot save the contract bundle. Nothing sent.")
+        );
         fs::write(&file, bytes).unwrap();
         assert_eq!(fs::read_dir(session.join("bundles")).unwrap().count(), 0);
     }

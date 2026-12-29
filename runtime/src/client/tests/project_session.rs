@@ -1129,7 +1129,10 @@ fn failed_first_persist_keeps_the_old_session() {
     let old = p.run(DEPLOY, &chain).unwrap().deployment;
     let before = p.listing();
     session::FAIL_PHASE.set(Some(Phase::Prepared));
-    assert!(p.run(NEW, &chain).is_err());
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Project journal unavailable or inconsistent.")
+    );
     assert_eq!(session::FAIL_PHASE.get(), None);
     assert!(before == p.listing());
     assert_eq!(p.run(READ, &chain).unwrap().deployment.address, old.address);
