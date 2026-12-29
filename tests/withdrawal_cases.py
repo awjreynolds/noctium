@@ -164,15 +164,10 @@ class NativeWithdrawals(unittest.TestCase):
         quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
         self.assertIs(quick["main_base"], WITHDRAWALS.main_base)
 
-    def test_quick_rehearsal_checks_every_fetched_commit_without_a_network(self):
-        offline = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))["offline"]
-        commits = [digit * 40 for digit in "123"]
-        for count in (1, 2, 3):
-            fetched = " \\\n  ".join(commits[:count])
-            with self.subTest(count):
-                self.assertEqual(offline(f"git fetch --no-tags --depth=1 origin {fetched}\nnext"),
-                                 " && ".join(f"git cat-file -e {commit}^{{commit}}" for commit in commits[:count])
-                                 + "\nnext")
+    def test_quick_job_keeps_its_full_history(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = workflow[workflow.index("\n  quick:\n"):workflow.index("\n  review-workflow:\n")]
+        self.assertNotRegex(job, r"git fetch|--depth")
 
     def test_merged_base_requires_a_new_withdrawal(self):
         manifest = WITHDRAWALS.load(ROOT)

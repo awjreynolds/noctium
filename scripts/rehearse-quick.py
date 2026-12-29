@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -28,11 +27,8 @@ def offline(command):
     command = command.replace("uv run --project", "uv tool run --offline --from uv==0.14.0 uv run --project")
     command = command.replace("pipx install uv==0.14.0",
                               "uv tool run --offline --from uv==0.14.0 uv --version | grep -E '^uv 0[.]14[.]0 '")
-    command = command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
-                              "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
-    return re.sub(r"git fetch --no-tags --depth=1 origin((?:\s+[a-f0-9]{40})+)",
-                  lambda fetch: " && ".join(f"git cat-file -e {commit}^{{commit}}" for commit in fetch[1].split()),
-                  command.replace("\\\n", " "))
+    return command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
+                           "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
 
 
 def checkout(folder):
