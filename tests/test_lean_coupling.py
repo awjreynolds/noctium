@@ -342,8 +342,12 @@ class LeanCoupling(unittest.TestCase):
                     self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
 
     def test_a_header_line_that_is_not_understood_stops_the_check(self):
-        with self.assertRaisesRegex(Exception, "import locations disagree with Lean"):
-            self.hits({CORE: f"/-! a -/\nimport {IMPACT}\n"})
+        for text, message in (
+            (f"/-! a -/\nimport {IMPACT}\n", "Lean read 0 of 1 imports"),
+            (f'import Lean\n"x"\nimport {IMPACT}\n', "import locations disagree with Lean"),
+        ):
+            with self.subTest(text), self.assertRaisesRegex(Exception, message):
+                self.hits({CORE: text})
         for text, line in (
             (f"import Lean\nimport Fooλ\nimport {IMPACT}\n", 2),
             (f"import Foo×Bar\nimport {IMPACT}\n", 1),

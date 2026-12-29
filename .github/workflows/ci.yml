@@ -103,7 +103,7 @@ jobs:
             tests/test_contract_inputs.py tests/test_native_220.py tests/test_replay_native_220.py tests/test_check_development_node.py \
             tests/test_coin_readiness.py tests/test_execution_identity.py tests/test_evidence_refresh.py \
             tests/test_coin_citations.py tests/test_scalar_record_review.py tests/test_record_pins.py \
-            tests/test_proof_pins.py tests/test_evidence_overlap.py tests/test_local_build_space.py \
+            tests/test_{proof_pins,evidence_overlap,local_build_space}.py \
             tests/test_replay_live_receipts.py tests/test_receipt_selection.py tests/test_browser_indexer_state.py \
             tests/test_refresh_reviews.py
       - name: Compare native row checks

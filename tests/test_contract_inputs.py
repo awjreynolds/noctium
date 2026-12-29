@@ -97,9 +97,10 @@ class ContractInputs(unittest.TestCase):
             faults = [[], [row, row], [row | {"extra": True}]]
             for key in row:
                 faults.extend(([row | {key: "wrong"}], [{k: v for k, v in row.items() if k != key}]))
+            message = "scalar bundle source differs"
             for entries in faults:
-                with self.subTest(entries=entries), self.assertRaises(ValueError):
+                with self.subTest(entries=entries), self.assertRaisesRegex(ValueError, message):
                     check(entries)
             bundled.write_text("different")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, message):
                 check([row])
