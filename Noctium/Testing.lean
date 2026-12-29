@@ -18,24 +18,40 @@ private def Call.publicAction (call : Call) : String := Id.run do
     | _, _ => continue
   return call.entry.name ++ "(" ++ String.intercalate ", " args.toList ++ ")"
 
-private def Call.failureSpan (call : Call) (ctx : EvalContext) (before : LedgerState) :
-    SourceSpan := Id.run do
+private def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
+    SourceSpan × Option Nat := Id.run do
   let «entry» := call.entry
-  let .ok _ := Disclosure.entrypoint «entry» | return «entry».span
-  let .ok outputs := «entry».circuit.run ctx call.inputs | return «entry».circuit.span
-  if «entry».effects.length != «entry».effectSpans.length then return «entry».span
+  let .ok _ := Disclosure.entrypoint «entry» | return («entry».span, none)
+  let .ok outputs := «entry».circuit.run ctx call.inputs | return («entry».circuit.span, none)
+  if «entry».effects.length != «entry».effectSpans.length then return («entry».span, none)
   if !«entry».effectGuards.isEmpty && «entry».effectGuards.length != «entry».effects.length then
-    return «entry».span
+    return («entry».span, none)
   let mut env := outputs ++ call.inputs
   let mut state := before.resetCallEffects
   for effect in «entry».effects, span in «entry».effectSpans, i in [0:«entry».effects.length] do
     let guards := «entry».effectGuards[i]?.toList
     match runEffectsWithGuardsAndEnv ctx [effect] guards env state with
-    | .error _ => return span
+    | .error _ => return (span, some i)
     | .ok (nextEnv, nextState) =>
       env := nextEnv
       state := nextState
-  return «entry».span
+  return («entry».span, none)
+
+private def Call.failureSpan (call : Call) (ctx : EvalContext) (before : LedgerState) : SourceSpan :=
+  (call.failureSite ctx before).1
+
+private def refusalField (kind : String) (effect : Effect) : Option String :=
+  match kind, effect with
+  | "duplicateKey", .requireAbsent name .. | "missingKey", .readMap name ..
+  | "emptyList", .listHead name .. | "counterUnderflow", .counterAdjust name _ Bool.true _ => some name
+  | _, _ => none
+
+private def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerState)
+    (kind : String) : Option Lean.Json := do
+  let i ← (call.failureSite ctx before).2
+  let field ← refusalField kind (← call.entry.effects[i]?)
+  let number := ((call.entry.effects.take i).filterMap (refusalField kind)).length + 1
+  return Lean.Json.mkObj [("field", .str field), ("number", Lean.toJson number)]
 
 structure Record where
   json : Lean.Json
@@ -220,15 +236,15 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
         ("operation", .str call.entry.name), ("inputs", ← valuesJson call.inputs),
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
-    let record := match result with
-      | .error reason => match reason.code.preparation with
-        | some kind => record.setObjVal! "preparationRefusal" (.str kind)
-        | none => record
-      | .ok _ => record
-    let record := match ctx.blockTimeSeconds with
+    let mut record := record
+    if let .error reason := result then
+      if let some kind := reason.code.preparation then
+        let some site := call.refusalSite ctx before kind | throw "missing source refusal location"
+        record := (record.setObjVal! "preparationRefusal" (.str kind)).setObjVal! "refusalSite" site
+    let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨record, fun _ => call.changes ctx before, message⟩)
+    updateCalls (·.push ⟨timed, fun _ => call.changes ctx before, message⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -347,7 +363,8 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
   } (some (Lean.Json.arr calls).compress)
   let checked ← if summary && replay.exitCode == 0 then IO.ofExcept (Lean.Json.parse replay.stderr)
     else pure (Lean.Json.mkObj [])
-  let count := (calls.filter fun row => (row.getObjVal? "operation").isOk).size
+  let count := (calls.filter fun row =>
+    (row.getObjVal? "operation").isOk && !(row.getObjVal? "preparationRefusal").isOk).size
   save (if replay.exitCode == 0 then "pass" else "fail") count checked
   if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString ends))
   IO.print replay.stdout
@@ -361,12 +378,14 @@ private def replayCoverage (artifacts : String) (calls : Array Lean.Json) : IO L
     for op in ← IO.ofExcept (contract.getObjValAs? (Array Lean.Json) "entrypoints") do
       let operation ← IO.ofExcept (op.getObjValAs? String "name")
       let selected := calls.filter fun row => (row.getObjValAs? String "operation").toOption == some operation
-      let refused := (selected.filter fun row => (row.getObjValAs? _root_.Bool "refused").toOption == some Bool.true).size
-      let accepted := selected.size - refused
+      let early := (selected.filter fun row => (row.getObjVal? "preparationRefusal").isOk).size
+      let rejected := (selected.filter fun row => (row.getObjValAs? _root_.Bool "refused").toOption == some Bool.true).size
+      let accepted := selected.size - rejected
+      let refused := rejected - early
       let label := s!"{name}.{operation}"
-      IO.println s!"{label} compiled replay: {accepted} accepted, {refused} refused"
+      IO.println s!"{label} compiled replay: {accepted} accepted, {refused} refused by the circuit, {early} refused before the circuit"
       counts := counts.push (label, Lean.Json.mkObj [
-        ("accepted", Lean.toJson accepted), ("refused", Lean.toJson refused)])
+        ("accepted", Lean.toJson accepted), ("refused", Lean.toJson refused), ("refusedBeforeCircuit", Lean.toJson early)])
   return Lean.Json.mkObj counts.toList
 
 private def matchingTests (tests : List Test) (text : String) (exact : _root_.Bool) : List Test :=
@@ -398,6 +417,7 @@ def run (tests : List Test) (artifacts runner : String)
     if let some file := evidence then
       IO.FS.writeFile file (Lean.Json.mkObj [("tests", .arr rows), ("replay", .str replay),
         ("calls", Lean.toJson count),
+        ("refusedBeforeCircuit", Lean.toJson ((calls.filter fun row => (row.getObjVal? "preparationRefusal").isOk).size)),
         ("refusedDeployments", Lean.toJson ((calls.filter fun row => (row.getObjVal? "refusedDeployment").isOk).size)),
         ("compiled", coverage), ("changedValues", checked)]).compress
   if tests.isEmpty then throw (IO.userError "empty test suite")

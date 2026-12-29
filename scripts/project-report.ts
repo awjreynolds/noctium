@@ -84,16 +84,16 @@ function checkCompiler(imports: Set<string>) {
   }
 }
 
-export function coverage({ accepted, refused }: { accepted: number, refused: number }, name: string) {
-  if (![accepted, refused].every(n => Number.isSafeInteger(n) && n >= 0))
+export function coverage({ accepted, refused, refusedBeforeCircuit = 0 }: { accepted: number, refused: number, refusedBeforeCircuit?: number }, name: string) {
+  if (![accepted, refused, refusedBeforeCircuit].every(n => Number.isSafeInteger(n) && n >= 0))
     fail("invalid replay counts for " + name)
   if (accepted) return "replayed"
-  return refused ? "REFUSED ONLY" : "NOT TESTED"
+  return refused ? "REFUSED ONLY" : refusedBeforeCircuit ? "CIRCUIT NOT CHECKED" : "NOT TESTED"
 }
 
 type Files = Map<string, Buffer | string>
-type Counts = { accepted: number, refused: number }
-type Call = { operation: string, refused: boolean }
+type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
+type Call = { operation: string, refused: boolean, preparationRefusal?: string }
 type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
 type Kept = { alone: number, withOthers: number }
 type Sample = { calls: number, tried: number, trials: number, refused: number, notRefused: Record<string, Record<string, Kept>> }
@@ -175,7 +175,8 @@ function moduleFacts(modules: string[], work: string, search: string) {
 export function replayCounts(calls: Call[], operation: string): Counts {
   const selected = calls.filter(call => call.operation === operation)
   const refused = selected.filter(call => call.refused).length
-  return { accepted: selected.length - refused, refused }
+  const refusedBeforeCircuit = selected.filter(call => call.preparationRefusal).length
+  return { accepted: selected.length - refused, refused: refused - refusedBeforeCircuit, refusedBeforeCircuit }
 }
 
 function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string): Record<string, Sample> {
@@ -189,8 +190,9 @@ function replay(artifacts: Files, records: ReplayRecord[], callCount: number, ru
     run(runner, ["check-replay", compiled])
     const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
     const deployments = records.length - callCount
+    const early = records.filter(row => "operation" in row && row.preparationRefusal).length
     const prefix = deployments ? `PASS native constructor replay (${deployments} refused)\n` : ""
-    if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + callCount + " calls)."))
+    if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + (callCount - early) + " calls)."))
       fail("replay call total differs from the suite")
     return exact(stderr, "replay summary")
   } finally {
@@ -222,7 +224,8 @@ function inspect(project: string, work: string) {
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations } = operationRows(project, artifacts, facts, calls)
-  const suite = tested ? { tests, replay: "pass", calls: calls.length, refusedDeployments: records.length - calls.length } : missing
+  const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
+  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length } : missing
   return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -293,7 +296,7 @@ export function keptText(values: Record<string, Kept>) {
 }
 
 function changedValues(operations: Operations, checked: Record<string, Sample>, calls: number) {
-  const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused, 0)
+  const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused + compiled.refusedBeforeCircuit, 0)
   if (total !== calls) fail("operation counts differ from replay call total")
   const notChecked = Object.keys(operations).filter(name => !Object.hasOwn(checked, name))
   for (const [name, sample] of Object.entries(checked)) {
@@ -548,14 +551,18 @@ function main([project, action, file, ...rest]: string[]) {
     console.log("Recorded replacement authority", maintenanceAuthority.choice)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
-    if (report.suite !== missing) console.log("Refused deployments: " + report.suite.refusedDeployments)
+    if (report.suite !== missing) {
+      console.log("Refused deployments: " + report.suite.refusedDeployments)
+      console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
+    }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
         console.log(name + " policy description " + rule + ": " + sentence)
       if (row.coverage !== "replayed") console.log(name + " compiled replay: " + row.coverage)
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
-      console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused + " refused")
+      console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
+        " refused by the circuit, " + row.compiled.refusedBeforeCircuit + " refused before the circuit")
     }
     for (const name of report.changedValues.notChecked) console.log(name + " changed values: NOT CHECKED")
     for (const name of Object.keys(report.changedValues.checked)) {

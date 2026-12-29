@@ -51,7 +51,7 @@ noctium test
 noctium cost build/token-guide
 ```
 
-Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+Expect `PASS unit six claims` and `PASS compiled circuit replay (5 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 3 refused by the circuit, 1 refused before the circuit` separates the duplicate claim from the five calls the circuit checked. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
 
 | Account | Base + bonus | Expected result | Reserve | Balances after the call |
 | --- | --- | --- | --- | --- |
@@ -119,7 +119,7 @@ Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 fail
 noctium test
 ```
 
-Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
+Expect `2 passed, 0 failed` with seven calls checked by the circuit and one refused before the circuit. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
@@ -129,11 +129,17 @@ For `assert missing(balances[account]), "already claimed"`, use the assertion te
 
 | Operation | Text for `refuse` |
 |---|---|
-| Read an absent key from a map | `"missingKey"` |
+| Read an absent key from a `map` with scalar values | `"missingKey"` |
 | Read the head of an empty list | `"emptyList"` |
 | Decrement a counter below zero | `"counterUnderflow"` |
 
-Replay counts a refusal only when source and native preparation agree on the kind, with unchanged state and no outputs. A preparation refusal stops before the circuit check. A different reason, a source success, an unguarded unsigned subtraction or an unknown preparation fault fails the test. Find the test name and step before the global call number. Steps count recorded calls and refused deployments from one in each test.
+These three names are reserved. Choose a different message for an assertion. For a nested `tree` or a record, check membership, assert the result and guard the read with `when known`. An earlier assertion alone leaves the read active during preparation.
+
+The ledger enforces all four rules. Only the duplicate check also constrains the absence result in the circuit. Replay tries each early refusal’s inputs, starting state and time as a changed value on an accepted call to the same entry. Without an accepted call, replay reports the missing circuit check. Add a successful case for each entry. In `sequences`, all four kinds count as refusals. An entry with no accepted call still fails the campaign.
+
+In report and evidence JSON, `calls` counts calls the circuit checked. Each entry splits those calls into `accepted` and `refused`. The separate `refusedBeforeCircuit` count covers calls stopped by ledger rules.
+
+Replay counts a refusal only when source and native preparation agree on the kind, ledger field and occurrence of the operation, with unchanged state and no outputs. A preparation refusal stops before the circuit check. A different reason, a source success, an unguarded unsigned subtraction or an unknown preparation fault fails the test. Find the test name and step before the global call number. Steps count recorded calls and refused deployments from one in each test.
 
 ## Test a deadline
 
