@@ -1,5 +1,5 @@
 {
-  "sources": "d1040968c2639e63279f6ec2880c20fc2af6038fc01803d57417de32333d7834",
+  "sources": "57e5684ced239b7d492cc192879c50874a0c02594816971260f41f87c9679c77",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -185,7 +185,7 @@
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "8fa5d6a703b51e5df815d01b60a53953a16efcd791d9d1883ec2f8ec406f39bf",
+    "docs/guide/testing.md": "8b6df9b64c926ed65b0da6cd5f4ba5d1e634fd492aff720d3a7ea98c598645c8",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -789,7 +789,7 @@
     "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
-    "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
+    "tests/project-dishonest.json": "9b307bf43193c95f591da943740b04ac20a3c7ff73be6502d643622ccef9fef2",
     "tests/scalars/constraint-cases.json": "8689fd97abe317a5edffcea6782b496f633f9662b5e33fd1579fae36f35419eb",
     "tests/scalars/cse-cases.json": "e71562df129089a4b36955d6e1caac850db183e82ef809ca3aa85046f6548731",
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
@@ -821,7 +821,7 @@
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "57c0c18a8775a8ada0a8b5cedf774847d6ca2cc1c5e23afdc996401b5465637e"
+      "digest": "3b8070a277864e9acb9f8bb8ddbab32705ad37afc26fcb099282bf65d58c4ceb"
     },
     {
       "record": "Noctium/Foreign.lean",
@@ -893,13 +893,13 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "7588ce1face191821842bdb999c953548fedcf3653cbe6dfcc33a40699c8aed2"
+      "digest": "dcf1b8116863c325ebb095eeb2e41fdc680bed79306c32354c0bad4e098a3545"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "218068391e4c0bf79a80df4ac7ca36ff87a3c5c4482930d81eebf72f1cbb1659"
+      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -2795,7 +2795,7 @@
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "a8e8be5c94e93615d676a1c0a69c5e45f48d28c881867004a9b02914ed885dbf"
+      "digest": "9d1183175fe00a8fb81acd0a7d73c82f20557613785a6f0246763a10d719b555"
     },
     {
       "record": "runtime/tests/eligibility_escrow_funded.rs",
@@ -2957,7 +2957,7 @@
       "record": "runtime/tests/native_composition.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "f2a4502d59cc2913a98b7763acc1a67d541e00bcde71095e4116cb0e05d7448b"
+      "digest": "c914557ed9cd7cd4fe1fe6a9c32da247b7d7a91e23a826d035a98a56f481e489"
     },
     {
       "record": "runtime/tests/native_field_arithmetic.rs",
@@ -2981,7 +2981,7 @@
       "record": "runtime/tests/native_shielded_mint_totals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "644f74afd3eeabe3ba752290bdd2f0ac782111edf0514dfbe9605b72307ba804"
+      "digest": "2621b1d533f722e16c733094c7aefc413168e9fa489f059af817be285cff0304"
     },
     {
       "record": "runtime/tests/native_tagged_accumulation.rs",
@@ -3215,7 +3215,7 @@
       "record": "runtime/tests/zkir_constraint_proofs.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "988b5d2e7ad98a17f855820dd06e2fc1dfae8d1f1ebcdfdf72328a87700c05ab"
+      "digest": "cbcd73418d04f710f205ff44b8c3390bf6914b7d8d9f4f39eda3f976d9adafcb"
     },
     {
       "record": "runtime/web/tests/staged-target.mjs",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "e12343893a230f5b07bff88cf11d662e672a5042666e39bb2795edec6daac049"
+      "digest": "64fcaba79793510db4f228a3dbdbe7f454d28689db4ab704f745fe8551031683"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -4517,7 +4517,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "c23d9644ad68dcda2124e782de196f39a6363a76f0d258ecfd322cb96d39bcd8"
+      "digest": "16a30cb6b361e0b507b41dc6fa1ac0e53632317097ef3fa98eb5e308685b7807"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -6329,13 +6329,13 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "907fff1aa35016b8dc042c3ecdc509e68565236390ed7597654e4b0a521e7ea1"
+      "digest": "a648d9a6152dcd7e15e4d7fc1280f9c5d1dd0dfad43f81b9adc785c78e8552d4"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "862450513a41582c21b8bffa73b4e541440212ccddaa2d06a9c25e8ddfdd74c2"
+      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6347,7 +6347,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "94684c144c29beef13f5a0089c6294aba75f1887462781ba4c1f33a41f6b89b8"
+      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6383,7 +6383,7 @@
       "record": "docs/research/contract-interface-width.md",
       "step": "R16-review",
       "reason": "Its links into Frontend/Core follow the divided file. Read them again.",
-      "digest": "91c59c2b1e304d6e9182bf6cf05d38c5ff5aa7c24e3a380c5db356cac2570ede"
+      "digest": "25e91b3eab79c8e468ffaa848c2cf0b664815c08a90ce861d365cc9678eb5f2c"
     },
     {
       "record": "docs/research/engineering-readiness.md",
@@ -6431,7 +6431,7 @@
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
       "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "bce1ace1770a0e49d2b0444a01a3efcb42acb758be56611d5c9af53d3602e1a8"
+      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
