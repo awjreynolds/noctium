@@ -23,6 +23,17 @@ class ReaderAssumptions(unittest.TestCase):
             (self.root / name).mkdir()
         (self.root / "README.md").write_text("")
 
+    def test_each_driver_gets_a_fresh_process(self):
+        modules = [f"scripts.proofs.Driver{i}" for i in range(5)]
+
+        def analyse(lean, root, mode, module):
+            self.assertEqual(mode, "drivers")
+            return [("imports", module, {module}), ("main", module, set())]
+
+        with mock.patch.object(assumptions, "analyse", side_effect=analyse):
+            checks = assumptions.driver_readers([], self.root, modules, 1)
+        self.assertEqual(checks, {module: ({module}, set()) for module in modules})
+
     def test_direct_library_import_still_requires_a_reached_reader(self):
         module = "scripts.proofs.Replay"
         library = "Noctium.Witness.Semantics"

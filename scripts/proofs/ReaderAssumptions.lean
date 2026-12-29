@@ -102,5 +102,5 @@ unsafe def main (arguments : List String) : IO Unit := do
   | ["theorems", words, modules] =>
     let words ← IO.FS.lines words
     run (← IO.FS.lines modules).toList (printTheorems (Std.HashSet.ofArray words))
-  | "drivers" :: modules => for name in modules do run [name] (printDriver name.toName)
-  | _ => throw (IO.userError "expected theorems WORDS MODULES or drivers MODULE...")
+  | ["drivers", name] => run [name] (printDriver name.toName)
+  | _ => throw (IO.userError "expected theorems WORDS MODULES or drivers MODULE")
