@@ -4001,7 +4001,7 @@
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "552d8e6bc34b785871442228c400cab811406482c302abbc1b86ffd24d46cf72"
+      "digest": "6815e20a0297c5577beb5f0fa4e30309a1781d85f11d424761b730a0d7167cd9"
     },
     {
       "record": "scripts/record-pins/counters.json",
@@ -6240,6 +6240,12 @@
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f"
+    },
+    {
+      "record": "pin:scripts/record-pins/compact-register.json#docs/compatibility/compact-feature-matrix.json@173eef39c67e",
+      "step": "R11",
+      "reason": "Batch 24 moved two paths in the register. Repeat the step for the new register.",
+      "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     }
   ]
 }
