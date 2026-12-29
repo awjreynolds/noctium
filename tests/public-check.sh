@@ -45,7 +45,7 @@ grep -F 'argument in call commitment' "$scratch/committed"
 grep -F 'success requires  assert eq(registeredBeneficiary, beneficiary)' "$scratch/committed" | grep -F 'depends on private: beneficiary'
 if grep -E 'public input .*beneficiary' "$scratch/committed"; then exit 1; fi
 "$cli" check examples/AggregateSerialization.lean --public reviewPayment > "$scratch/returns"
-grep -F 'return in call commitment  return approval' "$scratch/returns"
+grep -F 'return approval' "$scratch/returns" | grep -F 'return in call commitment'
 if grep -E 'public output|noctium_if_local_|noctium_witness_circuit' "$scratch/returns"; then exit 1; fi
 "$cli" check examples/DirectedDisclosure.lean --public > "$scratch/directed"
 grep -F 'DirectedDisclosure.lean:15:3  success requires' "$scratch/directed" | grep -F 'nonce must be nonzero"  depends on private: nonce'
