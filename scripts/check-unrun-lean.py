@@ -393,12 +393,12 @@ def check(
         return compile_jobs(lean, jobs, expected, workers, scratch)
 
 
-def check_imports(graph, jobs, expected, workers, *, all_library=False):
+def check_imports(graph, jobs, expected, workers, *, all_library=False, extra_modules=()):
     compiled = {source for _, source in jobs}
     if missing := unresolved(ROOT, graph, compiled):
         raise SystemExit("\n".join(missing))
     modules = library_modules(sorted(graph)) if all_library else imported_modules(compiled)
-    return check(jobs, expected, workers, modules)
+    return check(jobs, expected, workers, sorted(set(modules).union(extra_modules)))
 
 
 def check_selected(sources: list[str], *, all_library: bool = False) -> int:
