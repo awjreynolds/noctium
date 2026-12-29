@@ -66,6 +66,8 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 ## When a build passes but tests never start
 
+Run `noctium test --match "six claims"` to select names containing those words, case-sensitive. No match fails. For a disposable node, `noctium localnet . --test "six claims"` needs a unique full name. Omit selectors for coverage, reports and saved evidence.
+
 `noctium test` checks replay support for the whole project before any source test runs. Even an entry outside your test sequence counts. After `PASS build`, look for `PASS unit` and the compiled replay result.
 
 ## Values that a dishonest prover changes

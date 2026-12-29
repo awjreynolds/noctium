@@ -23,6 +23,7 @@ printf '\ndef bad := SharedPrice.entrypoints[0]?\n' >>"$scratch/legacy"
 if author_form "$scratch/legacy"; then exit 1; fi
 echo 'PASS example tests reject direct entrypoint indexing'
 bash tests/owned.sh
+bash tests/project-selection.sh
 
 expect_failure() {
   refused "$report" "$report" "$cli" test "$project"

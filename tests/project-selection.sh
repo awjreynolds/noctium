@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source tests/refused.sh
+cli="$PWD/.lake/build/bin/noctium"
+mkdir -p build/experiments
+work=$(mktemp -d "$PWD/build/experiments/selection.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+project="$work/price project"
+cp -R examples/SharedPrice "$project"
+log="$work/output"
+
+"$cli" test "$project" --match "after stale" | tee "$log"
+grep -Eq '^PASS build .* \([0-9]+ ms\)$' "$log"
+grep -Fxq 'Selected 1 of 3 tests' "$log"
+grep -Fxq 'PASS state machine retry after stale update' "$log"
+grep -Fxq '1 passed, 0 failed' "$log"
+grep -Fq 'PASS compiled circuit replay (3 calls)' "$log"
+if grep -Fq 'compiled replay:' "$log"; then exit 1; fi
+"$cli" test "$project" --match price | tee "$log"
+grep -Fxq 'Selected 2 of 3 tests' "$log"
+grep -Fxq 'PASS unit reject stale price' "$log"
+grep -Fxq 'PASS property store the new price' "$log"
+grep -Fxq '2 passed, 0 failed' "$log"
+grep -Fq 'PASS compiled circuit replay (18 calls)' "$log"
+refused "$log" "$log" "$cli" test "$project" --match PRICE
+grep -Fq 'Selected 0 of 3 tests' "$log"
+grep -Fq 'no tests matched' "$log"
+echo 'PASS no match fails'
+
+refused "$log" "$log" "$cli" localnet "$project" --test "reject stale price" --save-evidence
+grep -Fq 'Usage: noctium localnet' "$log"
+refused "$log" "$log" "$cli" localnet "$project" --save-evidence --test "reject stale price"
+grep -Fq 'Usage: noctium localnet' "$log"
+refused "$log" "$log" "$cli" report "$project" --output "$work/report.json" --match price
+grep -Fq 'Usage: noctium report' "$log"
+test ! -e "$work/report.json"
+test ! -e "$project/localnet.txt"
+test ! -e "$project/keys"
+refused "$log" "$log" "$cli" localnet "$project" --test stale
+grep -Fq 'unknown localnet test' "$log"
+for name in "reject stale price" "store the new price" "retry after stale update"; do
+  grep -Fq "$name" "$log"
+done
+echo 'PASS localnet rejects a partial name and lists all tests'
+node --input-type=module - "$project" "$work" <<'JS'
+import assert from "node:assert/strict"
+import { recordSequence } from "./scripts/project-localnet.ts"
+const [, , project, work] = process.argv
+const selected = recordSequence(project, project, work, "reject stale price")
+assert.equal(selected.length, 1)
+assert.equal(selected[0].refused, true)
+process.env.NOCTIUM_LOCALNET_TEST = "reject stale price"
+assert.equal(recordSequence(project, project, work).length, 3)
+JS
+cat >> "$project/Tests.lean" <<'LEAN'
+
+#eval do
+  for (suite, query, reason) in [(tests, "stale", "unknown"), (tests ++ tests, "reject stale price", "ambiguous")] do
+    let .error message := localnetTest suite (some query) | throw (IO.userError "unexpected selection")
+    unless message.contains reason && tests.all (fun test => message.contains test.name) do
+      throw (IO.userError message)
+  try
+    Noctium.Testing.run tests "" "" (some "unused") (some "price")
+    throw (IO.userError "accepted filtered evidence")
+  catch e =>
+    unless e.toString.contains "saving evidence requires the full suite" do throw e
+  IO.println "PASS unknown and ambiguous names list the suite, filtered evidence refused"
+LEAN
+LEAN_PATH="$work:$PWD/.lake/build/lib/lean" lean "$project/Tests.lean" | tee "$log"
+grep -Fq 'PASS unknown and ambiguous names list the suite, filtered evidence refused' "$log"
