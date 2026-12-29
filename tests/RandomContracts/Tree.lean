@@ -1,8 +1,7 @@
-import Noctium.Frontend.Surface.Form
+import Noctium.Frontend.Surface.Tree
 import Noctium.Frontend.Surface.SourceText
 
 namespace RandomContracts
-open Noctium (Surface.Form)
 open Noctium.Surface
 
 inductive Tree where
@@ -116,6 +115,6 @@ partial def Tree.text : Tree → String
   | .node (.hash form) => hashText text form
   | .node (.aggregate form) => aggregateText text form
   | .node (.control form) => controlText text form
-  | .node (.curve _) => unprinted "curve"
+  | .node (.curve _) | .node .unknown => unprinted "curve"
 
 end RandomContracts
