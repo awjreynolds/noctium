@@ -265,6 +265,7 @@ class ScriptTests(unittest.TestCase):
         "scripts/proofs/replay-either-key-localnet.sh": 2,
         "scripts/proofs/replay-sdk-host-conformance.py": 1,  # Refuses these targets.
         "scripts/replay-native-220.py": 1,  # Looks for retained input files.
+        "scripts/random_contracts.py": 1,
         "scripts/run-c-programs.py": 1,  # Its own checkout.
         "scripts/zkir/bootstrap-native.mjs": 3,  # The pinned ZKIR tool, one per revision.
     }

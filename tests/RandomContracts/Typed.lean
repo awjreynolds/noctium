@@ -200,7 +200,7 @@ def digestNative (value : Typed .native) : Typed (.bytes 32) :=
 
 def digestVector (algorithm : VectorHash) (values : List (Typed type)) : Typed (.bytes 32) :=
   {tree := .node (.hash (.vector algorithm (values.map (·.tree)))), secret := values.any (·.secret)
-   meaning := fun environment => 
+   meaning := fun environment =>
      let parts := values.map fun value => match value.meaning environment with
        | .number number => .bytes (Meaning.littleEndian 32 number)
        | other => other
@@ -218,7 +218,7 @@ def assertThen (condition : Typed .bool) (message : String) (body : Typed type) 
    meaning := fun environment => (condition.meaning environment).either
        (body.meaning environment) .fails}
 
-def disclose (value : Typed type) : Typed type := 
+def disclose (value : Typed type) : Typed type :=
   {tree := control (.disclose value.tree), meaning := value.meaning}
 
 def published (value : Typed type) : Typed type := if value.secret then value.disclose else value

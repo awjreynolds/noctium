@@ -2,8 +2,8 @@
   "sources": "d1040968c2639e63279f6ec2880c20fc2af6038fc01803d57417de32333d7834",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "ce4feb426f963d870cc4467c46c2dd949cba002bafb179626b5a5a7103004ca1",
-    "docs/ROADMAP.md": "df74a8592af6b3212d10e23779b88a5e4287c0c395aac1d2ce28017e154e6294",
+    "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
+    "docs/ROADMAP.md": "c868c881206cd5bc1249a9e86f94b7c066b2b2923b642fa70784ede2f37d9d0d",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
     "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
@@ -27,7 +27,7 @@
     "docs/compatibility/native-live-recipes.json": "82ffa7f44a64391d161da5cc4efe2cb039a011982867ffc69fb73441e4bbfbad",
     "docs/compatibility/native-local-recipes.json": "2eb4a0f24995ca1b58e371bb447866a8977df7f38a34912302c3f8b0e2070578",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
-    "docs/compatibility/zkir-overloads.md": "da1e8e6e67f707d77173c31a404c4c757a1293506ceff59a0865ba0d4282a986",
+    "docs/compatibility/zkir-overloads.md": "8e06e852e77ed0d04ce7c592556b9724b52c7f1e7f1994cbc70619e09ac8d6f6",
     "docs/designs/architecture.md": "d37ced7fea444e01124c1fd1bd3c5e368d6f946f5c8018a96f25fd617d804697",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
     "docs/designs/foreign-types.md": "97260a0b2a956cbbe7bfdb8fe20dc3901aeda1b36a82a932aa3dcffca4b8681a",
@@ -129,7 +129,7 @@
     "docs/development/packed-composite-returns.md": "4975c40fff6b7a70a4e73afb5a724a919c55b444a89c1892f2bae4b4a1971c6e",
     "docs/development/paused-hosts.md": "4c78222c622ae3272910d1cee9cb085299b41203e34e2d67a4cfa394e83345d8",
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
-    "docs/development/portable-artifacts.md": "02d96e2e6e4eb0cc75d18a336d2bb35030fb369cdccd012f592e290b457b2abb",
+    "docs/development/portable-artifacts.md": "d561cec59bc59dcc176fc3d5f438ee2a87eee19793fdcdddd231a2c74404ef48",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
     "docs/development/private-claim-deployment-audit.md": "370913c3544d8c4daead5bed3fbfe2ee3c3d09ca1697b8199de2f82d8237f0ec",
     "docs/development/private-claim-hosts.md": "6e5d904108804fd53c7a40ce36350338056faeaeff8184007038220a7a0a584c",
@@ -171,25 +171,25 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/guide/README.md": "71baade51deca7a1df6e064123e8fcb27fea2ae15f046d8b587c844d8b892c36",
-    "docs/guide/audit.md": "47d6c507a281f8b452f726df69bb6c0aa78ee35a7cecad9f0ae63ee7e46de828",
+    "docs/guide/README.md": "e3d293d551359613a10eeaee729f06329d2b10edd33ef021d4d3f6f16a297b09",
+    "docs/guide/audit.md": "bd77037d3b4d58fb70ac21bdd15209d304149feee796e22e0ca13ad07124cba4",
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
-    "docs/guide/cheat-sheet.md": "04d869c4be3ca8da6aeb06100a274d17050b7566a7a4913e61c0596cc0082ee9",
+    "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
     "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
-    "docs/guide/limits.md": "ebab034da9c26c6b371f47c955ac27f6bb4d13204bdcab5b53692599bdb8531f",
-    "docs/guide/localnet.md": "c7c5fe7d4f1ac5b22715492e3a563d60e3f14119ec1ea99913d986d59ffa826d",
+    "docs/guide/limits.md": "3b82a5da591c9c75aa2272acb312842e62ca1588205d578247f45ae3627dd21a",
+    "docs/guide/localnet.md": "a80760748289b8de8957ba97896bfed1de359384de875c032a2862a3171f3e58",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "108e244a91f9dd960a74c63f3daee6f5ff444a3c042e425fff2a910e611ebe0a",
+    "docs/guide/proof.md": "a0d48c7246ba2ba241df89dff4495027d91a5b56a1a893539ce136cc2756a291",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "0f33aea477f57154d5a6b44e72a6ab13c03b8c74c897ba76b5029a3b4092ff1d",
+    "docs/guide/testing.md": "8fa5d6a703b51e5df815d01b60a53953a16efcd791d9d1883ec2f8ec406f39bf",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/generic-scalar-preservation.md": "d1c188ad36147952a45e055ab91536a5981f9882006479a65f5e661044ec3728",
+    "docs/research/generic-scalar-preservation.md": "ff0123dde530f53d2eb33b593013d63742920a134d9c729913c51815b657c094",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
     "docs/research/lean-proof-audit-chain.md": "3c887912e4de9f0359c33a2643f3263100df8ae94fb70712de04fe49524e0dc3",
     "docs/research/lean4-frontend-boundary.md": "e584aa6afdedf97d4cfd9fc8e692c78ca95e810354b1740d5283b51032552433",
@@ -718,7 +718,7 @@
     "tests/compact/bounded-fab-hash-commit.mjs": "3380a2985a416c21a8fedadad43be624f743c6330668a838a3d5b29ccd61bd67",
     "tests/compact/caller-artifact.mjs": "f6936a6935d6cb8fa9cdebbb941fdf5ca505d95aa3b07f7a8391a4eacdd52e04",
     "tests/compact/checkpoint-artifact.mjs": "a81264f296fed8c9b591ad9dee58286a652da61f4d25f053297d42004f2c90a0",
-    "tests/compact/comparisons.json": "e0d8f2f4c364b7bf6642475817a1829950f5d5b5288471db5b9c11601c6cda5a",
+    "tests/compact/comparisons.json": "727e63fa6845560449b9ebba22cefa9fcba0b06794466f8bbe710f636538ac9d",
     "tests/compact/composite-either-nested-maybe-cases.json": "580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12",
     "tests/compact/constructor-merkle.mjs": "5963670e4fa4dc58868da327e517ae015334dd9399367582308548a05564346a",
     "tests/compact/curve25519-non-generator.mjs": "9175b5b6f3eb81e772722560292363f5132ebdbb1e02bf268d476b9d879bea1c",
@@ -6848,12 +6848,6 @@
       "digest": "e7341113978a94a1cf21d9a3a260b3273033a0321042a644ab2ed62458ca5f8c"
     },
     {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Form.lean@03ac2f585f7a",
-      "step": "R6-core",
-      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
-      "digest": "03ac2f585f7abc3e5cc171d8d8255b7d63ee07d9f0f1acc782bbba24c753dc23"
-    },
-    {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Hashes.lean@65c9756324f4",
       "step": "R6-core",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
@@ -7368,6 +7362,84 @@
       "step": "R6-i0",
       "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
       "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeBounds.lean@8196272c2a9e",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "8196272c2a9e38a537cb9d879372e827e895dff6b9ca93003c3115ddeca788c9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/BytesWire.lean@f6d4bc38f975",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "f6d4bc38f9759043ac48e61223aaece9b97737a30b1b1358025b279b3ee96dcf"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/ControlCommitment.lean@5c31f0a13664",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "5c31f0a13664b73b64be25da5c196bbe09b0918e73e893c23218633bee80911e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/ControlScope.lean@1c643f2d92b3",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "1c643f2d92b3e22168429b9f9adc6f552e9ac44bc26e25b4e653d4acbcfb23a9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberArithmetic.lean@92e556c6ab24",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "92e556c6ab240c370ef4cc20e75c0d66c2e833df7c3d87d3dab8af47f3985a07"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberCast.lean@fc7f6d780264",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "fc7f6d780264332a344696296a4ec5df1110c6bedfb542689dfc4a0bc86868ac"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberChoice.lean@372bdaf031e3",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "372bdaf031e3aa7949435d2dce4f1ea80157d9b41390bee582e3cb612f122ce7"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/NumberJoin.lean@b2ae6747da21",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "b2ae6747da2122ed3accbcb66be0f754cb4a9f058a3005ee3486075f2c68033a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/StatementAction.lean@2ac9e2e5ab0f",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "2ac9e2e5ab0fc6b26f037f7ce9d2d579f7769dd5da93b67b7791e2f9e052cc76"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Totality.lean@83b9203720fb",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "83b9203720fbd61ca42fd39297020d70e3b3a864ce0857a5a74b6331ee31f955"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Tree.lean@fd15a12a25c4",
+      "step": "R6-core",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "fd15a12a25c45f29c19655317c574a0f166ef20a7b41867179bd26e6a6476fb4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#Noctium/Verification/BoundedScalarsRelation.lean@2c4fa2ec1865",
+      "step": "R6-e",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "2c4fa2ec1865a556b95a793bed85d9e3680f3cb09e0f41285403a8dfeaedbed2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#Noctium/Verification/RangeDedup.lean@3a865b3a0d58",
+      "step": "R6-e",
+      "reason": "This delivery adds or changes the file. The step did not run on it.",
+      "digest": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8"
     }
   ]
 }
