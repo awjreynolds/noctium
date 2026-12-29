@@ -492,6 +492,8 @@ fn operation_name(step: &Instruction) -> &'static str {
         ListReset { .. } => "listReset",
         EmitEvent { .. } => "emitEvent",
         BlockTimeCompare { .. } => "blockTimeCompare",
+        RequireContractCaller { .. } => "requireContractCaller",
+        ClaimContractCall { .. } => "claimContractCall",
         _ => "unsupported",
     }
 }
@@ -607,19 +609,29 @@ fn run() -> Result<()> {
     let mut limits = BTreeSet::new();
     let ops = operations(Path::new(dir), &mut limits)
         .context("malformed artifact or plan/circuit mismatch")?;
-    if command == "internal-pair" && (rest.is_empty() || rest == ["--changes"]) {
-        return pair::run(&ops, &limits, !rest.is_empty());
-    }
     if command == "cost" {
         return cost(&ops, rest);
+    }
+    let pair_only: BTreeSet<_> = limits
+        .iter()
+        .filter(|limit| pair::only_in_pairs(limit))
+        .filter_map(|limit| limit.split_once(": "))
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let suite = command == "replay" || command == "check-tests";
+    if suite || command == "replay-pairs" {
+        limits.retain(|limit| !pair::only_in_pairs(limit));
     }
     ensure!(
         limits.is_empty(),
         "unsupported native replay: {}",
         limits.into_iter().collect::<Vec<_>>().join(", ")
     );
-    if command == "check-replay" && rest.is_empty() {
+    if (command == "check-replay" || command == "check-tests") && rest.is_empty() {
         return Ok(());
+    }
+    if command == "replay-pairs" && rest.is_empty() {
+        return pair::run(&ops);
     }
     let prove = command == "prove-one" && rest.is_empty();
     let summary = rest == ["--summary"];
@@ -674,6 +686,11 @@ fn run() -> Result<()> {
         ensure!(
             matches.next().is_none(),
             "call {} ambiguous operation",
+            index + 1
+        );
+        ensure!(
+            !pair_only.contains(name),
+            "call {} {name} runs only in a pair, use callPair or refusePair",
             index + 1
         );
         let Operation {
@@ -734,7 +751,11 @@ fn run() -> Result<()> {
             .iter()
             .all(|row| !matches!(row, Record::Call(call) if !call.refused))
     {
-        dishonest::report(ops.keys(), &tallies)?;
+        for name in &pair_only {
+            println!("{name}: runs only in a pair, not checked here");
+        }
+        let alone = ops.keys().filter(|name| !pair_only.contains(*name));
+        dishonest::report(alone, &tallies)?;
         if summary {
             eprintln!("{}", serde_json::to_string(&tallies)?);
         }

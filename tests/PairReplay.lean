@@ -1,10 +1,13 @@
 import tests.PairContracts
+import tests.PairFeatures
 import Noctium.Testing.Pair
 
 open Noctium.Testing
 
 test_interface Vault
 test_interface Token
+test_interface Shares
+test_interface Shop
 
 private def key (n : Nat) := List.replicate 32 n
 
@@ -12,6 +15,8 @@ private def account (n : Nat) :=
   (Noctium.EntryPointHash.sha256Bytes ⟨((key n).map UInt8.ofNat).toArray⟩).map UInt8.toNat
 
 private def deposit (n o : Nat) := Vault.deposit (key 1) o (account 1) n
+private def silent (n o : Nat) := Vault.silent (key 1) o (account 1) n
+private def generous (n o : Nat) := Vault.generous (key 1) o (account 1) n
 private def withdraw (n o : Nat) := Vault.withdraw (key 1) o (account 1) n
 private def move (s r n : Nat) := Token.transfer (key s) (account s) (account r) n
 private def transfer := Noctium.EntryPointHash.hash "transfer"
@@ -38,18 +43,51 @@ private def trial (message : String) (first : Action Vault) (second : Option (Le
   let c ← callPair b (withdraw 5 319837251) (leg 319837251 (move 3 1 5))
   books c 15 85 15
 
-private def cases : List (Check Unit) :=
+private def buy (total amount nonce promised opening : Nat) :=
+  Shop.buy (buyer := key 7) (amount := amount) (nonce := nonce) (promised := promised)
+    (opening := opening) (newTotal := total)
+
+private def mint (amount nonce : Nat) := Shares.mint (key 7) amount nonce
+
+private def shopping : Check Unit := do
+  let shares ← atAddress (key 4) (Shares.deploy (key 5))
+  let shop ← atAddress (key 5) (Shop.deploy (key 4) (Desk_sold := 0))
+  let a ← callPair (← pair shop shares) (buy 5 5 1 5 11) (leg 11 (mint 5 1))
+  unless Shares.mint.minted a.right == some 5 do throw "result"
+  let b ← refusePair a "unmatched claim: results" (buy 10 5 2 6 12) (leg 12 (mint 5 2))
+  let c ← refusePair b "Shares.mint: nonce used" (buy 10 5 1 5 13) (leg 13 (mint 5 1))
+  unless Shop.Desk_sold c.left == some 5 do throw "wallet rollback"
+  let d ← callPair c (buy 12 7 2 7 14) (leg 14 (mint 7 2))
+  unless Shop.Desk_sold d.left == some 12 do throw "wallet commit"
+  unless Shares.shares d.right (key 7) == some 7 do throw "shares"
+  let e ← callPair d (Shop.gift (key 7) 9 3 15) (leg 15 (mint 9 3))
+  unless Shop.Desk_sold e.left == some 12 do throw "unused wallet"
+
+private def twice : Check Unit := do
+  warp 200
+  discard (callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20)))
+  modify fun state => { state with seconds := none }
+  discard (callPair (← initial) (deposit 7 13) (leg 13 (move 1 3 7)))
+
+private def cases : List (String × Check Unit) :=
   let child := leg 12 (move 1 3 5)
   let probe := fun address selector twice => Vault.probe address selector twice 110 (account 1) 5 12
-  [trial "unmatched claim" (deposit 5 12) missing,
-   trial "unmatched claim" (probe (key 6) transfer false) child,
-   trial "unmatched claim" (probe (key 4) (key 7) false) child,
-   trial "unmatched claim" (deposit 5 12) (leg 12 (move 1 3 6)),
-   trial "unmatched claim" (deposit 5 12) (leg 12 (move 3 1 5)),
-   trial "unmatched claim" (deposit 5 12) (leg 17 (move 1 3 5)),
-   trial "duplicate claim" (probe (key 4) transfer true) child,
-   trial "Token.transfer: balance" (deposit 81 12) (leg 12 (move 1 3 81)),
-   trial "Vault.withdraw: excess" (withdraw 21 12) (leg 12 (move 3 1 21))]
+  [("missing", trial "unmatched claim: no call" (deposit 5 12) missing),
+   ("address", trial "unmatched claim: address" (probe (key 6) transfer false) child),
+   ("selector", trial "unmatched claim: selector" (probe (key 4) (key 7) false) child),
+   ("amount", trial "unmatched claim: arguments" (deposit 5 12) (leg 12 (move 1 3 6))),
+   ("direction", trial "unmatched claim: arguments" (deposit 5 12) (leg 12 (move 3 1 5))),
+   ("opening", trial "unmatched claim: opening" (deposit 5 12) (leg 17 (move 1 3 5))),
+   ("duplicate", trial "duplicate claim" (probe (key 4) transfer true) child),
+   ("balance", trial "Token.transfer: balance" (deposit 81 12) (leg 12 (move 1 3 81))),
+   ("parent", trial "Vault.withdraw: excess" (withdraw 21 12) (leg 12 (move 3 1 21))),
+   ("shopping", shopping),
+   ("two deployments", twice),
+   ("credit without a claim", trial "Token.transfer: balance" (silent 81 12) (leg 12 (move 1 3 81))),
+   ("credit alone", trial "unmatched claim: no call" (silent 81 12) missing),
+   ("other child refused", trial "Token.transfer: balance" (deposit 5 12) (leg 99 (move 1 2 101))),
+   ("wrong opening hides a gift",
+     trial "unmatched claim: arguments" (generous 20 12) (leg 13 (move 1 3 20)))]
 
 private def reason (check : Check Unit) : String :=
   match (unit "pending" check).result with
@@ -57,14 +95,47 @@ private def reason (check : Check Unit) : String :=
   | .ok _ => "unexpected success"
 
 #guard reason (trial "Token.transfer: balance" (withdraw 21 12) (leg 12 (move 3 1 21))) ==
-  "unexpected refusal: Vault.withdraw: excess"
+  "expected refusal: Token.transfer: balance, actual: Vault.withdraw: excess"
 #guard reason (trial "Token.transfer: bal" (deposit 81 12) (leg 12 (move 1 3 81))) ==
-  "unexpected refusal: Token.transfer: balance"
-#guard reason (trial "unmatched claim" (deposit 5 12) missing) == "pair pending native replay and changed values"
-#guard reason (trial "unmatched claim" (deposit 5 12) (leg 0 (move 1 3 5))) == "invalid child opening"
+  "expected refusal: Token.transfer: bal, actual: Token.transfer: balance"
+#guard reason (trial "unmatched claim: no call" (deposit 5 12) missing) ==
+  "pair pending native replay and changed values"
+#guard (reason (trial "unmatched claim" (deposit 5 12) missing)).startsWith
+  "name the part of the claim that differs"
+#guard reason (trial "unmatched claim: opening" (deposit 5 12) (leg 0 (move 1 3 5))) ==
+  "invalid child opening"
+
+private def detached : Check Unit := do
+  discard (liftM ((trial "unmatched claim: no call" (deposit 5 12) missing).run' #[]))
+
+#guard (reason detached).startsWith "a pair waits for its native replay"
+
+private def mixed : Check Unit := do
+  let p ← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))
+  discard (call p.right (move 1 3 1))
+
+#guard reason mixed == "use separate tests for pairs and for calls of one contract"
+
+private def prepared : Check (Snapshot Token) := do
+  return (← callPair (← initial) (deposit 20 11) (leg 11 (move 1 3 20))).right
+
+private def continued := sequences "after a pair" prepared {
+  seed := 1, runs := 1, depth := 1
+  calls := [fun _ => move 1 3 1]
+  invariants := [("any", fun _ => Bool.true)]
+}
+
+#guard (match continued.result with | .error message => message | .ok _ => "").startsWith
+  "deploy a fresh contract for sequences"
+
+private def lateFailure : Check Unit := do
+  trial "unmatched claim: opening" (deposit 5 12) (leg 12 (move 1 3 5))
+  throw "late"
+
+#guard (unit "late" lateFailure).records.2.size == 3
 
 def main : IO Unit := do
-  for check in cases do
-    match check.run #[] with
-    | .error message => throw (IO.userError message)
-    | .ok (_, rows) => IO.println (Lean.Json.arr (rows.map fun r => if (r.json.getObjValAs? String "expected").toOption == some "accepted" then r.json.setObjVal! "changes" (.arr (r.changes ()).toArray) else r.json)).compress
+  for (label, check) in cases do
+    let (outcome, state) := check.recorded { calls := #[] }
+    if let .error message := outcome then throw (IO.userError s!"{label}: {message}")
+    IO.println (Lean.Json.mkObj [("label", .str label), ("trace", .arr (pairTrace state.calls))]).compress

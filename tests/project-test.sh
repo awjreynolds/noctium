@@ -98,8 +98,4 @@ for suite in tests/ReplayCollections tests/ReplayPrivate; do
   grep -Fq 'PASS compiled circuit replay (3 calls)' "$report"
 done
 python3 -B tests/project-pair.py
-cp tests/PairContracts.lean "$project/Contract.lean"
-printf 'import Contract\nimport Noctium.Testing\nopen Noctium.Testing\ndef tests := [unit "pair" (pure ())]\n' >"$project/Tests.lean"
-expect_failure 'operation claimcontractcall'
-grep -Fq 'No source tests ran' "$report"
 printf '%s\n' 'Project tests passed for source execution, contract faults and broken projects.'

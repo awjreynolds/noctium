@@ -216,6 +216,14 @@ pub fn replay_pair(
     judge(&actions, &state, shared, &expected)
 }
 
+pub fn result_fields(execution: &crate::Execution) -> Result<Vec<transient_crypto::curve::Fr>> {
+    let mut fields = Vec::new();
+    for (_, value) in execution.returns() {
+        fields.extend(crate::value::encoding::call_fields(value)?);
+    }
+    Ok(fields)
+}
+
 pub fn root_opening() -> Result<transient_crypto::curve::Fr> {
     nonzero_random(&mut OsRng)
 }

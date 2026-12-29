@@ -171,7 +171,8 @@ class TokenGuide(unittest.TestCase):
         "state": ["lean", "sh"],
         "privacy": ["lean", "sh"],
         "checks": ["lean", "sh", "sh"],
-        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests"],
+        "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests",
+                    "lean pair", "lean pair tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "allowance": ["lean allowance", "lean allowance tests"],
         "proof": ["lean import", "lean append", "sh"],
@@ -188,6 +189,11 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/owner.md").read_text()))
         self.assertEqual(fences["lean"], (ROOT / "examples/Owned/Contract.lean").read_text())
         self.assertEqual(fences["lean tests"], (ROOT / "examples/Owned/Tests.lean").read_text())
+
+    def test_pair_sources(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/testing.md").read_text()))
+        self.assertEqual(fences["lean pair"], (ROOT / "tests/PairVault/Contract.lean").read_text())
+        self.assertEqual(fences["lean pair tests"], (ROOT / "tests/PairVault/Tests.lean").read_text())
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -238,7 +244,8 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
-                    if kind in ("lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests"):
+                    if kind in ("lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
+                                "lean pair", "lean pair tests"):
                         continue
                     if name == "owner" and index >= 4:
                         continue

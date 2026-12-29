@@ -114,3 +114,36 @@ fn only_a_type_with_one_value_has_nothing_to_change() {
         assert_eq!(has_one_value(&ScalarType::parse(ty).unwrap()), one, "{ty}");
     }
 }
+
+#[test]
+fn only_a_read_without_any_use_beside_its_activity_mask_is_unused() {
+    let guarded = serde_json::json!([
+        {"op": "public_input", "guard": "%on", "output": "%input_caller"},
+        {"op": "cond_select", "bit": "%on", "a": "%input_caller", "b": "0x00", "output": "%v0"},
+        {"op": "test_eq", "a": "%input_caller", "b": "%v0", "output": "%v1"},
+        {"op": "assert", "cond": "%v1"}
+    ]);
+    let found = |steps: &serde_json::Value| unused_reads(steps).contains("caller");
+    assert!(found(&guarded));
+    assert!(found(&serde_json::json!([guarded[0]])));
+    for (step, field, value) in [
+        (1, "bit", "%off"),
+        (1, "op", "add"),
+        (1, "b", "0x01"),
+        (2, "op", "less_than"),
+        (2, "b", "%v9"),
+        (3, "op", "constrain_eq"),
+        (3, "cond", "%v0"),
+    ] {
+        let mut changed = guarded.clone();
+        changed[step][field] = value.into();
+        assert!(!found(&changed), "{step} {field}");
+    }
+    for name in ["%input_caller", "%v0", "%v1"] {
+        let mut used = guarded.clone();
+        used.as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"op": "assert", "cond": name}));
+        assert!(!found(&used), "{name}");
+    }
+}

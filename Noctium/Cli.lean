@@ -299,7 +299,7 @@ private def testProject (install : Option Installation) (project : System.FilePa
       let status ← process install opts true #[s!"--root={project}", "-o", (dir / "Contract.olean").toString]
       if status != 0 then return ← error s!"build failed for {input}"
       IO.println s!"PASS build {input}"
-      IO.println "Lean source tests and compiled circuit checks. No simulation, proof generation or ledger run."
+      IO.println "Lean source tests and compiled circuit checks. Pairs also pass the offline ledger rules. No proof, key or node."
       let path ← match install with
         | some i => pure i.library.toString
         | none => IO.Process.run {cmd := "lake", args := #["env", "printenv", "LEAN_PATH"]}

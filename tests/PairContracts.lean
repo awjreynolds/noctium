@@ -75,6 +75,21 @@ noctium_contract Vault where
     when twice claimContractCall(target, selector, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
     when add(old, amount) <= 4294967295 insert credits[user] := cast(UInt 32, add(old, amount))
   end
+  entry silent uses request where
+    read tokenAddress as target
+    read custody as keeper
+    assert eq(persistentHash32(secret), user), "wrong user"
+    when amount <= 50 claimContractCall(target, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
+    insert credits[user] := amount
+  end
+  entry generous uses request where
+    read tokenAddress as target
+    read custody as keeper
+    assert eq(persistentHash32(secret), user), "wrong user"
+    assert amount <= 1000, "limit"
+    claimContractCall(target, disclose(callCommitment(Token, "transfer", opening, [user, keeper, amount], [])))
+    insert credits[user] := cast(UInt 32, add(amount, uint(40)))
+  end
   entry withdraw uses request where
     read tokenAddress as target
     read custody as keeper

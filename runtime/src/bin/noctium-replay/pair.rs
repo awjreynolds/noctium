@@ -1,31 +1,34 @@
 use super::*;
 #[path = "pair_changes.rs"]
 mod changes;
+#[path = "pair_claims.rs"]
+mod claims;
 use base_crypto::{hash::HashOutput, time::Timestamp};
+use changes::Counts;
+use claims::{Child, Claim};
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::error::{EffectsCheckError, MalformedTransaction};
 use noctium_runtime::{
     Db, Execution,
     assembly::{
         CheckedNativeCall,
-        replay::{Verdict, replay_pair},
+        replay::{Verdict, replay_pair, result_fields},
     },
-    prepare_with_context,
+    input_fields,
 };
 use num_bigint::BigUint;
 use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, EntryPointBuf},
 };
-use transient_crypto::{curve::Fr, hash::transient_hash};
+use transient_crypto::curve::Fr;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Claim {
-    sequence: u64,
-    address: [u8; 32],
-    selector: [u8; 32],
-    fields: Vec<String>,
+struct EarlyRefusal {
+    kind: PreparationRefusal,
+    site: RefusalSite,
+    message: String,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +40,7 @@ struct Visit {
     after: Fields,
     wallet_after: Fields,
     claims: Vec<Claim>,
+    refusal: Option<EarlyRefusal>,
 }
 
 #[derive(Deserialize)]
@@ -71,35 +75,6 @@ fn field(text: &str) -> Result<Fr> {
     Fr::from_le_bytes(&n.to_bytes_le()).context("invalid field")
 }
 
-fn check_claims(execution: &Execution, claims: &[Claim]) -> Result<()> {
-    let mut actual = execution
-        .guaranteed
-        .iter()
-        .chain(execution.fallible.iter())
-        .flat_map(|t| t.effects.claimed_contract_calls.iter())
-        .map(|claim| claim.into_inner())
-        .collect::<Vec<_>>();
-    actual.sort_by_key(|row| row.0);
-    ensure!(claims.len() == actual.len(), "claim count");
-    for (i, (claim, (seq, target, selector, digest))) in claims.iter().zip(actual).enumerate() {
-        let fields = claim
-            .fields
-            .iter()
-            .map(|value| field(value))
-            .collect::<Result<Vec<_>>>()?;
-        ensure!(
-            !fields.is_empty()
-                && seq == i as u64
-                && claim.sequence == seq
-                && target.0.0 == claim.address
-                && selector.0 == claim.selector
-                && transient_hash(&fields) == digest,
-            "source and query claims differ"
-        );
-    }
-    Ok(())
-}
-
 struct State {
     contract: String,
     address: ContractAddress,
@@ -108,6 +83,13 @@ struct State {
 }
 
 impl Book {
+    fn name(&self) -> String {
+        match &self.visit {
+            Some(visit) => format!("{}.{}", self.contract, visit.operation),
+            None => self.contract.clone(),
+        }
+    }
+
     fn start(&self, ops: &Operations, previous: Option<State>) -> Result<State> {
         let address = ContractAddress(HashOutput(self.address));
         ensure!(self.address != [0; 32], "zero pair address");
@@ -135,7 +117,7 @@ impl Book {
                 && state.contract == self.contract
                 && state.wallet == self.wallet
                 && state.data.get_ref() == replay_state(plan, &self.before)?.get_ref(),
-            "pair starting state"
+            "pair starting state: use the state that the last callPair or refusePair returned"
         );
         Ok(state)
     }
@@ -155,6 +137,36 @@ impl Book {
         );
         Ok(state)
     }
+
+    fn call<'a>(
+        &'a self,
+        state: &State,
+        caller: Option<ContractAddress>,
+        seconds: Option<u64>,
+    ) -> Result<Source<'a>> {
+        let mut context = QueryContext::new(state.data.clone(), state.address);
+        context.call_context.caller = caller.map(PublicAddress::Contract);
+        if let Some(time) = seconds {
+            context.call_context.tblock = Timestamp::from_secs(time);
+        }
+        Ok(Source {
+            contract: &self.contract,
+            visit: self.visit.as_ref().context("missing pair visit")?,
+            before: &self.before,
+            wallet: &self.wallet,
+            context,
+            seconds,
+        })
+    }
+}
+
+struct Source<'a> {
+    contract: &'a str,
+    visit: &'a Visit,
+    before: &'a Fields,
+    wallet: &'a Fields,
+    context: QueryContext<Db>,
+    seconds: Option<u64>,
 }
 
 struct Prepared<'a> {
@@ -176,256 +188,312 @@ impl Prepared<'_> {
 }
 
 enum Outcome<'a> {
-    Ready(Prepared<'a>),
-    Failed(String),
+    Ready(Box<Prepared<'a>>),
+    Failed {
+        message: String,
+        label: &'static str,
+    },
 }
 
-fn prepare<'a>(
-    ops: &'a Operations,
-    book: &Book,
-    state: &State,
-    caller: Option<ContractAddress>,
-    seconds: Option<u64>,
-) -> Result<Outcome<'a>> {
-    let visit = book.visit.as_ref().context("missing pair visit")?;
-    prepare_visit(ops, book, visit, state, caller, seconds)
-}
+const BY_CIRCUIT: &str = "circuit assertion";
+const BEFORE_CIRCUIT: &str = "refused before the circuit";
 
-fn prepare_visit<'a>(
-    ops: &'a Operations,
-    book: &Book,
-    visit: &Visit,
-    state: &State,
-    caller: Option<ContractAddress>,
-    seconds: Option<u64>,
-) -> Result<Outcome<'a>> {
-    let name = format!("{}.{}", book.contract, visit.operation);
-    let op = ops.get(&name).context("unknown pair operation")?;
-    let plan = &op.plan;
-    let mut context = QueryContext::new(state.data.clone(), state.address);
-    context.call_context.caller = caller.map(PublicAddress::Contract);
-    if let Some(time) = seconds {
-        context.call_context.tblock = Timestamp::from_secs(time);
-    } else {
-        ensure!(
-            !plan
-                .operations
-                .iter()
-                .any(|step| operation_name(bare(step)) == "blockTimeCompare"),
-            "missing block time"
-        );
-    }
-    let env = environment(plan, &visit.inputs)?;
-    let execution =
-        prepare_with_context(plan, &visit.inputs, context.clone(), offline_parameters())?;
-    let refusal = match execution.preimage.check(op.circuit.as_ir()) {
-        Ok(_) => None,
-        Err(error) => {
-            ensure!(
-                error
-                    .chain()
-                    .any(|cause| cause.to_string() == "Failed direct assertion"),
-                "pair preimage fault"
-            );
-            Some(
-                execution
-                    .assertion_message()
-                    .context("missing pair assertion")?,
-            )
-        }
-    };
-    if let Some(host) = &op.witness {
-        let call = Call {
-            operation: visit.operation.clone(),
-            block_time_seconds: seconds,
-            inputs: visit.inputs.clone(),
-            before: book.before.clone(),
-            after: visit.after.clone(),
-            outputs: visit.outputs.clone(),
-            wallet: book.wallet.clone(),
-            wallet_after: visit.wallet_after.clone(),
-            refused: refusal.is_some(),
+impl Source<'_> {
+    fn as_call(&self, refused: bool) -> Call {
+        Call {
+            operation: self.visit.operation.clone(),
+            block_time_seconds: self.seconds,
+            inputs: self.visit.inputs.clone(),
+            before: self.before.clone(),
+            after: self.visit.after.clone(),
+            outputs: self.visit.outputs.clone(),
+            wallet: self.wallet.clone(),
+            wallet_after: self.visit.wallet_after.clone(),
+            refused,
             constructor: None,
             preparation_refusal: None,
             refusal_site: None,
             changes: None,
+        }
+    }
+
+    fn refused_early(&self, op: &Operation, error: &anyhow::Error) -> Result<String> {
+        let kind = error.downcast_ref::<PreparationRefusal>().copied();
+        let site = kind.and_then(|kind| refusal_site(&op.plan, error.downcast_ref()?, kind));
+        if let (Some(source), Some(kind), Some(site)) = (&self.visit.refusal, kind, site)
+            && source.kind == kind
+            && source.site == site
+        {
+            return Ok(source.message.clone());
+        }
+        let step = match error.downcast_ref::<PreparationOperation>() {
+            Some(step @ PreparationOperation::Step(index)) => {
+                format!("{step} {}", operation_name(&op.plan.operations[*index]))
+            }
+            Some(stage) => stage.to_string(),
+            None => PreparationOperation::Finalization.to_string(),
         };
-        host.check(&call, 1, &hex::encode(book.address))?;
-    } else {
+        let reason = kind.map_or_else(|| "unknown fault".into(), |kind| kind.to_string());
+        bail!("preparation failed: {step}: {reason} (source mismatch)")
+    }
+
+    fn prepare<'a>(&self, ops: &'a Operations) -> Result<Outcome<'a>> {
+        let name = format!("{}.{}", self.contract, self.visit.operation);
+        let op = ops.get(&name).context("unknown pair operation")?;
+        self.prepare_operation(op, &name)
+            .map_err(|error| anyhow::anyhow!("{name}: {error}"))
+    }
+
+    fn prepare_operation<'a>(&self, op: &'a Operation, name: &str) -> Result<Outcome<'a>> {
+        let plan = &op.plan;
+        let visit = self.visit;
+        let env = environment(plan, &visit.inputs)?;
+        let execution = prepare_replay(
+            plan,
+            &visit.inputs,
+            self.context.clone(),
+            offline_parameters(),
+            self.seconds.is_some(),
+        );
+        let failure = match &execution {
+            Err(error) => Some((self.refused_early(op, error)?, BEFORE_CIRCUIT)),
+            Ok(execution) => {
+                ensure!(visit.refusal.is_none(), "source refuses before the circuit");
+                circuit_refusal(execution, &op.circuit)?.map(|message| (message, BY_CIRCUIT))
+            }
+        };
+        if let Some(host) = &op.witness {
+            let address = hex::encode(self.context.address.0.0);
+            host.check(&self.as_call(failure.is_some()), 1, &address)?;
+        } else {
+            ensure!(
+                self.wallet == &visit.wallet_after,
+                "unexpected private state change"
+            );
+        }
+        if let Some((message, label)) = failure {
+            ensure!(
+                &visit.after == self.before
+                    && &visit.wallet_after == self.wallet
+                    && visit.outputs.is_empty()
+                    && visit.claims.is_empty(),
+                "failed pair candidate"
+            );
+            return Ok(Outcome::Failed {
+                message: format!("{name}: {message}"),
+                label,
+            });
+        }
+        let execution = execution?;
+        check(&execution, &op.circuit)?;
+        claims::check(&execution, &visit.claims)?;
+        let mut outputs = execution.returns_json();
+        for output in &plan.circuit.outputs {
+            outputs.insert(
+                output.name.clone(),
+                env.get(&output.name).context("pair output")?.public_json(),
+            );
+        }
         ensure!(
-            book.wallet.is_empty() && visit.wallet_after.is_empty(),
-            "unexpected pair wallet"
+            outputs == visit.outputs
+                && replay_state(plan, &visit.after)?.get_ref() == execution.after.state.get_ref(),
+            "pair candidate mismatch"
         );
+        Ok(Outcome::Ready(Box::new(Prepared {
+            execution,
+            context: self.context.clone(),
+            circuit: &op.circuit,
+        })))
     }
-    if let Some(message) = refusal {
-        ensure!(
-            visit.after == book.before
-                && visit.wallet_after == book.wallet
-                && visit.outputs.is_empty()
-                && visit.claims.is_empty(),
-            "failed pair candidate"
-        );
-        return Ok(Outcome::Failed(format!("{name}: {message}")));
-    }
-    check(&execution, &op.circuit)?;
-    check_claims(&execution, &visit.claims)?;
-    let mut outputs = execution.returns_json();
-    for output in &plan.circuit.outputs {
-        outputs.insert(
-            output.name.clone(),
-            env.get(&output.name).context("pair output")?.public_json(),
-        );
-    }
+}
+
+fn circuit_refusal(execution: &Execution, circuit: &CheckedCircuit) -> Result<Option<String>> {
+    let Err(error) = execution.preimage.check(circuit.as_ir()) else {
+        return Ok(None);
+    };
     ensure!(
-        outputs == visit.outputs
-            && replay_state(plan, &visit.after)?.get_ref() == execution.after.state.get_ref(),
-        "pair candidate mismatch"
+        error
+            .chain()
+            .any(|cause| cause.to_string() == "Failed direct assertion"),
+        "pair preimage fault"
     );
-    Ok(Outcome::Ready(Prepared {
-        execution,
-        context,
-        circuit: &op.circuit,
-    }))
+    let message = execution.assertion_message();
+    Ok(Some(message.context("missing pair assertion")?.into()))
+}
+
+const SUBSET: &str = "RealCallsSubsetCheckFailure";
+const UNIQUE: &str = "ClaimedCallsUniquenessFailure";
+
+fn ledger_refusal(verdict: &Verdict) -> Result<Option<&'static str>> {
+    let Verdict::Refused(error) = verdict else {
+        return Ok(None);
+    };
+    match error.as_ref() {
+        MalformedTransaction::EffectsCheckFailure(
+            EffectsCheckError::RealCallsSubsetCheckFailure(_),
+        ) => Ok(Some(SUBSET)),
+        MalformedTransaction::EffectsCheckFailure(
+            EffectsCheckError::ClaimedCallsUniquenessFailure(_),
+        ) => Ok(Some(UNIQUE)),
+        _ => bail!("unexpected ledger refusal"),
+    }
+}
+
+struct Judged<'a> {
+    expected: String,
+    label: &'static str,
+    calls: Option<(Box<Prepared<'a>>, Box<Prepared<'a>>, Fr)>,
 }
 
 impl Transaction {
-    fn replay(
-        &self,
-        ops: &Operations,
-        previous: Option<(State, State)>,
-        counts: Option<&mut changes::Counts>,
-    ) -> Result<(State, State, &'static str)> {
-        ensure!(
-            self.pair && self.left.address != self.right.address,
-            "invalid pair"
-        );
-        let (a, b) = previous.unzip();
-        let left = self.left.start(ops, a)?;
-        let right = self.right.start(ops, b)?;
+    fn judge<'a>(&self, ops: &'a Operations, left: &State, right: &State) -> Result<Judged<'a>> {
+        let refused = |expected: String, label| Judged {
+            expected,
+            label,
+            calls: None,
+        };
         let opening = self.opening.as_deref().map(field).transpose()?;
         ensure!(
             opening.is_some() == self.right.visit.is_some() && opening != Some(Fr::from(0u64)),
             "invalid child opening"
         );
-        let first = prepare(ops, &self.left, &left, None, self.seconds)?;
-        let second = match (&first, &self.right.visit) {
-            (Outcome::Ready(_), Some(_)) => Some(prepare(
-                ops,
-                &self.right,
-                &right,
-                Some(left.address),
-                self.seconds,
-            )?),
-            (Outcome::Failed(_), Some(_)) => bail!("visit after failed parent"),
-            (_, None) => None,
-        };
-        let (expected, label) = match (&first, &second) {
-            (Outcome::Failed(message), _) | (_, Some(Outcome::Failed(message))) => {
-                (message.as_str(), "circuit assertion")
+        let parent = match self.left.call(left, None, self.seconds)?.prepare(ops)? {
+            Outcome::Failed { message, label } => {
+                ensure!(self.right.visit.is_none(), "visit after failed parent");
+                return Ok(refused(message, label));
             }
-            (Outcome::Ready(parent), child) => {
-                let child = match child {
-                    Some(Outcome::Ready(call)) => {
-                        Some(call.call(opening.context("missing opening")?))
-                    }
-                    None => None,
-                    _ => bail!("failed child"),
-                };
-                match replay_pair(parent.call(Fr::from(0u64)), child)? {
-                    Verdict::Accepted => {
-                        ensure!(self.expected == "accepted", "unexpected pair acceptance");
-                        let Some(Outcome::Ready(child)) = &second else {
-                            bail!("accepted without child")
-                        };
-                        if let Some(counts) = counts {
-                            changes::check(
-                                self,
-                                ops,
-                                parent,
-                                child,
-                                opening.context("child opening")?,
-                                counts,
-                            )?;
-                        }
-                        return Ok((
-                            self.left.commit(left, Some(parent))?,
-                            self.right.commit(right, Some(child))?,
-                            "accepted",
-                        ));
-                    }
-                    Verdict::Refused(error) => match *error {
-                        MalformedTransaction::EffectsCheckFailure(
-                            EffectsCheckError::RealCallsSubsetCheckFailure(_),
-                        ) => ("unmatched claim", "RealCallsSubsetCheckFailure"),
-                        MalformedTransaction::EffectsCheckFailure(
-                            EffectsCheckError::ClaimedCallsUniquenessFailure(_),
-                        ) => ("duplicate claim", "ClaimedCallsUniquenessFailure"),
-                        _ => bail!("unexpected ledger refusal"),
-                    },
+            Outcome::Ready(parent) => parent,
+        };
+        let root = self.left.name();
+        let claims = &self.left.visit.as_ref().context("parent visit")?.claims;
+        ensure!(
+            !claims.is_empty(),
+            "{root} made no contract call claim. The ledger accepts it without a call to {}",
+            self.right.name()
+        );
+        let zero = Fr::from(0u64);
+        let Some(opening) = opening else {
+            let verdict = replay_pair(parent.call(zero), None)?;
+            let label = ledger_refusal(&verdict)?.context("the ledger accepts the parent alone")?;
+            return Ok(refused(unmatched(label, claims, None)?, label));
+        };
+        let leaf = self.right.name();
+        let inner = self
+            .right
+            .call(right, Some(left.address), self.seconds)?
+            .prepare(ops)?;
+        let child = match inner {
+            Outcome::Failed { message, label } => {
+                let child = Child::new(ops, &self.right, opening, None)?;
+                if let Some(parts) = claims::difference(claims, Some(&child))? {
+                    bail!("the refused {leaf} is not the call that {root} claims: {parts}");
                 }
+                let verdict = replay_pair(parent.call(zero), None)?;
+                ensure!(
+                    ledger_refusal(&verdict)? == Some(SUBSET),
+                    "the ledger accepts {root} without the refused {leaf}"
+                );
+                return Ok(refused(message, label));
             }
+            Outcome::Ready(child) => child,
         };
-        ensure!(self.expected == expected, "pair refusal mismatch");
+        ensure!(
+            child
+                .execution
+                .after
+                .effects
+                .claimed_contract_calls
+                .is_empty(),
+            "{leaf} makes a contract call claim. A pair has one parent and one child"
+        );
+        let verdict = replay_pair(parent.call(zero), Some(child.call(opening)))?;
+        let source = Child::new(ops, &self.right, opening, Some(&child.execution))?;
+        if let Some(label) = ledger_refusal(&verdict)? {
+            return Ok(refused(unmatched(label, claims, Some(&source))?, label));
+        }
+        ensure!(
+            claims::difference(claims, Some(&source))?.is_none(),
+            "accepted child differs from its claim"
+        );
+        Ok(Judged {
+            expected: "accepted".into(),
+            label: "accepted",
+            calls: Some((parent, child, opening)),
+        })
+    }
+
+    fn replay(
+        &self,
+        ops: &Operations,
+        previous: Option<(State, State)>,
+        counts: &mut Counts,
+    ) -> Result<(State, State, &'static str)> {
+        ensure!(
+            self.pair && self.left.address != self.right.address,
+            "invalid pair"
+        );
+        let deployed = self.left.constructor.is_some() && self.right.constructor.is_some();
+        let (a, b) = previous.filter(|_| !deployed).unzip();
+        let left = self.left.start(ops, a)?;
+        let right = self.right.start(ops, b)?;
+        let judged = self.judge(ops, &left, &right)?;
+        ensure!(
+            self.expected == judged.expected,
+            "pair refusal mismatch: expected {}, actual {}",
+            self.expected,
+            judged.expected
+        );
+        let name = format!("{} + {}", self.left.name(), self.right.name());
+        counts.verdict(&name, judged.label)?;
+        if let (Some((parent, child, opening)), Some(_)) = (&judged.calls, &self.changes) {
+            changes::check(self, ops, [parent, child], *opening, counts.sampled(&name))?;
+        }
+        let (parent, child) = judged.calls.map(|(a, b, _)| (a, b)).unzip();
         Ok((
-            self.left.commit(left, None)?,
-            self.right.commit(right, None)?,
-            label,
+            self.left.commit(left, parent.as_deref())?,
+            self.right.commit(right, child.as_deref())?,
+            judged.label,
         ))
     }
 }
 
-pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>, changed: bool) -> Result<()> {
-    ensure!(
-        limits
-            .iter()
-            .all(|limit| limit.ends_with(": operation claimcontractcall")),
-        "unsupported pair bundle"
-    );
+fn unmatched(label: &str, claims: &[Claim], child: Option<&Child>) -> Result<String> {
+    if label == UNIQUE {
+        return Ok("duplicate claim".into());
+    }
+    let parts = claims::difference(claims, child)?.context("ledger refuses a matching claim")?;
+    Ok(format!("unmatched claim: {parts}"))
+}
+
+pub(super) fn only_in_pairs(limit: &str) -> bool {
+    ["claimcontractcall", "requireContractCaller"]
+        .iter()
+        .any(|op| limit.ends_with(&format!(": operation {op}")))
+}
+
+pub(super) fn run(ops: &Operations) -> Result<()> {
     let rows: Vec<Transaction> =
         serde_json::from_reader(io::stdin().lock()).context("invalid pair input")?;
     ensure!(!rows.is_empty(), "empty pair trace");
-    let mut counts = changes::Counts::default();
-    let mut samples = BTreeMap::new();
+    let mut counts = Counts::default();
     let mut previous = None;
     let mut clock = None;
     let mut labels = Vec::new();
     for (index, row) in rows.iter().enumerate() {
+        if row.left.constructor.is_some() && row.right.constructor.is_some() {
+            clock = None;
+        }
         ensure!(row.seconds >= clock, "pair clock moved backwards");
         clock = row.seconds;
-        let sample = if changed && row.expected == "accepted" {
-            let key = |book: &Book| {
-                (
-                    book.contract.clone(),
-                    book.visit.as_ref().map(|v| v.operation.clone()),
-                )
-            };
-            let count = samples
-                .entry((key(&row.left), key(&row.right)))
-                .or_insert(0);
-            *count += 1;
-            if *count <= 4 {
-                counts.sampled += 1;
-                true
-            } else {
-                counts.unsampled += 1;
-                false
-            }
-        } else {
-            false
-        };
         ensure!(
-            !changed || sample || row.changes.is_none(),
-            "unexpected pair changes"
+            row.expected == "accepted" || row.changes.is_none(),
+            "changes after a refused pair"
         );
         let (left, right, label) = row
-            .replay(ops, previous, sample.then_some(&mut counts))
+            .replay(ops, previous, &mut counts)
             .map_err(|error| anyhow::anyhow!("pair {}: {error}", index + 1))?;
         previous = Some((left, right));
         labels.push(label);
     }
-    if changed {
-        counts.report()?;
-    }
-    println!("internal pair replay: {}", labels.join(", "));
-    Ok(())
+    counts.report(&labels)
 }

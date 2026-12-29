@@ -37,13 +37,24 @@ private def claimJson (claim : PendingCallClaim) : Json :=
   Json.mkObj [("sequence", toJson claim.sequence), ("address", toJson claim.address),
     ("selector", toJson claim.entryPointHash), ("fields", toJson (claim.commitmentFields.map toString))]
 
+private structure Failure where
+  request : Call
+  message : Option String
+  reason : String
+
 private structure Trial (contract : Contract) where
   candidate : Snapshot contract
   visit : Json
-  failure : Option String
+  failure : Option Failure
 
 private def rollback (before : Snapshot contract) : Snapshot contract :=
   { before with deployment := none, lastCall := none }
+
+private def earlyRefusal (request : Call) (ctx : EvalContext) (before : LedgerState)
+    (reason message : String) : Option Json := do
+  let kind ← preparationRefusal reason
+  let site ← request.refusalSite ctx before kind
+  return Json.mkObj [("kind", .str kind), ("site", site), ("message", .str message)]
 
 private def visit (before : Snapshot contract) (action : Action contract) (ctx : EvalContext) :
     Except String (Trial contract) := do
@@ -54,14 +65,17 @@ private def visit (before : Snapshot contract) (action : Action contract) (ctx :
   for (slot, key) in action.reads do
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
-  let action : Action contract := { action with request := ⟨op, inputs⟩ }
+  let request : Call := ⟨op, inputs⟩
+  let action : Action contract := { action with request }
   let mut candidate := rollback before
   let mut failure := none
+  let mut early := none
   let mut claims := #[]
   match op.runPendingLedger ctx inputs before.ledger with
   | .error reason =>
-    let some message := action.message ctx before.ledger reason | throw "pair evaluation failed"
-    failure := some s!"{contract.name}.{op.name}: {message}"
+    let message := action.message ctx before.ledger reason <|> preparationRefusal reason
+    failure := some ⟨request, message, reason⟩
+    early := message.bind (earlyRefusal request ctx before.ledger reason)
   | .ok result =>
     let mut wallet := before.wallet
     for (key, slot) in action.stages do
@@ -73,7 +87,7 @@ private def visit (before : Snapshot contract) (action : Action contract) (ctx :
     ("outputs", ← valuesJson ((candidate.lastCall.map Prod.snd).getD [])),
     ("after", ← stateJson candidate.ledger), ("walletAfter", ← valuesJson candidate.wallet),
     ("claims", .arr claims)]
-  return ⟨candidate, row, failure⟩
+  return ⟨candidate, early.elim row (row.setObjVal! "refusal"), failure⟩
 
 private def book (address : List Nat) (before committed : Snapshot contract)
     (trial : Option (Trial contract)) : Except String Json := do
@@ -87,68 +101,101 @@ private def book (address : List Nat) (before committed : Snapshot contract)
 private structure Variant (contract : Contract) where
   before : Snapshot contract
   action : Action contract
+  duplicate : _root_.Bool := Bool.false
 
-private def variants (v : Variant contract) : List (Variant contract) :=
-  let inputs := v.action.request.inputs
-  let changed := inputs.flatMap fun (name, value) =>
-    ((otherValues value).filter (· != value)).eraseDups.map fun other =>
-      let request := { v.action.request with inputs := updateAssoc name other inputs }
-      { v with action := { v.action with request } }
-  changed ++ ((changedStates v.before.ledger).filter (·.2 != v.before.ledger)).map fun (_, ledger) =>
-    { v with before := { v.before with ledger } }
+private def distinctValues (value : Value) : List Value :=
+  ((otherValues value).filter (· != value)).eraseDups
 
-private def rerun (v : Variant contract) (ctx : EvalContext) : Except String Json := do
-  let .ok t := visit v.before v.action ctx | do
-    let inputs ← valuesJson v.action.request.inputs
-    let before ← stateJson v.before.ledger
-    let row := Json.mkObj [("operation", .str v.action.request.entry.name), ("inputs", inputs),
-      ("outputs", .mkObj []), ("after", before), ("walletAfter", ← valuesJson v.before.wallet),
-      ("claims", .arr #[])]
-    return Json.mkObj [("before", before), ("visit", row), ("refused", .null)]
-  return Json.mkObj [("before", ← stateJson v.before.ledger), ("visit", t.visit),
-    ("refused", toJson t.failure.isSome)]
+private def Variant.withInputs (v : Variant contract) (inputs : EvalEnv) : Variant contract :=
+  { v with action := { v.action with request := { v.action.request with inputs } } }
 
-private def replaceInput (v : Variant c) (name : String) (other : Value) : Variant c :=
-  let request := { v.action.request with inputs := updateAssoc name other v.action.request.inputs }
-  { v with action := { v.action with request } }
+private def Variant.withInput (v : Variant contract) (name : String) (other : Value) : Variant contract :=
+  v.withInputs (updateAssoc name other v.action.request.inputs)
+
+private def Variant.withLedger (v : Variant contract) (ledger : LedgerState) : Variant contract :=
+  { v with before := { v.before with ledger } }
+
+private def Variant.around (v : Variant contract) (ctx : EvalContext) : List (Variant contract) :=
+  let given := (changedInputs v.action.request.inputs).map fun (_, inputs) => v.withInputs inputs
+  let stored := (v.action.reads.map Prod.snd).eraseDups.flatMap fun key =>
+    ((v.before.wallet.lookup key).elim [] distinctValues).map fun other =>
+      { v with before := { v.before with wallet := updateAssoc key other v.before.wallet } }
+  let starts := ((changedStates v.before.ledger).filter (·.2 != v.before.ledger)).map (v.withLedger ·.2)
+  let duplicates := (v.action.request.duplicateStates ctx v.before.ledger contract.state).map fun (_, ledger) =>
+    { v.withLedger ledger with duplicate := Bool.true }
+  given ++ stored ++ starts ++ duplicates
+
+private def Variant.rerun (v : Variant contract) (ctx : EvalContext) : Except String Json := do
+  let trial ← visit v.before v.action ctx
+  let unjudged := trial.failure.any fun failure =>
+    failure.reason.startsWith "unsupported" || failure.reason == "missing execution block time"
+  return Json.mkObj [("before", ← stateJson v.before.ledger), ("wallet", ← valuesJson v.before.wallet),
+    ("visit", trial.visit), ("duplicate", toJson v.duplicate),
+    ("refused", if unjudged then .null else toJson trial.failure.isSome)]
 
 private def pairChanges (p : PairState parent child) (first : Action parent) (second : Leg child)
-    (ctx : EvalContext) : List Json := Id.run do
-  let a : Variant parent := ⟨p.left, first⟩
-  let b : Variant child := ⟨p.right, second.action⟩
+    (ctx : EvalContext) : List Json :=
+  let a : Variant parent := { before := p.left, action := first }
+  let b : Variant child := { before := p.right, action := second.action }
   let right := { ctx with ownContractAddress := some p.target, caller := some (.contract p.root) }
-  let encode := fun x y =>
-    match rerun x ctx, rerun y right with
-    | .ok l, .ok r => Json.mkObj [("left", l), ("right", r)]
+  let encode := fun (x : Variant parent) (y : Variant child) (opening : Nat) =>
+    match x.rerun ctx, y.rerun right with
+    | .ok l, .ok r => Json.mkObj [("left", l), ("right", r), ("opening", .str (toString opening))]
     | _, _ => Json.null
-  let xs := variants a
-  let ys := variants b
-  let mut rows := (xs.map (encode · b)) ++ (ys.map (encode a ·))
-  for (name, value) in first.request.inputs do
-    if second.action.request.inputs.lookup name != some value then continue
-    for other in ((otherValues value).filter (· != value)).eraseDups do
-      rows := encode (replaceInput a name other) (replaceInput b name other) :: rows
-  return rows
+  let openings := (distinctValues (.native second.opening)).filterMap fun
+    | .native n => if n == 0 then none else some n
+    | _ => none
+  let alone := (a.around ctx).map (encode · b second.opening) ++
+    (b.around right).map (encode a · second.opening) ++ openings.map (encode a b ·)
+  let together := first.request.inputs.flatMap fun (name, value) =>
+    let shared := (second.action.request.inputs.filter (·.2 == value)).flatMap fun (peer, _) =>
+      (distinctValues value).map fun other =>
+        encode (a.withInput name other) (b.withInput peer other) second.opening
+    let opened := if value == .native second.opening then
+      openings.map fun n => encode (a.withInput name (.native n)) b n else []
+    shared ++ opened
+  alone ++ together
+
+private def refusalText (ctx : EvalContext) (before : Snapshot contract) (trial : Trial contract) :
+    Except String (Option String) := do
+  let some { request, message, reason } := trial.failure | return none
+  let name := s!"{contract.name}.{request.entry.name}"
+  match message with
+  | some message => return some s!"{name}: {message}"
+  | none =>
+    let span := request.failureSpan ctx before.ledger
+    throw s!"{name}: {request.privateFailure span reason}\n  at {span.file}:{span.line}:{span.column}"
+
+private def checkExpected (expected actual : Option String) : Except String Unit :=
+  match expected, actual with
+  | none, some actual => throw s!"unexpected refusal: {actual}"
+  | some wanted, some actual =>
+    if wanted == actual then return else throw s!"expected refusal: {wanted}, actual: {actual}"
+  | some wanted, none => do
+    if wanted == "unmatched claim" then
+      throw "name the part of the claim that differs, for example \"unmatched claim: arguments\". \
+Parts: no call, address, selector, opening, arguments, results"
+    unless wanted.startsWith "unmatched claim: " || wanted == "duplicate claim" do
+      throw s!"expected refusal: {wanted}, both circuits accepted"
+  | none, none => return
 
 private def transact (p : PairState parent child) (first : Action parent)
     (second : Option (Leg child)) (expected : Option String) : Check (PairState parent child) := do
   let seconds := (← get).seconds
   let ctx := { context with blockTimeSeconds := seconds, ownContractAddress := some p.root }
+  let inner := { ctx with ownContractAddress := some p.target, caller := some (.contract p.root) }
   let a ← liftM (visit p.left first ctx)
+  let mut actual ← liftM (refusalText ctx p.left a)
   let mut b := none
   let mut opening := none
   if a.failure.isNone then
     if let some next := second then
       unless next.opening > 0 && next.opening < context.modulus do throw "invalid child opening"
       opening := some (toString next.opening)
-      b := some (← liftM (visit p.right next.action
-        { ctx with ownContractAddress := some p.target, caller := some (.contract p.root) }))
-  let failure := a.failure <|> (b.bind Trial.failure)
-  if let some actual := failure then
-    unless expected == some actual do throw s!"unexpected refusal: {actual}"
-  else if let some wanted := expected then
-    unless wanted == "unmatched claim" || wanted == "duplicate claim" do
-      throw s!"expected refusal: {wanted}, both circuits accepted"
+      let trial ← liftM (visit p.right next.action inner)
+      actual ← liftM (refusalText inner p.right trial)
+      b := some trial
+  liftM (checkExpected expected actual)
   let mut left := rollback p.left
   let mut right := rollback p.right
   if expected.isNone then

@@ -129,6 +129,7 @@ struct Subject<'a> {
     activity: Meter,
     unconstrained: Meter,
     slots: Vec<Slot>,
+    unused: BTreeSet<String>,
 }
 
 const OTHER_CALL: &str = "another call that the source accepts";
@@ -436,6 +437,7 @@ impl<'a> Subject<'a> {
             activity: Meter::new(circuit, Some(guards.clone()))?,
             unconstrained: Meter::new(&open, Some(guards))?,
             slots: slots(plan, circuit)?,
+            unused: wires::unused_reads(&serde_json::to_value(&*circuit.instructions)?),
             open,
         })
     }
@@ -824,6 +826,12 @@ impl Trial<'_> {
                     && self.unchanged(&statement) =>
             {
                 self.keep(INACTIVE, names);
+            }
+            Outcome::Accepted(statement, _)
+                if names.iter().all(|name| self.subject.unused.contains(name))
+                    && self.unchanged(&statement) =>
+            {
+                self.keep(NO_EFFECT, names);
             }
             Outcome::Accepted(..) => {
                 self.fault(names, "accepted with a value that the ledger does not hold");
