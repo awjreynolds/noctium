@@ -445,3 +445,33 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
     assert_eq!(quote["source"], "c".repeat(64));
     assert_eq!(quote["transaction"], "b".repeat(64));
 }
+
+#[test]
+fn project_upgrade_refuses_added_removed_or_private_fields() {
+    let make = |names: &[(&str, usize)]| {
+        let fixture = Fixture::new();
+        fixture.assemble_with_conditions(names);
+        Contract::new(
+            ContractBundleSet::new(names.iter().map(|(n, _)| fixture.verified(n)).collect())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let one = make(&[("a", 1)]);
+    let two = make(&[("a", 1), ("b", 1)]);
+    assert!(compatible(&one, &two).unwrap_err().contains("b added"));
+    assert!(compatible(&two, &one).unwrap_err().contains("b removed"));
+    let mut changed = make(&[("a", 2)]);
+    compatible(&one, &changed).unwrap();
+    changed.operations.get_mut("a").unwrap().control = Some(
+        json!({"witnesses":[],"functions":[{"body":[{"tag":"stage","capability":"Test",
+            "key":"noctium/Test/x","type":"UInt"}]}]}),
+    );
+    assert_eq!(
+        compatible(&one, &changed),
+        Err(
+            "Private names or types changed. Restore the private declarations or use deploy --new."
+                .into()
+        )
+    );
+}

@@ -55,15 +55,18 @@ judge() {
   mv "$work/verdict" "$scratch/verdicts/$2"
 }
 lane() {
-  local index
-  for ((index = $1; index < ${#sources[@]}; index += NOCTIUM_PROOF_JOBS)); do
+  local index=$1
+  while [[ $index -lt ${#sources[@]} ]]; do
     judge "${sources[index]}" "$index"
+    index=$((index + NOCTIUM_PROOF_JOBS))
   done
 }
 lanes=()
-for ((first = 0; first < NOCTIUM_PROOF_JOBS; first++)); do
+first=0
+while [[ $first -lt $NOCTIUM_PROOF_JOBS ]]; do
   lane "$first" &
   lanes+=("$!")
+  first=$((first + 1))
 done
 failed=0
 for process in "${lanes[@]}"; do wait "$process" || failed=1; done
