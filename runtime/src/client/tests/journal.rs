@@ -563,9 +563,17 @@ fn an_attempt_that_cannot_be_read_back_is_neither_saved_nor_sent() {
         block_on(async {
             let sent = attempt.submit_once(&mut runtime, &chain, &store).await;
             let saved = SubmissionAttempt::recover(&store, &"a".repeat(64)).await;
-            (sent, chain.sent.borrow().len(), saved.is_ok())
+            let revisions: Vec<_> = store.versions.borrow().values().copied().collect();
+            let writes = (store.saved.borrow().len(), revisions);
+            (sent, chain.sent.borrow().len(), saved.is_ok(), writes)
         })
     };
-    assert_eq!(attempt(32_764), (Ok(Submission::Uncertain), 1, true));
-    assert_eq!(attempt(32_765), (Err(Error::InvalidTransaction), 0, false));
+    let (sent, broadcasts, recovered, (records, revisions)) = attempt(32_764);
+    assert_eq!(sent, Ok(Submission::Uncertain));
+    assert_eq!((broadcasts, recovered, records), (1, true, 1));
+    assert!(revisions.len() == 1 && revisions[0] > 0);
+    assert_eq!(
+        attempt(32_765),
+        (Err(Error::InvalidTransaction), 0, false, (0, vec![]))
+    );
 }
