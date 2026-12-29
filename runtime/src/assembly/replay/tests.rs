@@ -182,7 +182,13 @@ fn preserves_default_checks_and_reports_ledger_limit_as_fault() {
     let call = child("3");
     let offer = call.call().composition_offer(&INITIAL_PARAMETERS).unwrap();
     let actions = ordered_calls(&[offer], &INITIAL_PARAMETERS).unwrap();
-    let error = judge(&actions, &state, call.context.call_context.tblock).unwrap_err();
+    let error = judge(
+        &actions,
+        &state,
+        block(&call.context.call_context),
+        &[&call.execution.after],
+    )
+    .unwrap_err();
     assert!(matches!(
         error.downcast_ref::<MalformedTransaction<Db>>(),
         Some(MalformedTransaction::TransactionTooLarge { .. })
@@ -252,12 +258,6 @@ fn bad_context_and_preparation_are_faults() {
         replay_pair(root.call(), Some(wrong)),
         "invalid replay caller",
     );
-    let mut clock = leaf.call();
-    clock.initial_context.call_context.tblock = Timestamp::from_secs(1);
-    refused(
-        replay_pair(root.call(), Some(clock)),
-        "different replay clocks",
-    );
     let mut changed = leaf.call();
     changed.entry_point = EntryPointBuf(b"other".to_vec());
     refused(
@@ -296,4 +296,263 @@ fn ordinary_assembly_still_requires_a_matching_later_call() {
         assemble(&[leaf.call(), root.call()]),
         "contract claim has no matching later call in this intent",
     );
+}
+
+#[test]
+fn every_block_field_must_agree() {
+    let root = parent(CHILD, "advance", true);
+    let leaf = child("3");
+    for change in [
+        |c: &mut CallContext<Db>| c.tblock = Timestamp::from_secs(1),
+        |c: &mut CallContext<Db>| c.tblock_err = 1,
+        |c: &mut CallContext<Db>| c.parent_block_hash = HashOutput([1; 32]),
+        |c: &mut CallContext<Db>| c.last_block_time = Timestamp::from_secs(1),
+    ] {
+        let mut other = leaf.call();
+        change(&mut other.initial_context.call_context);
+        refused(
+            replay_pair(root.call(), Some(other)),
+            "different replay clocks",
+        );
+    }
+}
+
+#[test]
+fn missing_root_shielded_and_fallible_calls_are_faults() {
+    let leaf = child("3");
+    refused(replay_pair(leaf.call(), None), "missing replay root");
+    refused(
+        check_shielded(&[crate::ShieldedAction::Input {
+            coin: rand::random(),
+        }]),
+        "shielded actions in replay",
+    );
+    let offer = leaf.call().composition_offer(&INITIAL_PARAMETERS).unwrap();
+    let mut action = ordered_calls(&[offer], &INITIAL_PARAMETERS)
+        .unwrap()
+        .remove(0);
+    action.fallible_transcript = action.guaranteed_transcript.clone();
+    refused(check_action(&action, ROOT), "fallible replay");
+    action.fallible_transcript = None;
+    action.guaranteed_transcript = None;
+    refused(check_action(&action, ROOT), "missing guaranteed transcript");
+}
+
+#[test]
+fn every_asset_effect_is_a_fault() {
+    use coin_structure::coin::{Commitment, Nullifier, TokenType};
+    use onchain_runtime::context::ClaimedUnshieldedSpendsKey;
+    use storage::arena::Sp;
+    let offer = child("3")
+        .call()
+        .composition_offer(&INITIAL_PARAMETERS)
+        .unwrap();
+    let mut action = ordered_calls(&[offer], &INITIAL_PARAMETERS)
+        .unwrap()
+        .remove(0);
+    let clean = (**action.guaranteed_transcript.as_ref().unwrap()).clone();
+    let hash = HashOutput([1; 32]);
+    let token = TokenType::Dust;
+    let spend = ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(ROOT));
+    for effects in [
+        Effects {
+            claimed_nullifiers: clean.effects.claimed_nullifiers.insert(Nullifier(hash)),
+            ..Default::default()
+        },
+        Effects {
+            claimed_shielded_receives: clean
+                .effects
+                .claimed_shielded_receives
+                .insert(Commitment(hash)),
+            ..Default::default()
+        },
+        Effects {
+            claimed_shielded_spends: clean
+                .effects
+                .claimed_shielded_spends
+                .insert(Commitment(hash)),
+            ..Default::default()
+        },
+        Effects {
+            shielded_mints: clean.effects.shielded_mints.insert(hash, 1),
+            ..Default::default()
+        },
+        Effects {
+            unshielded_mints: clean.effects.unshielded_mints.insert(hash, 1),
+            ..Default::default()
+        },
+        Effects {
+            unshielded_inputs: clean.effects.unshielded_inputs.insert(token, 1),
+            ..Default::default()
+        },
+        Effects {
+            unshielded_outputs: clean.effects.unshielded_outputs.insert(token, 1),
+            ..Default::default()
+        },
+        Effects {
+            claimed_unshielded_spends: clean.effects.claimed_unshielded_spends.insert(spend, 1),
+            ..Default::default()
+        },
+    ] {
+        let mut transcript = clean.clone();
+        transcript.effects = effects;
+        action.guaranteed_transcript = Some(Sp::new(transcript));
+        refused(check_action(&action, ROOT), "asset effects in replay");
+    }
+}
+
+fn prepared_actions(root: &Prepared, leaf: &Prepared) -> Vec<ContractCall<(), Db>> {
+    let offers =
+        [root, leaf].map(|call| call.call().composition_offer(&INITIAL_PARAMETERS).unwrap());
+    ordered_calls(&offers, &INITIAL_PARAMETERS).unwrap()
+}
+
+#[test]
+fn apply_requires_both_contracts_and_both_predictions() {
+    use coin_structure::coin::TokenType;
+    let root = parent(CHILD, "advance", true);
+    let leaf = child("3");
+    let actions = prepared_actions(&root, &leaf);
+    let shared = block(&root.context.call_context);
+    let expected = [&root.execution.after, &leaf.execution.after];
+    let mut state = LedgerState::<Db>::new("offline");
+    for call in [&root, &leaf] {
+        let mut one = state.clone();
+        install(&mut one, &call.context);
+        refused(
+            judge(&actions, &one, shared.clone(), &expected),
+            "ContractNotPresent",
+        );
+    }
+    install(&mut state, &root.context);
+    install(&mut state, &leaf.context);
+    assert!(matches!(
+        judge(&actions, &state, shared.clone(), &expected).unwrap(),
+        Verdict::Accepted
+    ));
+    refused(
+        judge(&actions, &state, shared.clone(), &expected[..1]),
+        "missing replay prediction",
+    );
+    let mut duplicate = actions.clone();
+    duplicate[0].communication_commitment = duplicate[1].communication_commitment;
+    refused(
+        judge(&duplicate, &state, shared.clone(), &expected),
+        "native intent requires unique communication commitments",
+    );
+    for index in 0..2 {
+        let mut misaddressed = expected[index].clone();
+        misaddressed.address = expected[1 - index].address;
+        let mut predictions = expected;
+        predictions[index] = &misaddressed;
+        refused(
+            judge(&actions, &state, shared.clone(), &predictions),
+            "ledger state differs from preparation",
+        );
+        let mut wrong = expected[index].clone();
+        let mut predictions = expected;
+        wrong.state = expected[1 - index].state.clone();
+        predictions[index] = &wrong;
+        refused(
+            judge(&actions, &state, shared.clone(), &predictions),
+            "ledger state differs from preparation",
+        );
+        let mut changed = expected[index].clone();
+        changed.call_context.balance = changed.call_context.balance.insert(TokenType::Dust, 500);
+        predictions[index] = &changed;
+        refused(
+            judge(&actions, &state, shared.clone(), &predictions),
+            "ledger state differs from preparation",
+        );
+    }
+    let mut funded = leaf.context.clone();
+    funded.call_context.balance = funded.call_context.balance.insert(TokenType::Dust, 500);
+    install(&mut state, &funded);
+    let mut funded_after = leaf.execution.after.clone();
+    funded_after.call_context.balance = funded.call_context.balance;
+    assert!(matches!(
+        judge(
+            &actions,
+            &state,
+            shared.clone(),
+            &[expected[0], &funded_after]
+        )
+        .unwrap(),
+        Verdict::Accepted
+    ));
+    install(&mut state, &leaf.execution.after);
+    refused(judge(&actions, &state, shared, &expected), "ReadMismatch");
+}
+
+#[test]
+fn two_individually_valid_writes_exceed_the_block_limit() {
+    use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use ledger::error::FeeCalculationError;
+    use onchain_runtime::state::StateValue;
+    use storage::arena::Sp;
+    let leaf = child("3");
+    let base = leaf.call().composition_offer(&INITIAL_PARAMETERS).unwrap();
+    let mut state = LedgerState::<Db>::new("offline");
+    let shared = block(&leaf.context.call_context);
+    for size in [16_384, 24_000] {
+        let offers = [ROOT, CHILD].map(|address| {
+            let mut offer = base.clone();
+            let pre = &mut offer.pre_transcript;
+            pre.context = QueryContext::new(leaf.context.state.clone(), address);
+            install(&mut state, &pre.context);
+            pre.comm_comm = Some(Fr::from(u64::from(address.0.0[0])));
+            let value = AlignedValue {
+                value: FabValue(vec![ValueAtom(vec![7; size])]),
+                alignment: Alignment::singleton(AlignmentAtom::Bytes {
+                    length: size as u32,
+                }),
+            };
+            pre.program = vec![
+                Op::Pop,
+                Op::Push {
+                    storage: true,
+                    value: StateValue::Cell(Sp::new(value.try_into().unwrap())),
+                },
+            ];
+            offer
+        });
+        let actions = ordered_calls(&offers, &INITIAL_PARAMETERS).unwrap();
+        let predictions = offers.each_ref().map(|offer| {
+            let pre = &offer.pre_transcript;
+            pre.context
+                .query(
+                    &pre.program,
+                    None,
+                    &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
+                )
+                .unwrap()
+                .context
+        });
+        for (action, prediction) in actions.iter().zip(&predictions) {
+            assert!(action.fallible_transcript.is_none());
+            assert!(matches!(
+                judge(
+                    std::slice::from_ref(action),
+                    &state,
+                    shared.clone(),
+                    &[prediction]
+                )
+                .unwrap(),
+                Verdict::Accepted
+            ));
+        }
+        let result = judge(&actions, &state, shared.clone(), &predictions.each_ref());
+        if size == 24_000 {
+            let error = result.unwrap_err();
+            assert!(
+                matches!(
+                    error.downcast_ref::<FeeCalculationError>(),
+                    Some(FeeCalculationError::BlockLimitExceeded)
+                ),
+                "{error:?}"
+            );
+        } else {
+            assert!(matches!(result.unwrap(), Verdict::Accepted));
+        }
+    }
 }
