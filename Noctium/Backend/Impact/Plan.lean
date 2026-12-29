@@ -97,7 +97,9 @@ def Plan.checkSizes (plan : Plan) : Except String Unit :=
 
 def Plan.checkOperands (plan : Plan) : Except String Unit := do
   plan.checkSizes
-  if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
+  if !plan.operations.all (fun op => !op.fieldGroups.isEmpty) then
+    .error s!"operation {plan.operations.findIdx (·.fieldGroups.isEmpty)} has no ledger instruction"
+  else if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
   else .error s!"storage path at instruction {plan.fieldGroups.findIdx List.isEmpty} exceeds the native operand limit of 15"
 
 theorem Plan.sizes_fit {plan : Plan} (valid : plan.checkOperands = .ok ()) :
@@ -112,11 +114,14 @@ theorem Plan.groups_nonempty {plan : Plan} (valid : plan.checkOperands = .ok ())
     ∀ group ∈ plan.fieldGroups, group ≠ [] := by
   unfold Plan.checkOperands Plan.checkSizes at valid
   split at valid
-  · change (if plan.fieldGroups.all (fun group => !group.isEmpty) then _ else _) = _ at valid
+  · change (if !plan.operations.all (fun op => !op.fieldGroups.isEmpty) then _ else
+      if plan.fieldGroups.all (fun group => !group.isEmpty) then _ else _) = _ at valid
     split at valid
-    · rename_i all
-      simpa using List.all_eq_true.mp all
     · cases valid
+    · split at valid
+      · rename_i all
+        simpa using List.all_eq_true.mp all
+      · cases valid
   · cases valid
 
 def jubjubScalarProjectionName (input : String) : String :=

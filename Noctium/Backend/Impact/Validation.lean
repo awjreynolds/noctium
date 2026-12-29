@@ -29,7 +29,7 @@ private def Plan.validateGuardConstraints (plan : Plan) (entry : Entrypoint)
   (validateConstraints Capabilities.crypto env entry.span plan.guards)
     |>.mapError (·.message)
 
-private def Plan.validateActivitySchedule (plan : Plan) : Except String Unit :=
+def Plan.validateActivitySchedule (plan : Plan) : Except String Unit :=
   if plan.Aligned then
     .ok ()
   else

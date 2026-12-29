@@ -138,8 +138,10 @@ fields, empty and normalized values and both flagged length transitions.
 ## ZKIR 4.0.0-rc.2
 
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
-agreed on 2,200 cases across 23 families, with 320 successes and 1,880
-refusals. Each family must include both outcomes. The driver retains the
+agreed on 2,202 cases across 23 families, with 320 successes and 1,882
+refusals. Each family must include both outcomes. In the assertion and Boolean
+families one case fails only that constraint. Rows outside the bit family must
+decode before the comparison. The driver retains the
 2,048 seeded bit cases and checks 2^248 − 1 and 2^248 on a field wire at
 width 248. Undefined wires, wrong kinds and excessive widths fail decoding.
 The VM rejects widths starting at 255. Lean caps widths at 248. The range

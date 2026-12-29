@@ -239,8 +239,6 @@ group("vmroot", "Backend/Impact/RootNesting", [
     ("slotKey final", "slotKey first"),
     ("nested.map fun _ => guard", "[guard]"),
     ("operations.flatten", "operations.reverse.flatten", "operations := «HERE»"),
-    (">", ">=", "if keys.length «HERE» maxNestedKeys then"),
-    ("> maxNestedKeys", "> maxNestedKeys + 1"),
     (">", ">=", "if levels + depth «HERE» 15 then"),
     ("> 15", "> 16"),
     (">", ">=", "if total «HERE» maxS"),

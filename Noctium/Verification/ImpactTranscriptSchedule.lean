@@ -215,7 +215,8 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
 /-- The exact emitted scalar schedule agrees with the compiler field-group
 widths at every guarded ordinal, including rejection when a guard fails.
 Keyed operations rely on the supplied declared scalar key-width lookup. The plan
-must pass `checkOperands`. -/
+must pass `checkOperands`. Both sides are logical schedules. They equal the skipped counts of
+Rust for a contract with at most 15 fields, not for a nested root. -/
 theorem evaluate_nativePlanJson_agrees
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)

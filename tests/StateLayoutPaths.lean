@@ -152,9 +152,16 @@ private def nestedError (ops : List Impact.Op) : Option String :=
   | .error message => some message
   | .ok _ => none
 
-#guard (nestedError [.indexPath 224 Bool.false (List.replicate 10 (Impact.slotKey 3))]).isNone
-#guard nestedError [.indexPath 224 Bool.false (List.replicate 11 (Impact.slotKey 3))] ==
-  some "a state path in a root with 226 fields has 14 keys; the limit is 13"
+private def deepRead (keys : Nat) : Impact.Op :=
+  .indexPath 224 Bool.false (List.replicate keys (Impact.slotKey 3))
+
+#guard (nestedGroups [deepRead 11]).map (·.map List.head?) == some [some 0x5d]
+#guard (nestedGroups [deepRead 13]).map (·.map List.head?) == some [some 0x5f]
+#guard nestedError [deepRead 14] ==
+  some "storage path at instruction 0 exceeds the native operand limit of 15"
+#guard (nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 10 (Impact.slotKey 3))]).isNone
+#guard nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 11 (Impact.slotKey 3))] ==
+  some "storage path at instruction 7 exceeds the native operand limit of 15"
 #guard (nestedError [.insert 13]).isNone
 #guard nestedError [.insert 14] ==
   some "an insertion in a root with 226 fields spans 16 levels; the limit is 15"
@@ -241,6 +248,34 @@ private def logicalInsertBoundary : _root_.Bool :=
     operandRefusal (invalid.validateWithCapabilities ep Capabilities.crypto) 0
 
 #guard logicalInsertBoundary
+
+private def refusesEmpty (op : Impact.Op) : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [.dup, op]}
+  let refused {α : Type} (result : Except String α) : _root_.Bool := match result with
+    | .error message => message == "operation 1 has no ledger instruction"
+    | .ok _ => Bool.false
+  refused plan.checkOperands &&
+    ConstantKey.entrypoints.any fun ep => refused (plan.validate ep) &&
+      refused (Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep plan)
+
+#guard refusesEmpty (.mapRemove 7 [])
+#guard refusesEmpty (.merkleTreeResetAt 7 4 Bool.true [])
+#guard (Impact.Plan.checkOperands {operations := [.mapRemove 7 [Impact.slotKey 1]]}).isOk
+
+private def scheduled (guards : Nat) : Except String Lean.Json := do
+  let some ep := ConstantKey.entrypoints.head? | throw "missing entrypoint"
+  Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep {
+    operations := [.checkpoint, .checkpoint]
+    activityGuards := List.replicate guards (some (.bool Bool.false)) }
+
+private def refusesSchedule (guards : Nat) : _root_.Bool := match scheduled guards with
+  | .error message => message == "native activity guard schedule length mismatch"
+  | .ok _ => Bool.false
+
+#guard (scheduled 0).isOk
+#guard refusesSchedule 1
+#guard (scheduled 2).isOk
+#guard refusesSchedule 3
 
 private def refusesSize (op : Impact.Op) : _root_.Bool :=
   match Impact.Plan.checkOperands {operations := [.dup, op]} with
