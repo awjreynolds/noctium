@@ -24,7 +24,7 @@ function command(cwd, words, inputs, interactive = false) {
 }
 
 assert.equal(command(parent, ["new", "Preview"]).status, 0)
-const token = readFileSync(new URL("LocalnetToken/Contract.lean", import.meta.url), "utf8")
+const token = readFileSync(new URL("../tests/LocalnetToken/Contract.lean", import.meta.url), "utf8")
   .replace("cell nonce : UInt 8", "cell nonce : UInt 32")
   .replaceAll("public sequence : UInt 8", "private sequence : UInt 32")
   .replaceAll("cast(UInt 8, add(previous", "cast(UInt 32, add(previous")
