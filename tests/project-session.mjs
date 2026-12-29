@@ -203,8 +203,8 @@ test("upgrade requires one explicit development owner and never forwards deploym
   } finally { rmSync(folder, { recursive: true }) }
 })
 
-test("the chain recheck refuses a different second build of the same source", async () => {
-  const { checkRebuild } = await import("../scripts/project-report.ts")
+test("the chain recheck refuses different assembly inputs for the same source", async () => {
+  const { checkAssemblyInputs } = await import("../scripts/project-report.ts")
   const { createHash } = await import("node:crypto")
   const hash = data => createHash("sha256").update(data).digest("hex")
   const folder = mkdtempSync("build/experiments/rebuilt-")
@@ -223,21 +223,21 @@ test("the chain recheck refuses a different second build of the same source", as
       rows[label]={planSha256:hash(label+" plan"), circuitSha256:hash(label+" circuit")}
     }
     const evidence = {source:{"Contract.lean":hash("same")},target,operations:rows}
-    checkRebuild(evidence, compiled)
+    checkAssemblyInputs(evidence, compiled)
     for (const [path, changed] of faults(target))
-      assert.throws(() => checkRebuild({...evidence,target:changed},compiled), /target/, path)
+      assert.throws(() => checkAssemblyInputs({...evidence,target:changed},compiled), /target/, path)
     for (const row of operations) {
       for (const file of Object.values(row.entry)) {
         const original = readFileSync(artifact(file))
         writeFileSync(artifact(file),"other")
-        assert.throws(() => checkRebuild(evidence,compiled), /plan or circuit/)
+        assert.throws(() => checkAssemblyInputs(evidence,compiled), /plan or circuit/)
         writeFileSync(artifact(file),original)
       }
       for (const altered of [operations.filter(other => other !== row), [...operations,row],
           [...operations,{...row,label:"Test.extra"}]])
-        assert.throws(() => checkRebuild(evidence,{...compiled,operations:altered}), /operation/)
+        assert.throws(() => checkAssemblyInputs(evidence,{...compiled,operations:altered}), /operation/)
     }
     writeFileSync(compiled.source,"different")
-    assert.throws(() => checkRebuild(evidence,compiled), /Source changed/)
+    assert.throws(() => checkAssemblyInputs(evidence,compiled), /Source changed/)
   } finally { rmSync(folder,{recursive:true,force:true}) }
 })

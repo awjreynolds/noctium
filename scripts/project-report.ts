@@ -219,7 +219,7 @@ function inspect(project: string, work: string) {
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations } = operationRows(project, artifacts, facts, calls)
   const suite = tested ? { tests, replay: "pass", calls: calls.length } : missing
-  return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
+  return { artifacts, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
 }
@@ -493,21 +493,21 @@ export function recordedDeployment(project: string, checking: boolean, local = l
   return local ?? null
 }
 
-export function checkRebuild(evidence: Pick<ReturnType<typeof inspect>, "source" | "target" | "operations">,
+export function checkAssemblyInputs(evidence: Pick<ReturnType<typeof inspect>, "source" | "target" | "operations">,
     compiled: Awaited<ReturnType<typeof import("./project-build.ts").compile>>) {
   const operations = evidence.operations
   if (operations === missing || digest(compiled.source) !== evidence.source["Contract.lean"])
     fail("Source changed during recheck. Restore the reported source and retry.")
   const metadata = read(compiled.metadata)
-  if (difference(metadata.targetProfile, evidence.target)) fail("Rebuilt target differs from report.")
+  if (difference(metadata.targetProfile, evidence.target)) fail("Assembly target differs from report.")
   const names = new Set(Object.keys(operations))
   for (const { entry, label } of compiled.operations) {
-    if (!names.delete(label)) fail("Unexpected rebuilt operation " + label)
+    if (!names.delete(label)) fail("Unexpected operation in assembly " + label)
     if (digest(compiled.artifact(entry.nativePlanFile)) !== operations[label].planSha256 ||
         digest(compiled.artifact(entry.nativeCircuitFile)) !== operations[label].circuitSha256)
-      fail("Rebuilt plan or circuit differs from report for " + label)
+      fail("Assembly plan or circuit differs from report for " + label)
   }
-  if (names.size) fail("Missing rebuilt operation " + names.values().next().value)
+  if (names.size) fail("Missing operation in assembly " + names.values().next().value)
 }
 
 async function main([project, action, file, ...rest]: string[]) {
@@ -525,7 +525,7 @@ async function main([project, action, file, ...rest]: string[]) {
     if (pack) project = pack.stage
     const checked = action === "--check" ? savedReport(project, file) : undefined
     const contractBrief = brief(project)
-    const evidence = inspect(project, work)
+    const { artifacts, ...evidence } = inspect(project, work)
     for (const theorem of Object.keys(contractBrief.ruleDescriptions ?? {}))
       if (evidence.theoremAxioms === missing || !Object.hasOwn(evidence.theoremAxioms, theorem))
         fail("Brief.json ruleDescriptions names unknown theorem " + theorem)
@@ -600,10 +600,14 @@ async function main([project, action, file, ...rest]: string[]) {
       const changed = difference(report, checked.saved)
       if (changed) fail("mismatch: " + changed)
       if (deployment) {
-        const { assemble, client, compile, installedParameters } = await import("./project-build.ts")
+        const { assemble, client, prepareArtifacts, installedParameters } = await import("./project-build.ts")
         const stage = mkdtempSync(join(work, "revision-"))
-        const compiled = await compile(project, stage)
-        checkRebuild(evidence, compiled)
+        const directory = join(stage, "compiled")
+        writePack(directory, artifacts)
+        const source = join(stage, "Contract.lean")
+        copyFileSync(join(project, "Contract.lean"), source)
+        const compiled = await prepareArtifacts(stage, source, directory)
+        checkAssemblyInputs(evidence, compiled)
         const bundles = assemble(stage, compiled)
         const session = openProject({ project, client, parameters: await installedParameters() })
         const head = await session.verifyReport(deployment.address, deployment.revisions.at(-1).authority, bundles)
