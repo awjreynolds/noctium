@@ -247,8 +247,8 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
-                    "sdk/web/tests/E.lean"}
-        files = [*compiled, "runtime/tests/G.lean", *check.PREPARED]
+                    "sdk/web/tests/E.lean", "runtime/tests/G.lean", "site/H.lean", "docs/I.lean"}
+        files = [*compiled, *check.PREPARED]
         files.append(check.EXERCISES + "F.lean")
         self.assertEqual(check.every(dict.fromkeys(files, {})), compiled)
         self.assertTrue(all((check.ROOT / name).is_file() for name in check.PREPARED))
@@ -272,6 +272,17 @@ class UnrunLeanTests(unittest.TestCase):
             ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],
         )
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
+
+    def test_every_lean_file_of_this_repository_is_compiled(self):
+        targets = {"Main.lean", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean"}
+        lean = {name for name in check.repository_files(check.ROOT) if name.endswith(".lean")}
+        swept = check.every(dict.fromkeys(lean, {}))
+        separate = check.separate_jobs(lean)
+        library = {name for name in lean if name.startswith("Noctium/")}
+        self.assertEqual(sorted(lean - swept - separate.keys() - library - targets), [])
+        exercises = (check.ROOT / "tests/exercises/check_exercises.py").read_text()
+        self.assertEqual([name for name, job in separate.items()
+                          if job == check.EXERCISE_JOB and name not in exercises], [])
 
     def test_the_sweep_finds_every_import_of_a_file_it_compiles_alone(self):
         files = check.repository_files(check.ROOT)

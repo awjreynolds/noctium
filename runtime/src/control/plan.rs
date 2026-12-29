@@ -115,47 +115,34 @@ fn witness_signature(v: &Json, registry: &witness::Registry) -> Result<witness::
     })
 }
 
-impl Plan {
-    pub(super) fn parse(v: &Json, expected_binding_sha256: Option<&str>) -> Result<Self> {
-        raw_preflight(v)?;
-        ensure!(
-            serde_json::to_vec(v)?.len() <= MAX_BYTES,
-            "control plan byte limit"
-        );
-        let schema_version = field(v, "schemaVersion")?
-            .as_u64()
-            .and_then(|value| u32::try_from(value).ok())
-            .ok_or_else(|| anyhow!("invalid control schema version"))?;
-        match schema_version {
-            1 => {
-                shape(
-                    v,
-                    &[
-                        "schemaVersion",
-                        "kind",
-                        "name",
-                        "inputs",
-                        "witnesses",
-                        "functions",
-                        "entry",
-                        "limits",
-                    ],
-                    false,
-                )?;
-                ensure!(
-                    expected_binding_sha256.is_none(),
-                    "unexpected witness binding digest"
-                );
-            }
-            2 => shape(
+struct Declarations {
+    registry: witness::Registry,
+    type_declarations: Vec<Json>,
+    registered_schemas: BTreeMap<String, Json>,
+    inputs: Vec<(String, String, bool)>,
+    witnesses: BTreeMap<String, String>,
+    typed_witnesses: BTreeMap<String, witness::WitnessSignature>,
+    signature_jsons: Vec<Json>,
+    max_steps: usize,
+}
+fn control_schema(v: &Json, expected_binding_sha256: Option<&str>) -> Result<u32> {
+    raw_preflight(v)?;
+    ensure!(
+        serde_json::to_vec(v)?.len() <= MAX_BYTES,
+        "control plan byte limit"
+    );
+    let schema_version = field(v, "schemaVersion")?
+        .as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| anyhow!("invalid control schema version"))?;
+    match schema_version {
+        1 => {
+            shape(
                 v,
                 &[
                     "schemaVersion",
                     "kind",
                     "name",
-                    "types",
-                    "mode",
-                    "binding",
                     "inputs",
                     "witnesses",
                     "functions",
@@ -163,14 +150,40 @@ impl Plan {
                     "limits",
                 ],
                 false,
-            )?,
-            _ => bail!("unsupported control schema"),
+            )?;
+            ensure!(
+                expected_binding_sha256.is_none(),
+                "unexpected witness binding digest"
+            );
         }
-        ensure!(
-            text(v, "kind")? == "host-control",
-            "unsupported control schema"
-        );
+        2 => shape(
+            v,
+            &[
+                "schemaVersion",
+                "kind",
+                "name",
+                "types",
+                "mode",
+                "binding",
+                "inputs",
+                "witnesses",
+                "functions",
+                "entry",
+                "limits",
+            ],
+            false,
+        )?,
+        _ => bail!("unsupported control schema"),
+    }
+    ensure!(
+        text(v, "kind")? == "host-control",
+        "unsupported control schema"
+    );
 
+    Ok(schema_version)
+}
+impl Declarations {
+    fn parse(v: &Json, schema_version: u32) -> Result<Self> {
         let mut registry = witness::Registry::default();
         let type_declarations = if schema_version == 2 {
             list(v, "types")?.clone()
@@ -234,38 +247,33 @@ impl Plan {
             }
             inputs.push((n, t, visibility == "private"));
         }
-        let mut witnesses = BTreeMap::new();
-        let mut typed_witnesses = BTreeMap::new();
-        let mut signature_jsons = Vec::new();
-        ensure!(
-            list(v, "witnesses")?.len() <= MAX_WITNESSES,
-            "control witness limit"
-        );
-        if schema_version == 1 {
-            for witness in list(v, "witnesses")? {
-                shape(witness, &["name", "type"], true)?;
-                let n = name(text(witness, "name")?)?;
-                ensure!(host_identifier(&n), "invalid control witness identifier");
-                let t = text(witness, "type")?.to_owned();
-                let witness_type = Type::Scalar(ScalarType::parse(&t)?);
-                validate_private_type(&witness_type)?;
-                ensure!(
-                    witnesses.insert(n, t).is_none(),
-                    "duplicate control witness"
-                );
-            }
-        } else {
-            for signature_json in list(v, "witnesses")? {
-                let signature = witness_signature(signature_json, &registry)?;
-                ensure!(
-                    typed_witnesses
-                        .insert(signature.name.clone(), signature)
-                        .is_none(),
-                    "duplicate typed witness signature"
-                );
-                signature_jsons.push(signature_json.clone());
-            }
-        }
+
+        let (witnesses, typed_witnesses, signature_jsons) =
+            witness_declarations(v, schema_version, &registry)?;
+        Ok(Self {
+            registry,
+            type_declarations,
+            registered_schemas,
+            inputs,
+            witnesses,
+            typed_witnesses,
+            signature_jsons,
+            max_steps: max_steps as usize,
+        })
+    }
+    fn functions(
+        &self,
+        v: &Json,
+        schema_version: u32,
+    ) -> Result<(String, BTreeMap<String, Arc<Function>>)> {
+        let Self {
+            registry,
+            registered_schemas,
+            inputs,
+            witnesses,
+            typed_witnesses,
+            ..
+        } = self;
         let raw = list(v, "functions")?;
         ensure!(
             !raw.is_empty() && raw.len() <= MAX_FUNCTIONS,
@@ -277,8 +285,8 @@ impl Plan {
             let id = name(text(f, "id")?)?;
             name(text(f, "name")?)?;
             let signature = Signature {
-                parameters: parse_parameters(f, &registry)?,
-                result: parse_type(text(f, "resultType")?, &registry)?,
+                parameters: parse_parameters(f, registry)?,
+                result: parse_type(text(f, "resultType")?, registry)?,
             };
             ensure!(
                 signatures.insert(id, signature).is_none(),
@@ -292,7 +300,7 @@ impl Plan {
         ensure!(sig.parameters.len() == inputs.len(), "control entry arity");
         for ((_, t, _), (_, expected)) in inputs.iter().zip(&sig.parameters) {
             ensure!(
-                subtype(&parse_type(t, &registry)?, expected),
+                subtype(&parse_type(t, registry)?, expected),
                 "control entry type"
             );
         }
@@ -304,10 +312,10 @@ impl Plan {
             let env = signature.parameters.iter().cloned().collect();
             let mut parser = Parser {
                 signatures: &signatures,
-                witnesses: &witnesses,
-                typed_witnesses: &typed_witnesses,
-                registry: &registry,
-                registered_schemas: &registered_schemas,
+                witnesses,
+                typed_witnesses,
+                registry,
+                registered_schemas,
                 fab_layouts: BTreeMap::new(),
                 aggregate_bytes_lengths: BTreeMap::new(),
                 schema_version,
@@ -343,41 +351,127 @@ impl Plan {
                 }),
             );
         }
-        fn graph(
-            id: &str,
-            functions: &BTreeMap<String, Arc<Function>>,
-            stack: &mut BTreeSet<String>,
-            cache: &mut BTreeMap<String, (usize, usize, usize)>,
-            visits: &mut usize,
-        ) -> Result<(usize, usize, usize)> {
-            *visits += 1;
-            ensure!(*visits <= 65536, "control call analysis limit");
-            ensure!(!stack.contains(id), "recursive control call");
-            if let Some(c) = cache.get(id) {
-                ensure!(stack.len() + c.2 <= 64, "control call depth limit");
-                return Ok(*c);
-            };
-            ensure!(stack.len() < 64, "control call depth limit");
-            stack.insert(id.into());
-            let f = &functions[id];
-            let mut nodes = f.nodes;
-            let mut depth = 0;
-            let mut calls = 0;
-            for child in &f.calls {
-                let (n, d, c) = graph(child, functions, stack, cache, visits)?;
-                nodes = nodes.saturating_add(n).min(65537);
-                depth = depth.max(d);
-                calls = calls.max(c);
-                ensure!(nodes <= 65536, "control expanded node limit");
-            }
-            stack.remove(id);
-            depth = f.depth.saturating_add(depth).min(257);
-            ensure!(depth <= 256 && calls < 64, "control expanded depth limit");
-            let answer = (nodes, depth, calls + 1);
-            cache.insert(id.into(), answer);
-            Ok(answer)
+        Ok((entry, functions))
+    }
+}
+fn witness_declarations(
+    v: &Json,
+    schema_version: u32,
+    registry: &witness::Registry,
+) -> Result<(
+    BTreeMap<String, String>,
+    BTreeMap<String, witness::WitnessSignature>,
+    Vec<Json>,
+)> {
+    let mut witnesses = BTreeMap::new();
+    let mut typed_witnesses = BTreeMap::new();
+    let mut signature_jsons = Vec::new();
+    ensure!(
+        list(v, "witnesses")?.len() <= MAX_WITNESSES,
+        "control witness limit"
+    );
+    if schema_version == 1 {
+        for witness in list(v, "witnesses")? {
+            shape(witness, &["name", "type"], true)?;
+            let n = name(text(witness, "name")?)?;
+            ensure!(host_identifier(&n), "invalid control witness identifier");
+            let t = text(witness, "type")?.to_owned();
+            let witness_type = Type::Scalar(ScalarType::parse(&t)?);
+            validate_private_type(&witness_type)?;
+            ensure!(
+                witnesses.insert(n, t).is_none(),
+                "duplicate control witness"
+            );
         }
-        graph(
+    } else {
+        for signature_json in list(v, "witnesses")? {
+            let signature = witness_signature(signature_json, registry)?;
+            ensure!(
+                typed_witnesses
+                    .insert(signature.name.clone(), signature)
+                    .is_none(),
+                "duplicate typed witness signature"
+            );
+            signature_jsons.push(signature_json.clone());
+        }
+    }
+
+    Ok((witnesses, typed_witnesses, signature_jsons))
+}
+fn call_graph_cost(
+    id: &str,
+    functions: &BTreeMap<String, Arc<Function>>,
+    stack: &mut BTreeSet<String>,
+    cache: &mut BTreeMap<String, (usize, usize, usize)>,
+    visits: &mut usize,
+) -> Result<(usize, usize, usize)> {
+    *visits += 1;
+    ensure!(*visits <= 65536, "control call analysis limit");
+    ensure!(!stack.contains(id), "recursive control call");
+    if let Some(c) = cache.get(id) {
+        ensure!(stack.len() + c.2 <= 64, "control call depth limit");
+        return Ok(*c);
+    };
+    ensure!(stack.len() < 64, "control call depth limit");
+    stack.insert(id.into());
+    let f = &functions[id];
+    let mut nodes = f.nodes;
+    let mut depth = 0;
+    let mut calls = 0;
+    for child in &f.calls {
+        let (n, d, c) = call_graph_cost(child, functions, stack, cache, visits)?;
+        nodes = nodes.saturating_add(n).min(65537);
+        depth = depth.max(d);
+        calls = calls.max(c);
+        ensure!(nodes <= 65536, "control expanded node limit");
+    }
+    stack.remove(id);
+    depth = f.depth.saturating_add(depth).min(257);
+    ensure!(depth <= 256 && calls < 64, "control expanded depth limit");
+    let answer = (nodes, depth, calls + 1);
+    cache.insert(id.into(), answer);
+    Ok(answer)
+}
+fn authenticated_binding(v: &Json, expected_binding_sha256: Option<&str>) -> Result<Json> {
+    let raw_binding = field(v, "binding")?
+        .as_str()
+        .ok_or_else(|| anyhow!("native control plan requires witness binding"))?;
+    let expected = expected_binding_sha256
+        .ok_or_else(|| anyhow!("trusted witness binding digest required"))?;
+    ensure!(
+        expected.len() == 64
+            && expected
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        "invalid trusted witness binding digest"
+    );
+    let actual = hex::encode(Sha256::digest(raw_binding.as_bytes()));
+    ensure!(actual == expected, "witness binding digest mismatch");
+    let parsed: Json =
+        serde_json::from_str(raw_binding).map_err(|_| anyhow!("invalid native witness binding"))?;
+    raw_preflight(&parsed)?;
+    ensure!(
+        serde_json::to_vec(&parsed)?.len() <= MAX_BYTES,
+        "native witness binding byte limit"
+    );
+    Ok(parsed)
+}
+impl Plan {
+    pub(super) fn parse(v: &Json, expected_binding_sha256: Option<&str>) -> Result<Self> {
+        let schema_version = control_schema(v, expected_binding_sha256)?;
+        let declarations = Declarations::parse(v, schema_version)?;
+        let (entry, functions) = declarations.functions(v, schema_version)?;
+        let Declarations {
+            registry,
+            type_declarations,
+            inputs,
+            witnesses,
+            typed_witnesses,
+            signature_jsons,
+            max_steps,
+            ..
+        } = declarations;
+        call_graph_cost(
             &entry,
             &functions,
             &mut BTreeSet::new(),
@@ -400,27 +494,7 @@ impl Plan {
                     (None, None, vec![], BTreeMap::new(), BTreeMap::new())
                 }
                 (2, Some("native")) => {
-                    let raw_binding = field(v, "binding")?
-                        .as_str()
-                        .ok_or_else(|| anyhow!("native control plan requires witness binding"))?;
-                    let expected = expected_binding_sha256
-                        .ok_or_else(|| anyhow!("trusted witness binding digest required"))?;
-                    ensure!(
-                        expected.len() == 64
-                            && expected
-                                .bytes()
-                                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
-                        "invalid trusted witness binding digest"
-                    );
-                    let actual = hex::encode(Sha256::digest(raw_binding.as_bytes()));
-                    ensure!(actual == expected, "witness binding digest mismatch");
-                    let parsed: Json = serde_json::from_str(raw_binding)
-                        .map_err(|_| anyhow!("invalid native witness binding"))?;
-                    raw_preflight(&parsed)?;
-                    ensure!(
-                        serde_json::to_vec(&parsed)?.len() <= MAX_BYTES,
-                        "native witness binding byte limit"
-                    );
+                    let parsed = authenticated_binding(v, expected_binding_sha256)?;
                     let bound_calls = validate_native_binding(
                         &parsed,
                         text(v, "name")?,
@@ -475,7 +549,7 @@ impl Plan {
             native_input_types,
             entry,
             name: name(text(v, "name")?)?,
-            max_steps: max_steps as usize,
+            max_steps,
         })
     }
 }

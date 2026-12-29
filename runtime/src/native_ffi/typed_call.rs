@@ -117,6 +117,85 @@ pub fn take_prepared_call(token: u64) -> Result<PendingCall, i32> {
     })
 }
 
+#[cfg(feature = "localnet")]
+fn prepare_call(
+    descriptor: *const u8,
+    descriptor_len: usize,
+    arguments: *const u8,
+    arguments_len: usize,
+    caller_srs: *const u8,
+    caller_len: usize,
+    callee_srs: *const u8,
+    callee_len: usize,
+) -> Result<PendingCall, i32> {
+    let request: Request =
+        serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
+            .map_err(|_| INVALID_ARGUMENT)?;
+    if request.abi_version != 1 || !crate::client::canonical_hash(&request.caller.address) {
+        return Err(INVALID_ARGUMENT);
+    }
+    let arguments = unsafe { input(arguments, arguments_len, MAX_BYTES)? };
+    crate::aggregates::validate_call_arguments(arguments).map_err(|_| INVALID_ARGUMENT)?;
+    let args = SecretInputs(serde_json::from_slice(arguments).map_err(|_| INVALID_ARGUMENT)?);
+    let caller = ContractAddress(HashOutput(
+        hex::decode(&request.caller.address)
+            .map_err(|_| INVALID_ARGUMENT)?
+            .try_into()
+            .map_err(|_| INVALID_ARGUMENT)?,
+    ));
+    let child_parameters = if callee_len == 0 {
+        None
+    } else {
+        Some(unsafe { input(callee_srs, callee_len, TrustedParameters::MAX_BYTES)? })
+    };
+    let parent = request
+        .caller
+        .material(unsafe { input(caller_srs, caller_len, TrustedParameters::MAX_BYTES)? })
+        .map_err(|_| INVALID_ARGUMENT)?;
+    let node = crate::localnet::Node::connect(
+        &request.endpoint,
+        request.policy.clone(),
+        Duration::from_secs(15),
+        64 * 1024 * 1024,
+        100_000,
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let snapshot = node.sync().map_err(|_| INVALID_STATE)?;
+    let (proved, outputs) = block_on(prepare_and_prove(
+        &snapshot,
+        caller,
+        &parent,
+        &args.0,
+        request.ttl,
+        |target, method| {
+            let operation = request
+                .callee
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("missing callee"))?;
+            anyhow::ensure!(
+                operation.address == hex::encode(target.0.0),
+                "untrusted target"
+            );
+            let material = operation.material(
+                child_parameters.ok_or_else(|| anyhow::anyhow!("missing callee parameters"))?,
+            )?;
+            anyhow::ensure!(
+                material.bundle.entry_name()?.rsplit('.').next() == Some(method),
+                "wrong method"
+            );
+            Ok(material)
+        },
+    ))
+    .map_err(|_| INVALID_STATE)?;
+    PendingCall::new(
+        proved,
+        request.policy,
+        snapshot.height,
+        snapshot.finalized_hash,
+        PrivateCallResult(SecretInputs(outputs)),
+    )
+}
+
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 #[doc = "# Safety\nInputs must stay readable for their stated lengths until return. For one `u64`, `out_session` must be writable, correctly aligned and non-overlapping with all inputs."]
 pub unsafe extern "C" fn noctium_native_prepare_call(
@@ -149,74 +228,15 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
         #[cfg(feature = "localnet")]
         {
             let _work = Work::reserve()?;
-            let request: Request = serde_json::from_slice(unsafe {
-                input(descriptor, descriptor_len, MAX_DESCRIPTOR)?
-            })
-            .map_err(|_| INVALID_ARGUMENT)?;
-            if request.abi_version != 1 || !crate::client::canonical_hash(&request.caller.address) {
-                return Err(INVALID_ARGUMENT);
-            }
-            let arguments = unsafe { input(arguments, arguments_len, MAX_BYTES)? };
-            crate::aggregates::validate_call_arguments(arguments).map_err(|_| INVALID_ARGUMENT)?;
-            let args =
-                SecretInputs(serde_json::from_slice(arguments).map_err(|_| INVALID_ARGUMENT)?);
-            let caller = ContractAddress(HashOutput(
-                hex::decode(&request.caller.address)
-                    .map_err(|_| INVALID_ARGUMENT)?
-                    .try_into()
-                    .map_err(|_| INVALID_ARGUMENT)?,
-            ));
-            let child_parameters = if callee_len == 0 {
-                None
-            } else {
-                Some(unsafe { input(callee_srs, callee_len, TrustedParameters::MAX_BYTES)? })
-            };
-            let parent = request
-                .caller
-                .material(unsafe { input(caller_srs, caller_len, TrustedParameters::MAX_BYTES)? })
-                .map_err(|_| INVALID_ARGUMENT)?;
-            let node = crate::localnet::Node::connect(
-                &request.endpoint,
-                request.policy.clone(),
-                Duration::from_secs(15),
-                64 * 1024 * 1024,
-                100_000,
-            )
-            .map_err(|_| INVALID_ARGUMENT)?;
-            let snapshot = node.sync().map_err(|_| INVALID_STATE)?;
-            let (proved, outputs) = block_on(prepare_and_prove(
-                &snapshot,
-                caller,
-                &parent,
-                &args.0,
-                request.ttl,
-                |target, method| {
-                    let operation = request
-                        .callee
-                        .as_ref()
-                        .ok_or_else(|| anyhow::anyhow!("missing callee"))?;
-                    anyhow::ensure!(
-                        operation.address == hex::encode(target.0.0),
-                        "untrusted target"
-                    );
-                    let material = operation.material(
-                        child_parameters
-                            .ok_or_else(|| anyhow::anyhow!("missing callee parameters"))?,
-                    )?;
-                    anyhow::ensure!(
-                        material.bundle.entry_name()?.rsplit('.').next() == Some(method),
-                        "wrong method"
-                    );
-                    Ok(material)
-                },
-            ))
-            .map_err(|_| INVALID_STATE)?;
-            let call = PendingCall::new(
-                proved,
-                request.policy,
-                snapshot.height,
-                snapshot.finalized_hash,
-                PrivateCallResult(SecretInputs(outputs)),
+            let call = prepare_call(
+                descriptor,
+                descriptor_len,
+                arguments,
+                arguments_len,
+                caller_srs,
+                caller_len,
+                callee_srs,
+                callee_len,
             )?;
             unsafe { out_session.write(call.register()?) };
             Ok(())

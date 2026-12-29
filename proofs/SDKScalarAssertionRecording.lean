@@ -24,7 +24,7 @@ theorem cache_before_handoff (gates : SDKScalarReplay.checked = Bool.true)
       [("read-after-stage", "cache", .key "cache/last")] [("cache/last", 1)] "read-after-stage") ∧
     (SDKScalarControl.run control r).map SDKScalarControl.Outcome.invocationWrites =
       some [("cache/last", 1)] ∧
-    replay p x seed = .ok (replayFailure exhausted [] Bool.false) ∧
+    replay p x seed = .error differingReplay ∧
     afterWitness p x seed old (fun _ => handoff control r candidate store) = none ∧
     frozen control r = none ∧
     handoff control r candidate store = ⟨store, none, Bool.false⟩ := by
@@ -33,8 +33,8 @@ theorem cache_before_handoff (gates : SDKScalarReplay.checked = Bool.true)
     exact gates.1.1
   obtain ⟨recorded, denied, waiting, _⟩ :=
     cache_refusal ready control ok p x seed cache lookup bad cached
-  have failed : replay p x seed = .ok (replayFailure exhausted [] Bool.false) :=
-    cache_replay gates p x seed cache bad cached
+  have failed : replay p x seed = .error differingReplay :=
+    (cache_replay gates p x seed cache bad cached).2
   dsimp only
   refine ⟨recorded, denied, waiting, ?_, failed, ?_, ?_,
     waiting_refused control _ candidate store waiting⟩

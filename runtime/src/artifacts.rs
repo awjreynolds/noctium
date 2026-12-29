@@ -788,6 +788,33 @@ mod witness_source_tests {
 }
 
 fn validate_manifest(manifest: &Manifest) -> Result<()> {
+    validate_manifest_header(manifest)?;
+    let mut paths = BTreeSet::new();
+    let mut directory_spellings = BTreeMap::new();
+    let mut keys = BTreeSet::new();
+    let mut previous: Option<(&Role, &str)> = None;
+    let mut total = 0u64;
+    for entry in &manifest.entries {
+        validate_manifest_entry(
+            entry,
+            previous,
+            &mut paths,
+            &mut directory_spellings,
+            &mut keys,
+        )?;
+        previous = Some((&entry.role, &entry.name));
+        total = total
+            .checked_add(bytes_not_fixed_by_the_circuit(entry))
+            .ok_or_else(|| error("limit_exceeded", "bundle total size overflow"))?;
+    }
+    require(
+        total <= MAX_TOTAL_BYTES,
+        "limit_exceeded",
+        "bundle exceeds total size limit",
+    )
+}
+
+fn validate_manifest_header(manifest: &Manifest) -> Result<()> {
     require(
         manifest.schema_version == SCHEMA_VERSION
             && manifest.kind == "noctium-public-entrypoint-bundle",
@@ -822,72 +849,65 @@ fn validate_manifest(manifest: &Manifest) -> Result<()> {
         !manifest.entries.is_empty() && manifest.entries.len() <= MAX_ENTRIES,
         "limit_exceeded",
         "invalid bundle entry count",
+    )
+}
+
+fn validate_manifest_entry<'a>(
+    entry: &'a Entry,
+    previous: Option<(&Role, &str)>,
+    paths: &mut BTreeSet<String>,
+    directory_spellings: &mut BTreeMap<String, String>,
+    keys: &mut BTreeSet<(Role, &'a str)>,
+) -> Result<()> {
+    validate_name(entry.role, &entry.name)?;
+    require(
+        entry.path == entry.role.path(&entry.name),
+        "unsafe_path",
+        "artifact path does not match its fixed public role",
     )?;
-    let mut paths: BTreeSet<String> = BTreeSet::new();
-    let mut directory_spellings: BTreeMap<String, String> = BTreeMap::new();
-    let mut keys = BTreeSet::new();
-    let mut previous: Option<(&Role, &str)> = None;
-    let mut total = 0u64;
-    for entry in &manifest.entries {
-        validate_name(entry.role, &entry.name)?;
-        require(
-            entry.path == entry.role.path(&entry.name),
-            "unsafe_path",
-            "artifact path does not match its fixed public role",
-        )?;
-        let mut prefix = String::new();
-        let components: Vec<_> = entry.path.split('/').collect();
-        for component in &components[..components.len() - 1] {
-            if !prefix.is_empty() {
-                prefix.push('/');
-            }
-            prefix.push_str(component);
-            let folded = prefix.to_lowercase();
-            if let Some(existing) = directory_spellings.get(&folded) {
-                require(
-                    existing == &prefix,
-                    "duplicate_path",
-                    "shared directory prefixes must use identical casing",
-                )?;
-            } else {
-                directory_spellings.insert(folded, prefix.clone());
-            }
+    let mut prefix = String::new();
+    let components: Vec<_> = entry.path.split('/').collect();
+    for component in &components[..components.len() - 1] {
+        if !prefix.is_empty() {
+            prefix.push('/');
         }
-        let folded_path = entry.path.to_lowercase();
-        require(
-            paths.iter().all(|old| {
-                !folded_path.starts_with(&format!("{old}/"))
-                    && !old.starts_with(&format!("{folded_path}/"))
-            }),
-            "duplicate_path",
-            "public file paths conflict with directories",
-        )?;
-        require(
-            paths.insert(folded_path) && keys.insert((entry.role, &entry.name)),
-            "duplicate_path",
-            "duplicate public artifact path or name",
-        )?;
-        if let Some(old) = previous {
+        prefix.push_str(component);
+        let folded = prefix.to_lowercase();
+        if let Some(existing) = directory_spellings.get(&folded) {
             require(
-                old < (&entry.role, &entry.name),
-                "noncanonical_manifest",
-                "manifest entries must be ordered by role then name",
+                existing == &prefix,
+                "duplicate_path",
+                "shared directory prefixes must use identical casing",
             )?;
+        } else {
+            directory_spellings.insert(folded, prefix.clone());
         }
-        previous = Some((&entry.role, &entry.name));
+    }
+    let folded_path = entry.path.to_lowercase();
+    require(
+        paths.iter().all(|old| {
+            !folded_path.starts_with(&format!("{old}/"))
+                && !old.starts_with(&format!("{folded_path}/"))
+        }),
+        "duplicate_path",
+        "public file paths conflict with directories",
+    )?;
+    require(
+        paths.insert(folded_path) && keys.insert((entry.role, entry.name.as_str())),
+        "duplicate_path",
+        "duplicate public artifact path or name",
+    )?;
+    if let Some(old) = previous {
         require(
-            entry.size <= file_limit(entry.role) && hex_length(&entry.sha256, 64),
-            "invalid_manifest",
-            "invalid artifact digest or size",
+            old < (&entry.role, entry.name.as_str()),
+            "noncanonical_manifest",
+            "manifest entries must be ordered by role then name",
         )?;
-        total = total
-            .checked_add(bytes_not_fixed_by_the_circuit(entry))
-            .ok_or_else(|| error("limit_exceeded", "bundle total size overflow"))?;
     }
     require(
-        total <= MAX_TOTAL_BYTES,
-        "limit_exceeded",
-        "bundle exceeds total size limit",
+        entry.size <= file_limit(entry.role) && hex_length(&entry.sha256, 64),
+        "invalid_manifest",
+        "invalid artifact digest or size",
     )
 }
 

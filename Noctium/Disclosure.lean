@@ -1,4 +1,5 @@
-import Noctium.IR
+import Noctium.IR.Contract
+import Noctium.IR.ValidationBasis
 
 namespace Noctium.Disclosure
 

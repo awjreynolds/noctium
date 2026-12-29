@@ -29,6 +29,7 @@ REPLAY_RECEIPT = "docs/development/sdk-pair-registration-replay.json"
 REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-pair-registration-replay"]
 REPLAY_FILENAME = "replay.json"
 DIAGNOSTIC = b"Pair registration checked both claims, compiled controls, five changes and four refusals.\n"
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 SUPPORT = {
     **PAIR_SOURCE["SUPPORT"],
     PAIR_SOURCE["SOURCE"]: PAIR_SOURCE["SOURCE_SHA256"],
@@ -46,6 +47,7 @@ SUPPORT = {
 
 
 def check_inputs(root):
+    PARTS["check_parts"](root, SUPPORT)
     for path, pin in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         file = root / path
         if file.is_symlink() or not file.is_file():

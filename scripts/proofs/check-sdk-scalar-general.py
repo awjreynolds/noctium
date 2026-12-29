@@ -6,6 +6,7 @@ import sys
 
 BODY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-body.py")))
 VERIFIER = BODY["VERIFIER"]
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 REPORT = "4f969086805b263dbb9b010c22fd87d1ccb4b25ce58c343249a97240191166b2"
 PROOFS = "e7181f961854f05759a683cd078ec125e46e62c3ca49576edba8283c0319a7e7"
 INPUTS = {
@@ -28,6 +29,7 @@ INPUTS = {
 
 
 def check_inputs(root):
+    PARTS["check_parts"](root, INPUTS)
     BODY["check_inputs"](root)
     for path, digest in INPUTS.items():
         VERIFIER["check"](root / path, digest)

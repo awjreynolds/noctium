@@ -8,9 +8,8 @@ open ScalarLowering ScalarInstructionEncoding
 private def scalarEntrypointInputRead (input : Input) (raw : Bool) :
     StateM Zkir.LowerState Unit :=
   if raw then pure () else
-    Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-      [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-        ("output", toJson ("%input_" ++ input.name))]
+    Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))
 
 private def scalarEntrypointInputOperation (input : Input) (raw : Bool) :
     StateM Zkir.LowerState Unit :=
@@ -46,9 +45,8 @@ private theorem scalarEntrypointInputRead_preservesOutputCapacityFrame
   | false =>
     simpa [scalarEntrypointInputRead] using
       Zkir.emit_preservesOutputCapacityFrame
-        (if input.visibility == .«public» then "public_input" else "private_input")
-        [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-          ("output", toJson ("%input_" ++ input.name))]
+        (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))
   | true =>
     simp [scalarEntrypointInputRead, Zkir.pure_preservesOutputCapacityFrame]
 
@@ -68,9 +66,8 @@ private theorem completes_scalar_entrypoint_input (hash : Hash)
       simpa [scalarEntrypointInputRead] using
         (completes_emit_input hash inputs input valid :
           Completes hash inputs
-            (Zkir.emit (if input.visibility == .«public» then "public_input" else "private_input")
-              [("guard", Json.null), ("type", toJson ("Scalar<BLS12-381>" : String)),
-                ("output", toJson ("%input_" ++ input.name))]) aliasRequirement)
+            (Zkir.emit (.input (if input.visibility == .«public» then .publicLane else .privateLane)
+        none "Scalar<BLS12-381>" ("%input_" ++ input.name))) aliasRequirement)
     | true =>
       simpa [scalarEntrypointInputRead] using
         (completes_pure hash inputs () : Completes hash inputs (pure ()) aliasRequirement)

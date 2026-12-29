@@ -8,9 +8,10 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseProgram
   ReuseCompiled ReuseSites ReuseShipped
 
-open_lowering lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
   insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering
-  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative
+  encodeForeign lowerJubjubScalarFromNative lowerJubjubScalarToNative)
 
 variable {layout : String → Json} {env : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}
@@ -48,7 +49,7 @@ section Inputs
 theorem linked_external {pairs : Pairs} {name : String} (external : External name) :
     Linked pairs name name := .quiet _ (not_named external.below)
 
-theorem twin_inputRead (op : String) (raw : _root_.Bool) (name : String) (ty : Json)
+theorem twin_inputRead (op : Lane) (raw : _root_.Bool) (name ty : String)
     (external : External name) : Twin layout Anywhere context (lowerInputRead op raw name ty)
       (lowerInputRead op raw name ty) := by
   unfold lowerInputRead
@@ -57,7 +58,7 @@ theorem twin_inputRead (op : String) (raw : _root_.Bool) (name : String) (ty : J
   · refine Twin.emitted fun pairs _ _ => .cons (.constant _ _) (.cons (.constant _ _)
       (.cons (.text (linked_external external)) .nil))
 
-theorem twin_requirements (op : String) (raw : _root_.Bool) :
+theorem twin_requirements (op : Lane) (raw : _root_.Bool) :
     ∀ {specs : List Native.InputRequirement} {context : Pairs → LowerState → Prop},
       (∀ spec ∈ specs, External spec.identifier) →
         Twin layout Anywhere context (lowerInputRequirements op raw specs)
@@ -70,7 +71,7 @@ theorem twin_requirements (op : String) (raw : _root_.Bool) :
       fun _ _ => (twin_requirements op raw fun other member =>
         external other (List.mem_cons_of_mem _ member))
 
-theorem twin_inputReads (op : String) (raw : _root_.Bool) (names : List String)
+theorem twin_inputReads (op : Lane) (raw : _root_.Bool) (names : List String)
     (external : ∀ name ∈ names, External name) : Twin layout Anywhere context
       (lowerInputReads op raw names) (lowerInputReads op raw names) := by
   unfold lowerInputReads
@@ -98,11 +99,11 @@ theorem twin_scalarBridge (native : String) (external : External native) (name :
     Twin layout Anywhere context (do
       let scalar ← lowerJubjubScalarFromNative native
       let encoded ← lowerJubjubScalarToNative scalar
-      emit "constrain_eq" [("a", toJson native), ("b", toJson encoded)]
+      emit (.equal native encoded)
       insertAlias name scalar) (do
       let scalar ← ReuseFree.lowerJubjubScalarFromNative native
       let encoded ← ReuseFree.lowerJubjubScalarToNative scalar
-      emit "constrain_eq" [("a", toJson native), ("b", toJson encoded)]
+      emit (.equal native encoded)
       insertAlias name scalar) := by
   refine Twin.weaken (needed := One native native) ?_ fun _ _ _ => linked_external external
   twin
@@ -134,7 +135,9 @@ theorem twin_byteInput (input : Input) (raw : _root_.Bool) : Twin layout Anywher
       exact requirements_external _ spec held
   | jubjubScalar =>
     have external : External ("%input_" ++ name) := ⟨name, rfl⟩
-    simp only [lowerByteInput, ReuseFree.lowerByteInput]
+    have head : (Input.nativeIdentifiers ⟨name, .jubjubScalar, visibility, span⟩).head! =
+        "%input_" ++ name := rfl
+    simp only [lowerByteInput, ReuseFree.lowerByteInput, head]
     exact Twin.bind (twin_inputRead _ _ _ _ external) fun _ _ =>
       twin_scalarBridge _ external name
   | jubjubPoint =>

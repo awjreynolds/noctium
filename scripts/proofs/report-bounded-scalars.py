@@ -339,7 +339,7 @@ def main() -> None:
         subprocess.run(["bash", "tests/scalars/replay-bounded-scalars.sh", "--report-inputs", work],
                        cwd=ROOT, check=True)
         subprocess.run(["lake", "build", "Noctium.Verification.GenericStateEncoding",
-                        "Noctium.Backend.NativeProducer", "Noctium.Verification.ArtifactBytes"],
+                        "Noctium.Backend.NativeProducer", "Noctium.Backend.ArtifactBytes"],
                        cwd=ROOT, check=True)
         subprocess.run(["lake", "env", "lean", "-DwarningAsError=true",
                         "proofs/BoundedScalarsModelReview.lean"], cwd=ROOT, check=True)

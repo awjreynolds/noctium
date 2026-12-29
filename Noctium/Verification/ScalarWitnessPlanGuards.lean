@@ -9,7 +9,7 @@ open ScalarExpressionLowering
 
 private def planGuardBody (guard : Expr .bool) : StateM Zkir.LowerState Unit := do
   let text ← Zkir.lowerExpr guard
-  Zkir.emit "assert" [("cond", toJson text)]
+  Zkir.emit (.assert text)
 
 private theorem planGuardBody_frame (guard : Expr .bool)
     (admitted : ScalarExpression guard) :
@@ -18,7 +18,7 @@ private theorem planGuardBody_frame (guard : Expr .bool)
   apply Zkir.bind_preservesOutputCapacityFrame _ _
     (lowerExpr_admitted_preservesOutputCapacityFrame guard admitted)
   intro text
-  exact Zkir.emit_preservesOutputCapacityFrame "assert" [("cond", toJson text)]
+  exact Zkir.emit_preservesOutputCapacityFrame _
 
 private theorem lowerConstraints_cons (guard : Expr .bool)
     (guards : List (Expr .bool)) :
@@ -43,9 +43,8 @@ private theorem completes_plan_guard (ctx : EvalContext) (hash : Hash)
         ((planGuardBody guard).run state).2,
       LowerAliasAgreement hash inputs extension.witness normalAliases
         ((planGuardBody guard).run state |>.2).aliases values := by
-  have guardFrame := Zkir.emit_preservesOutputCapacityFrame "assert"
-    [("cond", toJson ((Zkir.lowerExpr guard).run state).1)]
-    ((Zkir.lowerExpr guard).run state).2
+  have guardFrame := Zkir.emit_preservesOutputCapacityFrame
+    (.assert ((Zkir.lowerExpr guard).run state).1) ((Zkir.lowerExpr guard).run state).2
   have expressionBudget : ((Zkir.lowerExpr guard).run state).2.next ≤
       Native.maxInstructions * Native.maxVectorLength :=
     Nat.le_trans guardFrame.next budget
@@ -58,9 +57,8 @@ private theorem completes_plan_guard (ctx : EvalContext) (hash : Hash)
       simpa [sourceScalar?, sourceNumber?, scalar_one] using result.represents.2.2
     exact ⟨operand, parsed, Option.some.inj (read.symm.trans valueMeaning)⟩
   have actualState : ((planGuardBody guard).run state).2 =
-      ((Zkir.emit "assert" [("cond", toJson result.text)]).run result.finalState).2 := by
-    change ((Zkir.emit "assert"
-      [("cond", toJson ((Zkir.lowerExpr guard).run state).1)]).run
+      ((Zkir.emit (.assert result.text)).run result.finalState).2 := by
+    change ((Zkir.emit (.assert (((Zkir.lowerExpr guard).run state).1))).run
         ((Zkir.lowerExpr guard).run state).2).2 = _
     rw [result.run]
   have transportedLowerAliases : LowerAliasAgreement hash inputs result.finalWitness
@@ -83,7 +81,7 @@ private theorem completes_plan_guard (ctx : EvalContext) (hash : Hash)
       ((planGuardBody guard).run state).2.aliases values
     rw [actualState]
     change LowerAliasAgreement hash inputs result.finalWitness normalAliases
-      ((Zkir.emit "assert" [("cond", toJson result.text)]).run result.finalState).2.aliases values
+      ((Zkir.emit (.assert result.text)).run result.finalState).2.aliases values
     change LowerAliasAgreement hash inputs result.finalWitness normalAliases
       result.finalState.aliases values
     exact transportedLowerAliases

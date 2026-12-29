@@ -1,4 +1,4 @@
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 /- A voucher holds an amount behind a code. Whoever knows the code may spend

@@ -1,5 +1,7 @@
 # ZKIR forms without a source operation
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 This note prepares the five `missing` rows and two deprecated operations of the [overload table](../compatibility/zkir-overloads.md) for a later change. Nothing here is implemented. The affected proof files were found by search, not by a trial build.
 
 ## Recommendation
@@ -24,16 +26,16 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 
 | File | Edit |
 | --- | --- |
-| `Noctium/IR.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
+| `Noctium/IR/Expression.lean`, `Noctium/IR/ExpressionValidation.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
 | `Noctium/Semantics/Expression.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
 | `Noctium/Frontend/Core.lean` | Syntax near line 409, the operand scan near line 1375 and `expression` near line 1948 |
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
-| `Noctium/Helpers.lean` | `CurveOp`, `operationName`, `signature`, `expressionUsesName` near line 2965 and the lowering near line 3570 |
+| `Noctium/Helpers/` | `CurveOp`, `operationName` and `signature` in `Program.lean`, `expressionUsesName` in `LoweredValues.lean`, `lowerTermCore` in `TermLowering.lean` |
 | `Noctium/GuardedExpression.lean`, `Noctium/Disclosure.lean` | Structural cases that keep all operand origins |
-| `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact.lean` | JSON tags and expression names |
-| `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
+| `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact/EvaluatedJson.lean` | JSON tags and expression names |
+| `Noctium/Backend/Zkir/` | `checkConstants` in `Checks.lean`. In `lowerExpr` of `Expression.lean`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
 | `Noctium/Backend/NativeMeaning.lean` | `normalize` cases with the new terms `mul_jubjub_scalar`, `add_jubjub_scalar` and `neg_jubjub_scalar` |
-| `Noctium/Backend/NativeProducer.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
+| `Noctium/Backend/NativeProducer/Instruction.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
 | `runtime/src/expression.rs`, `runtime/src/expression/evaluate.rs`, `runtime/src/control/operations.rs`, `runtime/src/control/operations/` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
 
 The separate term names matter. `ScalarTermMeaning.lean` reads `add`, `mul` and `neg` terms as Native arithmetic. A scalar operation under those names would get the wrong meaning.
@@ -57,7 +59,7 @@ Tests:
 
 ## Selection of Jubjub values
 
-Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR.lean`. No test in the overload table executes the helper form.
+Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers/LoweredValues.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR/ExpressionValidation.lean`. No test in the overload table executes the helper form.
 
 To accept the replacement:
 
@@ -70,7 +72,7 @@ This needs no compiler or proof edit. Optionally, give `Expr.validate` a message
 To emit the direct form instead, make these edits:
 
 - Admit both types in the `select` case of `Expr.validate`. `lowerExpr`, `Expr.eval` and the selection term already treat the arms as typed values.
-- In `cond_select` of `NativeProducer.lean`, admit matching scalar or point arms. The maximum of a scalar result is `Jubjub.scalarOrder - 1`.
+- In `cond_select` of `NativeProducer/Instruction.lean`, admit matching scalar or point arms. The maximum of a scalar result is `Jubjub.scalarOrder - 1`.
 - Replace the refused Jubjub cases of `case select` in `GenericStateExpressionScope.lean` with the argument used for Native values. `ReuseEvaluator.lean` already selects between values of the same type.
 - Leave `selectExpr` unchanged at first. A change there alters the relations and keys of existing helper circuits.
 

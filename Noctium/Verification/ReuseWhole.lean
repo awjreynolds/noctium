@@ -8,8 +8,8 @@ namespace Noctium.Verification.ReuseWhole
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseTrace ReuseReroute ReuseCompiled
   ReuseRuns ReusePacking ReuseLeaves ReuseShipped ReuseSplice
 
-open_lowering packBytes byteChunks lowerFixedSlice lowerFixedConcat lowerFixedByteAt
-  lowerReversedBytes32ByteAt lowerFixedReverse
+open Noctium.Backend.Zkir.Internal (packBytes byteChunks lowerFixedSlice lowerFixedConcat lowerFixedByteAt
+  lowerReversedBytes32ByteAt lowerFixedReverse)
 
 /-- What a byte operand of `length` bytes reads: leaves below 256, or the chunks
 that hold them. -/
@@ -28,7 +28,7 @@ def Both (left right : List Value → Prop) (values : List Value) : Prop :=
 every byte, literal zeros included. -/
 def packEvery : List String → StateM LowerState String
   | [] => pure "0x00"
-  | byte :: rest => do binary "add" byte (← binary "mul" (fieldImmediate 256) (← packEvery rest))
+  | byte :: rest => do binary .add byte (← binary .mul (fieldImmediate 256) (← packEvery rest))
 
 /-- Read every byte of an operand through a native `nth`. -/
 def everyByte (length : Nat) (operation : StateM LowerState ByteOperands) :

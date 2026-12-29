@@ -9,7 +9,7 @@ open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseTrace ReuseLeaves 
   ReuseLowering
 open ShippedRewrites (rewrittenRows)
 
-open_lowering lowerBytes lowerFixedConcat byteChunks encodeFixedBytes
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerFixedConcat byteChunks encodeFixedBytes)
 
 variable {evaluate : Evaluator} {limit : Nat} {layout : String → Json} {env : TypeEnv}
   {caps : Capabilities} {final : LowerState}

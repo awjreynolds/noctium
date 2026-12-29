@@ -99,13 +99,14 @@ theorem lower_checked_guarded_call_artifacts
     (admittedState : GenericStateEncoding.AdmittedState state initial slots)
     (checked : runCheckedCandidates ctx sourceEntry plan values assignment slots = some final)
     (profile : TargetProfile) (contractName : Lean.Name) (ctor : Option Constructor)
-    (standaloneFile : _root_.Bool) (impactBytes : ArtifactBytes.Bytes) (budget : Nat)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
+    (impactBytes : ArtifactBytes.Bytes) (budget : Nat)
     (keyWidth : Nat → Option Nat)
     (statementAdmitted :
       ImpactPlanStatementAgreement.admitsScalarPlan keyWidth plan = _root_.Bool.true)
     (statementMatched : ImpactPlanStatementAgreement.matchesBytes budget impactBytes
       (Compiler.nativePlanJson profile contractName state ctor (Passes.pruneEntrypoint sourceEntry)
-        plan standaloneFile) = _root_.Bool.true) :
+        plan standaloneFile (declaration := file)) = _root_.Bool.true) :
     let ep := Passes.pruneEntrypoint sourceEntry
     let body := ((Zkir.lowerEntrypointBody ep plan).run {}).2
     (GuardedZkirArtifact.decodeBytes zkirBytes).map GuardedZkirArtifact.View.rows = .ok rows ∧

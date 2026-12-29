@@ -10,7 +10,7 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
 
 open ShippedRewrites (rewrittenRows)
 
-open_lowering lowerBytes rejectLowering
+open Noctium.Backend.Zkir.Internal (lowerBytes rejectLowering)
 
 variable {layout : String → Json} {env : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop} {start after : LowerState → Prop}

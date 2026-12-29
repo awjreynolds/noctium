@@ -28,7 +28,9 @@ private theorem scalarAlignmentWidth_projects {value : Impact.Aligned} {alignmen
   | _ => exact ⟨rfl, rfl⟩
 
 /-- Rust's skipped field count for one decoded scalar operation. A successful
-key lookup supplies the width declared for that slot's map key. -/
+key lookup supplies the width declared for that slot's map key. The match with Rust holds for
+a contract with at most 15 fields. In a larger root each index has more keys, which this
+definition leaves out. -/
 def operationWidth (keyWidth : Nat → Option Nat) : Operation → Option Nat
   | .dup | .member => some 1
   | .index slot _ none =>

@@ -14,182 +14,242 @@ struct ValidatedOperations {
     expected_operations: BTreeMap<String, EntrypointArtifacts>,
 }
 
+struct OperationValidationState<'a> {
+    operation_names: Vec<String>,
+    seen_operations: BTreeSet<String>,
+    expected_operations: Option<BTreeMap<String, EntrypointArtifacts>>,
+    contract_name: Option<String>,
+    metadata_bytes: Option<&'a [u8]>,
+    source_authority: Option<Vec<SourceAuthority>>,
+    base_manifest: Option<&'a Manifest>,
+    retained_bytes: u64,
+}
+
+struct BundleOperationSelection {
+    metadata: Value,
+    plan: Value,
+    contract_name: String,
+    operation_name: String,
+}
+
+fn validate_bundle_authority<'a>(
+    bundle: &'a VerifiedBundle,
+    state: &mut OperationValidationState<'a>,
+) -> Result<()> {
+    let manifest = bundle.manifest();
+    let pin = bundle.authenticated_manifest_sha256().ok_or_else(|| {
+        error(
+            "missing_authority",
+            "contract bundle sets require externally pinned manifests",
+        )
+    })?;
+    require(
+        hex_length(pin, 64) && pin.bytes().any(|byte| byte != b'0'),
+        "invalid_provenance",
+        "manifest authority must be a nonzero SHA-256 digest",
+    )?;
+    require(
+        manifest
+            .compiler
+            .source_digest
+            .bytes()
+            .any(|byte| byte != b'0'),
+        "invalid_provenance",
+        "compiler source authority must be nonzero",
+    )?;
+    state.retained_bytes =
+        manifest
+            .entries
+            .iter()
+            .try_fold(state.retained_bytes, |total, entry| {
+                total
+                    .checked_add(bytes_not_fixed_by_the_circuit(entry))
+                    .filter(|sum| *sum <= MAX_TOTAL_BYTES)
+                    .ok_or_else(|| {
+                        error(
+                            "limit_exceeded",
+                            "contract bundle set exceeds retained payload limit",
+                        )
+                    })
+            })?;
+    let source_entries: Vec<_> = manifest
+        .entries
+        .iter()
+        .filter(|entry| entry.role == Role::Source)
+        .map(|entry| SourceAuthority {
+            name: entry.name.clone(),
+            sha256: entry.sha256.clone(),
+        })
+        .collect();
+    require(
+        !source_entries.is_empty()
+            && source_entries
+                .iter()
+                .all(|entry| entry.sha256.bytes().any(|byte| byte != b'0')),
+        "missing_authority",
+        "contract bundle needs nonzero source authority",
+    )?;
+    if let Some(first) = state.base_manifest {
+        require(
+            manifest.profile == first.profile
+                && manifest.ledger_revision == first.ledger_revision
+                && manifest.zkir_revision == first.zkir_revision,
+            "profile_mismatch",
+            "contract bundle profiles or source pins differ",
+        )?;
+        require(
+            manifest.compiler == first.compiler
+                && state.source_authority.as_deref() == Some(source_entries.as_slice()),
+            "authority_mismatch",
+            "compiler or source authority differs across contract bundles",
+        )?;
+    } else {
+        state.source_authority = Some(source_entries);
+        state.base_manifest = Some(manifest);
+    }
+    Ok(())
+}
+
+fn validate_bundle_operation<'a>(
+    bundle: &'a VerifiedBundle,
+    state: &mut OperationValidationState<'a>,
+) -> Result<()> {
+    let metadata_bytes = bundle.file(Role::Metadata)?;
+    if let Some(first) = state.metadata_bytes {
+        require(
+            metadata_bytes == first,
+            "plan_mismatch",
+            "contract bundles use different compiler metadata",
+        )?;
+    } else {
+        state.metadata_bytes = Some(metadata_bytes);
+    }
+    let selection = selected_bundle_operation(metadata_bytes, bundle.file(Role::Plan)?)?;
+    record_selected_operation(&selection, state)?;
+    validate_operation_association(bundle.manifest(), &selection, state)
+}
+
+fn selected_bundle_operation(
+    metadata_bytes: &[u8],
+    plan_bytes: &[u8],
+) -> Result<BundleOperationSelection> {
+    let metadata = json(metadata_bytes)?;
+    let plan: Value = json(plan_bytes)?;
+    let contract_name = plan["contractName"]
+        .as_str()
+        .ok_or_else(|| error("plan_mismatch", "selected plan lacks a contract name"))?;
+    let operation_name = plan["entrypoint"]
+        .as_str()
+        .ok_or_else(|| error("plan_mismatch", "selected plan lacks an entrypoint name"))?;
+    require(
+        !contract_name.is_empty() && !operation_name.is_empty(),
+        "plan_mismatch",
+        "selected contract and operation names must be nonempty",
+    )?;
+    Ok(BundleOperationSelection {
+        metadata,
+        contract_name: contract_name.to_owned(),
+        operation_name: operation_name.to_owned(),
+        plan,
+    })
+}
+
+fn record_selected_operation(
+    selection: &BundleOperationSelection,
+    state: &mut OperationValidationState<'_>,
+) -> Result<()> {
+    if let Some(first) = &state.contract_name {
+        require(
+            selection.contract_name == *first,
+            "plan_mismatch",
+            "contract bundles select different source contracts",
+        )?;
+    } else {
+        state.contract_name = Some(selection.contract_name.clone());
+    }
+    require(
+        state
+            .seen_operations
+            .insert(selection.operation_name.clone()),
+        "duplicate_operation",
+        "contract bundle set selects an operation more than once",
+    )?;
+    state.operation_names.push(selection.operation_name.clone());
+    let contract = selected_contract_metadata(&selection.metadata, &selection.contract_name)?;
+    require(
+        selection.plan["state"] == contract["state"],
+        "plan_mismatch",
+        "selected plan state schema differs from compiler metadata",
+    )?;
+    require(
+        selection.plan.get("constructor") == contract.get("constructor"),
+        "plan_mismatch",
+        "selected plan constructor differs from compiler metadata",
+    )?;
+    let declared_operations = entrypoint_artifacts(contract)?;
+    if let Some(expected) = &state.expected_operations {
+        require(
+            &declared_operations == expected,
+            "plan_mismatch",
+            "contract bundles declare different operation maps",
+        )?;
+    } else {
+        state.expected_operations = Some(declared_operations);
+    }
+    Ok(())
+}
+
+fn validate_operation_association(
+    manifest: &Manifest,
+    selection: &BundleOperationSelection,
+    state: &OperationValidationState<'_>,
+) -> Result<()> {
+    let circuit_name = role_entry(manifest, Role::Circuit)?.name.as_str();
+    let plan_name = role_entry(manifest, Role::Plan)?.name.as_str();
+    let declared = state
+        .expected_operations
+        .as_ref()
+        .and_then(|operations| operations.get(&selection.operation_name))
+        .ok_or_else(|| error("unexpected_operation", "selected operation is not exported"))?;
+    require(
+        declared.native_circuit == circuit_name
+            && declared.native_plan == plan_name
+            && declared.circuit
+                == selection.plan["circuit"]["name"]
+                    .as_str()
+                    .unwrap_or_default()
+            && selection.plan["nativeCircuitFile"] == circuit_name,
+        "plan_mismatch",
+        "selected operation association differs from verified artifacts",
+    )
+}
+
 impl ContractBundleSet {
-    fn validate_operations(bundles: &[&VerifiedBundle]) -> Result<ValidatedOperations> {
+    fn validate_operations<'a>(bundles: &[&'a VerifiedBundle]) -> Result<ValidatedOperations> {
         require(
             !bundles.is_empty() && bundles.len() <= MAX_ENTRIES,
             "limit_exceeded",
             "invalid contract bundle operation count",
         )?;
-
-        let mut operation_names = Vec::with_capacity(bundles.len());
-        let mut seen_operations = BTreeSet::new();
-        let mut expected_operations: Option<BTreeMap<String, EntrypointArtifacts>> = None;
-        let mut contract_name: Option<String> = None;
-        let mut metadata_bytes: Option<&[u8]> = None;
-        let mut source_authority: Option<Vec<SourceAuthority>> = None;
-        let mut base_manifest: Option<&Manifest> = None;
-        let mut retained_bytes = 0u64;
-
+        let mut state = OperationValidationState {
+            operation_names: Vec::with_capacity(bundles.len()),
+            seen_operations: BTreeSet::new(),
+            expected_operations: None,
+            contract_name: None,
+            metadata_bytes: None,
+            source_authority: None,
+            base_manifest: None,
+            retained_bytes: 0,
+        };
         for &bundle in bundles {
-            let manifest = bundle.manifest();
-            let pin = bundle.authenticated_manifest_sha256().ok_or_else(|| {
-                error(
-                    "missing_authority",
-                    "contract bundle sets require externally pinned manifests",
-                )
-            })?;
-            require(
-                hex_length(pin, 64) && pin.bytes().any(|byte| byte != b'0'),
-                "invalid_provenance",
-                "manifest authority must be a nonzero SHA-256 digest",
-            )?;
-            require(
-                manifest
-                    .compiler
-                    .source_digest
-                    .bytes()
-                    .any(|byte| byte != b'0'),
-                "invalid_provenance",
-                "compiler source authority must be nonzero",
-            )?;
-            retained_bytes = manifest
-                .entries
-                .iter()
-                .try_fold(retained_bytes, |total, entry| {
-                    total
-                        .checked_add(bytes_not_fixed_by_the_circuit(entry))
-                        .filter(|sum| *sum <= MAX_TOTAL_BYTES)
-                        .ok_or_else(|| {
-                            error(
-                                "limit_exceeded",
-                                "contract bundle set exceeds retained payload limit",
-                            )
-                        })
-                })?;
-
-            let source_entries: Vec<_> = manifest
-                .entries
-                .iter()
-                .filter(|entry| entry.role == Role::Source)
-                .map(|entry| SourceAuthority {
-                    name: entry.name.clone(),
-                    sha256: entry.sha256.clone(),
-                })
-                .collect();
-            require(
-                !source_entries.is_empty()
-                    && source_entries
-                        .iter()
-                        .all(|entry| entry.sha256.bytes().any(|byte| byte != b'0')),
-                "missing_authority",
-                "contract bundle needs nonzero source authority",
-            )?;
-
-            if let Some(first) = base_manifest {
-                require(
-                    manifest.profile == first.profile
-                        && manifest.ledger_revision == first.ledger_revision
-                        && manifest.zkir_revision == first.zkir_revision,
-                    "profile_mismatch",
-                    "contract bundle profiles or source pins differ",
-                )?;
-                require(
-                    manifest.compiler == first.compiler
-                        && source_authority.as_deref() == Some(source_entries.as_slice()),
-                    "authority_mismatch",
-                    "compiler or source authority differs across contract bundles",
-                )?;
-            } else {
-                source_authority = Some(source_entries);
-                base_manifest = Some(manifest);
-            }
-
-            let metadata = bundle.file(Role::Metadata)?;
-            if let Some(first) = metadata_bytes {
-                require(
-                    metadata == first,
-                    "plan_mismatch",
-                    "contract bundles use different compiler metadata",
-                )?;
-            } else {
-                metadata_bytes = Some(metadata);
-            }
-            let metadata_value = json(metadata)?;
-            let plan: Value = json(bundle.file(Role::Plan)?)?;
-            let selected_contract = plan["contractName"]
-                .as_str()
-                .ok_or_else(|| error("plan_mismatch", "selected plan lacks a contract name"))?;
-            let operation_name = plan["entrypoint"]
-                .as_str()
-                .ok_or_else(|| error("plan_mismatch", "selected plan lacks an entrypoint name"))?;
-            require(
-                !selected_contract.is_empty() && !operation_name.is_empty(),
-                "plan_mismatch",
-                "selected contract and operation names must be nonempty",
-            )?;
-            if let Some(first) = &contract_name {
-                require(
-                    selected_contract == first,
-                    "plan_mismatch",
-                    "contract bundles select different source contracts",
-                )?;
-            } else {
-                contract_name = Some(selected_contract.to_owned());
-            }
-            require(
-                seen_operations.insert(operation_name.to_owned()),
-                "duplicate_operation",
-                "contract bundle set selects an operation more than once",
-            )?;
-            operation_names.push(operation_name.to_owned());
-
-            let selected_contract_metadata =
-                selected_contract_metadata(&metadata_value, selected_contract)?;
-            require(
-                plan["state"] == selected_contract_metadata["state"],
-                "plan_mismatch",
-                "selected plan state schema differs from compiler metadata",
-            )?;
-            require(
-                plan.get("constructor") == selected_contract_metadata.get("constructor"),
-                "plan_mismatch",
-                "selected plan constructor differs from compiler metadata",
-            )?;
-            let declared_operations = entrypoint_artifacts(selected_contract_metadata)?;
-            if let Some(expected) = &expected_operations {
-                require(
-                    &declared_operations == expected,
-                    "plan_mismatch",
-                    "contract bundles declare different operation maps",
-                )?;
-            } else {
-                expected_operations = Some(declared_operations);
-            }
-
-            let circuit_name = role_entry(manifest, Role::Circuit)?.name.as_str();
-            let plan_name = role_entry(manifest, Role::Plan)?.name.as_str();
-            let declared = expected_operations
-                .as_ref()
-                .and_then(|operations| operations.get(operation_name))
-                .ok_or_else(|| {
-                    error("unexpected_operation", "selected operation is not exported")
-                })?;
-            require(
-                declared.native_circuit == circuit_name
-                    && declared.native_plan == plan_name
-                    && declared.circuit == plan["circuit"]["name"].as_str().unwrap_or_default()
-                    && plan["nativeCircuitFile"] == circuit_name,
-                "plan_mismatch",
-                "selected operation association differs from verified artifacts",
-            )?;
+            validate_bundle_authority(bundle, &mut state)?;
+            validate_bundle_operation(bundle, &mut state)?;
         }
-
         Ok(ValidatedOperations {
-            contract_name: contract_name.expect("nonempty bundle set"),
-            source_authority: source_authority.expect("nonempty bundle set"),
-            operation_names,
-            expected_operations: expected_operations.expect("nonempty bundle set"),
+            contract_name: state.contract_name.expect("nonempty bundle set"),
+            source_authority: state.source_authority.expect("nonempty bundle set"),
+            operation_names: state.operation_names,
+            expected_operations: state.expected_operations.expect("nonempty bundle set"),
         })
     }
 

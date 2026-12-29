@@ -103,6 +103,11 @@ class InternalModules(unittest.TestCase):
 
     def test_every_listed_folder_is_guarded(self):
         listed = json.loads((ROOT / LISTED).read_text())
+        known = {"Noctium.Authoring", "Noctium.Backend.Zkir", "Noctium.Frontend.Core", "Noctium.Helpers",
+                 "Noctium.Helpers.Specialization", "Noctium.Modules",
+                 "Noctium.Witness.Semantics"}
+        self.assertLessEqual(known, listed.keys())
+        listed = {name: {"namespace": entry["namespace"], "users": []} for name, entry in listed.items()}
         sources = {}
         for module in listed:
             path = module.replace(".", "/")
@@ -120,9 +125,44 @@ class InternalModules(unittest.TestCase):
                 with self.subTest(text):
                     found = self.found({**sources, outside: text}, listed)
                     self.assertEqual({hit[:2] for hit in found}, {("internal-reach", outside)})
-                    entry = {**listed[module], "users": ["Noctium.Verification.Outside"]}
-                    users = {**listed, module: entry}
+                    users = {
+                        name: {**entry, "users": ["Noctium.Verification.Outside"]}
+                        if f"{module}.".startswith(f"{name}.") else entry
+                        for name, entry in listed.items()
+                    }
                     self.assertEqual(self.found({**sources, outside: text}, users), [])
+
+    def test_the_folder_of_the_lowering_is_guarded(self):
+        entry = json.loads((ROOT / LISTED).read_text())["Noctium.Backend.Zkir"]
+        listed = {"Noctium.Backend.Zkir": entry}
+        front, part = "Noctium/Backend/Zkir.lean", "Noctium/Backend/Zkir/Bytes.lean"
+        helper = "namespace Noctium.Backend.Zkir.Internal\ndef packBytes := 1\n"
+        users = listed["Noctium.Backend.Zkir"]["users"]
+        reach = "import Noctium.Backend.Zkir\nopen Noctium.Backend.Zkir.Internal (packBytes)\n"
+        sources = {f"{user.replace('.', '/')}.lean": reach for user in users}
+        sources |= {front: "import Noctium.Backend.Zkir.Bytes\n", part: helper}
+        self.assertGreater(len(users), 1)
+        self.assertEqual(self.found(sources, listed), [])
+        outside = "Noctium/Verification/Unlisted.lean"
+        self.assertNotIn("Noctium.Verification.Unlisted", users)
+        added = json.loads(json.dumps(listed))
+        added["Noctium.Backend.Zkir"]["users"].append("Noctium.Verification.Unlisted")
+        for text in (
+            "import Noctium.Backend.Zkir.Bytes\n",
+            "import Noctium.Backend.Zkir open Noctium.Backend.Zkir.Internal (packBytes)\n",
+            "import Noctium.Backend.Zkir open Noctium Backend.Zkir example := Internal.packBytes\n",
+        ):
+            with self.subTest(text):
+                found = self.found({**sources, outside: text}, listed)
+                self.assertEqual([hit[:2] for hit in found], [("internal-reach", outside)])
+                self.assertEqual(self.found({**sources, outside: text}, added), [])
+
+    def test_every_listed_user_of_this_checkout_exists_and_reaches_in(self):
+        listed = json.loads((ROOT / LISTED).read_text())
+        names = {name for entry in listed.values() for name in [*entry["users"], *entry.get("public", [])]} | {*listed}
+        files = sorted(f"{name.replace('.', '/')}.lean" for name in names)
+        hits = CHECK["internal_hits"](ROOT, files)
+        self.assertEqual([hit for hit in hits if hit.rule == "stale-internal-user"], [])
 
     def test_the_users_of_a_divided_folder_may_only_shrink(self):
         def entry(*users: str) -> dict:
@@ -181,6 +221,115 @@ class InternalModules(unittest.TestCase):
             self.found(idle, listed),
             [("stale-internal-user", LISTED, 1, "proofs.A uses nothing internal of Noctium.Core")],
         )
+
+    def test_only_a_listed_public_module_may_be_imported_from_outside(self):
+        entry = {**FOLDER["Noctium.Core"], "public": ["Noctium.Core.Tree"]}
+        listed = {"Noctium.Core": entry}
+        tree = {**PARTS, "Noctium/Core/Tree.lean": "import Noctium.Core.Row\ndef Tree.a := 1\n"}
+        user = {"proofs/A.lean": "import Noctium.Core.Tree\n"}
+        self.assertEqual(self.found({**tree, **user}, listed), [])
+        refused = [("internal-reach", "proofs/A.lean", 1, "import Noctium.Core.Tree")]
+        self.assertEqual(self.found({**tree, **user}), refused)
+        for text, line in (
+            ("import Noctium.Core.Row\n", 1),
+            ("import Noctium.Core.Tree.Leaf\n", 1),
+            ("import Noctium.Core.Tree\nopen Noctium.Core.Internal\n", 2),
+        ):
+            with self.subTest(text):
+                found = self.found({**tree, "proofs/A.lean": text}, listed)
+                self.assertEqual(
+                    [hit[:3] for hit in found], [("internal-reach", "proofs/A.lean", line)]
+                )
+
+    def test_a_public_module_declares_no_internal_name(self):
+        entry = {**FOLDER["Noctium.Core"], "public": ["Noctium.Core.Tree"]}
+        for text, line in (
+            ("open Core.Internal\ndef Core.a := Internal.emit\n", 0),
+            ("def Core.InternalName := 1\n", 0),
+            ("theorem Core.Internal := 1\n", 0),
+            ("def Core.a := 1\ndef Core.Internal.b := 1\n", 2),
+            ("private partial def Core.«Internal».b := 1\n", 1),
+            ("structure Core.Internal.B where\n", 1),
+            ("inductive Core.Internal.B where\n", 1),
+            ("abbrev Core.Internal.B := Nat\n", 1),
+            ("theorem Core.Internal.b : True := trivial\n", 1),
+            ("instance Core.Internal.b : Inhabited Nat := ⟨1⟩\n", 1),
+            ("class Core.Internal.B where\n", 1),
+            ("opaque Core.Internal.b : Nat\n", 1),
+            ("axiom Core.Internal.b : Nat\n", 1),
+            ("namespace Core\ninitialize Internal.b : IO.Ref Nat ← IO.mkRef 0\n", 2),
+            ("namespace Core\nbuiltin_initialize Internal.b : IO.Ref Nat ← IO.mkRef 0\n", 2),
+            ("initialize Core.b : IO.Ref Nat ← IO.mkRef 0\n", 0),
+            ("initialize do\n  discard Core.Internal.b\n", 0),
+            ("class inductive Core.Internal.B where\n", 1),
+            ("class abbrev Core.Internal.B := Nat\n", 1),
+            ("instance (priority := low) Core.Internal.b : Inhabited Nat := ⟨1⟩\n", 1),
+            ("register_option Core.Internal.b : Nat := {}\n", 1),
+            ("register_builtin_option Core.Internal.b : Nat := {}\n", 1),
+            ("register_simp_attr Core.Internal.b\n", 1),
+            ("declare_syntax_cat Core.Internal.b\n", 1),
+            ('syntax (name := Core.Internal.b) "b" : term\n', 1),
+            ('syntax (name := b) "b" : term\n', 0),
+            ("namespace Core.Internal\ndef b := 1\n", 1),
+            ("namespace Core\nnamespace Internal\ndef b := 1\n", 2),
+        ):
+            with self.subTest(text):
+                found = self.found(
+                    {**PARTS, "Noctium/Core/Tree.lean": text},
+                    {"Noctium.Core": entry},
+                )
+                expected = ("internal-reach", "Noctium/Core/Tree.lean", line)
+                self.assertEqual([hit[:3] for hit in found], [expected] if line else [])
+
+    def test_a_short_name_needs_the_permission_of_every_folder_it_can_mean(self):
+        listed = {**FOLDER, "Noctium.IR": {"namespace": "Noctium.IR.Internal", "users": []}}
+        sources = {
+            **PARTS,
+            "Noctium/IR.lean": "import Noctium.IR.Term\n",
+            "Noctium/IR/Term.lean": "def Noctium.IR.Internal.size := 1\n",
+        }
+        for text, line in (
+            ("open Noctium.IR\n#check Internal.size\n", 2),
+            ("open Noctium IR\n#check Internal.size\n", 2),
+            ("open Noctium\nopen IR\n#check Internal.size\n", 3),
+            ("open Noctium.IR (a)\nopen Internal\n", 2),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check Internal.size\n", 3),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check Core.Internal.emit\n", 0),
+            ("namespace Noctium.Core\nopen Noctium.IR\n#check IR.Internal.size\n", 3),
+            ("namespace Noctium.Core\nopen Noctium.IR\ndef Internal.b := 1\n", 0),
+            ("open Noctium.IR\nnamespace Noctium.Core\nnamespace Internal\nend Internal\n", 0),
+            ("namespace Noctium\nnamespace Core\nopen IR\n#check Internal.size\n", 4),
+            ("namespace Noctium.Core\n#check Internal.emit\n", 0),
+            ("namespace Noctium\nnamespace Core\n#check Internal.emit\n", 0),
+            ("namespace Noctium.Core\nopen IR\n#check Internal.size\n", 3),
+            ("namespace Noctium.IR\ndef Internal.b := 1\n", 2),
+            ("#check Internal.size\n", 1),
+        ):
+            with self.subTest(text):
+                part = {"Noctium/Core/Pass.lean": f"import Noctium.Core.Row\n{text}"}
+                found = self.found({**sources, **part}, listed)
+                expected = [("internal-reach", "Noctium/Core/Pass.lean", line + 1)]
+                self.assertEqual([hit[:3] for hit in found], expected if line else [])
+
+    def test_a_public_module_must_stand_in_its_folder(self):
+        for name in ("Noctium.Core.Gone", "Noctium.Core", "Noctium.IR", "Noctium.CoreRow"):
+            with self.subTest(name):
+                listed = {"Noctium.Core": {**FOLDER["Noctium.Core"], "public": [name]}}
+                found = self.found(
+                    {**PARTS, "Noctium/IR.lean": "", "Noctium/CoreRow.lean": ""}, listed
+                )
+                message = f"{name} is no module of Noctium.Core"
+                self.assertEqual(found, [("stale-internal-user", LISTED, 1, message)])
+
+    def test_an_entry_has_only_the_known_fields(self):
+        entry = FOLDER["Noctium.Core"]
+        for wrong in (
+            {**entry, "open": []},
+            {"namespace": entry["namespace"], "public": []},
+            {"users": [], "public": []},
+        ):
+            with self.subTest(wrong), self.assertRaisesRegex(Exception, "needs users"):
+                self.found(PARTS, {"Noctium.Core": wrong})
 
     def test_a_listed_folder_must_exist(self):
         found = self.found({"Noctium/IR.lean": "def a := 1\n"})

@@ -34,20 +34,8 @@ pub(crate) fn event_payload_length(tag: u8) -> Result<usize> {
         _ => bail!("unsupported native event tag"),
     }
 }
-pub(crate) fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usize>> {
-    Ok(match instruction {
-        Instruction::ListLength { slot, keys, .. } => {
-            vec![1, path_field_count(plan, *slot, keys)?, 4, 4]
-        }
-        Instruction::MapSize { slot, keys, .. } => {
-            validate_map_size_path(plan, *slot, keys.len())?;
-            vec![1, path_field_count(plan, *slot, keys)?, 1, 4]
-        }
-        Instruction::MapIsEmpty { slot, keys, .. } => {
-            validate_map_size_path(plan, *slot, keys.len())?;
-            vec![1, path_field_count(plan, *slot, keys)?, 1, 5, 1, 4]
-        }
-
+fn merkle_widths(instruction: &Instruction, plan: &Plan) -> Result<Option<Vec<usize>>> {
+    Ok(Some(match instruction {
         Instruction::MerkleTreeIsFull {
             slot, keys, depth, ..
         } => {
@@ -109,6 +97,23 @@ pub(crate) fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Res
             );
             vec![path_field_count(plan, *slot, keys)?, 5, 2, 1, 4, 1, 2, 1]
         }
+        _ => return Ok(None),
+    }))
+}
+fn collection_widths(instruction: &Instruction, plan: &Plan) -> Result<Option<Vec<usize>>> {
+    Ok(Some(match instruction {
+        Instruction::ListLength { slot, keys, .. } => {
+            vec![1, path_field_count(plan, *slot, keys)?, 4, 4]
+        }
+        Instruction::MapSize { slot, keys, .. } => {
+            validate_map_size_path(plan, *slot, keys.len())?;
+            vec![1, path_field_count(plan, *slot, keys)?, 1, 4]
+        }
+        Instruction::MapIsEmpty { slot, keys, .. } => {
+            validate_map_size_path(plan, *slot, keys.len())?;
+            vec![1, path_field_count(plan, *slot, keys)?, 1, 5, 1, 4]
+        }
+
         Instruction::ListHead {
             slot,
             keys,
@@ -186,6 +191,17 @@ pub(crate) fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Res
             counts.extend([8, 1]);
             counts
         }
+        _ => return Ok(None),
+    }))
+}
+pub(crate) fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Result<Vec<usize>> {
+    if let Some(widths) = merkle_widths(instruction, plan)? {
+        return Ok(widths);
+    }
+    if let Some(widths) = collection_widths(instruction, plan)? {
+        return Ok(widths);
+    }
+    Ok(match instruction {
         Instruction::ClaimContractCall { .. } => vec![1, 4, 1, 1, 11, 2, 2, 1, 1],
         Instruction::ClaimShielded { .. }
         | Instruction::ReceiveShielded { .. }
@@ -271,18 +287,64 @@ pub(crate) fn impact_field_counts(instruction: &Instruction, plan: &Plan) -> Res
     })
 }
 
+fn aligned_width(alignment: &str) -> Result<usize> {
+    match alignment {
+        "field" | "bit" | "u64" | "compress" => Ok(1),
+        _ => match byte_alignment_length(alignment)? {
+            Some(length) => Ok(length.div_ceil(31)),
+            None => bail!("unsupported alignment"),
+        },
+    }
+}
+fn push_width(schema: &serde_json::Value, count: usize, storage: bool) -> Result<usize> {
+    Ok(if let Some(name) = typed_scalar_schema_token(schema) {
+        let ty = ScalarType::parse(name)?;
+        ensure!(
+            count == typed_scalar_field_count(&ty)?,
+            "aligned value expression count mismatch"
+        );
+        3 + 2 * count
+    } else {
+        let schema = if storage {
+            checked_cell_operation_record_schema(schema)?
+        } else {
+            checked_record_key_schema(schema)?
+        };
+        ensure!(
+            count == schema.fields.len(),
+            "aligned value expression count mismatch"
+        );
+        schema.push_impact_width()
+    })
+}
+fn pop_width(schema: &serde_json::Value, count: usize) -> Result<usize> {
+    Ok(if let Some(name) = typed_scalar_schema_token(schema) {
+        let ty = ScalarType::parse(name)?;
+        ensure!(
+            count == typed_scalar_field_count(&ty)?,
+            "aligned value expression count mismatch"
+        );
+        2 + 2 * count
+    } else {
+        let schema = checked_cell_operation_record_schema(schema)?;
+        ensure!(
+            count == schema.fields.len(),
+            "aligned value expression count mismatch"
+        );
+        schema.popeq_impact_width()
+    })
+}
+fn scalar_index_width(plan: &Plan, slot: u32, alignment: &str) -> Result<usize> {
+    let key_type = map_key_type(plan, slot)?;
+    ensure!(
+        alignment == stored_alignment(&key_type).as_ref(),
+        "map key alignment mismatch"
+    );
+    Ok(path_field_count(plan, slot, &[])? + ledger_key_aligned_field_count(&key_type))
+}
 /// Number of transcript fields in one statically scheduled Impact group.
 /// Inactive guarded writes use only this shape metadata, never their payloads.
 fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
-    let value_fields = |alignment: &str| -> Result<usize> {
-        match alignment {
-            "field" | "bit" | "u64" | "compress" => Ok(1),
-            _ => match byte_alignment_length(alignment)? {
-                Some(length) => Ok(length.div_ceil(31)),
-                None => bail!("unsupported alignment"),
-            },
-        }
-    };
     Ok(match instruction {
         Instruction::AddImmediate { .. } | Instruction::SubImmediate { .. } => 2,
         Instruction::ClaimContractCall { .. } => 24,
@@ -324,14 +386,7 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
             slot,
             key: Some(key),
             ..
-        } => {
-            let key_type = map_key_type(plan, *slot)?;
-            ensure!(
-                key.alignment == stored_alignment(&key_type).as_ref(),
-                "map key alignment mismatch"
-            );
-            path_field_count(plan, *slot, &[])? + ledger_key_aligned_field_count(&key_type)
-        }
+        } => scalar_index_width(plan, *slot, &key.alignment)?,
         Instruction::IndexPath { slot, keys, .. } => path_field_count(plan, *slot, keys)?,
         Instruction::IndexRecordPath {
             slot,
@@ -368,53 +423,18 @@ fn impact_field_count(instruction: &Instruction, plan: &Plan) -> Result<usize> {
             storage: false,
             ..
         } if alignment == "nativeFields" => 7,
-        Instruction::Push { alignment, .. } => 4 + value_fields(alignment)?,
-        Instruction::Popeq { alignment, .. } => 3 + value_fields(alignment)?,
+        Instruction::Push { alignment, .. } => 4 + aligned_width(alignment)?,
+        Instruction::Popeq { alignment, .. } => 3 + aligned_width(alignment)?,
+
         Instruction::PushFields {
             expressions,
             schema,
             storage,
-        } => {
-            if let Some(name) = typed_scalar_schema_token(schema) {
-                let ty = ScalarType::parse(name)?;
-                ensure!(
-                    expressions.len() == typed_scalar_field_count(&ty)?,
-                    "aligned value expression count mismatch"
-                );
-                3 + 2 * expressions.len()
-            } else {
-                let schema = if *storage {
-                    checked_cell_operation_record_schema(schema)?
-                } else {
-                    checked_record_key_schema(schema)?
-                };
-                ensure!(
-                    expressions.len() == schema.fields.len(),
-                    "aligned value expression count mismatch"
-                );
-                schema.push_impact_width()
-            }
-        }
+        } => push_width(schema, expressions.len(), *storage)?,
         Instruction::PopeqFields {
             expressions,
             schema,
-        } => {
-            if let Some(name) = typed_scalar_schema_token(schema) {
-                let ty = ScalarType::parse(name)?;
-                ensure!(
-                    expressions.len() == typed_scalar_field_count(&ty)?,
-                    "aligned value expression count mismatch"
-                );
-                2 + 2 * expressions.len()
-            } else {
-                let schema = checked_cell_operation_record_schema(schema)?;
-                ensure!(
-                    expressions.len() == schema.fields.len(),
-                    "aligned value expression count mismatch"
-                );
-                schema.popeq_impact_width()
-            }
-        }
+        } => pop_width(schema, expressions.len())?,
         Instruction::Guarded { .. } => bail!("nested guarded native operation is unsupported"),
     })
 }

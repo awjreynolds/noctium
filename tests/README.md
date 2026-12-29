@@ -9,7 +9,8 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | The command line, and programs that compare compiled output | `*.sh`, `*.mjs`, `*.ts` |
 | 1. Elaborate | `modules/`, `helpers/`, `generics/`, `composite-types/`, `composite-values/` |
 | 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
-| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/`, `compiler-core/` |
+| 2 to 8. The compile function | `compiler-core/` |
+| 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |

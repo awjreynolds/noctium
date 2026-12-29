@@ -1,5 +1,5 @@
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit repriceInputs where

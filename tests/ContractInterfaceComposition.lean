@@ -20,7 +20,7 @@ noctium_interface PairClaimInterface where
   entry claim accepts [
     payload := fields(amount : UInt 8, accepted : Bool)
   ] yields [
-    receipt := fields(amount : UInt 8, accepted : Bool)
+    pair := fields(amount : UInt 8, accepted : Bool)
   ]
 end
 
@@ -53,7 +53,7 @@ noctium_contract PairInterfaceCaller where
     claimContractCall(target, disclose(callCommitment(PairInterfaceTarget,
       PairClaimInterface, "claim", opening,
       [payload := fields(requestAmount, requestAccepted)],
-      [receipt := fields(expectedAmount, expectedAccepted)])))
+      [pair := fields(expectedAmount, expectedAccepted)])))
     write calls := 1
   end
 end
@@ -62,7 +62,7 @@ noctium_interface WrongPairClaimInterface where
   entry claim accepts [
     payload := fields(amount : UInt 8, accepted : Bool)
   ] yields [
-    receipt := fields(amount : UInt 16, accepted : Bool)
+    pair := fields(amount : UInt 16, accepted : Bool)
   ]
 end
 

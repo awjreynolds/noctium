@@ -24,7 +24,7 @@ def lower (migration : Migration) (rewrites : Zkir.Rewrites := .disabled) :
   let nested ← Impact.nestPlan migration.nextState entry plan
   let (_, result) := (Zkir.lowerEntrypointBody entry nested).run {}
   let program := Zkir.ledgerCallProgram entry
-    (Zkir.optimizedInstructions rewrites result.instructions)
+    ((Zkir.optimizedRows rewrites result.rows).map Zkir.Emitted.write)
   let expected ← Native.expectedEntrypointFromPlan nested entry
   let relation ← Zkir.validateProduced entry.span (Zkir.optimizedExpected rewrites expected) program
   pure (plan, relation)

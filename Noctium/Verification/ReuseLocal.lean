@@ -8,10 +8,10 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseCompiled
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
-  lowerBytes32VectorFields lowerNativeVectorFields rejectLowering fabHashAlignmentAtoms
-  bytesAlignmentAtom lowerPersistentHash lowerAlignedDigest selectOperands encodeForeign
-  byteChunks alignedBytes32Value
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes
+  lowerFabHashField lowerFabHashFields lowerBytes32VectorFields lowerNativeVectorFields
+  rejectLowering fabHashAlignmentAtoms lowerPersistentHash lowerAlignedDigest selectOperands
+  encodeForeign byteChunks alignedBytes32Value)
 
 variable {layout : String → Json} {env : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}
@@ -38,12 +38,12 @@ theorem twin_pick (firsts seconds : List String) (index : Nat) (message : String
     twin
 
 theorem twin_copies (firsts seconds : List String) : Twin layout Anywhere (Many firsts seconds)
-    (firsts.mapM fun value => unary "copy" value "val")
-    (seconds.mapM fun value => ReuseFree.unary "copy" value "val") := by
+    (firsts.mapM fun value => unary .copy value)
+    (seconds.mapM fun value => ReuseFree.unary .copy value) := by
   refine Twin.given (fun _ _ held => Each.length held) fun same => ?_
   have steps := Twin.mapPairs (layout := layout) (context := Many firsts seconds)
-    (step := fun value => unary "copy" value "val")
-    (other := fun value => ReuseFree.unary "copy" value "val") (firsts.zip seconds)
+    (step := fun value => unary .copy value)
+    (other := fun value => ReuseFree.unary .copy value) (firsts.zip seconds)
     fun pair member => twin_copy.weaken fun _ _ held => linked_zip held pair member
   rwa [List.map_fst_zip (by omega), List.map_snd_zip (by omega)] at steps
 

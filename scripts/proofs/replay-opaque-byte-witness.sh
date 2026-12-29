@@ -17,7 +17,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/opaque-witness.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{contracts,proofs}
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.SourceEffects \
-  Noctium.Verification.ArtifactBytes Noctium.Verification.NativeRelationJson \
+  Noctium.Backend.ArtifactBytes Noctium.Verification.NativeRelationJson \
   Noctium.Verification.NativeState Noctium.Verification.GenericStateExportAudit
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in contracts/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure \

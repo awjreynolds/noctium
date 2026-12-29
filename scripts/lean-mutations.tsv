@@ -137,11 +137,11 @@ vmwire7	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.nat
 vmwire8	#guard evaluatedGroups [ .popeq (.bytes32 (.bytesLiteral 32 splitBytes)),	false
 vmwire9	#guard match (Op.popeqFields .null [.mk .jubjubPoint (.ref "p"), .mk .bool (.bool true)]).fields with	false
 vmwire10	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
-vmwire11	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
-vmwire12	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
-vmwire13	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
-vmwire14	#guard encoded (.bytes 3 (.bytesLiteral 3 [7, 0, 8])) ==	false
-vmwire15	#guard encoded (.bytes 3 (.bytesLiteral 3 [7, 0, 8])) ==	false
+vmvalues1	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
+vmvalues2	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
+vmvalues3	#guard (encoded (.nativeFields [.native 0, .native 510])).map (·.getObjValD "value") ==	false
+vmvalues4	#guard encoded (.bytes 3 (.bytesLiteral 3 [7, 0, 8])) ==	false
+vmvalues5	#guard encoded (.bytes 3 (.bytesLiteral 3 [7, 0, 8])) ==	false
 vmops1	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
 vmops2	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
 vmops3	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
@@ -151,6 +151,7 @@ vmops6	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.nati
 vmops7	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
 vmops8	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
 vmops9	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
+vmops10	#guard evaluatedGroups [ .index 7 true, .mapIndex 4 (.nativeFields [.native 6, .native 8]),	false
 vmguards1	#guard match lower boundaryState guardedRead with	false
 vmguards2	#guard match lower boundaryState guardedRead with	false
 vmguards3	#guard match lower boundaryState boundaryEntry with	false
@@ -169,23 +170,21 @@ vmgas3	#guard mapSkips == [some 1, some 7, some 1, some 4]	false
 vmgas4	#guard mapSkips == [some 1, some 7, some 1, some 4]	false
 vmgas5	#guard listSkips == [some 1, some 4, some 4, some 4]	false
 vmgas6	#guard listSkips == [some 1, some 4, some 4, some 4]	false
-vmroot1	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees	false
-vmroot2	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees	false
-vmroot3	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees	false
+vmroot1	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 255, 256, 257, 300, 3375].all agrees	false
+vmroot2	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 255, 256, 257, 300, 3375].all agrees	false
+vmroot3	#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 255, 256, 257, 300, 3375].all agrees	false
 vmroot4	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
 vmroot5	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
 vmroot6	#guard match nestedWrite.nestRoot 226 with	false
 vmroot7	#guard (groups 15).map (·.map literals) == some [	false
 vmroot8	#guard (groups 15).map (·.map literals) == some [	false
 vmroot9	#guard match nestedWrite.nestRoot 226 with	false
-vmroot10	#guard (groups 15).map (·.map literals) == some [	false
-vmroot11	#guard (nestedError [.indexPath 224 Bool.false (List.replicate 10 (Impact.slotKey 3))]).isNone	false
-vmroot12	#guard nestedError [.indexPath 224 Bool.false (List.replicate 11 (Impact.slotKey 3))] ==	false
-vmroot13	#guard (nestedError [.insert 13]).isNone	false
-vmroot14	#guard nestedError [.insert 14] ==	false
-vmroot15	#guard (refusal 3373).isNone	false
-vmroot16	#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"	false
-vmroot17	#guard nestedError [.insert 1] == some "a root write does not start with its slot"	false
+vmroot10	#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"	false
+vmroot11	#guard (nestedError [.insert 13]).isNone	false
+vmroot12	#guard nestedError [.insert 14] ==	false
+vmroot13	#guard (refusal 3373).isNone	false
+vmroot14	#guard refusal 3374 == some "a contract has 3376 ledger fields; the limit is 3375"	false
+vmroot15	#guard nestedError [.insert 1] == some "a root write does not start with its slot"	false
 zkops1	#guard emitted (lowerExpr (.sub (.native 17) (.native 6))) r#"[	false
 zkops2	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
 zkops3	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
@@ -302,7 +301,7 @@ frontCoreMsg22	#guard_msgs (substring := true) in noctium_circuit rejectsBytesTo
 frontCoreMsg23	#guard_msgs in noctium_circuit oversizedCircuitDefault where	error: invalid declaration
 frontCoreMsg24	#guard_msgs in run_cmd do let payload := mkIdent `payload	error: invalid declaration
 frontCoreMsg25	#guard_msgs in noctium_circuit invalidLazyBooleanType where	error: invalid declaration
-frontCoreMsg26	#guard_msgs in noctium_circuit invalidSha512Input where	error: invalid declaration
+frontCoreMsg26	#guard_msgs in noctium_circuit invalidSha512Input where	error: invalid declaration requires a Bytes expression
 frontCoreMsg27	#guard_msgs in noctium_circuit invalidKeccakInput where	error: invalid declaration
 frontCoreMsg28	#guard_msgs in noctium_circuit oversizedEd25519Message where	error: invalid declaration
 frontCoreMsg29	#guard_msgs in noctium_circuit oversizedPadding where	error: invalid declaration
@@ -473,7 +472,6 @@ frontAuthorMsg64	#guard_msgs (substring := true) in noctium_witness_circuit reje
 frontAuthorMsg65	#guard_msgs in noctium_function extra(x : Bool) : Bool where	error: invalid declaration
 frontAuthorMsg66	#guard_msgs (substring := true) in noctium_witness_circuit rejectsShadowedEmptyNativeMap using emptyTupleIterationWire,	error: invalid declaration
 frontAuthorMsg67	#guard_msgs (substring := true) in noctium_witness_circuit rejectsWidePackByte where	error: invalid declaration
-frontAuthorMsg68	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where	error: invalid declaration
 frontHelperMsg1	#guard raisedPolicies.all fun limits => errorContains (analyzeWithLimits limits {}) "hard policy"	false
 frontHelperMsg2	#guard_msgs (substring := true) in noctium_witness_circuit rejectsUnknownField using packetWire where	error: invalid declaration
 frontHelperMsg3	#guard errorContains (resolve {overloadProgram with declarations := overloadProgram.declarations ++ [	false
@@ -516,3 +514,23 @@ frontDirectMsg9	#guard errorContains (trace (exported [ {id := ⟨0, 0⟩, name 
 frontDirectMsg10	#guard match trace (assertionProgram 1 [.assert varyingCondition]) traceContext "main" [⟨.native, 1⟩] with	false
 frontConstructorMsg1	#guard_msgs in noctium_contract NarrowCounterSnapshot where	error: invalid declaration
 frontConstructorMsg2	#guard_msgs in initialize_set_keys TooManySetKeys registered 65	error: invalid declaration
+frontCallArgMsg1	#guard_msgs in run_cmd do	error: spread amount: expected 'argument 'order' takes each field by name', found 'invalid declaration\n'
+frontCallArgMsg2	#guard_msgs in run_cmd do	error: unknown amount: expected 'argument 'order' has unknown field 'amountx'', found 'invalid declaration\n'
+frontCallArgMsg3	#guard_msgs in run_cmd do	error: doubled amount: expected 'argument 'order' repeats field 'amount'', found 'invalid declaration\n'
+frontCallArgMsg4	#guard_msgs in run_cmd do	error: missing amount: expected 'argument 'order' misses field 'amount'', found 'invalid declaration\n'
+frontCallArgMsg5	#guard_msgs (substring := true) in noctium_contract ListedOrder where	error: invalid declaration
+frontCallArgMsg6	#guard_msgs (substring := true) in noctium_contract CountedCaller where	error: invalid declaration
+frontCallArgMsg7	#guard_msgs (substring := true) in noctium_contract MixedListCaller where	error: invalid declaration
+frontCallArgs1	#guard_msgs (substring := true) in noctium_contract MixedRecordCaller where	accepted
+frontCallArgs2	#guard_msgs (substring := true) in noctium_contract CountedCaller where	accepted
+frontCallArgs3	#guard_msgs in run_cmd do	error: unknown amount: expected 'argument 'order' has unknown field 'amountx'', found 'argument 'order' misses field 'amount'. Expected fields: amount, fee, approved\n'
+frontCallArgs4	#guard_msgs in run_cmd do	error: doubled amount: expected 'argument 'order' repeats field 'amount'', found ''
+frontCallArgs5	#guard_msgs (substring := true) in noctium_contract DottedCaller where	accepted
+frontCallArgs6	#guard_msgs (substring := true) in noctium_implements WrappedOrderTarget implements Checkout	accepted
+frontCallRecord1	#guard_msgs (substring := true) in noctium_implements OrderTarget implements SwappedCheckout	accepted
+frontCallRecord2	#guard recordArgument	false
+frontCallRecord3	#guard recordArgument	false
+planCallRecord1	#guard recordArgument	false
+planCallRecord2	#guard emptyRecordRefused	false
+planCallRecord3	#guard recordArgument	false
+planCallRecord4	#guard recordArgument	false

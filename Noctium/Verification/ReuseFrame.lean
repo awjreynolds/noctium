@@ -5,7 +5,7 @@ namespace Noctium.Verification.ReuseFrame
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseTrace
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
   lowerBytes32VectorFields lowerNativeVectorFields rejectLowering lowerPersistentHash
   lowerAlignedDigest encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
   lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
@@ -18,7 +18,7 @@ open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lo
   encodeFixedBytes lowerAlignedDigestFresh lowerFixedByteHash
   lowerForeignToBytes lowerForeignFromBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value
+  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value)
 
 /-- The operation returns with the scope it started in. -/
 def Still (operation : StateM LowerState α) : Prop :=
@@ -46,7 +46,7 @@ theorem still_modify {update : LowerState → LowerState}
 
 theorem still_fresh : Still fresh := fun _ => ⟨rfl, rfl⟩
 
-theorem still_emit (op : String) (fields : List (String × Json)) : Still (emit op fields) :=
+theorem still_emit (row : Noctium.Zkir.WrittenRow) : Still (emit row) :=
   fun _ => ⟨rfl, rfl⟩
 
 theorem still_mapM {items : List α} {step : α → StateM LowerState β}
@@ -97,7 +97,7 @@ macro "still_step" : tactic => `(tactic| first
   | with_reducible exact still_pure _
   | with_reducible exact still_get
   | with_reducible exact still_fresh
-  | with_reducible exact still_emit _ _
+  | with_reducible exact still_emit _
   | (with_reducible refine still_modify ?_; exact fun _ => ⟨rfl, rfl⟩)
   | with_reducible still_known
   | with_reducible refine still_scope _ _ ?_
@@ -121,7 +121,7 @@ macro "still_helper " name:ident operation:ident arguments:ident* : command => `
 section Helpers
 
 still_helper still_rejectLowering rejectLowering a
-still_helper still_unary unary a b c
+still_helper still_unary unary a b
 still_helper still_binary binary a b c
 still_helper still_nativeAdd nativeAdd a b c d
 still_helper still_constrainUnsigned constrainUnsigned a b
@@ -134,8 +134,8 @@ still_helper still_lowerPointFromCoordinatesFresh lowerPointFromCoordinatesFresh
 still_helper still_lowerPointFromCoordinatesFinish lowerPointFromCoordinatesFinish a b c d
 still_helper still_lowerPointFromCoordinates lowerPointFromCoordinates a b
 still_helper still_lowerForeignConstant lowerForeignConstant a b
-still_helper still_encodeFreshOutputs encodeFreshOutputs a b c d
-still_helper still_encodeCachedOutputs encodeCachedOutputs a b c d
+still_helper still_encodeFreshOutputs encodeFreshOutputs a b
+still_helper still_encodeCachedOutputs encodeCachedOutputs a b
 still_helper still_encodeForeign encodeForeign a b
 still_helper still_assertEqual assertEqual a b
 still_helper still_assertForeignNonzero assertForeignNonzero a b

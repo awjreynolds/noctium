@@ -688,7 +688,7 @@ multi-operation contract or host.
 
 ## Assurance scope
 
-The source model in [`Noctium/Witness/Semantics.lean`](../../Noctium/Witness/Semantics.lean) separates private source stages from the erased constraint computation. Its execution gate records a witness tape and replays frozen results rather than rerunning providers after erasing writes. Formal claims must identify their checked theorem, admitted source fragment and host assumptions.
+The source model in [`Noctium/Witness/Semantics.lean`](../../Noctium/Witness/Semantics.lean), with [its parts](../../Noctium/Witness/README.md), separates private source stages from the erased constraint computation. Its execution gate records a witness tape and replays frozen results rather than rerunning providers after erasing writes. Formal claims must identify their checked theorem, admitted source fragment and host assumptions.
 
 `recordInvocation_replayInvocation_matches` connects the actual recording and replay entrypoints. For source runs admitted by the host-boundary trace, and successful compiler/input/tape validation, replay returns the same result or terminal error, ordered tape and cursor. Replay preserves its initial private store and leaves its journal empty. `validateCompleteInputMap_preserves_bindings` separately ties accepted canonical values to the exact original and fresh input names in circuit schema order. These facts do not prove general Helpers-to-circuit preservation.
 

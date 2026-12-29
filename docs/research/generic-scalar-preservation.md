@@ -8,7 +8,7 @@ This proof package concerns the straight-line Native, Bool and UInt scalar relat
 
 ## Reused implementation
 
-- `Noctium/IR.lean` defines the typed scalar expression and circuit syntax and its actual entry checks.
+- `Noctium/IR/` defines the typed scalar expression and circuit syntax and its actual entry checks.
 - `Noctium/Semantics.lean` defines the executable source semantics. UInt operations reject unsupported bounds, narrowing overflow and subtraction underflow. Selection evaluates both arms. A let evaluates its value even when the body does not use the binding.
 - `Noctium/Backend/NativeMeaning.lean` provides the existing normalization consumed by the mandatory validator. Normalized values retain ordered assertions and every range requirement, including requirements from unused computations.
 - `Noctium/Backend/NativeExpected.lean` independently derives the expected input, assertion, bound, return and Impact schedules.

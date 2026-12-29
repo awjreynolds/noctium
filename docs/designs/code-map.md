@@ -1,10 +1,12 @@
 # Where to start
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 For a worked contract, open examples/openzeppelin/ConfidentialToken.lean. For one balance write, follow docs/review/reading-path.md. For the review scope and the age of the evidence, start at docs/review/README.md.
 
 ## From Lean to two files
 
-Under Noctium, Frontend/Core.lean turns syntax into typed terms. Authoring.lean and Helpers.lean supply source forms. Look in IR.lean for the representation, Types/ for composite values, Disclosure.lean for release policy and Passes.lean for pruning. Evaluation.lean and Semantics.lean describe execution on the source side.
+Under Noctium, Frontend/Core.lean turns syntax into typed terms. Authoring.lean supplies source forms. Helpers/ checks and compiles the functions of a contract; [its README](../../Noctium/Helpers/README.md) names each file. Look in [IR/](../../Noctium/IR/README.md) for the representation, Types/ for composite values, Disclosure.lean for release policy and Passes.lean for pruning. Evaluation.lean and Semantics.lean describe execution on the source side.
 
 Compiler.lean owns artifact selection, plan JSON and file writes. Follow compileArtifacts into Backend/README.md for the circuit and ledger plan. Witness/ and Control.lean describe host requests. RustBinding.lean and TypeScriptBinding.lean produce client interfaces. Cli.lean and Testing.lean serve project authors.
 

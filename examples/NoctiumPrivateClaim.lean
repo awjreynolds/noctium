@@ -1,4 +1,4 @@
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 /- Current authoring example. This teaching copy has no inherited proof or deployment

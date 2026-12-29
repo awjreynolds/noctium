@@ -4,6 +4,7 @@ import runpy
 import sys
 
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKPairProvider.lean"
 SOURCE_SHA256 = "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
@@ -141,6 +142,7 @@ OBSERVED = "e47619bc3cde1aaa801f2babaf9dd4c22cb5455bb8a91874f1a3ab3ca7a2c263"
 
 def check_inputs():
     root = Path(__file__).resolve().parents[2]
+    PARTS["check_parts"](root, SUPPORT)
     for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 

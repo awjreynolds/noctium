@@ -1,4 +1,5 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
+mod argument_record;
 #[cfg(test)]
 mod composition_gas_tests;
 pub mod continuation;
@@ -824,13 +825,157 @@ fn build_for_deployment(
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<Built> {
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
-    let user_offer = caller.offer();
     let address = deployment.address();
+    let (initial_context, context, evaluated, user_offer) =
+        prepare_deployment_execution(plan, config, parameters, &initial, address, caller, block)?;
+    let call_input = evaluated.call_input()?;
+    let call_output = evaluated.call_output()?;
+    let randomness = match communication_commitment_rand {
+        Some(randomness) if randomness != Fr::from(0u64) => randomness,
+        Some(_) => return Err(anyhow!("native call commitment randomness must be nonzero")),
+        None => nonzero_random(rng)?,
+    };
+    let commitment = onchain_runtime::communication_commitment(
+        call_input.clone(),
+        call_output.clone(),
+        randomness,
+    );
+    let replayed = replay_deployment_transcripts(
+        context,
+        &evaluated,
+        user_offer.as_ref(),
+        parameters,
+        commitment,
+    )?;
+    let guaranteed_count = replayed.guaranteed.as_ref().map_or(0, |t| t.program.len());
+    let fallible_count = replayed.fallible.as_ref().map_or(0, |t| t.program.len());
+    let (deploy, call, evaluated) = checked_deployment_intents(
+        DeploymentCallParts {
+            address,
+            entry_point: entry.clone(),
+            operation,
+            evaluated,
+            guaranteed: replayed.guaranteed,
+            fallible: replayed.fallible,
+            call_input,
+            call_output,
+            commitment,
+            randomness,
+        },
+        plan,
+        circuit,
+        Timestamp::from_secs(ttl),
+        deployment,
+        retained_intent,
+        rng,
+    )?;
+    let mut predicted = initial.clone();
+    predicted.data = replayed.context.state;
+    predicted.balance = replayed.context.call_context.balance;
+    let operation_count = evaluated.program.len();
+    Ok(Built {
+        initial,
+        predicted,
+        execution: evaluated,
+        initial_context,
+        entry_point: entry,
+        communication_commitment_rand: randomness,
+        deploy,
+        call,
+        address: hex::encode(address.0.0),
+        operations: operation_count,
+        guaranteed: guaranteed_count,
+        fallible: fallible_count,
+    })
+}
+
+struct DeploymentCallParts {
+    address: coin_structure::contract::ContractAddress,
+    entry_point: EntryPointBuf,
+    operation: ContractOperation,
+    evaluated: Execution,
+    guaranteed: Option<Transcript<Db>>,
+    fallible: Option<Transcript<Db>>,
+    call_input: base_crypto::fab::AlignedValue,
+    call_output: base_crypto::fab::AlignedValue,
+    commitment: Fr,
+    randomness: Fr,
+}
+
+fn checked_deployment_intents(
+    parts: DeploymentCallParts,
+    plan: &Plan,
+    circuit: &CheckedCircuit,
+    ttl: Timestamp,
+    deployment: ContractDeploy<Db>,
+    retained_intent: Option<&NativeIntent>,
+    rng: &mut (impl Rng + CryptoRng),
+) -> Result<(NativeIntent, NativeIntent, Execution)> {
+    let prototype = ContractCallPrototype {
+        address: parts.address,
+        entry_point: parts.entry_point,
+        op: parts.operation,
+        guaranteed_public_transcript: parts.guaranteed,
+        fallible_public_transcript: parts.fallible,
+        private_transcript_outputs: parts
+            .evaluated
+            .preimage
+            .private_transcript
+            .iter()
+            .copied()
+            .map(field_value)
+            .collect(),
+        input: parts.call_input,
+        output: parts.call_output,
+        communication_commitment_rand: parts.randomness,
+        key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
+        inner_proofs: parts.evaluated.preimage.inner_proofs.clone(),
+    };
+    let deploy = match retained_intent {
+        Some(intent) => intent.clone(),
+        None => NativeIntent::empty(rng, ttl).add_deploy(deployment),
+    };
+    let call = NativeIntent::empty(rng, ttl).add_call::<ProofPreimage>(prototype);
+    let checked = real_preimage(&call)?
+        .check(circuit.as_ir())
+        .map_err(|_| anyhow!("constructor preimage rejected by official checker"))?;
+    ensure!(
+        checked.iter().filter(|activity| activity.is_none()).count()
+            == parts.evaluated.program.len(),
+        "constructor activity metadata mismatch"
+    );
+    ensure!(
+        real_preimage(&call)?.communications_commitment
+            == Some((parts.commitment, parts.randomness)),
+        "constructor communication commitment mismatch"
+    );
+    Ok((deploy, call, parts.evaluated))
+}
+
+struct ReplayedDeployment {
+    context: QueryContext<Db>,
+    guaranteed: Option<Transcript<Db>>,
+    fallible: Option<Transcript<Db>>,
+}
+
+fn prepare_deployment_execution(
+    plan: &Plan,
+    config: &Config,
+    parameters: &LedgerParameters,
+    initial: &ContractState<Db>,
+    address: coin_structure::contract::ContractAddress,
+    caller: Caller<'_>,
+    block: Option<&BlockContext>,
+) -> Result<(
+    QueryContext<Db>,
+    QueryContext<Db>,
+    Execution,
+    Option<UserOffer>,
+)> {
+    let user_offer = caller.offer();
     let mut context = QueryContext::new(initial.data.clone(), address);
     context.call_context.balance = initial.balance.clone();
     context.call_context.caller = caller.address();
-    // prepare's zero-randomness preimage is diagnostic only. Reuse only its
-    // evaluated program and private fields, then repartition for this commitment.
     if let Some(block) = block {
         context.call_context.tblock = block.tblock;
         context.call_context.tblock_err = block.tblock_err;
@@ -848,25 +993,23 @@ fn build_for_deployment(
         )?
         .paid_by(user_offer.clone()),
     )?;
-    let call_input = evaluated.call_input()?;
-    let call_output = evaluated.call_output()?;
-    let randomness = match communication_commitment_rand {
-        Some(randomness) if randomness != Fr::from(0u64) => randomness,
-        Some(_) => return Err(anyhow!("native call commitment randomness must be nonzero")),
-        None => nonzero_random(rng)?,
-    };
-    let commitment = onchain_runtime::communication_commitment(
-        call_input.clone(),
-        call_output.clone(),
-        randomness,
-    );
+    Ok((initial_context, context, evaluated, user_offer))
+}
+
+fn replay_deployment_transcripts(
+    context: QueryContext<Db>,
+    evaluated: &Execution,
+    user_offer: Option<&UserOffer>,
+    parameters: &LedgerParameters,
+    commitment: Fr,
+) -> Result<ReplayedDeployment> {
     let mut partitions = split_calls(
         &[PreTranscript {
             context: context.clone(),
             program: evaluated.program.clone(),
             comm_comm: Some(commitment),
         }],
-        user_offer.as_ref(),
+        user_offer,
         parameters,
     )
     .context("native transaction partition failed")?;
@@ -879,7 +1022,6 @@ fn build_for_deployment(
             guaranteed.is_none() && fallible.is_none(),
             "empty source program unexpectedly produced a native transcript"
         );
-        // Ledger sequencing requires a transcript, including pure and all-inactive calls.
         guaranteed = Some(empty_transcript(&after, cost)?);
     }
     for transcript in guaranteed.iter().chain(fallible.iter()) {
@@ -891,7 +1033,6 @@ fn build_for_deployment(
             after.effects == transcript.effects,
             "native transaction transcript effects mismatch"
         );
-        // The ledger credits inputs before debiting outputs for each transcript.
         let balance = &mut after.call_context.balance;
         for (token, amount) in transcript.effects.unshielded_inputs.clone() {
             let current = balance.get(&token).map(|value| *value).unwrap_or(0);
@@ -913,64 +1054,12 @@ fn build_for_deployment(
         }
         after.effects = Default::default();
     }
-    let guaranteed_count = guaranteed.as_ref().map_or(0, |t| t.program.len());
-    let fallible_count = fallible.as_ref().map_or(0, |t| t.program.len());
-    let prototype = ContractCallPrototype {
-        address,
-        entry_point: entry.clone(),
-        op: operation,
-        guaranteed_public_transcript: guaranteed,
-        fallible_public_transcript: fallible,
-        private_transcript_outputs: evaluated
-            .preimage
-            .private_transcript
-            .iter()
-            .copied()
-            .map(field_value)
-            .collect(),
-        input: call_input,
-        output: call_output,
-        communication_commitment_rand: randomness,
-        key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
-        inner_proofs: evaluated.preimage.inner_proofs.clone(),
-    };
-    let ttl = Timestamp::from_secs(ttl);
-    let deploy = match retained_intent {
-        Some(intent) => intent.clone(),
-        None => NativeIntent::empty(rng, ttl).add_deploy(deployment),
-    };
-    let call = NativeIntent::empty(rng, ttl).add_call::<ProofPreimage>(prototype);
-    let checked = real_preimage(&call)?
-        .check(circuit.as_ir())
-        .map_err(|_| anyhow!("constructor preimage rejected by official checker"))?;
-    ensure!(
-        checked.iter().filter(|activity| activity.is_none()).count() == evaluated.program.len(),
-        "constructor activity metadata mismatch"
-    );
-    ensure!(
-        real_preimage(&call)?.communications_commitment == Some((commitment, randomness)),
-        "constructor communication commitment mismatch"
-    );
-    let mut predicted = initial.clone();
-    predicted.data = after.state;
-    predicted.balance = after.call_context.balance;
-    let operation_count = evaluated.program.len();
-    Ok(Built {
-        initial,
-        predicted,
-        execution: evaluated,
-        initial_context,
-        entry_point: entry,
-        communication_commitment_rand: randomness,
-        deploy,
-        call,
-        address: hex::encode(address.0.0),
-        operations: operation_count,
-        guaranteed: guaranteed_count,
-        fallible: fallible_count,
+    Ok(ReplayedDeployment {
+        context: after,
+        guaranteed,
+        fallible,
     })
 }
-
 #[expect(
     clippy::too_many_arguments,
     reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"

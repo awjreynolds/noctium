@@ -1,3 +1,4 @@
+import proofs.EffectCallTyped
 import proofs.EffectCallWitness
 
 /-! A Boolean check of one entrypoint against its circuit bytes, and its meaning. When the
@@ -44,9 +45,9 @@ def initial (decls : List StateDecl) : LedgerState where
     | .tree s => some (d.name, initialTree s)
     | _ => none
 
-/-- Declarations and inputs that have at least one encodable value. -/
+/-- Every well-typed state has an encoding, and the inputs have at least one value. -/
 def applicable (decls : List StateDecl) (inputs : List Input) : _root_.Bool :=
-  (encodeState decls (initial decls)).isSome &&
+  storable decls && (encodeState decls (initial decls)).isSome &&
     inputs.all fun i => (encodeValue i.ty (Value.pack i.ty (defaultDenote i.ty))).isSome
 
 def checkCellLimit (name op : String) (size limit : Nat) : Except String Unit := do
@@ -259,8 +260,8 @@ theorem check_applicable (checked : check decls call circuit = Bool.true)
       env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
         ∀ input ∈ call.circuit.inputs, Typed ctx env input := by
   obtain ⟨_, _, _, compiled, accounted, _, _, _, _, usable⟩ := check_parts checked
-  rw [applicable, Bool.and_eq_true] at usable
-  obtain ⟨xs, encoded⟩ := Option.isSome_iff_exists.mp usable.1
+  rw [applicable, Bool.and_eq_true, Bool.and_eq_true] at usable
+  obtain ⟨xs, encoded⟩ := Option.isSome_iff_exists.mp usable.1.2
   refine ⟨⟨_, xs, encoded⟩, ?_⟩
   have each := List.all_eq_true.mp usable.2
   have distinct := (parts_inputs compiled accounted).2
@@ -283,6 +284,13 @@ theorem check_applicable (checked : check decls call circuit = Bool.true)
       rw [List.lookup_cons, beq_eq_false_iff_ne.mpr]
       · exact raw
       · exact fun eq => distinct.1 (eq ▸ List.mem_map_of_mem (f := (·.name)) inside)
+
+theorem check_encodes (checked : check decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) :
+    (∃ xs, encodeState decls state = some xs) ↔ TypedState ctx decls state := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, usable⟩ := check_parts checked
+  rw [applicable, Bool.and_eq_true, Bool.and_eq_true] at usable
+  exact state_encodes modulus usable.1.1
 
 /-! ### Equivalence -/
 

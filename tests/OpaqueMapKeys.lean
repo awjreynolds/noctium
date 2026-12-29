@@ -1,3 +1,4 @@
+import Noctium.Backend.Impact.EvaluatedJson
 import Noctium.Compiler
 
 open scoped Noctium

@@ -5,6 +5,7 @@ import runpy
 import sys
 
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 MODEL = VERIFIER["MODEL"]
 OPERATION = "TypedWitness.ScalarWitness.claim"
 SCOPE = "scalar-staged-refusal"
@@ -37,6 +38,7 @@ PROOFS = "c5dad6944d29aeb8546ddecea7d77b73464ccf1569538c19da771007fa695bf3"
 
 def check_inputs(root=None):
     root = Path(__file__).resolve().parents[2] if root is None else root
+    PARTS["check_parts"](root, SUPPORT)
     for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 

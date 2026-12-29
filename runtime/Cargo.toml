@@ -59,8 +59,15 @@ midnight-proofs = { git = "https://github.com/midnightntwrk/midnight-zk", tag = 
 midnight-curves = { git = "https://github.com/midnightntwrk/midnight-zk", tag = "midnight-zk-stdlib-v3.0.0-rc.2" }
 
 # There is one target and one feature. A misspelled or removed name must not hide a test.
-[lints.rust]
+[workspace.lints.rust]
+unfulfilled_lint_expectations = "deny"
 unexpected_cfgs = "deny"
+
+[workspace.lints.clippy]
+too_many_lines = "deny"
+
+[lints]
+workspace = true
 
 [profile.dev]
 opt-level = 1

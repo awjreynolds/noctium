@@ -68,7 +68,7 @@ private theorem traced_later {state : LowerState} (traced : Traced layout state)
     (le : state.next ≤ next) : Traced layout {state with next} where
   rows := fun raw member name shown => (traced.rows raw member name shown).mono le
   cache := traced.cache.imp_right fun entries key out member => by
-    have grows : Grows state {state with next} := ⟨le, ⟨[], by simp⟩, fun _ member => member⟩
+    have grows : Grows state {state with next} := ⟨le, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
     exact (entries key out member).grows grows
   results := fun key out member => (traced.results key out member).mono le
   coordinates := traced.coordinates

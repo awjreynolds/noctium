@@ -113,6 +113,18 @@ private def rebuild : Option String :=
 #guard reason (Backend.Zkir.lowerCircuit negatedSecp) == none
 #guard reason (Backend.Zkir.lowerCircuit curve25519Accepted) == none
 
+private def acceptedBytes (circuit : Circuit) : Option String :=
+  match Backend.Zkir.lowerCircuit circuit Compile.shippedRewrites with
+  | .error _ => some "not lowered"
+  | .ok relation =>
+    match Compile.checkCircuit (.circuit `circuit circuit) relation.pretty.toUTF8.toList with
+    | .ok () => none
+    | .error refusal => some refusal.text
+
+#guard acceptedBytes negatedSecp == none
+#guard acceptedBytes generatorInverse ==
+  (inverse "Secp256k1").map ("circuit file 'circuit.zkir' is not accepted: " ++ ·)
+
 open Lean Elab Command in
 private def compileRole (role : String) : CommandElabM Unit := do
   let directory := Syntax.mkStrLit ("build/experiments/curve-key-generation-" ++ role)

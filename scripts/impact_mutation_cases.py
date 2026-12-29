@@ -1,7 +1,7 @@
-"""Faults in the ledger operations, read by lean-mutations.py: the test and the changes of each group."""
+"""Faults in the ledger operations, read by lean-mutations.py: the test, the module and the changes of each group."""
 
 CASES = {
-    "vmwire": ("ImpactVmGroups", [
+    "vmwire": ("ImpactVmGroups", "Backend/Impact/FieldGroups", [
         ("modulus - 2", "modulus - 1", "| .field value => [.native 1, .native (Field.«HERE»), value]"),
         ("(.native 1) (.native 0)", "(.native 0) (.native 1)", ".select value «HERE»]\n  | .bytes32 value => [.native 1, .native 32,"),
         ("value 0, .bytesField value 1", "value 1, .bytesField value 0"),
@@ -12,13 +12,15 @@ CASES = {
         ("values.flatMap ledgerFieldTags ++ values.flatMap ledgerFieldPayloads", "values.flatMap ledgerFieldPayloads ++ values.flatMap ledgerFieldTags"),
         ("count + ledgerFieldAtomCount value", "count + 1"),
         ("++ values", "++ values.reverse", "[.native values.length] ++ List.replicate values.length (.native (Field.modulus - 2)) «HERE»"),
+    ]),
+    "vmvalues": ("ImpactVmGroups", "Backend/Impact/EvaluatedJson", [
         ("% 256", "% 255"),
         ("/ 256", "/ 255"),
         ("then []", "then [0]", "private def natBytes (n : Nat) : List Nat := if n == 0 «HERE» else go n (n.log2 / 8 + 1)"),
         ("values.toArray", "values.reverse.toArray", "pure (Lean.Json.arr #[Lean.Json.arr («HERE».map Lean.toJson)],\n        [bytesAlignmentJson length])"),
         ("length", "32", "[bytesAlignmentJson «HERE»])"),
     ]),
-    "vmops": ("ImpactVmGroups", [
+    "vmops": ("ImpactVmGroups", "Backend/Impact/FieldGroups", [
         ("0x70 else 0x50", "0x50 else 0x70", "| .index slot pushPath => [[.native (if pushPath then «HERE»)] ++"),
         ("(slotKey slot).fields ++ key.fields", "key.fields ++ (slotKey slot).fields"),
         ("0x11 else 0x10", "0x10 else 0x11", "| .push value storage => [[.native (if storage then «HERE»), .native 1] ++ value.fields]"),
@@ -27,23 +29,24 @@ CASES = {
         ("0x0f", "0x0e"),
         ("keys.flatMap", "keys.reverse.flatMap", "operandGroup (if pushPath then 7 else 5) keys.length\n    ((slotKey slot).fields ++ «HERE» Aligned.fields)"),
         ("keys.length", "(keys.length + 1)", "operandGroup (if pushPath then 7 else 5) «HERE»\n    ((slotKey slot).fields"),
-        ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups"),
+        ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups", "Backend/Impact/Plan"),
+        ("then 7 else 5", "then 5 else 7"),
     ]),
-    "vmguards": ("ImpactEffectBoundaries", [
+    "vmguards": ("ImpactEffectBoundaries", "Backend/Impact/GuardedEffects", [
         ("some condition", "none", "let some read := result.reads[readIndex]? | throw \"guarded read did not append a read binding\"\n    let reads := result.reads.take readIndex ++ [{read with guard := «HERE»}]"),
         ("some condition", "none", "activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .readContractAddress .. | some condition, .readPath .. | some condition, .readCompositePath .. |"),
         ("some condition", "none", "pure {result with activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
         ("added none", "added (some (.bool false))"),
-        (".native 0", ".native 1", "| .native, some guard => some (.eq (.ref read.name) (.select guard (.ref read.name) («HERE»)))"),
-        ("read.guard", "none", "else read.components.map fun (name, ty) => {name, ty, guard := «HERE»}"),
-        ("count - index - 1", "index"),
-        ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)"),
+        (".native 0", ".native 1", "| .native, some guard => some (.eq (.ref read.name) (.select guard (.ref read.name) («HERE»)))", "Backend/Impact/Plan"),
+        ("read.guard", "none", "else read.components.map fun (name, ty) => {name, ty, guard := «HERE»}", "Backend/Impact/Plan"),
+        ("count - index - 1", "index", None, "Backend/Impact/Plan"),
+        ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)", None, "Backend/Impact/StoredValues"),
         ("priorGuards ++ List.replicate added (some condition)", "List.replicate added (some condition) ++ priorGuards", "pure {result with activityGuards := «HERE»}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
-        ("native activity guard schedule", "effect guard metadata", "  else\n    .error \"«HERE» length mismatch\""),
-        ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw \"native composite read schema/component metadata mismatch\""),
-        ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw \"duplicate native composite read field binding\""),
+        ("native activity guard schedule", "effect guard metadata", "  else\n    .error \"«HERE» length mismatch\"", "Backend/Impact/Validation"),
+        ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw \"native composite read schema/component metadata mismatch\"", "Backend/Impact/Validation"),
+        ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw \"duplicate native composite read field binding\"", "Backend/Impact/Validation"),
     ]),
-    "vmgas": ("ImpactEffectBoundaries", [
+    "vmgas": ("ImpactEffectBoundaries", "Backend/Impact/FieldGroups", [
         ("[.native 0x30], ", "", "[«HERE»indexPathFields slot false keys, [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
         ("false keys", "false []", "[[.native 0x30], indexPathFields slot «HERE», [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
         (", [.native 0x04]", "", "[[.native 0x30], indexPathFields slot false keys«HERE»,\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
@@ -51,7 +54,7 @@ CASES = {
         ("listIndexFields 2,", "", "[[.native 0x30], indexPathFields slot false keys, «HERE»"),
         ("[.native 0x30], indexPathFields slot false keys", "[.native 0x30] ++ indexPathFields slot false keys", "[«HERE», listIndexFields 2,"),
     ]),
-    "vmroot": ("StateLayoutPaths", [
+    "vmroot": ("StateLayoutPaths", "Backend/Impact/RootNesting", [
         ("then rootSegmentLength", "then 0"),
         ("slot < first", "slot ≤ first"),
         ("/ rootSegmentLength + 1", "/ rootSegmentLength"),
@@ -61,16 +64,14 @@ CASES = {
         ("rest.dropLast.map slotKey", "rest.map slotKey"),
         ("slotKey final", "slotKey first"),
         ("nested.map fun _ => guard", "nested.map fun _ => (none : Option (Expr .bool))"),
-        ("write.map", "write.reverse.map", "[value, .insert 1].mapM (Op.nestRoot total)\n    pure (position :: «HERE»"),
-        (">", ">=", "if keys.length «HERE» maxNestedKeys then"),
-        ("> maxNestedKeys", "> maxNestedKeys + 1"),
+        ("{total} ledger fields", "{total + 1} ledger fields", "a contract has «HERE»"),
         (">", ">=", "if levels + depth «HERE» 15 then"),
         ("> 15", "> 16"),
-        (">", ">=", "else if total «HERE» maxRootFields then"),
-        ("> maxRootFields", "> maxRootFields + 1"),
-        ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
+        (">", ">=", "if total «HERE» maxS"),
+        ("> maxState", "> 1 + maxState"),
+        ("a root write does not start with its slot", "invalid declaration"),
     ]),
-    "vmjson": ("Impact", [
+    "vmjson": ("Impact", "Backend/Impact/EvaluatedJson", [
         ("slotValue :: keyValues", "keyValues ++ [slotValue]"),
         ("toJson pushPath", "toJson false", "(\"cached\", Lean.toJson false), (\"pushPath\", Lean.«HERE»),\n      (\"path\", Lean.Json.arr path.toArray)])])"),
         ("toJson false", "toJson true", "(\"cached\", Lean.«HERE»), (\"pushPath\", Lean.toJson pushPath),\n      (\"path\", Lean.Json.arr path.toArray)])])"),

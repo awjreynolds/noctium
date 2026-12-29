@@ -1,0 +1,20 @@
+name: Rust function length
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  clippy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: rustup component add clippy
+        working-directory: runtime
+      - run: cargo clippy --locked --workspace --all-features --lib --bins
+        working-directory: runtime

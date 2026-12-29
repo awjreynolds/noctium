@@ -22,7 +22,7 @@ theorem unshares_same {shared apart : List Json} (steps : Unshares shared apart)
 
 section Fab
 
-open_lowering fabHashAlignmentAtoms bytesAlignmentAtom
+open Noctium.Backend.Zkir.Internal (fabHashAlignmentAtoms)
 open_source validateFabHashLayoutUsing
 
 private theorem layout_checked {limit : Nat}
@@ -52,15 +52,14 @@ inductive Aligned : String → Json → Prop
       (valid : validateFabHashLayout environment type values = .ok compiled)
       (flat : fabHashLayoutFields compiled = .ok fields) :
       Aligned ("fab:" ++ type.fingerprint environment)
-        (Json.arr (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray)
+        (printed (fields.flatMap fun field => fabHashAlignmentAtoms field.2))
   | commit {environment : Types.CompositeEnv} {type : Types.CompositeType}
       {values : List (Sigma Expr)} {compiled : Types.Layout}
       {fields : List (String × Types.Layout)}
       (valid : validateFabCommitLayout environment type values = .ok compiled)
       (flat : fabCommitHashLayoutFields compiled = .ok fields) :
       Aligned ("fab-commit:" ++ type.fingerprint environment)
-        (Json.arr (#[bytesAlignmentAtom 32] ++
-          (fields.flatMap fun field => fabHashAlignmentAtoms field.2).toArray))
+        (printed (.bytes 32 :: fields.flatMap fun field => fabHashAlignmentAtoms field.2))
 
 private theorem layouts_equal {limit other : Nat}
     {fields others : Types.Layout → Except String (List (String × Types.Layout))}
@@ -147,10 +146,12 @@ theorem hit_exact {layout : String → Json} {state final : LowerState}
     finish.rows raw (rows ▸ inside) _ shown new (unused new made) rfl) moved) evaluate
 
 /-- The native validator refuses the row that marks a rejected source. -/
-theorem validated_clean {expected : Native.Expected} {program : Json} {state : LowerState}
+theorem validated_clean {expected : Native.Expected} {program : Json}
+    {emitted : Array Json}
     (accepted : Native.validate expected program = .ok ())
-    (rows : Native.arrayField program "instructions" = .ok state.instructions) :
-    ¬ Rejected state := by
+    (rows : Native.arrayField program "instructions" = .ok emitted) :
+    ¬ ∃ message, instruction "noctium_invalid_lowering" [("message", toJson (message : String))] ∈
+      emitted.toList := by
   rintro ⟨message, member⟩
   obtain ⟨before, next, valid⟩ : ∃ before next, Native.validateInstruction expected before
       (instruction "noctium_invalid_lowering" [("message", toJson message)]) = .ok next := by
@@ -159,7 +160,7 @@ theorem validated_clean {expected : Native.Expected} {program : Json} {state : L
     rcases accepted with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, instructions, parsed, _,
       _,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, trace, _⟩
-    have same : instructions = state.instructions := Except.ok.inj (parsed.symm.trans rows)
+    have same : instructions = emitted := Except.ok.inj (parsed.symm.trans rows)
     refine Native.validateInstructionLoop_checks trace _ ?_
     rw [same]
     simpa using member

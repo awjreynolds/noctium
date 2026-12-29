@@ -78,20 +78,6 @@ def readSourceScalarType (stx : TSyntax `nltype) : CommandElabM CircuitSourceTyp
     throwErrorAt stx "unsupported readable witness scalar type"
   readCircuitSourceType stx (allowNominalField := _root_.Bool.true)
 
-def tupleItem (item : TSyntax `noctium_tuple_item) :
-    Option (_root_.Bool × TSyntax `nlexpr) :=
-  match item with
-  | `(noctium_tuple_item| ..$source:nlexpr) => some (_root_.Bool.true, source)
-  | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
-  | _ => none
-
-def callbackStep (step : TSyntax `noctium_callback_step) :
-    Option (Option Ident × TSyntax `nlexpr) :=
-  match step with
-  | `(noctium_callback_step| let $id:ident := $value:nlexpr) => some (some id, value)
-  | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
-  | _ => none
-
 private partial def resultReferenceNamesIn (aliases : List (String × List String))
     (stx : TSyntax `nlexpr) : List String :=
   match stx with
@@ -108,7 +94,7 @@ private partial def resultReferenceNamesIn (aliases : List (String × List Strin
   | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => Id.run do
     let mut localAliases := aliases
     for step in steps do
-      let some (binder, value) := callbackStep step | continue
+      let some (binder, value) := (callbackStep step).map (·.parts) | continue
       if let some binder := binder then
         let name := binder.getId.toString
         let valueNames := resultReferenceNamesIn localAliases value
@@ -139,6 +125,25 @@ def isUnresolvedIterationDiagnostic (state : AuthoringExprState)
   let message ← liftIO error.toMessageData.toString
   pure <| state.iterationParameters.any fun parameter =>
     message == unresolvedIterationDiagnostic parameter.surfaceName
+
+def lowerExpectedIterationRef (env : SurfaceEnv) (expected : ResultType)
+    (stx : TSyntax `nlexpr) : ExprM (Option Lowered) := do
+  let `(nlexpr| $id:ident) := stx | return none
+  let some (_, _, .ref refName, _, _) := env.find? (fun value => value.1 == id.getId.toString)
+    | return none
+  let state ← get
+  let some parameter := state.iterationParameters.find? (·.reference == refName)
+    | return none
+  if let some (viewName, viewType) := parameter.views.find? fun (_, viewType) =>
+      Helpers.subtype viewType expected then
+    return some {type := viewType, term := .ref viewName}
+  let viewName ← freshIterationRef "iteration-view"
+  modify fun state => {state with
+    iterationParameters := state.iterationParameters.map fun parameter =>
+      if parameter.reference == refName then
+        {parameter with views := parameter.views ++ [(viewName, expected)]}
+      else parameter}
+  pure (some {type := expected, term := .ref viewName})
 
 def probeIterationResultType (action : ExprM Lowered)
     (authoringState : AuthoringExprState) : ExprM (Option ResultType) := do
@@ -414,6 +419,8 @@ instance : Nonempty LowerContext := ⟨{
   programName := "", callPrefix := "", env := []
   lower := fun _ _ _ => throwUnsupportedSyntax}⟩
 
+abbrev LowerScope := (callPrefix : String) → SurfaceEnv → LowerContext
+
 def lowerArms (context : LowerContext) (expected : Option ResultType)
     (yes no : TSyntax `nlexpr) : ExprM (Lowered × Lowered) := do
   let before ← get
@@ -432,5 +439,35 @@ def lowerAs (context : LowerContext) (source : TSyntax `nlexpr) (type : Ty) : Ex
   if let `(nlexpr| $number:num) := source then
     if takesNumeral type then return ← numeralValue number type
   context.lower source none Bool.false
+
+def rejectNominalFieldErasure (stx : Syntax) (boundary : String) (value : Lowered) :
+    CommandElabM Unit := do
+  if value.nominalField.isSome then
+    throwErrorAt stx s!"nominal Field values require an explicit cast to Native before {boundary}"
+
+def applyBytes (site : Syntax) (operation : BytesOp) (values : List Lowered) : ExprM Lowered := do
+  let (_, result) ← match operation.signature values.length with
+    | .ok signature => pure signature
+    | .error message => throwErrorAt site message
+  pure (mergeLowered (.scalar result) (.bytes operation (values.map (·.term))) values)
+
+def sliceBytes (site : Syntax) (value : Lowered) (width start stop : Nat) : ExprM Lowered := do
+  let {type, term, ..} ← applyBytes site (.sliceBytes width start stop) [value]
+  pure {value with type, term}
+
+def lowerBytesOperation (context : LowerContext) (site : Syntax) (operation : BytesOp)
+    (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
+  let (expected, _) ← match operation.signature arguments.length with
+    | .ok signature => pure signature
+    | .error message => throwErrorAt site message
+  unless arguments.length == expected.length do
+    throwErrorAt site s!"{operation.operationName} argument count mismatch"
+  let values ← (arguments.zip expected).mapM fun (argument, type) => lowerAs context argument type
+  for (value, type) in values.zip expected do
+    if type == .native then rejectNominalFieldErasure site operation.operationName value
+    let .scalar found := value.type
+      | throwErrorAt site "byte operation argument cannot be Unit"
+    unless found == type do throwErrorAt site s!"{operation.operationName} argument type mismatch"
+  applyBytes site operation values
 
 end Noctium.Authoring.Internal

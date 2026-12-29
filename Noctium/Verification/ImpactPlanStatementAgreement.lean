@@ -85,7 +85,7 @@ proof obligations. -/
 theorem evaluations_fromBytes_agree
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     {env : EvalEnv} (typed : TypedScalarEnv (plan.typeEnvironment ep) env)
     (keyWidth : Nat → Option Nat)
@@ -93,7 +93,8 @@ theorem evaluations_fromBytes_agree
     (budget : Nat) (bytes : ArtifactBytes.Bytes)
     (lowered : Impact.lower state ep = .ok plan)
     (matched : matchesBytes budget bytes
-      (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) = Bool.true) :
+      (Compiler.nativePlanJson profile contractName state ctor ep plan
+        standaloneFile (declaration := file)) = Bool.true) :
     ∃ minimum, ∀ fuel, minimum ≤ fuel →
       ∃ raw, ArtifactBytes.parse bytes = .ok raw ∧
         ImpactPlanAgreement.evaluatePlan fuel ctx env raw =
@@ -101,7 +102,8 @@ theorem evaluations_fromBytes_agree
         ImpactTranscriptSchedule.evaluateSchedule fuel ctx env keyWidth raw =
           (plan.operations.zipIdx.mapM (ImpactTranscriptSchedule.sourceGroups ctx env plan)).map
             List.flatten := by
-  let emitted := Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile
+  let emitted := Compiler.nativePlanJson profile contractName state ctor ep plan
+    standaloneFile (declaration := file)
   let projected := projectedOperation plan
   obtain ⟨operationCheck, guardCheck⟩ := Bool.and_eq_true_iff.mp admitted
   have checkedOp (op : Impact.Op) (inside : op ∈ plan.operations) :=
@@ -144,11 +146,11 @@ theorem evaluations_fromBytes_agree
       ScalarKeyWidths keyWidth op :=
     keyWidthSupported_sound keyWidth op (checkedOp op (List.fst_mem_of_mem_zipIdx inside)).2
   obtain ⟨operationMinimum, operationsAgree⟩ :=
-    ImpactPlanAgreement.evaluate_nativePlanJson_agrees
+    ImpactPlanAgreement.evaluate_nativePlanJson_agrees (file := file)
       profile contractName state ctor ep plan standaloneFile projected ctx modulus
       typed aligned projects operandsAdmitted operandsValid guardsAdmitted guardsValid
   obtain ⟨activityMinimum, activityAgree⟩ :=
-    ImpactTranscriptSchedule.evaluate_nativePlanJson_agrees
+    ImpactTranscriptSchedule.evaluate_nativePlanJson_agrees (file := file)
       profile contractName state ctor ep plan standaloneFile projected ctx modulus
       typed keyWidth projects keys (Impact.Plan.validate_operands valid) guardsAdmitted guardsValid
   let minimum := max operationMinimum activityMinimum
@@ -192,7 +194,7 @@ lowering under the actual plan's type environment. -/
 theorem fromBytes_nativePlanJson_agrees
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool)
+    (standaloneFile : _root_.Bool) {file : Lean.Name}
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     {env : EvalEnv} (environmentChecked : ImpactTypedEnvironment.check (plan.typeEnvironment ep) env = Bool.true)
     (keyWidth : Nat → Option Nat)
@@ -200,7 +202,8 @@ theorem fromBytes_nativePlanJson_agrees
     (budget : Nat) (bytes : ArtifactBytes.Bytes) (inputs : ImpactPlanStatement.Inputs)
     (lowered : Impact.lower state ep = .ok plan)
     (matched : matchesBytes budget bytes
-      (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) = Bool.true) :
+      (Compiler.nativePlanJson profile contractName state ctor ep plan
+        standaloneFile (declaration := file)) = Bool.true) :
     ∃ minimum, ∀ fuel, minimum ≤ fuel →
       fromBytes fuel ctx env keyWidth bytes inputs = fromEntrypoint ctx env state ep inputs := by
   obtain ⟨minimum, agrees⟩ := evaluations_fromBytes_agree profile contractName state ctor ep plan

@@ -331,7 +331,7 @@ context_witness = (
 )
 examples(
     "EffectCallExact",
-    "iff_source check_applicable to_called to_accepted",
+    "iff_source check_applicable check_encodes to_called to_accepted",
     effect_witness,
 )
 examples("EffectCallExact", "iff_source_in", context_witness)

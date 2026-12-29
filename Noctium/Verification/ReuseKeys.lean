@@ -7,8 +7,8 @@ namespace Noctium.Verification.ReuseKeys
 
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache
 
-open_lowering bytesAlignmentAtom bytes32Alignment bytes32VectorAlignment nativeFieldAlignment
-  nativeFieldVectorAlignment fabHashAlignmentAtoms
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (fabHashAlignmentAtoms)
 
 /-- The part of a key's operation name before the first colon. -/
 def family (name : String) : String := String.ofList (name.toList.takeWhile (· != ':'))
@@ -44,28 +44,30 @@ theorem tagged (rest : String) :
   revert member stem
   decide
 
+abbrev printed (alignment : List Atom) : Json := toJson (alignment.map Atom.print)
+
 /-- Alignment of a hash over one byte string of a fixed length. -/
-def bytesAlignment (length : Nat) : Json :=
-  if length == 0 then Json.arr #[] else Json.arr #[bytesAlignmentAtom length]
+def bytesAlignment (length : Nat) : List Atom :=
+  if length == 0 then [] else [.bytes length]
 
 /-- Alignment of the canonical encoding of one Secp256k1 point. -/
-def pointAlignment : Json :=
-  Json.arr (fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))).toArray
+def pointAlignment : List Atom :=
+  fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))
 
 /-- `layout` maps a composite type fingerprint to its alignment. -/
 def persistentAlignment (layout : String → Json) (kind : String) : Json :=
   match family kind with
-  | "bytes32" => bytes32Alignment
-  | "bytes32-vector" => bytes32VectorAlignment ((detail kind).toNat?.getD 0)
-  | "native-field" => nativeFieldAlignment
-  | "native-field-vector" => nativeFieldVectorAlignment ((detail kind).toNat?.getD 0)
+  | "bytes32" => printed [.bytes 32]
+  | "bytes32-vector" => printed (List.replicate ((detail kind).toNat?.getD 0) (.bytes 32))
+  | "native-field" => printed [.field]
+  | "native-field-vector" => printed (List.replicate ((detail kind).toNat?.getD 0) .field)
   | _ => layout kind
 
 /-- Alignment of a digest whose key carries a byte length. A Secp256k1 point
 encodes to five fields, while a 96-byte string packs into four chunks. -/
 def digestAlignment (operation : String) (operands : List String) (length : Nat) : Json :=
-  if operation == "keccak256" && length == 96 && operands.length == 5 then pointAlignment
-  else bytesAlignment length
+  if operation == "keccak256" && length == 96 && operands.length == 5 then printed pointAlignment
+  else printed (bytesAlignment length)
 
 /-- A row without its output names. -/
 structure Body where
@@ -153,6 +155,72 @@ macro "read_plain_key " stem:str : tactic => `(tactic| (
 
 theorem toNat_toString (number : Nat) : (toString number).toNat? = some number :=
   Nat.toNat?_repr number
+
+private theorem width_reads (width : Nat) :
+    (("bytes:" ++ toString width).drop 6).toNat? = some width := by
+  have same : (("bytes:" ++ toString width).drop 6).copy = (toString width).toSlice.copy := by
+    rw [← String.toList_inj]
+    simp [String.toList_copy_drop, String.toList_append]
+  rw [String.Slice.toNat?_congr same, String.toNat?_toSlice]
+  exact toNat_toString width
+
+private def atom? (part : String) : Option Atom :=
+  if part == "field" then some .field else (part.drop 6).toNat?.map .bytes
+
+private theorem field_reads : (atom? "field").isSome := rfl
+
+private theorem part_reads (width : Nat) : (atom? s!"bytes:{width}").isSome := by
+  have reads : ((s!"bytes:{width}").drop 6).toNat? = some width := width_reads width
+  unfold atom?
+  rw [reads]
+  split <;> rfl
+
+private theorem byte_reads : (atom? "bytes:1").isSome := by
+  have same : "bytes:1" = s!"bytes:{1}" := by decide
+  exact same ▸ part_reads 1
+
+private theorem filterMap_complete {items : List α} {step : α → Option β}
+    (all : ∀ item ∈ items, (step item).isSome) :
+    (items.filterMap step).length = items.length := by
+  induction items with
+  | nil => rfl
+  | cons item rest ih =>
+    obtain ⟨value, found⟩ := Option.isSome_iff_exists.mp (all item List.mem_cons_self)
+    rw [List.filterMap_cons, found, List.length_cons, List.length_cons,
+      ih fun other member => all other (List.mem_cons_of_mem _ member)]
+
+theorem alignment_complete {type : Types.Layout} {parts : List String}
+    (listed : fabHashLayoutAtoms type = .ok parts) :
+    (fabHashAlignmentAtoms type).length = parts.length := by
+  have reads : ∀ part ∈ parts, (atom? part).isSome := by
+    unfold fabHashLayoutAtoms at listed
+    split at listed
+    case h_8 kind =>
+      cases listed
+      intro part member
+      obtain ⟨width, _, rfl⟩ := List.mem_map.mp member
+      cases width with
+      | none => exact field_reads
+      | some width => exact part_reads width
+    all_goals
+      simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at listed
+      repeat' split at listed
+      all_goals first
+        | contradiction
+        | (cases listed
+           intro part member
+           rcases List.mem_cons.mp member with rfl | member
+           · first
+               | with_reducible exact field_reads
+               | with_reducible exact byte_reads
+               | with_reducible exact part_reads _
+           · first
+               | with_reducible exact absurd member List.not_mem_nil
+               | (rw [List.mem_singleton.mp member]
+                  exact field_reads))
+  unfold fabHashAlignmentAtoms
+  rw [listed]
+  exact filterMap_complete reads
 
 /-- Families whose key names one position of a multi-output row. -/
 def position (key : Zkir.ExpressionKey) : Nat :=
@@ -338,18 +406,18 @@ theorem transientHash_row : keyRow layout ("transient_hash", operands, none) [ou
     instruction "transient_hash" [("inputs", toJson operands), ("output", toJson out)] := by
   read_plain_key "transient_hash"; rfl
 
-theorem alignment_bytes32 : persistentAlignment layout "bytes32" = bytes32Alignment := by
+theorem alignment_bytes32 : persistentAlignment layout "bytes32" = printed [.bytes 32] := by
   have plain : family "bytes32" = "bytes32" := by decide
   simp only [persistentAlignment, plain]
 
 theorem alignment_nativeField :
-    persistentAlignment layout "native-field" = nativeFieldAlignment := by
+    persistentAlignment layout "native-field" = printed [.field] := by
   have plain : family "native-field" = "native-field" := by decide
   simp only [persistentAlignment, plain]
 
 theorem alignment_bytes32Vector (count : Nat) :
     persistentAlignment layout ("bytes32-vector:" ++ toString count) =
-      bytes32VectorAlignment count := by
+      printed (List.replicate count (.bytes 32)) := by
   have parts := tagged (toString count) "bytes32-vector" (by decide)
   have spelled : "bytes32-vector" ++ ":" = "bytes32-vector:" := by decide
   rw [spelled] at parts
@@ -357,7 +425,7 @@ theorem alignment_bytes32Vector (count : Nat) :
 
 theorem alignment_nativeVector (count : Nat) :
     persistentAlignment layout ("native-field-vector:" ++ toString count) =
-      nativeFieldVectorAlignment count := by
+      printed (List.replicate count .field) := by
   have parts := tagged (toString count) "native-field-vector" (by decide)
   have spelled : "native-field-vector" ++ ":" = "native-field-vector:" := by decide
   rw [spelled] at parts
@@ -383,7 +451,7 @@ theorem alignment_commit (fingerprint : String) :
 /-- A correctly packed byte string never has the five operands of a point. -/
 theorem digestAlignment_bytes (algorithm : String) (length : Nat)
     (packed : operands.length = bytesChunkCount length) :
-    digestAlignment algorithm operands length = bytesAlignment length := by
+    digestAlignment algorithm operands length = printed (bytesAlignment length) := by
   unfold digestAlignment
   split
   · next both =>
@@ -392,7 +460,7 @@ theorem digestAlignment_bytes (algorithm : String) (length : Nat)
   · rfl
 
 theorem digestAlignment_point (five : operands.length = 5) :
-    digestAlignment "keccak256" operands 96 = pointAlignment := by
+    digestAlignment "keccak256" operands 96 = printed pointAlignment := by
   simp [digestAlignment, five]
 
 end Rows

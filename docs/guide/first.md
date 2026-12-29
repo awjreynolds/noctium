@@ -7,7 +7,7 @@ Replace the starter `Contract.lean` beside `lean-toolchain`. Paste the file belo
 The first two lines load Noctium and switch on its syntax. A Solidity function splits into two blocks here. The circuit defines inputs and calculations for one call. The entry connects those values to ledger reads and writes through `uses`. Here anyone sees `amount`. The colon gives its type. `UInt 16` holds whole numbers from 0 through 65,535.
 
 ```lean
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where

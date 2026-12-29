@@ -4,39 +4,33 @@ namespace Noctium.Verification.RangeDedupDecision
 
 open Lean Noctium.Backend.RangeDedup
 
--- Name the production fold declarations directly. The mint case checker
--- pins the backend source, so this proof lives in a separate module.
-local macro:max "rd% " helper:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Backend.RangeDedup
-    (`Noctium.Backend.RangeDedup ++ helper.getId))
+private abbrev emptyState : Widths := {}
 
-private abbrev emptyState : rd% State := rd% State.mk {} #[]
-
-private theorem widthCovered_step (state : rd% State) (item : Json) (name : String) (wide : Nat) :
-    ((rd% State.widths (rd% step state item))[name]?.any (· ≤ wide) = true) ↔
-      (rd% State.widths state)[name]?.any (· ≤ wide) = true ∨
+private theorem widthCovered_step (state : Widths) (item : Json) (name : String) (wide : Nat) :
+    ((visit state item).widths[name]?.any (· ≤ wide) = true) ↔
+      state.widths[name]?.any (· ≤ wide) = true ∨
         ∃ narrow, key? item = some (name, narrow) ∧ narrow ≤ wide := by
   cases parsed : key? item with
-  | none => simp [rd% step.eq_def, parsed]
+  | none => simp [visit, parsed]
   | some entry =>
     obtain ⟨operand, bits⟩ := entry
     by_cases same : operand = name
     · subst operand
-      cases cached : (rd% State.widths state)[name]? with
-      | none => simp [rd% step.eq_def, parsed, cached]
+      cases cached : state.widths[name]? with
+      | none => simp [visit, parsed, cached]
       | some narrow =>
         by_cases covered : narrow ≤ bits
         · have implied (bound : bits ≤ wide) : narrow ≤ wide := Nat.le_trans covered bound
-          simpa [rd% step.eq_def, parsed, cached, covered] using implied
+          simpa [visit, parsed, cached, covered] using implied
         · have implied (bound : narrow ≤ wide) : bits ≤ wide := by omega
-          simpa [rd% step.eq_def, parsed, cached, covered] using implied
-    · simp only [rd% step.eq_def, parsed]
+          simpa [visit, parsed, cached, covered] using implied
+    · simp only [visit, parsed]
       split <;> simp [Std.HashMap.getElem?_insert, same]
 
-private theorem widthCovered_fold (items : List Json) (state : rd% State) (name : String)
+private theorem widthCovered_fold (items : List Json) (state : Widths) (name : String)
     (wide : Nat) :
-    ((rd% State.widths (items.foldl rd% step state))[name]?.any (· ≤ wide) = true) ↔
-      (rd% State.widths state)[name]?.any (· ≤ wide) = true ∨
+    ((items.foldl visit state).widths[name]?.any (· ≤ wide) = true) ↔
+      state.widths[name]?.any (· ≤ wide) = true ∨
         ∃ item ∈ items, ∃ narrow, key? item = some (name, narrow) ∧ narrow ≤ wide := by
   induction items generalizing state with
   | nil => simp
@@ -55,17 +49,17 @@ theorem run_push_drops_iff (prior : Array Json) (item : Json) :
           narrow ≤ wide := by
   cases parsed : key? item with
   | none =>
-    simp [run, rd% step.eq_def, parsed]
+    simp [run, visit, parsed]
   | some entry =>
     obtain ⟨name, wide⟩ := entry
     have coverage :
-        (rd% State.widths (prior.foldl rd% step emptyState))[name]?.any (· ≤ wide) = true ↔
+        (prior.foldl visit emptyState).widths[name]?.any (· ≤ wide) = true ↔
           ∃ earlier ∈ prior.toList, ∃ narrow,
             key? earlier = some (name, narrow) ∧ narrow ≤ wide := by
       simpa [Array.foldl_toList] using widthCovered_fold prior.toList emptyState name wide
     have drop : run (prior.push item) = run prior ↔
-        (rd% State.widths (prior.foldl rd% step emptyState))[name]?.any (· ≤ wide) = true := by
-      simp [run, rd% step.eq_def, parsed, apply_ite]
+        (prior.foldl visit emptyState).widths[name]?.any (· ≤ wide) = true := by
+      simp [run, visit, parsed, apply_ite]
     rw [drop, coverage]
     constructor
     · rintro ⟨earlier, member, narrow, first, bound⟩
@@ -91,7 +85,7 @@ theorem guarded_range_retained (prior : Array Json) (operand condition : String)
     run (prior.push guarded) = (run prior).push guarded := by
   intro guarded
   have unrecognized : key? guarded = none := by rfl
-  simp [run, rd% step.eq_def, unrecognized]
+  simp [run, visit, unrecognized]
 
 #guard
   let guarded := Json.mkObj [

@@ -64,3 +64,33 @@ private def refusal (operations : Nat) (ends : List Nat) : Option String := do
 #guard refusal 2 [1, 1] == some "ledger callback operation boundary is absent"
 #guard refusal 2 [0, 0, 2] == some "ledger callback operation boundary is invalid"
 #guard refusal 2 [1, 1, 3] == some "ledger callback operation boundary is invalid"
+
+private def site (name : String) (line : Nat) : Compile.OutputSite :=
+  {span := {file := "a", line}, holds := (·.name.startsWith name)}
+private def output (name : String) (value : Expr .bool) : Output := {name, ty := .bool, value}
+private def refused : Expr .bool := .eq (ty := .native) (.native Field.modulus) (.native 0)
+private def lineOf (outputs : List Output) (constraints : List (Expr .bool) := [])
+    (inputs : List Input := []) (sites := [site "first" 1, site "second" 2]) : Option Nat :=
+  match Compile.lowerAtSource
+      {name := "sites", inputs, outputs, constraints, span := {file := "a", line := 9}}
+      .disabled sites with
+  | .ok _ => none
+  | .error diagnostic => some diagnostic.span.line
+
+#guard lineOf [output "first" (.bool true), output "second" (.bool true)] == none
+#guard lineOf [output "first" (.bool true), output "second" (.bool true)] [refused] == some 9
+
+private def wide : List Input :=
+  ["one", "two"].map fun name => {name, ty := .bytes 1024, visibility := .private}
+private def beyondLimit : List Input := wide ++ [{name := "three", ty := .native, visibility := .private}]
+#guard lineOf [] [] wide == none
+#guard lineOf [] [] beyondLimit == some 9
+#guard lineOf [output "first" (.bool true)] [] beyondLimit == some 9
+#guard lineOf [output "first" (.bool true)] [] beyondLimit [site "first" 1] == some 9
+#guard lineOf [output "first" (.bool true), output "second" (.bool true)] [] beyondLimit == some 9
+
+private def many (name : String) : List Output :=
+  (List.range 257).map fun index => output s!"{name}{index}" (.bool true)
+#guard lineOf (output "first" (.bool true) :: many "unlisted") == some 9
+#guard lineOf (output "first" (.bool true) :: many "second") == some 2
+#guard lineOf (many "first" ++ many "second") == some 9

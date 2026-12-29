@@ -16,11 +16,11 @@ def key? (instruction : Json) : Option (String × Nat) := do
   guard (0 < bits && bits ≤ ScalarPolicy.maxBits)
   pure (operand, bits)
 
-private structure State where
+structure Widths where
   widths : Std.HashMap String Nat := {}
   retained : Array Json := #[]
 
-private def step (state : State) (instruction : Json) : State :=
+def visit (state : Widths) (instruction : Json) : Widths :=
   match key? instruction with
   | none => {state with retained := state.retained.push instruction}
   | some (operand, bits) =>
@@ -30,7 +30,7 @@ private def step (state : State) (instruction : Json) : State :=
 /-- A prior unconditional check at an equal or narrower width already bounds
 the same immutable SSA operand. Retain earlier checks before any narrowing. -/
 def run (instructions : Array Json) : Array Json :=
-  (instructions.foldl step {}).retained
+  (instructions.foldl visit {}).retained
 
 def assertionOperand? (instruction : Json) : Option String := do
   let object ← instruction.getObj?.toOption
@@ -40,11 +40,11 @@ def assertionOperand? (instruction : Json) : Option String := do
   guard (operand.startsWith '%' && operand.length > 1 && operand.utf8ByteSize ≤ 1024)
   pure operand
 
-private structure AssertionState where
+structure AssertionState where
   seen : Std.HashMap String Unit := {}
   retained : Array Json := #[]
 
-private def assertionStep (state : AssertionState) (instruction : Json) : AssertionState :=
+def assertionStep (state : AssertionState) (instruction : Json) : AssertionState :=
   match assertionOperand? instruction with
   | none => {state with retained := state.retained.push instruction}
   | some operand =>
@@ -300,11 +300,11 @@ def comparison? (item : Json) : Option ((String × String × Nat) × String) := 
 def comparisonCopyJson (first output : String) : Json := Json.mkObj [
   ("op", toJson ("copy" : String)), ("val", toJson first), ("output", toJson output)]
 
-private structure ComparisonState where
+structure ComparisonState where
   seen : Std.HashMap (String × String × Nat) String := {}
   retained : Array Json := #[]
 
-private def comparisonStep (state : ComparisonState) (item : Json) : ComparisonState :=
+def comparisonStep (state : ComparisonState) (item : Json) : ComparisonState :=
   match comparison? item with
   | none => {state with retained := state.retained.push item}
   | some (key, output) =>
@@ -952,22 +952,22 @@ theorem reuseComparisons_preserves_observations (source : Array Json) (observe :
       intro key first found
       simp at found) (by simp [ComparisonSources]) (fun _ member => member) observe copied
 
-private theorem step_retained (state : State) (item : Json) :
-    (step state item).retained = state.retained ∨
-      (step state item).retained = state.retained.push item := by
-  unfold step
+private theorem step_retained (state : Widths) (item : Json) :
+    (visit state item).retained = state.retained ∨
+      (visit state item).retained = state.retained.push item := by
+  unfold visit
   split
   · exact .inr rfl
   · split
     · exact .inl rfl
     · exact .inr rfl
 
-private theorem step_observation (observe : Json → List α) (state : State) (item : Json)
+private theorem step_observation (observe : Json → List α) (state : Widths) (item : Json)
     (silent : ∀ name width, key? item = some (name, width) → observe item = []) :
-    (step state item).retained.toList.flatMap observe =
+    (visit state item).retained.toList.flatMap observe =
       state.retained.toList.flatMap observe ++ observe item := by
   cases key : key? item with
-  | none => simp [step, key]
+  | none => simp [visit, key]
   | some entry =>
     obtain ⟨operand, bits⟩ := entry
     rcases step_retained state item with retained | retained
@@ -975,24 +975,24 @@ private theorem step_observation (observe : Json → List α) (state : State) (i
     · simp [retained]
 
 private theorem fold_observations (observe : Json → List α) (instructions : List Json)
-    (state : State)
+    (state : Widths)
     (silent : ∀ item ∈ instructions, ∀ name width, key? item = some (name, width) → observe item = []) :
-    (instructions.foldl step state).retained.toList.flatMap observe =
+    (instructions.foldl visit state).retained.toList.flatMap observe =
       state.retained.toList.flatMap observe ++ instructions.flatMap observe := by
   induction instructions generalizing state with
   | nil => simp
   | cons item rest ih =>
-    rw [List.foldl_cons, ih (step state item) (fun x hx => silent x (List.mem_cons_of_mem _ hx)),
+    rw [List.foldl_cons, ih (visit state item) (fun x hx => silent x (List.mem_cons_of_mem _ hx)),
       step_observation observe state item (silent item List.mem_cons_self)]
     simp [List.append_assoc]
 
-private def Tracks (state : State) : Prop :=
+private def Tracks (state : Widths) : Prop :=
   ∀ name width, state.widths[name]? = some width →
     ∃ item ∈ state.retained.toList, key? item = some (name, width)
 
-private theorem tracks_step (state : State) (item : Json) (tracks : Tracks state) :
-    Tracks (step state item) := by
-  unfold step
+private theorem tracks_step (state : Widths) (item : Json) (tracks : Tracks state) :
+    Tracks (visit state item) := by
+  unfold visit
   split
   next =>
     intro name width found
@@ -1021,29 +1021,29 @@ theorem run_push (prior : Array Json) (item : Json) :
         key? earlier = some (name, narrow) ∧ key? item = some (name, wide) ∧ narrow ≤ wide) := by
   simp only [run, Array.foldl_push]
   cases parsed : key? item with
-  | none => exact .inl (by simp [step, parsed])
+  | none => exact .inl (by simp [visit, parsed])
   | some entry =>
     obtain ⟨name, wide⟩ := entry
-    cases cached : (prior.foldl step {}).widths[name]? with
-    | none => exact .inl (by simp [step, parsed, cached])
+    cases cached : (prior.foldl visit {}).widths[name]? with
+    | none => exact .inl (by simp [visit, parsed, cached])
     | some narrow =>
       by_cases covered : narrow ≤ wide
-      · have tracks : Tracks (prior.foldl step {}) := by
+      · have tracks : Tracks (prior.foldl visit {}) := by
           rw [← Array.foldl_toList]
           apply List.foldlRecOn
           · simp [Tracks]
           · exact fun state ih next _ => tracks_step state next ih
         obtain ⟨earlier, member, found⟩ := tracks name narrow cached
-        exact .inr ⟨by simp [step, parsed, cached, covered], earlier, member,
+        exact .inr ⟨by simp [visit, parsed, cached, covered], earlier, member,
           name, narrow, wide, found, rfl, covered⟩
-      · exact .inl (by simp [step, parsed, cached, covered])
+      · exact .inl (by simp [visit, parsed, cached, covered])
 
-private theorem fold_sublist (items : List Json) (state : State) :
-    (items.foldl step state).retained.toList.Sublist (state.retained.toList ++ items) := by
+private theorem fold_sublist (items : List Json) (state : Widths) :
+    (items.foldl visit state).retained.toList.Sublist (state.retained.toList ++ items) := by
   induction items generalizing state with
   | nil => simp
   | cons item rest ih =>
-    have retained := ih (step state item)
+    have retained := ih (visit state item)
     rcases step_retained state item with dropped | kept
     · rw [dropped] at retained
       exact retained.trans ((List.Sublist.cons item (List.Sublist.refl rest)).append_left _)
@@ -1055,15 +1055,15 @@ theorem sublist (instructions : Array Json) :
   simpa [run, Array.foldl_toList] using fold_sublist instructions.toList {}
 
 private theorem recover_satisfaction (holds : Json → Prop) (read : String → Nat)
-    (items : List Json) (state : State) (tracks : Tracks state)
+    (items : List Json) (state : Widths) (tracks : Tracks state)
     (meaning : ∀ item ∈ state.retained.toList ++ items, ∀ name width,
       key? item = some (name, width) → (holds item ↔ read name < 2 ^ width))
-    (accepted : ∀ item ∈ (items.foldl step state).retained.toList, holds item) :
+    (accepted : ∀ item ∈ (items.foldl visit state).retained.toList, holds item) :
     ∀ item ∈ state.retained.toList ++ items, holds item := by
   induction items generalizing state with
   | nil => simpa using accepted
   | cons item rest ih =>
-    have nextMeaning : ∀ json ∈ (step state item).retained.toList ++ rest, ∀ name width,
+    have nextMeaning : ∀ json ∈ (visit state item).retained.toList ++ rest, ∀ name width,
         key? json = some (name, width) → (holds json ↔ read name < 2 ^ width) := by
       intro json member
       apply meaning json
@@ -1072,9 +1072,9 @@ private theorem recover_satisfaction (holds : Json → Prop) (read : String → 
         exact (List.Sublist.cons item (List.Sublist.refl rest)).append_left state.retained.toList
           |>.subset member
       · simpa [kept, List.append_assoc] using member
-    have recovered := ih (step state item) (tracks_step state item tracks) nextMeaning accepted
+    have recovered := ih (visit state item) (tracks_step state item tracks) nextMeaning accepted
     cases key : key? item with
-    | none => simpa [step, key, List.append_assoc] using recovered
+    | none => simpa [visit, key, List.append_assoc] using recovered
     | some check =>
       obtain ⟨operand, bits⟩ := check
       by_cases covered : state.widths[operand]?.any (· ≤ bits)
@@ -1084,19 +1084,19 @@ private theorem recover_satisfaction (holds : Json → Prop) (read : String → 
           | some width =>
             simp [lookup] at covered
             obtain ⟨earlier, member, earlierKey⟩ := tracks operand width lookup
-            have earlierHolds := recovered earlier (by simp [step, key, lookup, covered, member])
+            have earlierHolds := recovered earlier (by simp [visit, key, lookup, covered, member])
             have bound := (meaning earlier (List.mem_append_left _ member) operand width earlierKey).mp
               earlierHolds
             exact (meaning item (by simp) operand bits key).mpr
               (Nat.lt_of_lt_of_le bound (Nat.pow_le_pow_right (by decide) covered))
         intro json member
-        simp only [step, key, covered, ↓reduceIte] at recovered
+        simp only [visit, key, covered, ↓reduceIte] at recovered
         rcases List.mem_append.mp member with prefixMember | suffixMember
         · exact recovered json (List.mem_append_left _ prefixMember)
         · rcases List.mem_cons.mp suffixMember with rfl | suffixMember
           · exact current
           · exact recovered json (List.mem_append_right _ suffixMember)
-      · simpa [step, key, covered, List.append_assoc] using recovered
+      · simpa [visit, key, covered, List.append_assoc] using recovered
 
 /-- Removing an implied range check preserves satisfaction for every assignment,
 including assignments rejected by the original program. -/

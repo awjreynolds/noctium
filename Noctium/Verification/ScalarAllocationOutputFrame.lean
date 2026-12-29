@@ -228,10 +228,11 @@ theorem publicSecpPointReturn_has_actual_output_capacity_frame :
   · change 0 ≤ publicSecpPointReturnState.next
     rw [next]
     omega
-  · change 0 + (publicSecpPointReturnState.next - 0) ≤
-      publicSecpPointReturnState.outputDefinitions
-    rw [next, definitions]
-    omega
+  · have empty : ({} : Zkir.LowerState).outputDefinitions = 0 := by
+      simp [Zkir.LowerState.outputDefinitions, Zkir.LowerState.instructions,
+        Native.outputDefinitionsInInstructions]
+    rw [empty, next, definitions]
+    decide
 
 private def publicFixedBytesInputPrefixState (length : Nat) : Zkir.LowerState :=
   (Zkir.lowerPublicFixedBytesInputPrefix
@@ -540,7 +541,7 @@ structure ScalarEntrypointStageFrames (entry : Entrypoint) (plan : Impact.Plan) 
   operations : Zkir.PreservesOutputCapacityFrame (Zkir.lowerLedgerOperations plan)
   returns : Zkir.PreservesOutputCapacityFrame (do
     let returned ← Zkir.lowerReturnFields entry.returns
-    Zkir.emit "output" [("vals", Lean.toJson returned)])
+    Zkir.emit (.output returned))
 
 theorem scalarEntrypointStageFrames
     (entry : Entrypoint) (plan : Impact.Plan)
@@ -608,7 +609,7 @@ theorem scalarEntrypointStageFrames
     Zkir.lowerLedgerOperations_preservesOutputCapacityFrame plan operationFieldsFrame operationGuardsFrame,
     Zkir.bind_preservesOutputCapacityFrame _ _
       (Zkir.lowerReturnFields_preservesOutputCapacityFrame _ preflightFrame returnFieldsFrame)
-      (fun _ => Zkir.emit_preservesOutputCapacityFrame _ _)⟩
+      (fun _ => Zkir.emit_preservesOutputCapacityFrame _)⟩
 
 /-- The accepted default ledger relation supplies the output budget for its exact plan. -/
 theorem lowerEntrypoint_names_fit_outputCapacity (state : List StateDecl)

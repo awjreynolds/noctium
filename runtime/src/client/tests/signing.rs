@@ -229,3 +229,162 @@ fn a_transaction_that_the_ledger_refuses_never_reaches_the_signer() {
         (Some(Error::InvalidTransaction), 0)
     );
 }
+
+#[test]
+fn prepare_inner_preflight_errors_and_effect_order_are_pinned() {
+    struct TraceChain<'a> {
+        events: &'a RefCell<Vec<&'static str>>,
+        identity: ChainIdentity,
+        fail: bool,
+    }
+    impl ChainAdapter for TraceChain<'_> {
+        async fn snapshot(&self) -> std::result::Result<Snapshot, HostFailure> {
+            self.events.borrow_mut().push("snapshot");
+            if self.fail {
+                return Err(HostFailure);
+            }
+            Ok(Snapshot {
+                chain: self.identity.clone(),
+                finalized_hash: "2".repeat(64),
+                height: 20,
+                state: LedgerState::new("undeployed"),
+                block: BlockContext::default(),
+            })
+        }
+        async fn submit(
+            &self,
+            _: &BoundTransaction,
+        ) -> std::result::Result<Submission, HostFailure> {
+            unreachable!()
+        }
+        async fn observe(
+            &self,
+            _: &BoundTransaction,
+        ) -> std::result::Result<Observation, HostFailure> {
+            unreachable!()
+        }
+    }
+    struct TraceFunding<'a> {
+        events: &'a RefCell<Vec<&'static str>>,
+        fail: bool,
+    }
+    impl FundingAdapter for TraceFunding<'_> {
+        async fn fund(
+            &self,
+            contract: &ProvedNativeIntent,
+            _: &Snapshot,
+            policy: &NetworkPolicy,
+        ) -> std::result::Result<UnsealedTransaction, HostFailure> {
+            self.events.borrow_mut().push("fund");
+            if self.fail {
+                return Err(HostFailure);
+            }
+            Ok(crate::funding::one_intent(
+                &policy.network_id,
+                CONTRACT_SEGMENT,
+                contract.clone(),
+            ))
+        }
+    }
+    struct TraceSigner<'a> {
+        events: &'a RefCell<Vec<&'static str>>,
+    }
+    impl SigningAdapter for TraceSigner<'_> {
+        async fn approve_and_sign(
+            &self,
+            _: &UnsealedTransaction,
+            _: &Snapshot,
+            _: &NetworkPolicy,
+        ) -> std::result::Result<SealedTransaction, HostFailure> {
+            self.events.borrow_mut().push("sign");
+            Err(HostFailure)
+        }
+    }
+    let run = |policy: NetworkPolicy,
+               identity: ChainIdentity,
+               contract: ProvedNativeIntent,
+               snapshot_fail: bool,
+               funding_fail: bool| {
+        let events = RefCell::new(Vec::new());
+        let chain = TraceChain {
+            events: &events,
+            identity,
+            fail: snapshot_fail,
+        };
+        let funding = TraceFunding {
+            events: &events,
+            fail: funding_fail,
+        };
+        let signer = TraceSigner { events: &events };
+        let error = block_on(BoundTransaction::prepare(
+            &contract, policy, &chain, &funding, &signer,
+        ))
+        .err()
+        .map(|error| error.to_string());
+        (error, events.into_inner())
+    };
+    let bound = bound();
+    let intent = unbound(bound.bytes());
+    let p = policy();
+    let id = chain_identity();
+    let mut invalid_policy = p.clone();
+    invalid_policy.network_id.clear();
+    assert_eq!(
+        run(invalid_policy, id.clone(), intent.clone(), false, false),
+        (Some("noctium_client_Policy".into()), vec![])
+    );
+    let mut wrong_chain = id.clone();
+    wrong_chain.network_id = "other".into();
+    assert_eq!(
+        run(p.clone(), wrong_chain, intent.clone(), false, false),
+        (Some("noctium_client_Network".into()), vec!["snapshot"])
+    );
+    let mut no_action = intent.clone();
+    no_action.actions = vec![].into();
+    assert_eq!(
+        run(p.clone(), id.clone(), no_action, false, false),
+        (
+            Some("noctium_client_InvalidTransaction".into()),
+            vec!["snapshot"]
+        )
+    );
+    assert_eq!(
+        run(p.clone(), id.clone(), intent.clone(), true, false),
+        (Some("noctium_client_Network".into()), vec!["snapshot"])
+    );
+    assert_eq!(
+        run(p.clone(), id.clone(), intent.clone(), false, true),
+        (
+            Some("noctium_client_Funding".into()),
+            vec!["snapshot", "fund"]
+        )
+    );
+}
+
+#[test]
+fn recovery_decode_and_prepared_model_results_are_pinned() {
+    let (attempt, _) = prepared_driver_fixture();
+    let bytes = attempt.record.private_bytes().unwrap();
+    let decoded = SubmissionAttempt::decode_record(&bytes, 1, RecoveryKind::Single).unwrap();
+    assert_eq!(decoded.phase(), Ok(Phase::Prepared));
+    let mut cancelled = attempt;
+    cancelled.record.phase = DurablePhase::Cancelled;
+    assert_eq!(cancelled.phase(), Ok(Phase::Cancelled));
+    assert_eq!(
+        SubmissionAttempt::decode_record(b"{", 1, RecoveryKind::Single)
+            .err()
+            .unwrap()
+            .to_string(),
+        "noctium_client_Persistence"
+    );
+    let mut changed: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    changed["identity"]["attemptId"] = serde_json::Value::String("b".repeat(64));
+    let changed = serde_json::to_vec(&changed).unwrap();
+    assert_eq!(
+        SubmissionAttempt::decode_record(&changed, 1, RecoveryKind::Single)
+            .err()
+            .unwrap()
+            .to_string(),
+        "noctium_client_Identity"
+    );
+}

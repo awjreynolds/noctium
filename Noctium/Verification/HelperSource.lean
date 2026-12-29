@@ -1,5 +1,5 @@
 import Noctium.Helpers
-import Noctium.Verification.ReuseAccess
+import Noctium.Semantics
 
 /-!
 Reference semantics for helper programs over Native, Bool and UInt values and
@@ -19,11 +19,7 @@ namespace Noctium.Verification.HelperSource
 
 open Helpers
 
-/-- Resolve private helper functions by their real names. -/
-elab "open_helpers " names:ident+ : command => do
-  ReuseAccess.openPrivate `Noctium.Helpers `Noctium.Helpers names
-
-open_helpers resolveUnchecked inferTerm aggregateInputName
+open Helpers.Internal (resolveUnchecked inferTerm aggregateInputName)
 
 /-- `failed` rejects a run. `unsupported` means the program lies outside this
 semantics or ran out of fuel, so nothing is said about it. -/

@@ -1,6 +1,6 @@
 import Noctium.Backend.NativeProducer
 import Noctium.Verification.GenericStateEncoding
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 
 /-! Local obligations for the operation model change from ada1574c.
 The assertion update starts from an empty list. Each update preserves

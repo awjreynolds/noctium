@@ -155,6 +155,21 @@ fn matches_public_input_prologue(reads: &[Json], expected: &[(String, String)]) 
 pub(in crate::control) fn expected_ledger_inputs(impact_plan: &Json) -> Result<Vec<Json>> {
     let source_inputs = list(field(impact_plan, "circuit")?, "inputs")?;
     let reads = list(impact_plan, "reads")?;
+    let public_source_inputs = public_impact_input_prologue(source_inputs)?;
+    ensure!(
+        matches_public_input_prologue(reads, &public_source_inputs),
+        "Impact plan public input prologue mismatch"
+    );
+
+    let mut expected = Vec::new();
+    let mut names = BTreeSet::new();
+    for read in reads.iter().skip(public_source_inputs.len()) {
+        append_expected_impact_read_inputs(read, source_inputs.len(), &mut names, &mut expected)?;
+    }
+    Ok(expected)
+}
+
+fn public_impact_input_prologue(source_inputs: &[Json]) -> Result<Vec<(String, String)>> {
     let mut public_source_inputs = Vec::new();
     for input in source_inputs {
         shape(input, &["name", "type", "visibility"], false)?;
@@ -164,12 +179,10 @@ pub(in crate::control) fn expected_ledger_inputs(impact_plan: &Json) -> Result<V
                 let input_type = text(input, "type")?;
                 match ScalarType::parse(input_type)? {
                     ScalarType::Bytes(0) => {}
-                    ScalarType::JubjubScalar => {
-                        public_source_inputs.push((
-                            format!("_noctium_jubjub_scalar_{input_name}"),
-                            "Native".to_owned(),
-                        ));
-                    }
+                    ScalarType::JubjubScalar => public_source_inputs.push((
+                        format!("_noctium_jubjub_scalar_{input_name}"),
+                        "Native".to_owned(),
+                    )),
                     ScalarType::JubjubPoint => {
                         for index in 0..2 {
                             public_source_inputs.push((
@@ -193,109 +206,108 @@ pub(in crate::control) fn expected_ledger_inputs(impact_plan: &Json) -> Result<V
             _ => bail!("invalid Impact source input visibility"),
         }
     }
+    Ok(public_source_inputs)
+}
 
-    ensure!(
-        matches_public_input_prologue(reads, &public_source_inputs),
-        "Impact plan public input prologue mismatch"
-    );
-
-    let mut expected = Vec::new();
-    let mut names = BTreeSet::new();
-    for read in reads.iter().skip(public_source_inputs.len()) {
-        let read_type = text(read, "type")?;
-        let byte_length = match ScalarType::parse(read_type) {
-            Ok(ScalarType::Bytes32) => Some(32),
-            Ok(ScalarType::Bytes(length)) => Some(length),
-            _ => None,
-        };
-        if let Some(length) = byte_length {
-            ensure!(
-                length <= scalars::MAX_BYTE_OPERATION_LENGTH,
-                "Impact byte read exceeds the storage limit"
-            );
-            let projection_bindings =
-                crate::value::byte_projection_bindings(text(read, "name")?, length)?;
-            checked_impact_projections(read, &projection_bindings)?;
-            for (expected_name, expected_type) in projection_bindings {
-                append_impact_ledger_input(
-                    &json!({"name": expected_name, "type": expected_type}),
-                    false,
-                    source_inputs.len(),
-                    &mut names,
-                    &mut expected,
-                )?;
-            }
-            continue;
-        }
-        if matches!(ScalarType::parse(read_type), Ok(ScalarType::JubjubPoint)) {
-            let projection_bindings = expected_point_projection_bindings(text(read, "name")?);
-            checked_impact_projections(read, &projection_bindings)?;
-            for (expected_name, expected_type) in projection_bindings {
-                append_impact_ledger_input(
-                    &json!({"name": expected_name, "type": expected_type}),
-                    false,
-                    source_inputs.len(),
-                    &mut names,
-                    &mut expected,
-                )?;
-            }
-            continue;
-        }
+fn append_expected_impact_read_inputs(
+    read: &Json,
+    source_input_count: usize,
+    names: &mut BTreeSet<String>,
+    expected: &mut Vec<Json>,
+) -> Result<()> {
+    let read_type = text(read, "type")?;
+    let byte_length = match ScalarType::parse(read_type) {
+        Ok(ScalarType::Bytes32) => Some(32),
+        Ok(ScalarType::Bytes(length)) => Some(length),
+        _ => None,
+    };
+    if let Some(length) = byte_length {
         ensure!(
-            read.get("projections").is_none(),
-            "non-byte Impact read has byte projections"
+            length <= scalars::MAX_BYTE_OPERATION_LENGTH,
+            "Impact byte read exceeds the storage limit"
         );
-        if let Some(components) = read.get("components") {
-            let components = components
-                .as_array()
-                .ok_or_else(|| anyhow!("invalid Impact ledger read components"))?;
-            if components.is_empty() {
-                append_impact_ledger_input(
-                    read,
-                    true,
-                    source_inputs.len(),
-                    &mut names,
-                    &mut expected,
-                )?;
+        let projections = crate::value::byte_projection_bindings(text(read, "name")?, length)?;
+        append_checked_projection_inputs(read, projections, source_input_count, names, expected)?;
+        return Ok(());
+    }
+    if matches!(ScalarType::parse(read_type), Ok(ScalarType::JubjubPoint)) {
+        let projections = expected_point_projection_bindings(text(read, "name")?);
+        append_checked_projection_inputs(read, projections, source_input_count, names, expected)?;
+        return Ok(());
+    }
+    ensure!(
+        read.get("projections").is_none(),
+        "non-byte Impact read has byte projections"
+    );
+    if let Some(components) = read.get("components") {
+        append_impact_component_inputs(read, components, source_input_count, names, expected)?;
+    } else {
+        append_impact_ledger_input(read, true, source_input_count, names, expected)?;
+    }
+    Ok(())
+}
+
+fn append_impact_component_inputs(
+    read: &Json,
+    components: &Json,
+    source_input_count: usize,
+    names: &mut BTreeSet<String>,
+    expected: &mut Vec<Json>,
+) -> Result<()> {
+    let components = components
+        .as_array()
+        .ok_or_else(|| anyhow!("invalid Impact ledger read components"))?;
+    if components.is_empty() {
+        append_impact_ledger_input(read, true, source_input_count, names, expected)?;
+        return Ok(());
+    }
+    for component in components {
+        shape(component, &["name", "type"], false)?;
+        let component_name = name(text(component, "name")?)?;
+        let projections = match ScalarType::parse(text(component, "type")?)? {
+            ScalarType::Bytes32 => crate::value::byte_projection_bindings(&component_name, 32)?,
+            ScalarType::Bytes(length) => {
+                ensure!(
+                    length <= scalars::MAX_BYTE_OPERATION_LENGTH,
+                    "Impact component byte read exceeds the storage limit"
+                );
+                crate::value::byte_projection_bindings(&component_name, length)?
+            }
+            ScalarType::JubjubPoint => expected_point_projection_bindings(&component_name),
+            _ => {
+                append_impact_ledger_input(component, false, source_input_count, names, expected)?;
                 continue;
             }
-            for component in components {
-                shape(component, &["name", "type"], false)?;
-                let name = name(text(component, "name")?)?;
-                let projections = match ScalarType::parse(text(component, "type")?)? {
-                    ScalarType::Bytes32 => crate::value::byte_projection_bindings(&name, 32)?,
-                    ScalarType::Bytes(length) => {
-                        ensure!(
-                            length <= scalars::MAX_BYTE_OPERATION_LENGTH,
-                            "Impact component byte read exceeds the storage limit"
-                        );
-                        crate::value::byte_projection_bindings(&name, length)?
-                    }
-                    ScalarType::JubjubPoint => expected_point_projection_bindings(&name),
-                    _ => {
-                        append_impact_ledger_input(
-                            component,
-                            false,
-                            source_inputs.len(),
-                            &mut names,
-                            &mut expected,
-                        )?;
-                        continue;
-                    }
-                };
-                for (name, ty) in projections {
-                    append_impact_ledger_input(
-                        &json!({"name": name, "type": ty}),
-                        false,
-                        source_inputs.len(),
-                        &mut names,
-                        &mut expected,
-                    )?;
-                }
-            }
-        } else {
-            append_impact_ledger_input(read, true, source_inputs.len(), &mut names, &mut expected)?;
+        };
+        for (projection_name, ty) in projections {
+            append_impact_ledger_input(
+                &json!({"name": projection_name, "type": ty}),
+                false,
+                source_input_count,
+                names,
+                expected,
+            )?;
         }
     }
-    Ok(expected)
+    Ok(())
+}
+
+fn append_checked_projection_inputs(
+    read: &Json,
+    projections: Vec<(String, String)>,
+    source_input_count: usize,
+    names: &mut BTreeSet<String>,
+    expected: &mut Vec<Json>,
+) -> Result<()> {
+    checked_impact_projections(read, &projections)?;
+    for (projection_name, projection_type) in projections {
+        append_impact_ledger_input(
+            &json!({"name": projection_name, "type": projection_type}),
+            false,
+            source_input_count,
+            names,
+            expected,
+        )?;
+    }
+    Ok(())
 }

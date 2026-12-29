@@ -91,6 +91,22 @@ pub(super) fn validate_relation_inputs(
         }),
         "native call input collides with a transcript input"
     );
+    let physical = physical_relation_inputs(circuit_inputs, input_order, call_inputs)?;
+    let evidence = relation_input_evidence(instructions, &physical.by_name)?;
+    validate_relation_evidence(&evidence, &physical, circuit_inputs, instructions)
+}
+
+struct PhysicalRelationInputs {
+    by_name: BTreeMap<String, (String, Json)>,
+    order: Vec<(String, String)>,
+    byte_constraints: Vec<(String, u64)>,
+}
+
+fn physical_relation_inputs(
+    circuit_inputs: &BTreeMap<String, (String, String)>,
+    input_order: &[(String, String)],
+    call_inputs: &[String],
+) -> Result<PhysicalRelationInputs> {
     let mut physical_inputs = BTreeMap::new();
     let mut physical_order = Vec::new();
     let mut byte_constraints = Vec::new();
@@ -138,6 +154,24 @@ pub(super) fn validate_relation_inputs(
         }
     }
     ensure!(physical_inputs.len() <= 4096, "native relation input limit");
+    Ok(PhysicalRelationInputs {
+        by_name: physical_inputs,
+        order: physical_order,
+        byte_constraints,
+    })
+}
+
+struct RelationInputEvidence {
+    declared: BTreeMap<String, (String, Json)>,
+    order: Vec<(String, String)>,
+    bit_constraints: BTreeMap<String, Vec<u64>>,
+    zero_constraints: BTreeSet<String>,
+}
+
+fn relation_input_evidence(
+    instructions: &[Json],
+    physical_inputs: &BTreeMap<String, (String, Json)>,
+) -> Result<RelationInputEvidence> {
     let mut declared = BTreeMap::new();
     let mut declared_order = Vec::new();
     let mut bit_constraints = BTreeMap::<String, Vec<u64>>::new();
@@ -186,7 +220,7 @@ pub(super) fn validate_relation_inputs(
                 _ => continue,
             };
             if let Some(input) = zero_operand.strip_prefix("%input_") {
-                zero_constraints.insert(input);
+                zero_constraints.insert(input.to_owned());
             }
         } else if operation == "cond_select" {
             let selected = match instruction.get("bit").and_then(Json::as_str) {
@@ -215,19 +249,34 @@ pub(super) fn validate_relation_inputs(
                 .push(bits);
         }
     }
+    Ok(RelationInputEvidence {
+        declared,
+        order: declared_order,
+        bit_constraints,
+        zero_constraints,
+    })
+}
+
+fn validate_relation_evidence(
+    evidence: &RelationInputEvidence,
+    physical: &PhysicalRelationInputs,
+    circuit_inputs: &BTreeMap<String, (String, String)>,
+    instructions: &[Json],
+) -> Result<()> {
     ensure!(
-        declared == physical_inputs,
+        evidence.declared == physical.by_name,
         "native relation input map differs from witness binding"
     );
     ensure!(
-        declared_order == physical_order,
+        evidence.order == physical.order,
         "native relation input order differs from witness binding"
     );
-    for (name, bits) in byte_constraints {
+    for (name, bits) in &physical.byte_constraints {
         ensure!(
-            bit_constraints
-                .get(&name)
-                .is_some_and(|values| values.contains(&bits)),
+            evidence
+                .bit_constraints
+                .get(name)
+                .is_some_and(|values| values.contains(bits)),
             "native byte input lacks its exact chunk range constraint"
         );
     }
@@ -237,7 +286,7 @@ pub(super) fn validate_relation_inputs(
             ScalarType::Bool => Some(1),
             ScalarType::UInt(maximum) if maximum.bits() == 0 => {
                 ensure!(
-                    zero_constraints.contains(name.as_str()),
+                    evidence.zero_constraints.contains(name.as_str()),
                     "native zero-bound input lacks equality to zero"
                 );
                 None
@@ -252,7 +301,8 @@ pub(super) fn validate_relation_inputs(
         };
         if let Some(bits) = required_bits {
             ensure!(
-                bit_constraints
+                evidence
+                    .bit_constraints
                     .get(name)
                     .is_some_and(|values| values.contains(&bits)),
                 "native relation does not constrain the declared witness input width"

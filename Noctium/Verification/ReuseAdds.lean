@@ -6,7 +6,7 @@ namespace Noctium.Verification.ReuseAdds
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseTrace
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
   lowerBytes32VectorFields lowerNativeVectorFields rejectLowering lowerPersistentHash
   lowerAlignedDigest encodeFreshOutputs encodeCachedOutputs lowerJubjubScalarFromNative
   lowerJubjubScalarToNative lowerPointCoordinates lowerPointFromCoordinatesFresh
@@ -19,7 +19,7 @@ open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lo
   encodeFixedBytes lowerAlignedDigestFresh lowerFixedByteHash
   lowerForeignToBytes lowerForeignFromBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value
+  lowerFromBytes32 lowerFromBytes alignedBytes32Fields alignedBytes32Value)
 
 /-- The operation adds to the state it starts in. -/
 def Adds (operation : StateM LowerState α) : Prop :=
@@ -38,18 +38,21 @@ theorem adds_get : Adds (get : StateM LowerState LowerState) := fun _ => .refl _
 
 theorem adds_modify {update : LowerState → LowerState}
     (more : ∀ state, state.next ≤ (update state).next ∧
-      (update state).instructions = state.instructions ∧
+      (update state).rows = state.rows ∧
         ∀ entry ∈ state.expressions, entry ∈ (update state).expressions) :
     Adds (modify update : StateM LowerState PUnit) := fun state =>
   ⟨(more state).1, ⟨[], by
     rw [List.append_nil]
-    exact congrArg Array.toList (more state).2.1⟩, (more state).2.2⟩
+    exact congrArg (fun rows => (rows.map Emitted.write).toList) (more state).2.1⟩, (more state).2.2⟩
 
 theorem adds_fresh : Adds fresh := fun _ =>
   ⟨Nat.le_succ _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
 
-theorem adds_emit (op : String) (fields : List (String × Json)) : Adds (emit op fields) :=
+theorem adds_push (row : Emitted) : Adds (modify fun state : LowerState =>
+    {state with rows := state.rows.push row}) :=
   fun _ => grows_push _ (Nat.le_refl _) fun _ member => member
+
+theorem adds_emit (row : Noctium.Zkir.WrittenRow) : Adds (emit row) := adds_push (.row row)
 
 theorem adds_mapM {items : List α} {step : α → StateM LowerState β}
     (each : ∀ item, Adds (step item)) : Adds (items.mapM step) := by
@@ -80,7 +83,8 @@ macro "adds_step" : tactic => `(tactic| first
   | with_reducible exact adds_pure _
   | with_reducible exact adds_get
   | with_reducible exact adds_fresh
-  | with_reducible exact adds_emit _ _
+  | with_reducible exact adds_emit _
+  | with_reducible exact adds_push _
   | (with_reducible refine adds_modify ?_
      exact fun _ => ⟨Nat.le_refl _, rfl, by simp +contextual⟩)
   | with_reducible adds_known
@@ -103,7 +107,7 @@ macro "adds_helper " name:ident operation:ident arguments:ident* : command => `(
 section Helpers
 
 adds_helper adds_rejectLowering rejectLowering a
-adds_helper adds_unary unary a b c
+adds_helper adds_unary unary a b
 adds_helper adds_binary binary a b c
 adds_helper adds_nativeAdd nativeAdd a b c d
 adds_helper adds_constrainUnsigned constrainUnsigned a b
@@ -116,8 +120,8 @@ adds_helper adds_lowerPointFromCoordinatesFresh lowerPointFromCoordinatesFresh a
 adds_helper adds_lowerPointFromCoordinatesFinish lowerPointFromCoordinatesFinish a b c d
 adds_helper adds_lowerPointFromCoordinates lowerPointFromCoordinates a b
 adds_helper adds_lowerForeignConstant lowerForeignConstant a b
-adds_helper adds_encodeFreshOutputs encodeFreshOutputs a b c d
-adds_helper adds_encodeCachedOutputs encodeCachedOutputs a b c d
+adds_helper adds_encodeFreshOutputs encodeFreshOutputs a b
+adds_helper adds_encodeCachedOutputs encodeCachedOutputs a b
 adds_helper adds_encodeForeign encodeForeign a b
 adds_helper adds_assertEqual assertEqual a b
 adds_helper adds_assertForeignNonzero assertForeignNonzero a b

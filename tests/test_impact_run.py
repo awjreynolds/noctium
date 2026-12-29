@@ -138,6 +138,22 @@ class RunTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn("wrong version 2", output)
 
+    def test_a_selected_file_without_a_result_is_named(self):
+        script = "scripts/check-unrun-lean.py"
+        text = (self.root / script).read_text()
+        for kept, lost in (
+            ("RESULTS.add(job[1])", 'RESULTS.update({job[1]} - {"tests/Good.lean"})'),
+            ("for name in sources if name not in used", 'for name in sources if name not in used | {"tests/Good.lean"}'),
+        ):
+            with self.subTest(kept):
+                self.assertEqual(text.count(kept), 1)
+                self.write(script, text.replace(kept, lost))
+                code, output = self.run_lean()
+                self.assertEqual(code, 1, output)
+                self.assertIn("NO RESULT tests/Good.lean, and no other job runs it", output)
+                self.assertNotIn("NO RESULT tests/Wrong.lean", output)
+                self.assertNotIn("NO RESULT tests/Prepared.lean", output)
+
     def test_a_deleted_expected_failure_is_refused(self):
         (self.root / "tests/Wrong.lean").unlink()
         code, output = self.run_lean()

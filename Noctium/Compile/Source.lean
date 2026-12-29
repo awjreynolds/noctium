@@ -22,6 +22,10 @@ structure SourceContract where
   contract : Contract
   entries : List SourceEntry := []
   constructorWitness? : Option SourceWitness := none
+  circuits : List (String × String) := []
+
+def SourceContract.declarationOf (source : SourceContract) (circuit : String) : String :=
+  (source.circuits.lookup circuit).getD circuit
 
 inductive SourceCircuitValue where
   | evaluated (circuit : Circuit)
@@ -35,11 +39,20 @@ structure SourceCircuit where
   specialization? : Option String := none
   inputViews : List CallInputView := []
 
+structure SourceAssertions where
+  name : Name
+  operation : Option String
+  diagnostics : List Lean.Json
+
 structure Source where
   contracts : Array SourceContract := #[]
   circuits : Array SourceCircuit := #[]
   witnesses : Array SourceWitness := #[]
   migrations : Array (Name × Migration) := #[]
   controls : Array (Name × Lean.Json) := #[]
+  assertions : Array SourceAssertions := #[]
+
+def Source.declarationOf (source : Source) (contract : Name) (circuit : String) : String :=
+  (source.contracts.find? (·.name == contract)).elim circuit (·.declarationOf circuit)
 
 end Noctium.Compile

@@ -1,5 +1,5 @@
 {
-  "sources": "ea8aec037867632ad0a6b292c388523779a1209762020324e33d4aa2313f1343",
+  "sources": "d1040968c2639e63279f6ec2880c20fc2af6038fc01803d57417de32333d7834",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "ce4feb426f963d870cc4467c46c2dd949cba002bafb179626b5a5a7103004ca1",
@@ -21,17 +21,14 @@
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "5f218fc331aa21ce0270aa8766e98083e89b67ea17e298f6599d1dd6935ad5f4",
     "docs/compatibility/comparison.md": "1be028ee73202cd11f1027c685a8678f7da222922895f73a47c42ca5c4635981",
-    "docs/compatibility/compositions.md": "0beb1ead849b78636bdb944749fe924b50570e8dd118be90873e2d21c40479d2",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
     "docs/compatibility/key-bundle-digests.json": "7205edf405ab880b16bba420842fddc44af9121221d3c01626085760c6aef872",
     "docs/compatibility/native-220-criteria.md": "5b9813daa93261b416b4bdb4acec07c74f71c1c5f0c53cff1ffa1bba41b730e7",
-    "docs/compatibility/native-220-recipes.json": "6a21cd37ec9488bfa8a0b2b291f0a98ed343abc048e001e61b6647bc3dec3f82",
     "docs/compatibility/native-live-recipes.json": "82ffa7f44a64391d161da5cc4efe2cb039a011982867ffc69fb73441e4bbfbad",
     "docs/compatibility/native-local-recipes.json": "2eb4a0f24995ca1b58e371bb447866a8977df7f38a34912302c3f8b0e2070578",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
     "docs/compatibility/zkir-overloads.md": "da1e8e6e67f707d77173c31a404c4c757a1293506ceff59a0865ba0d4282a986",
     "docs/designs/architecture.md": "d37ced7fea444e01124c1fd1bd3c5e368d6f946f5c8018a96f25fd617d804697",
-    "docs/designs/code-map.md": "9eb95500f8674a072ba9f58656876643fb6c3fa7cdab52bf39cb53e55cb0d58c",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
     "docs/designs/foreign-types.md": "97260a0b2a956cbbe7bfdb8fe20dc3901aeda1b36a82a932aa3dcffca4b8681a",
     "docs/designs/inner-proofs.md": "d8e9a00960fa0fa5c6b1052d21a5d6869ceda5c4a3ff5999bee80a8d8895142c",
@@ -56,8 +53,6 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "4ca80de31b8a93202ab9d9941d749d7437a0b39cba1098c287f017f49da2c238",
-    "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "e2c257c352a54038a5de3aa311a833a8d495ace9c72499ad5dca566c4f4e9dee",
     "docs/development/composite-values.md": "9c08759dcc9df7faefd6dd57a4f71d02002284d7ef16b4ffd88bfba27b73451c",
@@ -120,7 +115,6 @@
     "docs/development/native-map-remove.md": "8d904d56ee463eb8bb714231dbbb8176a89b14c729eb97ffbd99d18576fd5bf0",
     "docs/development/native-map-reset.md": "05ebb63fb784af8f7b81e8e9456bdc1beb7dbaec0332f48afa19ddeb4c0e4aa6",
     "docs/development/native-preparation-cursor.md": "057ff7117ae4cf4437332fea98f97918aa0e82f5fbc62a658cd457b4b6fd51e9",
-    "docs/development/native-producer-safety.md": "5c9a575c096e2e1c4021869598306602dd45e3f71ea2a995cd6ce7b2273117be",
     "docs/development/native-proof-abi.md": "54fc47b332238a1ca6ed33c5539b7d9efe6ffc03809994c4424bec8560df25d2",
     "docs/development/native-proof-api.md": "bdb1874ff199c906a0797e11eff8f2b70e10540728d4457d90198c424d98a916",
     "docs/development/native-rust-runtime.md": "edddba28303af17f2ef7024a0a776fea3680cb3ba98ad40bccc5d04c4163e9cf",
@@ -137,7 +131,6 @@
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
     "docs/development/portable-artifacts.md": "02d96e2e6e4eb0cc75d18a336d2bb35030fb369cdccd012f592e290b457b2abb",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
-    "docs/development/private-claim-artifact-certificates.md": "925198c9aee50c280b5a494eb1022a330546f7db25e0a7fa7e4b15fa829fb181",
     "docs/development/private-claim-deployment-audit.md": "370913c3544d8c4daead5bed3fbfe2ee3c3d09ca1697b8199de2f82d8237f0ec",
     "docs/development/private-claim-hosts.md": "6e5d904108804fd53c7a40ce36350338056faeaeff8184007038220a7a0a584c",
     "docs/development/private-claim-ledger-review.md": "d9220a6245df43533b49263e9ea3344dc1f414aff975b7a266085ffb6a63eef2",
@@ -167,42 +160,37 @@
     "docs/development/source-api-versions.md": "3a62c5674cc1edf241c4d82ff920d5f51be62c12118925646b200bcbed3c9907",
     "docs/development/staged-verifier-upgrade.md": "9f0249dcd3a98a2222e01a2a8b0b6a7710cb08c2e1828de40a08693d3332f316",
     "docs/development/standard-events.md": "649d9c503e05d9fb51095b3c4d9735140c5feaf10bce7a479a32c0d8f0a98779",
-    "docs/development/state-layout.md": "72022c232174298588af13dc85154e43d230612b5bca30adee355436b81feb3c",
-    "docs/development/structured-cells.md": "5074e750a501200ce3d2b56da040e6a4fafd2116ee6e23661eb5dc12d6924252",
+    "docs/development/state-layout.md": "4989bfa4ae434e6d33de346d30d5a3d5fd947f4b9195f33647d365761ad34768",
+    "docs/development/structured-cells.md": "16a821346266592c4f32e992a0699be2648742a1017f2e2b07b30e1528982d15",
     "docs/development/structured-control.md": "c298fb781da055cc763977add71c1ada250a7abf63ae5007e1bd705d3b1d6a18",
     "docs/development/ticket-pair-evidence.md": "ff52817fe38268d0d6fb6ff61ed7c22b6c7f33a3b94884a60cffa2248c4105d3",
     "docs/development/transient-hash.md": "4e78b9675f81c012fd9ad0151f71807f669ed20ee996ea97e1ecf77ab9d100c0",
     "docs/development/typed-witness-qualification.md": "bf7c1d2e66bdbea34b1cf9e02dc5fa504c177648307c1997f9458b639aee78b1",
-    "docs/development/typed-witnesses.md": "c5eb5ad54a17b7de991ddbce0be7200fb3af3ea5399ab31d2c6cb53d774cd524",
     "docs/development/typescript-sdk-replay.md": "6cb0e1bc27d027179fb96d06e63d59a21bd98f6f2e6015b29b73abe2b1e1525a",
     "docs/development/unsigned-localnet.md": "7e264baa8ff617390b8734a5ecb873d3bfbe782ae40bd3ec0e0c4f14b94157f5",
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/development/zkir-missing-overloads.md": "4a83df549153b2ce252b7a3e0ab18af0304dfd8d76f0dd5c8e2789ad1874358d",
     "docs/guide/README.md": "71baade51deca7a1df6e064123e8fcb27fea2ae15f046d8b587c844d8b892c36",
     "docs/guide/audit.md": "47d6c507a281f8b452f726df69bb6c0aa78ee35a7cecad9f0ae63ee7e46de828",
-    "docs/guide/calls.md": "90c186378d020f326b1f665f0d3d73ef51b4fba493bec427853b59da1866e78e",
+    "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "04d869c4be3ca8da6aeb06100a274d17050b7566a7a4913e61c0596cc0082ee9",
-    "docs/guide/checks.md": "49ea6a64f02a3b6357f064eec7c37ea233a436ceb60827976b3a8376f045e958",
-    "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
+    "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
+    "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
-    "docs/guide/limits.md": "dcd8252456e1e0458c859e2a42c6e4305f7a480faabe7897ec69bb1b4ada7a02",
+    "docs/guide/limits.md": "ebab034da9c26c6b371f47c955ac27f6bb4d13204bdcab5b53692599bdb8531f",
     "docs/guide/localnet.md": "c7c5fe7d4f1ac5b22715492e3a563d60e3f14119ec1ea99913d986d59ffa826d",
-    "docs/guide/owner.md": "60950bf8306b7aff817b879ac40c5713a00da6be0f11e577cc3cf0367a183129",
-    "docs/guide/privacy.md": "36b7feb2b751de5563e01402ef48aaae54b818701c6e07414bd27e66d3afb27b",
+    "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
+    "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "108e244a91f9dd960a74c63f3daee6f5ff444a3c042e425fff2a910e611ebe0a",
-    "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
+    "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "0f33aea477f57154d5a6b44e72a6ab13c03b8c74c897ba76b5029a3b4092ff1d",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
-    "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/engineering-readiness.md": "8cf76e31ee3c7d4d248ae5ba164b2716e7a7a334909ae694578680adbbf9b878",
-    "docs/research/generic-scalar-preservation.md": "f3c821b3fdaafd9ac5943612564d52ff458bec269259cea4ef6fcff66795df42",
+    "docs/research/generic-scalar-preservation.md": "d1c188ad36147952a45e055ab91536a5981f9882006479a65f5e661044ec3728",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
-    "docs/research/human-readable-privacy-authoring.md": "7b93cd6a2e1178e4578f91a27b236908168bc9bfd1f78b57519018cf77acba0e",
     "docs/research/lean-proof-audit-chain.md": "3c887912e4de9f0359c33a2643f3263100df8ae94fb70712de04fe49524e0dc3",
     "docs/research/lean4-frontend-boundary.md": "e584aa6afdedf97d4cfd9fc8e692c78ca95e810354b1740d5283b51032552433",
     "docs/research/midnight-backend-boundary.md": "5caf52847348b91d1d753aad51f0de8e3a7a08344f21799e88ab04eea0b2169a",
@@ -215,13 +203,10 @@
     "docs/research/noctium-portable-runtime-boundary.md": "1c14730977a87a1bd710475b7de2b7e33b5dcf99f52f4fb5bb00273747c5b41b",
     "docs/research/portable-witness-comparison.md": "fbfb641ca287187c478dcc16c72260fa9f042b6910a1a6cdb2218f5a6ab9882b",
     "docs/research/source-functions-control-flow.md": "1670f6c7937de77903e67bf4c4ff5b93068deb17cb10f5dcbee96e90d762097e",
-    "docs/research/verity-lessons.md": "3c5fcf9718a180e482c92c80d462b2e235e15ddb69f84436dc65eb6589a2fd20",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
     "docs/review/README.md": "0ad199b92095dfbf3bd57230d87ed8e731ea929973d848bd8d6d37682b7513df",
-    "docs/review/core-promises.txt": "3fddd4a4ddebc291a09ef9d9a2a50d87acd22ee47901954c4e76d40abb563c1b",
     "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
-    "docs/review/reading-path.md": "646e700ee2b161d3e9d42199bf63a2935db4a4f198cb56a0555df8bed8764175",
     "docs/review/runbook.md": "bf5c799e8d7eb77fa4a5b0b47978c4f78408ab3e1ad0040c8b1f886f26c10eae",
     "docs/review/scope.md": "234d6fa6f3056df52a379aa2571223b4acf98ce7247a3c82289d7084ecafb887",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
@@ -239,7 +224,6 @@
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
-    "runtime/src/lifecycle.rs": "7a3f020ba351559458479fad148df9879f8667bb3080a05cf22f9dc897166ce2",
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": "75b041e456939eb9621c5841be13d06d62fbf590750dc8850a83eca7592ebe65",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs": "304ad3c361a98b7c2b4c01f52724a007535a5ec64f9a93bb29789d7be8973106",
     "runtime/tests/fixtures/aggregates/README.md": "20fcf2d91ba598338d9f301c00fc0f710c8054a43c6c8bb9084aedfa965f44f8",
@@ -681,7 +665,6 @@
     "scripts/preview/preflight.mjs": "de9bc9532c00864f3586c2dfb6284ee8d8be0a54f746f8c116b0ddfbb6762cbf",
     "scripts/proofs/PrivateClaimImpactLowering.lean": "57fe52007b89000579aaf728ae46a34fa9878d0c633ce944d2a665946fc5b204",
     "scripts/proofs/SDKPairComposition.lean": "23c663276d0906dda3b3d0fd90230ad57b3478b2c665706074fcdb5bda678682",
-    "scripts/proofs/SDKScalarABI.lean": "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774",
     "scripts/proofs/SDKScalarStatement.lean": "638d8085ece6b2f49b38737a8c15004c971eecc4581e24efece43ec12e5a10a9",
     "scripts/proofs/TokenCallOracle.lean": "ab3207916582a3b602b70deeb179c3c2f08252c36804be144e928d3237205518",
     "scripts/proofs/artifact-json-native/Cargo.lock": "6a20203d71499ce4427273516db134eb24d666aad552774ef2c93f3c4e4ec9f5",
@@ -693,7 +676,6 @@
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
-    "scripts/proofs/replay-effect-calls.sh": "db29f0ff8e2887d8654bbc5f519d60510471c3a5004dcfc046475824a22cd221",
     "scripts/proofs/replay-helper-lowering.sh": "16edd471705f716bfd79e40f23c2e7428fa28e1f635f0b0bf308209de1bfaeb6",
     "scripts/proofs/replay-journal-lifecycle.sh": "022eb762d757366fa82fb638707a477e67083352682e1b273a25e5b546ee50e8",
     "scripts/proofs/replay-shipped-operations.sh": "7fb58175c693e40eb15eaa5bb9904604fb00c6eee6a4d7e2af96f7e768b84194",
@@ -917,13 +899,13 @@
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "0d0173cb0d8ce93d2a0e0ec2a39545f47709f763691c97907a15efe89d5fd6b5"
+      "digest": "218068391e4c0bf79a80df4ac7ca36ff87a3c5c4482930d81eebf72f1cbb1659"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
       "step": "R7-a",
       "reason": "Needs evidence. R6-i3 has no fresh reader check for 23 cited theorems. Recheck the affected claims before accepting the regenerated inventory.",
-      "digest": "7f97ccdc6de7001856b0a62870b5fcf9271a650ad12707a817773042b14fe294"
+      "digest": "72834ef8af2efc2f654ad6080198f92eb2df636bd14939c2d4eed64662f36755"
     },
     {
       "record": "docs/compatibility/zkir-feature-matrix.json",
@@ -1997,7 +1979,7 @@
       "record": "docs/development/zkir-optimization-readiness.md",
       "step": "R16-review",
       "reason": "The release no longer emits comparison copies or ledger-bound variants. Review only default passes and their controls.",
-      "digest": "bf71f8ccf24ea9e645b0d9b2dedabae78c0fff48ebe0bd502bab0259f1804c15"
+      "digest": "74628c12d195815a243abfc4fe67547e1e85d23d070c56d7574167a366c0e45a"
     },
     {
       "record": "docs/research/compiler-optimisation-strategy.md",
@@ -2009,7 +1991,7 @@
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "36b7031eb96a3b1c9b90a77a89acea90db728eebc1c124ac8a8818aaedbd323c"
+      "digest": "cd5a9409620948a331c957d824b0990a7fa7a4928c0034d511f886109e75c866"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2063,7 +2045,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "16557275723db9021b24c827ea1cc142e772c32fe77c2d880c7648e3cb3ead1d"
+      "digest": "78a7fcb39b4f14f590e715ee2892f903e40026b67bdf561947367c22f062955f"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2075,7 +2057,7 @@
       "record": "runtime/src/assembly/tests.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361"
+      "digest": "f39d65311e9f8badbdd479122dff2adf423a44e1edbb3b0cf775bd065f5bca73"
     },
     {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
@@ -2117,7 +2099,7 @@
       "record": "runtime/src/control/native/binding.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "7930634e73cef4a1353a30c52fe018cd5f613130d05001a43d93ad96e290dd01"
+      "digest": "44e8cac9808beecbc09474175e56183d9dd85d00da59eaa2f8365820fa1904da"
     },
     {
       "record": "runtime/src/control/native/guard.rs",
@@ -2129,31 +2111,31 @@
       "record": "runtime/src/control/native/impact_inputs.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "7d4b6fa0928d7e0115f9406afdf1f42351196cbd064345bbc35d66416364536b"
+      "digest": "c26f53bb20f5579e4cfdcc01260b696f796083884b27f561b0e39620b92cd9d4"
     },
     {
       "record": "runtime/src/control/native/ledger_boundaries.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ff0ae691ff95af331bf949f697e0423a86f2ad3486f423c2e21fc7c12b6feca6"
+      "digest": "65c0d097b4cc73c1ab2f28f81e2c3fa068211ce53c625902d4ca094a99032213"
     },
     {
       "record": "runtime/src/control/native/ledger_calls.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "b758a0704d3e095d77288a7772dbd2e04682a782eabafc0724a9e80e68bd5476"
+      "digest": "239058a0be733eecc2ea08e2749f97f5ed870d9bf99966cd34f11708a73d41ed"
     },
     {
       "record": "runtime/src/control/native/relation.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "d5dbc9a47e0bfee21a128e45f65b799a84742d178ecb90fc216f5bd3493a8095"
+      "digest": "ff005518b864cf7c6c713a449f930d11f9de19ad7215e6e90316b76f69f816de"
     },
     {
       "record": "runtime/src/control/native/tests.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "fc4102d113db74d3d6f1f913506b73a6885fb92e6e37a476711a8d2ddcfb638a"
+      "digest": "324b1d523012c9fbbc884edb4a85bb965af3521acf9faec4bb6096f1f3e1c397"
     },
     {
       "record": "runtime/src/control/native.rs",
@@ -2189,7 +2171,7 @@
       "record": "runtime/src/control/operations/bytes.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "b20dcbea92dfd590e34ec1573b2fca8d907a228da6e07fbbb96b457bfef30144"
+      "digest": "d11952150136211e38b125464a34e62a7cf6aaf4f1a7dc48f6bb2dd4262e3aae"
     },
     {
       "record": "runtime/src/control/operations/curves.rs",
@@ -2213,7 +2195,7 @@
       "record": "runtime/src/control/plan/expressions.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "040f1a1273d8772ae2409c95cc1f07d9239f2096beed1babc99c0329a1bf7c43"
+      "digest": "6591f32982568e397b5c40ec4f674403a328e932d40923bd6b3a97b8f210f1c2"
     },
     {
       "record": "runtime/src/control/plan/loop_depth.rs",
@@ -2231,7 +2213,7 @@
       "record": "runtime/src/control/plan.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "785b1f28013a165f748f646a43331538127df64c6b23891a5c1d4fb0c8214f5a"
+      "digest": "7b0936b5c94f33eea5c3a192bb12947579b605097dd93b22e6f7a60c734e9aaf"
     },
     {
       "record": "runtime/src/control/response.rs",
@@ -2255,7 +2237,7 @@
       "record": "runtime/src/control/session/completed_invocation_tests.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "3c646a93038f356a6c55236b1a3c9b8a424783b90cbc3db42cd15b1022bfaab1"
+      "digest": "d69fbd41aaab2844ffc413f13265c9bea91c9898272404e867770a41c84bc0b1"
     },
     {
       "record": "runtime/src/control/session/completion.rs",
@@ -2279,19 +2261,19 @@
       "record": "runtime/src/control/session/native_inputs.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "a1d5ec0fd23014d0707985495188499efc3b4e104583754e5fa24b2882052328"
+      "digest": "5cfd4836a8aaef142cba95d5ed570245a8519c6c885139c8b1dc92e2bd2a6805"
     },
     {
       "record": "runtime/src/control/session/start.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "f2b846d22660cfbd3899efc313737430c5dae23f95a38173cb6f042cb1ed4c90"
+      "digest": "4ab4a8b38c5e1401c5d8afed0c08983abe9308f87b7b88cc7b4d4738b20b002a"
     },
     {
       "record": "runtime/src/control/session/step.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "cc6fe1ca256c3d0c1d89e1f3cddbf2164807c40277fd7610d4634fa29a540760"
+      "digest": "95c7686052a368d762160d83ba753cb3f259f40e75753bbd6fe1f57b6aeea18f"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2351,7 +2333,7 @@
       "record": "runtime/src/host.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "387b1c856c34a3f8e6e926bd1685c3eb9b8ec9290372b1623f7b1a636ea84cec"
+      "digest": "e494284e3710ca02e709538f37a2823959752a8595040fa5cc29cb39e2f14553"
     },
     {
       "record": "runtime/src/localnet.rs",
@@ -2429,7 +2411,7 @@
       "record": "runtime/src/localnet/replay.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "7b5ce60ed9132343cc30db094e9fda953706c237c5fa32bee90a6243b1f08354"
+      "digest": "e550131ab6f09bc07ab627445becd42d7e575153b1a8694ab703e9007299f7a5"
     },
     {
       "record": "runtime/src/localnet/rpc.rs",
@@ -2555,7 +2537,7 @@
       "record": "runtime/src/localnet_ffi.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "1431d5e9538561a5c1c82f929dddc1b1e6f16a0eb47432b486dfdea51a5dcae2"
+      "digest": "875b72df31dfe1a60772d9024aca942ab7cc9c6e7747627a496fa54c7d3e5aa0"
     },
     {
       "record": "runtime/src/proof.rs",
@@ -2627,7 +2609,7 @@
       "record": "runtime/src/proof/state_composition.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "dca04c4ad55e4c1ea96ea60fa750b74794d1586a2551ce4933add51effa07964"
+      "digest": "95cf56a7391f1248df7aefa8d6889dd27786fb31b5dea2938c5c5a28a1bdaf9c"
     },
     {
       "record": "runtime/src/proof/tests.rs",
@@ -2975,7 +2957,7 @@
       "record": "runtime/tests/native_composition.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "6a8d94dd7d192de5df5f8c6bcde5ffac396ca94755554ed0288100fbc9a5e13a"
+      "digest": "f2a4502d59cc2913a98b7763acc1a67d541e00bcde71095e4116cb0e05d7448b"
     },
     {
       "record": "runtime/tests/native_field_arithmetic.rs",
@@ -3263,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "24c727087e5edca71aae3ee155d58600a4d1d261a216ea65dbd05fbb45a956c9"
+      "digest": "b948e7183cd79b97f2afcfc37e623c5d1125178eb76349c91c9a02c97d73e778"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3575,7 +3557,7 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2b0385d02e6aef0910b24c9035d1bc136bad1d133b501a5b97f091b466c1d6e9"
+      "digest": "1726f822ca5fec62666712242a34a8fd3bf1b18b1d80792f6d37ae1cff3f9df0"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
@@ -3587,7 +3569,7 @@
       "record": "scripts/proofs/check-sdk-pair-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "0cbab45c40d516fabf087669b9f4544948295bb265824c4ee2dc4f3e6871ddbf"
+      "digest": "36a7af77027e47de62381b796eea37b408422db31274f812d39da5399c434e5b"
     },
     {
       "record": "scripts/proofs/check-sdk-pair.py",
@@ -3617,7 +3599,7 @@
       "record": "scripts/proofs/check-sdk-scalar-compiler-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "7d1f9c293c91c8c161a3ac96e6e631e9e0b44d1b6d6c7531de265d8d5a976a66"
+      "digest": "f1bb84545dd77c7413dd2fba481c34532b29ab4b23e190fbe904f5959c013262"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
@@ -3641,7 +3623,7 @@
       "record": "scripts/proofs/check-sdk-scalar-general.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "53c1700393d604b3909a23443ce760c4a5c553796cc1689f5a17b8cc4e8415ad"
+      "digest": "202b96de6fd2187e8df7a3cef907d4bd4afada4d5ded512b591cbabd3eaa13ee"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-host-inputs.py",
@@ -3665,7 +3647,7 @@
       "record": "scripts/proofs/check-sdk-scalar-pending-lookup.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "d5eee5d498d269a2cf4c89ea9ea9d2113dc325000e299c646e5eb677307c1aca"
+      "digest": "9aa824e2a607474f689460ba4faafdd0d2fe1d5f6e2e543254c0abf88b7b1bdb"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
@@ -3677,19 +3659,19 @@
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "b0c3013641f11faddba5cbb7575ef4b3ed9a0a4bae9f017ad6a8d20459b05956"
+      "digest": "54f163999f618a0d3b05dc71b641fb14e74e743708da3c38b95ab8ec4e4d1aa7"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "5045b7c266717edb358e709e9502fc97ee5f37dbc0a8d84463663466c3faf88e"
+      "digest": "878a3f496b56d1d0433c8d1c4222ded1dd099f5f364a1f35cec71dbc3b6f1ab5"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-staged-refusal.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c2a942361a081e108814455e146bf8761fe8715eb67765c8286fdb1b72bca455"
+      "digest": "cdde59e42eedb6e5eeacb8827096eafae1d8cf51d555c57166c8f9021bf09238"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-tape.py",
@@ -3833,7 +3815,7 @@
       "record": "scripts/proofs/replay-guarded-witness-comparison.sh",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "5915e533958ee74bc847ba732083a73686c1c77739418185eb21729ab965f323"
+      "digest": "ed8955119152c9fe423d659f006ea2ef0be549797b19a26b00d9ff4e31b6f3db"
     },
     {
       "record": "scripts/proofs/replay-layout-migration.py",
@@ -3923,7 +3905,7 @@
       "record": "scripts/proofs/report-bounded-scalars.py",
       "step": "R6-i5",
       "reason": "held source awaits reading",
-      "digest": "baba29eb80e24a62bd0fff814f87d2306182fa739358df88f4cdfcd73ed56250"
+      "digest": "525e7f003760c0db46b41fc6b5e86feffbcaed8d6f210cb10bbce82706aa7ed2"
     },
     {
       "record": "scripts/proofs/report-eligibility-registry.py",
@@ -4920,6 +4902,120 @@
       "step": "R6-processor",
       "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
       "digest": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/AddressRole.lean@cc259ccf23ff",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "cc259ccf23ff7fe8c8dd1cac423fadb8548af1f45d1dc84c74d5359b3eb7c8f2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ComponentDisclosure.lean@cdb9961f56ae",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "cdb9961f56ae5478194f50c291ac1f8c7280e8d50b53e912bf02ceb716cbaf23"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Control.lean@f6e6cfa0d7b8",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "f6e6cfa0d7b8c32fe7df6880355404eb95918f87e5098680c4254ee18f869e40"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Iteration.lean@113245bd5867",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "113245bd586746a21686e631208afeb025373f0fc2d3cf07f7ed1126e0017fb5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization.lean@ad60a89900f0",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "ad60a89900f0a52c4f4fd6f78a35ae1ce2211cd5d8f92528761d3eef61dadd95"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Wire.lean@fe466ef776c9",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "fe466ef776c919c3fe03199a8dd523e9e815ba86dc37d85b5df4e8e9574d7257"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules.lean@6fbf6edb6b36",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "6fbf6edb6b36900750d8d1ab934575cb142ca5801526defa39033c7967e14824"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/ShieldedBurn.lean@3800f61b5f8a",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "3800f61b5f8a3db2d7d136349c366ff9e66e29ea719d74a34051b8b8e15fc5dc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness/Ledger.lean@066ab7f30f3f",
+      "step": "R6-core",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "066ab7f30f3fc13919932476c5328a7c0d5a5cb9941efe52c19584acbe90f15c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Helpers.lean@58d7c97a5433",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "58d7c97a5433a2d923606ac109b08843316f1bac8ee2397f0f256e5c5531e44f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness.lean@980e882976f9",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRecording.lean@67c2b0da9749",
+      "step": "R6-i0",
+      "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
+      "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/AsciiNames.lean@9e6609d21500",
@@ -6098,22 +6194,10 @@
       "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
     },
     {
-      "record": "pin:scripts/proofs/check-sdk-pair-registration.py#Noctium/Witness.lean@980e882976f9",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
-    },
-    {
       "record": "pin:scripts/proofs/check-sdk-scalar-body.py#scripts/proofs/SDKScalarBody.lean@560c80475579",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "560c8047557923c94bdbce76965f44932ef8d660f3cfcf5b3c53c1c49f75c14c"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness.lean@980e882976f9",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#contracts/WitnessSource.lean@b4bda4b8f401",
@@ -6126,12 +6210,6 @@
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
       "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
-    },
-    {
-      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness.lean@980e882976f9",
-      "step": "R6-i0",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "980e882976f9fc64127a750ec446a6ced1fe9373323bbe642a27d3eda9071188"
     },
     {
       "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarGeneral.lean@8b1e2bbba6d1",
@@ -6246,6 +6324,1050 @@
       "step": "R11",
       "reason": "Batch 24 moved two paths in the register. Repeat the step for the new register.",
       "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
+    },
+    {
+      "record": "docs/compatibility/compositions.md",
+      "step": "R16-review",
+      "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
+      "digest": "907fff1aa35016b8dc042c3ecdc509e68565236390ed7597654e4b0a521e7ea1"
+    },
+    {
+      "record": "docs/compatibility/native-220-recipes.json",
+      "step": "R2",
+      "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
+      "digest": "862450513a41582c21b8bffa73b4e541440212ccddaa2d06a9c25e8ddfdd74c2"
+    },
+    {
+      "record": "docs/designs/code-map.md",
+      "step": "R16-review",
+      "reason": "Batch 25 divides the compiler files and moves the names on this map. Read it against the new folders.",
+      "digest": "4e163a103fc2a91ae60c9e239d6fadddd6ab3e680db8f76aedcf5ad33397c711"
+    },
+    {
+      "record": "docs/development/code-rules.md",
+      "step": "R16-review",
+      "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
+      "digest": "94684c144c29beef13f5a0089c6294aba75f1887462781ba4c1f33a41f6b89b8"
+    },
+    {
+      "record": "docs/development/committed-returns.md",
+      "step": "R16-review",
+      "reason": "A call takes one record argument now. Read the page against the call elaboration.",
+      "digest": "33d3d12b829e29894d0d09354881916eb1cf5ab70bbc11d9f5f426ee812fcc2c"
+    },
+    {
+      "record": "docs/development/native-producer-safety.md",
+      "step": "R16-review",
+      "reason": "NativeProducer is divided. Read the page against its parts.",
+      "digest": "cc7ea606ac12995c3a41a5e05be52ac7c79e1cc6a33899b24a68815d02638462"
+    },
+    {
+      "record": "docs/development/private-claim-artifact-certificates.md",
+      "step": "R16-review",
+      "reason": "The byte parser moved to Backend/ArtifactBytes. Read the page against it.",
+      "digest": "9f99db0049f68a9a377ebdc9c7696236aa6350adef8f972e1f1705b017d620bb"
+    },
+    {
+      "record": "docs/development/typed-witnesses.md",
+      "step": "R16-review",
+      "reason": "The witness evaluator is divided into Witness/Semantics. Read the page against its parts.",
+      "digest": "015a59b0c963d71bc69d158d5f9bac66e642d59fd941837f8f2927815417a2cb"
+    },
+    {
+      "record": "docs/development/zkir-missing-overloads.md",
+      "step": "R16-review",
+      "reason": "The lowering and the evaluator are divided. Read the named places again.",
+      "digest": "1b70d214d75170e3dc4fe7b27986b1ff4bb90a60e926b2f9ab06dff96748a555"
+    },
+    {
+      "record": "docs/research/contract-interface-width.md",
+      "step": "R16-review",
+      "reason": "Its links into Frontend/Core follow the divided file. Read them again.",
+      "digest": "91c59c2b1e304d6e9182bf6cf05d38c5ff5aa7c24e3a380c5db356cac2570ede"
+    },
+    {
+      "record": "docs/research/engineering-readiness.md",
+      "step": "R16-review",
+      "reason": "Its link to Entrypoint follows the divided IR. Read it again.",
+      "digest": "08cfeac4a467ee705c8da13e32507d0d9731ab6eae2bbbdc370895bd2075f04c"
+    },
+    {
+      "record": "docs/research/human-readable-privacy-authoring.md",
+      "step": "R16-review",
+      "reason": "The authoring files are divided. Read the named places again.",
+      "digest": "94a1ae6d1db31efb3abfe8e4bcd020ae319f7af0b6a6e82e12b15e22e179ac84"
+    },
+    {
+      "record": "docs/research/verity-lessons.md",
+      "step": "R16-review",
+      "reason": "The byte parser and the compile step moved. Read the named places again.",
+      "digest": "85a0f7c028e3ca0551ae1491ad33fb91c6bc2917f52632aff7bd52de5592cff7"
+    },
+    {
+      "record": "docs/review/core-promises.txt",
+      "step": "R16-review",
+      "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
+      "digest": "7a1d311db2e594bebd364eff4ad2b8c8b05b2c3e478ff3d0cc3281a45c75b151"
+    },
+    {
+      "record": "docs/review/reading-path.md",
+      "step": "R16-review",
+      "reason": "The reading path names divided files. Read it against the new folders.",
+      "digest": "6a9c62fc004e995eb75bd8127912fef2729e2e42a1cb4ec3be42d3abed910b06"
+    },
+    {
+      "record": "runtime/src/lifecycle.rs",
+      "step": "R16-review",
+      "reason": "Long functions of the runtime are divided. Review the change against the next native run.",
+      "digest": "ef0b93758a4a81c3b4138dcfe86e88040af7e1ce2c774a79aacb2f71eaf860c6"
+    },
+    {
+      "record": "scripts/proofs/SDKScalarABI.lean",
+      "step": "R16-review",
+      "reason": "The shared witness helpers have full names now. Read the file again.",
+      "digest": "f5b1f15e0a8de8d049c29a896c6fc63deef8de9ea0ca5c70763c3d3a3bbacbd2"
+    },
+    {
+      "record": "scripts/proofs/replay-effect-calls.sh",
+      "step": "R16-review",
+      "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
+      "digest": "bce1ace1770a0e49d2b0444a01a3efcb42acb758be56611d5c9af53d3602e1a8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "34a3ad0cebbb05aae2849c00cbe517529a249fb0db1c965c5a781d6150154841"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesOption.lean@474a1e7662a1",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "474a1e7662a1c870ca5d57e5b3c1ea3c6edacd23d0153e971920366b80385a3f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesParts.lean@65479806b001",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "65479806b001db4dc40a573daff23d496cf0127e6d5d961950b68524665adbd1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/AggregatesSequence.lean@310618f33d0c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "310618f33d0c65e4a080128b18aedd21d55ed7fbfb56e17d712837d5eb74f0ec"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Bytes.lean@285e094740dc",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "285e094740dcddab34467621669f6afb84cb579514e25ca4444b88d5b5ac8bc2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Control.lean@10a43e7750d8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "10a43e7750d8e04d27b741eccd75ed70c42fd0c267f3903da315aa3f75e6af06"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlCall.lean@fe9d6beedd5d",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "fe9d6beedd5d386eeb0833977c64d28f666eb099371c7b872cea4bc185d3ce1f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlIteration.lean@086a4e787598",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "086a4e787598767ff6642fe470db5bb8720f36cfc8a6c925f1421b010504ff5e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/ControlUses.lean@b94f80298028",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b94f802980284dc2ac0d680050b6afb1158915f0015a7aca0476fcd540861bde"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Curves.lean@e0da9aaee362",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e0da9aaee3628b3256cc759ce17a1b55e124ad6a06840e3949e766561f9a3d9c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Hashes.lean@82fc40561e22",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "82fc40561e22f17ae687beba2b041e52293943fb184a6a1d004acd06d796c0d3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/ArtifactBytes.lean@bdbb1d396dfa",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bdbb1d396dfa5d7df87564751d956e0b7e729ec42d887ad918b1b18ce19e8d91"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/AppendEffect.lean@2c9d6169ea21",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "2c9d6169ea2166b45ba397e598383bf6f6264dfbdcc7e5a473cf4912fb6d736b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/EffectBoundaries.lean@9c3cdc8cada4",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "9c3cdc8cada4ce19225f19cc2eb7e4152aaed73a6fa7822620cbb427b70b3f54"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/FieldGroups.lean@4541acc96dc5",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4541acc96dc5c748a3f0e8c7e55a48c1a9fb845e4ee3272c3ef906b9518b08af"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/GuardedEffects.lean@7089745226cc",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7089745226ccf54c8709afe069905fe2c699edc510c5f36564c7d27046d5c2f1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/Plan.lean@274a47f556b7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "274a47f556b749a51ca0c18b0417e314a3a6479ff3f4342f71dbe50617ad783e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/PublicInputs.lean@20299ac259f1",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "20299ac259f1768450b73af815d6d881c317a845ef1f083307a2a4abf3a145fa"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/RootNesting.lean@de86d16d1b05",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "de86d16d1b05e65889a2f0704511afe573d11e5c9b3e7fee0ce09f0dcaf36384"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/StoredSizes.lean@fa6143f61320",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "fa6143f6132012440c2926fc4dd997a286458e4c75587f6841e7684ff8d2e6dc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/StoredValues.lean@e0f4252c7bed",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e0f4252c7beda5d0e38b1e4b1a70ddc286a3909549f46d8ef66164cfe8e73953"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact/Validation.lean@abac8391973f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "abac8391973f196a87246df84d00f1a76796282e3e23c470105decf74739d94f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/KeyGeneration.lean@8bcc8eebf54b",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "8bcc8eebf54bd990aa1b5d8e3f48587b2149d0dd73ec0084612a29af78eb6c81"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Migration.lean@48b859f9ab85",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "48b859f9ab858aca5f9f9b0f95720f0093047d860a11e894c0dbb2d5e011a89d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Native.lean@e9fdc38f1f73",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e9fdc38f1f73d424d9549027573dbcbe7a0b6ef4ca7956095b22aa7096cba5f7"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeMeaning.lean@8111f11a6a3f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "8111f11a6a3f9a8fe32bea27ce541b46049f34d361307235a231807d3b791de4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Facts.lean@fd917a20ed51",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "fd917a20ed51329eee0ac83af3ac78758bc8697ee0bde630563c01610d6ad5a4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Fields.lean@3499eaef47e8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "3499eaef47e8284428594f0b81fddca154aa367b7328663c628bab8fc50f46e3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/InputSeeding.lean@b0088511f610",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b0088511f610e81f243539a348a1f2dbf42695798303bdea94ba1af4da27334c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/Instruction.lean@4ebcf8822942",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4ebcf882294277ea9131953fd33d8d6e2308f5d01333d9a58de7f5361bb7a446"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer/OutputDefinitions.lean@7ca4e8abf791",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7ca4e8abf79193f236abc95ca6583acd408f373f01d7b58ec009c418bba6f168"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/RangeDedup.lean@23e567fda235",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/BindingCapacity.lean@65de43e93eb3",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "65de43e93eb3adf73aa660437bce6b9fc50f4838bc570da3de386147b548b5a7"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Bytes.lean@2f802aa9bde8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "2f802aa9bde87a1b6a24dc4f1719c1d4a6ac069a3cb2accda92fa219208d8428"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/BytesCapacity.lean@20ca1bec1ff3",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "20ca1bec1ff3d83c49bd709c93a10d2d359c04c9a901f880d58503c69f29247e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/BytesExpressionCapacity.lean@1a3c527a704f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1a3c527a704fd831e771148f3ed302490cde2325421361be77ddf61253993c19"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Checks.lean@e3af193b2e9e",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e3af193b2e9e4a339bef00dde9d182953d6b9922462887afae0f00e497a353d8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Circuit.lean@eec296dfbcc5",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "eec296dfbcc54ace7c77fb6ef302cb8f6768183b759f1ad88f956035657af6d6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Digests.lean@6412e8e23e9e",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "6412e8e23e9e2f7efa1a8eae56e56f05e4a9916b3ef367a5e8dca1b43c746700"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Expression.lean@4aa1c6723aa7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4aa1c6723aa7b93d400ec045229dd9cea12a27ab10160fc312134b859b40029a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ExpressionCapacity.lean@bb47e7d24ba0",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bb47e7d24ba0a7d1586c2368796496a54686fc3ad5a618619f573e40f0b9f9d5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ForeignCapacity.lean@c479d6370eaf",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "c479d6370eafc77a453e87b53ca289e2bb1f78ca3e1a384fc65724c76f95dda8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Inputs.lean@660f8a0ddc84",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "660f8a0ddc84f07573ed396b0d78544e1b5be7913d87aff7018fc1522ff143a3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Ledger.lean@4ed69a02b279",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4ed69a02b2796f50b11b5c2c2f8074fca508fc76770293da65e9d4cfe40a6e8e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Outputs.lean@4892ed1365f9",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4892ed1365f97a339b75d15ef9745aff6145844a7667afd79a307e76868e2b22"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/PointCapacity.lean@2dcc0deb9ae8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "2dcc0deb9ae8221d3f6037811a33c4057e7afb3240abbb9fcfed48694729803d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Rewrites.lean@71979db508de",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "71979db508dea01d954bf94610584401ce051e88f60905e224ba2504bd712013"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ScalarCapacity.lean@ef291757e0b1",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "ef291757e0b1adc7340c29498fd5e64c77ed409b72e2744b7a27e3981f2c4f52"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/ScalarExpressionCapacity.lean@4cf4310fd1d0",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4cf4310fd1d03de9b09180240a85bde42893e61cc3bff277a9622bb950ef7dec"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/Scalars.lean@f6ccefd14ba7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f6ccefd14ba7013d9279e6b0ed99defdddfe689db3e053b264b941501838061f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir/State.lean@3d29f60e79c0",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "3d29f60e79c05293b2e10d501692ca59254cd8d1ac20bff67553cd6d88128fe6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile.lean@27461dda0e37",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "27461dda0e3792b6d671e52e11d0fb1c60247af57d595f9577ba5393240756f9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Accepted.lean@0a20e2609358",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "0a20e26093583fad5d07fa76cb59478166997574a9b5851bf360591ab65035ac"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Entry.lean@d130ea7a6645",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "d130ea7a66455161235cf7412823f80cb31c054e2c6ca6534cdebde179604797"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Metadata.lean@c8353f1d6d63",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "c8353f1d6d63525235f337b3addefd6efb97aadfa8cd2d661a02975b80252e3b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Request.lean@03d7b79c40ca",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "03d7b79c40ca5d6902de9978c6a8902c07fac364f49d6bfa31a315ef7626285c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Standalone.lean@13aed35bde3f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "13aed35bde3f4ccb3dd0a902d3d1d74f80bb7d4444a5129f2a486431ef62fe11"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Disclosure.lean@c153e2da5370",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "c153e2da5370f86c12b12e4a65ae664e1dd2604ac44a7e3ea7daf9753df36db4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/CallArguments.lean@05de138f2034",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "05de138f2034aa79df95addc2cfc6e13d440e7496b58f67f6d0de536dc8a05ef"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Aggregates.lean@baa1f9e290fb",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "baa1f9e290fb8b0584dadcf9559cd10ae5cf8ffad8cb5f165023e2732a069e68"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Bytes.lean@b3c7709850ef",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b3c7709850eff623ad0d561c94f1340268df9f24c6a7016338739667c7dbbf05"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Control.lean@7df0ffc8c748",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7df0ffc8c74891394e8d71a806a84646e82bc51440037a203e05ec522477df96"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Curves.lean@5e484ab7b858",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "5e484ab7b858a6beb74a480b0b8f947daa7d0da8bfb7b94d2c9dde8625aca76d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Hashes.lean@71259c0d0575",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "71259c0d05751fb54a207df20e589619bf1466b17f0058286eb6fdc2513bfb97"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/LongList.lean@a92b3e88b83f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a92b3e88b83f2ce98c32b18311ad0e978e808faddc455ec0b98a859e9868a186"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Aggregates.lean@34e5e23d7326",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "34e5e23d73263fc4c97af652b733f3b4e7a1e39858236ad5074bca909f95c607"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Bytes.lean@1abd813886b9",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1abd813886b96e42c184ff2f9a35a253f7ba7208c1ac53100d0da3e5512878a4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Control.lean@1c38ac75b823",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1c38ac75b8231fd2c1c043f85253aa1a463b1099cebae24de0640cbd19e8f7e5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Curves.lean@e7341113978a",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e7341113978a94a1cf21d9a3a260b3273033a0321042a644ab2ed62458ca5f8c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Form.lean@03ac2f585f7a",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "03ac2f585f7abc3e5cc171d8d8255b7d63ee07d9f0f1acc782bbba24c753dc23"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Hashes.lean@65c9756324f4",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "65c9756324f4a0e0c5855f90a8779fb31c47470e6b122728dffa52b7d45d7760"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/AggregateLayout.lean@68624dccad5c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "68624dccad5c267de46edbb1e946249660c7e2d406afb7f3608836d833c2a52c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/DeclarationChecks.lean@f0494b417ab7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f0494b417ab72d9caf97f9e6fc0cff158b228e6c1190a6b1545f5c6fa88484ac"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoopExpansion.lean@d36eb23cc649",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "d36eb23cc64936a2a0d2c410f007369bc4ad7ef00452243d2d5f794dd8c2012c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoopPatterns.lean@5a29a00da9ce",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "5a29a00da9cec3f7a094dcff85d29fc7200e6afe4b5110b1b263f64ad68d9176"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweredValues.lean@eafd555304ac",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "eafd555304ac4fa6e140675712aede87fe51c6af70d7b053c1234b85494273a6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/LoweringState.lean@3cb383c9e6be",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "3cb383c9e6be47631541b1746221c68ee2256b779583ec7c2515261800ca6899"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/NameResolution.lean@e236e8ab055e",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e236e8ab055e3afab1230162fadb1837e2956c02b39ca08c5be3de8539d72a2c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Program.lean@8e6f86a06414",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "8e6f86a06414be311b809583b2661d692f74e300a05af627a2294aaece0b36ab"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/ProgramAnalysis.lean@15852c7c2c1f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "15852c7c2c1f4bd2d51830da1475f1be3aba18c40a72e2ad64108188aea925da"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/ResultTypes.lean@2f5210f15ee1",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "2f5210f15ee1c3c8384e7c808d80a961caa82df4ae6cdbb272afd8e840a5373f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/ScalarOutputs.lean@a19d0102bced",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a19d0102bced8afc636b66871307c3e86731c0f0e6c99d8ec1dee06d910ff823"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/SourceChecks.lean@b0dbb39e4335",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b0dbb39e43357cdc88377bc5416569b7ce6afc49d5e4d1ee1700103c82457f62"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/SourceLimits.lean@6dc13e49899e",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "6dc13e49899e036acbcb8bc0903726ddb75cca4030c1af627a74c96eb8e9559e"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/AggregateCasts.lean@d99da05d2672",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "d99da05d267209715449ea0c6aa178b8d05a5e72c816378d8f64a3d5433ef074"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/DeclarationInstances.lean@c7ada5f37e9c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "c7ada5f37e9c6de53ccc6c6e3971ef1dd7ef7e3fdcc84538164f09f5a3116872"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/GenericProgram.lean@d34aa3aee107",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "d34aa3aee107eea23464ba02f4f0c0f301f02a61a73c441f076fd8a0773d215d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/Session.lean@d0b65984c1b6",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "d0b65984c1b682770cdb958f2bdf95034e5e571e63e2410b0236d1c14cf84fe5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/SignatureArtifact.lean@235e98257706",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "235e98257706abca9687f12b50416e716b960e914de167525fbcd999546d1b13"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/SourceChecks.lean@466fc8cbeae8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "466fc8cbeae83de7c7093c3d529f94aa5b029a93f9a63bc3f93f4a31454246d0"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/TypeIdentity.lean@e3abd89b2c80",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e3abd89b2c80af6939621c1ea67e50edbff9fda95f1359e706f44480f04605f5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/Specialization/TypeInstances.lean@f55c7cb2aa32",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f55c7cb2aa324958c3e36627a66d4d264109b387479e2a073dd8cecdc678a1eb"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermLowering.lean@a54ebd3582a7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a54ebd3582a7ce8b1a5bc400f43bcc147c55b203c16ad91d830b736f484ea480"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Helpers/TermTypes.lean@309c329e4408",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "309c329e44081d85f754d6220b112821501530f8dc72e38d72d27c205410cc31"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/Circuit.lean@7f5b57056adc",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7f5b57056adcfcb9e2cf7724dc3e48979169fbb8a4af221d66ad1733a24b8908"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/CircuitValidation.lean@83829bd25990",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "83829bd25990aa96e3b5e36a088e2b551d1c801137f7282fc9fff4000762756f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/ConstructorValidation.lean@e6b1269efa80",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "e6b1269efa80190c77f5f5dc19aebc54fd5b2de53438608fe637c503f89ce203"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/Contract.lean@bdc0c7033749",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bdc0c7033749670c42b2abce8f8f1cc64c002925478434f4aa8426f7950dc846"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/Effect.lean@ceb08eb67726",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "ceb08eb67726f83c97189c0fe9b10fdaa8cc2ae0dafa3a29b23f208656b892b2"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/EffectValidation.lean@227c008110f8",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "227c008110f8ec2c81393317d8db31cd0fcf70efe3e2fd90d3ee1f9d3aa9a9be"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/EntrypointValidation.lean@aa98f6135988",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "aa98f6135988a8ca8f30d80d7578e1b7b83daec31487d5ff4412fe3e21fddcf8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/Expression.lean@ddd47958f214",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "ddd47958f214a6a060a823c2dabe7b54823ad81dca0bf449104f9aa4b8fa024d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/ExpressionValidation.lean@c10f1fc4c56a",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "c10f1fc4c56add6d8e9c35297db899f1d5401bd7c6d2bdb30d392cbe801e6ca1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/HashLayout.lean@f2c48c79171d",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f2c48c79171db5a48ca2f4715930ed328716ea7bbf9b95903295b5c04cdc02a5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/LedgerValidation.lean@708ee7bc6c87",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "708ee7bc6c87d9c1dc915873bf5ae4c46604d5954b732a15d7b58a6fb883d537"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/LedgerValue.lean@f2b1252da443",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f2b1252da4435decd87631786d88ab27080214cc17930bc8cb25c8fa4b24ea20"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/ReturnValidation.lean@52d8d630f806",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "52d8d630f8060d29eabf80531218f0a5f087cd49a947da561315bcc2d56535ca"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR/ValidationBasis.lean@429f0aefb124",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "429f0aefb1245592d0ec3bb89c9f42141fb3c3b6226e8b4e83b7ca97092282b3"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Arguments.lean@01586cde558f",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "01586cde558ff9eae8ae2de54cdc4e59c73927e81b4c437c9fac41a258de0edc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/ContractPlan.lean@7e49a13ef009",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7e49a13ef00925cc1b068e986dc63194f8feb628a796bbced3e26ced87a429fd"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Definition.lean@73aadf7a0fbe",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "73aadf7a0fbece082f0327cf74dab1f8d0cdcc1a3fde5ae0a99fbfd63f2da8eb"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/DefinitionValidation.lean@94efcb3cd01a",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "94efcb3cd01a91ea1c4a02d03fcf68ea664ab2a89fc8627f45c8d4b49d0ed9a7"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Expansion.lean@a230a927210c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a230a927210c38bb3f30e97eab76155c0176947208e6b308ed91c51824d76467"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Instance.lean@b7230d56bb3c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b7230d56bb3c3dd10943a2b04fb1b8ba7cbc0cdbf83d69ffb11b10176c493a67"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/InstanceKey.lean@a52b753aa71b",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a52b753aa71b6397fd90b4a6e2c0c21d607f40d4b55ec4e6260fb51ad7bd69f4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Limits.lean@f8bc82091cc2",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "f8bc82091cc2b37b118826fef44d3bb876c022968346be91f07e6a6f5099292c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Operation.lean@178445850fe9",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "178445850fe907acfd8e59c7a4cf5127145a72eba581e4ceab3f02c1d634c3cc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Modules/Specialization.lean@63a41f7ea8f7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "63a41f7ea8f759b545f9369d9275eabee8920f67146bbf3f455462ccb3556835"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/NativeExpression.lean@1ddc3c5915be",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1ddc3c5915be2c51f52104fd7c115c26100e07929c52e1a35dedba26804dcdde"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/PlanFields.lean@731f3bcae149",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "731f3bcae149b7afbb47f0828149030eb796e3d03c22c6f649489d5618a1f387"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Operand.lean@02ca416b5d0c",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "02ca416b5d0cd32a589d2ca769302dc4bb442caf6b6f4ee1df68c1138dc66b05"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Print.lean@197c4ef53d04",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "197c4ef53d0481859752592b21ef043896ce5cc75fe7438a68502900ff2dc895"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Zkir/Row/Type.lean@4cdd54247ef7",
+      "step": "R6-core",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "4cdd54247ef7bc9cc9075505f966d0074a3fa2712b7ebc94305b605cd8008340"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#Noctium/Backend/RangeDedup.lean@23e567fda235",
+      "step": "R6-e",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#scripts/proofs/mint-source-closure.sh@123fcd6495a3",
+      "step": "R6-e",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#proofs/SDKPairProvider.lean@66530eaa0548",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#scripts/proofs/SDKPairWitnessControl.lean@b6ec72636352",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b6ec726363525c80e48190e3321a92cf096123611e80d8bae4ef86651be9596f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaboration.lean@eb24682da8eb",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#scripts/proofs/SDKScalarElaborationJoin.lean@7f7ddd0c0c5c",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "7f7ddd0c0c5c59c042741d9993c82bb6957afa93372040b2b5784777816d2df2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-host-inputs.py#scripts/proofs/SDKScalarABI.lean@57ca6c2ec290",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "57ca6c2ec290eb0562e5cb608924459f65ecb080a3dcd8ca55bd496688f12774"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarPendingLookup.lean@a201567b4d3d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "a201567b4d3d2687ad0680c40496fdd5cf0cd8b0d9bce83bbb48f9d9d7ef79e4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#scripts/proofs/SDKScalarPendingLookup.lean@75978673808f",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "75978673808ff99415315ae354458a38cded6c8850226a3da5fd2b7946a2d977"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarElaboration.lean@eb24682da8eb",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#Noctium/Witness/Semantics.lean@af3fbbe42d8d",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "af3fbbe42d8db5a849f208190f0ca663fc5f4d3df8931bfcdc735ac7c17dec47"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarRefusal.lean@1ff1d73daae3",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1ff1d73daae3870ca943f30061d1bc3d223abb78df741fc7c191f8bb8b8f38f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#scripts/proofs/SDKScalarStagedRefusal.lean@b95bb8fbb267",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "b95bb8fbb267f5aa1b346b5d0736375abd05aaecc84372185777e46793d01c88"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarAssertionRecording.lean@2ff4ac32f297",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "2ff4ac32f297b8026282f1563e7a84a5fcde32eb6ff1386613eef49e98b930e3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarElaborationJoin.lean@01a750602e34",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarRefusal.lean@1ff1d73daae3",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "1ff1d73daae3870ca943f30061d1bc3d223abb78df741fc7c191f8bb8b8f38f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarReplay.lean@bbbf680a0e64",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "bbbf680a0e64e8dd25cd6f14361c85b1546a8c1184fed42e7612e49d4086f622"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-tape.py#proofs/SDKScalarStagedRefusal.lean@6e681058cd15",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "6e681058cd15fc9941215860a5efbf6dd4ff763d59ee1ccbee50d49240fbbe49"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKPairProvider.lean@66530eaa0548",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "66530eaa05489cd75e338385d5ecef46046ef19445c786ae03771e3997380982"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-abi.py#proofs/SDKPairABI.lean@471e37d18e1e",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#proofs/SDKPairABI.lean@471e37d18e1e",
+      "step": "R6-i0",
+      "reason": "Batch 25 divides or changes this file or the list that names it. Run the step on the joined tree.",
+      "digest": "471e37d18e1e6fc10b179cbd99edeebe6334edb68fb3f975e376c32279deaaf9"
     }
   ]
 }

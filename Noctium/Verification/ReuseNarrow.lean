@@ -10,11 +10,11 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseHelpers ReuseLowering ReuseFrame ReuseRuns ReuseBounds ReuseTactic ReuseChunks
   ReuseLeaves ReuseWhole
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes rejectLowering selectOperands
-  encodeByte lowerByteAtFromBytes lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt
-  lowerFixedSlice lowerFixedConcat lowerFixedReverse encodeFixedBytes byteChunks
-  lowerFixedBytesFromChunks lowerForeignToBytes lowerFixedByteHash lowerAlignedDigest
-  lowerToBytes32Bytes lowerBoolGate lowerNativeToBool
+open Noctium.Zkir (Atom Digest Gate)
+open Zkir.Internal (lowerBytes selectOperands encodeByte lowerByteAtFromBytes lowerFixedByteAt
+  lowerRawFixedByteAt lowerReversedBytes32ByteAt lowerFixedSlice lowerFixedConcat lowerFixedReverse
+  encodeFixedBytes byteChunks lowerFixedBytesFromChunks lowerForeignToBytes lowerFixedByteHash
+  lowerAlignedDigest lowerBoolGate lowerNativeToBool)
 
 /-- `text` reads a byte wherever the rows so far are accepted. A rejected
 lowering has no accepted program. -/
@@ -77,11 +77,10 @@ variable {layout : String → Json}
 
 theorem small_copy {text : String} {state : LowerState} (traced : Traced layout state)
     (below : Below state.next text) (small : Small state text) :
-    Small ((unary "copy" text "val").run state).2 ((unary "copy" text "val").run state).1 := by
+    Small ((unary .copy text).run state).2 ((unary .copy text).run state).1 := by
   have keeps := keeps_copy (layout := layout) (clean := True) text
   have grows := (keeps.at state traced (.inr trivial) (by simpa using below)).2.1
-  rcases cached_row (key := ("copy", [text], none)) (row := fun out => instruction "copy"
-      [("val", toJson text), ("output", toJson out)]) keeps (by plain_key "copy") traced
+  rcases cached_row (key := ("copy", [text], none)) (row := fun out => .copy text out) keeps (by plain_key "copy") traced
       (by simpa using below) with rejected | ⟨_, named, row⟩
   · exact .inl rejected
   · refine (small.grows grows).imp id fun known => .copied known named ?_
@@ -112,11 +111,10 @@ theorem small_select {bit yes no : String} {state : LowerState} (traced : Traced
 
 theorem bit_copy {text : String} {state : LowerState} (traced : Traced layout state)
     (below : Below state.next text) (bit : Bit state text) :
-    Bit ((unary "copy" text "val").run state).2 ((unary "copy" text "val").run state).1 := by
+    Bit ((unary .copy text).run state).2 ((unary .copy text).run state).1 := by
   have keeps := keeps_copy (layout := layout) (clean := True) text
   have grows := (keeps.at state traced (.inr trivial) (by simpa using below)).2.1
-  rcases cached_row (key := ("copy", [text], none)) (row := fun out => instruction "copy"
-      [("val", toJson text), ("output", toJson out)]) keeps (by plain_key "copy") traced
+  rcases cached_row (key := ("copy", [text], none)) (row := fun out => .copy text out) keeps (by plain_key "copy") traced
       (by simpa using below) with rejected | ⟨_, named, row⟩
   · exact .inl rejected
   · refine (bit.grows grows).imp id fun known => .copied known named ?_
@@ -147,11 +145,10 @@ theorem bit_select {bit yes no : String} {state : LowerState} (traced : Traced l
 
 theorem bit_test {left right : String} {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ [left, right], Below state.next text) :
-    Bit ((binary "test_eq" left right).run state).2
-      ((binary "test_eq" left right).run state).1 := by
-  refine (cached_row (key := ("test_eq", [left, right], none)) (row := fun out =>
-    instruction "test_eq" [("a", toJson left), ("b", toJson right), ("output", toJson out)])
-    (keeps_binary (layout := layout) (clean := True) "test_eq" left right (by simp))
+    Bit ((binary .testEq left right).run state).2
+      ((binary .testEq left right).run state).1 := by
+  refine (cached_row (key := ("test_eq", [left, right], none)) (row := fun out => .testEq left right out)
+    (keeps_binary (layout := layout) (clean := True) .testEq left right)
     (by plain_key "test_eq") traced below).imp id
       fun ⟨_, named, row⟩ => .tested (a := left) (b := right) named ?_
   revert row
@@ -160,10 +157,9 @@ theorem bit_test {left right : String} {state : LowerState} (traced : Traced lay
 
 theorem bit_not {text : String} {state : LowerState} (traced : Traced layout state)
     (below : Below state.next text) :
-    Bit ((unary "not" text).run state).2 ((unary "not" text).run state).1 := by
-  refine (cached_row (key := ("not", [text], none)) (row := fun out =>
-    instruction "not" [("a", toJson text), ("output", toJson out)])
-    (keeps_unary (layout := layout) (clean := True) "not" text (by simp))
+    Bit ((unary .not text).run state).2 ((unary .not text).run state).1 := by
+  refine (cached_row (key := ("not", [text], none)) (row := fun out => .not text out)
+    (keeps_unary (layout := layout) (clean := True) .not text)
     (by plain_key "not") traced (by simpa using below)).imp id fun ⟨_, named, row⟩ =>
       .negated (a := text) named ?_
   revert row
@@ -191,15 +187,15 @@ private theorem gated_text {opcode left right out : String}
     exact .gated among inner named gate emitted
 
 /-- A gate gives the encoding of a typed Boolean. -/
-theorem bit_gate {opcode left right : String} (known : opcode ∈ ["and", "or", "xor"])
+theorem bit_gate {kind : Gate} {left right : String}
     {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ [left, right], Below state.next text) :
-    Bit ((lowerBoolGate opcode left right).run state).2
-      ((lowerBoolGate opcode left right).run state).1 := by
+    Bit ((lowerBoolGate kind left right).run state).2
+      ((lowerBoolGate kind left right).run state).1 := by
   let first := (lowerNativeToBool left).run state
   let second := (lowerNativeToBool right).run first.2
-  have shape : (lowerBoolGate opcode left right).run state =
-      (boolGateTail opcode first.1 second.1).run second.2 := rfl
+  have shape : (lowerBoolGate kind left right).run state =
+      (boolGateTail kind first.1 second.1).run second.2 := rfl
   obtain ⟨one, grows, left_⟩ := (keeps_nativeToBool (layout := layout) (clean := True) left).at
     state traced (.inr trivial) (by simpa using below left (by simp))
   obtain ⟨two, more, right_⟩ := (keeps_nativeToBool (layout := layout) (clean := True) right).at
@@ -208,37 +204,36 @@ theorem bit_gate {opcode left right : String} (known : opcode ∈ ["and", "or", 
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
     exact ⟨(left_ _ (List.mem_singleton_self _)).mono more.next,
       right_ _ (List.mem_singleton_self _)⟩
-  have after := ((keeps_boolGateTail (clean := True) opcode first.1 second.1 known).at
+  have after := ((keeps_boolGateTail (clean := True) kind first.1 second.1).at
     second.2 two (.inr trivial) here).1
   rw [shape]
-  let key : Zkir.ExpressionKey := ("typed_bool:" ++ opcode, [first.1, second.1], none)
-  have member : (key, ((boolGateTail opcode first.1 second.1).run second.2).1) ∈
-      ((boolGateTail opcode first.1 second.1).run second.2).2.expressions := by
+  let key : Zkir.ExpressionKey := ("typed_bool:" ++ kind.opcode, [first.1, second.1], none)
+  have member : (key, ((boolGateTail kind first.1 second.1).run second.2).1) ∈
+      ((boolGateTail kind first.1 second.1).run second.2).2.expressions := by
     cases hit : second.2.expressions.lookup key with
     | some out =>
-      have run : (boolGateTail opcode first.1 second.1).run second.2 = (out, second.2) := by
+      have run : (boolGateTail kind first.1 second.1).run second.2 = (out, second.2) := by
         simp only [boolGateTail, StateT.run_bind, StateT.run_get, pure_bind]
-        rw [show second.2.expressions.lookup ("typed_bool:" ++ opcode, [first.1, second.1], none) =
+        rw [show second.2.expressions.lookup ("typed_bool:" ++ kind.opcode, [first.1, second.1], none) =
           some out from hit]
         rfl
       rw [run]
       exact ScalarValidationMeaning.lookup_member hit
     | none =>
       simp only [boolGateTail, StateT.run_bind, StateT.run_get, pure_bind]
-      rw [show second.2.expressions.lookup ("typed_bool:" ++ opcode, [first.1, second.1], none) =
+      rw [show second.2.expressions.lookup ("typed_bool:" ++ kind.opcode, [first.1, second.1], none) =
         none from hit]
       exact List.mem_cons_self ..
   refine after.cache.imp_right fun justified => ?_
   have held := justified _ _ member
-  exact gated_text known (after.results _ _ member).named held
+  exact gated_text (gate_known kind) (after.results _ _ member).named held
 
 theorem small_byteAt {bytes : String} (index : Nat) {state : LowerState}
     (traced : Traced layout state) (below : Below state.next bytes) :
     Small ((lowerByteAtFromBytes index bytes).run state).2
       ((lowerByteAtFromBytes index bytes).run state).1 := by
   rw [byteAt_shape]
-  let read := cachedRow ("nth", [bytes], some index) fun out =>
-    instruction "nth" [("bytes", toJson bytes), ("index", toJson index), ("output", toJson out)]
+  let read := cachedRow ("nth", [bytes], some index) fun out => .nth bytes index out
   have keeps : Keeps True layout [bytes] read :=
     keeps_single rfl (by plain_key "nth") (fun _ out => nth_row layout bytes out index)
       (by row_names)
@@ -269,8 +264,7 @@ theorem small_constrained {maximum : Nat} (narrow : maximum ≤ 255) (value : St
   by_cases zero : maximum = 0
   · subst zero
     refine .inr (.zero ?_)
-    show _ ∈ (state.instructions.push _).toList
-    simp
+    exact pushed_row (before := state) (row := .row (.equal value "0x00")) rfl
   · have positive : (maximum == 0) = false := by simpa using zero
     have width : maximum.log2 + 1 ≤ 8 := by
       have := (Nat.log2_lt zero).mpr (Nat.lt_of_le_of_lt narrow (by decide : 255 < 2 ^ 8))
@@ -279,11 +273,13 @@ theorem small_constrained {maximum : Nat} (narrow : maximum ≤ 255) (value : St
     simp only [positive]
     cases exact_ : maximum + 1 == 2 ^ (maximum.log2 + 1) with
     | true =>
-      show _ ∈ (state.instructions.push _).toList
-      simp
+      exact pushed_row (before := state) (row := .row (.bits value (maximum.log2 + 1))) rfl
     | false =>
-      show _ ∈ (((state.instructions.push _).push _).push _).toList
-      simp
+      show _ ∈ ((((state.rows.push (.row (.bits value (maximum.log2 + 1)))).push _).push _).map
+        Emitted.write).toList
+      simp only [Array.map_push, Array.toList_push]
+      exact List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
 
 theorem small_member {value : ByteOperands} {state : LowerState} (leaves : Leaves state value)
     (open_ : value.packed = false) {index : Nat} (inside : index < value.values.length) :
@@ -379,14 +375,14 @@ theorem flat_encode (length : Nat) (bytes : String) : Flat (encodeFixedBytes len
   flat
 macro_rules | `(tactic| flat_known) => `(tactic| exact flat_encode _ _)
 
-theorem flat_digest (algorithm : String) (length : Nat) (alignment : Json) (operands : List String)
+theorem flat_digest (algorithm : Digest) (length : Nat) (alignment : List Atom) (operands : List String)
     (key : Zkir.ExpressionKey) :
     Flat (lowerAlignedDigest algorithm length alignment operands key) := by
   unfold lowerAlignedDigest
   flat
 macro_rules | `(tactic| flat_known) => `(tactic| exact flat_digest _ _ _ _ _)
 
-theorem flat_hash (algorithm : String) (length width : Nat) (value : ByteOperands) :
+theorem flat_hash (algorithm : Digest) (length width : Nat) (value : ByteOperands) :
     Flat (lowerFixedByteHash algorithm length width value) := by
   unfold lowerFixedByteHash
   flat
@@ -589,8 +585,8 @@ theorem Here.byteString {state : LowerState} (here : Here layout env state) (nam
 
 theorem Here.asserted {state : LowerState} (here : Here layout env state) {text : String}
     (below : Below state.next text) :
-    Here layout env ((emit "assert" [("cond", toJson text)]).run state).2 := by
-  have keeps : Keeps True layout [text] (emit "assert" [("cond", toJson text)]) := by keep
+    Here layout env ((emit (.assert text)).run state).2 := by
+  have keeps : Keeps True layout [text] (emit (.assert text)) := by keep
   obtain ⟨traced, grows, _⟩ := keeps.at state here.traced (.inr trivial) (by simpa using below)
   exact ⟨traced, fun name ty found => (here.scope.values name ty found).grows grows,
     fun name length value typed found =>
@@ -863,8 +859,8 @@ private theorem unsigned_step (fab : FabLayouts layout) {size : Nat}
 theorem chunk_copy {width : Nat} {text : String} {state : LowerState}
     (traced : Traced layout state) (below : Below state.next text)
     (chunk : Chunk state width text) :
-    Chunk ((unary "copy" text "val").run state).2 width
-      ((unary "copy" text "val").run state).1 := fun evaluate limit sizes => by
+    Chunk ((unary .copy text).run state).2 width
+      ((unary .copy text).run state).1 := fun evaluate limit sizes => by
   have inside : ∀ name ∈ [text], Below state.next name := by simpa using below
   have grows := ((keeps_copy (layout := layout) (clean := True) text).at state traced
     (.inr trivial) inside).2.1
@@ -1030,8 +1026,8 @@ private theorem chunked_step (fab : FabLayouts layout) {size : Nat}
 
 theorem small_copies : ∀ {values : List String} {state : LowerState}, Traced layout state →
     (∀ text ∈ values, Below state.next text) → (∀ text ∈ values, Small state text) →
-    ∀ text ∈ ((values.mapM fun value => unary "copy" value "val").run state).1,
-      Small ((values.mapM fun value => unary "copy" value "val").run state).2 text
+    ∀ text ∈ ((values.mapM fun value => unary .copy value).run state).1,
+      Small ((values.mapM fun value => unary .copy value).run state).2 text
   | [], _, _, _, _ => by
     rw [List.mapM_nil]
     intro text member
@@ -1040,9 +1036,9 @@ theorem small_copies : ∀ {values : List String} {state : LowerState}, Traced l
     rw [List.mapM_cons]
     obtain ⟨first, grows, _⟩ := (keeps_copy (layout := layout) (clean := True) value).at state
       traced (.inr trivial) (by simpa using below value (by simp))
-    have others : ∀ text ∈ rest, Below ((unary "copy" value "val").run state).2.next text :=
+    have others : ∀ text ∈ rest, Below ((unary .copy value).run state).2.next text :=
       fun text member => (below text (List.mem_cons_of_mem _ member)).mono grows.next
-    have copies : Keeps True layout rest (rest.mapM fun value => unary "copy" value "val") :=
+    have copies : Keeps True layout rest (rest.mapM fun value => unary .copy value) :=
       Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
     obtain ⟨_, more, _⟩ := copies.at _ first (.inr trivial) others
     intro text member
@@ -1054,10 +1050,10 @@ theorem small_copies : ∀ {values : List String} {state : LowerState}, Traced l
 theorem whole_copies {length : Nat} {value : ByteOperands} {state : LowerState}
     (traced : Traced layout state) (below : ∀ text ∈ value.values, Below state.next text)
     (whole : Whole state length value) :
-    let step := (value.values.mapM fun text => unary "copy" text "val").run state
+    let step := (value.values.mapM fun text => unary .copy text).run state
     Whole step.2 length {value with values := step.1} := by
   have copies : Keeps True layout value.values
-      (value.values.mapM fun text => unary "copy" text "val") :=
+      (value.values.mapM fun text => unary .copy text) :=
     Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
   have grows := (copies.at state traced (.inr trivial) below).2.1
   refine (whole.grows grows).imp_right fun known evaluate limit sizes => ?_
@@ -1384,11 +1380,11 @@ private theorem whole_step (fab : FabLayouts layout) {size : Nat}
       refine Gives.bind ((keeps_alignedBytes32Fields _).fewer (by held_names)) fun pair => ?_
       exact (gives_persistentHash (by rfl)).fewer (by held_names)
     · obtain ⟨first, _, below⟩ := goBytes value here
-      exact whole_fixedByteHash first.traced below (by simp)
+      exact whole_fixedByteHash first.traced below (by simp [Digest.opcode])
   case sha512 value | keccak256 value =>
     simp only [lowerBytes]
     obtain ⟨first, _, below⟩ := goBytes value here
-    exact whole_fixedByteHash first.traced below (by simp)
+    exact whole_fixedByteHash first.traced below (by simp [Digest.opcode])
   case persistentHash32 value =>
     simp only [lowerBytes]
     refine (Gives.bind (keeps_lowerBytes fab value) fun values => ?_) state here.traced (by simp)
@@ -1515,7 +1511,7 @@ private theorem bit_xor {left right : Expr .bool} {state : LowerState}
   split
   · exact bit_not two.traced second
   · exact bit_not two.traced first
-  · exact bit_gate (by simp) two.traced both
+  · exact bit_gate two.traced both
 
 private theorem bool_step (fab : FabLayouts layout) {size : Nat}
     (scalars : Unsigned layout size) (chunks : Chunked layout size)
@@ -1565,10 +1561,10 @@ private theorem bool_step (fab : FabLayouts layout) {size : Nat}
     exact bools value (by omega) valid here
   | boolAnd left right =>
     simp only [lowerExpr]
-    exact bit_gate (by simp) two.1.traced two.2
+    exact bit_gate two.1.traced two.2
   | boolOr left right =>
     simp only [lowerExpr]
-    exact bit_gate (by simp) two.1.traced two.2
+    exact bit_gate two.1.traced two.2
   | boolXor left right =>
     obtain ⟨first, _, one⟩ := go left here
     obtain ⟨second, grown, other⟩ := go right first
@@ -1579,9 +1575,8 @@ private theorem bool_step (fab : FabLayouts layout) {size : Nat}
     let second := (lowerExpr right).run first.2
     refine .inr (.compared (a := first.1) (b := second.1) (bits := (max m n).log2 + 1)
       ⟨second.2.next, rfl⟩ ?_)
-    show _ ∈ (second.2.instructions.push _).toList
-    rw [Array.toList_push]
-    exact List.mem_append_right _ (List.mem_singleton_self _)
+    exact pushed_row (before := second.2) (row := .row (.lessThan first.1 second.1
+      ((max m n).log2 + 1) (freshName second.2.next))) rfl
   | @eq ty left right =>
     cases ty with
     | opaqueBytes =>
@@ -1607,8 +1602,8 @@ private theorem bool_step (fab : FabLayouts layout) {size : Nat}
   | cast _ value =>
     simp only [lowerExpr]
     obtain ⟨first, _, below⟩ := go value here
-    obtain ⟨second, _, named⟩ := (keeps_binary (layout := layout) (clean := True) "test_eq"
-      ((lowerExpr value).run state).1 "0x00" (by simp)).at _ first.traced (.inr trivial)
+    obtain ⟨second, _, named⟩ := (keeps_binary (layout := layout) (clean := True) .testEq
+      ((lowerExpr value).run state).1 "0x00").at _ first.traced (.inr trivial)
         (by simpa using ⟨below, Below.zero _⟩)
     exact bit_not second (named _ (List.mem_singleton_self _))
   | inv value => checked valid

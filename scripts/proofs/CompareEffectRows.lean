@@ -81,6 +81,8 @@ def main (args : List String) : IO Unit := do
       return (name, ← n.toNat?)) | throw (IO.userError "bad wire assignment")
     let rows ← IO.ofExcept ((Lean.Json.parse raw).bind Lean.Json.getArr?)
     let result := rowAccepts values rows
+    if family != "bits" then
+      if let .error reason := result then throw (IO.userError s!"{family} {assignment} is unread: {reason}")
     let accepted := result.toOption.getD _root_.Bool.false
     if toString accepted != expected then throw (IO.userError s!"{family} {assignment} VM={expected} Lean={repr result}")
     unless seen.contains (family, accepted) do seen := (family, accepted) :: seen

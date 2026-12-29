@@ -15,7 +15,7 @@ private theorem returnSuffix_capacity (circuit : Circuit)
     Zkir.PreservesOutputCapacityFrame (do
       let texts ← Zkir.lowerReturnFields circuit.outputs
       if !texts.isEmpty then Zkir.bindPublic texts
-      Zkir.emit "output" [("vals", toJson texts)]) := by
+      Zkir.emit (.output texts)) := by
   apply Zkir.bind_preservesOutputCapacityFrame
   · apply Zkir.lowerReturnFields_preservesOutputCapacityFrame
     · intro output present
@@ -27,10 +27,10 @@ private theorem returnSuffix_capacity (circuit : Circuit)
   · intro texts
     split
     · apply Zkir.bind_preservesOutputCapacityFrame
-      · exact Zkir.emit_preservesOutputCapacityFrame _ _
+      · exact Zkir.emit_preservesOutputCapacityFrame _
       · intro _
-        exact Zkir.emit_preservesOutputCapacityFrame _ _
-    · exact Zkir.emit_preservesOutputCapacityFrame _ _
+        exact Zkir.emit_preservesOutputCapacityFrame _
+    · exact Zkir.emit_preservesOutputCapacityFrame _
 
 /-- Construct an extension satisfying every instruction of the exact default
 standalone lowering. Scalar admission supplies expression witnesses for its

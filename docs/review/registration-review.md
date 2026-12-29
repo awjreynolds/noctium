@@ -80,7 +80,7 @@ Sizes estimate lines to move or touch, not savings. Keep declaration order, name
 | 14 | Noctium/IR.lean:2821, Entrypoint.validateEffectBindings repeats state cases across 453 lines. | Gather keyed record checks with their common schema lookup, about 80 lines. |
 | 15 | runtime/src/control.rs:3232, validate_native_binding mixes wire and source checks over 438 lines. | Name the comparison of ordered arguments and result slots, about 100 lines. |
 | 16 | Noctium/Backend/NativeMeaning.lean:755, normalize spans 388 lines and obscures alias handling. | Separate the alias environment cases, about 60 lines. |
-| 17 | Noctium/Witness/Semantics.lean:2045, recorder_safe and state_preserving hide repeated tactic search. | Give each macro a named target lemma and one expanded example, about 40 lines. |
+| 17 | Noctium/Witness/Semantics/RecordingRules.lean, recorder_safe and state_preserving hide repeated tactic search. | Give each macro a named target lemma and one expanded example, about 40 lines. |
 | 18 | Noctium/Frontend/QuoteCircuit.lean:8, repeated instance setup hides which types cross quotation. | Keep a checked list of the local instances and group by type family, about 110 lines. |
 | 19 | Noctium/Verification/ScalarCellNativeTranscript.lean:19, the transcript theorem needs 66 lines before its proof. | Separate assumptions about the header and the trace, about 75 lines. |
 | 20 | runtime/src/localnet.rs:3940, a funded test takes 397 lines inside the adapter. | Move the test beside its fixtures after coordinating the existing refusal counts, about 400 lines. |

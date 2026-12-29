@@ -24,20 +24,20 @@ theorem completes_circuit_outputs (ctx : EvalContext) (hash : Hash)
     Completes hash inputs (do
       let texts ← Zkir.lowerReturnFields circuit.outputs
       if !texts.isEmpty then Zkir.bindPublic texts
-      Zkir.emit "output" [("vals", toJson texts)]) := by
+      Zkir.emit (.output texts)) := by
   intro witness state meaning inputFrame aliases budget
   let footer (texts : List String) : StateM Zkir.LowerState Unit := do
     if !texts.isEmpty then Zkir.bindPublic texts
-    Zkir.emit "output" [("vals", toJson texts)]
+    Zkir.emit (.output texts)
   have footerFrame : ∀ texts, Zkir.PreservesOutputCapacityFrame (footer texts) := by
     intro texts
     dsimp only [footer]
     split
     · apply Zkir.bind_preservesOutputCapacityFrame
-      · exact Zkir.emit_preservesOutputCapacityFrame _ _
+      · exact Zkir.emit_preservesOutputCapacityFrame _
       · intro _
-        exact Zkir.emit_preservesOutputCapacityFrame _ _
-    · exact Zkir.emit_preservesOutputCapacityFrame _ _
+        exact Zkir.emit_preservesOutputCapacityFrame _
+    · exact Zkir.emit_preservesOutputCapacityFrame _
   have fieldsBudget : (Zkir.lowerReturnFields circuit.outputs).run state |>.2.next ≤
       Native.maxInstructions * Native.maxVectorLength := by
     let texts := (Zkir.lowerReturnFields circuit.outputs).run state |>.1

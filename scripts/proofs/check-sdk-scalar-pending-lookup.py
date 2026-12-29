@@ -6,6 +6,7 @@ import runpy
 import subprocess
 
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 SDK = runpy.run_path(str(Path(__file__).with_name("check-sdk-operation-registry.py")))
 MODEL = VERIFIER["MODEL"]
 OPERATION = "TypedWitness.ScalarWitness.claim"
@@ -32,6 +33,7 @@ PROOFS = "bb848861e5d0f9a62e68a5fff9ce2a6ea1ffb0dfe8f48f3e331637862bc8c734"
 
 
 def check_inputs(root, artifacts):
+    PARTS["check_parts"](root, SUPPORT)
     for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
     _, emitted = SDK["emitted_operation"](artifacts, OPERATION)

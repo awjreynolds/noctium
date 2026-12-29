@@ -22,9 +22,8 @@ private def operand (state : LowerState) (name : String) : String :=
 private def key (state : LowerState) : Zkir.ExpressionKey :=
   ("test_eq", [operand state "a", operand state "b"], none)
 
-private def row (state : LowerState) (out : String) : Json :=
-  instruction "test_eq" [("a", toJson (operand state "a")), ("b", toJson (operand state "b")),
-    ("output", toJson out)]
+private def row (state : LowerState) (out : String) : Noctium.Zkir.WrittenRow :=
+  .testEq (operand state "a") (operand state "b") out
 
 private theorem pair_run (state : LowerState) :
     (lowerExpr pair).run state = (cachedRow (key state) (row state)).run state := by
@@ -44,12 +43,12 @@ private theorem pair_after (state : LowerState) :
 private def before : StateM LowerState Unit := do
   lowerCircuitInputs twice.inputs
   let value ← lowerExpr pair
-  emit "assert" [("cond", toJson value)]
+  emit (.assert value)
 
 private def rest : StateM LowerState Unit := do
   let value ← lowerExpr pair
-  emit "assert" [("cond", toJson value)]
-  emit "output" [("vals", toJson ([] : List String))]
+  emit (.assert value)
+  emit (.output [])
 
 private theorem twice_split : lowerBody twice = before >>= fun _ => rest := by
   simp [lowerBody, before, rest, twice, lowerConstraints, lowerReturnFields,
@@ -78,7 +77,7 @@ private theorem here_earlier : Earlier fabLayout here final := by
       exact Keeps.forIn fun input _ _ => Keeps.bind (keeps_circuitInput input) fun _ => by keep)
       fun _ => Keeps.bind ((keeps_lowerExpr fabLayouts pair).weaken (by simp)) fun _ => by keep
   have ends : ∀ names : List String, Keeps True fabLayout names
-      (emit "output" [("vals", toJson names)]) := fun names => by keep
+      (emit (.output names)) := fun names => by keep
   have more : Keeps True fabLayout [] rest :=
     Keeps.bind ((keeps_lowerExpr fabLayouts pair).weaken (by simp)) fun _ =>
       Keeps.bind (by keep) fun _ => (ends []).weaken (by simp)
@@ -102,16 +101,16 @@ example {evaluate : Evaluator} (rule : RangeRule evaluate) {program : Json}
   refine ⟨out, shipped, rows, hit, ?_, lookups.entries here (.row (key here) out) here_earlier
     (ScalarValidationMeaning.lookup_member hit), fun code same => ?_⟩
   · rw [final_eq]
-    show (((lowerExpr pair).run here).2.instructions.push _ |>.push _).size = _
+    show (((((lowerExpr pair).run here).2.rows.push _).push _).map Emitted.write).size = _
     rw [pair_run, cachedRow_hit hit]
-    simp
+    simp [LowerState.instructions]
   · apply Classical.byContradiction
     intro none
     obtain ⟨_, _, _, behind⟩ := Code.unseen (code := code) (alone := forget here) (state := here)
       ⟨here.expressions, here.pointCoordinates, rfl⟩ fun there found finds =>
         none ⟨there, found, finds⟩
     rw [same, pair_run, cachedRow_hit hit, pair_run, cachedRow_miss (by rfl)] at behind
-    have sizes := congrArg (fun state => state.instructions.size) behind
+    have sizes := congrArg (fun state => state.rows.size) behind
     simp [forget] at sizes
 
 -- The premise holds: an ordinary build accepts the circuit.

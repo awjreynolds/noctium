@@ -8,8 +8,8 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Elab Tactic Meta Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow
 
-open_lowering rejectLowering insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString
-  lowerBytes lowerFabHashField lowerFabHashFields lowerBytes32VectorFields lowerNativeVectorFields
+open Noctium.Backend.Zkir.Internal (rejectLowering insertAlias insertByteAlias lowerOpaqueBytes lowerOpaqueString
+  lowerBytes lowerFabHashField lowerFabHashFields lowerBytes32VectorFields lowerNativeVectorFields)
 
 variable {layout : String → Json} {env : TypeEnv} {a a' : String}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}
@@ -76,7 +76,7 @@ theorem Twin.scope [Alike α] (name : String) {value paired : String} {ty : Ty}
     (matched.scoped (.cons ⟨rfl, link⟩ matched.aliases) matched.byteAliases)
     fun _ _ _ _ => trivial
   have into : Grows one {one with aliases := (name, value) :: one.aliases} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
   have left := rename after (aliases := one.aliases)
     (byteAliases := (body.run {one with aliases := (name, value) :: one.aliases}).2.byteAliases)
     (fun found text member => (traced.aliases found text member).mono grows.next) after.byteAliases
@@ -111,7 +111,7 @@ theorem Twin.byteScope [Alike α] (name : String) {length : Nat} {value paired :
     (matched.scoped matched.aliases (.cons ⟨rfl, link⟩ matched.byteAliases))
     fun _ _ _ _ => trivial
   have into : Grows one {one with byteAliases := (name, value) :: one.byteAliases} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩
   have left := rename after (byteAliases := one.byteAliases)
     (aliases := (body.run {one with byteAliases := (name, value) :: one.byteAliases}).2.aliases)
     after.aliases fun found bytes member text shown =>

@@ -1,5 +1,7 @@
 # Follow one balance write
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 Read the named branches first. The estimates count selected passages, including context. They overlap. This is a source trace for the ordinary Ledger 10.1.0.0-rc.2 and ZKIR 4.0.0-rc.2 path. No run or receipt accompanies this trace.
 
 ## 1. Write down the intended change, about 75 lines
@@ -16,15 +18,15 @@ Read Noctium/Backend/Impact.lean at lowerWithEffectBoundaries. Entry validation 
 
 ## 3. Reconstruct the four operations, about 115 lines
 
-In Impact.lean follow appendEffectWithActivity into appendEffect at the writeCompositePath arm, then compositeWritePathOps, stateSlot and pathWriteCompositeOps. The balance map is declaration 1 counting from zero. One key leaves no parent keys. The logical plan indexes slot 1 with path retention, pushes the account key, pushes four fields for storage, then inserts at depth 2. The extra level replaces the map inside the root.
+In Noctium/Backend/Impact/GuardedEffects.lean start at appendEffectWithActivity. It calls appendEffect in Impact/AppendEffect.lean. At its writeCompositePath arm follow compositeWritePathOps, stateSlot and pathWriteCompositeOps. The balance map is declaration 1 counting from zero. One key leaves no parent keys. The logical plan indexes slot 1 with path retention, pushes the account key, pushes four fields for storage, then inserts at depth 2. The extra level replaces the map inside the root.
 
-Read Plan.nestRoot. Twelve declarations fit under the fifteen-field limit. The physical plan equals the logical plan here. Try slot 2 instead. The pending map has the same coordinate types, and both records start with equal values. Check for the presence of both keys after the operation.
+Read Plan.nestRoot in Impact/RootNesting.lean. Twelve declarations fit under the fifteen-field limit. The physical plan equals the logical plan here. Try slot 2 instead. The pending map has the same coordinate types, and both records start with equal values. Check for the presence of both keys after the operation.
 
 ## 4. Match the circuit to the plan, about 130 lines
 
 In Noctium/Backend/Zkir.lean start at lowerPrunedEntrypoint. Keep two plans in view. The return value contains the logical plan. The circuit uses the nested one. In lowerEntrypointBody, ledger reads precede plan guards, operations and the public return row.
 
-Read Impact.Op.fieldGroups and Op.fields. These four operations each take one group. Their first fields are 0x70, 0x10, 0x11 and 0x92. The last is 0x90 plus two. In Zkir.lowerLedgerOperations each group goes through bindPublicGuarded. The absent guard becomes true. lowerExpr and fieldImmediate give the last instruction exactly as JSON values, ignoring key order and whitespace.
+Read Op.fieldGroups and Op.fields in Impact/FieldGroups.lean. These four operations each take one group. Their first fields are 0x70, 0x10, 0x11 and 0x92. The last is 0x90 plus two. In Zkir.lowerLedgerOperations each group goes through bindPublicGuarded. The absent guard becomes true. lowerExpr and fieldImmediate give the last instruction exactly as JSON values, ignoring key order and whitespace.
 
     {"op":"impact","guard":"0x01","inputs":["0x92"]}
 

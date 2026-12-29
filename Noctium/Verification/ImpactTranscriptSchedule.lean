@@ -215,11 +215,12 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
 /-- The exact emitted scalar schedule agrees with the compiler field-group
 widths at every guarded ordinal, including rejection when a guard fails.
 Keyed operations rely on the supplied declared scalar key-width lookup. The plan
-must pass `checkOperands`. -/
+must pass `checkOperands`. Both sides are logical schedules. They equal the skipped counts of
+Rust for a contract with at most 15 fields, not for a nested root. -/
 theorem evaluate_nativePlanJson_agrees
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
-    (standaloneFile : _root_.Bool) (projected : Nat → Operation)
+    (standaloneFile : _root_.Bool) {file : Lean.Name} (projected : Nat → Operation)
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     {types : TypeEnv} {env : EvalEnv} (typed : TypedScalarEnv types env)
     (keyWidth : Nat → Option Nat)
@@ -236,7 +237,8 @@ theorem evaluate_nativePlanJson_agrees
         guard.validate Capabilities.scalarFragment types = .ok ()) :
     ∃ minimum, ∀ fuel, minimum ≤ fuel →
       evaluateSchedule fuel ctx env keyWidth
-          (Compiler.nativePlanJson profile contractName state ctor ep plan standaloneFile) =
+          (Compiler.nativePlanJson profile contractName state ctor ep plan
+            standaloneFile (declaration := file)) =
         (plan.operations.zipIdx.mapM (sourceGroups ctx env plan)).map List.flatten := by
   let wireItem (item : Impact.Op × Nat) : ScheduledOperation :=
     ⟨(plan.activityGuards[item.2]?.getD none).map NativeExpression.toJson, projected item.2⟩
@@ -246,7 +248,7 @@ theorem evaluate_nativePlanJson_agrees
         (NativeExpression.toJson guard).isNull = Bool.false := by
     intro guard selected
     exact ImpactExpressionSoundness.toJson_nonNull (guardsAdmitted op index inside guard selected)
-  have decoded := decode_nativePlanJson_operations profile contractName state
+  have decoded := decode_nativePlanJson_operations (file := file) profile contractName state
     ctor ep plan standaloneFile projected projects guardNonNull
   have pointwise (item : Impact.Op × Nat) (inside : item ∈ plan.operations.zipIdx) :
       ∃ minimum, ∀ fuel, minimum ≤ fuel →

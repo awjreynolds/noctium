@@ -143,6 +143,24 @@
         }
       }
     },
+    "--bin noctium-replay": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_STATE_LAYOUT_LIMITS_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/StateLayoutLimits.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      },
+      "only": [
+        "dishonest::statement::state_layout_limits::the_ledger_executes_the_first_and_last_fields_of_257_and_3375"
+      ]
+    },
     "--example sdk_pair_result_receipt_audit": {
       "reason": "No job names the tests of this example. They need no input.",
       "issue": 99
@@ -5423,6 +5441,9 @@
     "witness_host": {
       "group": "plain"
     },
+    "witness_stage_permission": {
+      "group": "plain"
+    },
     "zero_only_uint_codec": {
       "group": "emitted",
       "env": {
@@ -6010,9 +6031,10 @@
       },
       {
         "names": [
+          "grouped_call::grouped_order_finalizes_and_refuses_changed_fields",
           "grouped_call::grouped_payment_finalizes_and_refuses_changed_receipts"
         ],
-        "reason": "Needs a funded disposable ledger and the PaymentVault and PaymentTarget bundles.",
+        "reason": "Needs a funded disposable ledger and the bundles of the OrderVault and OrderTarget or the PaymentVault and PaymentTarget contracts.",
         "issue": 99,
         "startedBy": "scripts/grouped-call-localnet.sh"
       },

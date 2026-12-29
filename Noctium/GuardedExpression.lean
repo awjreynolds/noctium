@@ -1,5 +1,5 @@
 import Noctium.ExpressionNames
-import Noctium.IR
+import Noctium.IR.Expression
 
 namespace Noctium.GuardedExpression
 

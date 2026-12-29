@@ -11,9 +11,10 @@ open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseKeys ReuseTrace Re
   ReuseRuns ReuseLeaves ReuseWhole ReuseBounds
 open Noctium (bytesChunkCount bytesChunkWidth)
 
-open_lowering byteChunks encodeFixedBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (byteChunks encodeFixedBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerForeignToBytes lowerAlignedDigest lowerPersistentHash lowerToBytes32 lowerToBytes32Bytes
-  encodeBytes32 selectOperands lowerFixedByteHash rejectLowering
+  encodeBytes32 selectOperands lowerFixedByteHash rejectLowering)
 
 /-- How long the byte strings are that these rows return. Neither rule says which
 bytes a row returns. The pinned `to_bytes` returns 33 bytes for a point on
@@ -312,7 +313,7 @@ end Digits
 section Rows
 
 /-- The row behind a cached name, whether it was just emitted or found. -/
-theorem cached_row {names : List String} {key : Zkir.ExpressionKey} {row : String → Json}
+theorem cached_row {names : List String} {key : Zkir.ExpressionKey} {row : String → WrittenRow}
     (keeps : Keeps True layout names (cachedRow key row))
     (single : compound key = false ∧ position key = 0) {state : LowerState}
     (traced : Traced layout state) (below : ∀ text ∈ names, Below state.next text) :
@@ -358,8 +359,7 @@ theorem known_constrained {width : Nat} (some_ : 0 < width) (fits : width ≤ 31
     have some_ : (2 ^ (8 * width) - 1 == 0) = false := by simp; omega
     have exact_ : (2 ^ (8 * width) - 1 + 1 == 2 ^ (8 * width)) = true := by simp; omega
     simp only [constrainUnsigned, some_, log, exact_]
-    show _ ∈ (state.instructions.push _).toList
-    simp
+    exact pushed_row (before := state) (row := .row (.bits text (8 * width))) rfl
   refine .inr fun assignment accepted => ?_
   have run := row_run accepted row (by simp [isInput, opcode, instruction, field_mkObj, toJson])
   obtain ⟨x, small, same⟩ := sizes.checks.bits (readTexts assignment [text]) (8 * width) _
@@ -473,7 +473,7 @@ theorem known_selects {bit : String} (sizes : Sizes evaluate limit) :
 /-- Copies read what they copy. -/
 theorem known_copies (sizes : Sizes evaluate limit) : ∀ {values : List String}
     {state : LowerState}, Traced layout state → (∀ text ∈ values, Below state.next text) →
-      let step := (values.mapM fun value => unary "copy" value "val").run state
+      let step := (values.mapM fun value => unary .copy value).run state
       step.1.length = values.length ∧ (Loose step.2 ∨ ∀ assignment,
         Accepts evaluate assignment step.2.instructions.toList → ∀ found,
           readTexts assignment values = some found → readTexts assignment step.1 = some found)
@@ -485,15 +485,14 @@ theorem known_copies (sizes : Sizes evaluate limit) : ∀ {values : List String}
     have inside : ∀ text ∈ [value], Below state.next text := by simpa using below value (by simp)
     have keeps := keeps_copy (layout := layout) (clean := True) value
     obtain ⟨middle, grows, _⟩ := keeps.at state traced (.inr trivial) inside
-    have others : ∀ text ∈ rest, Below ((unary "copy" value "val").run state).2.next text :=
+    have others : ∀ text ∈ rest, Below ((unary .copy value).run state).2.next text :=
       fun text member => (below text (List.mem_cons_of_mem _ member)).mono grows.next
     obtain ⟨long, each⟩ := known_copies sizes middle others
-    have copies : Keeps True layout rest (rest.mapM fun value => unary "copy" value "val") :=
+    have copies : Keeps True layout rest (rest.mapM fun value => unary .copy value) :=
       Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
     have onward := (copies.at _ middle (.inr trivial) others).2.1
     refine ⟨congrArg (· + 1) long, ?_⟩
-    rcases cached_row (key := ("copy", [value], none)) (row := fun out => instruction "copy"
-        [("val", toJson value), ("output", toJson out)]) keeps (by plain_key "copy") traced inside
+    rcases cached_row (key := ("copy", [value], none)) (row := fun out => .copy value out) keeps (by plain_key "copy") traced inside
       with rejected | ⟨_, named, row⟩
     · exact .inl (.inl (rejected.grows onward))
     rcases each with loose | each
@@ -514,7 +513,7 @@ theorem known_copies (sizes : Sizes evaluate limit) : ∀ {values : List String}
 
 /-- A result row that gives a byte string of a known length. -/
 theorem sized_row {length : Nat} {names : List String} {key : Zkir.ExpressionKey}
-    {row : String → Json} {state : LowerState} (traced : Traced layout state)
+    {row : String → WrittenRow} {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ names, Below state.next text)
     (keeps : Keeps True layout names (cachedRow key row))
     (single : compound key = false ∧ position key = 0)
@@ -583,20 +582,19 @@ private theorem encode_whole (bytes : String) : encodeFixedBytes 32 bytes = (do
   simp [encodeFixedBytes]
 
 /-- The digest of any preimage, in two chunks. -/
-theorem whole_persistentHash {kind : String} {alignment : Json} {operands : List String}
+theorem whole_persistentHash {kind : String} {alignment : List Atom} {operands : List String}
     {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ operands, Below state.next text)
-    (same : persistentAlignment layout kind = alignment) :
+    (same : persistentAlignment layout kind = printed alignment) :
     let step := (lowerPersistentHash kind alignment operands).run state
     Whole step.2 32 {values := step.1, packed := true} := by
   have keeps : Keeps True layout operands (cachedRow ("persistent_hash:" ++ kind, operands, none)
-      fun out => instruction "persistent_hash" [("alignment", alignment),
-        ("inputs", toJson operands), ("output", toJson out)]) :=
+      (.digest .persistent alignment operands)) :=
     keeps_fixedRow (stem := "persistent_hash") (rest := kind) (by rfl) (by decide) (by decide)
-      (fun _ out => by rw [persistentHash_row, same]) (by
+      (fun _ out => by rw [persistentHash_row, same]; rfl) (by
         intro out name member
         have shown := mentions_instruction member
-        simp [fieldTexts, texts_string, texts_list] at shown
+        simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
         grind)
   have sized := sized_row traced below keeps
     (single_key (stem := "persistent_hash") (tagged kind "persistent_hash" (by decide)).1
@@ -611,23 +609,22 @@ theorem whole_persistentHash {kind : String} {alignment : Json} {operands : List
   exact whole
 
 /-- The digest of any preimage under one of the other algorithms. -/
-theorem whole_alignedDigest {algorithm : String} {length : Nat} {alignment : Json}
+theorem whole_alignedDigest {algorithm : Digest} {length : Nat} {alignment : List Atom}
     {operands : List String} {key : Zkir.ExpressionKey} {state : LowerState}
     (traced : Traced layout state) (below : ∀ text ∈ operands, Below state.next text)
-    (known : (algorithm, length) ∈
+    (known : (algorithm.opcode, length) ∈
       [("persistent_hash", 32), ("sha512", 64), ("keccak256", 32)])
     (single : compound key = false ∧ position key = 0)
-    (reads : ∀ out rest, keyRow layout key (out :: rest) = instruction algorithm
-      [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)]) :
+    (reads : ∀ out rest, keyRow layout key (out :: rest) = instruction algorithm.opcode
+      [("alignment", printed alignment), ("inputs", toJson operands), ("output", toJson out)]) :
     Whole ((lowerAlignedDigest algorithm length alignment operands key).run state).2 length
       ((lowerAlignedDigest algorithm length alignment operands key).run state).1 := by
   rw [alignedDigest_shape]
-  have keeps : Keeps True layout operands (cachedRow key fun out => instruction algorithm
-      [("alignment", alignment), ("inputs", toJson operands), ("output", toJson out)]) :=
+  have keeps : Keeps True layout operands (cachedRow key (.digest algorithm alignment operands)) :=
     keeps_keyRow single.1 single.2 (fun _ out => reads out []) (by
       intro out name member
       have shown := mentions_instruction member
-      simp [fieldTexts, texts_string, texts_list] at shown
+      simp [Noctium.Zkir.Row.fields, fieldTexts, texts_string, texts_list] at shown
       grind)
   have sized := sized_row traced below keeps single (length := length)
     fun out rest rows row evaluate limit sizes assignment accepted =>
@@ -636,34 +633,33 @@ theorem whole_alignedDigest {algorithm : String} {length : Nat} {alignment : Jso
     · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at known
       rcases known with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> decide
 
-private theorem whole_bytesDigest {algorithm : String} {length width : Nat} {chunks : List String}
+private theorem whole_bytesDigest {algorithm : Digest} {length width : Nat} {chunks : List String}
     {state : LowerState} (packed : chunks.length = bytesChunkCount length)
     (traced : Traced layout state) (below : ∀ text ∈ chunks.reverse, Below state.next text)
-    (known : (algorithm, width) ∈
+    (known : (algorithm.opcode, width) ∈
       [("persistent_hash", 32), ("sha512", 64), ("keccak256", 32)])
-    (member : algorithm ∈ ["persistent_hash", "sha512", "keccak256"]) :
+    (member : algorithm.opcode ∈ ["persistent_hash", "sha512", "keccak256"]) :
     let step := (lowerAlignedDigest algorithm width (bytesAlignment length) chunks.reverse
-      (algorithm, chunks.reverse, some length)).run state
+      (algorithm.opcode, chunks.reverse, some length)).run state
     Whole step.2 width step.1 := by
-  refine whole_alignedDigest traced below known (digest_single algorithm member _ _)
+  refine whole_alignedDigest traced below known (digest_single algorithm.opcode member _ _)
     fun out rest => ?_
-  have head : keyRow layout (algorithm, chunks.reverse, some length) (out :: rest) =
-      keyRow layout (algorithm, chunks.reverse, some length) [out] := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl
+  have head : keyRow layout (algorithm.opcode, chunks.reverse, some length) (out :: rest) =
+      keyRow layout (algorithm.opcode, chunks.reverse, some length) [out] := by
+    cases algorithm <;> simp only [Digest.opcode]
     · read_plain_key "persistent_hash"
       rfl
     · read_plain_key "sha512"
       rfl
     · read_plain_key "keccak256"
       rfl
-  rw [head, digest_row layout out _ algorithm member,
+  rw [head, digest_row layout out _ algorithm.opcode member,
     digestAlignment_bytes _ _ _ (by simpa using packed)]
 
-theorem whole_fixedByteHash {algorithm : String} {length width : Nat} {value : ByteOperands}
+theorem whole_fixedByteHash {algorithm : Digest} {length width : Nat} {value : ByteOperands}
     {state : LowerState} (traced : Traced layout state)
     (below : ∀ text ∈ value.values, Below state.next text)
-    (known : (algorithm, width) ∈
+    (known : (algorithm.opcode, width) ∈
       [("persistent_hash", 32), ("sha512", 64), ("keccak256", 32)]) :
     Whole ((lowerFixedByteHash algorithm length width value).run state).2 width
       ((lowerFixedByteHash algorithm length width value).run state).1 := by
@@ -672,13 +668,11 @@ theorem whole_fixedByteHash {algorithm : String} {length width : Nat} {value : B
   have held : ∀ text ∈ ((byteChunks length value).run state).1.reverse,
       Below ((byteChunks length value).run state).2.next text := fun text member =>
     held text (List.mem_reverse.mp member)
-  have member : algorithm ∈ ["persistent_hash", "sha512", "keccak256"] := by
-    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at known
-    rcases known with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> simp
+  have member := digest_known algorithm
   rcases byteChunks_count length value state with rejected | packed
   · refine .inl (.inl (rejected.grows ?_))
     exact ((keeps_alignedDigest (layout := layout) (clean := False) algorithm width _ _ _
-      (digest_single algorithm member _ _) fun never => never.elim).at _ middle (.inl rejected)
+      (digest_single algorithm.opcode member _ _) fun never => never.elim).at _ middle (.inl rejected)
         held).2.1
   · exact whole_bytesDigest packed middle held known member
 
@@ -687,8 +681,7 @@ theorem loose_foreign (kind : Foreign.Kind) {text : String} {state : LowerState}
     (traced : Traced layout state) (below : Below state.next text) :
     Loose ((lowerForeignToBytes kind text).run state).2 := by
   let key : Zkir.ExpressionKey := ("foreign_to_bytes:" ++ kind.nativeName, [text], none)
-  let row := fun (out : String) =>
-    instruction "to_bytes" [("input", toJson text), ("output", toJson out)]
+  let row : String → WrittenRow := .toBytes text
   have keeps : Keeps True layout [text] (cachedRow key row) := by keep
   obtain ⟨middle, _, held⟩ := keeps.at state traced (.inr trivial) (by simpa using below)
   have member : (key, ((cachedRow key row).run state).1) ∈
@@ -758,42 +751,43 @@ theorem Gives.rejected {message : String} {next : Unit → StateM LowerState Byt
   exact .inl (.inl (refused.grows (tail.at _ middle (.inl refused) fun text member =>
     (below text member).mono grows.next).2.1))
 
-theorem gives_persistentHash {kind : String} {alignment : Json} {operands : List String}
-    (same : persistentAlignment layout kind = alignment) :
+theorem gives_persistentHash {kind : String} {alignment : List Atom} {operands : List String}
+    (same : persistentAlignment layout kind = printed alignment) :
     Gives layout operands 32 (do
       return {values := ← lowerPersistentHash kind alignment operands, packed := true}) :=
   fun _ traced below => whole_persistentHash traced below same
 
-theorem gives_sha512Fab {fingerprint : String} {alignment : Json} {operands : List String}
-    (same : layout ("fab:" ++ fingerprint) = alignment) :
-    Gives layout operands 64 (lowerAlignedDigest "sha512" 64 alignment operands
+theorem gives_sha512Fab {fingerprint : String} {alignment : List Atom} {operands : List String}
+    (same : layout ("fab:" ++ fingerprint) = printed alignment) :
+    Gives layout operands 64 (lowerAlignedDigest .sha512 64 alignment operands
       ("sha512_fab:" ++ fingerprint, operands, none)) := fun _ traced below =>
-  whole_alignedDigest traced below (by simp) (by tagged_key "sha512_fab" fingerprint)
+  whole_alignedDigest traced below (by simp [Digest.opcode]) (by tagged_key "sha512_fab" fingerprint)
     fun out rest => by
       read_key "sha512_fab" fingerprint
       rw [same]
       rfl
 
-theorem gives_keccak256Fab {fingerprint : String} {alignment : Json} {operands : List String}
-    (same : layout ("fab:" ++ fingerprint) = alignment) :
-    Gives layout operands 32 (lowerAlignedDigest "keccak256" 32 alignment operands
+theorem gives_keccak256Fab {fingerprint : String} {alignment : List Atom} {operands : List String}
+    (same : layout ("fab:" ++ fingerprint) = printed alignment) :
+    Gives layout operands 32 (lowerAlignedDigest .keccak256 32 alignment operands
       ("keccak256_fab:" ++ fingerprint, operands, none)) := fun _ traced below =>
-  whole_alignedDigest traced below (by simp) (by tagged_key "keccak256_fab" fingerprint)
+  whole_alignedDigest traced below (by simp [Digest.opcode]) (by tagged_key "keccak256_fab" fingerprint)
     fun out rest => by
       read_key "keccak256_fab" fingerprint
       rw [same]
       rfl
 
 theorem gives_pointDigest {operands : List String} (five : operands.length = 5) :
-    Gives layout operands 32 (lowerAlignedDigest "keccak256" 32 pointAlignment operands
+    Gives layout operands 32 (lowerAlignedDigest .keccak256 32 pointAlignment operands
       ("keccak256", operands, some 96)) := fun _ traced below => by
-  refine whole_alignedDigest traced below (by simp) (digest_single "keccak256" (by decide) _ _)
+  refine whole_alignedDigest traced below (by simp [Digest.opcode]) (digest_single "keccak256" (by decide) _ _)
     fun out rest => ?_
   have head : keyRow layout ("keccak256", operands, some 96) (out :: rest) =
       keyRow layout ("keccak256", operands, some 96) [out] := by
     read_plain_key "keccak256"
     rfl
   rw [head, digest_row layout out _ "keccak256" (by decide), digestAlignment_point _ five]
+  rfl
 
 end Gives
 

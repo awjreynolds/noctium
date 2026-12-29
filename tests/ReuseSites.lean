@@ -13,7 +13,7 @@ open ReuseSemantics ReuseLeaves ReusePacking ReuseWhole ReuseBounds ReuseNarrow 
 open ReuseCompiled (fabLayout)
 open ShippedRewrites (defaultRewrites rewrittenRows)
 
-open_lowering lowerBytes lowerFixedSlice lowerFixedByteAt packBytes
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerFixedSlice lowerFixedByteAt packBytes)
 
 /-- Eight leaves of a widened byte. No row checks a leaf again. -/
 private def leaves : Expr (.bytes 8) :=

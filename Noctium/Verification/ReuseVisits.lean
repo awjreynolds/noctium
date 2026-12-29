@@ -9,8 +9,8 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseProgram
   ReuseCompiled ReuseSites ReuseShipped ReuseWhole ReuseAdds
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
-  lowerBytes32VectorFields lowerNativeVectorFields rejectLowering
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+  lowerBytes32VectorFields lowerNativeVectorFields rejectLowering)
 
 macro_rules | `(tactic| adds_known) => `(tactic| exact adds_lowerExpr _)
 macro_rules | `(tactic| adds_known) => `(tactic| exact adds_lowerBytes _)

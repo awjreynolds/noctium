@@ -43,7 +43,7 @@ private def exercise (x seed : Fin 256) : Except String Unit := do
   let actual ← replayInvocation {} 4096 ctx inv (inputs x seed)
   let report := expected x seed
   let obs := actual.execution
-  unless actual.matchesRecordedSource && actual.completeInputs == report.completeInputs &&
+  unless actual.completeInputs == report.completeInputs &&
       obs.result == report.execution.result && obs.cursor == report.execution.cursor &&
       obs.tape == report.execution.tape && obs.journal.isEmpty && obs.stagedState.isEmpty do
     throw "record and replay disagree with expected execution or bound slots"

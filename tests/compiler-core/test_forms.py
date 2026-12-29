@@ -1,11 +1,13 @@
 """Run with python3 tests/compiler-core/test_forms.py."""
 
+from collections import Counter
 import contextlib
 import io
 import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -49,7 +51,7 @@ class Forms(unittest.TestCase):
     def test_right_operands_change_one_at_a_time(self):
         name = "secp256k1EcdsaVerify( <nlexpr> , <nlexpr> , <nlexpr> , <nlexpr> )"
         cases = script["assignments"](FORMS[name], "core")
-        right = ("digest", "ks", "ks", "kp")
+        right = ("digest", "ks", "kt", "kp")
         self.assertIn(right, cases)
         for index in range(4):
             self.assertIn((*right[:index], "small", *right[index + 1:]), cases)
@@ -61,6 +63,56 @@ class Forms(unittest.TestCase):
         self.assertEqual(counts[0], counts[1])
         self.assertTrue(any("then sub(small, small) else" in line
                             for line in script["case_lines"](FORMS[words], "core")))
+
+    def rows(self):
+        for name, parts in FORMS.items():
+            for frontend in script["FRONTENDS"]:
+                for line in script["case_lines"](parts, frontend):
+                    yield name, re.sub(r" case\d+ ", " ", line)
+
+    def test_no_two_rows_are_the_same_case(self):
+        rows = [" ".join(line.split()) for _, line in self.rows()]
+        repeated = [row for row, count in Counter(rows).items() if count > 1]
+        self.assertEqual(repeated, [])
+
+    def test_lean_reads_each_row_as_the_form_in_its_label(self):
+        values = sorted({(name, line.split(" := ", 1)[1]) for name, line in self.rows()
+                         if " read_as " not in line})
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            rows, kinds = Path(directory) / "rows", Path(directory) / "kinds"
+            rows.write_text("\n".join(value for _, value in values))
+            source = (ROOT / "tests/compiler-core/FormKinds.lean.in").read_text()
+            path = Path(directory) / "FormKinds.lean"
+            path.write_text(source.replace("ROWS", str(rows)).replace("KINDS", str(kinds)))
+            result = subprocess.run(["lake", "env", "lean", path], cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            found = kinds.read_text().splitlines()
+        self.assertEqual(len(found), len(values))
+        read = {}
+        for (name, _), kind in zip(values, found):
+            read.setdefault(name, set()).add(kind)
+        self.assertEqual({name: kinds for name, kinds in read.items() if len(kinds) != 1}, {})
+        self.assertEqual(len({kind for kinds in read.values() for kind in kinds}), len(FORMS))
+
+    def test_the_chosen_reading_reaches_lean(self):
+        cases = ("authored_form name () := none(FormCases.Score) read_as ident\n"
+                 "authored_form type () := none(FormCases.Score) read_as nltype\n")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            work = Path(directory).relative_to(ROOT)
+            name, kind = script["planted_records"](work, cases)
+        self.assertIn("unsupported readable witness expression", json.dumps(name["records"]))
+        self.assertTrue(kind["files"])
+
+    def test_lists_reach_each_limit_and_one_more(self):
+        name = next(name for name in FORMS if name.startswith("transientHashNativeVector"))
+        lengths = {case[0].count("number") for case in script["assignments"](FORMS[name], "core")}
+        self.assertLessEqual({32, 33, 1024, 1025}, lengths)
+
+    def test_no_signature_uses_a_name_twice(self):
+        for head, bases in script["RIGHT"].items():
+            if "Verify" in head:
+                for base in bases:
+                    self.assertEqual(len(set(base)), len(base), head)
 
     def test_differences(self):
         before = {"a": [1], "b": [2], "c": [3]}
@@ -89,6 +141,15 @@ class Forms(unittest.TestCase):
         self.assertNotEqual(first, inventory({"other.zkir": b"A"}))
         self.assertNotEqual(first, inventory({"part/case0.zkir": b"A"}))
         self.assertEqual(first, inventory({"case0.zkir": b"A"}))
+
+    def test_an_operand_that_is_never_accepted_is_reported(self):
+        accepted, refused = {"files": {"a": "1"}}, {"files": {}}
+        names = [*script["TYPES"], *script["TWINS"], *script["ONLY"]["core"]]
+        cases = {f"core_form {name}": accepted for name in names}
+        check = script["unusable_operands"]
+        self.assertEqual(check({"core <ident>": cases}), [])
+        found = check({"core <ident>": {**cases, "core_form score": refused}})
+        self.assertEqual(found, ["core score: no case with this operand can be accepted"])
 
     def outcome(self, found, expected, *options, full=None):
         with tempfile.TemporaryDirectory() as directory:
@@ -120,6 +181,23 @@ class Forms(unittest.TestCase):
             self.assertIn("missing core add(", result)
         for result in self.outcome({}, {}, "--only", "^absent"):
             self.assertIn("no form", result)
+
+    def test_an_empty_selection_writes_nothing(self):
+        accepted = {"core add(": {"case": {"files": {"case.zkir": "1"}, "records": []}}}
+        for mode in ("--record", "--update"):
+            for found in ({}, accepted):
+                with self.subTest(mode=mode, found=bool(found)), \
+                        tempfile.TemporaryDirectory() as directory:
+                    target = Path(directory) / "kept.json"
+                    target.write_text("kept")
+                    arguments = ["compare-forms.py", mode, *([str(target)] * (mode == "--record"))]
+                    patched = {"run_all": lambda jobs, only: found, "BASELINE": target}
+                    refused = contextlib.nullcontext() if found else \
+                        self.assertRaisesRegex(SystemExit, "no form matches")
+                    with mock.patch.dict(script["main"].__globals__, patched), \
+                            mock.patch("sys.argv", arguments), refused:
+                        script["main"]()
+                    self.assertEqual(target.read_text() == "kept", not found)
 
     def test_an_empty_record_is_no_agreement(self):
         accepted = {"core add(": {"case": {"files": {"case.zkir": "1"}, "records": []}}}

@@ -26,6 +26,7 @@ DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control,
 REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
 REPLAY_RECEIPT_SHA256 = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-registrations")["sdk-scalar-registration-replay"]
 REPLAY_FILENAME = "replay.json"
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 INPUTS = {
     RETAINED: REPORT,
     "proofs/SDKScalarRegistrationModel.lean":
@@ -58,6 +59,7 @@ def check_file(path, pin):
 
 
 def check_inputs(root, artifacts):
+    PARTS["check_parts"](root, INPUTS)
     BODY["check_inputs"](root)
     AGREEMENT["check_inputs"](root)
     for path, pin in INPUTS.items():

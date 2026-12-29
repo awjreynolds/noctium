@@ -282,6 +282,184 @@ pub struct Runtime {
     retained_journal_digest: Option<String>,
     completed_cas: Option<(bool, String)>,
 }
+fn validate_context_limits(
+    context: &Context,
+    private_inputs: &BTreeMap<String, String>,
+    registry: Option<&Registry>,
+) -> Result<()> {
+    require(
+        context.protocol_version == PROTOCOL_VERSION && identifier(&context.namespace),
+        Error::Descriptor,
+    )?;
+    require(
+        context.capabilities.len() <= 32
+            && context.operations.len() <= 32
+            && context.providers.len() <= 32,
+        Error::Limit,
+    )?;
+    let max_requests = if registry.is_some() {
+        MAX_TYPED_REQUESTS
+    } else {
+        MAX_LEGACY_REQUESTS
+    };
+    require(
+        context.limits.requests > private_inputs.len()
+            && context.limits.requests <= max_requests
+            && context.limits.writes > 0
+            && context.limits.writes <= 64
+            && context.limits.private_bytes >= 1024
+            && context.limits.private_bytes <= MAX_PRIVATE_BYTES,
+        Error::Limit,
+    )
+}
+
+fn validate_capabilities(context: &Context) -> Result<()> {
+    let mut names = BTreeSet::new();
+    for capability in &context.capabilities {
+        require(
+            identifier(&capability.id)
+                && names.insert(capability.id.clone())
+                && capability.namespace == context.namespace
+                && key(&capability.key_prefix, true)
+                && !capability.operations.is_empty()
+                && capability.operations.len() <= 32,
+            Error::Descriptor,
+        )?;
+        let mut operations = BTreeSet::new();
+        for name in &capability.operations {
+            require(
+                operation(name) && operations.insert(name),
+                Error::Descriptor,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_operations(context: &Context, registry: Option<&Registry>) -> Result<()> {
+    let mut names = BTreeSet::new();
+    for descriptor in &context.operations {
+        require(
+            operation(&descriptor.operation)
+                && !matches!(descriptor.operation.as_str(), STAGE | CAS)
+                && names.insert(descriptor.operation.clone())
+                && descriptor.argument_schema.len() <= 8
+                && (typed_token_valid(&descriptor.result_schema, registry)
+                    || (registry.is_some()
+                        && descriptor.operation == READ
+                        && descriptor.result_schema == SOURCE_CELL_TYPE)),
+            Error::Descriptor,
+        )?;
+        for (name, ty) in &descriptor.argument_schema {
+            require(
+                identifier(name) && (ty == "Key" || typed_token_valid(ty, registry)),
+                Error::Descriptor,
+            )?;
+        }
+        if descriptor.operation == READ {
+            require(
+                descriptor.argument_schema == BTreeMap::from([("key".into(), "Key".into())]),
+                Error::Descriptor,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_providers(
+    runtime: &Runtime,
+    private_inputs: &BTreeMap<String, String>,
+    typed_inputs: &BTreeSet<String>,
+    registry: Option<&Registry>,
+) -> Result<()> {
+    let mut names = BTreeSet::new();
+    for provider in &runtime.context.providers {
+        validate_provider(
+            runtime,
+            provider,
+            private_inputs,
+            typed_inputs,
+            registry,
+            &mut names,
+        )?;
+    }
+    require(
+        typed_inputs.iter().all(|input| names.contains(input)),
+        Error::Descriptor,
+    )
+}
+
+fn validate_provider(
+    runtime: &Runtime,
+    provider: &Provider,
+    private_inputs: &BTreeMap<String, String>,
+    typed_inputs: &BTreeSet<String>,
+    registry: Option<&Registry>,
+    names: &mut BTreeSet<String>,
+) -> Result<()> {
+    let descriptor = runtime.descriptor(&provider.operation)?;
+    let typed_read = typed_inputs.contains(&provider.input) && provider.operation == READ;
+    let typed_arguments_valid = if typed_read {
+        descriptor.argument_schema == BTreeMap::from([("key".into(), "Key".into())])
+            && provider.arguments.len() == 1
+            && provider
+                .arguments
+                .get("key")
+                .and_then(Json::as_str)
+                .is_some_and(|value| key(value, false))
+    } else if typed_inputs.contains(&provider.input) {
+        provider.arguments.is_empty()
+    } else {
+        provider.arguments.len() == descriptor.argument_schema.len()
+    };
+    require(
+        names.insert(provider.input.clone())
+            && private_inputs.contains_key(&provider.input)
+            && typed_arguments_valid,
+        Error::Descriptor,
+    )?;
+    require(
+        private_inputs[&provider.input] == descriptor.result_schema
+            && (descriptor.result_schema != SOURCE_CELL_TYPE || typed_read)
+            && typed_arguments_valid,
+        Error::Descriptor,
+    )?;
+    runtime.grant(&provider.capability, &provider.operation, None)?;
+    if typed_inputs.contains(&provider.input) {
+        if typed_read {
+            let value = provider.arguments["key"]
+                .as_str()
+                .ok_or(Error::Descriptor)?;
+            runtime.grant(&provider.capability, &provider.operation, Some(value))?;
+        }
+        return Ok(());
+    }
+    validate_provider_arguments(runtime, provider, descriptor, registry)
+}
+
+fn validate_provider_arguments(
+    runtime: &Runtime,
+    provider: &Provider,
+    descriptor: &Operation,
+    registry: Option<&Registry>,
+) -> Result<()> {
+    for (name, ty) in &descriptor.argument_schema {
+        let value = provider.arguments.get(name).ok_or(Error::Descriptor)?;
+        if ty == "Key" {
+            let value = value.as_str().ok_or(Error::Descriptor)?;
+            require(key(value, false), Error::Descriptor)?;
+            runtime.grant(&provider.capability, &provider.operation, Some(value))?;
+        } else if let Some(registry) = registry {
+            registry
+                .validate(ty, value)
+                .map_err(|_| Error::Descriptor)?;
+        } else {
+            input_value(ty, value).map_err(|_| Error::Descriptor)?;
+        }
+    }
+    Ok(())
+}
+
 impl Runtime {
     pub fn new(
         context: Context,
@@ -338,75 +516,11 @@ impl Runtime {
         registry: Option<&Registry>,
         typed_inputs: &BTreeSet<String>,
     ) -> Result<Self> {
-        require(
-            context.protocol_version == PROTOCOL_VERSION && identifier(&context.namespace),
-            Error::Descriptor,
-        )?;
-        require(
-            context.capabilities.len() <= 32
-                && context.operations.len() <= 32
-                && context.providers.len() <= 32,
-            Error::Limit,
-        )?;
-        let max_requests = if registry.is_some() {
-            MAX_TYPED_REQUESTS
-        } else {
-            MAX_LEGACY_REQUESTS
-        };
-        require(
-            context.limits.requests > private_inputs.len()
-                && context.limits.requests <= max_requests
-                && context.limits.writes > 0
-                && context.limits.writes <= 64
-                && context.limits.private_bytes >= 1024
-                && context.limits.private_bytes <= MAX_PRIVATE_BYTES,
-            Error::Limit,
-        )?;
+        validate_context_limits(&context, private_inputs, registry)?;
         let lifecycle = Lifecycle::new(context.attempt_id.clone(), context.base_revision.clone())
             .map_err(|_| Error::Descriptor)?;
-        let mut names = BTreeSet::new();
-        for capability in &context.capabilities {
-            require(
-                identifier(&capability.id)
-                    && names.insert(capability.id.clone())
-                    && capability.namespace == context.namespace
-                    && key(&capability.key_prefix, true)
-                    && !capability.operations.is_empty()
-                    && capability.operations.len() <= 32,
-                Error::Descriptor,
-            )?;
-            let mut ops = BTreeSet::new();
-            for name in &capability.operations {
-                require(operation(name) && ops.insert(name), Error::Descriptor)?;
-            }
-        }
-        names.clear();
-        for descriptor in &context.operations {
-            require(
-                operation(&descriptor.operation)
-                    && !matches!(descriptor.operation.as_str(), STAGE | CAS)
-                    && names.insert(descriptor.operation.clone())
-                    && descriptor.argument_schema.len() <= 8
-                    && (typed_token_valid(&descriptor.result_schema, registry)
-                        || (registry.is_some()
-                            && descriptor.operation == READ
-                            && descriptor.result_schema == SOURCE_CELL_TYPE)),
-                Error::Descriptor,
-            )?;
-            for (name, ty) in &descriptor.argument_schema {
-                require(
-                    identifier(name) && (ty == "Key" || typed_token_valid(ty, registry)),
-                    Error::Descriptor,
-                )?;
-            }
-            if descriptor.operation == READ {
-                require(
-                    descriptor.argument_schema == BTreeMap::from([("key".into(), "Key".into())]),
-                    Error::Descriptor,
-                )?;
-            }
-        }
-        names.clear();
+        validate_capabilities(&context)?;
+        validate_operations(&context, registry)?;
         let runtime = Self {
             context,
             lifecycle,
@@ -421,70 +535,7 @@ impl Runtime {
             completed_cas: None,
         };
         runtime.grant(&runtime.context.commit_capability, CAS, None)?;
-        for provider in &runtime.context.providers {
-            let descriptor = runtime.descriptor(&provider.operation)?;
-            let typed_read = typed_inputs.contains(&provider.input) && provider.operation == READ;
-            let typed_provider_arguments_valid = if typed_read {
-                descriptor.argument_schema == BTreeMap::from([("key".into(), "Key".into())])
-                    && provider.arguments.len() == 1
-                    && provider
-                        .arguments
-                        .get("key")
-                        .and_then(Json::as_str)
-                        .is_some_and(|value| key(value, false))
-            } else if typed_inputs.contains(&provider.input) {
-                provider.arguments.is_empty()
-            } else {
-                provider.arguments.len() == descriptor.argument_schema.len()
-            };
-            require(
-                names.insert(provider.input.clone())
-                    && private_inputs.contains_key(&provider.input)
-                    && typed_provider_arguments_valid,
-                Error::Descriptor,
-            )?;
-            require(
-                private_inputs[&provider.input] == descriptor.result_schema
-                    && (descriptor.result_schema != SOURCE_CELL_TYPE || typed_read)
-                    && if typed_inputs.contains(&provider.input) {
-                        typed_provider_arguments_valid
-                    } else {
-                        provider.arguments.len() == descriptor.argument_schema.len()
-                    },
-                Error::Descriptor,
-            )?;
-            runtime.grant(&provider.capability, &provider.operation, None)?;
-            if typed_inputs.contains(&provider.input) {
-                if typed_read {
-                    let value = provider.arguments["key"]
-                        .as_str()
-                        .ok_or(Error::Descriptor)?;
-                    runtime.grant(&provider.capability, &provider.operation, Some(value))?;
-                }
-                continue;
-            }
-            for (name, ty) in &descriptor.argument_schema {
-                let value = provider.arguments.get(name).ok_or(Error::Descriptor)?;
-                if ty == "Key" {
-                    let value = value.as_str().ok_or(Error::Descriptor)?;
-                    require(key(value, false), Error::Descriptor)?;
-                    runtime.grant(&provider.capability, &provider.operation, Some(value))?;
-                } else {
-                    if let Some(registry) = registry {
-                        registry
-                            .validate(ty, value)
-                            .map_err(|_| Error::Descriptor)?;
-                    } else {
-                        input_value(ty, value).map_err(|_| Error::Descriptor)?;
-                    }
-                }
-            }
-        }
-        require(
-            typed_inputs.iter().all(|input| names.contains(input)),
-            Error::Descriptor,
-        )?;
-        // Bound the retained descriptor/argument envelope as well as later journal exports.
+        validate_providers(&runtime, private_inputs, typed_inputs, registry)?;
         require(
             runtime.private_size()? <= runtime.context.limits.private_bytes,
             Error::Limit,
@@ -628,6 +679,56 @@ impl Runtime {
         arguments: &Json,
         registry: &Registry,
     ) -> Result<Option<Json>> {
+        self.validate_typed_request(input, signature, registry)?;
+        Self::validate_typed_arguments(
+            signature,
+            arguments,
+            registry,
+            self.context.limits.private_bytes,
+        )?;
+        if let Some(key) = &signature.private_key {
+            self.grant(&signature.capability, &signature.operation, Some(key))?;
+        }
+        self.grant(&signature.capability, &signature.operation, None)?;
+        self.count_request()?;
+        self.pending = Some(Pending::TypedProvider {
+            id,
+            input: input.to_owned(),
+            signature: signature.clone(),
+            arguments: arguments.clone(),
+        });
+        if self.private_size()? > self.context.limits.private_bytes {
+            self.pending = None;
+            return Err(Error::Limit);
+        }
+        let args = signature
+            .parameters
+            .iter()
+            .map(|parameter| {
+                json!({
+                    "name": parameter.name,
+                    "type": parameter.type_token,
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(Some(json!({
+            "protocolVersion": 2,
+            "requestId": id.to_string(),
+            "attemptId": self.lifecycle.attempt_id(),
+            "name": signature.name,
+            "operation": signature.operation,
+            "capability": signature.capability,
+            "schema": signature.result_type,
+            "arguments": args,
+        })))
+    }
+
+    fn validate_typed_request(
+        &self,
+        input: &str,
+        signature: &WitnessSignature,
+        registry: &Registry,
+    ) -> Result<()> {
         require(
             self.lifecycle.phase() == Phase::Open && self.pending.is_none(),
             Error::State,
@@ -692,56 +793,34 @@ impl Runtime {
             }) && names.len() == expected_parameters,
             Error::Descriptor,
         )?;
+        Ok(())
+    }
+    fn validate_typed_arguments(
+        signature: &WitnessSignature,
+        arguments: &Json,
+        registry: &Registry,
+        private_byte_limit: usize,
+    ) -> Result<()> {
         require(
-            json_length(arguments).map_err(|_| Error::Response)?
-                <= self.context.limits.private_bytes,
+            json_length(arguments).map_err(|_| Error::Response)? <= private_byte_limit,
             Error::Limit,
         )?;
         let object = arguments.as_object().ok_or(Error::Response)?;
         require(
             object.len() == signature.parameters.len()
-                && object.keys().all(|name| names.contains(name.as_str())),
+                && object.keys().all(|name| {
+                    signature
+                        .parameters
+                        .iter()
+                        .any(|parameter| parameter.name == *name)
+                }),
             Error::Response,
         )?;
         for parameter in &signature.parameters {
             let value = object.get(&parameter.name).ok_or(Error::Response)?;
             validate_witness_argument(&parameter.type_token, value, registry)?;
         }
-        if let Some(key) = &signature.private_key {
-            self.grant(&signature.capability, &signature.operation, Some(key))?;
-        }
-        self.grant(&signature.capability, &signature.operation, None)?;
-        self.count_request()?;
-        self.pending = Some(Pending::TypedProvider {
-            id,
-            input: input.to_owned(),
-            signature: signature.clone(),
-            arguments: arguments.clone(),
-        });
-        if self.private_size()? > self.context.limits.private_bytes {
-            self.pending = None;
-            return Err(Error::Limit);
-        }
-        let args = signature
-            .parameters
-            .iter()
-            .map(|parameter| {
-                json!({
-                    "name": parameter.name,
-                    "type": parameter.type_token,
-                })
-            })
-            .collect::<Vec<_>>();
-        Ok(Some(json!({
-            "protocolVersion": 2,
-            "requestId": id.to_string(),
-            "attemptId": self.lifecycle.attempt_id(),
-            "name": signature.name,
-            "operation": signature.operation,
-            "capability": signature.capability,
-            "schema": signature.result_type,
-            "arguments": args,
-        })))
+        Ok(())
     }
 
     #[expect(
@@ -1276,3 +1355,6 @@ impl Drop for Runtime {
         self.clear_writes();
     }
 }
+
+#[cfg(test)]
+mod input_tests;

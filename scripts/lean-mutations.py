@@ -1,10 +1,13 @@
 import argparse
+import json
 import os
 import runpy
 import tempfile
 from pathlib import Path
 
+import helper_mutations
 import impact_mutation_cases
+import zkir_mutation_cases
 import lean_answer
 from lean_mutation_result import classify, library_stop, load_checks, load_library, load_secondary, load_silent
 
@@ -21,6 +24,12 @@ def group(prefix, module, cases, suite=None):
         key = f"{prefix}{i}"
         suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
         faults[key] = fault(module, *case)
+
+
+def divided(parts):
+    """Name the part of a divided module that holds each case."""
+    return [(old, new, context, part) for part, cases in parts
+            for old, new, context in ((*case, None)[:3] for case in cases)]
 
 
 group("privacy", "Disclosure", [
@@ -177,35 +186,10 @@ group("field", "Field", [
     (">=", ">", "if value «HERE» modulus then throw \"noncanonical Native field encoding\""),
     (">= modulus", ">= modulus - 1", "if value «HERE» then throw \"noncanonical Native field encoding\""),
 ])
-for prefix, (suite, cases) in impact_mutation_cases.CASES.items():
-    group(prefix, "Backend/Impact", cases, suite)
-group("zkops", "Backend/Zkir", [
-    ("(\"a\", toJson a), (\"b\", toJson b)", "(\"a\", toJson b), (\"b\", toJson a)", "emit op [«HERE», (\"output\", toJson output)]"),
-    ("(op, [a, b]", "(\"\", [a, b]"),
-    ("[a, b]", "[a]"),
-    ("toJson yes", "toJson no", "emit \"cond_select\" [(\"bit\", toJson bit), (\"a\", «HERE»),"),
-    ("\"cond_select\"", "\"select\"", "emit «HERE» [(\"bit\", toJson bit), (\"a\", toJson yes),"),
-    ("domain, a, b", "domain, b, a", "emit \"transient_hash\" [(\"inputs\", toJson [fieldImmediate «HERE»]),"),
-    ("fieldImmediate domain, ", "", "let key : ExpressionKey := (\"transient_hash\", [«HERE»a, b], none)"),
-    (", a, b]", ", a]", "let key : ExpressionKey := (\"transient_hash\", [fieldImmediate domain«HERE», none)"),
-    ("fieldImmediate n", "fieldImmediate (n % 128)", "| .uint _ n => pure («HERE»)"),
-    ("fieldImmediate domain, ", "", "emit \"transient_hash\" [(\"inputs\", toJson [«HERE»a, b]),"),
-    ("toJson value", "toJson (\"0x01\" : String)", "emit \"assert\" [(\"cond\", «HERE»)]"),
-    ("toJson values", "toJson values.reverse", "emit \"impact\" [(\"guard\", toJson (← lowerExpr guard)), (\"inputs\", «HERE»)]"),
-    ("activityJson", "Json.null", "(\"guard\", «HERE»),\n            (\"type\", nativeType), (\"output\", toJson output)]\n          constrainType ty output"),
-    ("values.reverse", "values", "(scalarRead.name, {values := «HERE», packed := true}) :: state.byteAliases}"),
-], "Zkir")
-group("zkbytes", "Backend/Zkir", [
-    ("% 256", "% 255"),
-    ("/ 256", "/ 255"),
-    ("byte / 16", "byte % 16"),
-    (".reverse", "", "pure value.values«HERE»[index]!"),
-    ("length - 1 - index", "length - 1"),
-    ("* 31", "* 30", "packBytes ((value.values.drop ((Noctium.bytesChunkCount length - 1 - index) «HERE»)).take 31)"),
-    ("≥", ">", "if index «HERE» Noctium.bytesChunkCount length then"),
-    ("!=", "<", "if value.values.length «HERE» Noctium.bytesChunkCount length then"),
-    ("index ≥", "index + 1 ≥", "if «HERE» Noctium.bytesChunkCount length then"),
-], "Zkir")
+for prefix, (suite, module, cases) in impact_mutation_cases.CASES.items():
+    group(prefix, module, cases, suite)
+group("zkops", "Backend/Zkir", divided(zkir_mutation_cases.OPERATIONS), "Zkir")
+group("zkbytes", "Backend/Zkir", divided(zkir_mutation_cases.BYTES), "Zkir")
 
 
 frontend_suites = {}
@@ -217,16 +201,9 @@ def frontend_group(prefix, module, suite, cases):
         frontend_suites[f"{prefix}{i}"] = suite
 
 
-frontend_group("frontNames", "Helpers", "Helpers", [
-    ("declaration.name == name", "true", "declaration.id.scope == scope && «HERE» &&"),
-    ("declaration.id.scope == scope", "true"),
-    ("arguments.length == declaration.parameters.length", "true", "declaration.id.scope == scope && declaration.name == name &&\n    «HERE» &&"),
-    ("subtype actual target", "true"),
-    ("resolveWithLimits {} program", "resolveWithLimits {} {program with scopes := program.scopes.map fun s => {s with values := []}}"),
-])
 frontend_group("frontState", "Frontend/Core", "Frontend", [
     ("startsWith \"sealed\" state", "_root_.Bool.false"),
-    ("if isSealed", "if _root_.Bool.false"),
+    ("if isSealed", "if _root_.Bool.false", None, "Frontend/Core/LongList"),
     ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
     ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then"),
     ("entryNames", "[]", "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        checkEntryName «HERE» id"),
@@ -244,16 +221,6 @@ frontend_group("frontEvents", "Frontend/Core", "GuardedSpendEvent", [
     ("concatenateEventFields encoded", "concatenateEventFields encoded.reverse"),
     ("(kind.fields.lookup key).isSome", "_root_.Bool.true"),
     ("(values.lookup key).isSome", "_root_.Bool.false"),
-])
-frontend_group("frontCalls", "Frontend/Core", "Frontend", [
-    ("$address $entryPointHash", "$entryPointHash $address"),
-    ("hash operation", "hash \"\""),
-])
-frontend_group("frontInterface", "Frontend/Core", "ContractInterfaces", [
-    ("sameCallInterfaceShape expected actual", "_root_.Bool.true"),
-    ("methods.any (·.operation == operationName)", "_root_.Bool.false"),
-    ("argumentCount ≤ 256", "_root_.Bool.true"),
-    ("resultCount ≤ maxEntrypointReturnFields", "_root_.Bool.true"),
 ])
 frontend_group("frontTokens", "Frontend/Core", "Frontend", [
     ("mintShielded", "mintUnshielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)"),
@@ -294,12 +261,6 @@ frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
 ])
 
 
-frontend_group("frontSeals", "Helpers", "Initialization", [
-    ("write && state.sealed", "false", "if «HERE» then fail span s!\"sealed state '{name}' cannot be written\"\n  | _ => fail span s!\"state '{name}' is not a scalar cell\""),
-])
-frontend_group("frontMapSeal", "Helpers", "SealedMapConstructor", [
-    ("write && state.sealed", "false", "fail span s!\"ledger map '{name}' type mismatch\"\n  if «HERE» then fail span s!\"sealed state '{name}' cannot be written\""),
-])
 frontend_group("frontCheckpoint", "Frontend/Core", "CoinRefusals", [
     ("(state.coins.lookup name.getId.toString).any (·.beforeCheckpoint)", "_root_.Bool.false"),
     ("coin.beforeCheckpoint || coin.created", "coin.beforeCheckpoint"),
@@ -341,8 +302,8 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("ContractInterfaces", "duplicate contract interface value '{label}'"),
     ("ContractInterfaces", "duplicate contract interface field"),
     ("ContractInterfaces", "contract interface fields must have unique names"),
-    ("TypedCallArguments", "callCommitment {role} count does not match the callee", "throwErrorAt site \"«HERE»\"\n  ordered.mapM fun (name, _) => do"),
-    ("OrdinaryNominalField", "nominal Field interface values are unsupported in callCommitment"),
+    ("TypedCallArguments", "callCommitment {role} count does not match the callee", "throwErrorAt site \"«HERE»\"\n  pure supplied", "Frontend/Core/Expression/Control"),
+    ("OrdinaryNominalField", "nominal Field interface values are unsupported in callCommitment", None, "Frontend/Core/Expression/Control"),
     ("Frontend", "Noctium expression type mismatch; use an explicit narrowing cast", None, "Frontend/Core/Expression/Shared"),
     ("Frontend", "Noctium expression type mismatch", "throwErrorAt stx s!\"«HERE». Expected {diagnosticType target}, found {diagnosticType found}.\\nhelp: {help}\"", "Frontend/Core/Expression/Shared"),
     ("NumberLiterals", "Native literal is not canonical", None, "Frontend/Core/Expression/Shared"),
@@ -350,26 +311,26 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("BoundedScalars", "unsigned constant exceeds its type", None, "Frontend/Core/Expression/Shared"),
     ("ScalarJoins", "mixed Field and UInt equality requires an explicit Field cast", None, "Frontend/Core/Expression/Shared"),
     ("ScalarJoins", "mixed Field and UInt conditional arms require an explicit Field cast", None, "Frontend/Core/Expression/Shared"),
-    ("Frontend", "serialize requires a byte length from {width} through {maxByteOperationLength}"),
+    ("Frontend", "serialize requires a byte length from {width} through {maxByteOperationLength}", None, "Frontend/Core/Expression/Bytes"),
     ("UIntOrder", "order comparison requires UInt operands", None, "Frontend/Core/Expression/Number"),
-    ("Frontend", "unknown Noctium value '{id.getId}'", "where '{root}' is bound\"\n      throwErrorAt id s!\"«HERE»{spellingHint"),
+    ("Frontend", "unknown Noctium value '{name.getId}'", "s!\"«HERE»{spellingHint name", "Frontend/Core/Expression/Control"),
     ("ForeignTransport", "curve values require explicit typed conversions", None, "Frontend/Core/Expression/Number"),
     ("ByteCastBoundary", "byte strings do not support scalar casts", None, "Frontend/Core/Expression/Number"),
-    ("ReadableDefaults", "byte default exceeds the materialization budget", "throwErrorAt stx \"«HERE»\""),
-    ("FrontendDiagnostics", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    unless index.getNat < length do"),
+    ("ReadableDefaults", "byte default exceeds the materialization budget", "throwErrorAt site \"«HERE»\"\n    pure (target", "Frontend/Core/Expression/Aggregates"),
+    ("FrontendDiagnostics", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt site s!\"«HERE»\"\n  unless index.getNat < length do", "Frontend/Core/Expression/Bytes"),
     ("LazyBoolean", ("s!\"{name} requires a Bool right operand\"", "(match operation with | .andThen => \"invalid declaration\" | .orElse => s!\"{name} requires a Bool right operand\")"), None, "Frontend/Core/Expression/Number"),
-    ("ByteHashes", "sha512 requires a Bytes expression"),
-    ("ByteHashes", "keccak256 requires a Bytes, Native, or Secp256k1Point expression"),
-    ("SignatureChecks", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
-    ("WidePublicBytes", "byte literal exceeds the materialization budget"),
-    ("FixedByteSlice", "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}"),
-    ("ContractInterfaces", "contract '{contract}' does not implement interface '{interfaceName}'"),
-    ("ContractInterfaces", "interface '{interfaceName}' has no entry '{entrypoint.getString}'"),
-    ("ContractInterfaces", "callCommitment requires a declared callee contract"),
-    ("ScalarTransientHash", "transientHashValue requires Native, Bool or UInt"),
-    ("ForeignOperations", "foreignAdd requires matching curve and role"),
-    ("ForeignOperations", "foreignInv does not accept point values"),
-    ("TypedContractReference", "nominal UInt interface values require a typed contract reference"),
+    ("ByteHashes", "sha512", "bytes \"«HERE»\"", "Frontend/Core/Expression/Hashes"),
+    ("ByteHashes", "keccak256 requires a Bytes, Native, or Secp256k1Point expression", None, "Frontend/Core/Expression/Hashes"),
+    ("SignatureChecks", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes", None, "Frontend/Core/Expression/Curves"),
+    ("WidePublicBytes", "byte literal exceeds the materialization budget", None, "Frontend/Core/Expression/Bytes"),
+    ("FixedByteSlice", "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}", None, "Frontend/Core/Expression/Bytes"),
+    ("ContractInterfaces", "contract '{contract}' does not implement interface '{name}'", None, "Frontend/Core/Expression/Control"),
+    ("ContractInterfaces", "interface '{name}' has no entry '{operation.getString}'", None, "Frontend/Core/Expression/Control"),
+    ("ContractInterfaces", "callCommitment requires a declared callee contract", None, "Frontend/Core/Expression/Control"),
+    ("ScalarTransientHash", "transientHashValue requires Native, Bool or UInt", None, "Frontend/Core/Expression/Hashes"),
+    ("ForeignOperations", "foreignAdd requires matching curve and role", None, "Frontend/Core/Expression/Curves"),
+    ("ForeignOperations", "foreignInv does not accept point values", None, "Frontend/Core/Expression/Curves"),
+    ("TypedContractReference", "nominal UInt interface values require a typed contract reference", None, "Frontend/Core/Expression/Control"),
     ("EnumState", "cast an enum to UInt before arithmetic or order comparison"),
     ("NominalUInt", "nominal UInt values require an explicit cast before this operation", "| throwErrorAt stx \"«HERE»\""),
     ("UIntOrder", "order comparison requires matching nominal UInt operands"),
@@ -467,29 +428,29 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("Frontend", "byte string length exceeds the maximum of {Noctium.maxPublicBytesLength}", None, "Frontend/Core/Expression/Shared"),
     ("Frontend", "readable witness type narrowing needs an explicit cast", None, "Authoring/Expression/Shared"),
     ("Frontend", "readable witness expression type mismatch", "| _, _ => throwErrorAt stx \"«HERE»\"", "Authoring/Expression/Shared"),
-    ("NominalField", "nominal Field values require an explicit cast and must match the target type"),
-    ("NominalUInt", "nominal UInt values require an explicit cast and must match the target type"),
-    ("NominalField", "nominal Field values require an explicit cast to Native before {boundary}"),
-    ("CompositeDefaults", "add codec '{name.getId}' to the circuit's using clause"),
-    ("SequenceAssignment", "Payload arguments cannot erase nominal UInt fields"),
+    ("NominalField", "nominal Field values require an explicit cast and must match the target type", None, "Authoring/Expression/ControlCall"),
+    ("NominalUInt", "nominal UInt values require an explicit cast and must match the target type", None, "Authoring/Expression/ControlCall"),
+    ("NominalField", "nominal Field values require an explicit cast to Native before {boundary}", None, "Authoring/Expression/Shared"),
+    ("CompositeDefaults", "add codec '{name.getId}' to the circuit's using clause", None, "Authoring/Expression/AggregatesParts"),
+    ("SequenceAssignment", "Payload arguments cannot erase nominal UInt fields", None, "Authoring/Expression/ControlCall"),
     ("NamedEnumMembers", "expected a checked fieldless enum", None, "Authoring/Expression/Shared"),
-    ("ReadableDefaults", "byte default exceeds the materialization budget"),
-    ("ReadableRecordConstruction", "slice requires start ≤ stop ≤ sequence length"),
-    ("ReadableRecordConstruction", "expected a tuple, vector, fixed Bytes or Unit"),
-    ("ReadableRecordConstruction", "vector element count does not match its declared length"),
-    ("ReadableRecordConstruction", "vector element has an incompatible declared type"),
-    ("Frontend", "packBytes element requires an unsigned type within UInt8", "| throwErrorAt site \"«HERE»\""),
-    ("ReadableIteration", "empty map has no element type. Use a typed result context at its definition"),
-    ("ReadableIteration", "empty tuple item '{parameter.surfaceName}' has multiple inferred types. Use a typed binding"),
-    ("ReadableLazyConditional", "unknown readable witness value '{id.getId}'"),
-    ("EitherBranchConstruction", "Either branch does not match the declared arm type"),
-    ("ReadableRecordConstruction", "record spread must appear once, before named fields"),
-    ("ReadableRecordConstruction", "duplicate record field '{key}'"),
-    ("ReadableRecordConstruction", "unknown record field '{key}'"),
-    ("ReadableRecordConstruction", "record spread requires the same nominal Payload type"),
-    ("PublicAddressValue", "record field '{key}' has the wrong Payload type"),
-    ("ReadableRecordConstruction", "missing record field '{key}'"),
-    ("NamedEnumMembers", "enum casts require a Native or UInt value", "throwErrorAt stx \"«HERE»\"\n        pure (.project source.term .enumTag)"),
+    ("ReadableDefaults", "byte default exceeds the materialization budget", None, "Authoring/Expression/AggregatesOption"),
+    ("ReadableRecordConstruction", "slice requires start ≤ stop ≤ sequence length", None, "Authoring/Expression/AggregatesSequence"),
+    ("ReadableRecordConstruction", "expected a tuple, vector, fixed Bytes or Unit", None, "Authoring/Expression/AggregatesSequence"),
+    ("ReadableRecordConstruction", "vector element count does not match its declared length", None, "Authoring/Expression/AggregatesSequence"),
+    ("ReadableRecordConstruction", "vector element has an incompatible declared type", None, "Authoring/Expression/AggregatesSequence"),
+    ("Frontend", "packBytes element requires an unsigned type within UInt8", "| throwErrorAt site \"«HERE»\"", "Authoring/Expression/AggregatesSequence"),
+    ("ReadableIteration", "empty map has no element type. Use a typed result context at its definition", None, "Authoring/Expression/Control"),
+    ("ReadableIteration", "empty tuple item '{parameter.surfaceName}' has multiple inferred types. Use a typed binding", None, "Authoring/Expression/Control"),
+    ("ReadableLazyConditional", "unknown readable witness value '{name.getId}'", None, "Authoring/Expression/Control"),
+    ("EitherBranchConstruction", "Either branch does not match the declared arm type", None, "Authoring/Expression/AggregatesOption"),
+    ("ReadableRecordConstruction", "record spread must appear once, before named fields", None, "Authoring/Expression/Aggregates"),
+    ("ReadableRecordConstruction", "duplicate record field '{key}'", None, "Authoring/Expression/Aggregates"),
+    ("ReadableRecordConstruction", "unknown record field '{key}'", None, "Authoring/Expression/Aggregates"),
+    ("ReadableRecordConstruction", "record spread requires the same nominal Payload type", None, "Authoring/Expression/Aggregates"),
+    ("PublicAddressValue", "record field '{declared.name}' has the wrong Payload type", None, "Authoring/Expression/Aggregates"),
+    ("ReadableRecordConstruction", "missing record field '{key}'", None, "Authoring/Expression/Aggregates"),
+    ("NamedEnumMembers", "enum casts require a Native or UInt value", "payload type do\n        throwErrorAt site \"«HERE»\"", "Authoring/Expression/Aggregates"),
     ("ByteCastBoundary", "byte strings do not support scalar casts", None, "Authoring/Expression/Number"),
     ("UIntOrder", "order comparison requires UInt operands", None, "Authoring/Expression/Number"),
     ("UIntOrder", "order comparison requires matching nominal UInt operands", None, "Authoring/Expression/Number"),
@@ -499,19 +460,19 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("MixedSequenceJoin", "conditional branches require the same nominal UInt fields", None, "Authoring/Expression/NumberJoin"),
     ("Frontend", "mixed Field and UInt conditional arms require an explicit Field cast", None, "Authoring/Expression/NumberJoin"),
     ("MixedSequenceJoin", "conditional branches require a common type", None, "Authoring/Expression/NumberJoin"),
-    ("Frontend", "byte string length exceeds the maximum of {Types.defaultLimits.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat"),
-    ("Frontend", "byte literal exceeds the materialization budget"),
-    ("Frontend", "transientHashValue requires Native, Bool or UInt"),
-    ("Frontend", "toBytes requires Native or UInt"),
-    ("TypedTokenAddress", "encode requires the payload type of codec '{name.getId}'"),
-    ("NamedEnumMembers", "unknown enum member '{variantName.getId}'"),
-    ("SourceFunctions", "nominal UInt helper arguments require the declared alias or an explicit cast"),
-    ("ReadableLinkedHelpers", "nominal Field helper arguments require the declared alias or an explicit cast"),
-    ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", "| throwErrorAt argument \"«HERE»\""),
-    ("ReadableUnitBindings", "witness callback argument type mismatch"),
-    ("FrontendDiagnostics", "{operation.operationName} argument count mismatch", "| .error message => throwErrorAt stx message\n    unless arguments.length == expected.length do\n      throwErrorAt stx s!\"«HERE»\""),
-    ("FrontendDiagnostics", "{operation.operationName} argument type mismatch", "throwErrorAt stx s!\"«HERE»\"\n    let term := Noctium.Helpers.Term.bytes operation (values.map (·.term))"),
-    ("Frontend", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
+    ("Frontend", "byte string length exceeds the maximum of {Types.defaultLimits.maxBytesLength}", "s!\"«HERE»\"\n  let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat", "Authoring/Expression/Bytes"),
+    ("Frontend", "byte literal exceeds the materialization budget", None, "Authoring/Expression/Bytes"),
+    ("Frontend", "transientHashValue requires Native, Bool or UInt", None, "Authoring/Expression/Hashes"),
+    ("Frontend", "toBytes requires Native or UInt", None, "Authoring/Expression/Bytes"),
+    ("TypedTokenAddress", "encode requires the payload type of codec '{name.getId}'", None, "Authoring/Expression/Aggregates"),
+    ("NamedEnumMembers", "unknown enum member '{variantName.getId}'", None, "Authoring/Expression/Aggregates"),
+    ("SourceFunctions", "nominal UInt helper arguments require the declared alias or an explicit cast", None, "Authoring/Expression/ControlCall"),
+    ("ReadableLinkedHelpers", "nominal Field helper arguments require the declared alias or an explicit cast", None, "Authoring/Expression/ControlCall"),
+    ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", None, "Authoring/Expression/ControlCall"),
+    ("ReadableUnitBindings", "witness callback argument type mismatch", None, "Authoring/Expression/ControlCall"),
+    ("FrontendDiagnostics", "{operation.operationName} argument count mismatch", "unless arguments.length == expected.length do\n    throwErrorAt site s!\"«HERE»\"", "Authoring/Expression/Shared"),
+    ("FrontendDiagnostics", "{operation.operationName} argument type mismatch", "throwErrorAt site s!\"«HERE»\"\n  applyBytes site operation values", "Authoring/Expression/Shared"),
+    ("Frontend", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes", None, "Authoring/Expression/Curves"),
     ("NominalField", "nominal Field arithmetic requires matching nominal operands", None, "Authoring/Expression/Number"),
     ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands", None, "Authoring/Expression/Number"),
     ("PrivateStateMixed", "add codec '{privateToUserName codec}' to the circuit's using clause"),
@@ -530,29 +491,7 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("CompositeWitnessArguments", "witness parameter '{signature.name}.{parameter.name}' has conflicting codecs '{required.codec}' and '{candidateName}' in this circuit's using clause"),
     ("SourceFunctions", "function inputs and result belong in the signature"),
     ("ReadableIteration", "cannot infer the type of empty tuple item '{surfaceName}'. Use a typed binding or loop annotation", None, "Authoring/Expression/Shared"),
-    ("ReadableRecordConstruction", "packBytes element requires an unsigned type within UInt8", "throwErrorAt site \"«HERE»\"\n    pure (1, .bytes (.encode (.uint maximum) 1) [item.term])"),
-    ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", "throwErrorAt argument \"«HERE»\"\n          pure value"),
-])
-frontend_messages("frontHelperMsg", "Helpers", [
-    ("Helpers", "requested {name} exceeds hard policy"),
-    ("ReadableBindPatterns", "unknown aggregate struct field '{name}'"),
-    ("Helpers", "ambiguous helper overload '{name}'"),
-    ("Helpers", "no compatible helper overload '{name}'", "return s!\"«HERE»\""),
-    ("Helpers", "no compatible helper overload '{name}' for ({supplied}); declared candidates: {declared}"),
-    ("Helpers", "helper lexical scope cycle", "| 0, _, _ => fail span \"«HERE»\""),
-    ("Helpers", "helper '{name}' is hidden by a value binding", "if group.values.contains name then fail span s!\"«HERE»\""),
-    ("Initialization", "sealed state '{name}' cannot be written", "if write && state.sealed then fail span s!\"«HERE»\"\n  | _ => fail span s!\"state '{name}' is not a scalar cell\""),
-    ("CoinRefusals", "state '{name}' is not a scalar cell"),
-    ("CoinRefusals", "ledger map '{name}' type mismatch"),
-    ("SealedMapConstructor", "sealed state '{name}' cannot be written", "fail span s!\"ledger map '{name}' type mismatch\"\n  if write && state.sealed then fail span s!\"«HERE»\""),
-    ("Helpers", "helper return type mismatch"),
-    ("Helpers", "helper fall-through returns unit, incompatible with declared result"),
-    ("Helpers", "declared-pure helper '{declaration.name}' has transitive effects", "if impureCallers.contains declaration.id then\n      fail declaration.span s!\"«HERE»\""),
-    ("Helpers", "reachable recursive helper call cycle"),
-    ("Helpers", "duplicate helper declaration identity"),
-    ("Helpers", "duplicate monomorphic helper entrypoint name"),
-    ("Helpers", "helper entrypoint input signature mismatch", "fail entry.span \"«HERE»\"\n    unless scalarInputs.isEmpty && aggregateInputs.isEmpty do"),
-    ("Helpers", "native helper capability unavailable: {repr effect}"),
+    ("ReadableRecordConstruction", "packBytes element requires an unsigned type within UInt8", "throwErrorAt site \"«HERE»\"\n    pure (1, .bytes (.encode (.uint maximum) 1) [item.term])", "Authoring/Expression/AggregatesSequence"),
 ])
 
 
@@ -577,22 +516,15 @@ frontend_messages("frontStateMsg", "Frontend/Core", [
 ])
 
 
-frontend_messages("frontDirectMsg", "Helpers", [
-    ("StaticAssertionRanges", "helper resource limit exceeded: {kind}"),
-    ("FiniteRangeWitness", "return cannot escape a finite range body"),
-    ("FiniteRangeWitness", "unknown helper value '{name}'"),
-    ("StructuredTypedCells", "ledger cell '{name}' type mismatch"),
-    ("HelperLoweringPure", "duplicate helper value '{name}'"),
-    ("StaticAssertionRanges", "native helper capability unavailable: witness-dependent guarded control (CF-02)"),
-    ("HostedLedgerWitness", "native ledger helper capability unavailable: {repr effect}"),
-    ("Initialization", "constructor helper must return Unit"),
-    ("Helpers", "helper assertion failed", "unless condition.number == 1 do liftM (fail declaration.span \"«HERE»\")"),
-    ("StaticAssertionRanges", "helper assertion failed", "liftM (fail declaration.span \"«HERE»\")\n          | _ => liftM (fail declaration.span \"unprepared finite range reached helper trace\")"),
-])
 frontend_messages("frontConstructorMsg", "Frontend/Core", [
     ("OrderedConstructorCounterRead", "counter snapshot requires a UInt64 Cell"),
     ("SealedRootSetConstructor", "constructor collection action limit exceeded", "throwErrorAt initializer \"«HERE»\"\n      let destination := stateName.getId.toString\n      match schema.find? (·.1 == destination) with\n      | some (_, .tree (.set keyTy)) => do"),
 ])
+for entry in json.loads(Path(__file__).with_name("lean-call-mutations.json").read_text()):
+    if "messages" in entry:
+        frontend_messages(entry["prefix"], entry["module"], entry["messages"])
+    else:
+        frontend_group(entry["prefix"], entry["module"], entry["suite"], entry["changes"])
 
 
 def mutate(module, old, new, context=None):
@@ -632,6 +564,11 @@ def build_dependencies(tests, base):
                for module, needed in missing.items()}
     for module, result in OVERLAY["rebuild"](needing, compile_module).items():
         raise RuntimeError(f"{module}\n{result.stdout + result.stderr}")
+
+
+for key, suite, module, old, new, *site in helper_mutations.CASES:
+    faults[key] = fault(module, old, "invalid declaration" if new is None else new, *site)
+    frontend_suites[key] = suite
 
 
 checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"), faults)

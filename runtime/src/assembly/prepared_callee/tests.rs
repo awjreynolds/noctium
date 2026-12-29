@@ -46,7 +46,11 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         .contract
         .insert(caller, ContractState::default())
         .insert(target, state.clone());
-    let args = [("amount".to_owned(), "Native".to_owned())];
+    let args = [Field {
+        name: "amount".into(),
+        ty: "Native".into(),
+        nominal: None,
+    }];
     let returns = [Field {
         name: "result".into(),
         ty: "Native".into(),
@@ -60,6 +64,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         target,
         method: "move",
         parameters: &args,
+        argument_group: None,
         returns: &returns,
         group: None,
     };
@@ -87,7 +92,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
             &current,
             expected,
             &bundle,
-            &[Value::Native(Fr::from(3u64))],
+            &Arguments::Ordered(vec![Value::Native(Fr::from(3u64))]),
         )
     };
     let mut pending = prepare(site(), &state)?;
@@ -163,7 +168,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
             &snapshot(wrong),
             &changed,
             &bundle,
-            &[Value::Native(Fr::from(3u64))]
+            &Arguments::Ordered(vec![Value::Native(Fr::from(3u64))])
         )
         .err()
         .unwrap()
@@ -382,19 +387,101 @@ fn grouped_result_binds_positional_arguments_to_callee_names() -> Result<()> {
     plan.call_inputs = vec!["qty".into()];
     plan.circuit.inputs[0].name = "qty".into();
     plan.circuit.inputs[0].ty = "UIntRange<256>".into();
-    let parameters = [("requested".into(), "UIntRange<256>".into())];
-    let args = [Value::UInt {
+    let parameters = [Field {
+        name: "requested".into(),
+        ty: "UIntRange<256>".into(),
+        nominal: None,
+    }];
+    let args = Arguments::Ordered(vec![Value::UInt {
         number: 7u8.into(),
         maximum: 255u8.into(),
-    }];
+    }]);
     assert_eq!(
-        bind_arguments(&plan, &parameters, &args)?,
+        bind_arguments(&plan, None, &parameters, &args)?,
         BTreeMap::from([("qty".into(), json!("7"))])
     );
     plan.circuit.inputs[0].ty = "Bool".into();
     crate::refusal::refused(
-        bind_arguments(&plan, &parameters, &args),
+        bind_arguments(&plan, None, &parameters, &args),
         "callee argument layout mismatch",
     );
+    Ok(())
+}
+
+#[test]
+fn callee_admission_and_unlinked_caller_effects() -> Result<()> {
+    use crate::assembly::continuation::{Material, prepare_call};
+    use crate::bundles::parameters::TestParameters;
+    use crate::proof::TrustedParameters;
+    use midnight_proofs::utils::SerdeFormat;
+    use transient_crypto::proofs::ParamsProverProvider;
+    let folder = Fixture::new();
+    folder.assemble_with_conditions(&[("call", 0)]);
+    let bundle = folder.verified("call");
+    let k = bundle.key_size()?.k;
+    let native = futures::executor::block_on(TestParameters.get_params(k))?;
+    let mut encoded = Vec::new();
+    native.0.write(&mut encoded, SerdeFormat::RawBytes)?;
+    let parameters = TrustedParameters::from_bytes(&encoded, k, &artifacts::digest(&encoded))?;
+    let caller = ContractAddress(HashOutput([1; 32]));
+    let target = ContractAddress(HashOutput([2; 32]));
+    let mut state = ContractState::<Db>::default();
+    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    state.data = create_state(&plan, &BTreeMap::new())?;
+    state.operations = state.operations.insert(
+        EntryPointBuf(b"call".to_vec()),
+        bundle.check_keys(&parameters)?.operation(),
+    );
+    let mut snapshot = Snapshot {
+        chain: crate::client::ChainIdentity {
+            network_id: "local".into(),
+            genesis: "1".repeat(64),
+            spec_version: 3_000_000,
+            transaction_version: 4,
+            profile: crate::profile::NAME.into(),
+        },
+        finalized_hash: "2".repeat(64),
+        height: 20,
+        state: LedgerState::<Db>::new("local"),
+        block: Default::default(),
+    };
+    snapshot.state.contract = snapshot
+        .state
+        .contract
+        .insert(caller, ContractState::default())
+        .insert(target, state.clone());
+    let site = |caller| CallSite {
+        finalized_hash: &snapshot.finalized_hash,
+        caller,
+        target,
+        method: "call",
+        parameters: &[],
+        argument_group: None,
+        returns: &[],
+        group: None,
+    };
+    let arguments = Arguments::Ordered(vec![]);
+    let prepare =
+        |caller| PreparedCallee::prepare(site(caller), &snapshot, &state, &bundle, &arguments);
+    assert_eq!(
+        prepare(target).err().unwrap().to_string(),
+        "recursive contract call"
+    );
+    let mut handle = prepare(caller)?;
+    assert!(handle.resume()?.execution.returns().is_empty());
+    assert_eq!(
+        handle.resume().err().unwrap().to_string(),
+        "contract call already resumed"
+    );
+    let parent = Material { bundle, parameters };
+    let result = prepare_call(
+        &snapshot,
+        caller,
+        &parent,
+        &BTreeMap::new(),
+        1_800_000_000,
+        |_, _| panic!("unlinked caller resolved a child"),
+    );
+    assert_eq!(result.err().unwrap().to_string(), "expected one call site");
     Ok(())
 }

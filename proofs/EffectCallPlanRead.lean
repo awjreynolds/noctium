@@ -316,7 +316,8 @@ def privateInputs (call : Entrypoint) : List Input :=
 A plan with calls to other contracts, hosted inputs or an earlier state is refused. -/
 def readPlan (call : Entrypoint) (raw : Json) : Except String HostPlan := do
   ensure (PlanFields.listed raw) "unlisted plan field"
-  for name in ["continuations", "callInputs", "priorState", "opaqueBytesCodec"] do
+  for name in ["continuations", "callInputs", "callInputViews", "priorState",
+      "opaqueBytesCodec"] do
     ensure (optional raw name).isNone "unsupported plan field"
   ensure ((← stringField raw "entrypoint") = call.name) "plan of another entrypoint"
   let declared := (← arrayField raw "reads").toList

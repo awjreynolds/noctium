@@ -9,8 +9,6 @@ import Noctium.Helpers.Specialization
 namespace Noctium.Compile
 open Lean (Name)
 
-def shippedRewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
-
 private def resolveEntry (source : SourceContract) (stored : Entrypoint) :
     Except Refusal (Entrypoint × Option Witness.Compiled) := do
   let some entry := source.entries.find? (·.circuit == stored.circuit.name)
@@ -30,11 +28,12 @@ private def resolveConstructorWitness (source : SourceContract) (stored : Constr
     Witness.prepare witness.program witness.exportName stored.circuit witness.outputName
   unless prepared.plan.compress == stored.control do
     throw <| .plain s!"constructor witness of '{source.name}' does not match its circuit"
-  let relation ← located <| Backend.Zkir.lowerCircuit prepared.circuit .disabled
+  let relation ← located <| lowerAtSource prepared.circuit .disabled
+    (outputSites witness.program witness.exportName)
   let compiled ← located <| Witness.bind prepared relation
   return {stored with control := compiled.plan.compress}
 
-private def resolveContract (source : SourceContract) :
+def resolveContract (source : SourceContract) :
     Except Refusal (Contract × Array HostedEntry) := do
   let mut entrypoints := []
   let mut hosted := #[]
@@ -53,12 +52,12 @@ private def resolveContract (source : SourceContract) :
   return (contract, hosted)
 
 private def resolveCircuit (contracts : Array (Name × Contract)) (source : SourceCircuit) :
-    Except Refusal Circuit := do
+    Except Refusal ResolvedCircuit := do
   if let some (program, exportName) := source.program? then
     discard <| located <| ComponentDisclosure.checkProgram program exportName
-  if let some text := source.specialization? then
-    if let .error message := Helpers.Specialization.parseSignatureArtifactText text then
-      throw <| .plain s!"invalid generic specialization signature artifact: {message}"
+  let specialization? ← source.specialization?.mapM fun text =>
+    orRefuse "invalid generic specialization signature artifact: " <|
+      Helpers.Specialization.parseSignatureArtifactText text
   let circuit ← match source.value with
     | .evaluated circuit => pure circuit
     | .contractEntry =>
@@ -70,24 +69,38 @@ private def resolveCircuit (contracts : Array (Name × Contract)) (source : Sour
   if source.imported && circuit.name != source.name.toString then
     throw <| .plain s!"registered circuit identity does not match declaration '{source.name}'"
   located <| Disclosure.circuit circuit
-  return circuit
+  let {name, inputViews, ..} := source
+  return {name, circuit, inputViews, specialization?}
+
+private def withRelation (witnesses : Array (SourceWitness × Witness.Compiled))
+    (item : ResolvedCircuit) : Except Refusal ResolvedCircuit := do
+  let some (_, compiled) := witnesses.find? (·.1.declaration == item.name) | return item
+  let schema := fun circuit => Compiler.circuitSchemaJson item.name circuit
+  unless compiled.circuit.name == item.circuit.name &&
+      schema compiled.circuit == schema item.circuit do
+    throw <| .plain s!"witness circuit '{item.name}' does not match its declaration"
+  return {item with relation? := (compiled.binding.getObjVal? "nativeRelation").toOption}
 
 private def checkStem (text : String) : Except Refusal Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
     throw <| .plain s!"declaration name is not a safe artifact filename: {text}"
 
-private def checkNames (source : Source) (circuits : Array (Name × Circuit))
+private def checkNames (source : Source) (circuits : Array ResolvedCircuit)
     (contracts : Array (Name × Contract)) : Except Refusal Unit := do
   for (name, _) in source.migrations do checkStem (Compiler.artifactName name)
   for (name, _) in source.controls do checkStem (Compiler.artifactName name)
-  for (name, _) in circuits do checkStem (Compiler.artifactName name)
+  for {name, ..} in circuits do checkStem (Compiler.artifactName name)
   for (name, contract) in contracts do
     checkStem (Compiler.artifactName name)
     for entrypoint in contract.entrypoints do
       checkStem entrypoint.name
-      unless circuits.any (·.2.name == entrypoint.circuit.name) do
+      unless circuits.any (·.circuit.name == entrypoint.circuit.name) do
         throw <| .plain s!"contract entrypoint references imported circuit \
           '{entrypoint.circuit.name}'; include its source declaration in this compilation unit"
+
+def resolveWitness (item : SourceWitness) : Except Refusal Witness.Compiled :=
+  located <| Witness.compile item.program item.exportName item.circuit.toString item.outputName
+    shippedRewrites
 
 def resolve (source : Source) : Except Refusal Resolved := do
   let mut contracts := #[]
@@ -96,16 +109,14 @@ def resolve (source : Source) : Except Refusal Resolved := do
     let (contract, entries) ← resolveContract item
     contracts := contracts.push (item.name, contract)
     hosted := hosted ++ entries
-  let circuits ← source.circuits.mapM fun item => do
-    return (item.name, ← resolveCircuit contracts item)
+  let circuits ← source.circuits.mapM (resolveCircuit contracts)
   for (_, migration) in source.migrations do
     located <| migration.validate Capabilities.source
   if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then
     throw <| .plain "source contains no Noctium circuit declarations"
   checkNames source circuits contracts
-  let witnesses ← source.witnesses.mapM fun item => do
-    return (item, ← located <| Witness.compile item.program item.exportName
-      item.circuit.toString item.outputName shippedRewrites)
+  let witnesses ← source.witnesses.mapM fun item => return (item, ← resolveWitness item)
+  let circuits ← circuits.mapM (withRelation witnesses)
   let {migrations, controls, ..} := source
   let resolved := {circuits, contracts, migrations, controls, hosted, witnesses}
   if let some name := nonAsciiOutput? source resolved then

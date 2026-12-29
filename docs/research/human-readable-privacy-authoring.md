@@ -1,5 +1,7 @@
 # Human-readable privacy authoring in Noctium
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 Research date: 2026-11-17. Read-only investigation of the working tree at `68247f92292ebaf2dd9cce58637ab83145b710ed`, plus pinned upstream sources. This report proposes authoring syntax. No new syntax, compiler support, proof, or native qualification was implemented during this investigation.
 
 Post-review implementation: [the private state counter](../../examples/PrivateStateCounter.lean)
@@ -33,7 +35,7 @@ The prover and host receive private inputs. A remote proving service therefore b
 
 ## What the implementation already enforces
 
-`Noctium/IR.lean` distinguishes parameter, provider and private-state origins. `Noctium/Disclosure.lean:30` checks value origins separately from active control origins. Arithmetic, selection, hashing and Jubjub expressions propagate origins. Missing origin references fail closed.
+`Noctium/IR/Expression.lean` distinguishes parameter, provider and private-state origins. `Noctium/Disclosure.lean:30` checks value origins separately from active control origins. Arithmetic, selection, hashing and Jubjub expressions propagate origins. Missing origin references fail closed.
 
 `disclose` removes the wrapped expression's origins. `Noctium/Semantics.lean:265` states its evaluation identity: the marker changes no value. The marker permits release downstream, rather than publishing data immediately or checking end-user consent. Place disclosure near the actual sink. Releasing `hash(secret)` should leave other uses of `secret` private.
 
@@ -232,7 +234,7 @@ Use the owned `WitnessExecution` → `WitnessProof` → `WitnessProvedCall` → 
 
 The lower-level `host.rs` accepted notification still trusts the host. Do not expose an application-friendly `commit(true)` wrapper around that seam. `docs/designs/private-state-lifecycle.md` describes an older transport package and understates later source stages, recovery and validated client support. Use `docs/development/typed-witnesses.md` plus current code for present integration behavior.
 
-The host's durable storage, atomic CAS and finality service remain assumptions. A source theorem about private stages does not prove a database write. `recordInvocation_replayInvocation_matches` and `validateCompleteInputMap_preserves_bindings` in `Noctium/Witness/Semantics.lean` cover admitted recording/replay and exact bindings under their stated validation/trace premises. They do not prove every compiler transformation or callback implementation.
+The host's durable storage, atomic CAS and finality service remain assumptions. A source theorem about private stages does not prove a database write. `recordInvocation_replayInvocation_matches` in `Noctium/Witness/RecordReplay.lean` and `validateCompleteInputMap_preserves_bindings` in `Noctium/Witness/Semantics/ReplayInputs.lean` cover admitted recording/replay and exact bindings under their stated validation/trace premises. They do not prove every compiler transformation or callback implementation.
 
 ## Public examples and historical evidence
 

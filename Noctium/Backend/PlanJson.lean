@@ -77,10 +77,13 @@ private def continuationJson (site : CallContinuation) : Json :=
     | some _, some nominal => Json.mkObj [("name", toJson name), ("nominal", toJson nominal),
         ("type", toJson (NativeExpression.typeName ty))]
     | _, _ => field name ty
-  let layout := Json.mkObj (site.resultGroup.toList.map (fun name => ("resultGroup", toJson name)) ++ [
+  let layout := Json.mkObj (
+    site.argumentGroup.toList.map (fun name => ("argumentGroup", toJson name)) ++
+    site.resultGroup.toList.map (fun name => ("resultGroup", toJson name)) ++ [
     ("interface", toJson site.interfaceName), ("method", toJson site.method),
     ("parameters", toJson (site.arguments.map fun arg => field arg.name arg.ty)),
     ("returns", toJson (site.results.map fun (name, ty) => result name ty))])
+  let values := site.arguments.map fun arg => (arg.name, NativeExpression.toJson arg.value)
   Json.mkObj [
     ("id", toJson site.index),
     ("span", Json.mkObj [("file", toJson site.span.file), ("line", toJson site.span.line),
@@ -89,13 +92,15 @@ private def continuationJson (site : CallContinuation) : Json :=
     ("target", NativeExpression.toJson site.target),
     ("layout", layout),
     ("interfaceDigest", toJson (EntryPointHash.sha256Hex layout.compress.toUTF8)),
-    ("arguments", toJson (site.arguments.map fun arg => NativeExpression.toJson arg.value)),
+    ("arguments", if site.argumentGroup.isSome then Json.mkObj values
+      else toJson (values.map Prod.snd)),
     ("opening", toJson site.opening), ("wires", toJson site.wires)]
 
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) :
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
+    (declaration : Name := ep.circuit.name.toName) :
     Json := Id.run do
   let publicReadCount := Backend.Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.zipIdx.map fun (indexedRead : Backend.Impact.Read × Nat) =>
@@ -127,10 +132,13 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ("returnViews", returnViewsJson ep.returnViews)]
   let callInputFields := if ep.callInputs.isEmpty then [] else [
     ("callInputs", toJson ep.callInputs)]
+  let callInputViewFields := if ep.callInputViews.isEmpty then [] else [
+    ("callInputViews", inputViewsJson ep.callInputViews)]
   let constructorFields := match ctor with
     | none => []
     | some value => [("constructor", constructorJson value)]
   let circuit := circuitSchemaJson ep.circuit.name.toName ep.circuit standaloneFile inputViews
+    declaration
   let schemaVersion : Nat := 2
   let opaqueBytesUsed :=
     (state.map stateJson).any (fun declaration =>
@@ -152,7 +160,7 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ("stateLayout", StateLayout.json), ("state", toJson (state.map stateJson)),
     ("circuit", circuit),
     ("operations", nativeOperationsJson plan),
-    ] ++ constructorFields ++ callInputFields ++ returnFields ++ returnViewFields ++ [
+    ] ++ constructorFields ++ callInputFields ++ callInputViewFields ++ returnFields ++ returnViewFields ++ [
     ("reads", toJson reads),
     ("guards", toJson (plan.guards.map NativeExpression.toJson))])
 
@@ -172,6 +180,9 @@ private def checkContinuations (ep : Entrypoint) : Except String Unit := do
     unless site.index == index && effectJson site.claim == effectJson effect &&
         site.guard.map NativeExpression.toJson == (ep.effectGuardAt index).map NativeExpression.toJson do
       throw "typed call does not match its ordered guarded claim"
+    unless site.argumentGroup.all fun name => !name.isEmpty && !site.arguments.isEmpty &&
+        uniqueNames (site.arguments.map (·.name)) do
+      throw "typed call argument record requires a name and distinct fields"
     let validResult := match site.resultGroup with
       | none => site.wires.length ≤ 1
       | some name => !name.isEmpty && !site.results.isEmpty &&
@@ -192,7 +203,8 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
     (standaloneFile : _root_.Bool := Bool.true)
-    (inputViews : List CallInputView := []) : Except String Json := do
+    (inputViews : List CallInputView := [])
+    (declaration : Name := ep.circuit.name.toName) : Except String Json := do
   checkContinuations ep
   match ctor with
   | none => pure ()
@@ -204,14 +216,16 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     if needsMarkerCheck && (encoded.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes then
       throw s!"a contract storing OpaqueBytes has at most {limit} ledger fields"
   discard (returnViewsJsonChecked ep.returnViews)
+  plan.validateActivitySchedule
   plan.checkOperands
-  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
+  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews declaration)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan) (standaloneFile : _root_.Bool)
-    (inputViews : List CallInputView := []) :
-    (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews).getObjVal?
+    (inputViews : List CallInputView := []) {declaration : Name} :
+    (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews
+      declaration).getObjVal?
       "operations" = .ok (nativeOperationsJson plan) := by
   unfold nativePlanJson
   change (Json.mkObj _).getObjVal? _ = _
@@ -223,8 +237,9 @@ theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name
   cases ctor <;>
     by_cases sites : ep.continuations.isEmpty <;>
     by_cases inputs : ep.callInputs.isEmpty <;>
+    by_cases inputViews : ep.callInputViews.isEmpty <;>
     by_cases returns : ep.returns.isEmpty <;>
     by_cases views : ep.returnViews.isEmpty <;>
-    simp [sites, inputs, returns, views, List.reverse_cons] <;> rfl
+    simp [sites, inputs, inputViews, returns, views, List.reverse_cons] <;> rfl
 
 end Noctium.Compiler

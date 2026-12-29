@@ -75,7 +75,7 @@ version 0, Misc (10), with the entire input as data. The 1,024-byte limit then
 applies to this entire input. The model excludes other log shapes, including
 maps, nested arrays and arbitrary storage graphs.
 
-The largest [declared payload](../../Noctium/IR.lean#L1212) is 578 bytes for
+The largest [declared payload](../../Noctium/IR/Effect.lean) is 578 bytes for
 shieldedReceive. Its data takes at most 647 bytes and the record at most 983.
 The whole-call fragment emits ledger eq for map emptiness on two eight-byte
 counts, at most ten serialized bytes each. `count_fits` proves this bound suffices.
@@ -138,8 +138,10 @@ fields, empty and normalized values and both flagged length transitions.
 ## ZKIR 4.0.0-rc.2
 
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
-agreed on 2,200 cases across 23 families, with 320 successes and 1,880
-refusals. Each family must include both outcomes. The driver retains the
+agreed on 2,202 cases across 23 families, with 320 successes and 1,882
+refusals. Each family must include both outcomes. In the assertion and Boolean
+families one case fails only that constraint. Rows outside the bit family must
+decode before the comparison. The driver retains the
 2,048 seeded bit cases and checks 2^248 − 1 and 2^248 on a field wire at
 width 248. Undefined wires, wrong kinds and excessive widths fail decoding.
 The VM rejects widths starting at 255. Lean caps widths at 248. The range

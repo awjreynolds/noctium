@@ -104,8 +104,8 @@ For standalone circuits, `noctium.json` describes ordered groups in
 `inputViews`. Ledger plans provide the same metadata in
 `circuit.inputViews`, including when compiled with `--emit ledger` alone.
 The corresponding input rows retain each field's type and visibility.
-Entrypoint `callInputViews` in `noctium.json` describes explicitly committed
-arguments. Native execution uses the ordered scalar fields.
+Entrypoint `callInputViews` in `noctium.json` and in the ledger plan describes
+explicitly committed arguments. Native execution uses the ordered scalar fields.
 
 Readable witness circuits also declare checked aggregate inputs with `Payload`
 and a codec named in `using`. For example, `private payment : Payload paymentWire`

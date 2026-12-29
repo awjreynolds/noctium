@@ -1,4 +1,5 @@
 import Noctium.Control
+import Noctium.Helpers
 import Noctium.Witness.Ledger
 import Noctium.NativeExpression
 import Noctium.Target
@@ -114,6 +115,11 @@ protected def bind (prepared : Prepared) (relation : Json) : Except Diagnostic C
   let plan ← boundedNativePlan prepared.plan binding
   pure {circuit := prepared.circuit, plan, binding, calls := prepared.calls}
 
+def nameCircuit (compiled : Compiled) (name : String) : Except Diagnostic Compiled := do
+  let binding ← setField compiled.binding "circuitName" (toJson name)
+  let plan ← boundedNativePlan compiled.plan binding
+  return {compiled with circuit := {compiled.circuit with name}, plan, binding}
+
 private def describeHosted (program : Program) (entry : Export) (entryName : String)
     (plan : Json) (circuit : Circuit) (calls : List Helpers.WitnessCallBinding)
     (bindingOutputs : List Output) (forceGuards : Bool := false) :
@@ -199,6 +205,11 @@ def needsLedgerHost (program : Program) : Except Diagnostic Bool := do
   let summaries ← Helpers.analyzeWithLimits {} program
   pure (summaries.any fun summary => summary.effects.any fun effect =>
     effect == .witness || effect == .privateState)
+
+def exportNeedsHost (program : Program) (exportName : String) : Except Diagnostic Bool := do
+  let some selected := program.exports.find? (·.name == exportName)
+    | fail {} s!"missing source export '{exportName}'"
+  needsLedgerHost {program with exports := [selected]}
 
 def prepareLedger (program : Program) (entryName : String) (ledger : List StateDecl)
     (circuitName : String := "") : Except Diagnostic PreparedEntrypoint := do

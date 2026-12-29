@@ -26,7 +26,11 @@ private def exercise (control : Json) (x seed cache lookup : Fin 256) : Except S
     else .failure "crossed request"
   let inv ← recordInvocation {} 4096 ctx TypedWitness.scalarProgram "scalar" (inputs x seed) [] grants provider
   let obs := inv.observation
-  let replay ← replayInvocation {} 4096 ctx inv (inputs x seed)
+  let replay ← Internal.runReplay {} 4096 ctx inv (inputs x seed)
+  match replayInvocation {} 4096 ctx inv (inputs x seed) with
+  | .ok report => unless cache == 1 && report.execution.result == obs.result do
+      throw "replay accepted a different execution"
+  | .error message => unless cache != 1 && message == differingReplay do throw message
   let r := answers x seed cache lookup
   let some outcome := SDKScalarControl.run control r | throw "unexpected control refusal"
   let erased := replay.execution
@@ -39,20 +43,19 @@ private def exercise (control : Json) (x seed cache lookup : Fin 256) : Except S
     -- This pre-record failure lies outside replay admission. The empty tape
     -- exhausts at the first request. The control still waits for that reply.
     unless obs.result == .failure cacheError && obs.cursor == 0 && obs.tape.isEmpty &&
-        !replay.matchesRecordedSource &&
         erased.result == .failure "typed witness replay exhausted its recorded invocation tape" &&
         outcome == .waiting ((calls r).take 1) [("cache/last", 1)] "read-after-stage" do
       throw "cache refusal incorrectly treated as an admitted failed invocation"
   else if lookup != x then
     unless obs.result == .failure lookupError && obs.cursor == 5 && obs.tape == tape lookup seed &&
-        replay.matchesRecordedSource && erased.result == obs.result &&
+        erased.result == obs.result &&
         outcome == .failed (calls r) && outcome.invocationWrites.isEmpty do
       throw "lookup assertion refusal lost its tape or retained control writes"
   else
     unless obs.result == .success (value x) && obs.cursor == 5 && obs.tape == tape x seed &&
         obs.journal == [("cache/last", value 1), ("cache/last", value x)] &&
         obs.stagedState == [("cache/last", value x)] &&
-        replay.matchesRecordedSource && erased.result == obs.result && replay.completeInputs.length == 7 &&
+        erased.result == obs.result && replay.completeInputs.length == 7 &&
         outcome == .completed (calls r) [("cache/last", x)] x do
       throw "wrong completed invocation"
 

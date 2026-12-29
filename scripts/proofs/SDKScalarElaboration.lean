@@ -56,7 +56,7 @@ private def exercise (circuit : Circuit) (x seed : Fin 256) : Except String Reco
   let expected := staged.map fun (_, key, n) => (key, value n)
   unless source.observation.result == .success (value result) &&
       source.observation.journal == expected && source.observation.stagedState == [("cache/last", value x)] &&
-      source.observation.tape.length == calls.length && replay.matchesRecordedSource &&
+      source.observation.tape.length == calls.length &&
       replay.execution.journal.isEmpty && replay.execution.stagedState.isEmpty &&
       replay.completeInputs.map (fun i => (i.name, i.value)) == r.env.map (fun p => (p.1, .scalar p.2)) do
     throw "recorded source, private stages or erased replay disagree"
@@ -80,8 +80,11 @@ private def changedReplies (circuit : Circuit) (source : RecordedInvocation) : E
     let some event := obs.tape[i]? | throw "missing frozen callback"
     let changed := obs.tape.set i {event with reply := .value (value 0)}
     let frozen := {source with observation := {obs with tape := changed}}
-    let replay ← replayInvocation {} 4096 ctx frozen source.originalInputs
-    unless !replay.matchesRecordedSource && replay.completeInputs.map (·.value) ==
+    let .error message := replayInvocation {} 4096 ctx frozen source.originalInputs
+      | throw "altered reply passed as the recorded run"
+    unless message == differingReplay do throw s!"altered reply refused for another reason: {message}"
+    let replay ← Internal.runReplay {} 4096 ctx frozen source.originalInputs
+    unless replay.completeInputs.map (·.value) ==
         r.env.map (fun p => .scalar p.2) do throw "wrong altered replay slot"
     let .failure _ := replay.execution.result | throw "altered erased program succeeded"
     let .error "helper assertion failed" := circuit.run ctx r.env | throw "altered compiled circuit succeeded"

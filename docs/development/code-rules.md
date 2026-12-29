@@ -1,5 +1,7 @@
 # Code rules
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 One command checks the code rules. A person, an agent and CI run it the same way, from the root of the repository:
 
 ```sh
@@ -49,6 +51,7 @@ The base comparison matches identical documentation across files once per remova
 | `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
 | `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
 | `outside-kernel` | `partial`, `unsafe`, `implemented_by`, `extern` in `Noctium/` and `proofs/` | no theorem covers what runs |
+| `second-write` | any use of `IO.FS`, a file handle or `IO.Process` in the compiler, except one `createDirAll` and one `writeBinFile` in `Noctium/Compiler.lean`. `WRITERS` in `scripts/code_rules/lean.py` lists the programs that write for other reasons | a file could reach the output without the final check |
 | `silent-default` | a catch-all such as `\| _ =>` in a function that `COMPLETE_MATCHES` in `scripts/code_rules/lean.py` lists, or a listed function that is gone | a new effect gets an answer that nobody chose |
 | `proof-budget` | more `maxHeartbeats`, counted in thousands per file. No limit counts as 1,000,000 | proofs get slower until nobody runs them |
 | `suppressed-check` | `allow` without a reason, `noqa`, `@ts-ignore`, `any`, `linter.* false`, `ast-grep-ignore` | a tool stops looking |
@@ -70,6 +73,7 @@ The base comparison matches identical documentation across files once per remova
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
+| `family-import` | a file of one expression family that imports another family, a shared file that imports one, a file there without a family, and a file below a family or a shared file. The families are the modules that `Noctium/Frontend/Surface/Form.lean` imports | one form then needs several families to understand, and Lean no longer names each place that misses a case |
 | `internal-reach`, `stale-internal-user` | an import of an internal module, or a name in an `Internal` namespace, outside its folder and the users in `scripts/code_rules/internal-modules.json`. An entry that nobody needs | many small files that all reach into each other are no better than one large file |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `wrong-import` | a Lean import against [the layers](#layers-of-the-lean-code) that is no named exception | a change in one area reaches another that should not know it |
@@ -125,7 +129,7 @@ uv run --project scripts/code_rules scripts/check-code-rules.py --show private-r
 
 ### Internal names of a divided module
 
-An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed now, before it is divided.
+An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Witness.Semantics` is divided this way. `Noctium.Backend.Zkir` is listed with the `Reuse` proofs and tests that open its helpers, and with `ReuseStrip`, which copies them and strips the namespace from their names. A folder that also holds modules for everybody names them under `public`. Such a module may use internal names and must not declare one. Each divided folder has a `README.md` with one line for each part. `tests/test_divided_folders.py` fails when a part has no line.
 
 `internal-reach` refuses, outside the module, its folder and the listed users:
 
@@ -134,7 +138,7 @@ An import rule alone does not hide a helper, because Lean passes imports on: a f
 
 It also refuses an `Internal` namespace that is not listed, and `export` of internal names everywhere, because that makes them public. A user that needs nothing internal fails as `stale-internal-user`. The first division may name its users. With `--base`, that list may only shrink afterwards.
 
-The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. When two modules are divided, it does not see `open` of one of them followed by a bare `Internal.name` inside the folder of the other.
+The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. A short name such as `Internal.helper` can mean every folder that the `namespace` and `open` lines of the file lead to. Each of them must admit the file, otherwise write the full name. The check does not follow where a `namespace` or an `open` ends.
 
 ## Undefined names in JavaScript and TypeScript
 
@@ -178,6 +182,12 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 - A record without marks is refused when only names, versions, digests or commands changed. The program that writes it must first add a time or a commit.
 - A Lean report that lists axioms needs no mark when a script in `scripts/proofs/` pins its SHA-256. The replay makes the same report again and compares it.
 - To correct a claim without a new run, set the `status` of the entry to `needs evidence`. The values in such an entry may change or go.
+
+## Rust function length
+
+From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --bins`. The Rust function length job runs this command on pull requests changing Rust files. Clippy counts up to 100 lines of code per function, excluding blank lines and comments. The job checks production libraries and binaries and skips test targets.
+
+Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
 
 ## Known hits
 

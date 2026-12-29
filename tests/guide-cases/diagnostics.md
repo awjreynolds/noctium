@@ -1,5 +1,5 @@
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit release where
@@ -13,7 +13,7 @@ Example.lean:4:0: error: Example.lean:6:3: undisclosed private parameter 'secret
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit relation where
@@ -35,7 +35,7 @@ Example.lean:10:0: error: Example.lean:13:5: undisclosed private control from pa
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit narrow where
@@ -51,7 +51,7 @@ help: Widen the destination or check the range with cast(UInt 8, value).
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit mismatch where
@@ -66,7 +66,7 @@ help: Use a Bool condition, for example eq(value, 0) for a number.
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit addition where
@@ -80,7 +80,7 @@ Example.lean:6:23: error: boolean arithmetic requires an explicit cast
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit wide where
@@ -95,7 +95,7 @@ Example.lean:5:17: help: Use UInt 248 or fewer bits for numbers. Use Bytes32 for
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_enum Phase where draft live end
@@ -118,7 +118,7 @@ Example.lean:14:19: error: enum values must match the declared enum type. Use an
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit typo where
@@ -133,7 +133,7 @@ help: Did you mean 'value'?
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit twice where
@@ -147,7 +147,7 @@ Example.lean:6:9: error: duplicate Noctium value 'value'
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit infix_plus where
@@ -162,7 +162,7 @@ Example.lean:6:33: help: Use add(a, b) in a contract expression instead of a + b
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit relation where
@@ -181,7 +181,7 @@ Example.lean:9:7: help: 'set' is reserved. Rename the entry, for example to 'upd
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 
 noctium_circuit relation where
   public value : Native
@@ -190,11 +190,11 @@ end
 
 ```text
 Example.lean:3:0: error: unexpected identifier; expected command
-Example.lean:3:0: help: Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration.
+Example.lean:3:0: help: Put 'import Noctium' at the top and 'open scoped Noctium' before this declaration.
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_contract Broken where
@@ -209,7 +209,7 @@ Example.lean:5:19: help: Declare the name after uses above the contract, for exa
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit relation where
@@ -231,7 +231,7 @@ Example.lean:12:10: help: Match the name after write to a cell declaration, for 
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit relation where
@@ -255,7 +255,7 @@ Example.lean:9:0: error: Example.lean:15:5: sealed state 'total' cannot be writt
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_require_target "midnight-ledger-9"
@@ -271,7 +271,7 @@ Example.lean:4:23: error: unknown Noctium source target requirement 'midnight-le
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 ```
 
 ```text
@@ -279,7 +279,7 @@ Example.lean:3:0: error: source contains no Noctium circuit declarations
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where
@@ -291,7 +291,7 @@ Example.lean:5:24: error: Unclosed block. Add 'end' on a new line after the last
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where
@@ -306,7 +306,7 @@ Example.lean:6:28: help: Lower the literal or widen its type. For example, 256 n
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where
@@ -327,7 +327,7 @@ help: Supply a Bytes32 value. For a map key, match the type before =>.
 ```
 
 ```lean reject
-import Noctium.Frontend
+import Noctium
 open scoped Noctium
 
 noctium_circuit request where

@@ -24,7 +24,7 @@ Range obligations also cover declared Bool/UInt inputs and intermediate source e
 
 Exactly one final Output is mandatory. Standalone relations disable communications commitment and match their declared Native return signature. Ledger-call relations enable commitment and use an empty explicit return. Their exact typed Impact schedule supplies the public binding. This check does not authenticate runtime randomness, binding input, keys or an externally supplied ledger state.
 
-The [input check](../../Noctium/Backend/NativeProducer.lean#L502) requires a null guard unless the source specifies a conditional public ledger read. Its Boolean guard must match the expected term. The [Impact check](../../Noctium/Backend/NativeProducer.lean#L966) compares each Boolean guard with the source schedule, defaulting to one only for an empty schedule.
+The cases `public_input` and `private_input` of [`validateInstruction`](../../Noctium/Backend/NativeProducer/Instruction.lean) require a null guard unless the source specifies a conditional public ledger read. The Boolean guard must match the expected term. The case `impact` compares each Boolean guard with the source schedule, defaulting to one only for an empty schedule.
 
 Current caps are 8,192 instructions, 4,096 operands per vector, 2,048 transcript input definitions, 256 returns, 65,536 symbolic nodes per computed value and symbolic depth 256. The retained Ledger 10 byte-storage fixture has 4,707 ZKIR instructions. These caps apply to the producer check.
 

@@ -90,3 +90,20 @@ private def keepsUnderlyingWireTypes (view : Lean.Json) : _root_.Bool :=
   | .error _ => Bool.false
 
 end NominalRecordMaybeFixture
+
+noctium_uint_type HashedAmount := UInt 8
+
+noctium_witness_circuit nominalDigests where
+  private amount : HashedAmount
+  public flag : Bool
+  let present := some(amount)
+  let empty := bytes32("")
+  output whole : Bytes32 := disclose(keccak256(present))
+  output chosen : Bytes32 := disclose(ite(flag, keccak256(present), empty))
+  output cut : Bytes32 := disclose(ite(flag, sliceBytes(sha512(present), 0, 32), empty))
+  output sequence : Bytes32 := disclose(if flag then empty else slice(sha512(present), 0, 32))
+  output number : Native := disclose(ite(flag, transientHashValue(present), cast(Native, 0)))
+end
+
+#guard (Noctium.Witness.compile nominalDigests.__program
+  "noctium.witness-circuit.nominalDigests.v1").isOk

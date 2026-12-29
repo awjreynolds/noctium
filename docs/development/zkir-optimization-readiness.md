@@ -217,7 +217,7 @@ required a second compiler output and no longer applies.
 
 ## Byte packing at the current revision
 
-`packBytes` in the [lowerer](../../Noctium/Backend/Zkir.lean) folds zeros on
+`packBytes` in the [lowerer](../../Noctium/Backend/Zkir/Scalars.lean) folds zeros on
 every call and takes no mode. The
 [producer check](../../Noctium/Backend/NativeMeaning.lean) derives the same folded
 term, so it refuses a lowerer without the fold. The baseline is under

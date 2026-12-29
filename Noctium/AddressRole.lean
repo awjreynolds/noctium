@@ -1,3 +1,4 @@
+import Noctium.Helpers
 import Noctium.Helpers.Wire
 
 /-! Which address type a Bytes32 value carries. The type exists only in the source, so the frontend

@@ -504,13 +504,13 @@ fn fresh(network: &Network) -> Record {
     }
 }
 
-pub async fn run<'a>(
-    project: &Path,
-    directory: &Path,
-    bundle: &str,
-    args: &[&str],
-    chain: &'a impl ProjectAdapter,
-) -> std::result::Result<View, &'a str> {
+struct PreparedSession {
+    pending: Pending,
+    attempt: SubmissionAttempt,
+    runtime: host::Runtime,
+}
+
+fn request(project: &Path, bundle: &str, args: &[&str]) -> Result<(Command, Network)> {
     let command = Command::parse(args)?;
     if !matches!(
         command,
@@ -522,6 +522,282 @@ pub async fn run<'a>(
     if command != Command::Read && !canonical_hash(bundle) {
         return Err(MISMATCH);
     }
+    Ok((command, network))
+}
+
+fn read_record(store: &DirectoryJournal, network: &Network) -> Result<Record> {
+    store
+        .with_state(false, |state| match &state.project {
+            Some(saved) => Ok(saved.record.clone()),
+            None if state.attempts.is_empty()
+                && state.namespaces.is_empty()
+                && state.receipts.is_empty() =>
+            {
+                Ok(fresh(network))
+            }
+            None => Err(HostFailure),
+        })
+        .map_err(|_| STORE)
+}
+
+fn check_archivable(
+    store: &DirectoryJournal,
+    record: &Record,
+    chain: &impl ProjectAdapter,
+) -> Result<()> {
+    if record.deployment.is_none()
+        && record.pending.is_none()
+        && record.outcomes.is_empty()
+        && store
+            .with_state(false, |state| Ok(state.project.is_none()))
+            .map_err(|_| STORE)?
+    {
+        return Err("No existing project session to archive.");
+    }
+    if let Some(pending) = &record.pending {
+        let diverged = std::iter::once(&pending.before)
+            .chain(record.deployment.iter().flat_map(|deployment| {
+                [
+                    &deployment.origin,
+                    &deployment.latest,
+                    &deployment.finalized,
+                ]
+            }))
+            .any(|anchor| {
+                chain
+                    .finalized_hash(anchor.height)
+                    .is_ok_and(|hash| canonical_hash(&hash) && hash != anchor.hash)
+            });
+        if !diverged {
+            return Err(PENDING);
+        }
+    }
+    Ok(())
+}
+
+fn authorize_session_command(
+    project: &Path,
+    bundle: &str,
+    command: &Command,
+    record: &Record,
+    store: &DirectoryJournal,
+    chain: &impl ProjectAdapter,
+) -> Result<(String, Authority, ContractEvent)> {
+    let source =
+        hash(&fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?);
+    let authority = match command {
+        Command::Deploy { authority, .. } => authority.clone(),
+        _ => record
+            .deployment
+            .as_ref()
+            .ok_or(EMPTY)?
+            .revisions
+            .last()
+            .ok_or(STORE)?
+            .authority
+            .clone(),
+    };
+    if let Some(deployment) = &record.deployment {
+        let revision = deployment.revisions.last().ok_or(STORE)?;
+        if revision.bundle != bundle || revision.source != source {
+            return Err(if revision.authority.committee.is_empty() {
+                "Locked deployment differs from source. Use deploy --new to archive and redeploy."
+            } else {
+                "Deployment differs from source. Restore the recorded revision or use deploy --new."
+            });
+        }
+    }
+    let event = match (command, &record.deployment) {
+        (Command::Deploy { .. }, None) => ContractEvent::Deploy,
+        (Command::Call(_), Some(_)) => ContractEvent::Call,
+        (_, Some(_)) => return Err("Already deployed."),
+        _ => return Err(EMPTY),
+    };
+    if chain.source()? != source {
+        return Err(SOURCE);
+    }
+    if store
+        .with_state(false, |state| Ok(state.attempts.len() >= MAX_ATTEMPTS))
+        .map_err(|_| STORE)?
+    {
+        return Err("Journal full. No transaction prepared. Preserve this session.");
+    }
+    Ok((source, authority, event))
+}
+
+async fn prepare_session_attempt<'a>(
+    command: &Command,
+    bundle: &str,
+    source: String,
+    authority: Authority,
+    event: ContractEvent,
+    before: &Anchor,
+    record: &Record,
+    store: &DirectoryJournal,
+    chain: &'a impl ProjectAdapter,
+) -> std::result::Result<PreparedSession, &'a str> {
+    let (attempt, runtime) = chain
+        .prepare(
+            command,
+            bundle,
+            record.deployment.as_ref(),
+            PrivateState(store),
+        )
+        .await
+        .map_err(|error| match error {
+            PreparationFailure::Assertion(message) => message,
+            PreparationFailure::Internal => "Preparation refused.",
+        })?;
+    let transaction = attempt.transaction();
+    let id = attempt.record().identity();
+    let journal: Private<Json> =
+        serde_json::from_slice(attempt.record().journal_bytes()).map_err(|_| STORE)?;
+    let dust = transaction.dust_paid().map_err(|_| STORE)?;
+    if transaction.event() != event {
+        return Err(MISMATCH);
+    }
+    if event == ContractEvent::Deploy {
+        transaction
+            .check_deployment_authority(&authority.native()?)
+            .map_err(|_| MISMATCH)?;
+    }
+    if transaction.policy().genesis != record.network.genesis
+        || transaction.after_height() < before.height
+        || dust > transaction.policy().max_dust
+        || transaction.policy().max_dust > 10u128.pow(22)
+        || record
+            .deployment
+            .as_ref()
+            .is_some_and(|deployment| deployment.address != transaction.contract_address())
+        || matches!(command, Command::Call(operation) if journal["entrypoint"].as_str() != Some(operation))
+        || store
+            .revision(journal["namespace"].as_str().ok_or(STORE)?)
+            .map_err(|_| STORE)?
+            != id.base_revision
+        || !store.is_absent(&id.attempt_id).await
+    {
+        return Err(MISMATCH);
+    }
+    let bound = Anchor {
+        height: transaction.after_height(),
+        hash: chain
+            .finalized_hash(transaction.after_height())
+            .map_err(|_| RESET)?,
+    };
+    check_anchor(chain, before)?;
+    check_anchor(chain, &bound)?;
+    if !chain.approve(Quote {
+        account: ACCOUNT,
+        authority: &authority,
+        transaction: transaction.transaction_id(),
+        dust,
+        cap: transaction.policy().max_dust,
+    }) {
+        return Err("Dispatch refused.");
+    }
+    check_network(chain, &record.network).await?;
+    check_anchor(chain, before)?;
+    check_anchor(chain, &bound)?;
+    record.check(chain, store).await?;
+    let context = Private::new(runtime.recovery_context().map_err(|_| STORE)?);
+    let pending = Pending {
+        source,
+        bundle: bundle.into(),
+        authority,
+        attempt: id.attempt_id.clone(),
+        transaction: transaction.transaction_id().into(),
+        address: transaction.contract_address().into(),
+        event,
+        before: bound,
+        context: private_json_bytes(&*context).map_err(|_| STORE)?.to_vec(),
+    };
+    Ok(PreparedSession {
+        pending,
+        attempt,
+        runtime,
+    })
+}
+
+fn reserve_session_settlement(
+    record: &Record,
+    store: &DirectoryJournal,
+    attempt: &SubmissionAttempt,
+) -> Result<()> {
+    let recovery = attempt.record().settlement_bound().map_err(|_| STORE)?;
+    let writes = attempt.record().journal_bytes().len();
+    let fits = store
+        .with_state(false, |state| {
+            state.project = Some(Checked::new(record.clone())?);
+            let pending_size = private_json_bytes(state).map_err(|_| HostFailure)?.len();
+            let json_byte_array = 4 * recovery;
+            let receipt_and_project_fields = 8192;
+            Ok(
+                pending_size + json_byte_array + writes + receipt_and_project_fields
+                    <= byte_limit(),
+            )
+        })
+        .map_err(|_| STORE)?;
+    if !fits {
+        return Err("Journal lacks space for settlement. Nothing sent.");
+    }
+    Ok(())
+}
+
+async fn submit_session_attempt<'a>(
+    record: &mut Record,
+    attempt: &mut SubmissionAttempt,
+    runtime: &mut host::Runtime,
+    store: &DirectoryJournal,
+    chain: &'a impl ProjectAdapter,
+) -> std::result::Result<(), &'a str> {
+    match attempt.submit_once(runtime, chain, store).await {
+        Ok(_) => record.settle(chain, store).await,
+        Err(_) => {
+            let pending = record.pending.as_ref().ok_or(STORE)?;
+            Err(if store.is_absent(&pending.attempt).await {
+                "Attempt not stored. Nothing sent."
+            } else {
+                PENDING
+            })
+        }
+    }
+}
+
+async fn finish_session<'a>(
+    mut record: Record,
+    store: &DirectoryJournal,
+    network: &Network,
+    chain: &'a impl ProjectAdapter,
+) -> std::result::Result<View, &'a str> {
+    let head = check_network(chain, network).await?;
+    let deployment = record.deployment.as_mut().ok_or(EMPTY)?;
+    if head.height < deployment.finalized.height {
+        return Err(RESET);
+    }
+    let advance = head.height > deployment.finalized.height;
+    check_anchor(chain, &deployment.finalized)?;
+    deployment.finalized = head;
+    let public_state = chain.public_state(deployment)?;
+    check_anchor(chain, &deployment.origin)?;
+    check_anchor(chain, &deployment.latest)?;
+    check_anchor(chain, &deployment.finalized)?;
+    if advance {
+        record.save(store)?;
+    }
+    Ok(View {
+        deployment: record.deployment.ok_or(EMPTY)?,
+        public_state,
+    })
+}
+
+pub async fn run<'a>(
+    project: &Path,
+    directory: &Path,
+    bundle: &str,
+    args: &[&str],
+    chain: &'a impl ProjectAdapter,
+) -> std::result::Result<View, &'a str> {
+    let (command, network) = request(project, bundle, args)?;
     let (_guard, mut store) = open_session(directory)?;
     let name = store
         .root
@@ -530,51 +806,14 @@ pub async fn run<'a>(
         .ok_or(STORE)?
         .to_owned();
     let parent = store.root.parent().ok_or(STORE)?.to_owned();
-    let mut record = store
-        .with_state(false, |state| match &state.project {
-            Some(saved) => Ok(saved.record.clone()),
-            None if state.attempts.is_empty()
-                && state.namespaces.is_empty()
-                && state.receipts.is_empty() =>
-            {
-                Ok(fresh(&network))
-            }
-            None => Err(HostFailure),
-        })
-        .map_err(|_| STORE)?;
+    let mut record = read_record(&store, &network)?;
     if record.network != network || record.account != ACCOUNT {
         return Err(MISMATCH);
     }
     let before = check_network(chain, &network).await?;
-    let archive = matches!(command, Command::Deploy { new: true, .. });
     let mut staged = None;
-    if archive {
-        if record.deployment.is_none()
-            && record.pending.is_none()
-            && record.outcomes.is_empty()
-            && store
-                .with_state(false, |s| Ok(s.project.is_none()))
-                .map_err(|_| STORE)?
-        {
-            return Err("No existing project session to archive.");
-        }
-        if let Some(pending) = &record.pending {
-            let diverged = std::iter::once(&pending.before)
-                .chain(
-                    record
-                        .deployment
-                        .iter()
-                        .flat_map(|d| [&d.origin, &d.latest, &d.finalized]),
-                )
-                .any(|a| {
-                    chain
-                        .finalized_hash(a.height)
-                        .is_ok_and(|h| canonical_hash(&h) && h != a.hash)
-                });
-            if !diverged {
-                return Err(PENDING);
-            }
-        }
+    if matches!(command, Command::Deploy { new: true, .. }) {
+        check_archivable(&store, &record, chain)?;
         staged = Some(Staged::new(&mut store, &parent, &name)?);
         record = fresh(&network);
     }
@@ -588,179 +827,36 @@ pub async fn run<'a>(
         }
         record.settle(chain, &store).await?;
     } else if command != Command::Read {
-        let source = hash(
-            &fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?,
-        );
-        let authority = match &command {
-            Command::Deploy { authority, .. } => authority.clone(),
-            _ => record
-                .deployment
-                .as_ref()
-                .ok_or(EMPTY)?
-                .revisions
-                .last()
-                .ok_or(STORE)?
-                .authority
-                .clone(),
-        };
-        if let Some(d) = &record.deployment {
-            let revision = d.revisions.last().ok_or(STORE)?;
-            if revision.bundle != bundle || revision.source != source {
-                return Err(if revision.authority.committee.is_empty() {
-                    "Locked deployment differs from source. Use deploy --new to archive and redeploy."
-                } else {
-                    "Deployment differs from source. Restore the recorded revision or use deploy --new."
-                });
-            }
-        }
-        let event = match (&command, &record.deployment) {
-            (Command::Deploy { .. }, None) => ContractEvent::Deploy,
-            (Command::Call(_), Some(_)) => ContractEvent::Call,
-            (_, Some(_)) => return Err("Already deployed."),
-            _ => return Err(EMPTY),
-        };
-        if chain.source()? != source {
-            return Err(SOURCE);
-        }
-        if store
-            .with_state(false, |state| Ok(state.attempts.len() >= MAX_ATTEMPTS))
-            .map_err(|_| STORE)?
-        {
-            return Err("Journal full. No transaction prepared. Preserve this session.");
-        }
-
-        let (mut attempt, mut runtime) = chain
-            .prepare(
-                &command,
-                bundle,
-                record.deployment.as_ref(),
-                PrivateState(&store),
-            )
-            .await
-            .map_err(|error| match error {
-                PreparationFailure::Assertion(message) => message,
-                PreparationFailure::Internal => "Preparation refused.",
-            })?;
-        let tx = attempt.transaction();
-        let id = attempt.record().identity();
-        let journal: Private<Json> =
-            serde_json::from_slice(attempt.record().journal_bytes()).map_err(|_| STORE)?;
-        let dust = tx.dust_paid().map_err(|_| STORE)?;
-        if tx.event() != event {
-            return Err(MISMATCH);
-        }
-        if event == ContractEvent::Deploy {
-            tx.check_deployment_authority(&authority.native()?)
-                .map_err(|_| MISMATCH)?;
-        }
-        if tx.policy().genesis != network.genesis
-            || tx.after_height() < before.height
-            || dust > tx.policy().max_dust
-            || tx.policy().max_dust > 10u128.pow(22)
-            || record
-                .deployment
-                .as_ref()
-                .is_some_and(|d| d.address != tx.contract_address())
-            || matches!(&command, Command::Call(op) if journal["entrypoint"].as_str() != Some(op))
-            || store
-                .revision(journal["namespace"].as_str().ok_or(STORE)?)
-                .map_err(|_| STORE)?
-                != id.base_revision
-            || !store.is_absent(&id.attempt_id).await
-        {
-            return Err(MISMATCH);
-        }
-        let bound = Anchor {
-            height: tx.after_height(),
-            hash: chain.finalized_hash(tx.after_height()).map_err(|_| RESET)?,
-        };
-        check_anchor(chain, &before)?;
-        check_anchor(chain, &bound)?;
-        if !chain.approve(Quote {
-            account: ACCOUNT,
-            authority: &authority,
-            transaction: tx.transaction_id(),
-            dust,
-            cap: tx.policy().max_dust,
-        }) {
-            return Err("Dispatch refused.");
-        }
-        check_network(chain, &network).await?;
-        check_anchor(chain, &before)?;
-        check_anchor(chain, &bound)?;
-        record.check(chain, &store).await?;
-        let context = Private::new(runtime.recovery_context().map_err(|_| STORE)?);
-        record.pending = Some(Pending {
-            source,
-            bundle: bundle.into(),
-            authority,
-            attempt: id.attempt_id.clone(),
-            transaction: tx.transaction_id().into(),
-            address: tx.contract_address().into(),
-            event,
-            before: bound,
-            context: private_json_bytes(&*context).map_err(|_| STORE)?.to_vec(),
-        });
-        let recovery = attempt.record().settlement_bound().map_err(|_| STORE)?;
-        let writes = attempt.record().journal_bytes().len();
-        let fits = store
-            .with_state(false, |state| {
-                state.project = Some(Checked::new(record.clone())?);
-                let pending_size = private_json_bytes(state).map_err(|_| HostFailure)?.len();
-                let json_byte_array = 4 * recovery;
-                let receipt_and_project_fields = 8192;
-                Ok(
-                    pending_size + json_byte_array + writes + receipt_and_project_fields
-                        <= byte_limit(),
-                )
-            })
-            .map_err(|_| STORE)?;
-        if !fits {
-            return Err("Journal lacks space for settlement. Nothing sent.");
-        }
+        let (source, authority, event) =
+            authorize_session_command(project, bundle, &command, &record, &store, chain)?;
+        let mut prepared = prepare_session_attempt(
+            &command, bundle, source, authority, event, &before, &record, &store, chain,
+        )
+        .await?;
+        record.pending = Some(prepared.pending);
+        reserve_session_settlement(&record, &store, &prepared.attempt)?;
         if event == ContractEvent::Deploy {
             chain.retain(&store.root)?;
         }
         store.checkpoint = Some(record.clone());
         if let Some(staged) = staged.take() {
-            attempt
+            prepared
+                .attempt
                 .persist_for_submission(&store)
                 .await
                 .map_err(|_| STORE)?;
             staged.publish(&mut store, &parent, &name)?;
         }
-        match attempt.submit_once(&mut runtime, chain, &store).await {
-            Ok(_) => record.settle(chain, &store).await?,
-            Err(_) => {
-                let pending = record.pending.as_ref().ok_or(STORE)?;
-                return Err(if store.is_absent(&pending.attempt).await {
-                    "Attempt not stored. Nothing sent."
-                } else {
-                    PENDING
-                });
-            }
-        }
+        submit_session_attempt(
+            &mut record,
+            &mut prepared.attempt,
+            &mut prepared.runtime,
+            &store,
+            chain,
+        )
+        .await?;
     }
-    let head = check_network(chain, &network).await?;
-    let deployment = record.deployment.as_mut().ok_or(EMPTY)?;
-    if head.height < deployment.finalized.height {
-        return Err(RESET);
-    }
-    let advance = head.height > deployment.finalized.height;
-    check_anchor(chain, &deployment.finalized)?;
-    deployment.finalized = head;
-    let public_state = chain.public_state(deployment)?;
-    check_anchor(chain, &deployment.origin)?;
-    check_anchor(chain, &deployment.latest)?;
-    check_anchor(chain, &deployment.finalized)?;
-    if advance {
-        record.save(&store)?;
-    }
-    let deployment = record.deployment.ok_or(EMPTY)?;
-    Ok(View {
-        deployment,
-        public_state,
-    })
+    finish_session(record, &store, &network, chain).await
 }
 
 pub async fn audit_record(directory: &Path) -> Result<Json> {

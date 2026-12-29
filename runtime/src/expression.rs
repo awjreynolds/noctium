@@ -1,4 +1,5 @@
 pub(crate) mod evaluate;
+pub(crate) mod infer;
 
 use crate::value::Value;
 use serde::Deserialize;

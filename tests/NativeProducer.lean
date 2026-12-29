@@ -1,3 +1,4 @@
+import Noctium.Backend.Impact.EvaluatedJson
 import Noctium.Backend.Zkir
 import Noctium.Claim
 

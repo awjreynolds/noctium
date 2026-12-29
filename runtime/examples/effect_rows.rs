@@ -33,6 +33,7 @@ fn main() {
         emit("bits", vec![("%x", x)], rows, vec![x], vec![], vec![]);
     }
     families();
+    isolated();
     special();
 }
 
@@ -111,7 +112,7 @@ fn families() {
                 ("public_input", x),
                 ("guarded", x),
                 ("boolean", x),
-                ("assert", one),
+                ("assert", x),
             ] {
                 for delta in [zero, one] {
                     let claim = r + delta;
@@ -175,6 +176,29 @@ fn families() {
         }
     }
 }
+fn isolated() {
+    let two = Fr::from(2);
+    for (family, row) in [
+        ("assert", json!({"op":"assert","cond":"%x"})),
+        ("boolean", json!({"op":"constrain_to_boolean","val":"%x"})),
+    ] {
+        emit(
+            family,
+            vec![("%x", two), ("%r", two), ("%claim", two)],
+            vec![
+                input("%x"),
+                input("%claim"),
+                row,
+                json!({"op":"add","a":"%x","b":"0x00","output":"%r"}),
+                json!({"op":"constrain_eq","a":"%r","b":"%claim"}),
+            ],
+            vec![two, two],
+            vec![],
+            vec![],
+        );
+    }
+}
+
 fn special() {
     use sha2::{Digest, Sha256};
     let zero = Fr::from(0);

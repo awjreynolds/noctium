@@ -241,3 +241,11 @@ pub(super) fn reads(statement: &[Fr], before: &QueryContext<Db>) -> Option<Vec<F
 #[cfg(test)]
 #[path = "statement_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "statement_changes_tests.rs"]
+mod changes;
+
+#[cfg(test)]
+#[path = "state_layout_limits_tests.rs"]
+mod state_layout_limits;

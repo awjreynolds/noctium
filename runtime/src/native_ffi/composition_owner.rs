@@ -69,6 +69,181 @@ impl Drop for CompositionOwnerReservation {
     }
 }
 
+struct OwnerMaterial {
+    bundle: artifacts::VerifiedBundle,
+    parameters: TrustedParameters,
+    entry_point: EntryPointBuf,
+    circuit: crate::CheckedCircuit,
+    plan: crate::Plan,
+}
+
+struct PreparedOwner {
+    owner: CompositionOwner,
+    offer: Vec<u8>,
+}
+
+fn load_owner_material(
+    begin: &CompositionOwnerBegin,
+    proof_parameters: *const u8,
+    proof_parameters_len: usize,
+) -> Result<OwnerMaterial, i32> {
+    let bundle = artifacts::verify(
+        &begin.bundle_directory,
+        Some(&begin.trusted_manifest_sha256),
+    )
+    .map_err(bundle_status)?;
+    if bundle.manifest().profile != begin.profile {
+        return Err(INVALID_ARGUMENT);
+    }
+    let parameters = TrustedParameters::from_bytes(
+        unsafe {
+            input(
+                proof_parameters,
+                proof_parameters_len,
+                TrustedParameters::MAX_BYTES,
+            )?
+        },
+        begin.k,
+        &begin.proof_parameters_sha256,
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let plan: crate::Plan = serde_json::from_slice(
+        bundle
+            .file(artifacts::Role::Plan)
+            .map_err(|_| INVALID_ARGUMENT)?,
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let circuit = crate::load_circuit(
+        bundle
+            .file(artifacts::Role::Circuit)
+            .map_err(|_| INVALID_ARGUMENT)?,
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let k = bundle.key_size().map_err(bundle_status)?.k;
+    if parameters.k() != begin.k
+        || k != begin.k
+        || !circuit.do_communications_commitment
+        || plan.entrypoint.is_empty()
+        || !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref())
+    {
+        return Err(INVALID_ARGUMENT);
+    }
+    let entry_point = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
+    bundle.check_keys(&parameters).map_err(bundle_status)?;
+    Ok(OwnerMaterial {
+        bundle,
+        parameters,
+        entry_point,
+        circuit,
+        plan,
+    })
+}
+
+fn build_composition_owner(
+    begin: CompositionOwnerBegin,
+    material: OwnerMaterial,
+    inputs: *const u8,
+    inputs_len: usize,
+    contract_state: *const u8,
+    contract_state_len: usize,
+    chain_parameters: ledger::structure::LedgerParameters,
+    coins: *const u8,
+    coins_len: usize,
+) -> Result<PreparedOwner, i32> {
+    let address_bytes: [u8; 32] = hex::decode(&begin.contract_address)
+        .map_err(|_| INVALID_ARGUMENT)?
+        .try_into()
+        .map_err(|_| INVALID_ARGUMENT)?;
+    let address = ContractAddress(HashOutput(address_bytes));
+    let state: ContractState<crate::Db> = decode_tagged(unsafe {
+        input(contract_state, contract_state_len, MAX_CONTRACT_STATE_BYTES)?
+    })?;
+    if !material
+        .bundle
+        .installed_in(&state, &material.entry_point)
+        .map_err(|_| INVALID_ARGUMENT)?
+    {
+        return Err(INVALID_ARGUMENT);
+    }
+    let mut snapshot = LedgerState::<crate::Db>::new(begin.network_id);
+    snapshot.parameters = Sp::new(chain_parameters);
+    snapshot.contract = snapshot.contract.insert(address, state.clone());
+    let mut rng = unsafe { entropy(coins, coins_len)? };
+    let mut source_inputs: BTreeMap<String, Json> =
+        serde_json::from_slice(unsafe { input(inputs, inputs_len, MAX_BYTES)? })
+            .map_err(|_| INVALID_ARGUMENT)?;
+    let execution = crate::prepare(
+        &material.plan,
+        &source_inputs,
+        &state.data,
+        &snapshot.parameters,
+        address,
+    );
+    for value in source_inputs.values_mut() {
+        crate::host::private_json::wipe_json(value);
+    }
+    drop(source_inputs);
+    let execution = execution.map_err(|_| INVALID_ARGUMENT)?;
+    let communication_commitment_rand = rng.r#gen();
+    let checked = CheckedNativeCall {
+        execution: &execution,
+        circuit: &material.circuit,
+        initial_context: QueryContext::new(state.data.clone(), address),
+        entry_point: material.entry_point.clone(),
+        communication_commitment_rand,
+    };
+    let offer = CompositionOffer::public_bytes(
+        &checked
+            .composition_offer(&snapshot.parameters)
+            .map_err(|_| INVALID_ARGUMENT)?,
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    if offer.len() > MAX_BYTES {
+        return Err(LIMIT);
+    }
+    Ok(PreparedOwner {
+        owner: CompositionOwner {
+            bundle: material.bundle,
+            parameters: material.parameters,
+            entry_point: material.entry_point,
+            circuit: material.circuit,
+            execution,
+            snapshot,
+            address,
+            communication_commitment_rand,
+            ttl: begin.ttl,
+            proved: false,
+        },
+        offer,
+    })
+}
+
+fn register_composition_owner(
+    prepared: PreparedOwner,
+    out_owner: *mut u64,
+    out_offer: *mut u64,
+) -> Result<(), i32> {
+    registry(|registry| {
+        if registry.live_contexts() >= MAX_SESSIONS {
+            return Err(LIMIT);
+        }
+        let owner_token = registry.token()?;
+        let offer_token = registry.result(prepared.offer)?;
+        registry.insert_composition_owner(
+            owner_token,
+            CompositionOwnerSlot {
+                owner: Arc::new(Mutex::new(prepared.owner)),
+                busy: false,
+            },
+        );
+        unsafe {
+            out_owner.write(owner_token);
+            out_offer.write(offer_token);
+        }
+        Ok(())
+    })
+}
+
 /// # Safety
 /// Every input pointer must reference immutable bytes until return. The state and
 /// parameter snapshots come from the host's authenticated chain observation.
@@ -107,148 +282,33 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             || !begin
                 .contract_address
                 .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             || !(1..=crate::circuit_keys::MAX_K).contains(&begin.k)
         {
             return Err(INVALID_ARGUMENT);
         }
         let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
         let _work = Work::reserve()?;
-        registry(|r| {
-            if r.live_contexts() >= MAX_SESSIONS {
+        registry(|registry| {
+            if registry.live_contexts() >= MAX_SESSIONS {
                 Err(LIMIT)
             } else {
                 Ok(())
             }
         })?;
-
-        let bundle = artifacts::verify(
-            &begin.bundle_directory,
-            Some(&begin.trusted_manifest_sha256),
-        )
-        .map_err(bundle_status)?;
-        if bundle.manifest().profile != begin.profile {
-            return Err(INVALID_ARGUMENT);
-        }
-        let parameters = TrustedParameters::from_bytes(
-            unsafe {
-                input(
-                    proof_parameters,
-                    proof_parameters_len,
-                    TrustedParameters::MAX_BYTES,
-                )?
-            },
-            begin.k,
-            &begin.proof_parameters_sha256,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
-        let plan: crate::Plan = serde_json::from_slice(
-            bundle
-                .file(artifacts::Role::Plan)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
-        let circuit = crate::load_circuit(
-            bundle
-                .file(artifacts::Role::Circuit)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
-        let k = bundle.key_size().map_err(bundle_status)?.k;
-        if parameters.k() != begin.k
-            || k != begin.k
-            || !circuit.do_communications_commitment
-            || plan.entrypoint.is_empty()
-            || !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref())
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-
-        let address_bytes: [u8; 32] = hex::decode(&begin.contract_address)
-            .map_err(|_| INVALID_ARGUMENT)?
-            .try_into()
-            .map_err(|_| INVALID_ARGUMENT)?;
-        let address = ContractAddress(HashOutput(address_bytes));
-        let state: ContractState<crate::Db> = decode_tagged(unsafe {
-            input(contract_state, contract_state_len, MAX_CONTRACT_STATE_BYTES)?
-        })?;
-        let entry = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
-        bundle.check_keys(&parameters).map_err(bundle_status)?;
-        if !bundle
-            .installed_in(&state, &entry)
-            .map_err(|_| INVALID_ARGUMENT)?
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        let mut snapshot = LedgerState::<crate::Db>::new(begin.network_id);
-        snapshot.parameters = Sp::new(chain_parameters);
-        snapshot.contract = snapshot.contract.insert(address, state.clone());
-
-        let mut rng = unsafe { entropy(coins, coins_len)? };
-        let mut source_inputs: BTreeMap<String, Json> =
-            serde_json::from_slice(unsafe { input(inputs, inputs_len, MAX_BYTES)? })
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let execution = crate::prepare(
-            &plan,
-            &source_inputs,
-            &state.data,
-            &snapshot.parameters,
-            address,
-        );
-        for value in source_inputs.values_mut() {
-            crate::host::private_json::wipe_json(value);
-        }
-        drop(source_inputs);
-        let execution = execution.map_err(|_| INVALID_ARGUMENT)?;
-
-        let communication_commitment_rand = rng.r#gen();
-        let checked = CheckedNativeCall {
-            execution: &execution,
-            circuit: &circuit,
-            initial_context: QueryContext::new(state.data.clone(), address),
-            entry_point: entry.clone(),
-            communication_commitment_rand,
-        };
-        let offer = CompositionOffer::public_bytes(
-            &checked
-                .composition_offer(&snapshot.parameters)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if offer.len() > MAX_BYTES {
-            return Err(LIMIT);
-        }
-        let owner = CompositionOwner {
-            bundle,
-            parameters,
-            entry_point: entry,
-            circuit,
-            execution,
-            snapshot,
-            address,
-            communication_commitment_rand,
-            ttl: begin.ttl,
-            proved: false,
-        };
-        registry(|r| {
-            if r.live_contexts() >= MAX_SESSIONS {
-                return Err(LIMIT);
-            }
-            let owner_token = r.token()?;
-            let offer_token = r.result(offer)?;
-            r.insert_composition_owner(
-                owner_token,
-                CompositionOwnerSlot {
-                    owner: Arc::new(Mutex::new(owner)),
-                    busy: false,
-                },
-            );
-            unsafe {
-                out_owner.write(owner_token);
-                out_offer.write(offer_token);
-            }
-            Ok(())
-        })
+        let material = load_owner_material(&begin, proof_parameters, proof_parameters_len)?;
+        let prepared = build_composition_owner(
+            begin,
+            material,
+            inputs,
+            inputs_len,
+            contract_state,
+            contract_state_len,
+            chain_parameters,
+            coins,
+            coins_len,
+        )?;
+        register_composition_owner(prepared, out_owner, out_offer)
     })
 }
 

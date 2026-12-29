@@ -14,7 +14,7 @@ SCRATCH = re.compile(
 # Only the ampersands outside quoted or escaped text are shell operators.
 BACKGROUND_OPERATOR = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.|(&)""")
 FRONTEND_IMPORTS = {"Noctium.Frontend", "Noctium.Modules"}
-COMPILER_IMPORTS = FRONTEND_IMPORTS | {"Noctium.Compiler"}
+COMPILER_IMPORTS = FRONTEND_IMPORTS | {"Noctium.Backend.ArtifactBytes", "Noctium.Compiler"}
 MAIN_IMPORTS = COMPILER_IMPORTS | {"Noctium.Cli"}
 # Track only the modules the supported fixture recipes need.
 BUILD_IMPORTS = {
@@ -24,11 +24,11 @@ BUILD_IMPORTS = {
     "Noctium.Cli": {"Noctium.Cli"},
     "Noctium.Compiler": COMPILER_IMPORTS,
     "Noctium.Frontend": FRONTEND_IMPORTS,
-    "Noctium.Verification.ArtifactBytes": {"Noctium.Verification.ArtifactBytes"},
+    "Noctium.Backend.ArtifactBytes": {"Noctium.Backend.ArtifactBytes"},
 }
 FIXTURE_IMPORTS = {
     "tests/NativeCallClaims.lean": {"Noctium.Frontend"},
-    "tests/ArtifactBytes.lean": {"Noctium.Verification.ArtifactBytes"},
+    "tests/ArtifactBytes.lean": {"Noctium.Backend.ArtifactBytes"},
     "tests/modules/ForeignCurveGenericIdentity.lean": FRONTEND_IMPORTS,
     "tests/modules/JubjubGenericIdentity.lean": FRONTEND_IMPORTS,
 }

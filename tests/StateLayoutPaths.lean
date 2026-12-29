@@ -36,7 +36,10 @@ private def agrees (total : Nat) : _root_.Bool :=
   paths [] (batch 3 ((List.range total).map .field)) ==
     (List.range total).map fun slot => (slot, Impact.rootPath total slot)
 
-#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 3375].all agrees
+#guard [0, 1, 15, 16, 17, 30, 31, 32, 225, 226, 227, 240, 241, 255, 256, 257, 300, 3375].all agrees
+#guard Impact.rootPath 257 255 == [1, 14, 13]
+#guard Impact.rootPath 257 256 == [1, 14, 14]
+#guard Impact.rootPath 3375 3374 == [14, 14, 14]
 #guard Impact.rootPath 16 0 == [0, 0]
 #guard Impact.rootPath 16 1 == [1, 0]
 
@@ -120,6 +123,16 @@ private def nestedGroups (ops : List Impact.Op) : Option (List (List Nat)) := do
 #guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==
   some [[0x53] ++ key 1 ++ key 14 ++ key 13 ++ [1, 2, 513]]
 
+private def rootWrite (total slot : Nat) : Option (List (List Nat)) := do
+  let logical : Impact.Plan := {
+    operations := [.push (Impact.slotKey slot), .push (.field (.native 8)) Bool.true, .insert 1]}
+  pure ((← (logical.nestRoot total).toOption).fieldGroups.map literals)
+
+#guard rootWrite 257 256 == some [[0x71] ++ key 1 ++ key 14, [0x10, 1] ++ key 14,
+  [0x11, 1, 1, Field.modulus - 2, 8], [0x93]]
+#guard rootWrite 3375 3374 == some [[0x71] ++ key 14 ++ key 14, [0x10, 1] ++ key 14,
+  [0x11, 1, 1, Field.modulus - 2, 8], [0x93]]
+
 private def nestedWrite : Impact.Plan := {
   operations := [.push (Impact.slotKey 224), .push (.field (.native 8)) Bool.true, .insert 1, .checkpoint]
   activityGuards := [some (.ref "write"), some (.ref "write"), some (.ref "write"), none]}
@@ -139,9 +152,16 @@ private def nestedError (ops : List Impact.Op) : Option String :=
   | .error message => some message
   | .ok _ => none
 
-#guard (nestedError [.indexPath 224 Bool.false (List.replicate 10 (Impact.slotKey 3))]).isNone
-#guard nestedError [.indexPath 224 Bool.false (List.replicate 11 (Impact.slotKey 3))] ==
-  some "a state path in a root with 226 fields has 14 keys; the limit is 13"
+private def deepRead (keys : Nat) : Impact.Op :=
+  .indexPath 224 Bool.false (List.replicate keys (Impact.slotKey 3))
+
+#guard (nestedGroups [deepRead 11]).map (·.map List.head?) == some [some 0x5d]
+#guard (nestedGroups [deepRead 13]).map (·.map List.head?) == some [some 0x5f]
+#guard nestedError [deepRead 14] ==
+  some "storage path at instruction 0 exceeds the native operand limit of 15"
+#guard (nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 10 (Impact.slotKey 3))]).isNone
+#guard nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 11 (Impact.slotKey 3))] ==
+  some "storage path at instruction 7 exceeds the native operand limit of 15"
 #guard (nestedError [.insert 13]).isNone
 #guard nestedError [.insert 14] ==
   some "an insertion in a root with 226 fields spans 16 levels; the limit is 15"
@@ -228,5 +248,64 @@ private def logicalInsertBoundary : _root_.Bool :=
     operandRefusal (invalid.validateWithCapabilities ep Capabilities.crypto) 0
 
 #guard logicalInsertBoundary
+
+private def refusesEmpty (op : Impact.Op) : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [.dup, op]}
+  let refused {α : Type} (result : Except String α) : _root_.Bool := match result with
+    | .error message => message == "operation 1 has no ledger instruction"
+    | .ok _ => Bool.false
+  refused plan.checkOperands &&
+    ConstantKey.entrypoints.any fun ep => refused (plan.validate ep) &&
+      refused (Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep plan)
+
+#guard refusesEmpty (.mapRemove 7 [])
+#guard refusesEmpty (.merkleTreeResetAt 7 4 Bool.true [])
+#guard (Impact.Plan.checkOperands {operations := [.mapRemove 7 [Impact.slotKey 1]]}).isOk
+
+private def scheduled (guards : Nat) : Except String Lean.Json := do
+  let some ep := ConstantKey.entrypoints.head? | throw "missing entrypoint"
+  Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep {
+    operations := [.checkpoint, .checkpoint]
+    activityGuards := List.replicate guards (some (.bool Bool.false)) }
+
+private def refusesSchedule (guards : Nat) : _root_.Bool := match scheduled guards with
+  | .error message => message == "native activity guard schedule length mismatch"
+  | .ok _ => Bool.false
+
+#guard (scheduled 0).isOk
+#guard refusesSchedule 1
+#guard (scheduled 2).isOk
+#guard refusesSchedule 3
+
+private def refusesSize (op : Impact.Op) : _root_.Bool :=
+  match Impact.Plan.checkOperands {operations := [.dup, op]} with
+  | .error message => message == "operation 1 stores a value of 2^32 or more bytes or fields"
+  | .ok _ => Bool.false
+
+private def wide (length : Nat) : Impact.Aligned := .bytes length (.ref "wide")
+private def validatorsRefuseSize : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [.dup, .push (wide (2 ^ 32))]}
+  let refused (result : Except String Unit) : _root_.Bool := match result with
+    | .error message => message == "operation 1 stores a value of 2^32 or more bytes or fields"
+    | .ok _ => Bool.false
+  ConstantKey.entrypoints.any fun ep =>
+    refused (plan.validate ep) && refused (plan.validateWithCapabilities ep Capabilities.crypto)
+
+#guard validatorsRefuseSize
+
+private def wideRecord (length : Nat) : List LedgerFieldExpr :=
+  [.mk .native (.native 1), .mk (.bytes length) (.ref "wide")]
+
+#guard refusesSize (.push (wide (2 ^ 32)))
+#guard refusesSize (.popeq (wide (2 ^ 32)))
+#guard refusesSize (.push (.sized (2 ^ 32) (.native 0)))
+#guard (Impact.Op.push (.sized (2 ^ 32 - 1) (.native 0))).sizesFit
+#guard refusesSize (.mapIndex 0 (wide (2 ^ 32)))
+#guard refusesSize (.numberedInsert 0 [Impact.slotKey 1] (wide (2 ^ 32)) Bool.true)
+#guard refusesSize (.indexPath 0 Bool.true [Impact.slotKey 1, wide (2 ^ 32)])
+#guard refusesSize (.pushFields .null (wideRecord (2 ^ 32)))
+#guard refusesSize (.listPushFront 0 [] .null (wideRecord (2 ^ 32)))
+#guard (Impact.Op.push (wide (2 ^ 32 - 1))).sizesFit
+#guard (Impact.Op.pushFields .null (wideRecord (2 ^ 32 - 1))).sizesFit
 
 end StateLayoutPaths

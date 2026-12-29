@@ -7,8 +7,9 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
-open_lowering rejectLowering lowerPointCoordinates lowerPointFromCoordinates
-  lowerPointFromCoordinatesFresh lowerTypedBoolConstant lowerNativeToBool lowerBoolGate
+open Noctium.Zkir (Atom Digest Gate Lane WrittenRow)
+open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinates
+  lowerPointFromCoordinatesFresh lowerTypedBoolConstant lowerNativeToBool lowerBoolGate)
 
 variable {layout : String → Json} {pairs : Pairs} {one two : LowerState} {a b a' b' : String}
 
@@ -33,11 +34,12 @@ theorem Matched.again (matched : Matched layout pairs one two) {body other : Bod
     (ordinary : other.Plain) {olds : List Nat} (below : ∀ old ∈ olds, old < one.next)
     (here : Rejected one ∨ body.row (olds.map freshName) ∈ one.instructions.toList)
     (named : body.plural = true ∨ olds.length = 1)
+    {emitted : Emitted} (written : emitted.write = other.row (renames olds two.next))
     (expressions : List (Zkir.ExpressionKey × String))
     (points : List (String × (String × String))) :
     Matched layout (renewed olds two.next ++ pairs) one {two with
       next := two.next + olds.length
-      instructions := two.instructions.push (other.row (renames olds two.next))
+      rows := two.rows.push emitted
       expressions := expressions, pointCoordinates := points} := by
   have spelled : ∀ (body : Body), (body.plural = true ∨ olds.length = 1) → ∀ names : List String,
       names.length = olds.length → body.names names = names := by
@@ -74,16 +76,17 @@ theorem Matched.again (matched : Matched layout pairs one two) {body other : Bod
     have parts := List.of_mem_zip (a := pair.1) (b := pair.2) member
     have range := List.mem_range'_1.mp parts.2
     exact ⟨below _ parts.1, range⟩
+  rw [← written] at outs mirror
   refine matched.copied (fun pair member => (placed pair member).1)
     (fun pair member => (placed pair member).2) (Nat.le_add_right ..)
     (by rw [renewed_second]; exact List.nodup_range')
     (below_pair matched (Nat.le_add_right ..) (fun pair member => ?_) mirror.names.2)
-    (ordinary.unobserved _) outs
+    (by rw [written]; exact ordinary.unobserved _) outs
     (here.imp id fun here evaluate _ left right accepted fits => ?_) _ _
   · exact (List.mem_append.mp member).elim (fun new => .inr (placed pair new).2.2) .inl
   · have computes := rows_compute op plural fixed fits (olds.map freshName)
       (renames olds two.next)
-    rw [← computes.1, ← computes.2, (accepted _ here).resolve_left
+    rw [written, ← computes.1, ← computes.2, (accepted _ here).resolve_left
       (by simp [(plain.unobserved _).1]), plain.outputs, spelled body named _ (by simp)]
     conv => lhs; rw [← renewed_first olds two.next, List.map_map, List.map_map]
     rfl
@@ -93,10 +96,11 @@ theorem Matched.checked (matched : Matched layout pairs one two) {op : String}
     {fields others : List (String × Json)} (linked : Each (FieldLinked pairs) fields others)
     (here : Rejected one ∨ instruction op fields ∈ one.instructions.toList)
     (plain : Plainly (instruction op fields) [])
-    (ordinary : Plainly (instruction op others) []) :
-    Matched layout pairs one {two with
-      instructions := two.instructions.push (instruction op others)} := by
+    (ordinary : Plainly (instruction op others) []) {emitted : Emitted}
+    (written : emitted.write = instruction op others) :
+    Matched layout pairs one {two with rows := two.rows.push emitted} := by
   have mirror := Mirror.row (op := op) linked
+  rw [← written] at mirror ordinary
   refine matched.copied (made := []) (by simp) (by simp) (Nat.le_refl _) .nil
     (below_pair matched (Nat.le_refl _) (fun _ member => .inl member) mirror.names.2) ordinary.2
     ordinary.1 (here.imp id fun here evaluate _ left right accepted fits => ?_) _ _
@@ -111,7 +115,7 @@ theorem Matched.recorded (matched : Matched layout pairs one two) {key : Zkir.Ex
     Matched layout pairs {one with expressions := (key, out) :: one.expressions}
       {two with expressions := expressions} := by
   have grows : Grows one {one with expressions := (key, out) :: one.expressions} :=
-    ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => List.mem_cons_of_mem _ member⟩
+    ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => List.mem_cons_of_mem _ member⟩
   refine matched.move (List.Subset.refl _) grows matched.left matched.right matched.single
     matched.names ⟨rfl, rfl⟩ ⟨rfl, rfl⟩ (fun found name member => ?_) (.inr id)
   rcases List.mem_cons.mp member with same | old
@@ -188,7 +192,7 @@ theorem boolBody_linked (value : _root_.Bool) :
 theorem freeBool_run (value : _root_.Bool) (state : LowerState) :
     (ReuseFree.lowerTypedBoolConstant value).run state = (freshName state.next, {state with
       next := state.next + 1
-      instructions := state.instructions.push ((boolBody value).row [freshName state.next])
+      rows := state.rows.push (.row (.constant "Bool" [if value then "0x01" else "0x00"] (freshName state.next)))
       expressions := [(("load_constant:Bool", [if value then "0x01" else "0x00"], none),
         freshName state.next)]}) := rfl
 
@@ -242,11 +246,10 @@ theorem native_compound (operands : List String) (number : Option Nat) :
 theorem freeNative_run (value : String) (before : LowerState) :
     (ReuseFree.lowerNativeToBool value).run before = (freshName (before.next + 2), {before with
       next := before.next + 3
-      instructions := ((before.instructions.push
-        ((boolBody true).row (renames [0] before.next))).push
-          ((boolBody false).row (renames [0] (before.next + 1)))).push
-            ((selectBody value (freshName before.next) (freshName (before.next + 1))).row
-              (renames [0] (before.next + 2)))
+      rows := ((before.rows.push (.row (.constant "Bool" ["0x01"] (freshName before.next)))).push
+        (.row (.constant "Bool" ["0x00"] (freshName (before.next + 1))))).push
+          (.row (.select value (freshName before.next) (freshName (before.next + 1))
+            (freshName (before.next + 2))))
       expressions := [(("native_to_bool", [value], none), freshName (before.next + 2))]}) := rfl
 
 theorem selectBody_linked {bit bit' yes yes' no no' : String} (one : Linked pairs bit bit')
@@ -270,10 +273,12 @@ theorem renewed_here {old next : Nat} {pairs : Pairs} :
       native_parts traced allocated justified
     have one_ := matched.again (body := boolBody true) (other := boolBody true) rfl rfl
       (boolBody_linked true) (boolBody_plain true) (boolBody_plain true) (olds := [yes])
-      (by simpa using first) (rows.imp id And.left) (.inr rfl) [] []
+      (by simpa using first) (rows.imp id And.left) (.inr rfl)
+      (emitted := .row (.constant "Bool" ["0x01"] (freshName two.next))) rfl [] []
     have two_ := one_.again (body := boolBody false) (other := boolBody false) rfl rfl
       (boolBody_linked false) (boolBody_plain false) (boolBody_plain false) (olds := [no])
-      (by simpa using second) (rows.imp id (·.2.1)) (.inr rfl) [] []
+      (by simpa using second) (rows.imp id (·.2.1)) (.inr rfl)
+      (emitted := .row (.constant "Bool" ["0x00"] (freshName (two.next + 1)))) rfl [] []
     have three_ := two_.again (body := selectBody a (freshName yes) (freshName no))
       (other := selectBody a' (freshName two.next) (freshName (two.next + 1))) rfl rfl
       (selectBody_linked
@@ -283,6 +288,8 @@ theorem renewed_here {old next : Nat} {pairs : Pairs} :
         (.fresh (renewed_here (old := no) (next := two.next + 1))))
       (selectBody_plain ..) (selectBody_plain ..) (olds := [last]) (by simpa using third)
       (rows.imp id (·.2.2)) (.inr rfl)
+      (emitted := .row (.select a' (freshName two.next) (freshName (two.next + 1))
+        (freshName (two.next + 2)))) rfl
       [(("native_to_bool", [a'], none), freshName (two.next + 2))] two.pointCoordinates
     rw [freeNative_run]
     exact ⟨_, fun _ member => List.mem_append_right _ (List.mem_append_right _
@@ -300,10 +307,8 @@ theorem renewed_here {old next : Nat} {pairs : Pairs} :
     have keep : last ⊆ new := List.subset_cons_self _ _
     have here : (one_.2.next, two_.2.next) ∈ new := List.mem_cons_self ..
     refine ⟨new, List.Subset.trans subset (List.Subset.trans wider keep),
-      final.both (first := instruction "cond_select" [("bit", toJson a), ("a", toJson _),
-          ("b", toJson _), ("output", toJson (freshName one_.2.next))])
-        (second := instruction "cond_select" [("bit", toJson a'), ("a", toJson _),
-          ("b", toJson _), ("output", toJson (freshName two_.2.next))]) second
+      final.both (first := .row (.select a _ _ (freshName one_.2.next)))
+        (second := .row (.select a' _ _ (freshName two_.2.next))) second
         (grows_push _ (Nat.le_succ _) fun _ member => List.mem_cons_of_mem _ member)
         ⟨rfl, rfl, rfl, rfl⟩ (.row (.cons (.text (link.mono keep)) (.cons (.text
           ((yes.mono wider).mono keep)) (.cons (.text (no.mono keep))
@@ -372,55 +377,56 @@ private theorem gate_parts (traced : Traced layout one) {opcode left right out :
       show ¬"typed_bool" = family "from_coordinates_jubjub"
       decide)
 
-theorem freeGate_run (opcode left right : String) (before : LowerState) :
-    (ReuseFree.boolGateTail opcode left right).run before = (freshName (before.next + 1),
+theorem freeGate_run (kind : Gate) (left right : String) (before : LowerState) :
+    (ReuseFree.boolGateTail kind left right).run before = (freshName (before.next + 1),
       {before with
         next := before.next + 2
-        instructions := (before.instructions.push
-          ((gateBody opcode left right).row (renames [0] before.next))).push
-            ((encodeBody (freshName before.next)).row (renames [0] (before.next + 1)))
-        expressions := [(("typed_bool:" ++ opcode, [left, right], none),
+        rows := (before.rows.push (.row (.gate kind [left, right] (freshName before.next)))).push
+          (.row (.encode (freshName before.next) [freshName (before.next + 1)]))
+        expressions := [(("typed_bool:" ++ kind.opcode, [left, right], none),
           freshName (before.next + 1))]}) := rfl
 
-@[twin_rule] theorem twin_boolGateTail (opcode : String) (known : opcode ∈ ["and", "or", "xor"]) :
-    Twin layout Anywhere (Two a a' b b') (boolGateTail opcode a b)
-      (ReuseFree.boolGateTail opcode a' b') := by
-  refine Twin.reused (key := ("typed_bool:" ++ opcode, [a, b], none)) (inputs := [a, b])
-    (keeps_boolGateTail opcode a b known) (fun _ _ held text member => ?_)
-    (by lookup_shape boolGateTail ("typed_bool:" ++ opcode, [a, b], none)) ?_ ?_
+@[twin_rule] theorem twin_boolGateTail (kind : Gate) :
+    Twin layout Anywhere (Two a a' b b') (boolGateTail kind a b)
+      (ReuseFree.boolGateTail kind a' b') := by
+  refine Twin.reused (key := ("typed_bool:" ++ kind.opcode, [a, b], none)) (inputs := [a, b])
+    (keeps_boolGateTail kind a b) (fun _ _ held text member => ?_)
+    (by lookup_shape boolGateTail ("typed_bool:" ++ kind.opcode, [a, b], none)) ?_ ?_
   · rcases List.mem_cons.mp member with rfl | member
     · exact ⟨a', held.1⟩
     · rw [List.mem_singleton.mp member]
       exact ⟨b', held.2⟩
   · intro one two pairs out traced matched held allocated justified
     obtain ⟨middle, first, last, second, rfl, rows⟩ := gate_parts traced allocated justified
-    have one_ := matched.again (body := gateBody opcode a b) (other := gateBody opcode a' b')
-      rfl rfl (.cons (.list (.cons held.1 (.cons held.2 .nil))) .nil) (gateBody_plain known ..)
-      (gateBody_plain known ..) (olds := [middle]) (by simpa using first)
-      (rows.imp id And.left) (.inr rfl) [] []
+    have one_ := matched.again (body := gateBody kind.opcode a b) (other := gateBody kind.opcode a' b')
+      rfl rfl (.cons (.list (.cons held.1 (.cons held.2 .nil))) .nil) (gateBody_plain (gate_known kind) ..)
+      (gateBody_plain (gate_known kind) ..) (olds := [middle]) (by simpa using first)
+      (rows.imp id And.left) (.inr rfl)
+      (emitted := .row (.gate kind [a', b'] (freshName two.next))) rfl [] []
     have two_ := one_.again (body := encodeBody (freshName middle))
       (other := encodeBody (freshName two.next)) rfl rfl
       (.cons (.text (.fresh (renewed_here (old := middle) (next := two.next)))) .nil)
       (encodeBody_plain _) (encodeBody_plain _) (olds := [last]) (by simpa using second)
       (rows.imp id And.right) (.inr rfl)
-      [(("typed_bool:" ++ opcode, [a', b'], none), freshName (two.next + 1))] two.pointCoordinates
+      (emitted := .row (.encode (freshName two.next) [freshName (two.next + 1)])) rfl
+      [(("typed_bool:" ++ kind.opcode, [a', b'], none), freshName (two.next + 1))] two.pointCoordinates
     rw [freeGate_run]
     exact ⟨_, fun _ member => List.mem_append_right _ (List.mem_append_right _ member), two_,
       .fresh renewed_here⟩
   · intro one two pairs traced matched holds
     have gates : Twin layout Anywhere (Two a a' b b') (do
         let result ← fresh
-        emit opcode [("inputs", toJson [a, b]), ("output", toJson result)]
+        emit (.gate kind [a, b] result)
         Pure.pure result) (do
         let result ← fresh
-        emit opcode [("inputs", toJson [a', b']), ("output", toJson result)]
+        emit (.gate kind [a', b'] result)
         Pure.pure result) := by twin
     obtain ⟨more, subset, first, grown, held, link⟩ := gates one two pairs trivial traced matched
       holds
     refine ⟨(one.next + 1, two.next + 1) :: more, List.Subset.trans subset
       (List.subset_cons_self _ _),
-      held.both (first := (encodeBody (freshName one.next)).row [freshName (one.next + 1)])
-        (second := (encodeBody (freshName two.next)).row [freshName (two.next + 1)]) first
+      held.both (first := .row (.encode (freshName one.next) [freshName (one.next + 1)]))
+        (second := .row (.encode (freshName two.next) [freshName (two.next + 1)])) first
         (grows_push _ (Nat.le_succ _) fun _ member => List.mem_cons_of_mem _ member)
         ⟨rfl, rfl, rfl, rfl⟩ (.row (.cons (.text (link.mono (List.subset_cons_self _ _)))
           (.cons (.list (.cons (.fresh (List.mem_cons_self ..)) .nil)) .nil)))
@@ -430,17 +436,17 @@ theorem freeGate_run (opcode left right : String) (before : LowerState) :
       exact .inr (.inr fun simple => absurd simple (by simp [gate_compound]))
     · exact .inl old
 
-@[twin_rule] theorem twin_boolGate (opcode : String) (known : opcode ∈ ["and", "or", "xor"]) :
-    Twin layout Anywhere (Two a a' b b') (lowerBoolGate opcode a b)
-      (ReuseFree.lowerBoolGate opcode a' b') := by
-  have shape : lowerBoolGate opcode a b = (do
+@[twin_rule] theorem twin_boolGate (kind : Gate) :
+    Twin layout Anywhere (Two a a' b b') (lowerBoolGate kind a b)
+      (ReuseFree.lowerBoolGate kind a' b') := by
+  have shape : lowerBoolGate kind a b = (do
       let left ← lowerNativeToBool a
       let right ← lowerNativeToBool b
-      boolGateTail opcode left right) := rfl
-  have other : ReuseFree.lowerBoolGate opcode a' b' = (do
+      boolGateTail kind left right) := rfl
+  have other : ReuseFree.lowerBoolGate kind a' b' = (do
       let left ← ReuseFree.lowerNativeToBool a'
       let right ← ReuseFree.lowerNativeToBool b'
-      ReuseFree.boolGateTail opcode left right) := rfl
+      ReuseFree.boolGateTail kind left right) := rfl
   rw [shape, other]
   twin
 
@@ -465,8 +471,8 @@ theorem freeOpen_run (point : String) (before : LowerState) :
     (ReuseFree.lowerPointCoordinates point).run before =
       ((freshName before.next, freshName (before.next + 1)), {before with
         next := before.next + 2
-        instructions := before.instructions.push
-          ((openBody point).row (renames [0, 0] before.next))
+        rows := before.rows.push
+          (.row (.intoCoordinates point (freshName before.next, freshName (before.next + 1))))
         pointCoordinates := [(point, (freshName before.next, freshName (before.next + 1)))]}) :=
   rfl
 
@@ -496,7 +502,9 @@ theorem freeOpen_run (point : String) (before : LowerState) :
     obtain ⟨⟨first, left, rfl⟩, second, right, rfl⟩ := names
     have done := matched.again (body := openBody a) (other := openBody a') rfl rfl
       (.cons (.text held) .nil) (openBody_plain _) (openBody_plain _) (olds := [first, second])
-      (by simp [left, right]) (.inr row) (.inl rfl) two.expressions
+      (by simp [left, right]) (.inr row) (.inl rfl)
+      (emitted := .row (.intoCoordinates a' (freshName two.next, freshName (two.next + 1)))) rfl
+      two.expressions
       [(a', (freshName two.next, freshName (two.next + 1)))]
     rw [run, freeOpen_run]
     exact ⟨_, List.subset_append_right _ _, done, .fresh (by simp [renewed_two]),
@@ -505,18 +513,18 @@ theorem freeOpen_run (point : String) (before : LowerState) :
     have opens : Twin layout Anywhere (One a a') (do
         let x ← fresh
         let y ← fresh
-        emit "into_coordinates" [("point", toJson a), ("outputs", toJson [x, y])]
+        emit (.intoCoordinates a (x, y))
         Pure.pure (x, y)) (do
         let x ← fresh
         let y ← fresh
-        emit "into_coordinates" [("point", toJson a'), ("outputs", toJson [x, y])]
+        emit (.intoCoordinates a' (x, y))
         Pure.pure (x, y)) := by twin
     obtain ⟨more, subset, _, _, held, link⟩ := opens one two pairs trivial traced matched holds
     have run : (lowerPointCoordinates a).run one =
         ((freshName one.next, freshName (one.next + 1)), {one with
           next := one.next + 2
-          instructions := one.instructions.push
-            ((openBody a).row [freshName one.next, freshName (one.next + 1)])
+          rows := one.rows.push
+            (.row (.intoCoordinates a (freshName one.next, freshName (one.next + 1))))
           pointCoordinates := (a, (freshName one.next, freshName (one.next + 1))) ::
             one.pointCoordinates}) := by
       simp only [lowerPointCoordinates, StateT.run_bind, StateT.run_get, pure_bind, hit]
@@ -577,13 +585,11 @@ private theorem point_parts (traced : Traced layout one) {x y out : String}
 theorem freePoint_run (x y : String) (before : LowerState) :
     (ReuseFree.lowerPointFromCoordinates x y).run before = (freshName before.next, {before with
       next := before.next + 3
-      instructions := (((before.instructions.push
-        ((closeBody x y).row (renames [0] before.next))).push
-          ((openBody (freshName before.next)).row (renames [0, 0] (before.next + 1)))).push
-            (instruction "constrain_eq" [("a", toJson x),
-              ("b", toJson (freshName (before.next + 1)))])).push
-                (instruction "constrain_eq" [("a", toJson y),
-                  ("b", toJson (freshName (before.next + 2)))])
+      rows := (((before.rows.push (.row (.fromCoordinates (x, y) (freshName before.next)))).push
+        (.row (.intoCoordinates (freshName before.next)
+          (freshName (before.next + 1), freshName (before.next + 2))))).push
+            (.row (.equal x (freshName (before.next + 1))))).push
+              (.row (.equal y (freshName (before.next + 2))))
       expressions := [(("from_coordinates_jubjub", [x, y], none), freshName before.next)]
       pointCoordinates := [(freshName before.next,
         (freshName (before.next + 1), freshName (before.next + 2)))]}) := rfl
@@ -607,6 +613,7 @@ theorem check_plain (x y : String) :
       (.cons (.list (.cons held.1 (.cons held.2 .nil))) .nil) (closeBody_plain ..)
       (closeBody_plain ..) (olds := [last]) (by simpa using below)
       (rows.imp id And.left) (.inr rfl)
+      (emitted := .row (.fromCoordinates (a', b') (freshName two.next))) rfl
       [(("from_coordinates_jubjub", [a', b'], none), freshName two.next)]
       [(freshName two.next, (freshName (two.next + 1), freshName (two.next + 2)))]
     have two_ := one_.again (body := openBody (freshName last))
@@ -614,6 +621,8 @@ theorem check_plain (x y : String) :
       (.cons (.text (.fresh (renewed_here (old := last) (next := two.next)))) .nil)
       (openBody_plain _) (openBody_plain _) (olds := [first, second]) (by simp [left, right])
       (rows.imp id (·.2.1)) (.inl rfl)
+      (emitted := .row (.intoCoordinates (freshName two.next)
+        (freshName (two.next + 1), freshName (two.next + 2)))) rfl
       [(("from_coordinates_jubjub", [a', b'], none), freshName two.next)]
       [(freshName two.next, (freshName (two.next + 1), freshName (two.next + 2)))]
     have wider := List.subset_append_right (renewed [first, second] (two.next + 1))
@@ -623,10 +632,12 @@ theorem check_plain (x y : String) :
       (.cons (.text ((held.1.mono inner).mono wider)) (.cons (.text (.fresh
         (first := first) (second := two.next + 1) (by simp [renewed_two]))) .nil))
       (rows.imp id (·.2.2.1)) (check_plain ..) (check_plain ..)
+      (emitted := .row (.equal a' (freshName (two.next + 1)))) rfl
     have four_ := three_.checked (op := "constrain_eq")
       (.cons (.text ((held.2.mono inner).mono wider)) (.cons (.text (.fresh
         (first := second) (second := two.next + 2) (by simp [renewed_two]))) .nil))
       (rows.imp id (·.2.2.2)) (check_plain ..) (check_plain ..)
+      (emitted := .row (.equal b' (freshName (two.next + 2)))) rfl
     rw [freePoint_run]
     exact ⟨_, List.Subset.trans inner wider, four_, .fresh (wider renewed_here)⟩
   · intro one two pairs traced matched holds

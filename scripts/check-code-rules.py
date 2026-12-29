@@ -23,6 +23,7 @@ import tempfile
 
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
+from code_rules.families import family_hits
 from code_rules.hits import Hit
 from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
 from code_rules.lean import all_file_hits
@@ -57,6 +58,7 @@ RULES = {
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
     "outside-kernel": "No theorem can say what this code does. Write a total definition.",
+    "second-write": "Only the accepted output is written, in one place. Add the file to the output.",
     "silent-default": "A new form gets this answer unseen. Name every form of the match.",
     "proof-budget": "Thousands of heartbeats. Split the proof instead of raising the limit.",
     "suppressed-check": "Repair what the tool reports, or give the reason in the tool's own field.",
@@ -84,6 +86,7 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
+    "family-import": "A family file uses its own family and the shared file. Move the helper there.",
     "internal-reach": "Only its folder and the listed users may use an internal module.",
     "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
     "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
@@ -111,6 +114,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += size_hits(root, files)
     found += coupling_hits(root, files)
     found += internal_hits(root, files)
+    found += family_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:

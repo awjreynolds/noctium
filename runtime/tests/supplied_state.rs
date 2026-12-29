@@ -400,3 +400,24 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
     );
     assert!(fs::read(root.0.join("spent.bin")).unwrap() == spent_bytes);
 }
+
+#[test]
+fn fixture_entrypoint_is_checked_before_circuit_or_config() {
+    let root = fixture();
+    for (entry, expected) in [
+        ("bad/path", "unsafe entrypoint name"),
+        ("", "unsafe entrypoint name"),
+        ("valid_1", "missing zkir/valid_1.zkir"),
+    ] {
+        write(
+            &root.0,
+            "source-plan.json",
+            &serde_json::to_vec(&json!({"entrypoint":entry})).unwrap(),
+        );
+        let output = run(&root.0, "missing.bin");
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(message.trim().split(": ").nth(1), Some(expected));
+    }
+}

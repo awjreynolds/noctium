@@ -227,6 +227,32 @@ pub async fn qualify<'a>(
         hash(native_toolchain) == spec.native_toolchain_sha256,
         "native_toolchain_pin_mismatch"
     );
+    let authority = validate_authority_bundle(spec, authority_bytes, bundle)?;
+    let native = validate_native_toolchain(native_toolchain, bundle)?;
+    let (ledger_parameters, plan_bytes) = validate_chain_and_plan(spec, chain_parameters, bundle)?;
+    let parameters = TrustedParameters::from_bytes(srs, bundle.key_size()?.k, &spec.srs_sha256)?;
+    let verifier = bundle
+        .check_keys(&parameters)
+        .context("independent_native_keygen_mismatch")?;
+    let plan: Plan = serde_json::from_slice(plan_bytes)?;
+    let initial = initial_contract_state(spec, &plan, &verifier)?;
+    let identity = qualification_identity(spec, bundle, &authority, &native, &initial)?;
+    Ok(QualifiedMaterial {
+        bundle,
+        plan,
+        parameters,
+        initial,
+        ledger_parameters,
+        verifier_parameters: transient_crypto::proofs::ParamsVerifier::read(srs)?,
+        identity,
+    })
+}
+
+fn validate_authority_bundle(
+    spec: &Specification,
+    authority_bytes: &[u8],
+    bundle: &VerifiedBundle,
+) -> Result<Json> {
     let authority: Json = serde_json::from_slice(authority_bytes)?;
     let build = &authority["build"];
     ensure!(
@@ -262,6 +288,10 @@ pub async fn qualify<'a>(
             == Some(hash(bundle.source("examples/PrivateClaim.lean")?).as_str()),
         "audited_source_bytes_mismatch"
     );
+    Ok(authority)
+}
+
+fn validate_native_toolchain(native_toolchain: &[u8], bundle: &VerifiedBundle) -> Result<Json> {
     let native: Json = serde_json::from_slice(native_toolchain)?;
     let retained: Json = serde_json::from_slice(bundle.file(Role::Toolchain)?)?;
     for key in [
@@ -286,38 +316,52 @@ pub async fn qualify<'a>(
         native["revision"] == crate::profile::REVISION,
         "native_source_revision_mismatch"
     );
+    Ok(native)
+}
+
+fn validate_chain_and_plan<'a>(
+    spec: &Specification,
+    chain_parameters: &[u8],
+    bundle: &'a VerifiedBundle,
+) -> Result<(ledger::structure::LedgerParameters, &'a [u8])> {
     ensure!(
         hash(chain_parameters) == spec.ledger_parameters_sha256,
         "ledger_parameter_pin_mismatch"
     );
     let ledger_parameters = crate::chain_parameters::decode_chain_parameters(chain_parameters)?;
-    let plan_json: Json = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    let plan_bytes = bundle.file(Role::Plan)?;
+    let plan: Json = serde_json::from_slice(plan_bytes)?;
     ensure!(
-        plan_json["contractName"] == "PrivateClaim" && plan_json["entrypoint"] == spec.entrypoint,
+        plan["contractName"] == "PrivateClaim" && plan["entrypoint"] == spec.entrypoint,
         "entrypoint_mismatch"
     );
-    let k = bundle.key_size()?.k;
-    let parameters = TrustedParameters::from_bytes(srs, k, &spec.srs_sha256)?;
-    let verifier = bundle
-        .check_keys(&parameters)
-        .context("independent_native_keygen_mismatch")?;
-    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    Ok((ledger_parameters, plan_bytes))
+}
+
+fn initial_contract_state(
+    spec: &Specification,
+    plan: &Plan,
+    verifier: &crate::circuit_keys::CircuitVerifier,
+) -> Result<ContractState<Db>> {
     let mut initial = ContractState::<Db>::default();
-    initial.data = crate::create_state(&plan, &spec.initialization)?;
+    initial.data = crate::create_state(plan, &spec.initialization)?;
     initial.operations = initial.operations.insert(
         onchain_runtime::state::EntryPointBuf(spec.entrypoint.as_bytes().to_vec()),
         verifier.operation(),
     );
-    let identity = json!({"guaranteeVersion":GUARANTEE,"compilerDigest":spec.compiler_digest,"externalAuthoritySha256":spec.authority_sha256,"build":build,"sourceRecord":authority["record"],"certificateSha256":authority["certificateSha256"],"sourcePolicy":SOURCE_POLICY,"nativePolicy":NATIVE_POLICY,"profile":crate::profile::target_json(),"nativeSourceRevision":crate::profile::REVISION,"ledgerRevision":crate::LEDGER_REVISION,"manifestSha256":bundle.authenticated_manifest_sha256(),"callCircuitSha256":hash(bundle.file(Role::Circuit)?),"planSha256":hash(bundle.file(Role::Plan)?),"proverKeySha256":hash(bundle.file(Role::ProverKey)?),"verifierKeySha256":hash(bundle.file(Role::VerifierKey)?),"ledgerParametersSha256":spec.ledger_parameters_sha256,"ledgerParametersBlockHash":spec.ledger_parameters_block_hash,"ledgerParametersHeight":spec.ledger_parameters_height,"ledgerPricePolicy":spec.ledger_price_policy,"srsSha256":spec.srs_sha256,"nativeToolchain":native,"independentRustKeyRegenerationMatched":true,"initialContractStateSha256":hash(&encode(&initial)?),"businessSpecificationReviewed":false,"universalCompilerVerified":false});
-    Ok(QualifiedMaterial {
-        bundle,
-        plan,
-        parameters,
-        initial,
-        ledger_parameters,
-        verifier_parameters: transient_crypto::proofs::ParamsVerifier::read(srs)?,
-        identity,
-    })
+    Ok(initial)
+}
+
+fn qualification_identity(
+    spec: &Specification,
+    bundle: &VerifiedBundle,
+    authority: &Json,
+    native: &Json,
+    initial: &ContractState<Db>,
+) -> Result<Json> {
+    Ok(
+        json!({"guaranteeVersion":GUARANTEE,"compilerDigest":spec.compiler_digest,"externalAuthoritySha256":spec.authority_sha256,"build":authority["build"],"sourceRecord":authority["record"],"certificateSha256":authority["certificateSha256"],"sourcePolicy":SOURCE_POLICY,"nativePolicy":NATIVE_POLICY,"profile":crate::profile::target_json(),"nativeSourceRevision":crate::profile::REVISION,"ledgerRevision":crate::LEDGER_REVISION,"manifestSha256":bundle.authenticated_manifest_sha256(),"callCircuitSha256":hash(bundle.file(Role::Circuit)?),"planSha256":hash(bundle.file(Role::Plan)?),"proverKeySha256":hash(bundle.file(Role::ProverKey)?),"verifierKeySha256":hash(bundle.file(Role::VerifierKey)?),"ledgerParametersSha256":spec.ledger_parameters_sha256,"ledgerParametersBlockHash":spec.ledger_parameters_block_hash,"ledgerParametersHeight":spec.ledger_parameters_height,"ledgerPricePolicy":spec.ledger_price_policy,"srsSha256":spec.srs_sha256,"nativeToolchain":native,"independentRustKeyRegenerationMatched":true,"initialContractStateSha256":hash(&encode(initial)?),"businessSpecificationReviewed":false,"universalCompilerVerified":false}),
+    )
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -584,6 +628,18 @@ mod tests {
         spec.ledger_parameters_sha256 = hash(&chain);
         block_on(qualify(&spec, &authority, &bundle, &srs, toolchain, &chain))
             .map(|material| material.identity)
+    }
+
+    #[test]
+    fn invalid_specification_is_rejected_before_external_material() {
+        let fixture = claim_fixture(2);
+        let bundle = fixture.verified("claim");
+        let mut spec = specification();
+        spec.entrypoint = "other".into();
+        let error = block_on(qualify(&spec, &[], &bundle, &[], &[], &[]))
+            .err()
+            .unwrap();
+        assert_eq!(format!("{error:#}"), "wrong_deployment_target");
     }
 
     #[test]
