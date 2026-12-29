@@ -484,7 +484,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertTrue(REFUSED(result), output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
-            self.assertEqual(failures, ["FAIL unit six claims: call input 1 'base': use a UInt from 0 through 255."], output)
+            self.assertEqual(failures, ["FAIL unit six claims: call input 2 'base': use a UInt from 0 through 255."], output)
             self.assertIn("claim(account=7)", output)
 
 
