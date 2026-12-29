@@ -1,5 +1,5 @@
 use super::{CheckedNativeCall, Db, nonzero_random, ordered_calls};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use base_crypto::time::Timestamp;
 use coin_structure::coin::PublicAddress;
 use ledger::{
@@ -136,19 +136,24 @@ fn check_action(
     action: &ContractCall<(), Db>,
     root: coin_structure::contract::ContractAddress,
 ) -> Result<()> {
-    ensure!(action.fallible_transcript.is_none(), "fallible replay");
-    let transcript = action
-        .guaranteed_transcript
-        .as_ref()
-        .context("missing guaranteed transcript")?;
+    let effects = check_effects(action)?;
     ensure!(
-        transcript.effects.claimed_contract_calls.is_empty() == (action.address != root),
+        effects.claimed_contract_calls.is_empty() == (action.address != root),
         "expected an active parent and a leaf"
     );
+    Ok(())
+}
+
+fn check_effects(action: &ContractCall<(), Db>) -> Result<&Effects<Db>> {
+    let transcript = match (&action.guaranteed_transcript, &action.fallible_transcript) {
+        (Some(whole), None) | (None, Some(whole)) => whole,
+        (Some(_), Some(_)) => bail!("one call in two transaction parts"),
+        (None, None) => bail!("missing transcript"),
+    };
     let mut effects = transcript.effects.clone();
     effects.claimed_contract_calls = Default::default();
     ensure!(effects == Effects::default(), "asset effects in replay");
-    Ok(())
+    Ok(&transcript.effects)
 }
 
 /// Checks pair cost and applied states at initial parameters with supplied balances and block, without proofs, keys, payment or inclusion.
@@ -236,14 +241,17 @@ pub struct ChangedCall {
     pub entry: onchain_runtime::state::EntryPointBuf,
 }
 
-pub fn replay_changed(calls: &[ChangedCall; 2]) -> Result<Verdict> {
-    let root = calls[0].before.address;
-    let shared = block(&calls[0].before.call_context);
+pub fn replay_changed(calls: &[&ChangedCall]) -> Result<Verdict> {
+    let (first, rest) = calls.split_first().context("no changed call")?;
+    let root = first.before.address;
+    let shared = block(&first.before.call_context);
     ensure!(
-        calls[0].before.call_context.caller.is_none()
-            && calls[1].before.address != root
-            && calls[1].before.call_context.caller == Some(PublicAddress::Contract(root))
-            && calls[1].before.call_context.tblock == shared.tblock,
+        first.before.call_context.caller.is_none()
+            && rest.iter().all(|call| {
+                call.before.address != root
+                    && call.before.call_context.caller == Some(PublicAddress::Contract(root))
+                    && call.before.call_context.tblock == shared.tblock
+            }),
         "changed pair context"
     );
     let mut state = LedgerState::<Db>::new("offline");
@@ -266,12 +274,12 @@ pub fn replay_changed(calls: &[ChangedCall; 2]) -> Result<Verdict> {
     }
     let actions = ordered_calls(&offers, &state.parameters)?;
     for action in &actions {
-        check_action(action, root)?;
+        if rest.is_empty() {
+            check_effects(action)?;
+        } else {
+            check_action(action, root)?;
+        }
     }
-    judge(
-        &actions,
-        &state,
-        shared,
-        &[&calls[0].after, &calls[1].after],
-    )
+    let expected: Vec<_> = calls.iter().map(|call| &call.after).collect();
+    judge(&actions, &state, shared, &expected)
 }
