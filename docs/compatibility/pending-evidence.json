@@ -3233,7 +3233,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2f22c0f37d2d7a2ef1807650774dc12ce1ef03c5166dc4f211e07b4deb18ce6b"
+      "digest": "d648c8d4d2518195a3577c8b907f168b22c13cbdbd037e5d7e795630b750b5e1"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -6347,7 +6347,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "94684c144c29beef13f5a0089c6294aba75f1887462781ba4c1f33a41f6b89b8"
+      "digest": "04e3ac5d8ed1c946cd03912c1b45103764b279ab3f9bc258322f9013d061b634"
     },
     {
       "record": "docs/development/committed-returns.md",

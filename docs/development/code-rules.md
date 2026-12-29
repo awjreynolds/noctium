@@ -189,6 +189,10 @@ From `runtime/`, run `cargo clippy --locked --workspace --all-features --lib --b
 
 Keep an exception on the function with `#[expect(clippy::too_many_lines, reason = "...")]`. Give the reason for keeping the operation together. An unused expectation fails the build.
 
+## File locks in Rust
+
+The same command refuses `lock`, `lock_shared`, `try_lock` and `try_lock_shared` of `std::fs::File`. Use `FileLock` in `runtime/src/localnet_store/file_lock.rs`, which gives the lock back when it is dropped. Closing the file is not enough. A child process that another thread starts has a copy of every open file until it runs its program, and the lock stays held until that copy closes too. `runtime/clippy.toml` lists the refused methods. When an entry for `try_lock` or `try_lock_shared` goes, the expectation in `FileLock` fails the build.
+
 ## Known hits
 
 `scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter.
