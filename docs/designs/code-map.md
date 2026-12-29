@@ -1,5 +1,7 @@
 # Where to start
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 For a worked contract, open examples/openzeppelin/ConfidentialToken.lean. For one balance write, follow docs/review/reading-path.md. For the review scope and the age of the evidence, start at docs/review/README.md.
 
 ## From Lean to two files

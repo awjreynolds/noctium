@@ -1,5 +1,7 @@
 # Contract interface width at the pinned Compact boundary
 
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
+
 Issue #1795 asks whether a contract with extra named circuits satisfies a narrower interface, and whether a value typed as one named interface converts to another. These are separate checks. The pinned Compact 0.36.1 compiler accepts the first and rejects the second when the interface names differ. Noctium has the same observed boundary in its typed source checks.
 
 ## Sources and observed behavior
