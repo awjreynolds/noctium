@@ -140,12 +140,13 @@ function compileModules(project: string, work: string, deps: Record<string, stri
 export const suiteCommand = (output: string) => `import Tests
 import Noctium.Testing
 #eval show IO Unit from do
+  let some runner ← IO.getEnv "NOCTIUM_TEST_RUNNER" | throw (IO.userError "missing test runner")
   if tests.isEmpty then throw (IO.userError "empty test suite")
   let mut rows := #[]
   let mut calls := #[]
   for test in tests do
     let label := test.kind ++ " " ++ test.name
-    match test.check.run calls with
+    match ← test.check.runNative calls runner with
     | .error reason => throw (IO.userError ("suite did not pass, " ++ label ++ ": " ++ reason))
     | .ok (_, next) =>
       unless next.size > calls.size do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
@@ -154,13 +155,13 @@ import Noctium.Testing
       if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
       rows := rows.push row
   IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
-    ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
+    ("calls", .arr (← Noctium.Testing.withChanges calls runner))]).compress
 `
 
 function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
-    { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
+    { ...process.env, LEAN_PATH: work + delimiter + search, NOCTIUM_TEST_RUNNER: runnerPath }, suiteCommand(output))
   return parseReplay(readFileSync(output, "utf8"))
 }
 

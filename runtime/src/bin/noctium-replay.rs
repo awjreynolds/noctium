@@ -14,6 +14,8 @@ use transient_crypto::proofs::Zkir;
 
 #[path = "noctium-replay/dishonest.rs"]
 mod dishonest;
+#[path = "noctium-replay/hash.rs"]
+mod hash;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
 struct Operation {
@@ -618,6 +620,9 @@ fn replay(
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["test-hash"] {
+        return hash::run();
+    }
     let [command, dir, rest @ ..] = args.as_slice() else {
         bail!("expected artifact directory")
     };

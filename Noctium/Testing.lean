@@ -1,4 +1,5 @@
 import Noctium.EntryPointHash
+import Noctium.Testing.Hash
 import Noctium.Compile.Witness
 import Noctium.Frontend
 
@@ -59,7 +60,7 @@ private def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerS
 
 structure Record where
   json : Lean.Json
-  changes : Unit → List Lean.Json
+  changes : Hash.Fetch → IO (List Lean.Json)
   refusalMessage : Option String := none
 
 def Record.localnetJson (row : Record) : Lean.Json :=
@@ -70,11 +71,24 @@ def Record.localnetJson (row : Record) : Lean.Json :=
 structure TestState where
   calls : Array Record
   seconds : Option Nat := none
+  hashes : Hash.Table := {}
 
-abbrev Check := StateT TestState (Except String)
+abbrev Check := StateT TestState (ExceptT String Hash.Pending)
+
+private def fetchHash (runner : String) (fields : List Nat) : IO Nat := do
+  let response ← IO.Process.output { cmd := runner, args := #["test-hash"] }
+    (some (Lean.toJson (fields.map toString)).compress)
+  unless response.exitCode == 0 && response.stderr.isEmpty do throw (IO.userError Hash.unavailable)
+  IO.ofExcept (Hash.decode response.stdout)
+
+def Check.runNative (check : Check α) (calls : Array Record) (runner : String) :
+    IO (Except String (α × Array Record)) :=
+  Hash.resolve (fetchHash runner) fun hashes =>
+    (StateT.run check { calls, hashes }).run.map fun result =>
+      result.map fun (value, state) => (value, state.calls)
 
 def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) := do
-  let (result, state) ← StateT.run check { calls }
+  let (result, state) ← Hash.offline (StateT.run check { calls }).run
   return (result, state.calls)
 
 def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
@@ -211,8 +225,8 @@ private def changedStates (state : LedgerState) : List (String × LedgerState) :
   ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
   ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
-private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) :
-    List Lean.Json :=
+private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState)
+    (fetch : Hash.Fetch) : IO (List Lean.Json) := do
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
   let states := (changedStates before).filter (·.2 != before)
@@ -221,8 +235,11 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
       (name, if name == changed then least value else value))).filter (·.2 != call.inputs)
   let stored := states.flatMap fun (field, state) =>
     starts.map fun (names, inputs) => (names, inputs, state, some field)
-  (given ++ stored).filterMap fun (names, inputs, start, state) => (Except.toOption <| show Except String Lean.Json from do
-    let result := call.entry.run ctx inputs start
+  let trials ← (given ++ stored).mapM fun (names, inputs, start, state) => do
+    let result ← Hash.resolve fetch fun table =>
+      Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
+    return (names, inputs, start, state, result)
+  return trials.filterMap fun (names, inputs, start, state, result) => (Except.toOption <| show Except String Lean.Json from do
     let (outputs, after) := result.toOption.getD ([], start)
     let refused : Lean.Json := match result with
       | .ok _ => .bool Bool.false
@@ -277,7 +294,7 @@ private def Call.privateFailure (call : Call) (span : SourceSpan) (reason : Stri
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
-  let result := call.entry.run ctx call.inputs before
+  let result ← liftM (Hash.capture (call.entry.run ctx call.inputs before))
   if let .error "missing execution block time" := result then
     throw s!"missing block time: set the time in seconds with warp before {call.publicAction}"
   match expect result with
@@ -296,7 +313,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, fun _ => call.changes ctx before, message⟩)
+    updateCalls (·.push ⟨timed, call.changes ctx before, message⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -384,7 +401,7 @@ def stateMachine (name : String) (initial : σ) (actions : List α)
 
 def sampleSize := 4
 
-def withChanges (calls : Array Record) : Array Lean.Json := Id.run do
+def withChanges (calls : Array Record) (runner : String) : IO (Array Lean.Json) := do
   let mut sampled : List (String × String) := []
   let mut result := #[]
   for call in calls do
@@ -394,7 +411,7 @@ def withChanges (calls : Array Record) : Array Lean.Json := Id.run do
     let known := sampled.filter (·.1 == operation)
     if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
       sampled := (operation, key) :: sampled
-      result := result.push (call.json.setObjVal! "changes" (.arr (call.changes ()).toArray))
+      result := result.push (call.json.setObjVal! "changes" (.arr (← call.changes (fetchHash runner)).toArray))
     else
       result := result.push call.json
   return result
@@ -421,6 +438,11 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
     else pure (Lean.Json.mkObj [])
   let count := (calls.filter fun row =>
     (row.getObjVal? "operation").isOk && !(row.getObjVal? "preparationRefusal").isOk).size
+  let deployments := (calls.filter fun row => (row.getObjVal? "refusedDeployment").isOk).size
+  let header := if deployments == 0 then "" else s!"PASS native constructor replay ({deployments} refused)\n"
+  if replay.exitCode == 0 && !replay.stdout.startsWith (header ++ s!"PASS compiled circuit replay ({count} calls).") then
+    save "fail" 0 (.mkObj [])
+    throw (IO.userError "missing or mismatched compiled replay result")
   save (if replay.exitCode == 0 then "pass" else "fail") count checked
   if replay.exitCode != 0 then throw (IO.userError (replayFailure replay.stdout.trimAscii.toString ends))
   IO.print replay.stdout
@@ -467,7 +489,7 @@ def run (tests : List Test) (artifacts runner : String)
   let mut ends := #[]
   let mut counterexamples := #[]
   for test in tests do
-    let outcome := test.checked.run calls
+    let outcome ← test.checked.runNative calls runner
     let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name),
       ("result", .str (if outcome.isOk then "pass" else "fail"))]
     if let some sequence := test.sequenceResult then
@@ -481,7 +503,7 @@ def run (tests : List Test) (artifacts runner : String)
       failures := failures + 1
       IO.println s!"FAIL {test.kind} {test.name}: {reason}"
       if let some record := test.failureReplay then
-        match record.run #[] with
+        match ← record.runNative #[] runner with
         | .ok (_, shortened) =>
           try
             let trace := shortened.map (·.json)
@@ -498,7 +520,7 @@ def run (tests : List Test) (artifacts runner : String)
     save results counterexamples "not run" 0 (.mkObj [])
     throw (IO.userError "source tests failed")
 
-  replayCalls runner artifacts (withChanges calls) ends evidence.isSome fun status count checked =>
+  replayCalls runner artifacts (← withChanges calls runner) ends evidence.isSome fun status count checked =>
     save results (if status == "pass" then calls.map (·.json) else #[]) status count checked
 
 
@@ -542,15 +564,17 @@ def deployContract (contract : Contract) (args wallet : EvalEnv) :
   let _ ← liftM ((contract.validate .source).mapError fun _ => "invalid contract")
   liftM (validateInputs args)
   liftM (validateInputs wallet)
-  return ⟨← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
+  let ctx := Hash.supply context (← get).hashes
+  let result ← liftM (Hash.capture ((contract.constructor.getD {}).run ctx args contract.state))
+  return ⟨← liftM result, some args, wallet, none⟩
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
-  match (deployContract contract args wallet).run #[] with
+  match ← liftM (StateT.run (deployContract contract args wallet) (← get)).run with
   | .ok _ => throw "expected deployment refusal, actual: accepted"
   | .error "state transition guard failed" =>
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
-    updateCalls (·.push ⟨record, fun _ => [], none⟩)
+    updateCalls (·.push ⟨record, fun _ => pure [], none⟩)
   | .error reason => throw reason
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
@@ -582,7 +606,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
-  let ctx := { context with blockTimeSeconds := (← get).seconds }
+  let ctx := Hash.supply { context with blockTimeSeconds := (← get).seconds } (← get).hashes
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
@@ -644,7 +668,7 @@ private def exercise (initial : Snapshot contract) (seconds : Option Nat) (confi
   let mut state := initial
   let mut history : History := {}
   for action in calls do
-    let (after, refused) ← (StateT.run' (perform state action .either) { calls := #[], seconds }).mapError fun reason =>
+    let (after, refused) ← (Hash.offline (StateT.run' (perform state action .either) { calls := #[], seconds }).run).mapError fun reason =>
       s!"evaluation failed at {action.request.publicAction}: {reason}"
     state := after
     if refused then
@@ -689,7 +713,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
     Except String (String × Check Unit × Option String × SequenceResult) := do
   unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
       config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
-  let (initial, { seconds, .. }) ← StateT.run deploy { calls := #[] }
+  let (initial, { seconds, .. }) ← Hash.offline (StateT.run deploy { calls := #[] }).run
   let names := config.calls.map fun gen => (gen (mkStdGen config.seed)).request.entry.name
   let labels := config.invariants.map Prod.fst
   unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&

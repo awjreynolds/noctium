@@ -307,7 +307,7 @@ jobs:
           node tests/project-report.ts
           python3 -B tests/project-review-pack.py
           python3 -B tests/test_guide_examples.py
-          PYTHONPATH=tests python3 -B -m unittest -v test_replay_preparation test_replay_steps test_language_guidance
+          PYTHONPATH=tests python3 -B -m unittest -v test_replay_preparation test_replay_steps test_replay_hash test_language_guidance
           python3 -B tests/test_site_lemma.py
           python3 -B tests/test_package_bindings.py
       - name: Replay the frozen theorem corpus and claim policy record
