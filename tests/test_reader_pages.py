@@ -347,7 +347,6 @@ class ReaderPages(unittest.TestCase):
             for part in (
                 "two size limits",
                 "not yet shown that no accepted contract reaches",
-                "repair is under way",
             ):
                 with self.subTest(page=page, part=part):
                     found = self.refused(page, text + "\n" + part)
@@ -358,6 +357,22 @@ class ReaderPages(unittest.TestCase):
             changed = source.replace(item, "false")
             self.assertNotEqual(source, changed)
             self.assertEqual(self.with_changed_folder("proofs", CHECK["MACHINE"], changed).count(message), 3)
+
+    def test_an_accepted_call_also_runs_its_ledger_instructions(self):
+        self.refuse_each(
+            COMPILER,
+            r"( and whose published ledger instructions also run from the given state)",
+            "",
+            "needs its ledger instructions to run",
+        )
+
+    def test_no_unseen_work_on_a_page_for_readers(self):
+        for page in (README, CHECK["TRUST"], CHECK["THEOREMS"]):
+            text = (self.root / page).read_text()
+            self.assertIn(
+                f"{page}: name work that this tree shows, not work under way",
+                self.refused(page, text + "\nA repair is under way.\n"),
+            )
 
     def test_no_absolute_claim_about_midnight(self):
         page = CHECK["TRUST"]

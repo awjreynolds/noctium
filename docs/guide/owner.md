@@ -4,7 +4,7 @@ Mint 45 tokens for Alice. Send 15 to Bob, then send all 15 back. Try the first t
 
 Deployment status: needs evidence. This example tracks public balances inside one contract. No wallet coins move.
 
-Keep the faucet for the [next proof](proof.md). Start from inside `Faucet`. For a standalone exercise, skip the first and last `cd` commands below and start in an empty folder.
+Keep the faucet for the [next proof](proof.md). Start from inside `Faucet`. For a standalone exercise, start in an empty folder. Skip `cd ..`, `cd ../Faucet` and the later `cd ../Owned`.
 
 ```sh
 cd ..
@@ -14,7 +14,7 @@ cd Owned
 
 ## Who gets to spend?
 
-An account is the SHA-256 hash of a private 32-byte secret. The owner sets the mint authority once at construction. The `sealed` cell holds the public hash. For a transfer, the contract checks the hash of the caller’s secret against the same `sender` key used for the debit. Even the owner needs Alice’s secret to spend Alice’s tokens.
+An account is the SHA-256 hash of a private 32-byte secret. The person who deploys the contract supplies the hash of the owner’s secret once. The `sealed` cell holds this public hash. For a transfer, the contract checks the hash of the caller’s secret against the same `sender` key used for the debit. Even the owner must supply a secret with this hash to spend Alice’s tokens. The contract checks no signature.
 
 Replace `Owned/Contract.lean` with the [contract](../../examples/Owned/Contract.lean).
 
@@ -132,7 +132,7 @@ noctium test
 cd ../Faucet
 ```
 
-Look for six passing tests and `PASS compiled circuit replay (13 calls)`. Mint accepts six calls and refuses two. Transfer accepts two and refuses three. In `send 3 2 3 15`, Bob presents his own secret and tries to spend Alice’s 15 tokens. Change only the first argument to 2 and the transfer succeeds. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
+Look for six passing tests and `PASS compiled circuit replay (13 calls)`. Mint accepts six calls and refuses two. Transfer accepts two and refuses three. In `send 3 2 3 15`, Bob supplies his own secret and tries to move 15 of Alice’s 40 tokens. With 2 as the first argument the contract accepts the transfer, so the test must then expect success. The overflow test fills Alice’s balance, then tries to mint one token to a new account. Only the supply would overflow.
 
 ## Check the rule
 

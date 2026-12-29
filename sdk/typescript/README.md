@@ -5,7 +5,7 @@ Run `npm ci --ignore-scripts` and `npm test` here with Node 24. Both strict Type
 the same [consumer](test/consumer.ts). One loads Node declarations and the other
 loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
-host execution have separate acceptance tests in the [SDK plan](../../docs/ROADMAP.md#one-typescript-client-for-nodejs-and-browsers-g5).
+host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
 ## Sign or hash a contract value
 

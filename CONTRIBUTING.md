@@ -12,7 +12,7 @@ cd noctium
 lake build
 ```
 
-[How the compiler works](docs/compiler.md) shows the stages. Each top directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
+[How the compiler works](docs/compiler.md) shows the stages. Each top source directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
 
 ## Test
 
@@ -74,7 +74,7 @@ For build, CI and backlog maintenance, use the [engineering baseline](docs/resea
 
 ## Add an operation
 
-An operation passes through every stage, so it touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
+An operation on the ledger touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
 
 ```sh
 git grep -n counterLessThan -- Noctium runtime/src tests proofs
@@ -122,7 +122,7 @@ Keep secrets and private inputs out of pull requests. Report security issues thr
 | Lean authoring and compiler | [Architecture and boundaries](docs/designs/architecture.md), [example contracts](examples/README.md) and the matching [language implementation guide](docs/README.md#language-and-capability-references) |
 | Runtime, SDKs and private state | [Portable runtime](docs/designs/portable-runtime.md), [private-state lifecycle](docs/designs/private-state-lifecycle.md) and [native client](docs/development/native-client.md) |
 | Proof and release evidence | [Proof chain and reproduction](docs/README.md#follow-the-proof-chain), [proof registration](docs/development/proof-registration.md) and [native deployment audit](docs/development/private-claim-deployment-audit.md) |
-| Compiler proof and native conformance | [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
+| Compiler proof and native conformance | [Roadmap](docs/ROADMAP.md), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
 
 If a behavior or boundary is unspecified, capture the decision and proposed acceptance check in a linked Wayfinder issue. Once agreed, record the design in `docs/designs/` when later tickets will depend on it. Link the implementation issue and its focused evidence back to the design.
 
@@ -176,7 +176,7 @@ from. Do not share that directory between checkouts. Cargo gives our crates the
 same name in every checkout and compares only file times, so it can run the
 library, tools and tests of another checkout without a message. The same holds
 for an unpacked `git archive`, whose files keep the time of the commit: build it
-in an empty target. A worktree's target takes about 5 to 8 GB and goes away with
+in an empty target. A worktree's target can take several GB and goes away with
 `git worktree remove`.
 
 For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before

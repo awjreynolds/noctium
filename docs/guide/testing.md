@@ -1,6 +1,6 @@
 # Test a sequence of claims
 
-Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base = 300 exceeds limit 255`, followed by `claim(account=7)`. Range errors print the invalid value even for a private input. Keep real secrets out of tests.
+Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base exceeds limit 255`, followed by `claim(account=7)`. Keep real secrets out of tests.
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
@@ -8,7 +8,7 @@ Each test must record at least one typed call or refusal. A test with only Lean 
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
 - A `Snapshot Token` holds the current test state of `Token`. A call or a reader of another contract does not compile with it. `(← Token.deploy)` starts a fresh one from the constructor without contacting a node.
-- `do` runs steps in order. `let a ← call ...` expects success and names the resulting state `a`. `refuse` checks the exact refusal text and returns the unchanged state for the next step.
+- `do` runs steps in order. `let a ← call ...` expects success and names the resulting state `a`. `refuse` checks the exact refusal text and returns the unchanged ledger and wallet state for the next step. The outputs of the previous call are cleared.
 - `Option Nat` distinguishes a stored number such as `some 0` from a missing key, `none`.
 - `Check Unit` describes a check with no useful return value on success. `unless` runs the following action only when the condition fails. `throw` ends the test with your message.
 
@@ -66,9 +66,9 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 ## Values that a dishonest prover changes
 
-The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit must refuse each change, or give a result that `Contract.lean` allows. The real ledger code judges each changed public statement.
+The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit or the ledger must refuse each change, or the result must be one that `Contract.lean` allows. Midnight’s ledger code then judges each changed public statement that it can read.
 
-The first line counts different changes. The number of trials is higher because two trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
+The first line counts different changes. The number of trials can be higher, because several trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
 
 An accepted change is not a fault by itself. There are four ordinary causes. The change is another valid call. The call is valid from another starting state. The operation never reads the changed state. Or the circuit accepts a read and the ledger itself checks the read against its own state.
 
@@ -76,13 +76,13 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | --- | --- |
 | another call that the source accepts | The change gives a different, valid call. |
 | accepted by the source with the same public result | The value has no public effect in this call, for example state the operation does not read. Check whether you expected a rule for it. |
-| accepted by the circuit, refused by the ledger | The proof would pass, but the ledger holds a different value. |
+| accepted by the circuit, refused by the ledger | The circuit accepts the change, but the ledger refuses it because it holds a different value. The replay makes no proof. |
 | no statement that the ledger can read | The number does not fit the stored type. |
 | skipped ledger read with no public effect | The call skips this read. |
 | not part of the circuit | The compiler removed an unused value. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
 
-`FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 

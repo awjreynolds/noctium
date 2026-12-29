@@ -1,4 +1,4 @@
-# Publish the total and keep the split private
+# Publish the total and see what it reveals
 
 A claim now has two parts. The caller supplies a base and a bonus. Each fits in eight bits. Their sum reaches 510, so give the result 16 bits. If you try eight bits, the checker reports `Expected UInt 8, found UIntRange 511`. The range excludes 511, so the largest possible sum is 510. An eight-bit result stops at 255.
 
