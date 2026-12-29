@@ -72,12 +72,12 @@ theorem tree_write {owner spender : List Nat} {children : Entries} {after : Ledg
     (found : dst.lookup owner = some (.map children))
     (ow : byteKey owner = Bool.true) (sp : byteKey spender = Bool.true)
     (encoded : f value = some node)
-    (written : (mint_semantics_helper% treeSet) (.map src)
+    (written : treeSet (.map src)
       [.bytes 32 owner,.bytes 32 spender] value = some after) :
     encodeTree (encodeTree f) after = some (.map
       (updateAssoc owner (.map (updateAssoc spender node children)) dst)) := by
   change ((src.lookup (.bytes 32 owner)).bind fun child =>
-    ((mint_semantics_helper% treeSet) child [.bytes 32 spender] value).bind fun changed =>
+    (treeSet child [.bytes 32 spender] value).bind fun changed =>
       some (.map (updateAssoc (.bytes 32 owner) changed src))) = some after at written
   obtain ⟨child,atOwner,written⟩ := Option.bind_eq_some_iff.mp written
   obtain ⟨n,childOk,atNode⟩ := SourceEncoding.present ok atOwner

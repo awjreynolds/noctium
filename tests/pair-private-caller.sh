@@ -17,7 +17,7 @@ if [[ -z $output ]]; then
 else
   mkdir -p "$output"
 fi
-mkdir -p "$scratch/imports/tests"
+mkdir -p "$scratch/imports/contracts" "$scratch/imports/tests"
 export LEAN_PATH="$scratch/imports:$(lake --no-build env printenv LEAN_PATH)"
 # The isolated frontend invokes lean directly. Give the Linux loader the
 # toolchain libraries normally supplied by lake env without reordering imports.
@@ -28,12 +28,12 @@ if [[ $(uname -s) == Linux ]]; then
 fi
 export NOCTIUM_USE_LEAN_PATH=1
 lean -D Elab.async=false -D warningAsError=true \
-  -o "$scratch/imports/tests/WitnessSource.olean" tests/WitnessSource.lean
+  -o "$scratch/imports/contracts/WitnessSource.olean" contracts/WitnessSource.lean
 compiler=.lake/build/bin/noctium
 target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 "$compiler" compile tests/PairPrivateCaller.lean --target "$target" \
   --emit ledger --emit witness --output "$output/caller"
-"$compiler" compile tests/WitnessSource.lean --target "$target" \
+"$compiler" compile contracts/WitnessSource.lean --target "$target" \
   --emit ledger --emit witness --output "$output/callee"
 
 python3 -B - "$output" <<'PY'

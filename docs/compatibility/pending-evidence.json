@@ -1,36 +1,35 @@
 {
-  "sources": "e7dba70544d74db00084b16bd1048d0149d9382c714b6a3fe3b6939e2c792471",
+  "sources": "ea8aec037867632ad0a6b292c388523779a1209762020324e33d4aa2313f1343",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
-    "docs/ROADMAP.md": "fd436a6908306bca8b601d0ceee9e838b52dce4256236a22fed214328545fef7",
+    "docs/README.md": "ce4feb426f963d870cc4467c46c2dd949cba002bafb179626b5a5a7103004ca1",
+    "docs/ROADMAP.md": "df74a8592af6b3212d10e23779b88a5e4287c0c395aac1d2ce28017e154e6294",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
-    "docs/agents/human-decisions.md": "cccda1a34692343b9c8a2eabf8af53eab2eeff1781c8e5fa798e443f72661ddc",
+    "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
     "docs/agents/implementer.md": "579739fea8d3d2de09663caa0889edc1b4656c34f2adeba1a86e734e2346aecc",
-    "docs/agents/issue-tracker.md": "3929378f8ec009aaa04b037853d62dd0789dd879a7c5ee569b3bdb2dab6cf51b",
+    "docs/agents/issue-tracker.md": "51b855ed5031209f0b13a93db0b038c5b45c046eb0b685e9159d4aaa066326e3",
     "docs/agents/orchestrator.md": "f8f6f29b9cef10c2556c7aad8ae58995f5eabe7a5244ee575fb73689022e84b0",
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
-    "docs/compatibility/GOAL.md": "230afb0340ae15abca067a7b2925fac6b95ea0d3074f86860b96e420085d0e60",
-    "docs/compatibility/compact-parity.md": "ea9e0f2b35c03fe77acd618e173d60861987f0642f6275ccda2c4252166fec4c",
+    "docs/compatibility/GOAL.md": "cc451dab0a18757ef2880967d76bb7b16b558b5f55dd3822fb8326946eb33537",
+    "docs/compatibility/compact-parity.md": "7c2253dbb2f51e09cb739bc7c6114c652296334d725ccab57c8e3b389b985705",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "de72e4158b1f1d3823d31501087f810fdfa88e3c9fdaae41b5f65ba8873d3f6b",
-    "docs/compatibility/compact-runs.json": "92e755d54b36eba8008077cbf405c026e6552a4839a1925b2739950db62ac22d",
+    "docs/compatibility/compact-runs.json": "efca3f89b72cd05205c1cb6be98bd62b243f27dd09ab10026ef35a0933c0d952",
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "5f218fc331aa21ce0270aa8766e98083e89b67ea17e298f6599d1dd6935ad5f4",
-    "docs/compatibility/comparison.md": "8d781301d67afdb86aa7df137b2aaee7f9cafb54007a6eada0d23ed63e44a958",
+    "docs/compatibility/comparison.md": "1be028ee73202cd11f1027c685a8678f7da222922895f73a47c42ca5c4635981",
     "docs/compatibility/compositions.md": "7d67fe18941862374cd430059c647a373a79e929c194f67b1c3450a32cdaddd5",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
-    "docs/compatibility/key-bundle-digests.json": "3a3ec531b7cc21a9bbf066435e850c792268e1c97db66d8d1ca40e4dd93a9e25",
-    "docs/compatibility/midnight-roadmap.md": "e751fc8045d34a65e1f164678588d232aa454c5da59c17165c3ec2723214b064",
+    "docs/compatibility/key-bundle-digests.json": "7205edf405ab880b16bba420842fddc44af9121221d3c01626085760c6aef872",
     "docs/compatibility/native-220-criteria.md": "5b9813daa93261b416b4bdb4acec07c74f71c1c5f0c53cff1ffa1bba41b730e7",
-    "docs/compatibility/native-220-recipes.json": "5480b03c983febd251f4c59fb5c1b40519551f0fca4e5c4d351aac4ca33111c6",
-    "docs/compatibility/native-live-recipes.json": "92e0dfb51cc68d0f74a648afb7cfad9282dc3f23e34da7f4e0c00216bcd58cb4",
-    "docs/compatibility/native-local-recipes.json": "8615daf318b405a88649a338950ffef8a99a29af76dd771c2d64f2327fec9da8",
+    "docs/compatibility/native-220-recipes.json": "6a21cd37ec9488bfa8a0b2b291f0a98ed343abc048e001e61b6647bc3dec3f82",
+    "docs/compatibility/native-live-recipes.json": "82ffa7f44a64391d161da5cc4efe2cb039a011982867ffc69fb73441e4bbfbad",
+    "docs/compatibility/native-local-recipes.json": "2eb4a0f24995ca1b58e371bb447866a8977df7f38a34912302c3f8b0e2070578",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
-    "docs/compatibility/zkir-overloads.md": "2a1c34a9af86878f199d678fd72a4640d7a1c6b1ca3a96fc03ac2f12fb0199ac",
+    "docs/compatibility/zkir-overloads.md": "da1e8e6e67f707d77173c31a404c4c757a1293506ceff59a0865ba0d4282a986",
     "docs/designs/architecture.md": "d37ced7fea444e01124c1fd1bd3c5e368d6f946f5c8018a96f25fd617d804697",
     "docs/designs/code-map.md": "e3ecbdddb89b46273cc0a217c9e878814d3088d21e4e1278584f0195ecd782f2",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
@@ -57,24 +56,24 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "de7d6b30e99927e440ddc5cd63acdb617dab28fd7ecdacb7e4a226d50551640e",
+    "docs/development/code-rules.md": "4ca80de31b8a93202ab9d9941d749d7437a0b39cba1098c287f017f49da2c238",
     "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
-    "docs/development/composite-types.md": "3a83d22615a21fcad8abfea81b98865be6e3f725b4fcdde67c4d8a6cab531c8e",
+    "docs/development/composite-types.md": "e2c257c352a54038a5de3aa311a833a8d495ace9c72499ad5dca566c4f4e9dee",
     "docs/development/composite-values.md": "9c08759dcc9df7faefd6dd57a4f71d02002284d7ef16b4ffd88bfba27b73451c",
     "docs/development/composite-witness-generated-binding.md": "0725fa82e46cbf5184bd3d650be575e2a7cfacebc002eef60cbc0a7a7c5053f0",
-    "docs/development/composition-evidence.md": "e9f967d46313c103d2f710d0b26aa0243f903383056333524f1fb1c710f8f52d",
+    "docs/development/composition-evidence.md": "cc7bc670138e14b2863ad54b961f58dca5e8e41405865197cb0b54994f180490",
     "docs/development/constructors.md": "eb199c914e35841bf8c4f7096d62936d9a7cf13a50a70dabd583be5d9f61887e",
     "docs/development/curve-group-parity.md": "a8fbb1a953ef1eeb228bbd0b3438952568915a56801237f221dbf801c50817cc",
     "docs/development/curve25519-scalar-arithmetic.md": "d072a42bc8fc8e6def20515a8bb8501a89ba4aa5d740d1b65b0ec14fa79ec58c",
     "docs/development/curve25519.md": "bc07849bc9154823fdabfa587a1b06b641b4fbe021184f350e0be455b18268df",
     "docs/development/device-qualification.md": "3f3677d768ebaba077e2b6ded41abe0fc54c98daed04b73e3f46bbef035095c7",
-    "docs/development/direct-impact.md": "283d975fda9ceab44fe7f1fc2a06641537fbe69803ac1d9ba082a7d61868dfc5",
+    "docs/development/direct-impact.md": "75f43585c6298ae030d04e4b1e0809c199efba9d559fc70c31dec960a6c2eb70",
     "docs/development/directed-disclosure.md": "35c79f2dfea5c5d714f97ab123b261a3119bb408dc3e628eae29f260a2cd1f87",
     "docs/development/disclosure.md": "327ee9bc841ec962e1afa26902abbfce01bc79d5ba4b8adae0508ba5d626675f",
     "docs/development/eligibility-escrow-authoring.md": "3d26d916b9c37288860405ef46ecbb975250b0a66abc40ae479ff86c9a783c59",
     "docs/development/eligibility-escrow-funded-audit.md": "424967b154c4fdf7483939bf2e2cedd8d6c178a2f383ae5736eda54123f46998",
-    "docs/development/exercises/README.md": "503c8a5d4ac0abee89ff1b3ff5c54cdf610b07c85473600a8107c9407cdfde79",
+    "docs/development/exercises/README.md": "3eea5987949b44f97cb7bfe642fb9dcd04ba7665f1c772ed6359da2fa9cb7015",
     "docs/development/exercises/claim-property.md": "b995f7e76ffe8f5f472dbf5fe8d9992b5bd1373aace73ba43e870471b5602f43",
     "docs/development/exercises/composition.md": "358c1a7bd67e4f9416c3584d61d6993e32c72ddd6dd222fbafb200ccb03fdfaf",
     "docs/development/exercises/registry-property.md": "38dd51522a7e4718a8d37d7dd9de4b77380865ceb82fcd5e2f66237e506bc956",
@@ -86,7 +85,7 @@
     "docs/development/foreign-storage.md": "e2c71c7a30dd1ab5a36ffd7da3ce0ff706a837c8814a2f0a07cee16cc83222f8",
     "docs/development/foreign-transport.md": "b97d9f1790edc18adca2d8d0f8675999c20e719158a5b6e1cb7bcce9b875ed9b",
     "docs/development/foreign-trees.md": "3ed50fee362782ead747d94d615dfd7e347263d7a3dbad2837612086dcb7ebfe",
-    "docs/development/generics.md": "ce6dad64f28feeab98ee7dbb798567521897ae7c083291b765b76b75bd700cf5",
+    "docs/development/generics.md": "6109abb8f8ac67f98e500254bd50fc68c7fef1c58a7260f04aa1de53cbc14af9",
     "docs/development/hash-padding-boundaries.md": "1618900efe7cccc683c8ca890272d6ed02e3832639b815152ac5adeb91d5935f",
     "docs/development/hash-to-curve.md": "f80865b8b7cb577427b34c627965daad7fc7038e2c03e5849c9d9334bbfa42d6",
     "docs/development/historical-composition-artifact-rebuild.md": "485362ab469a4165ffe69d66bb52751c043bea24ec6a7ef80e034f9a9adf2805",
@@ -111,7 +110,7 @@
     "docs/development/named-helpers.md": "9373113f254877265648142c6305d462b3e1afc2524ed6c9b0d9576c85cb2c60",
     "docs/development/namespaces.md": "3e7099d8e0c9a811b8770b9a0c7fa1296115f54d92c0898c805c06be784488f0",
     "docs/development/native-assembler.md": "532dd3f5ab883d504559905df08da7edef913c77140cf75086197e932a8728fa",
-    "docs/development/native-client-abi.md": "686667f9aacc1a11ec0dfd8af92489327e501fdc43bd40e302923f87c3151147",
+    "docs/development/native-client-abi.md": "0c431576dc0ee43f7771081cf6b1078d10fab11d7a28329a1b9ca85ef03f5cba",
     "docs/development/native-client.md": "ff5278ff7bf7e9ec5c4c07db54fcc591cc7b856c7a9fff509135a412b755f0d9",
     "docs/development/native-copy.md": "8d0ce4e92e40e4dd59c30756ad466bf940742099a65924e584f31f341088deda",
     "docs/development/native-counter.md": "2678c01d85a4ceccefbf22c319a05ed5017ea83e670ec61c82568c873f5d5d02",
@@ -128,7 +127,7 @@
     "docs/development/native-toolchain.md": "463616d46eaa44fcb4286ed56f2e0242a6bdff0dafd633b7d2491b797534afd8",
     "docs/development/native-unsigned-scalars.md": "57784a0108e534fd5ef48472caf3d47b8a069f5527bdc73b8eed2d52ed073db3",
     "docs/development/observer-policy.md": "16b71b69ef2df26ebd81743ba1160bf4c23057c07e64bed5787a02c3960e77a3",
-    "docs/development/opaque-byte-map.md": "688c2149fc5a2c71e4b110066359a54f4e95cfca6e5c99b1085fe94bac73a7aa",
+    "docs/development/opaque-byte-map.md": "b5ee97a8790b9981e1dac33ac7294e4bae70a604634a7f7a9b50752df2a44bae",
     "docs/development/opaque-cell-snapshot-abi.md": "3e8bf705f3f32c506a165f79df6a6df242b64d25cf9f63b0ee3077025910a7bf",
     "docs/development/opaque-list-head-snapshot-abi.md": "d2083823b306a74ddde6e2c00276698c9283ed00124d0efd55b7818adc2475ef",
     "docs/development/opaque-string-snapshot-utf8.md": "2944bd21619aa6118472290ddacdf209b07cc0d34b79e6470305df20892017e1",
@@ -167,40 +166,40 @@
     "docs/development/signatures.md": "5862277ab4e534c13ec10755cfa5614536db10a5dc795e969302ccd3f4a5fc2a",
     "docs/development/source-api-versions.md": "3a62c5674cc1edf241c4d82ff920d5f51be62c12118925646b200bcbed3c9907",
     "docs/development/staged-verifier-upgrade.md": "9f0249dcd3a98a2222e01a2a8b0b6a7710cb08c2e1828de40a08693d3332f316",
-    "docs/development/standard-events.md": "3754187edbfb319b2bc7e0a913d844c60d24511ec4d7c951bad8cf0eab84ab96",
+    "docs/development/standard-events.md": "649d9c503e05d9fb51095b3c4d9735140c5feaf10bce7a479a32c0d8f0a98779",
     "docs/development/state-layout.md": "4989bfa4ae434e6d33de346d30d5a3d5fd947f4b9195f33647d365761ad34768",
     "docs/development/structured-cells.md": "16a821346266592c4f32e992a0699be2648742a1017f2e2b07b30e1528982d15",
     "docs/development/structured-control.md": "c298fb781da055cc763977add71c1ada250a7abf63ae5007e1bd705d3b1d6a18",
-    "docs/development/ticket-pair-evidence.md": "2cef98cf207cf5916065a28777d7b4991e4d85c15443e13fbe10e1eb6b61ce61",
+    "docs/development/ticket-pair-evidence.md": "ff52817fe38268d0d6fb6ff61ed7c22b6c7f33a3b94884a60cffa2248c4105d3",
     "docs/development/transient-hash.md": "4e78b9675f81c012fd9ad0151f71807f669ed20ee996ea97e1ecf77ab9d100c0",
     "docs/development/typed-witness-qualification.md": "bf7c1d2e66bdbea34b1cf9e02dc5fa504c177648307c1997f9458b639aee78b1",
     "docs/development/typed-witnesses.md": "a70817430db5eabf5272ffdaf3dc8e3146c4da8a61339427431d2661ba3d752a",
     "docs/development/typescript-sdk-replay.md": "6cb0e1bc27d027179fb96d06e63d59a21bd98f6f2e6015b29b73abe2b1e1525a",
     "docs/development/unsigned-localnet.md": "7e264baa8ff617390b8734a5ecb873d3bfbe782ae40bd3ec0e0c4f14b94157f5",
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
-    "docs/development/web-witness-sdk.md": "199bc6bf77f6e36b66227c971e2cbdf55f94fd2b52a98cfd612a59c2d5053ab3",
+    "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/development/zkir-missing-overloads.md": "0bf681194df51f6f273881bf31af2ccb32a0dd1a2c79ad11c426f28b8db99531",
-    "docs/guide/README.md": "41f1ee702ab5c10cceb3066b01d13c0504a6140176024e0e160898e619dd7aff",
-    "docs/guide/audit.md": "8ccd3bfa3767ae23c5e156fd64667966bcaf0ad9b7d59662981b20b97f9ebc77",
-    "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
-    "docs/guide/cheat-sheet.md": "27873e1f64026f3db21209e82ebd2cc6b85603d9d12aa9ab6b53ea145fb65dd7",
-    "docs/guide/checks.md": "ebaf5c803d80a4d9198ec367118c9a0c69dd3831aa0bea70fac65ab9b0c59a14",
+    "docs/guide/README.md": "71baade51deca7a1df6e064123e8fcb27fea2ae15f046d8b587c844d8b892c36",
+    "docs/guide/audit.md": "47d6c507a281f8b452f726df69bb6c0aa78ee35a7cecad9f0ae63ee7e46de828",
+    "docs/guide/calls.md": "90c186378d020f326b1f665f0d3d73ef51b4fba493bec427853b59da1866e78e",
+    "docs/guide/cheat-sheet.md": "04d869c4be3ca8da6aeb06100a274d17050b7566a7a4913e61c0596cc0082ee9",
+    "docs/guide/checks.md": "49ea6a64f02a3b6357f064eec7c37ea233a436ceb60827976b3a8376f045e958",
     "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
-    "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
-    "docs/guide/limits.md": "fd898278201c64c203b65fd249466523730397a53e9c604d5782e88186beefea",
-    "docs/guide/localnet.md": "83a7f50cf9c563f2967e9f1b658a72615051bf3e5d86ae1b34450beff524203e",
-    "docs/guide/owner.md": "66231a77914f66435045c4e73b29bf62c0cc5c7c4f7672cbf600ad5b5a5b5190",
-    "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
-    "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
+    "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
+    "docs/guide/limits.md": "dcd8252456e1e0458c859e2a42c6e4305f7a480faabe7897ec69bb1b4ada7a02",
+    "docs/guide/localnet.md": "c7c5fe7d4f1ac5b22715492e3a563d60e3f14119ec1ea99913d986d59ffa826d",
+    "docs/guide/owner.md": "60950bf8306b7aff817b879ac40c5713a00da6be0f11e577cc3cf0367a183129",
+    "docs/guide/privacy.md": "36b7feb2b751de5563e01402ef48aaae54b818701c6e07414bd27e66d3afb27b",
+    "docs/guide/proof.md": "108e244a91f9dd960a74c63f3daee6f5ff444a3c042e425fff2a910e611ebe0a",
     "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
-    "docs/guide/testing.md": "bcfde0c5057e172841108695963234edbfafc1846a8bfb565329741f50ab1c2a",
+    "docs/guide/testing.md": "0f33aea477f57154d5a6b44e72a6ab13c03b8c74c897ba76b5029a3b4092ff1d",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/engineering-readiness.md": "a691222d3338073ca0db85d5491e26b4972eac5e61619662176440b2adc57772",
+    "docs/research/engineering-readiness.md": "8cf76e31ee3c7d4d248ae5ba164b2716e7a7a334909ae694578680adbbf9b878",
     "docs/research/generic-scalar-preservation.md": "d1c188ad36147952a45e055ab91536a5981f9882006479a65f5e661044ec3728",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
     "docs/research/human-readable-privacy-authoring.md": "1a4e60aea763e0048a0624a6090a644d7303395edf66ecd3e398e3cbed280c2f",
@@ -209,7 +208,6 @@
     "docs/research/midnight-backend-boundary.md": "5caf52847348b91d1d753aad51f0de8e3a7a08344f21799e88ab04eea0b2169a",
     "docs/research/midnight-compact-runtime-scope.md": "dad7043ef86425cc4362973637e0f0b214f3d84b211190f6406222b346455b27",
     "docs/research/midnight-ledger9-capabilities.md": "8f51a36a53968f5b34369e511ab588b60468efff9b2a612b33f6e0bec7e3c44f",
-    "docs/research/midnight-roadmap.md": "6371a8c85bbeab949b89e31699725f5569379cf16dd8d76ef6eda3a276acd779",
     "docs/research/midnight-witness-state-model.md": "f90224269e0c43f02c0d4163c8caf1710cf4cac4d7f8362e63c26a9284f62cf0",
     "docs/research/midnight-zkir-capability-matrix.md": "9014ec9f12d50a16942d2fa4761bac56752a4bfa5da7a57e20e34b6822006652",
     "docs/research/moriarty-overlap.md": "9c836fc53bc385f37be10b51445fbaa099ccf2a81d23e3a86fb4c70199d04f2a",
@@ -219,13 +217,13 @@
     "docs/research/source-functions-control-flow.md": "1670f6c7937de77903e67bf4c4ff5b93068deb17cb10f5dcbee96e90d762097e",
     "docs/research/verity-lessons.md": "3c5fcf9718a180e482c92c80d462b2e235e15ddb69f84436dc65eb6589a2fd20",
     "docs/research/zkir-v3-full-coverage.md": "a3ac04a56d739950e343a5d815ba0ede87f3a47e6ff17d754ecc497b3615ae00",
-    "docs/review/README.md": "55f3f9e56a7373e853532d25a1444f13f4a44f27f634173ec96d2340b217dca1",
+    "docs/review/README.md": "0ad199b92095dfbf3bd57230d87ed8e731ea929973d848bd8d6d37682b7513df",
     "docs/review/core-promises.txt": "3fddd4a4ddebc291a09ef9d9a2a50d87acd22ee47901954c4e76d40abb563c1b",
     "docs/review/evidence-index.md": "63ab12a15f69a120f0190e5778ef646ee70fc044382aa6a5fa6c55fc8c0e3991",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
     "docs/review/reading-path.md": "646e700ee2b161d3e9d42199bf63a2935db4a4f198cb56a0555df8bed8764175",
-    "docs/review/runbook.md": "c7097e7e54d21fd9230f113432db963ab6950af02a283b5407ffe4959f65e9fe",
-    "docs/review/scope.md": "f1538d9e9e669f61d8cccbf56c82dcf1cb6ff2c6a4ab0c5e609f434fe1ec14ee",
+    "docs/review/runbook.md": "bf5c799e8d7eb77fa4a5b0b47978c4f78408ab3e1ad0040c8b1f886f26c10eae",
+    "docs/review/scope.md": "234d6fa6f3056df52a379aa2571223b4acf98ce7247a3c82289d7084ecafb887",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
     "docs/review/threat-model.md": "c54d6ad7c3503f36889146d402ad2c95b865f2bfe2fa7919f0f0e129dca96298",
     "examples/DoubleBooking/Brief.json": "7f44924b58c6757e65e68c861d2a25541620ab72d59bd0d51b6a519787ebef31",
@@ -695,13 +693,13 @@
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
-    "scripts/proofs/replay-effect-calls.sh": "f086ad716e785733d4985a97b007375abd48cdca38174f2414feee6341bd1b16",
-    "scripts/proofs/replay-helper-lowering.sh": "5bbc927524aaf3a3d9fd6c089d37003fbec4f3e2caddc4801dddc4d954213108",
+    "scripts/proofs/replay-effect-calls.sh": "db29f0ff8e2887d8654bbc5f519d60510471c3a5004dcfc046475824a22cd221",
+    "scripts/proofs/replay-helper-lowering.sh": "16edd471705f716bfd79e40f23c2e7428fa28e1f635f0b0bf308209de1bfaeb6",
     "scripts/proofs/replay-journal-lifecycle.sh": "022eb762d757366fa82fb638707a477e67083352682e1b273a25e5b546ee50e8",
-    "scripts/proofs/replay-shipped-operations.sh": "db8df2a3ecce0326e3155427dbdc7e8ef78d1a043c581756b66b6b73d208974e",
+    "scripts/proofs/replay-shipped-operations.sh": "7fb58175c693e40eb15eaa5bb9904604fb00c6eee6a4d7e2af96f7e768b84194",
     "scripts/proofs/run-native-assurance.py": "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "scripts/proofs/sdk-gate-records.py": "27c92f575364c54141a23440c6f39c3bea6f2e299663cb5639593faef2532214",
-    "scripts/proving_parameters.py": "5c76a616be9cf4896df2f4260538632c7dd58a6213ffa70e7ec797dc62a6de2b",
+    "scripts/proving_parameters.py": "a7b28aa95c0f7e445d43c8c3b38158f31d7f27af284ee421a70250caf17d19cc",
     "scripts/zkir/check-second-authority-rotation.mjs": "aa2142e6a403b21a5a156b000b18cb56b80e1e6146c3afc1a7ad4d68c11185a6",
     "scripts/zkir/check-staged-upgrade.mjs": "37b331b602af8c33991e0c15a51d469d9c3ae5f9737ccbad8395cb567f2d3c27",
     "scripts/zkir/package-lock.json": "d3e8aa8918bbff2e10f81fac2005ba640b2d989e05c2405e9ebd954d475637a8",
@@ -709,7 +707,7 @@
     "sdk/bridge/check-kotlin.sh": "5bf8d008605127ad68be5462feb5aeb4428ec4615d31d588634b83c40cd744f6",
     "sdk/bridge/fake_client.c": "2d00844d9ce7993ea7d9b6913cff74fc1ccedb8d5951482fec425134580fa4f0",
     "sdk/bridge/refusals.json": "833b9e5a2cd382e5cc8e9f0ec1f646c16dffac72a0e7270729f7fedbf4e1ef35",
-    "sdk/node/package.json": "4d8aef408b7a073afe232ce64cbfc7c620c0be341043c8c461db921cb5b5b125",
+    "sdk/node/package.json": "68540892104568ae3aa9703006fcf99d8f32d29c237747c4e4155ad922170b4b",
     "sdk/node/tests/pair-result-recovery.mjs": "bf68ff2733c1cf25600bba9676e52c9a12fd4ae24bbe14b8346edab2860b435f",
     "sdk/node/tests/pair-result-replay.mjs": "2346e8e58ff4f375b054d88078c3b8cb597cdcebd44065429bc921b2adae0eaa",
     "sdk/node/tests/pair-witness-replay.mjs": "341170c9e154cb23df61b69054ac3cb22a1cb97fa34cb450f70d0289d1689346",
@@ -841,7 +839,7 @@
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "06be1f9d95118208a2024898e968d5b3f7d7ced449a8a90f3ba143c467ccf863"
+      "digest": "57c0c18a8775a8ada0a8b5cedf774847d6ca2cc1c5e23afdc996401b5465637e"
     },
     {
       "record": "Noctium/Foreign.lean",
@@ -853,7 +851,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "48ce67501f2dba074470b9521e087b2f267cca26a8222a3cb13855ebd58315ea"
+      "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -919,7 +917,7 @@
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "73f408e6321cfc4a7b7e40c8bb6c2ff3372685677b8e640ce0700480534d2f75"
+      "digest": "0d0173cb0d8ce93d2a0e0ec2a39545f47709f763691c97907a15efe89d5fd6b5"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -937,7 +935,7 @@
       "record": "docs/development/assurance.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "9833464518f6c102d82abc2ee988d90a3b14a41ccf6f21f095dd398f90acf58c"
+      "digest": "7c4b48b06e27b2e8878a3eab5bf8563a9ce94171071a402712ae4db7c279d4db"
     },
     {
       "record": "docs/development/bounded-scalars-elaboration.json",
@@ -985,7 +983,7 @@
       "record": "docs/development/confidential-token.md",
       "step": "R16-review",
       "reason": "The old token directory comparison used a removed compiler mode. Replay the default transfer and burn histories.",
-      "digest": "b1e79f14220832beb6bf5ca4acbeb07e4887e20e75d8b6c5db55b716a5d42dc3"
+      "digest": "9f8489700560def27f1e7ce39bed45f796f976e5dced19ce988f5e30a432ef37"
     },
     {
       "record": "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
@@ -1453,7 +1451,7 @@
       "record": "docs/development/proof-profiles.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "791c0f21165f7303a88718bda3e5f3890b99372f22d3788fc6ba3065f983acac"
+      "digest": "d6f4e1533e3ff36ce9604c366bfff5bc0af91ab05fae7bcc94b2754a08eb4efb"
     },
     {
       "record": "docs/development/record-constructor-localnet-receipt.json",
@@ -2065,7 +2063,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2f8a7e57efbf1cd5bc8f2e356d4ad718cfa5965077047261f232f183ade946e5"
+      "digest": "16557275723db9021b24c827ea1cc142e772c32fe77c2d880c7648e3cb3ead1d"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2353,13 +2351,13 @@
       "record": "runtime/src/host.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "e6e3d1ca284e5a35e9eab7521307ba5d77d11ddd69d3ff759ac944a7586fd03d"
+      "digest": "387b1c856c34a3f8e6e926bd1685c3eb9b8ec9290372b1623f7b1a636ea84cec"
     },
     {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "a68efaa0238a81b23bcd78d1daa24934bb82e0d3b4bc5e3d3bc62f9faed476c7"
+      "digest": "366e2793c6c9d227a63472071ea92d4663f4128505a451f914fe3777aa159183"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2395,7 +2393,7 @@
       "record": "runtime/src/localnet/image.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "84a8b8612df3aa126925555750d94dc070aeaf7ea6a8fd5c7c8264d7d6d1f757"
+      "digest": "554ead4aaae403e7fe847f61a07bebffd2e3b6caaa364dffd907743e1384f268"
     },
     {
       "record": "runtime/src/localnet/inclusion.rs",
@@ -2425,7 +2423,7 @@
       "record": "runtime/src/localnet/proof_cache.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
+      "digest": "23b427e64c4d0c54ee3fe03c937ffee763a0732e52a28b7de4447050125ba465"
     },
     {
       "record": "runtime/src/localnet/replay.rs",
@@ -2545,7 +2543,7 @@
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "2561b056ba6f49b555bc91cfd73087e3cc8801650c0d3a2b91a6caddd7935e08"
+      "digest": "21a74f5c1d9d864803c9bec410844ca722a2f0c22b58a82da3a832cf9a972532"
     },
     {
       "record": "runtime/src/localnet/staged_upgrade_node.rs",
@@ -2557,13 +2555,13 @@
       "record": "runtime/src/localnet_ffi.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "c866a87cda53ec6f88515e80a28f7e0e574f5331df331f6d113d3edb17087547"
+      "digest": "1431d5e9538561a5c1c82f929dddc1b1e6f16a0eb47432b486dfdea51a5dcae2"
     },
     {
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "05ff75269b341866e72cd2a0e4bdb2bc694ad0ef402c04a1e05aca6aee23d58e"
+      "digest": "2a0393d2fce03c5b96d2ba83e4d02a88db169e9d379367be1472342b663eb8f3"
     },
     {
       "record": "runtime/src/proof/current_state.rs",
@@ -2617,7 +2615,7 @@
       "record": "runtime/src/proof/restore.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "476ac314ddf7dd693b7106d5b709f65d6514bd1ea8d5c81caba92723da25d857"
+      "digest": "175b2fe3638ae15bd79fd0a66585113ddee4da82188d452b00411730d5196dcc"
     },
     {
       "record": "runtime/src/proof/service.rs",
@@ -2665,7 +2663,7 @@
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "35a2d21d7b3918f40c389f8ce26da1b2ee711ff659fb8e1ce275106622cbad9a"
+      "digest": "f5455c3dd7152ec1663e677f28bb20f646e013e594a31302e89b30d0b3ced7cc"
     },
     {
       "record": "runtime/src/witness_execution/contract_client.rs",
@@ -2761,7 +2759,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "a35b98955e228b821b1df39ae3b3f09bbf94b323956f30394fa47f0893dcb719"
+      "digest": "549a76ca14fda0e8acae6fc5779de885d6a730ef2ce4a1af31c3441bb0eaa236"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -3085,7 +3083,7 @@
       "record": "runtime/tests/sdk_caller_matrix.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "a21c189a680c0ba4ac9ef290a85cc3df6c78ed153a5d3ea37b9f844adec5a614"
+      "digest": "9828824c2be262d254c5984d735f9bdaefef51a9e31e3e126d52920788f3e60e"
     },
     {
       "record": "runtime/tests/sdk_constructor_abi.rs",
@@ -3133,7 +3131,7 @@
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "dcdb907878be95836358c6f1973f509908c4cb2517123a5905803e7969ffe08c"
+      "digest": "5f6cab5594c36aee2588f9692e7781f5f31dd59c658343504df547a66b7b2ce6"
     },
     {
       "record": "runtime/tests/sealed_nested_bytes40_localnet.rs",
@@ -3211,13 +3209,13 @@
       "record": "runtime/tests/typed_witness_localnet/guarded.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c8a016996ec9536374878c14027010c2bf8652b8f313b0b9f8a60ddecfc6df84"
+      "digest": "b8ff3e602fcb9fc4f40d48e23d731a8a39583b25f554b1927853d8fdfe0b12fd"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "ee9e4dcf0a6d112faa06e6c2e498a98b0d287cc88244deca86c46b6c327f6bef"
+      "digest": "6aa58ca74d5013d15c32c99c2831b9803e9769b56c70e68588e7099f258365e6"
     },
     {
       "record": "runtime/tests/witness_checker.rs",
@@ -3229,7 +3227,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "4cb392429a36285b54e91cab9a6f4aa62310a314368862529ab7c77ba5afb193"
+      "digest": "bd45becea8735e34d875d01ae9343bf0d60f4da1ccf65cf757ab6b0ef19b2d19"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
@@ -3265,7 +3263,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "cbf11fb676a5010a8691387354806dab59f214420e47e93873b99c4c3fe7ec6b"
+      "digest": "67fc1e889566e056cf8c09b457c8e3e2e501bfccd00fc04e07c284923bb1a4b5"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3283,13 +3281,13 @@
       "record": "scripts/localnet10/README.md",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "cf5227a1398241bb2a1c028226d8480c115063590aa6fdf0ca992b269bb4bcb9"
+      "digest": "a2b3872c01ce635ccfe84001b21b8e36333e115fe8ec8b61ce474546e4e61416"
     },
     {
       "record": "scripts/localnet10/stack.mjs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "25412580cb3890acb57d094841d293b09d30be96420dbf351296281316aaeb03"
+      "digest": "b7c70f83f13776b9a6e7f83b27dc0c175fa3a1204c0e498f1efba0dece3344e3"
     },
     {
       "record": "scripts/proofs/SDKScalarStatementJoin.lean",
@@ -3307,19 +3305,19 @@
       "record": "scripts/proofs/build-private-counter-bundle.sh",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "9713006ad80108ce6ea6659052cfef3c618d024706b74710553ab1b3b7decaef"
+      "digest": "f79ada969aa894e070f23dc789739b016171de27c17201a92ba45f70b9061f53"
     },
     {
       "record": "scripts/proofs/build-private-pair-caller.py",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "3652c8bae33dbf179c452839189212707c3cba88ee16e87ef5684d6b88efa4cb"
+      "digest": "1867d7e27cb888aac30310042a865253c75d8d832cbc9f52bc9a53172dd54fbe"
     },
     {
       "record": "scripts/proofs/build-sdk-pair-deployments.py",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "b9f38b957bda80e4abafb63d1fec79aea562a9642f1a3f4382470c25daf06fd5"
+      "digest": "cc0667ea7679f7ac9b4889aecae086518e5eeed84aac3eee91d58e00a050248a"
     },
     {
       "record": "scripts/proofs/check-bounded-observed-history.py",
@@ -3439,7 +3437,7 @@
       "record": "scripts/proofs/check-opaque-byte-witness.py",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "bf6f5dc387483f7c391539c32a0b5e3756182612ff29a5cc951e72c36de7c28b"
+      "digest": "069689b23718446b78988d2e52e64e08524ad509354677530e8bb772664c8941"
     },
     {
       "record": "scripts/proofs/check-private-claim-audit.py",
@@ -3463,7 +3461,7 @@
       "record": "scripts/proofs/check-sdk-caller-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "903fec6db531aa76bd62e0ad15bf24d578ac06155690df625537dfef704f75d7"
+      "digest": "363b95ec384409e832326aff346232620ba13bb3475eadb9983809d828608124"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
@@ -3475,19 +3473,19 @@
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "0ecc12a23cf3218527b876d07f979428e817e4e828b31d6685df08774fa7403f"
+      "digest": "385cc86d89ec12e2e669f48d0009e6ad512300e38759977c84ada82be2c9f601"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-source.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "80ef1c6636c436e691ce1fbf21763e303d64989f0eae137050cd6f7e91372888"
+      "digest": "6bed0259dcfa9d7343312fc93ebf19b9937aa970fe0b30da29c726584daeb037"
     },
     {
       "record": "scripts/proofs/check-sdk-dedicated.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "3161c1746791eb0f7a573a81fab3abf7443449cf20e4ea70a7f6943e3c5052a8"
+      "digest": "0ffe4d50145722b47696fd9dfec3d80cf970876d17c8b91925c780f6846257be"
     },
     {
       "record": "scripts/proofs/check-sdk-deployment-corpus.py",
@@ -3505,7 +3503,7 @@
       "record": "scripts/proofs/check-sdk-initializer-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "87ad90966e68ccdf5b99a7b5b146877d24fe9a60390f78591eff57e5bca49022"
+      "digest": "ff2805f5f1fc0c82ff401a224c860af429868ab71913ff98f75a086ef9889afc"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-deployment.py",
@@ -3517,7 +3515,7 @@
       "record": "scripts/proofs/check-sdk-initializer-elaboration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2b502aee802cbf9ef779b9e96c04c918cc6253d529edf192982ab8eb93a88901"
+      "digest": "b0ccdb899904398496887693b5ad38e4b854317052cfbf9a1a74b998f6afa10f"
     },
     {
       "record": "scripts/proofs/check-sdk-initializer-inspection.py",
@@ -3529,7 +3527,7 @@
       "record": "scripts/proofs/check-sdk-inspect-abi.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "8d590e5ace9251b69684052e5193aa4209498539920364435e0560d4cea8a461"
+      "digest": "c213c30e2d8691a82b6f478dfc786f9aee019830cb34054e5459153dfd03646b"
     },
     {
       "record": "scripts/proofs/check-sdk-inspect-readback.py",
@@ -3541,7 +3539,7 @@
       "record": "scripts/proofs/check-sdk-operation-registry.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "664ff39ef3b934af6c038ae33cef5905d078a9337aa03019bdf0a308f6a3659a"
+      "digest": "81fc38f4283c556652d7de5edb785d9b4de9ea650c4ffea5b431c5bd005801de"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-abi.py",
@@ -3553,7 +3551,7 @@
       "record": "scripts/proofs/check-sdk-pair-arguments.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "d91093b9a06d9822de01748a759509e2d6bc4b33b8a996bd98372cec35bdcf31"
+      "digest": "bc8b91eb0f93cd7648c3e8e0be019dacc72c770214fc520328cd309bfdf520ad"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-elaboration.py",
@@ -3583,7 +3581,7 @@
       "record": "scripts/proofs/check-sdk-pair-readback.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "656a76f975eba55ce7e0a16219000965833a46495d12063ee060166f130d0906"
+      "digest": "e9a5afd081a364f0eb14c9e6d436f07be381c19d9040c4040d2984176547f3eb"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-registration.py",
@@ -3595,7 +3593,7 @@
       "record": "scripts/proofs/check-sdk-pair.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "8c761c50ec41964dee9f4341947cd5182e7e0e87e016b0e38d53a73e477faca5"
+      "digest": "ec0bbd73bb13e0f441112153e1b2fdc773d9c8abdfa11dc0cf4d4cc71b36bba3"
     },
     {
       "record": "scripts/proofs/check-sdk-rewrite-cost.py",
@@ -3619,13 +3617,13 @@
       "record": "scripts/proofs/check-sdk-scalar-compiler-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c144a4c9f66fce0c840f013996ac3b2898aa3a6366e5f49991d5bbfc1bb4f341"
+      "digest": "7d1f9c293c91c8c161a3ac96e6e631e9e0b44d1b6d6c7531de265d8d5a976a66"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "1f612bf5a6298cc66fa24aadf48d93e69fae5e5fa103572c87558f1056a26727"
+      "digest": "34aa7344cc94749b1189372381b7b5e95e59b9b54e207e83ea0804feaae6dfb4"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",
@@ -3667,7 +3665,7 @@
       "record": "scripts/proofs/check-sdk-scalar-pending-lookup.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "222a42785ab1d70e6777be00c43d2a3aeaa0ec8b174ea33893c8264fa52311f1"
+      "digest": "d5eee5d498d269a2cf4c89ea9ea9d2113dc325000e299c646e5eb677307c1aca"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-readback.py",
@@ -3685,13 +3683,13 @@
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "42466b96b49c8cd86053dd97f98380f6fea4f0bd4c84dd4022ea739ecc806a42"
+      "digest": "5045b7c266717edb358e709e9502fc97ee5f37dbc0a8d84463663466c3faf88e"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-staged-refusal.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "b6b4f5d17fa07f7fd46f3236661b3a2bcd136e4a7ac6198fab87f7e974ce8c52"
+      "digest": "c2a942361a081e108814455e146bf8761fe8715eb67765c8286fdb1b72bca455"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-tape.py",
@@ -3703,13 +3701,13 @@
       "record": "scripts/proofs/check-sdk-scalar.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "80ee1a2cbc708f9942388d3310d6777f8e77e2a9ec946cd3adad954736893456"
+      "digest": "1785d6022e1486cd08ba10d90af96419f045744b7c9a8a47f13908abf493a14e"
     },
     {
       "record": "scripts/proofs/check-sdk-source-agreement.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "c3ce28db22cd085d096a1241216480e89d97a3ac61242f09d15f02a3587a95e3"
+      "digest": "9204293e6a7d0a578891a4461883de71e14a7d05ce094f018fcdb76b23605c3f"
     },
     {
       "record": "scripts/proofs/check-sdk-supplement.py",
@@ -3787,7 +3785,7 @@
       "record": "scripts/proofs/rebuild-sdk-scalar.py",
       "step": "R8-rebuild",
       "reason": "held source awaits reading",
-      "digest": "58e5aca4699c7d5e4e5a82497874201a6e02cd9356e684d182823cd65e9ded95"
+      "digest": "66bee47c2abfd3364498c0031c39e35e3355e06885e336e23719cc38a35c16be"
     },
     {
       "record": "scripts/proofs/replay-bounded-scalars-cost.sh",
@@ -3829,13 +3827,13 @@
       "record": "scripts/proofs/replay-foundation-syntax.sh",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "261c061ef2c8d1dcf478c1da548c0d3dcbb70d05c34d636c9c1f5cd7091ccf62"
+      "digest": "9880cc19c86c71934b486606390e3e9ff1dec282b0a630b972e938b406b72812"
     },
     {
       "record": "scripts/proofs/replay-guarded-witness-comparison.sh",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "6007090af36d580a504fdf77c32c1de76c37f115a514ac022117591e22b3cfb7"
+      "digest": "5915e533958ee74bc847ba732083a73686c1c77739418185eb21729ab965f323"
     },
     {
       "record": "scripts/proofs/replay-layout-migration.py",
@@ -3865,7 +3863,7 @@
       "record": "scripts/proofs/replay-private-pair-finality.py",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "514806f9c70027e867c706f138b6ccd1f4fd42fd13a900d9d014fc1bb8360013"
+      "digest": "c512813748832e3520672e9b1c79742af9bea42c13fdc9dc1aa53cda2be63a04"
     },
     {
       "record": "scripts/proofs/replay-rewrite-identities.py",
@@ -3877,13 +3875,13 @@
       "record": "scripts/proofs/replay-sdk-counter-finality.py",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "8e7c2e6bcfb472823c67878a9651c1ac775ec272c20fb5fb8249276a240f3fe7"
+      "digest": "6b2545f5ec36830f77371e6c9f289c698c7686c6ae9ddcf2032e3993b80903ce"
     },
     {
       "record": "scripts/proofs/replay-sdk-initializer-finality.py",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "cc1c6adcb7b620960a0733e6fe0df2d783dbd76ab33f46204a229c6592d6f36a"
+      "digest": "6fa5a813f80907e924d7f1690f81fcdf43e286a842342a6163c392abdef7a99c"
     },
     {
       "record": "scripts/proofs/replay-sdk-pair-finality.py",
@@ -3943,7 +3941,7 @@
       "record": "scripts/proofs/sdk-operation-coverage.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "940bf2b07b36705a183d746e9708ce64f2eb17033e38b519dedba3ff5ee887a1"
+      "digest": "d416c53cb5681a6da2b4590d047e7902f6e4829388985366faad13b4177102e8"
     },
     {
       "record": "scripts/proofs/sdk_host_conformance.py",
@@ -4003,7 +4001,7 @@
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "552d8e6bc34b785871442228c400cab811406482c302abbc1b86ffd24d46cf72"
+      "digest": "6815e20a0297c5577beb5f0fa4e30309a1781d85f11d424761b730a0d7167cd9"
     },
     {
       "record": "scripts/record-pins/counters.json",
@@ -4111,7 +4109,7 @@
       "record": "scripts/release/scope.json",
       "step": "R13",
       "reason": "held source awaits reading",
-      "digest": "1727d1e2bcddc66621da69079cc968fa7e47213d78b3cde461b8513ee73bdea9"
+      "digest": "bdaf749b984eb8d0a5be6fbc2e9067f59b7b5902095e2d37d1944c6bb2b1451b"
     },
     {
       "record": "scripts/zkir/check-authority-rotation.mjs",
@@ -4141,13 +4139,13 @@
       "record": "sdk/typescript/test/check-caller-inspect-processors.sh",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "634330c913852df8d58aa6b553a3c100bb6292a11e57502d64465f831f9fc860"
+      "digest": "1066fc03d3e53358e06ff2f016ca184015a2908cd297589193f6af5ab178d2a2"
     },
     {
       "record": "sdk/typescript/test/operation-profile.mjs",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "092cf8989ddef8fcd40b695a9556b332b10bf5b6a345bb76059451c9a42f0aaf"
+      "digest": "e6ac0b3d21cfa74d67295ac33e7a201f25f230d322e2b8531ff1c40f0da0ab76"
     },
     {
       "record": "sdk/typescript/test/pair-config.test.mjs",
@@ -4165,7 +4163,7 @@
       "record": "sdk/typescript/test/prepare-qualification.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7de5dd45a5bd4f6ac29761847af3ca978eabb71ca1561227cd9c5d7c1576018a"
+      "digest": "8a86a27b24ff8de20f6299ca1993547134ea6645784cc46008639a19b46a6ddf"
     },
     {
       "record": "sdk/typescript/test/proof/counter-config.mjs",
@@ -4537,7 +4535,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "b58f66c0f49ed177d86f68e8999b77d3c75bc5556282f8e57987cf4231af0d8d"
+      "digest": "c23d9644ad68dcda2124e782de196f39a6363a76f0d258ecfd322cb96d39bcd8"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -4568,78 +4566,6 @@
       "step": "R16-review",
       "reason": "held source awaits reading",
       "digest": "e369f19d82a113c7c88d799e7cd63747b2586a6820a37a4b4bb841fd3047eb97"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/QuoteCircuit.lean@bf56e65b1ef9",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "bf56e65b1ef9333dc7cfd5ac0ad2d5c00503c81806eb4046c6c052cfdc79499a"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/QuoteModule.lean@bcf396c3cbc8",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "bcf396c3cbc8dc6ec67ef2a472bb137f7e2e541f1fa553c8243aa00a557f37a4"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact.lean@c6269bb7e502",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "c6269bb7e50251ac00f30d5a52f43fd34811d1118837b9707187f79eff9344b1"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Backend/PlanJson.lean@000000000000",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Compiler.lean@c2ee9ce3213f",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "c2ee9ce3213fce2d2b0dcdc511a9bcc19bb4d8d1b23c5257fa50d7b9202faa80"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core.lean@76f1fe452c07",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "76f1fe452c071367411bb7f39b3bc60f5adf9385406240d0088d84590e602b3d"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteCircuit.lean@000000000000",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteModule.lean@000000000000",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/GuardedExpression.lean@2c29436492e3",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "2c29436492e30d93eed62db9247dccc906e7c710a67635805d0d7b01314a3b61"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/IR.lean@953439822646",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "95343982264689b7d14deeec9bd771cae171fef1d0441ed81f83f23b42f90a63"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@32a3e71c739a",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "32a3e71c739aaaecf86f7b7aec9056847b90da7d30c9bab412ca6de8feb6b514"
-    },
-    {
-      "record": "pin:docs/review/core/sources.json#docs/review/core-promises.txt@c6876d4baa39",
-      "step": "R6-core",
-      "reason": "Stale before Night 228 listed single pins. No completed run of the step covers the current file.",
-      "digest": "c6876d4baa392750d0c6f2db7a3293b0ab83b8bfcbb931d16ba6dfd1a4409378"
     },
     {
       "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#examples/openzeppelin/ConfidentialToken.lean@0cae34e3734b",
@@ -5150,6 +5076,1314 @@
       "step": "R6-i0",
       "reason": "Night 234 divided Noctium/Helpers.lean and Noctium/Helpers/Specialization.lean by concept. The step has not run on the new files.",
       "digest": "67c2b0da97495f87b1c726d565e3996074582b3c40f864c89f76872ef01303cf"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/AsciiNames.lean@9e6609d21500",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9e6609d21500276feb15f510eec6d2b746da960d8902872d1b775c17d69378ce"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring.lean@d6689286dd4d",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d6689286dd4d2b1070ae98926c25ec13ca997515a259a3343130ec716fe14a08"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Number.lean@743f4188df16",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "743f4188df16f191a0dd72ef9bcf866a822d221aaeeec99999f6ee4057777eb9"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/NumberJoin.lean@b83e0644404c",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b83e0644404c3265ab0507012717fbd4d1a42b32270ad6cb243d915d54204452"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Shared.lean@68ef1bda6565",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "68ef1bda65652e7333429f941031fb90dd1cda72419bad599d50f3bcb6f8a545"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Impact.lean@674d73847a3a",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "674d73847a3a3b2a13eb98fb5d062f78dab4110836feda287ca6010f80fc28fc"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/NativeProducer.lean@1a1b9394a97c",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1a1b9394a97ca55e49a97cf15fafb2bb05bc1cbbbcdd77b59082dc05cbdda8d0"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/OperationJson.lean@4bf152a33d0b",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4bf152a33d0b1214946f53e2b78b8fad691d8b16a16842ca1a973ef09506cfc1"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Operations.lean@645d81b4f14d",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "645d81b4f14d27a8bfb88bc33bface1387f9e7519fc1c61e0a46afefbce12b9a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/PlanJson.lean@5242d035ce29",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "5242d035ce29d7f0c709126d5cef7054ad1413ccc83ff1b2ede35634c0d8b0ed"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Rewrites.lean@b86435f65606",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b86435f65606deb48b78c6fe1f86d20aa5ac91ee846bee120ff0b85172b98950"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/StateJson.lean@761fd807bdd4",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "761fd807bdd4680a0f69a5e0d9b1366599f4bc14c8f582cba0101045299ebf39"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Backend/Zkir.lean@2259fcd37cc9",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2259fcd37cc9975846c941c0e192b6c9c01898adcdea0bfbac59d62eeb3281ee"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/CallContinuations.lean@1de381068dfc",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1de381068dfc60d4dfdcfc4afde38b3ee837c89d9677789ff17f1f3c47d0678c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Refusal.lean@8c759c6078ef",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8c759c6078ef4f30c00857628614c3d7491766391e40aae1bae684adb1175aa6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Resolve.lean@02eddbf23d85",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "02eddbf23d8507c70a9075b6544ce66c1b498b92e1de079ea5483defe5f766a4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Source.lean@cb892d8a2bcb",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "cb892d8a2bcb5e83df60f03d2a8cbb6f03b9f165bcdc43c88d7887c56351a5c8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/Witness.lean@cf766c0c3982",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "cf766c0c3982fae3b245d2465724454ea9426c05a3d3bd08cbc19a418bd8afb4"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compile/WrittenNames.lean@9ca42a8c58fa",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9ca42a8c58fa4c9b0f8c975bfd56997c251c6be377795cc45aab700b38307f78"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Compiler.lean@84b1e31d5516",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "84b1e31d55166cd3741509970a4fcb2b2b68e80ab8ad3ce50993a67caa5df08a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/AsciiNames.lean@75df0823f5ee",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "75df0823f5ee789d4fc13e52f65aa6b4d78dc4c0988f0b5efa8866e8fe113e6d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core.lean@3f2978d3b125",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3f2978d3b125a4be1ac1da19ac4fdd2087b861474ab9339a40a92eec7670760d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Number.lean@8b1628da3e84",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8b1628da3e845ab257864e335462df9eda69244c8d7bfb6393c962ec710b6a9c"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Core/Expression/Shared.lean@42161a023b70",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "42161a023b70a88b78daf420467aa06b0a53d860b9814f5cbf04c08533660d76"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteCircuit.lean@bf56e65b1ef9",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "bf56e65b1ef9333dc7cfd5ac0ad2d5c00503c81806eb4046c6c052cfdc79499a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteModule.lean@378930c6cea0",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "378930c6cea0d6eddf5940cb49c14e6ffb257707d0767c93151023dc110c9f8d"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/QuoteTypes.lean@200b6afbfd79",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "200b6afbfd798988c914f4b74518911b1991472ac37f59737f4d949135500384"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Number.lean@ce83195613e9",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ce83195613e952ee9897ceacbcd2d79d22b2e249d67539b6075117397aea9926"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/SourceText.lean@7929fb738acf",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7929fb738acf20ab1efc5546c2c3a522aed5fc8a03bf9166e6fec05e8a574e4a"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Syntax.lean@7045b40439f7",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7045b40439f7520a4e2ea8ed009b4528ef09a2829868d52cd83902df1e796ee6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/GuardedExpression.lean@d8ce41c5052a",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d8ce41c5052a88c68f03d9b27864f155e2562dcdea9af7547aa62b0fc9f3cb81"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/IR.lean@1dff7ca2caf5",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1dff7ca2caf5c5762d0b774f9d71a9a66482ac7f84f1e36989d108076aa07e24"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Limits.lean@1b9406d346c8",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1b9406d346c8c3c0564570c8a48b508bd4eb388cdf90f052b99d0660c6e05883"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics.lean@dca2a9a96305",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "dca2a9a96305db22c84a8f8b1d65db4864bad8a9af4745b4d7bf268acf85a823"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/EffectStep.lean@6c682c963acc",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6c682c963acc66fb9d138403b2628a5dccaca2540e5cdc913cdd8ab9d3e6fec5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Expression.lean@077191feef83",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "077191feef831b71f5941d29dbfc323682cb24853f24eea25f85577d55ef5999"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Storage.lean@2b45e21e4c5e",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2b45e21e4c5e39f06663aac46d2c5481a83589dd6d6dd838c7a96b10cc01eec5"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Semantics/Values.lean@d2dec92c77ca",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d2dec92c77caef14927f29244604a807df9423547ee4d379f078bb8384fbd781"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Types/ValueExpressions.lean@22a65503778d",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "22a65503778d485bf8de33983a0c31e2a800ec8fe0e03cf7a71d2c32e23cf9b8"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Verification/ImpactOpcodeSchedule.lean@2f60d2749056",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2f60d2749056f5c1b80f09d730ddb84a26d29d2ed24db1b38471589227149d63"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Verification/NativeSchedule.lean@3c752093747a",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3c752093747a420d6988f8178ab17b9cf19f52bef6079d2287b519cbd58f98b6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#Noctium/Witness.lean@6a73b08605c8",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6a73b08605c80f1888d94d8045a9dfd8aba0a7327e0f1caac33b56456dce056f"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#docs/review/core-promises.txt@3fddd4a4ddeb",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3fddd4a4ddebc291a09ef9d9a2a50d87acd22ee47901954c4e76d40abb563c1b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#lakefile.lean@7104bed6f0ce",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7104bed6f0ce938edbfff47d4a742bf8c28fc49ef58b408afc488a3ebd575e78"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/lib.rs@000000000000",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/advance.rs@92fe291a5a1c",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "92fe291a5a1cc58e310d976c17cbd5a18f16728fb59f2d5fd411a466a268d3c6"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/preparation/cursor/finish.rs@6308bc036cf9",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6308bc036cf9ac517a00e9c1c0ffb7e42eb46ecb45de29662ca74386667f9561"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/proof.rs@000000000000",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/proof/proving.rs@631ed14402c6",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "631ed14402c6104652c00cff9827ac88a8ed859346533a9884011b6c82fd663b"
+    },
+    {
+      "record": "pin:docs/review/core/sources.json#runtime/src/witness_execution.rs@f5455c3dd715",
+      "step": "R6-core",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "f5455c3dd7152ec1663e677f28bb20f646e013e594a31302e89b30d0b3ced7cc"
+    },
+    {
+      "record": "pin:runtime/src/witness_execution/tests.rs#examples/openzeppelin/ConfidentialToken.lean@505da74751bf",
+      "step": "R11",
+      "reason": "The input is unchanged, but batch 24 changed the test file that holds this pin. No recorded run covers it.",
+      "digest": "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153"
+    },
+    {
+      "record": "pin:runtime/src/witness_execution/tests.rs#profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json@3fbf0838a7af",
+      "step": "R11",
+      "reason": "The input is unchanged, but batch 24 changed the test file that holds this pin. No recorded run covers it.",
+      "digest": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+    },
+    {
+      "record": "pin:runtime/tests/sdk_scalar_key.rs#tests/WitnessSource.lean@b4bda4b8f401",
+      "step": "R8-rebuild",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:runtime/tests/typed_witness_localnet/guarded.rs#tests/GuardedWitness.lean@ada1a784815f",
+      "step": "R1",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
+    },
+    {
+      "record": "pin:runtime/tests/typed_witness_localnet/pair.rs#tests/WitnessSource.lean@b4bda4b8f401",
+      "step": "R14",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/build-private-pair-caller.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R9d-Pairs",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/build-private-pair-caller.py#tests/PairPrivateCaller.lean@1a346aabe50c",
+      "step": "R9d-Pairs",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintGuardCompleteness.lean@2f8159cea28d",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintProcessorSound.lean@998f9b4d4fca",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintRelation.lean@47b1b50f7ff6",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#proofs/ConfidentialTokenMintRustDigest.lean@4eda59920c8a",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4eda59920c8abfdff89b139f1c323137e593f06a06dc41da31a43671638c5b01"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/src/assembly/output.rs@e12628cdfc6f",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e12628cdfc6f5a555a14f5ac817b427486885d637a67a559c0d9436c6e75bffe"
+    },
+    {
+      "record": "pin:scripts/proofs/check-confidential-token-mint-case.py#runtime/src/assembly/tests.rs@e7e41a0a8fff",
+      "step": "R6-e",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/src/ledger_schema/record_values.rs@6f07070d9b35",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-caller-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#proofs/SDKConstructorInspectPolicy.lean@789e6baa4afb",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "789e6baa4afba326ededaa950f4909ffcea4d6ec489ec82268623abaa906a615"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/abi_guard.rs@88d3bc23bb1d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "88d3bc23bb1d4e04147f54f7c3dfd14131918712da282211d94ccf348e135f72"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/amounts.rs@a11018c2aace",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "a11018c2aaceb4058331b0fbd1bebedc393223ebfb4d6ea73dcfe27165e0a951"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/call_inputs.rs@44161e4c7d29",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/constructor/actions.rs@3539eafa8e2a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3539eafa8e2a759bb750b39a2e9a7f7e5ee411165c772eaca260828bdb626a99"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/constructor/bounded_byte_defaults.rs@68bbdd5198e2",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "68bbdd5198e2549177aac2252ab8275e7a88b6df7808c32edbbd5839d6f96693"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/constructor/initialization.rs@28517e35bb78",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "28517e35bb788c9ebe1e7fc4bac195b759d982f4eb39770feb1e984ee6190494"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/environment.rs@6c9b975ddc72",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6c9b975ddc72ec85d14a5289e66f4903f464f9f7fc45bdd0ab25ff898abffc77"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/expression.rs@463b72f520bc",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "463b72f520bc1d5aef18aa17cda0d8b907305ea3f59f5c74ec118c0002c89250"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/expression/evaluate.rs@1957871c525d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1957871c525d87a0462d8b71ed52b3e4b6f12a274d043b7401dc12067199933a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/impact_widths.rs@4dda3e6260bf",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4dda3e6260bf9f320ea91ca75e41e2a057f74995f90d5902b114a5fe00180ea2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema.rs@c52fa40834b7",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "c52fa40834b7fe308729945e6c78dfac250620b6ff01fc1547f4c0a1120f4f4d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/collections.rs@5eb1d481d8ba",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "5eb1d481d8ba8683b14da987e6ecb5f208c1e2934b3e08a746b5a21acd0d6598"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/key_codec.rs@02a5885535ce",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "02a5885535ce3925486147a6ed069ff66ecd4058c8b930db76568089e47c0c6f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/operations.rs@3a1efc68f0ca",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3a1efc68f0cafc75577f1a8873a983bfb764563f356e0733944bfaa3d0984d7a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/paths.rs@9ca54968a997",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9ca54968a997ebf182318fb5055f286c8cc4cad92bc19413d87d8a345dd35390"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/record_values.rs@6f07070d9b35",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/records.rs@bbf45da1cc17",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "bbf45da1cc17421b9318fb899c430dcaf3a70c7caf13416640bbb3f3e4aab6cc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/trees.rs@85fc074c319b",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "85fc074c319b11f764cabe4f054ac85930b74f1cc75339a68bf1d290f5742845"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/ledger_schema/writes.rs@6902342fb05c",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6902342fb05c5d9bfad32056b0096131bfc03e20d73303f34bfe8788a83e3744"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/buffers.rs@31a957b8dcd5",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "31a957b8dcd559810cdcf6a2e5526488d4df82a7baf9030df57e8128784f108a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/client.rs@6651b5d62053",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6651b5d62053de47c8160314d7072c4353d175ad7fabc019c5d570d031e8913d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/composition_owner.rs@856879da21c3",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "856879da21c327e78875fab364614e3b5db7bd3b3b8c16f1f854dc0ae9ba8369"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/contract_client.rs@7f016dff06e4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7f016dff06e4e667041269a8911df7773abed29be91ac5f6e224f40eec1add4f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/contract_maintenance.rs@6de7acbf58f2",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6de7acbf58f2cad666898ab1ee6296edfa39bf5dea369a70cfe8f714f666b855"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/contract_state.rs@10517636f3ac",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "10517636f3ac55bf406161a29016b6030949ac5eacee8e600a3824d2695dd918"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/contract_target.rs@19eec5084e01",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "19eec5084e01701066c04541b27007c205de252f74622e7d35c5404e6ab5faa5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/contract_witness.rs@2d53c680e26b",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2d53c680e26bcb255e09370730524e451bcaed5176d3c60e347432efc6c74c54"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/registry.rs@10f5c472c4c3",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "10f5c472c4c322924cedb9349544376e71cc6f063404f98d41c772f8cf0d0734"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/session.rs@7f8064ed6b6d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7f8064ed6b6d12297a91ce87144576294e8bb5e4d5d50cd48c8500541d1aa53f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/slots.rs@afd2665e1c31",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "afd2665e1c311a0c4f0fd80981ffdfcc0342f90cfcfffcbb7ebb79e6658538b5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/status.rs@4f72aaf7c96f",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4f72aaf7c96fa05b593f9f12c8371e5541446f727106f57c913c44e3df808ddc"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/tests.rs@6dbde99927ad",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6dbde99927ad41b6b4f54dbeb11642494c889fd17588de1395be7a39df339777"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/typed_call.rs@8738d444ba95",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8738d444ba95f46bc188f3944cedb29499f07041622508e6a76e26415de0b0ee"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/witness_status_tests.rs@fe4bf4d7039b",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "fe4bf4d7039b8eae11be4b99ef3a2d9399b051af9fc4cf34b0c3a8e784e4fab1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_ffi/witness_target.rs@4db00a40a37b",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4db00a40a37bd3abc9ed6de678cfc0300579a480eeab5d80045f4a65435e8d25"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_state.rs@b69fad23b56d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b69fad23b56d5b454d714f339adc3a8b1ec2f66d75eec5b4bcee4b3407517ffa"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_state/create.rs@57ab286e9004",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "57ab286e9004ca5193b1d9ab149738053a69d10b8df7b7912700f31396b149cf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/native_state/read.rs@6a6ffec54a6e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6a6ffec54a6eb2fb569858a0b35ef08f09a8fe83cd65d88b4a2bf200377f60c0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/opaque_bytes_codec_tests.rs@855c1ca76806",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "855c1ca768061ae529759b3077ddadeae040f5af54026b7f219bc975c248c195"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/packed_return_view_tests.rs@ff2374e4a1d4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ff2374e4a1d47e81c908136a82d7aa6cfff55ab58f5e9569433ef188f83612a8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/plan.rs@44f11644830a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "44f11644830a6ab19fe4e440790230472b6d619f4667320cc6c8df3e609cc06e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/plan/constructor.rs@9bb3910bda43",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9bb3910bda433f66ee3f3c9b46aa0c3ea46139930b2c17f0c51d9de5624cffc9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/plan/continuation.rs@289327e74eeb",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "289327e74eeb017fc9ce4bef3e5e3caf9fe9cda5a5fcc4ab68964743ab2f8499"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/plan/diagnostics.rs@8a62e307bf12",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8a62e307bf1277500c06b94deb0ba5dfad771594c562ef946cca9e9cafa9fec3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation.rs@cb9a7f6cf85f",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "cb9a7f6cf85f2e8bb1d1de5af3d92f8c8403a6dc3b0edd8103ff02704507a9a8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation/advance.rs@ebf4e4e0005f",
+      "step": "R6-i0",
+      "reason": "Batch 24 divided this file and removed it. Review the new modules, then repeat the step.",
+      "digest": "ebf4e4e0005f3d880d072d92bd1f61a11c35aba57e6713c0db3e5f124ce3dad0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation/finish.rs@8526ae001381",
+      "step": "R6-i0",
+      "reason": "Batch 24 divided this file and removed it. Review the new modules, then repeat the step.",
+      "digest": "8526ae001381a353093b6258fc25b6a93ef19f2be2c6f57115d696efababbc79"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation/ops.rs@cffdce11393a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "cffdce11393ab8da79e988aa6244c413f9e6cc3347e28c614350e41d576c04f7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation/probe.rs@2272942fc500",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2272942fc5008f5acb850f619bdfad32060536a1a52b99bb7b31eae04574c4b9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/preparation/reads.rs@2a271b0691aa",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "2a271b0691aa7e73fa083f70d6cef02a6ed0ab1381a4492292f39c09f805abe1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/primitives.rs@ed6032170b10",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ed6032170b1083bea5b912825b92460f8f58f289ddc9bb3213dae31da128320d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/private_config.rs@aa21bdce9a33",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "aa21bdce9a33a31d7b16421b515b6bc9928a0a6b1d9c46f52cddbad09dba6367"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/private_config_tests.rs@61fe953ee8bf",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/return_views.rs@0440734f2294",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "0440734f2294e56d5640e8e8a9682d55df31a27023f0248631c72f5008cc4eb7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/shared_binding_tests.rs@a7e2f1bf302d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "a7e2f1bf302dedcbad2654eede44bbee5c3787f016970594ee96222b1f3dc2eb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/shielded_claim_tests.rs@9897f704f896",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9897f704f896cd3d4f9661eb28e39d02768a2c6f5d8f32bfc4918aba2b87f0b7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/stored_number_width_tests.rs@aa14ac749539",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "aa14ac74953964005df789b56f27108d1b5aff8e4d89bbddf7da55dcd3d7794e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/value.rs@cfcd54b79818",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "cfcd54b79818eb012c44c283c9e1348f417100319aa4ed078a6ac1d788c7e944"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/value/encoding.rs@73d988efed7e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "73d988efed7ee1aa539a6f1e12c63336e5a5f206cd1e29039dc5d17744f389f4"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/src/value/unsigned.rs@31e3aaa6e6ae",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "31e3aaa6e6ae86da15421ca0d5cd8ebccf7dd9cb2546fb365e1fd95f33a26889"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-conformance.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-constructor-source.py#scripts/proofs/SDKConstructorSource.lean@64b34adcf65a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-elaboration.py#proofs/SDKPairWitnessElaboration.lean@fbe19dbaddf8",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "fbe19dbaddf8b5df2b37fb76654a5a7e94a2dec9bbd8da2bb326641555100e6c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-linked.py#proofs/SDKPairWitnessElaboration.lean@fbe19dbaddf8",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "fbe19dbaddf8b5df2b37fb76654a5a7e94a2dec9bbd8da2bb326641555100e6c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates.rs@63b09b129ea8",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/buffers.rs@bc4132dce658",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "bc4132dce658a07491c7d277c39201fce08f00e76466d552e3045d53b73ef866"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/flatten.rs@e0d31031e125",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e0d31031e125d1e96089b90c08f1c3258299e304c6b80e40816faa95c373854f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/hash.rs@72c8b18b3eae",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "72c8b18b3eae9604a81e92318bcf3714ef5f2041b2c1921e41b83bec9c6a09bf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/json.rs@1cd88ccacb17",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1cd88ccacb177d4c273af41e96df7e01f2127055e5e410c0d08a75d28cca1b4a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/layout.rs@d19f7566f309",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d19f7566f309be1c678da07bb92e255a8e2776a1ac0dcd5640730b1bcf5d853a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/leaves.rs@7263964e32e8",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7263964e32e83d2f2fd23abd3fa7f4f36b112bf4757aeb4ab2e19a8e62c6d0e6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/limits.rs@f689679d00d2",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "f689679d00d2cd5c917371cbb00fa68e1a2e3bb4eec75d8a93d8923528882311"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/merkle.rs@c0c5b6953539",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "c0c5b6953539fe33e7d2543c2ffcc4e3194a8300d2a6e798f4ad0795a7e70004"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/projection.rs@228485f2def4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "228485f2def43259af70e5e03a3b4985a4eced3f3a8698c02b75ec6805a5cf75"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/render.rs@c2a012ec5a58",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "c2a012ec5a5852ebd3e25669cb9bcbb1cf513845fa5f4e2e0cb278383b41aacb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/returns.rs@b62a05e4c219",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b62a05e4c219be1d43e4f4dd286fe9d768b0997b92f3f288fa98756baebb1bbd"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/source.rs@5c3b00dcfea2",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "5c3b00dcfea296f929b3c1f111ada1252548a786818f9bdcd5fec0299de35ee5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/tests.rs@6fa1e7ddaa51",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6fa1e7ddaa51ee7e133b9419ae4cde185974b8f5f25c81c77faa081b917db15a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/aggregates/wire.rs@e62f178a70c4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e62f178a70c4d32ead35437f35a074174516fc7f768ae97b7231975a02bfc8b7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/assertion.rs@e967b773e720",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e967b773e72079148a878f40a5815abf29827aaa52e8865c39d32a21434e6c2b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/budget.rs@7d033377da31",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7d033377da31fe9486ab26426394d24a3aa8c1b79bc97e95d62f3ca6ca853c60"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/descriptor.rs@3a19ad14a311",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/limits.rs@ca57617fd977",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native.rs@b8c1ae2843a0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b8c1ae2843a013882e3e5687ff4ed8711addec8017cb5411297ac795737393f5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/binding.rs@a9c49e3520d7",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "a9c49e3520d7a23f911e2de29a6320693fa7d2a660b6b6f1812075e3a16be661"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/guard.rs@9f188b4ad1b4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "9f188b4ad1b4aa7f57c9c57a99a17b140b4979cd56b55ed48f4264a0f3ba5b29"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/impact_inputs.rs@386b768f11d5",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "386b768f11d5ac66d81ef858fce70e093f552cbd6a7e47191eea5e24bcd08b5b"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/ledger_boundaries.rs@ff0ae691ff95",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ff0ae691ff95af331bf949f697e0423a86f2ad3486f423c2e21fc7c12b6feca6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/ledger_calls.rs@b758a0704d3e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b758a0704d3e095d77288a7772dbd2e04682a782eabafc0724a9e80e68bd5476"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/relation.rs@0ecd600e4ba4",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "0ecd600e4ba4613a11b8cb7a8fb8df4627fea32ac334d70bda8a2bd22790c625"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/native/tests.rs@fc4102d113db",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "fc4102d113db74d3d6f1f913506b73a6885fb92e6e37a476711a8d2ddcfb638a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operation_tests.rs@af6b3b843060",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "af6b3b843060683224fd28b2f1beea35868b1904ba1d2551f8b32e21634a149f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operation_tests/bytes.rs@ce142765d54b",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ce142765d54b350b79dfefcb4ded5eb43b8366339fb8e5b836666848e25f9149"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operation_tests/curves.rs@b42453f06b02",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b42453f06b02d9dbf4d802ccac1172de549bd1341c564bedac77d3eeedf34044"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operation_tests/scalars.rs@996d63ced65f",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "996d63ced65f789ee60e125a94751f9cab30196aa5c487bb23b5fcedee9cd8c5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operations.rs@47b58e343f94",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "47b58e343f94d08f4293f92eaa434acbdf05a335d25b407c9c0acacbbf9c09b3"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operations/bytes.rs@1b64e610b96e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1b64e610b96e3371980be05f270c61969eb8e73cfa03b89c7124fbf11ef85591"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operations/curves.rs@36c92b57333c",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "36c92b57333c804da763e8361de927bc1f63fbb1e0eda23d336592a0d643fc3d"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/operations/fab.rs@68609eb7c755",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "68609eb7c755ae0109c70c168194a94bc9c9e16341f5615ed104af8c83e97455"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan.rs@785b1f28013a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "785b1f28013a165f748f646a43331538127df64c6b23891a5c1d4fb0c8214f5a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/expressions.rs@41d16582ca6e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "41d16582ca6e0b400ef0b458bb1d94b1b63d50eb86b4f891057d76cc22462987"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/loop_depth.rs@8911c487bb4a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/plan/statements.rs@4ab85a765eca",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "4ab85a765ecad058448c097a03ee059e7642127d280f8a613fd0fc3160e9fe17"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/response.rs@dc072338c9f2",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session.rs@d1e7da0e1c52",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d1e7da0e1c5222569939206530b06c8f313ae63eda199fb6607063e6daf591c7"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/advance.rs@575cf8cde48a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "575cf8cde48a077459b1230bf09add47776f8881b02006c0ea3ade9447a872aa"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/completed_invocation_tests.rs@3c646a93038f",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3c646a93038f356a6c55236b1a3c9b8a424783b90cbc3db42cd15b1022bfaab1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/completed_invocation_tests/guarded_journal.rs@df763e31ee47",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/completion.rs@e28f3e49ff88",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e28f3e49ff88cd1f871e34e7f394c620318e262e79f11e9b499a518d467bc786"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/constant_flow.rs@caa15817ed48",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "caa15817ed4895cb1597ce3e8573ef4643de0a46f8ae25d70dba878168be66c6"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/exchange.rs@068cf90169cd",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "068cf90169cd38cbac63e0954af98f85b9ceaa5603b662d4e9baaf5c8a650f06"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/native_inputs.rs@3aac5b47fc5d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3aac5b47fc5d4fab1029ab2b9fb83b0181ec2809ebec57dcaf8a7dffa37be09f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/start.rs@917f749c0b62",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "917f749c0b6209d4d1425a7b2ae024abac0e88da2a5ac6498bffde0e7233631a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/step.rs@5eb9c3792c9e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "5eb9c3792c9e057ee37b9f69618d6c0cd0e769f31987adf29a43190cc3fd870c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/task.rs@8e46b0df34a6",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8e46b0df34a657f436b0d72baa1493db5460ad2eb548c907cfcfe5120625e2e5"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/session/tracked.rs@1c73e52d1dfd",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1c73e52d1dfd2fa39a19f22c5df3b520fd574b578f3762ffdda95081137c8213"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/syntax.rs@67b2fa77cdfe",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/target.rs@592c0c981e79",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/test_support.rs@c1214ae60bef",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "c1214ae60bef971636a66ba0866bd7d9da6e65865646ea089e8663020c59d6b1"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/types.rs@5e60a38748e7",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/value_wire.rs@826a586cd3de",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/control/witness_artifacts.rs@7dc25f4184e6",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-provider.py#runtime/src/wipe.rs@e3c266a73c26",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/collection_ffi/opaque_marker_tests.rs@d3c103fd8c17",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/src/ledger_schema/record_values.rs@6f07070d9b35",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-pair-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-body.py#scripts/proofs/SDKScalarBody.lean@560c80475579",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "560c8047557923c94bdbce76965f44932ef8d660f3cfcf5b3c53c1c49f75c14c"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-compiler-agreement.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-deployed-identity.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-general.py#proofs/SDKScalarGeneral.lean@8b1e2bbba6d1",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "8b1e2bbba6d16f7ad29fc92216b194dd91a3d46539d2ebe448a2e5cbdaacfe14"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-pending-lookup.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-readback.py#runtime/tests/common/cell_snapshot.rs@56e6df9fc6c0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-registration.py#proofs/SDKScalarRegistrationModel.lean@3d958725d0d6",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3d958725d0d64bbf97fa389db682a7716ee833f899b73857774a4edb978a5d28"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarPolicy.lean@367e2c26dc38",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSource.lean@3a3cc6b8cb6d",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "3a3cc6b8cb6dc71f08e59ee6aab41383679d777f97a55f7aba6dd009799153c9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#proofs/SDKScalarSourceReconstruction.lean@d0c6ade5042e",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "d0c6ade5042e7c5f1dd18135101ff4f0ab3cc9a00a5f3ee0fab790f8e9e0e6c0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-source-reconstruction.py#scripts/proofs/SDKScalarSourceReconstruction.lean@eb5b755772f0",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-scalar-staged-refusal.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#contracts/WitnessSource.lean@b4bda4b8f401",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKCallerSource.lean@74e9bb68c468",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "74e9bb68c468f8cbdd05479c3ac5603d700057a9ee0a9330e43b6b965eb11aa0"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#proofs/SDKPairSource.lean@7dd282aaa44f",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "7dd282aaa44f8efeb9e992447a04c9b1f84f52593bee852c612c6f51452eb2ea"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKCallerSource.lean@1b112097eeaa",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1b112097eeaa50d56ebcacdf81d7123d2de83a2d905ac9b0c4e963a1ca412ce9"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKConstructorSource.lean@64b34adcf65a",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81"
+    },
+    {
+      "record": "pin:scripts/proofs/check-sdk-source-agreement.py#scripts/proofs/SDKPairSource.lean@1e269b26ccbe",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1e269b26ccbea8ccb9c4bb13903d6b05b10f3a69678b5e17ffc7be55e0f0c0e8"
+    },
+    {
+      "record": "pin:scripts/proofs/replay-guarded-witness-comparison.sh#tests/GuardedWitness.lean@ada1a784815f",
+      "step": "R9d-Bounded",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
+    },
+    {
+      "record": "pin:tests/test_private_pair_finality.py#tests/PairPrivateCaller.lean@1a346aabe50c",
+      "step": "R6-i0",
+      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
+      "digest": "1a346aabe50c53202430380777806c698326bbf0adf2b360c08f3012c11cae3f"
+    },
+    {
+      "record": "pin:scripts/record-pins/compact-register.json#docs/compatibility/compact-feature-matrix.json@173eef39c67e",
+      "step": "R11",
+      "reason": "Batch 24 moved two paths in the register. Repeat the step for the new register.",
+      "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     }
   ]
 }

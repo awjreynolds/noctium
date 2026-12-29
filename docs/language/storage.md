@@ -17,7 +17,7 @@ A tree declaration nests ledger containers. Each arrow adds a level. Use a brack
 | [`sealed counter visits`](../../tests/SourceFormCoverage.lean#L503) | Fix a counter at deployment. Entry adjustments fail. | After | <!-- nlstate nlstateSealedCounter_ -->
 | [`sealed list queue : Native`](../../tests/SourceFormCoverage.lean#L504) | Use sealed list for a fixed list. Other collection names fail. | After | <!-- nlstate nlstateSealed__:_ -->
 | [`map receipts : Vector(2, Native) => struct Receipt { amount : Native active : Bool }`](../../tests/VectorMapRecordValues.lean#L16) | Map a key to a record. Supply all leaves on writes. | After | <!-- nlstate nlstateMap_:_=>Struct_{_} -->
-| [`cell latest : struct Receipt { owner : Bytes32 kept : Bool }`](../../tests/EffectCallReads.lean#L15) | Store a record. Writes must match its field order. | After | <!-- nlstate nlstateCell_:Struct_{_} -->
+| [`cell latest : struct Receipt { owner : Bytes32 kept : Bool }`](../../contracts/EffectCallReads.lean#L15) | Store a record. Writes must match its field order. | After | <!-- nlstate nlstateCell_:Struct_{_} -->
 | [`sealed cell note : struct Note { active : Bool size : UInt 16 }`](../../tests/SourceFormCoverage.lean#L492) | Fix a record at deployment. Entry writes fail. | After | <!-- nlstate nlstateSealedCell_:Struct_{_} -->
 | [`set rootKeys : struct RootKey { active : Bool size : UInt 16 }`](../../tests/SourceFormCoverage.lean#L38) | Store distinct records. Member fields must match. | After | <!-- nlstate nlstateSet_:Struct_{_} -->
 | [`sealed set rootKeys : struct RootKey { active : Bool size : UInt 16 }`](../../tests/SourceFormCoverage.lean#L499) | Fix a record set at deployment. Entry updates fail. | After | <!-- nlstate nlstateSealedSet_:Struct_{_} -->
@@ -50,19 +50,19 @@ A tree declaration nests ledger containers. Each arrow adds a level. Use a brack
 | [`tree scores : struct ScoreKey { enabled : Bool amount : UInt 16 } => Native`](../../tests/LanguageExamples.lean#L49) | Use a record key for a scalar. Key fields must match. | After | <!-- nlstate nlstateTree_:Struct_{_}=>_ -->
 | [`tree notes : struct NoteKey { enabled : Bool amount : UInt 16 } => struct Note { size : UInt 16 }`](../../tests/LanguageExamples.lean#L50) | Use a record key for a record. Both layouts must match. | After | <!-- nlstate nlstateTree_:Struct_{_}=>Struct_{_} -->
 | [`tree byFlag : Bool => Coin`](../../tests/Coins.lean#L437) | Map a key to a typed value. Unknown types fail. | After | <!-- nlstate nlstateTree_:_=>__1 -->
-| [`tree archive : Bytes32 => Native => struct Receipt { owner : Bytes32 kept : Bool }`](../../tests/EffectCallRecords.lean#L41) | Map two keys to a record. Each key must fit. | After | <!-- nlstate nlstateTree_:_=>_=>Struct_{_} -->
+| [`tree archive : Bytes32 => Native => struct Receipt { owner : Bytes32 kept : Bool }`](../../contracts/EffectCallRecords.lean#L41) | Map two keys to a record. Each key must fit. | After | <!-- nlstate nlstateTree_:_=>_=>Struct_{_} -->
 | [`tree four : Bytes32 => Bytes32 => Bytes32 => Bytes32 => Coin`](../../tests/Coins.lean#L383) | Map three or more keys to a record or list. Excess depth fails. | After | <!-- nlstate nlstateTree_:_=>_=>_=>_ -->
 | [`tree flags : Native => Native => Set struct Flag { enabled : Bool amount : UInt 16 }`](../../tests/LanguageExamples.lean#L47) | Map two or more keys to a set. Excess depth fails. | After | <!-- nlstate nlstateTree_:_=>_=>_ -->
-| [`tree queues : Bytes32 => List struct Memo { active : Bool amount : UInt 16 }`](../../tests/EffectCallReads.lean#L38) | Map one key to a List of records. Use List before struct. | After | <!-- nlstate nlstateTree_:_=>__Struct_{_} -->
+| [`tree queues : Bytes32 => List struct Memo { active : Bool amount : UInt 16 }`](../../contracts/EffectCallReads.lean#L38) | Map one key to a List of records. Use List before struct. | After | <!-- nlstate nlstateTree_:_=>__Struct_{_} -->
 | [`tree memos : Bytes32 => Bytes32 => List struct Memo { x : Native y : Native }`](../../tests/NativeList.lean#L20) | Map two keys to a List of records. Use List before struct. | After | <!-- nlstate nlstateTree_:_=>_=>__Struct_{_} -->
 | [`tree counts : Bytes32 => List Count`](../../tests/NominalUInt.lean#L99) | Map one key to a List. Put List and its type on one line. | After | <!-- nlstate nlstateTree_:_=>___ -->
 | [`tree nestedAmounts : Bytes32 => Bytes32 => List Amount`](../../tests/NominalUInt.lean#L100) | Map two keys to a List. Put List and its type on one line. | After | <!-- nlstate nlstateTree_:_=>_=>___ -->
 | [`tree epochs : Bytes32 => Bytes32 => Counter`](../../tests/NativeCounter.lean#L23) | Store a counter per key pair. Both keys must fit. | After | <!-- nlstate nlstateTree_:_=>_=>Counter -->
 | [`tree creditEpochs : Bytes32 => Counter`](../../examples/openzeppelin/ConfidentialToken.lean#L540) | Store a counter per key. The key must fit. | After | <!-- nlstate nlstateTree_:_=>Counter -->
-| [`tree groups : Native => Set Bytes32`](../../tests/NativeSet.lean#L20) | Store a set per key. Member paths need the outer key. | After | <!-- nlstate nlstateTree_:_=>Set_ -->
+| [`tree groups : Native => Set Bytes32`](../../contracts/NativeSet.lean#L20) | Store a set per key. Member paths need the outer key. | After | <!-- nlstate nlstateTree_:_=>Set_ -->
 | [`tree deepAmountSets : Count => Count => Set Amount`](../../tests/NominalUInt.lean#L184) | Store a set per key pair. Member paths need both keys. | After | <!-- nlstate nlstateTree_:_=>_=>Set_ -->
 | [`tree deepStringBuckets : Bytes32 => Bytes32 => Bytes32 => OpaqueString`](../../tests/NestedOpaqueMap.lean#L47) | Three scalar keys require Bytes32 keys and OpaqueString values. Coin expands separately. | No | <!-- nlstate nlstateTree_:_=>_=>_=>__1 -->
-| [`tree shares : Bytes32 => Native => UInt 64`](../../tests/EffectCallCases.lean#L36) | Index values by two keys. Key types must match in order. | After | <!-- nlstate nlstateTree_:_=>_=>__1 -->
+| [`tree shares : Bytes32 => Native => UInt 64`](../../contracts/EffectCallCases.lean#L36) | Index values by two keys. Key types must match in order. | After | <!-- nlstate nlstateTree_:_=>_=>__1 -->
 
 ## Record layouts
 

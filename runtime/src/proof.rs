@@ -56,6 +56,7 @@ mod composition;
 mod ir_maintenance;
 mod layout_migration;
 mod maintenance_proposal;
+mod project_target;
 mod staged_calls;
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,

@@ -28,7 +28,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_propose(
     request_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, out_result] => {
         unsafe { output(out_result)? };
         let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
         let _work = Work::reserve()?;
@@ -69,7 +69,7 @@ pub unsafe extern "C" fn noctium_client_contract_maintenance_start(
     entropy_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, signature, client_descriptor, setup, entropy_ptr, out_client] => {
         unsafe { output(out_client)? };
         let request = maintenance_request(unsafe { input(request, request_len, MAX_DESCRIPTOR)? })?;
         let signature = unsafe { input(signature, signature_len, 1024)? };
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
     host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| unsafe {
+    crate::abi_guard::ffi_guard!(guard; [maintenance_attempt_id, transaction_id, client_descriptor, host_context, out_client] => unsafe {
         register_contract_client_from_journal(
             target,
             maintenance_attempt_id,
@@ -150,7 +150,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_recover_checked(
     _host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_client] => {
         unsafe { output(out_client)? };
         Err(INVALID_STATE)
     })
@@ -174,7 +174,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_submit_prepared_che
     host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| unsafe {
+    crate::abi_guard::ffi_guard!(guard; [maintenance_attempt_id, transaction_id, client_descriptor, host_context, out_client] => unsafe {
         register_contract_client_from_journal(
             target,
             maintenance_attempt_id,
@@ -205,7 +205,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_submit_prepared_che
     _host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_client] => {
         unsafe { output(out_client)? };
         Err(INVALID_STATE)
     })

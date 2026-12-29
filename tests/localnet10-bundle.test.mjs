@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { preparedTestExecutable } from '../scripts/localnet10/bundle.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkParams, params } from '../scripts/localnet10/stack.mjs';
 
 const artifact = (target, executable, profile = true) => ({
   reason: 'compiler-artifact',
@@ -33,4 +37,16 @@ test('rejects multiple matching runtime test executables', () => {
 
 test('rejects non JSON Cargo output', () => {
   assert.throws(() => preparedTestExecutable('compiling noctium_runtime'), /Cargo emitted non-JSON/);
+});
+
+test('the parameters stay in the lasting folder of the checkout', () => {
+  assert.match(params, /\/build\/verified-params$/);
+});
+
+test('a missing parameter file stops the proof server and is named', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'noctium-params-'));
+  try {
+    await assert.rejects(checkParams(folder),
+      /^Error: The proof server cannot start\. missing or changed: bls_midnight_2p9, .*--fetch /);
+  } finally { await rm(folder, { recursive: true }); }
 });

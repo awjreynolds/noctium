@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -12,7 +11,6 @@ import time
 from code_rules.withdrawn_rows import main_base
 
 ROOT = Path(__file__).resolve().parents[1]
-REFERENCE = "b71952b888f4c54958cf90e662497869383a73ec"
 
 
 def quick_steps(root):
@@ -29,12 +27,8 @@ def offline(command):
     command = command.replace("uv run --project", "uv tool run --offline --from uv==0.14.0 uv run --project")
     command = command.replace("pipx install uv==0.14.0",
                               "uv tool run --offline --from uv==0.14.0 uv --version | grep -E '^uv 0[.]14[.]0 '")
-    command = command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
-                              "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
-    command = command.replace(f"git fetch --no-tags --depth=1 origin {REFERENCE}", f"git cat-file -e {REFERENCE}^{{commit}}")
-    return re.sub(r"git fetch --no-tags --depth=1 origin ([a-f0-9]{40})\s+([a-f0-9]{40})",
-                  r"git cat-file -e \1^{commit} && git cat-file -e \2^{commit}",
-                  command.replace("\\\n", " "))
+    return command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
+                           "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
 
 
 def checkout(folder):
@@ -59,7 +53,8 @@ def environment(folder):
     tools = folder / "bin"
     tools.mkdir()
     for name, executable in (("python3", "python3.12"), ("bash", "bash"), ("uv", "uv"),
-                             ("node", "node"), ("npm", "npm"), ("zsh", "zsh")):
+                             ("node", "node"), ("npm", "npm"), ("zsh", "zsh"),
+                             ("lean", "lean"), ("lake", "lake")):
         (tools / name).symlink_to(Path(shutil.which(executable)).absolute())
     env = {key: value for key, value in os.environ.items()
            if key in {"HOME", "TMPDIR", "LANG", "CARGO_HOME", "RUSTUP_HOME", "USER"}}

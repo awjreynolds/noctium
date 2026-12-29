@@ -80,7 +80,6 @@ This departs from the cut with the fewest shared names, 78, which put unrelated 
 
 | File | KB | First line of each part (KB) | Private names exposed |
 | --- | --- | --- | --- |
-| `Noctium/Semantics.lean` | 153 | 1 (15) · 328 (45) · 1166 (2) · 1219 (45) · 2012 (45) · 2842 (1) | 19 |
 | `proofs/ConfidentialTokenTransferConservation.lean` | 114 | 1 (25) · 551 (44) · 1437 (44) | 9 |
 | `proofs/EffectCallWalk.lean` | 99 | 1 (30) · 663 (37) · 1391 (32) | 7 |
 | `Noctium/Verification/GuardedScalarWitnessAssembly.lean` | 97 | 1 (25) · 504 (45) · 1263 (29) | 12 |
@@ -108,7 +107,6 @@ This departs from the cut with the fewest shared names, 78, which put unrelated 
 | `Noctium/Verification/ScalarValidationNativeDefinitions.lean` | 50 | 1 (43) · 882 (7) | 1 |
 | `tests/NominalUInt.lean` | 50 | 1 (43) | 0 |
 
-- `Noctium/Semantics.lean` waits for step S, the public interface. Divide it with S or after it.
 - `RangeDedup.lean` divides by pass.
 - `GenericStateExpressionScope.lean` holds one theorem of 88 KB. Only a new proof makes it smaller.
 - The script does not read contract source. `ConfidentialToken.lean` and `NominalUInt.lean` divide by entry and by feature.

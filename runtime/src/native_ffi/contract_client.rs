@@ -117,7 +117,7 @@ pub unsafe extern "C" fn noctium_client_contract_deployment_start(
     setup_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [operation, client_descriptor, setup, out_client] => {
         unsafe { output(out_client)? };
         let operation = std::str::from_utf8(unsafe { input(operation, operation_len, 256)? })
             .map_err(|_| INVALID_ARGUMENT)?;
@@ -162,7 +162,7 @@ pub unsafe extern "C" fn noctium_client_contract_witness_start(
     coins_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [client_descriptor, coins, out_client] => {
         unsafe { output(out_client)? };
         let descriptor =
             unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
@@ -212,7 +212,7 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
     setup_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [call_descriptor, inputs, chain_parameters, srs, coins, client_descriptor, setup, out_client] => {
         unsafe { output(out_client)? };
         let begin: ContractCallBegin = serde_json::from_slice(unsafe {
             input(call_descriptor, call_descriptor_len, MAX_DESCRIPTOR)?
@@ -389,7 +389,7 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
     host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| unsafe {
+    crate::abi_guard::ffi_guard!(guard; [call_attempt_id, transaction_id, client_descriptor, host_context, out_client] => unsafe {
         register_contract_client_from_journal(
             target,
             call_attempt_id,
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn noctium_native_contract_call_recover_checked(
     _host_context_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_client] => {
         unsafe { output(out_client)? };
         Err(INVALID_STATE)
     })

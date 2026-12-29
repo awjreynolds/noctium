@@ -11,7 +11,7 @@ Use a bare name for a bound value. A numeral gets its type from the destination 
 | [`x`](../../tests/LanguageExamples.lean#L14) | Read a binding in scope. Unknown names fail. | Rule | <!-- nlexpr nlexpr_ -->
 | [`1`](../../tests/LanguageExamples.lean#L53) | Unsigned literal or contextual number. The destination must fit. | Rule | <!-- nlexpr nlexpr__1 -->
 | [`true`](../../tests/LanguageExamples.lean#L26) | Boolean truth. Use a Boolean destination. | Rule | <!-- nlexpr nlexprTrue -->
-| [`false`](../../tests/NativeBlockTime.lean#L14) | Boolean falsehood. Use a Boolean destination. | Rule | <!-- nlexpr nlexprFalse -->
+| [`false`](../../contracts/NativeBlockTime.lean#L14) | Boolean falsehood. Use a Boolean destination. | Rule | <!-- nlexpr nlexprFalse -->
 | [`let y := me in y`](../../tests/AddressTypeForms.lean#L24) | Bind once for the body. The name has no scope in its own value. | Rule | <!-- nlexpr nlexprLet_:=_In_ -->
 | [`tupleAt(pair, 0)`](../../tests/OrdinaryTupleInputs.lean#L10) | Read a tuple input by zero-based position. The index must exist. | After | <!-- nlexpr ordinaryTupleProjectionSyntax -->
 | [`copyValue(me)`](../../tests/AddressTypeForms.lean#L21) | Copy a value. A name outside scope fails. | No | <!-- nlexpr nlexprCopyValue(_) -->

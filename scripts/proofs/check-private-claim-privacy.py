@@ -69,7 +69,7 @@ def main() -> int:
         scratch = Path(directory)
         imports = scratch / "imports"
         source_root = scratch / "source"
-        for child in ["examples", "proofs", "tests"]:
+        for child in ["examples", "proofs", "contracts"]:
             (imports / child).mkdir(parents=True)
             (source_root / child).mkdir(parents=True)
         # Freeze built library imports so another reversible build cannot remove
@@ -106,7 +106,7 @@ def main() -> int:
 
         for source in ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean", "proofs/PrivateClaimVerification.lean",
                        "proofs/PrivateClaimLowering.lean", "proofs/PrivateClaimNativeState.lean",
-                       "proofs/PrivateClaimNativePrivacy.lean", "tests/Verification.lean", "proofs/PrivateClaimPrivacyFixtures.lean"]:
+                       "proofs/PrivateClaimNativePrivacy.lean", "contracts/Verification.lean", "proofs/PrivateClaimPrivacyFixtures.lean"]:
             report = build(source)
             if source.endswith("PrivateClaimNativePrivacy.lean"):
                 (output / "direct-axioms.txt").write_text(report)

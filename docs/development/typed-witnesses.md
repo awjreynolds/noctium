@@ -636,7 +636,7 @@ Node and Chrome produced identical state bytes on separate Ledger 10 development
 Rebuilding the states from each count and its exact set of spent keys reproduced all six encodings.
 
 Run the same command with `--map` and a current SDK archive, or omit
-`--archive` to build one. The [map fixture](../../tests/MapCounter.lean)
+`--archive` to build one. The [map fixture](../../contracts/MapCounter.lean)
 inserts each new count as a Native key with value true. This circuit and the
 earlier counter use the K9 parameters.
 

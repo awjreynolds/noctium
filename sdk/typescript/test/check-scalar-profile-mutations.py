@@ -17,7 +17,7 @@ def operation_of(report):
     provenance = report["roles"][0]["provenance"]
     artifacts = provenance["artifactSha256"]
     return {**synthetic.OPERATION, "registrySha256": provenance["relatedEvidenceSha256"]["sdk-registry.json"],
-            "sourceSha256": provenance["sourceSha256"]["tests/WitnessSource.lean"],
+            "sourceSha256": provenance["sourceSha256"]["contracts/WitnessSource.lean"],
             "targetSha256": report["profile"]["sha256"], "metadataSha256": artifacts["noctium.json"],
             "bindingSha256": artifacts["bindings/typescript/" + report["operation"] + ".ts"],
             "planSha256": artifacts[report["operation"] + ".impact.json"]}

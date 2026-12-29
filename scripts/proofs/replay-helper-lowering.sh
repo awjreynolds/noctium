@@ -20,13 +20,13 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend \
   Noctium.Verification.HelperRules Noctium.Verification.HelperShipped >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports"/{proofs,tests} "$scratch/artifacts"
-for module in tests/HelperLowering proofs/HelperLowering; do
+mkdir -p "$scratch/imports"/{proofs,contracts,tests} "$scratch/artifacts"
+for module in contracts/HelperLowering tests/HelperLowering proofs/HelperLowering; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/$module.olean" "$module.lean" >&2
 done
 
-lean --run NoctiumMain.lean compile tests/HelperLowering.lean --target "$profile" \
+lean --run NoctiumMain.lean compile contracts/HelperLowering.lean --target "$profile" \
   --emit ledger --output "$scratch/vault" >&2
 find "$scratch/vault" -name '*.zkir' -exec cp {} "$scratch/artifacts/" \;
 

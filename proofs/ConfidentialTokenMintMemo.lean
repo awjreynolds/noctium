@@ -30,7 +30,7 @@ private def memoStep (ctx : EvalContext) (frame : MemoFrame) (item : Indexed) :
 
 private def memoSourceStep (ctx : EvalContext) (item : Indexed) (frame : MemoFrame) :
     Except String (ForInStep MemoFrame) :=
-  ForInStep.yield <$> (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+  ForInStep.yield <$> runGuardedEffectStep ctx frame.1 frame.2
     item.1 (mintPrefixGuards[item.2]?.getD none)
 
 private def memoKinds : Effect → _root_.Bool
@@ -85,7 +85,7 @@ private theorem memo_map_success {α β : Type} (mapper : α → β)
 private theorem memoGuardedActive_success (ctx : EvalContext) (frame : MemoFrame)
     (effect : Effect) (next : MemoFrame)
     (_supported : memoKinds effect = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       effect = .ok next) :
     runEffectWithEnv ctx effect frame.1 frame.2 = .ok next := success
 
@@ -100,7 +100,7 @@ private theorem memoSourceStep_success {ctx : EvalContext} {item : Indexed}
     {frame : MemoFrame} {stepResult : ForInStep MemoFrame}
     (success : memoSourceStep ctx item frame = .ok stepResult) :
     ∃ next, stepResult = .yield next ∧
-      (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 item.1
+      runGuardedEffectStep ctx frame.1 frame.2 item.1
         (mintPrefixGuards[item.2]?.getD none) = .ok next := by
   unfold memoSourceStep at success
   obtain ⟨value, evaluated, mapped⟩ := memo_map_success ForInStep.yield success
@@ -110,12 +110,12 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
     (effect : Effect) (guard : Option (Expr .bool)) (next : MemoFrame)
     (supported : memoKinds effect = _root_.Bool.true)
     (guardShape : memoGuardShape effect guard = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       effect guard = .ok next) :
     memoStepWithGuard ctx frame effect guard = .ok next := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     have plain := memoGuardedActive_success ctx frame effect next supported success
     simpa [memoStepWithGuard] using plain
   | some condition =>
@@ -133,7 +133,7 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
     | writeCompositePath name keys type values => simp only [memoGuardShape, memoGuardResetEffect,
         Option.isNone, _root_.Bool.false_or, _root_.Bool.false_eq_true] at guardShape
     | listReset name keys =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       cases evaluated : condition.eval ctx frame.1 with
       | error message => simp [evaluated, Bind.bind, Except.bind] at success
       | ok active =>
@@ -145,7 +145,7 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
           simp [memoStepWithGuard, evaluated, Bind.bind, Except.bind, Pure.pure,
             Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
-          cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+          cases activeResult : runGuardedActiveEffect
               ctx frame.1 frame.2 (.listReset name keys) with
           | error message =>
             simp [evaluated, activeResult, Bind.bind, Except.bind] at success
@@ -159,7 +159,7 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
             simpa [memoStepWithGuard, evaluated, Bind.bind, Except.bind,
               Pure.pure, Except.pure] using plain
     | counterReset name keys =>
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       cases evaluated : condition.eval ctx frame.1 with
       | error message => simp [evaluated, Bind.bind, Except.bind] at success
       | ok active =>
@@ -171,7 +171,7 @@ private theorem memoGuardedStep_success_same (ctx : EvalContext) (frame : MemoFr
           simp [memoStepWithGuard, evaluated, Bind.bind, Except.bind, Pure.pure,
             Except.pure, _root_.Bool.false_eq_true]
         | «true» =>
-          cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
+          cases activeResult : runGuardedActiveEffect
               ctx frame.1 frame.2 (.counterReset name keys) with
           | error message =>
             simp [evaluated, activeResult, Bind.bind, Except.bind] at success
@@ -219,7 +219,7 @@ private theorem memo_readCell_success_shape (ctx : EvalContext) (env : EvalEnv)
 
 private theorem memo_readCell_step_shape (ctx : EvalContext) (frame result : MemoFrame)
     (name destination : String) (ty : Ty)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.readCell name destination ty) none = .ok result) :
     ∃ value, result = ((destination, Value.pack ty value) :: frame.1, frame.2) := by
   rw [runGuardedEffectStep_unguarded_readCell] at success
@@ -229,7 +229,7 @@ private theorem memo_readCell_step_shape (ctx : EvalContext) (frame result : Mem
 
 private theorem memo_require_step_same (ctx : EvalContext) (frame result : MemoFrame)
     (condition : Expr .bool)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.require condition) none = .ok result) : result = frame := by
   rw [runGuardedEffectStep_unguarded_require] at success
   rw [runEffectsWithEnv_singleton ctx
@@ -245,18 +245,18 @@ private theorem memo_require_step_same (ctx : EvalContext) (frame result : MemoF
 private theorem memo_memberPath_step_shape (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (name destination : String) (keys : List PathKey)
     (result : MemoFrame)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx env state
+    (success : runGuardedEffectStep ctx env state
       (.memberPath name destination keys) none = .ok result) :
     ∃ value, result = ((destination, .bool value) :: env, state) := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx env keys with
+  rw [runGuardedEffectStep_unguarded] at success
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx env keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : state.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
     | some root =>
-      cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
+      cases memberResult : treeMember root evaluated with
       | error message =>
         simp [path, rootLookup, memberResult, Except.bind, Bind.bind]
           at success
@@ -270,7 +270,7 @@ private theorem memo_record_bindings_lookup_none (key : String) (ctx : EvalConte
     (destinations : List (String × Ty)) (values : List Value)
     (typeError canonicalError : String) (bindings : EvalEnv)
     (fresh : destinations.all (fun destination => destination.1 != key) = _root_.Bool.true)
-    (result : (mint_semantics_helper% checkedRecordBindings) ctx destinations values
+    (result : checkedRecordBindings ctx destinations values
       typeError canonicalError = .ok bindings) :
     bindings.lookup key = none := by
   change (if (values.length == destinations.length) = _root_.Bool.true then
@@ -322,21 +322,21 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
     (frame result : MemoFrame) (name : String) (keys : List PathKey)
     (destination : String) (type : Types.CompositeType)
     (destinations : List (String × Ty))
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+    (success : runGuardedActiveEffect ctx frame.1 frame.2
       (.readCompositePath name destination keys type destinations) = .ok result) :
     ∃ bindings leaves, result = (frame.1 ++ bindings, frame.2) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations leaves
+      checkedRecordBindings ctx destinations leaves
         (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
         (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") =
         .ok bindings := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : frame.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases selected : (mint_semantics_helper% treeLookup) root evaluated with
+      cases selected : treeLookup root evaluated with
       | none => simp [path, rootLookup, selected, Except.bind, Bind.bind] at success
       | some selectedValue =>
         cases selectedValue <;>
@@ -352,7 +352,7 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
           | «true» =>
             have foundEq := eq_of_beq typeEq
             subst found
-            cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
+            cases recordResult : checkedRecordBindings ctx
                 destinations leaves
                 (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
                 (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
@@ -366,14 +366,14 @@ private theorem memo_readCompositePath_active_shape (ctx : EvalContext)
 private theorem memo_readCompositePath_step_shape (ctx : EvalContext) (frame result : MemoFrame)
     (name : String) (keys : List PathKey) (destination : String)
     (type : Types.CompositeType) (destinations : List (String × Ty))
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+    (success : runGuardedEffectStep ctx frame.1 frame.2
       (.readCompositePath name destination keys type destinations) none = .ok result) :
     ∃ bindings leaves, result = (frame.1 ++ bindings, frame.2) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations leaves
+      checkedRecordBindings ctx destinations leaves
         (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
         (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") =
         .ok bindings := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  rw [runGuardedEffectStep_unguarded] at success
   exact memo_readCompositePath_active_shape ctx frame result name keys destination type
     destinations success
 
@@ -525,7 +525,7 @@ private theorem memoMember {ctx : EvalContext} {env : EvalEnv} {state : LedgerSt
   obtain ⟨keys, keyEval, rest⟩ := memoBind ok
   have eq := mint_path_recipient ctx env _ recipient keys input keyEval
   subst keys
-  have m : (mint_semantics_helper% treeMember) (.map entries) [.bytes 32 recipient] =
+  have m : treeMember (.map entries) [.bytes 32 recipient] =
       .ok (entries.lookup (.bytes 32 recipient)).isSome := by rfl
   simp only [m, Bind.bind, Except.bind, Pure.pure, Except.pure] at rest
   exact (Except.ok.inj rest).symm
@@ -582,15 +582,15 @@ private theorem resetEpochState {ctx : EvalContext} {env : EvalEnv} {state : Led
 private theorem counterAt {ctx : EvalContext} {entries : Entries} {recipient : List Nat}
     {old value : Nat}
     (present : entries.lookup (.bytes 32 recipient) = some (.scalar (.uint epochMax old)))
-    (ok : (mint_semantics_helper% counterValueAt) ctx (.map entries) [.bytes 32 recipient] =
+    (ok : counterValueAt ctx (.map entries) [.bytes 32 recipient] =
       .ok value) : value = old := by
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 recipient] =
+  have lookup : treeLookup (.map entries) [.bytes 32 recipient] =
       some (.scalar (.uint epochMax old)) := by
     change (entries.lookup (.bytes 32 recipient)).bind (fun v => some v) = _
     rw [present]; rfl
   conv at ok => lhs; whnf
   rw [lookup] at ok
-  cases flag : (mint_semantics_helper% canonical) ctx (.uint epochMax) old <;>
+  cases flag : Noctium.canonical ctx (.uint epochMax) old <;>
     simp only [Value.as, beq_self_eq_true, ite_true, flag, _root_.Bool.not_true,
       _root_.Bool.not_false, _root_.Bool.false_eq_true, ite_false] at ok <;> cases ok
   rfl
@@ -653,11 +653,11 @@ private theorem epochMatches {ctx : EvalContext} {env : EvalEnv} {state : Ledger
   let frame := ("actualEpoch", Value.uint epochMax actual) :: env
   have named : frame.lookup "epoch" = some (.uint epochMax expected) := given
   have actualNamed : frame.lookup "actualEpoch" = some (.uint epochMax actual) := rfl
-  have same (a b : Nat) : (mint_semantics_helper% sameValue) (.uint epochMax) a b =
+  have same (a b : Nat) : Noctium.sameValue (.uint epochMax) a b =
       (a == b) := rfl
   change runEffectWithEnv ctx requireEpoch frame state = .ok next at ok
-  cases a : (mint_semantics_helper% canonical) ctx (.uint epochMax) actual <;>
-    cases b : (mint_semantics_helper% canonical) ctx (.uint epochMax) expected <;>
+  cases a : Noctium.canonical ctx (.uint epochMax) actual <;>
+    cases b : Noctium.canonical ctx (.uint epochMax) expected <;>
     simp only [runEffectWithEnv, requireEpoch, Expr.eval, named, actualNamed, Value.as,
       same, beq_self_eq_true, ite_true, a, b, _root_.Bool.not_true, _root_.Bool.not_false,
       _root_.Bool.false_eq_true, ite_false, Bind.bind, Except.bind, Pure.pure, Except.pure] at ok
@@ -690,11 +690,11 @@ private theorem pushMemoState {ctx : EvalContext} {env : EvalEnv} {state : Ledge
   obtain ⟨last, rfl, zs⟩ := mint_native_cons _ _ _ _ _ _ memoY ys
   obtain ⟨empty, rfl, doneEval⟩ := mint_native_cons _ _ _ _ _ _ memoAmount zs
   cases doneEval
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 recipient] =
+  have lookup : treeLookup (.map entries) [.bytes 32 recipient] =
       some (.list old) := by
     change (entries.lookup (.bytes 32 recipient)).bind (fun v => some v) = _
     rw [present]; rfl
-  have payload : (mint_semantics_helper% listPayloadAt) (.map entries) [.bytes 32 recipient] =
+  have payload : listPayloadAt (.map entries) [.bytes 32 recipient] =
       .ok old := by
     conv => lhs; whnf
     rw [lookup]

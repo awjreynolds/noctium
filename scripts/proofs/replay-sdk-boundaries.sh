@@ -15,16 +15,16 @@ trap 'rm -rf "$scratch"' EXIT
     Noctium.Verification.ImpactStatementScalar Noctium.Verification.ImpactScheduleComparison \
     Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
   exporter=$(lake env which leanexport)
-  mkdir -p "$scratch/imports/proofs" "$scratch/imports/tests"
+  mkdir -p "$scratch/imports/proofs" "$scratch/imports/contracts"
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   flags=(-DElab.async=false -DwarningAsError=true)
-  for module in tests/WitnessSource proofs/SDK{Journal,Recovery,Finality,ReceiptIdentity,ApprovalIdentity,DeploymentReceipt} \
+  for module in contracts/WitnessSource proofs/SDK{Journal,Recovery,Finality,ReceiptIdentity,ApprovalIdentity,DeploymentReceipt} \
       proofs/SDKScalar{Policy,Source,Verification,Relation,Impact,Bridge,Operation,Reconstruction,Statement,Control,Finality} \
       proofs/SDK{Persistence,PersistenceDriver,SubmissionRace,CommitRecovery,CompetingAttempts,RetryObserver,ScalarABI,ReceiptStart}; do
     lean "${flags[@]}" -o "$scratch/imports/$module.olean" "$module.lean"
   done
-  lean --run Main.lean compile tests/WitnessSource.lean \
+  lean --run Main.lean compile contracts/WitnessSource.lean \
     --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/artifacts"
   lean "${flags[@]}" --run scripts/proofs/SDKApprovalIdentity.lean

@@ -28,10 +28,10 @@ export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$work/web/srs"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/pair-processors.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
+mkdir -p "$scratch/imports/contracts" "$scratch/imports/proofs"
 unset LEAN_PATH LEAN_SRC_PATH
 export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-for module in tests/WitnessSource proofs/SDKPairWitnessPolicy proofs/SDKPairWitnessVerification \
+for module in contracts/WitnessSource proofs/SDKPairWitnessPolicy proofs/SDKPairWitnessVerification \
     proofs/SDKPairWitnessControl proofs/SDKPairArgumentsPolicy; do
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/$module.olean" "$module.lean"
 done

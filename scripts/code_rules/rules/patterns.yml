@@ -400,6 +400,8 @@ rule:
     - pattern: assert.notEqual($RUN.status, 0)
     - pattern: assert.ok($RUN.status > 0, $$$REST)
     - pattern: assert.ok($RUN.status > 0)
+    - kind: template_string
+      regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
 ---
 id: crash-as-refusal-typescript
 language: typescript
@@ -410,6 +412,8 @@ rule:
     - pattern: assert.notEqual($RUN.status, 0)
     - pattern: assert.ok($RUN.status > 0, $$$REST)
     - pattern: assert.ok($RUN.status > 0)
+    - kind: template_string
+      regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
 ---
 id: crash-as-refusal-bash
 language: bash

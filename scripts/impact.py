@@ -16,7 +16,7 @@ from evidence_touch import changed_since, full_reason, paths
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 TESTS = {
-    "lean": re.compile(r"(?:tests|proofs|examples|scripts|sdk)/.*\.lean"),
+    "lean": re.compile(r"(?:contracts|tests|proofs|examples|scripts|sdk)/.*\.lean"),
     "python": re.compile(r"(?:.*/)?test_\w+\.py"),
     "node": re.compile(r".*\.test\.(?:mjs|js|ts|mts)"),
     "rust": re.compile(r"runtime/tests/[^/]+\.rs|runtime/src/lib\.rs"),
@@ -146,7 +146,7 @@ def reached(root, changed):
     return decide(root, {check: known.built(*test) for check, test in known.checks().items()}, set(changed))
 
 
-def run_lean(names, jobs):
+def run_lean(names, jobs, changed):
     """Compile the chosen files with the checks of the full sweep. Return 3 when another job must still run."""
     sweep = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
     os.chdir(ROOT)
@@ -155,7 +155,9 @@ def run_lean(names, jobs):
     every = sweep["every"](graph) | expected.keys()
     chosen = sorted(every & set(names))
     print(f"{len(chosen)} of {len(every)} Lean files chosen", flush=True)
-    wrong = chosen and sweep["check_imports"](graph, sweep["jobs_for"](chosen, graph), expected, jobs)
+    modules = sweep["library_modules"](sorted(set(changed) & graph.keys()))
+    wrong = (chosen or modules) and sweep["check_imports"](
+        graph, sweep["jobs_for"](chosen, graph), expected, jobs, extra_modules=modules)
     print(f"{len(chosen)} Lean files checked, {wrong or 0} wrong")
     separate = sweep["separate_jobs"](set(names) - every)
     for name, job in sorted(separate.items()):
@@ -181,7 +183,7 @@ def main():
         chosen[kind].append(name)
     print(f"Everything must run: {full}" if full else "Chosen from the changed files")
     if args.run_lean:
-        return run_lean(chosen["lean"], args.jobs)
+        return run_lean(chosen["lean"], args.jobs, changed)
     for kind, names in chosen.items():
         print(f"{kind}: {len(names)}", *names, sep="\n  ")
     full, steps = evidence_touch.reached(ROOT, changed)

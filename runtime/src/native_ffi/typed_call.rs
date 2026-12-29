@@ -209,7 +209,7 @@ pub unsafe extern "C" fn noctium_native_prepare_call(
     callee_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, arguments, caller_srs, callee_srs, out_session] => {
         unsafe { output(out_session)? };
         #[cfg(not(feature = "localnet"))]
         {

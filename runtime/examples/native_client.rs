@@ -146,6 +146,8 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
 }
 #[path = "../src/bin/noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "native_client/project.rs"]
+mod project;
 type Fields = BTreeMap<String, Json>;
 
 #[derive(Deserialize)]
@@ -781,6 +783,15 @@ fn main() {
         let path = args
             .next()
             .ok_or_else(|| anyhow!("usage: native_client HOST_CONFIG.json"))?;
+        if path == "--project" {
+            ensure!(args.next().is_none(), "unexpected project argument");
+            return project::command();
+        }
+        if path == "--project-network" {
+            let project = args.next().ok_or_else(|| anyhow!("missing project"))?;
+            ensure!(args.next().is_none(), "unexpected project argument");
+            return project::network(Path::new(&project));
+        }
         if path == "--project-record" {
             let directory = args
                 .next()

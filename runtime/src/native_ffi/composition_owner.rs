@@ -264,7 +264,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
     out_owner: *mut u64,
     out_offer: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, inputs, contract_state, chain_parameters, proof_parameters, coins, out_owner, out_offer] => {
         unsafe {
             output(out_owner)?;
             output(out_offer)?;
@@ -325,7 +325,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_prove(
     coins_len: usize,
     out_proof: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [draft, coins, out_proof] => {
         unsafe { output(out_proof)? };
         let draft = unsafe { input(draft, draft_len, crate::composition_wire::MAX_DRAFT_BYTES)? };
         let rng = unsafe { entropy(coins, coins_len)? };

@@ -45,7 +45,7 @@ class RuntimeDependencies(unittest.TestCase):
         for tree in re.findall(r"^pub use ([^;]+);", source, re.M):
             exports.update(name for _, name in DEPENDENCIES.imports(tree))
         self.assertEqual(exports, {
-            "journal", "FinalizedContractState", "Error", "WitnessPreparationError",
+            "journal", "live_project", "FinalizedContractState", "Error", "WitnessPreparationError",
             "DevelopmentFunding", "DEVELOPMENT_GENESIS", "Metadata", "Node",
             "ObservedInclusion", "ObservedSnapshot", "ProofCache", "Rpc", "ExplicitSeal",
         })

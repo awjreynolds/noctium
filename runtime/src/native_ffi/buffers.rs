@@ -54,7 +54,7 @@ pub unsafe extern "C" fn noctium_native_check_chain_parameters(
     chain_parameters: *const u8,
     chain_parameters_len: usize,
 ) -> i32 {
-    guard(|| unsafe { chain_input(chain_parameters, chain_parameters_len) }.map(drop))
+    crate::abi_guard::ffi_guard!(guard; [chain_parameters] => unsafe { chain_input(chain_parameters, chain_parameters_len) }.map(drop))
 }
 
 pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng, i32> {

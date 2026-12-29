@@ -20,7 +20,7 @@ open Lean (Json fromJson? toJson)
 open Noctium Noctium.Verification OpenZeppelinPort ConfidentialTokenNative
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (evaluate)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 abbrev Check := Except String
@@ -116,7 +116,7 @@ def sameLedger (ledger : Ledger) (native : Json) : _root_.Bool :=
 
 structure Subject where
   call : Entrypoint
-  steps : List Step
+  steps : List Constraint
   plan : Plan
   compiled : Compiled
 
@@ -262,17 +262,17 @@ def refusePlans (s : Subject) (raw : Json) : Check Nat := do
       | .ok plan => demand (!agrees s.call s.compiled plan) s!"accepted a changed plan: {path}"
   return count
 
-def admits (s : Subject) (steps : List Step) : _root_.Bool :=
+def admits (s : Subject) (steps : List Constraint) : _root_.Bool :=
   match compileEntry steps s.call with
   | some c => agrees s.call c s.plan && publishes steps s.call c
   | none => Bool.false
 
 /-- When the circuit builds a point from two coordinates, it also compares them with the
 coordinates of the result. Both rows that define the point already fix those coordinates. -/
-def implied (steps : List Step) : Step → _root_.Bool
-  | .base (.shared (.scalar (.equal a b))) => steps.any fun
-    | .base (.shared (.fromCoordinates x y p)) => steps.any fun
-      | .base (.shared (.intoCoordinates q x' y')) => p == q &&
+def implied (steps : List Constraint) : Constraint → _root_.Bool
+  | .equal a b => steps.any fun
+    | .fromCoordinates x y p => steps.any fun
+      | .intoCoordinates q x' y' => p == q &&
         ((a, b) == (x, .reference x') || (a, b) == (y, .reference y'))
       | _ => Bool.false
     | _ => Bool.false
@@ -280,23 +280,23 @@ def implied (steps : List Step) : Step → _root_.Bool
 
 /-- The circuits that lack one row. Every wire and constraint is accounted for, so only an
 implied comparison can be left out. The decoder itself requires the return row. -/
-def withoutRow (s : Subject) : List (String × List Step) :=
+def withoutRow (s : Subject) : List (String × List Constraint) :=
   s.steps.dropLast.zipIdx.filterMap fun (step, i) =>
     if implied s.steps step then none else some (s!"no row {i}", s.steps.eraseIdx i)
 
 /-- Each returned operand, replaced by another returned or input wire or left out, and the
 return row with one more operand. -/
-def changedReturns (s : Subject) : List (String × List Step) :=
+def changedReturns (s : Subject) : List (String × List Constraint) :=
   let returned := returnRow s.steps
   let inputs := inputNames .«public» s.steps ++ inputNames .«private» s.steps
   let pool := (returned ++ inputs.map (NativeRelation.Operand.reference ·.2)).eraseDups
   let changed := returned.zipIdx.flatMap fun (a, k) =>
     returned.eraseIdx k :: (pool.filter (· != a)).map (returned.set k)
   (pool.head?.toList.map (returned ++ [·]) ++ changed).map fun args =>
-    (s!"returns {repr args}", s.steps.dropLast ++ [instr (.output args)])
+    (s!"returns {repr args}", s.steps.dropLast ++ [.output args])
 
 /-- Each activity wire and operand of an Impact row, replaced by another published one. -/
-def changedImpacts (s : Subject) : List (String × List Step) :=
+def changedImpacts (s : Subject) : List (String × List Constraint) :=
   let pool := ((s.steps.filterMap impactRow).flatMap fun r => r.1 :: r.2).eraseDups
   let other (a : NativeRelation.Operand) := (pool[(pool.idxOf a + 1) % pool.length]?).getD a
   s.steps.zipIdx.flatMap fun (step, i) => match impactRow step with
@@ -305,24 +305,24 @@ def changedImpacts (s : Subject) : List (String × List Step) :=
       let changed := (other g, inputs) ::
         inputs.zipIdx.map fun (a, k) => (g, inputs.set k (other a))
       changed.map fun (g, inputs) =>
-        (s!"another Impact row {i}", s.steps.set i (instr (.impact g inputs)))
+        (s!"another Impact row {i}", s.steps.set i (.impact g inputs))
 
 /-- One more row before the return row, which the pinned VM can refuse although the row's own
 constraint holds. The operand is a wire that the circuit holds to more than one bit. -/
-def strayRows (s : Subject) : Check (List (String × List Step)) := do
+def strayRows (s : Subject) : Check (List (String × List Constraint)) := do
   let widths := s.steps.filterMap fun
-    | .base (.shared (.scalar (.bits (.reference n) width))) => some (n, width)
+    | .bits (.reference n) width => some (n, width)
     | _ => none
   let some (wide, _) := widths.find? (1 < ·.2) | throw "no wide wire"
   let literal (n : Nat) := NativeRelation.Operand.immediate (NativeRelation.scalar n)
   let (one, two) := (literal 1, literal 2)
-  let rows := [instr (.lessThan (.reference wide) one 1 "%stray"),
-    instr (.lessThan one (.reference wide) 1 "%stray"), instr (.lessThan one two 1 "%stray"),
-    instr (.assert (.reference wide)), instr (.assert two), .guardedInput wide "%stray"]
+  let rows : List Constraint := [.lessThan (.reference wide) one 1 "%stray",
+    .lessThan one (.reference wide) 1 "%stray", .lessThan one two 1 "%stray",
+    .assert (.reference wide), .assert two, .input .«public» (some wide) "%stray"]
   return rows.map fun stray =>
     (s!"an added row {repr stray}", s.steps.dropLast ++ stray :: s.steps.getLast?.toList)
 
-def refuseCircuits (s : Subject) (circuits : List (String × List Step)) : Check Nat := do
+def refuseCircuits (s : Subject) (circuits : List (String × List Constraint)) : Check Nat := do
   demand (admits s s.steps) "refused the emitted circuit"
   let results := circuits.map fun (label, steps) =>
     (label, Task.spawn fun _ => admits s steps)
@@ -339,7 +339,7 @@ def refuseHeader (raw : Json) : Check Unit := do
   refused (raw.setObjVal! "instructions" (.arr rows.pop)) "missing return row"
   let declared ← (← raw.getObjVal? "outputs").getArr?
   refused (raw.setObjVal! "outputs" (.arr (declared.push "Scalar<BLS12-381>")))
-    "wrong token call header"
+    "invalid return row"
 
 def subject (call : Entrypoint) (zkir impact : ArtifactBytes.Bytes) : Check Subject := do
   demand (check call zkir impact) s!"{call.name}: the artifacts do not check"

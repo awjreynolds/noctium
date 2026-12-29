@@ -31,7 +31,7 @@ def coordinateChecks : List Effect := [
 
 theorem active_read (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     (state : LedgerState) (_kind : readCheck effect = Bool.true) :
-    (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
+    runGuardedActiveEffect ctx env state effect =
       runEffectWithEnv ctx effect env state := rfl
 
 private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
@@ -53,10 +53,10 @@ private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : Led
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i owners
-  have twoKeys : (mint_semantics_helper% treeLookup) (.map owners)
+  have twoKeys : treeLookup (.map owners)
       [.bytes 32 owner, .bytes 32 spender] =
       (owners.lookup (.bytes 32 owner)).bind (fun child =>
-        (mint_semantics_helper% treeLookup) child [.bytes 32 spender]) := rfl
+        treeLookup child [.bytes 32 spender]) := rfl
   rw [twoKeys] at success
   cases ownerLookup : owners.lookup (.bytes 32 owner) with
   | none => rw [ownerLookup] at success; contradiction
@@ -64,7 +64,7 @@ private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : Led
     rw [ownerLookup] at success
     cases child <;> try contradiction
     rename_i spenders
-    have lastKey : (mint_semantics_helper% treeLookup) (.map spenders) [.bytes 32 spender] =
+    have lastKey : treeLookup (.map spenders) [.bytes 32 spender] =
         spenders.lookup (.bytes 32 spender) := by
       change (spenders.lookup (.bytes 32 spender)).bind some = _
       simp
@@ -87,19 +87,19 @@ private theorem guard_value (ctx : EvalContext) (env : EvalEnv) (flag : _root_.B
 
 private theorem guarded_read {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {flag : _root_.Bool}
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx
+    (run : runGuardedEffectStep ctx
       (allowanceEnv flag env) state escrowRead (some readGuard) = .ok (e,s)) :
     (∃ added, e = allowanceEnv flag env ++ added) ∧
       (flag = Bool.true → runEffectWithEnv ctx escrowRead (allowanceEnv flag env) state =
         .ok (e,s)) := by
-  mint_unfold_semantics runGuardedEffectStep
+  unfold runGuardedEffectStep at *
   simp only [escrowRead, Option.isSome_some, ↓reduceIte, guard_value] at run
   cases flag
   case «false» =>
     cases run
     exact ⟨⟨_, rfl⟩, by simp⟩
   case «true» =>
-    change (((mint_semantics_helper% runGuardedActiveEffect) ctx
+    change ((runGuardedActiveEffect ctx
       (allowanceEnv Bool.true env) state escrowRead) >>= fun frame =>
         (pure (frame.1, frame.2) : Except String (EvalEnv × LedgerState))) = .ok (e,s) at run
     obtain ⟨⟨_, _⟩, active, finish⟩ := bind_ok run
@@ -182,7 +182,7 @@ theorem previous_result {ctx : EvalContext} {env e : EvalEnv} {state current s :
     (fresh : ∀ name ∈ ownerFields, env.lookup name = none)
     (existing : flag = Bool.true → current = state)
     (missing : flag = Bool.false → NoAllowance state owner spender)
-    (record : (mint_semantics_helper% runGuardedEffectStep) ctx
+    (record : runGuardedEffectStep ctx
       (allowanceEnv flag env) current escrowRead (some readGuard) = .ok (e,s))
     (checks : runEffectsWithEnv ctx coordinateChecks e s = .ok after) :
     OwnerEscrow state owner spender one two ∨

@@ -51,13 +51,21 @@ def pinned_paths(profile):
 
 
 class SDKSourceAgreement(unittest.TestCase):
+    def check_profile_paths(self):
+        for scope, (_, fixture, _, _) in EXPECTED.items():
+            with self.subTest(scope=scope):
+                self.assertEqual(PROFILES[scope]["FRAME"], f"contracts/{fixture}.lean")
+
+    def test_retained_profile_paths(self):
+        self.check_profile_paths()
+
     def test_retained_profiles(self):
+        self.check_profile_paths()
         self.assertEqual(set(PROFILES), set(EXPECTED))
-        for scope, (module, fixture, driver, _) in EXPECTED.items():
+        for scope, (module, _, driver, _) in EXPECTED.items():
             with self.subTest(scope=scope):
                 profile = PROFILES[scope]
                 self.assertEqual(profile["SOURCE"], f"proofs/{module}.lean")
-                self.assertEqual(profile["FRAME"], f"tests/{fixture}.lean")
                 self.assertEqual(profile["DRIVER"], f"scripts/proofs/{driver}.lean")
                 self.assertEqual(set(profile["SUPPORT"]), SUPPORT[scope] | {profile["DRIVER"]})
                 self.assertEqual(profile["MODEL"], CHECK["VERIFY"]["MODEL"])

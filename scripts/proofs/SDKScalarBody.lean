@@ -72,7 +72,7 @@ set_option pp.fullNames true
 set_option pp.funBinderTypes true
 
 run_cmd do
-  let file := "tests/WitnessSource.lean"
+  let file := "contracts/WitnessSource.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   let parsed ← IO.ofExcept (← parse env file source)

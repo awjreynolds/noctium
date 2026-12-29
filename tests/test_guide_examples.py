@@ -175,7 +175,7 @@ class TokenGuide(unittest.TestCase):
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
-        "localnet": ["sh"],
+        "localnet": ["sh", "sh"],
         "audit": ["json", "sh"],
         "cheat-sheet": [],
         "from-solidity": [],
@@ -238,6 +238,9 @@ class TokenGuide(unittest.TestCase):
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
                     if name == "owner" and index >= 4:
+                        continue
+                    if name == "localnet" and index:
+                        self.assertIn("noctium node start", body)
                         continue
                     if name in ("localnet", "audit") and not trial:
                         continue

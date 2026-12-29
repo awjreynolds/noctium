@@ -37,6 +37,17 @@ impl Project {
             chain,
         ))
     }
+    fn listing(&self) -> Vec<(String, Vec<u8>)> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(&self.0).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let state = fs::read(path.join("state.json")).unwrap_or_default();
+            found.push((name, state));
+        }
+        found.sort();
+        found
+    }
     fn journal(&self) -> DirectoryJournal {
         DirectoryJournal::new(&self.0.join("journal"), Duration::from_secs(1)).unwrap()
     }
@@ -66,6 +77,7 @@ struct Fixture {
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
+    source: Cell<&'static str>,
     height: Cell<u64>,
     wait: bool,
     wrong_address: bool,
@@ -86,6 +98,7 @@ impl Fixture {
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
+            source: Cell::new("first"),
             height: Cell::new(20),
             wait: false,
             wrong_address: false,
@@ -172,10 +185,17 @@ impl ProjectAdapter for Fixture {
             self.hash(height)
         })
     }
+    fn source(&self) -> session::Result<String> {
+        Ok(crate::artifacts::digest(self.source.get().as_bytes()))
+    }
+    fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
+        fs::write(directory.join("retained"), self.source.get())
+            .map_err(|_| "Cannot save the contract bundle. Nothing sent.")
+    }
     fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
         Ok(vec![self.height.get() as u8])
     }
-    fn prepare(
+    async fn prepare(
         &self,
         command: &Command,
         _: &str,
@@ -466,7 +486,12 @@ fn child_process() {
     };
     let mut chain = Fixture::new();
     let (kind, n) = action.split_once(':').unwrap();
-    let args = if kind == "call" {
+    let args = if kind == "replace" {
+        chain.height.set(22);
+        chain.preparations.set(1);
+        session::STOP_AFTER_RENAME.set(n.parse().unwrap());
+        NEW
+    } else if kind == "call" {
         chain.height.set(22);
         CALL
     } else {
@@ -474,7 +499,7 @@ fn child_process() {
     };
     chain.wait = kind == "hold";
     chain.lose_reply = n == "lost";
-    session::KILL_AFTER.set(if chain.lose_reply {
+    session::KILL_AFTER.set(if chain.lose_reply || kind == "replace" {
         0
     } else {
         n.parse().unwrap()
@@ -612,6 +637,30 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
             Some("Project journal unavailable or inconsistent.")
         );
     }
+}
+
+#[test]
+fn failed_rejection_persist_keeps_the_same_call_pending() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+    chain.inner.submission.set(Submission::Broadcast);
+    session::FAIL_PHASE.set(Some(Phase::Rejected));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    assert_eq!(session::FAIL_PHASE.get(), None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    let phase = || {
+        block_on(SubmissionAttempt::recover(&p.journal(), &"b".repeat(64)))
+            .unwrap()
+            .record()
+            .phase()
+    };
+    assert_eq!(phase(), Phase::Submitted);
+    assert_eq!(p.run(READ, &chain).err(), Some("Transaction rejected."));
+    assert_eq!(phase(), Phase::Rejected);
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
 }
 
 #[test]
@@ -804,7 +853,8 @@ fn review_public_assertion_only() {
 
 #[test]
 fn review_terminal_outcome_is_not_an_open_attempt() {
-    let outcomes: [(fn() -> Observation, &str); 3] = [
+    type Outcome = (fn() -> Observation, &'static str);
+    let outcomes: [Outcome; 3] = [
         (
             || Observation::FailedInPart,
             "Failed in part. Reconciliation required.",
@@ -849,6 +899,13 @@ fn review_source_edit_names_archive_without_changing_history() {
         p.run(READ, &chain).unwrap().deployment.transaction,
         original.transaction
     );
+    let before = p.listing();
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Contract.lean differs from the built contract. Build it again. Nothing sent.")
+    );
+    assert_eq!((p.listing(), chain.approvals.get()), (before, 1));
+    chain.source.set("second");
     let next = p.run(NEW, &chain).unwrap().deployment;
     assert_ne!(original.transaction, next.transaction);
 }
@@ -1112,4 +1169,87 @@ fn project_session_characterizes_errors_and_effect_order() {
     assert_eq!(chain.approvals.get(), 2);
     assert_eq!(chain.inner.sent.borrow().len(), 2);
     assert_eq!(project.journal().revision("test").unwrap(), "r2");
+}
+
+#[test]
+fn failed_first_persist_keeps_the_old_session() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    let old = p.run(DEPLOY, &chain).unwrap().deployment;
+    let before = p.listing();
+    session::FAIL_PHASE.set(Some(Phase::Prepared));
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Project journal unavailable or inconsistent.")
+    );
+    assert_eq!(session::FAIL_PHASE.get(), None);
+    assert!(before == p.listing());
+    assert_eq!(p.run(READ, &chain).unwrap().deployment.address, old.address);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+}
+
+#[test]
+fn interrupted_replacement_recovers_after_each_rename() {
+    for step in 1..=3 {
+        let p = Project::new();
+        let chain = Fixture::new();
+        let old = p.run(DEPLOY, &chain).unwrap().deployment;
+        let original = fs::read(p.0.join("journal/state.json")).unwrap();
+        assert_eq!(
+            p.child(&format!("replace:{step}"))
+                .output()
+                .unwrap()
+                .status
+                .code(),
+            Some(72)
+        );
+        if step == 1 {
+            assert_eq!(p.run(READ, &chain).unwrap().deployment.address, old.address);
+            assert!(fs::read(p.0.join("journal/state.json")).unwrap() == original);
+        } else {
+            assert_eq!(
+                p.run(READ, &chain).err(),
+                Some("Attempt cancelled or rejected.")
+            );
+            assert!(p.listing().iter().any(|(name, bytes)| name.starts_with("journal.archive-") && *bytes == original));
+            let attempt =
+                block_on(SubmissionAttempt::recover(&p.journal(), &"c".repeat(64))).unwrap();
+            assert_eq!(attempt.record().phase(), Phase::Cancelled);
+        }
+        assert_eq!(chain.inner.sent.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn a_declined_or_malformed_new_deployment_leaves_the_session_in_place() {
+    let p = Project::new();
+    let mut chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    let before = p.listing();
+    chain.approve = false;
+    assert_eq!(p.run(NEW, &chain).err(), Some("Dispatch refused."));
+    assert_eq!(p.listing(), before);
+    chain.approve = true;
+    for args in [
+        &["deploy", "--authority", "locked", "--new"][..],
+        &["deploy", "--new", "--authority", "locked", "--new"],
+        &["deploy", "--new", "--authority"],
+    ] {
+        assert_eq!(
+            p.run(args, &chain).err(),
+            Some("Choose --authority locked or a positive threshold and distinct public keys.")
+        );
+        assert_eq!(p.listing(), before);
+    }
+    chain.unlocked = true;
+    assert_eq!(
+        p.run(NEW, &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    assert_eq!(p.listing(), before);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    chain.unlocked = false;
+    p.run(NEW, &chain).unwrap();
+    assert_eq!(p.listing().len(), before.len() + 1);
+    assert!(p.0.join("journal/retained").exists());
 }

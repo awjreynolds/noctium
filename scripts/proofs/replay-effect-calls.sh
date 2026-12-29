@@ -30,14 +30,14 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.ConfidentialTokenMintAssignment proofs.EffectCallPlan \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan proofs.ZkirMeaningAgreement \
   examples.StandardEvents examples.Owned.Contract >&2
 
-mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
-contracts=(tests/EffectCallOrder tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
-  tests/EffectCallReads tests/EffectCallRecords tests/EventAssertionRollback
-  tests/Issue43MapMembership tests/NativeBlockTime tests/NativeContractAddress tests/NativeSet
-  tests/NestedMapSize tests/ZeroWidthSet tests/HelperLowering tests/NativeHelperBranches)
+mkdir -p "$scratch/oleans/tests" "$scratch/oleans/contracts" "$scratch/artifacts"
+contracts=(tests/EffectCallOrder contracts/EffectCallCases contracts/EffectCallLedger contracts/EffectCallLists
+  contracts/EffectCallReads contracts/EffectCallRecords contracts/EventAssertionRollback
+  contracts/Issue43MapMembership contracts/NativeBlockTime contracts/NativeContractAddress contracts/NativeSet
+  contracts/NestedMapSize tests/ZeroWidthSet contracts/HelperLowering contracts/NativeHelperBranches)
 for module in "${contracts[@]}" proofs/EffectCalls proofs/HelperCalls proofs/BooleanCalls; do
   isolated_lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/oleans/$module.olean" "$module.lean" >&2
@@ -53,6 +53,7 @@ for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract;
     -exec cp {} "$scratch/artifacts/" \;
 done
 isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
+isolated_lean -D warningAsError=true tests/ZkirConstraints.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
   scripts/proofs/OwnedCalls.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \

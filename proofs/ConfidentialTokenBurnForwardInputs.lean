@@ -110,7 +110,7 @@ theorem run_of_canonical {env : EvalEnv} (valid : Canonical ctx env)
       next value typed =>
         dsimp only at eval
         split at eval <;> try contradiction
-        next canonical => simp only [typed, canonical]; rfl
+        next canonical => simp only [lookup, typed, canonical]; rfl
   · intro pair mem
     have declared : pair.1 ∈ burnEntry.circuit.inputs.map Input.name := by
       rw [← valid.names]

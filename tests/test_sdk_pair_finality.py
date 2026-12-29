@@ -68,7 +68,7 @@ def synthetic_config(root, compilers=None):
         bundle = root / f"bundle-{index}"
         (bundle / "keys").mkdir(parents=True)
         manifest = json.dumps({
-            "entries": [{"role": "source", "name": "tests/WitnessSource.lean"}],
+            "entries": [{"role": "source", "name": "contracts/WitnessSource.lean"}],
             "operation": op, "compiler": {"sourceDigest": (compilers or {}).get(op, COMPILER)}}).encode()
         verifier = f"test verifier {index}".encode()
         (bundle / "manifest.json").write_bytes(manifest)

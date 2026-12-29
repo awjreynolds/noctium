@@ -1,4 +1,4 @@
-import tests.WitnessSource
+import contracts.WitnessSource
 
 open scoped Noctium
 

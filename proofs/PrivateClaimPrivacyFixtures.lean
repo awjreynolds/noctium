@@ -1,5 +1,5 @@
 import proofs.PrivateClaimNativePrivacy
-import tests.Verification
+import contracts.Verification
 
 namespace Noctium.PrivateClaimPrivacyFixtures
 open Verification Verification.NativeRelation Verification.NativeState Verification.NativePrivacy

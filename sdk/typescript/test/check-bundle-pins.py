@@ -64,7 +64,7 @@ def compile_binding(work):
     compiler = ROOT / ".lake/build/bin/noctium"
     if not compiler.is_file():
         raise SystemExit("run `lake build noctium` first")
-    run(compiler, "compile", "tests/WitnessSource.lean", "--target", TARGET, "--emit", "ledger",
+    run(compiler, "compile", "contracts/WitnessSource.lean", "--target", TARGET, "--emit", "ledger",
         "--emit", "witness", "--bindings", "typescript", "--output", work / "compiled")
     return work / "compiled/bindings/typescript" / BINDING
 

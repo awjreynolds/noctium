@@ -347,7 +347,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
     coins_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard_open(|| {
+    crate::abi_guard::ffi_guard!(guard_open; [descriptor, chain_parameters, parameters, coins, out_session] => {
         unsafe { output(out_session)? };
         let (begin, chain_parameters) = unsafe {
             parse_witness_begin(
@@ -497,8 +497,10 @@ pub unsafe extern "C" fn noctium_native_begin(
     coins_len: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard_open(|| {
-        unsafe { output(out_session)? };
+    crate::abi_guard::ffi_guard!(guard_open; [descriptor, private_config, chain_parameters, parameters, coins, out_session] => {
+        unsafe {
+            output(out_session)?;
+        }
         let begin: Begin =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_ARGUMENT)?;
@@ -543,7 +545,7 @@ pub unsafe extern "C" fn noctium_native_begin(
 /// out_result must reference a writable token. Request metadata is host-private transport.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_native_advance(session: u64, out_result: *mut u64) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_result] => {
         unsafe {
             output(out_result)?;
         }
@@ -581,7 +583,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
     session: u64,
     out_payload: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_payload] => {
         unsafe {
             output(out_payload)?;
         }
@@ -626,7 +628,7 @@ pub unsafe extern "C" fn noctium_native_resume(
     response_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [metadata, response, out_result] => {
         unsafe {
             output(out_result)?;
         }
@@ -690,7 +692,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
     coins_len: usize,
     out_response: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [coins, out_response] => {
         unsafe {
             output(out_response)?;
         }

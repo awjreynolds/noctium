@@ -1,5 +1,6 @@
 import Noctium.Verification.HelperRules
 import proofs.HelperLowering
+import tests.HelperLowering
 
 /-! Replay the helper theorems on the files an ordinary build wrote. The pinned
 statement spells out the claim, so weakening a definition stops this file from

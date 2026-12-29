@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
+import { refused } from "./refused.mjs"
 
 import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
@@ -67,7 +68,6 @@ function local() {
   writeFileSync(file("Contract.lean"), source)
   writeFileSync(file("Proofs.lean"), `import Contract
 import Noctium.Verification
-import { refused } from "./refused.mjs"
 open Noctium Noctium.Verification
 axiom premise : True
 theorem claim : True := premise
@@ -344,6 +344,7 @@ function installedPackListing() {
   cpSync(process.execPath, node)
   for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
     cpSync(join("scripts", name), join(kit, "scripts", name))
+  cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
   writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
   writeFileSync(join(kit, "noctium/lake-manifest.json"), "{}")
   const digest = createHash("sha256").update("test manifest").digest("hex")

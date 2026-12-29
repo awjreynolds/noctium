@@ -889,7 +889,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: Request = serde_json::from_slice(unsafe {
@@ -971,7 +971,7 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
@@ -1032,7 +1032,7 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
@@ -1094,7 +1094,7 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
@@ -1150,7 +1150,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
@@ -1239,7 +1239,7 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: MapLookupRequest = serde_json::from_slice(unsafe {
@@ -1314,7 +1314,7 @@ pub unsafe extern "C" fn noctium_ledger_set_member(
     snapshot_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [request, plan, snapshot, out_result] => {
         unsafe { native_ffi::output(out_result)? };
 
         let request: MapLookupRequest = serde_json::from_slice(unsafe {

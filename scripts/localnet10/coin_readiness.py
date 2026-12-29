@@ -16,6 +16,7 @@ identity = importlib.import_module("execution_identity")
 FIELDS = identity.FIELDS
 reusable_run = identity.reusable_run
 execution_payload = importlib.import_module("live_execution").payload
+published_files = importlib.import_module("proving_parameters").published_files
 
 
 def unique(pairs):
@@ -63,7 +64,8 @@ def digest_tree(directory):
     files = sorted(root.rglob("*"))
     if any(path.is_symlink() for path in files):
         raise ValueError("linked parameter input")
-    regular = [path for path in files if path.is_file()]
+    published = published_files()
+    regular = [path for path in files if path.is_file() and str(path.relative_to(root)) in published]
     if not regular:
         raise ValueError("empty parameter directory")
     return canonical_digest([[str(path.relative_to(root)), sha256(path.read_bytes())] for path in regular])
@@ -325,7 +327,7 @@ DRIVERS = (
     "scripts/localnet10/stack.mjs", "scripts/localnet10/coin_readiness.py",
     "scripts/localnet10/coin-run.json", "scripts/cargo_target.py",
     "scripts/live_execution.py", "scripts/execution_identity.py", "scripts/compiler_identity.py",
-    "scripts/zkir/bootstrap-native.mjs", "scripts/development_chain.py",
+    "scripts/zkir/bootstrap-native.mjs", "scripts/development_chain.py", "scripts/proving_parameters.py",
 )
 
 

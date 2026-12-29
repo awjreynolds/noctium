@@ -610,6 +610,13 @@ impl SubmissionAttempt {
             })
             .map_err(|_| Error::State)
     }
+    pub(crate) async fn persist_for_submission(&mut self, store: &impl JournalStore) -> Result<()> {
+        if self.record.phase == DurablePhase::Prepared {
+            self.record.phase = DurablePhase::Persisted;
+        }
+        self.persist(store).await
+    }
+
     pub(super) async fn persist(&mut self, store: &impl JournalStore) -> Result<()> {
         let digest = hash(&self.record.private_bytes()?);
         let previous = self.last_persisted.as_ref();
@@ -717,10 +724,7 @@ impl SubmissionAttempt {
         let first_broadcast = matches!(self.phase()?, Phase::Prepared);
         let snapshot = chain.snapshot().await.map_err(|_| Error::Network)?;
         snapshot.validate(&self.record.bound.policy)?;
-        if self.record.phase == DurablePhase::Prepared {
-            self.record.phase = DurablePhase::Persisted;
-        }
-        self.persist(store).await?;
+        self.persist_for_submission(store).await?;
         self.notify(runtime, "persisted")?;
         self.record.phase = DurablePhase::Submitted;
         // A crash after this durable write is an unknown broadcast outcome. Recovery only

@@ -82,9 +82,21 @@ class RunTest(unittest.TestCase):
 
     def run_lean(self):
         env = {key: value for key, value in os.environ.items() if not key.startswith(("LAKE_", "LEAN_"))}
+        env["LEAN_NUM_THREADS"] = "3"
         done = subprocess.run([sys.executable, "-B", "scripts/impact.py", "--base", "HEAD", "--run-lean", "--jobs", "2"],
                               cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return done.returncode, done.stdout
+
+    def test_impact_builds_an_unimported_library_change(self):
+        module = "Noctium/Unreferenced.lean"
+        self.write(module, "def forgotten : Nat := true\n")
+        code, output = self.run_lean()
+        self.assertEqual(code, 1, output)
+        self.assertIn(module + ":", output)
+        self.write(module, "def forgotten : Nat := 1\n")
+        code, output = self.run_lean()
+        self.assertEqual(code, 0, output)
+        self.assertTrue((self.root / ".lake/build/lib/lean/Noctium/Unreferenced.olean").is_file())
 
     def test_proofs_builds_even_an_unimported_library_file(self):
         for name in ("lakefile.lean", "scripts/proofs/check-lake-target.py"):

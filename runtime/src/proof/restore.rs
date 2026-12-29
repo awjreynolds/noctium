@@ -1,54 +1,6 @@
 use super::*;
 
 impl WitnessContractTarget {
-    /// Authenticate the original deployment from a trusted durable attempt.
-    /// Receipt and private-CAS recovery remain necessary before state admission.
-    pub fn restore_deployment(
-        self,
-        attempt: &crate::client::SubmissionAttempt,
-        ttl: u64,
-        rng: &mut (impl Rng + CryptoRng),
-    ) -> Result<Self> {
-        if attempt.transaction().event() != crate::client::ContractEvent::Deploy
-            || attempt.transaction().policy().profile != crate::profile::NAME
-        {
-            return Err(Error::BindingMismatch);
-        }
-        let transaction: crate::funding::SealedTransaction = decode(attempt.transaction().bytes())?;
-        let ledger::structure::Transaction::Standard(transaction) = transaction else {
-            return Err(Error::BindingMismatch);
-        };
-        let intent = transaction
-            .intents
-            .get(&crate::funding::CONTRACT_SEGMENT)
-            .ok_or(Error::BindingMismatch)?;
-        if intent.actions.len() != 1 {
-            return Err(Error::BindingMismatch);
-        }
-        let Some(ContractAction::Deploy(deployment)) = intent.actions.iter_deref().next() else {
-            return Err(Error::BindingMismatch);
-        };
-        let mut inner = Arc::try_unwrap(self.inner).map_err(|_| Error::BindingMismatch)?;
-        inner.deployment = inner
-            .deployment
-            .with_retained_deployment((**deployment).clone(), ttl, rng)
-            .map_err(|_| Error::BindingMismatch)?;
-        if inner.deployment.address() != attempt.transaction().contract_address()
-            || encode(
-                &inner
-                    .deployment
-                    .ready_state()
-                    .map_err(|_| Error::BindingMismatch)?,
-            )? != attempt.transaction().expected_state()
-        {
-            return Err(Error::BindingMismatch);
-        }
-        inner.deployment_identity = deployment_identity(inner.deployment.intent())?;
-        Ok(Self {
-            inner: Arc::new(inner),
-        })
-    }
-
     pub(crate) fn recovery_binding(
         &self,
         attempt: &crate::client::SubmissionAttempt,

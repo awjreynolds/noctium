@@ -16,7 +16,7 @@ else
   unset LEAN_PATH LEAN_SRC_PATH
   lake build noctium Noctium.Compiler >&2
   inputs=$scratch
-  "${compiler[@]}" tests/WitnessSource.lean --target "$target" --emit ledger --emit witness \
+  "${compiler[@]}" contracts/WitnessSource.lean --target "$target" --emit ledger --emit witness \
     --emit control --bindings typescript --output "$scratch/first" >&2
   bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first" >&2
 fi

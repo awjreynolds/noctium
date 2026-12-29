@@ -5,12 +5,12 @@ prove a property with the public documentation. No session has taken place, so
 there are no results here. The author, a coding agent, has run every command
 below. That does not count as a result.
 
-| Exercise | For | Issue |
+| Exercise | For | Issue or record |
 | --- | --- | --- |
-| [A property of the private claim](claim-property.md) | Engineer A | [#103](https://github.com/awjreynolds/noctium/issues/103) |
-| [A property of the eligibility registry](registry-property.md) | Engineer B | [#103](https://github.com/awjreynolds/noctium/issues/103) |
+| [A property of the private claim](claim-property.md) | Engineer A | [#100](https://github.com/awjreynolds/noctium/issues/100) |
+| [A property of the eligibility registry](registry-property.md) | Engineer B | [#100](https://github.com/awjreynolds/noctium/issues/100) |
 | [A new voucher operation](voucher-operation.md) | A pair | [#100](https://github.com/awjreynolds/noctium/issues/100) |
-| [A caller and callee from two teams](composition.md) | Two teams | [#105](https://github.com/awjreynolds/noctium/issues/105) |
+| [A caller and callee from two teams](composition.md) | Two teams | [Composition evidence](../composition-evidence.md) |
 
 ## Prerequisites
 

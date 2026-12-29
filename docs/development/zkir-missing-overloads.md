@@ -25,7 +25,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | File | Edit |
 | --- | --- |
 | `Noctium/IR/Expression.lean`, `Noctium/IR/ExpressionValidation.lean` | Three `Expr` constructors and their `Expr.validate` cases, which require `caps.jubjub` |
-| `Noctium/Semantics.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
+| `Noctium/Semantics/Expression.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
 | `Noctium/Frontend/Core.lean` | Syntax near line 409, the operand scan near line 1375 and `expression` near line 1948 |
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
 | `Noctium/Helpers/` | `CurveOp`, `operationName` and `signature` in `Program.lean`, `expressionUsesName` in `LoweredValues.lean`, `lowerTermCore` in `TermLowering.lean` |

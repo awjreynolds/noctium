@@ -111,7 +111,6 @@ private inductive CallAbiPart where
   | viewField
   deriving BEq
 
--- Keep physical field positions in the ABI shape independently of source labels.
 private def callAbiShape (fields : List (String × Ty))
     (views : List (String × List (String × Ty))) : List CallAbiPart :=
   let fieldNames := fields.map Prod.fst
@@ -159,6 +158,7 @@ initialize controlRegistry : SimplePersistentEnvExtension Name (Array Name) ←
 
 structure WitnessInfo where
   circuitName : Name
+  declaration : Name := circuitName
   sourceName : Name
   exportName : String
   outputName : String := ""
@@ -1644,9 +1644,6 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value sourceType
         else checkedSourceValue env nominalEnv contractRefEnv value sourceType
         if retain then
-          -- Equality keeps partial range/underflow checks in unused bindings.
-          -- Byte expressions have no equality operator on the source surface, so
-          -- retain their evaluation in a typed let whose body is true.
           match t with
           | .bytes _ =>
             constraints := constraints.push
@@ -5498,7 +5495,7 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
     CommandElabM (TSyntax `term) := do
   let ty := resultType.type
   let circuitName ← liftCoreM <| resolveGlobalConstNoOverload source
-  let some info := (witnessRegistry.getState (← getEnv)).find? (·.circuitName == circuitName)
+  let some info := (witnessRegistry.getState (← getEnv)).find? (·.declaration == circuitName)
     | throwErrorAt source "constructor witness requires a registered witness circuit"
   let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
   let some exported := program.exports.find? (·.name == info.exportName)
@@ -7860,8 +7857,12 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
 private def moduleProgramDeclName (contractName : Name) (ordinal : Nat) : Name :=
   contractName ++ Name.str .anonymous ("__moduleProgram_" ++ toString ordinal)
 
-private def moduleCircuitDeclName (contractName : Name) (outputName : String) : Name :=
+def moduleCircuitDeclName (contractName : Name) (outputName : String) : Name :=
   contractName ++ Name.str .anonymous "__moduleCircuit" ++ Name.str .anonymous outputName
+
+def circuitDeclaration (env : Environment) (contract : Name) (circuit : String) : String :=
+  let own := moduleCircuitDeclName contract circuit
+  if (circuitRegistry.getState env).any (·.declName == own) then own.toString else circuit
 
 private def moduleCapabilities : Capabilities := {
   typedBoolean := Bool.true
@@ -8120,6 +8121,7 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
       if circuitInfo.source.kind == .witness then
         modifyEnv fun env => witnessRegistry.addEntry env {
           circuitName := Name.str .anonymous circuitInfo.source.outputName
+          declaration := circuitInfo.declarationName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
     let quoted := if builtModule.circuits.all (·.source.kind == .circuit) then

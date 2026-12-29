@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, "path", [str(ROOT / "sdk/typescript/test"), *sys.path]):
     import scalar_review as reviews
 
-SOURCES = {"proofs/Policy.lean": "policy\n", "tests/WitnessSource.lean": "source\n"}
+SOURCES = {"proofs/Policy.lean": "policy\n", "contracts/WitnessSource.lean": "source\n"}
 OPERATION_PIN = "a" * 64
 RUNS = {reviews.RUNS["hosts"]: "hosts\n", reviews.RUNS["native"]: "native\n"}
 HOSTS = reviews.RUNS["hosts"]

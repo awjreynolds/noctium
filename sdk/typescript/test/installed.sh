@@ -16,7 +16,7 @@ else
 fi
 test "${#tarball[@]}" -eq 1 && test -f "${tarball[0]}" || exit 1
 package="$(cd "$(dirname "${tarball[0]}")" && pwd)/$(basename "${tarball[0]}")"
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --bindings typescript --output "$scratch/compiled"
 for host in node browser; do

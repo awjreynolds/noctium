@@ -1,6 +1,6 @@
 # Contract language
 
-Import `Noctium.Frontend` and write `open scoped Noctium`. Start with a [circuit and its contract](../tests/EffectCallCases.lean#L9). The circuit names the inputs. Each entry selects a circuit, reads or changes state and optionally returns values.
+Import `Noctium.Frontend` and write `open scoped Noctium`. Start with a [circuit and its contract](../contracts/EffectCallCases.lean#L9). The circuit names the inputs. Each entry selects a circuit, reads or changes state and optionally returns values.
 
 | To write | Open |
 | --- | --- |
@@ -35,6 +35,6 @@ A label describes a form, not a certificate for the linked module. For example, 
 
 Run `python3 scripts/check-language.py` from the repository root. The test reads Lean's active parser categories and matches each row to a syntax node. It checks the event table against `EventKind.fields` and builds the linked modules in a fresh directory.
 
-The [label check](../scripts/language_coverage.py) maps syntax to checker rules and frontend expansions. [Lean cases](../tests/LanguageCoverage.lean) exercise literals, hashes, byte conversions and storage shapes. These tests do not certify a whole example call. Review the mapping and prose when changing the compiler.
+The [label check](../scripts/language_coverage.py) maps syntax to checker rules and frontend expansions. [Lean cases](../scripts/LanguageCoverage.lean) exercise literals, hashes, byte conversions and storage shapes. These tests do not certify a whole example call. Review the mapping and prose when changing the compiler.
 
 Run `lake env lean scripts/LanguageKinds.lean` after building `Noctium.Frontend` to list the parser kinds. See [checking the proofs](../proofs/README.md) for the separate proof commands.

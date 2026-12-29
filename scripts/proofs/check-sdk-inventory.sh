@@ -4,13 +4,13 @@ set -euo pipefail
 scratch=${1:?absolute scratch directory}
 witness=${2:?absolute WitnessSource output directory}
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
-.lake/build/bin/noctium compile tests/ConstructorPreflight.lean --target "$profile" \
+.lake/build/bin/noctium compile contracts/ConstructorPreflight.lean --target "$profile" \
   --output "$scratch/ctor" --emit ledger --bindings typescript
-mkdir -p "$scratch/imports/tests"
+mkdir -p "$scratch/imports/contracts"
 (
   export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
   for name in WitnessSource ConstructorPreflight; do
-    lean -o "$scratch/imports/tests/$name.olean" "tests/$name.lean"
+    lean -o "$scratch/imports/contracts/$name.olean" "contracts/$name.lean"
   done
   lean --run scripts/proofs/SDKOperationRegistry.lean > "$scratch/lean-registry.json"
 )

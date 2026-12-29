@@ -72,7 +72,7 @@ pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Opti
             .any(|cause| cause.to_string() == "Failed direct assertion")
             && let Some(diagnostic) = &execution.failed_assertion
         {
-            return anyhow!(diagnostic.clone()).context(reason);
+            return anyhow!(diagnostic.describe()).context(reason);
         }
         anyhow!(reason)
     })?;

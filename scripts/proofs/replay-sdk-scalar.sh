@@ -67,7 +67,7 @@ python3 -B scripts/proofs/check-sdk-dedicated.py --caller --snapshot "$scratch/c
 python3 -B scripts/proofs/check-sdk-dedicated.py --initializer --snapshot "$scratch/initializer-sources.json"
 lake build noctium Noctium.Verification.ImpactDecimal Noctium.Verification.ImpactCallStatement Noctium.Verification.ImpactStatementScalar \
   Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.StageErasure Noctium.Witness.RecordReplay Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"

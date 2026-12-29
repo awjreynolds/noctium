@@ -7,7 +7,6 @@ use noctium_runtime::{
 use serde_json::Value as Json;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Hosted {
     control: Json,
@@ -44,66 +43,6 @@ impl Hosted {
         })
     }
 
-    fn context(&self, attempt: &str) -> Result<host::Context> {
-        let mut operations = BTreeMap::new();
-        let mut providers = vec![];
-        let mut grants = BTreeMap::<String, BTreeSet<String>>::new();
-        for sig in rows(&self.control, "witnesses")? {
-            let operation = label(sig, "operation")?.to_owned();
-            let capability = label(sig, "capability")?.to_owned();
-            let mut args = BTreeMap::new();
-            let mut schema = BTreeMap::new();
-            for param in rows(sig, "parameters")? {
-                schema.insert(label(param, "name")?.into(), label(param, "type")?.into());
-            }
-            let grant = grants.entry(capability.clone()).or_default();
-            grant.insert(operation.clone());
-            if operation == host::READ {
-                schema.insert("key".into(), "Key".into());
-                args.insert("key".into(), json!(label(sig, "privateKey")?));
-                grant.insert(host::STAGE.into());
-            }
-            operations.insert(
-                operation.clone(),
-                host::Operation {
-                    operation: operation.clone(),
-                    argument_schema: schema,
-                    result_schema: label(sig, "resultType")?.into(),
-                },
-            );
-            providers.push(host::Provider {
-                input: label(sig, "name")?.into(),
-                operation,
-                capability,
-                arguments: args,
-            });
-        }
-        grants
-            .entry("replay.commit".into())
-            .or_default()
-            .insert(host::CAS.into());
-        let capabilities = grants
-            .into_iter()
-            .map(|(id, ops)| host::Capability {
-                id,
-                namespace: "replay".into(),
-                key_prefix: "noctium/".into(),
-                operations: ops.into_iter().collect(),
-            })
-            .collect();
-        Ok(host::Context {
-            protocol_version: 1,
-            namespace: "replay".into(),
-            base_revision: "r0".into(),
-            attempt_id: attempt.into(),
-            capabilities,
-            operations: operations.into_values().collect(),
-            providers,
-            commit_capability: "replay.commit".into(),
-            limits: host::Limits::default(),
-        })
-    }
-
     pub(super) fn check(&self, call: &Call, index: usize, address: &str) -> Result<Json> {
         let attempt = format!("{index:064x}");
         let mut inputs = Fields::new();
@@ -117,7 +56,7 @@ impl Hosted {
         let mut session = Session::from_json_with_invocation_target(
             self.control.clone(),
             inputs,
-            self.context(&attempt)?,
+            host::Context::for_control_plan(&self.control, "replay", "r0", &attempt)?,
             Some(&self.digest),
             Some(InvocationTarget {
                 contract_address: address.to_owned(),

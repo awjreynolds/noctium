@@ -145,7 +145,7 @@ def emit_fixtures(work, env):
              "Noctium.Verification.GenericStateExportAudit", "Noctium.Verification.NativeRelationJson",
              "Noctium.Verification.ImpactScheduleComparison", "Noctium.Verification.ScalarCircuit",
              "Noctium.Verification.SourceEffects"], source, env)
-    command([".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean", "--target", TARGET,
+    command([".lake/build/bin/noctium", "compile", "contracts/WitnessSource.lean", "--target", TARGET,
              "--emit", "ledger", "--emit", "witness", "--emit", "control", "--bindings", "typescript",
              "--output", work / "first"], source, env)
     command(["bash", "scripts/proofs/check-sdk-inventory.sh", work, work / "first"], source, env)

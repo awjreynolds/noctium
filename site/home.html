@@ -1,10 +1,17 @@
 <section class="hero"><div class="wrap stage"><div class="hero-mark" aria-hidden="true"></div>
 <div class="intro"><span class="pill"><i></i> Smart contracts for Midnight, in Lean 4</span>
-<h1>Prove what your<br><em>contracts do.</em></h1>
+<h1>Prove rules about<br><em>your contracts.</em></h1>
 <p>Noctium is a compiler for Midnight smart contracts. You write a contract in Lean 4, test it and prove rules about it in one project.</p>
-<p>Why bother? A test checks the calls you thought of. A proof checks a rule for every successful call to your source code.</p>
-<p class="status"><strong>Research preview.</strong> Local net only, with test tokens. No audit. There is no public download yet. The planned installer uses a signed archive for Apple silicon Macs.</p>
-<div class="actions"><a class="primary" href="start/">Get started $arrow</a><a class="secondary" href="examples/">$code View examples</a></div>
+<p>A test tries the calls you thought of. A proof is about one stated rule: Lean checks exactly that rule, under its stated assumptions.</p>
+<p class="status"><strong>Research, by one maintainer who works with AI assistants.</strong> No audit. Local networks and test data only, not the main network. Noctium does not prove Midnight’s own circuits, proof system or ledger. No release has been published.</p>
+<div class="actions"><a class="primary" href="$source/blob/main/README.md#build-it">Build from source $arrow</a><a class="secondary" href="start/">$code Read the guide</a></div>
+</div></div></section>
+<section class="more"><div class="wrap"><div class="eyebrow">Aim</div><h2>A person writes the rules</h2>
+<p>In an AI-native world, people keep control through specification and verification. A person writes and accepts the rules. AI writes the contract and its proofs and is never trusted. Lean and the compiler check.</p>
+<div class="paths">
+<a href="proof/"><small>Works today</small><h3>Lean checks a rule $arrow</h3>Lean accepts or refuses a proof about the contract source, whoever wrote it.</a>
+<a href="how-it-works/#run-the-check"><small>Works today, for some calls</small><h3>Compare the circuit $arrow</h3>A separate script compares selected compiled circuits with their source.</a>
+<a href="roadmap/#next"><small>Aim</small><h3>Take every step once $arrow</h3>One small contract, from rules that a person fixes first to a transaction on a local network.</a>
 </div></div></section>
 <section class="wrap demo" id="demo"><div>
 <div class="eyebrow">Interactive example</div>
@@ -23,16 +30,16 @@
 <div id="lemma">$lemma<p>At 510, both inputs must be 255. Lean checks this for all pairs at once. The slider counts pairs in your browser.</p><div class="file"><a href="FirstProof.lean">FirstProof.lean</a><span>Lean 4</span></div></div>
 </div></section>
 <section class="more"><div class="wrap"><div class="eyebrow">Guide</div><h2>Build a faucet, page by page</h2>
-<p>The faucet holds 100 test tokens and gives each account number one claim. The guide starts with an empty project and ends with a folder for a reviewer.</p>
+<p>The faucet counts 100 units in a public cell and gives each account number one claim. A caller does not prove who owns an account. The guide starts with a small generated project and ends with a folder for a reviewer.</p>
 <div class="paths">
 <a href="first/"><small>01 / Write</small><h3>Spend from a reserve $arrow</h3>Read a public balance, subtract a claim and write the result.</a>
 <a href="testing/"><small>02 / Test</small><h3>Try six claims $arrow</h3>Check each refusal, then run the same calls through the compiled circuit.</a>
 <a href="proof/"><small>03 / Prove</small><h3>Account for every token $arrow</h3>Show that all payouts plus the reserve still make 100, for any number of claims.</a>
 </div><div class="also"><a class="inline" href="from-solidity/">Coming from Solidity $arrow</a><a class="inline" href="compact/">Coming from Compact $arrow</a></div></div></section>
 <section class="more"><div class="wrap"><div class="eyebrow">Evidence</div><h2>What is shown, and what is open?</h2>
-<p>Noctium lists 220 things that a contract or its host can do on Midnight. <a class="text" href="guarantees/#current-evidence">$accepted of 220 count today</a>$qualification There is no proof for the whole compiler, and nobody outside the project has reviewed it.</p>
+<p>Noctium lists 220 requirements for a contract or its host on Midnight. <a class="text" href="guarantees/#current-evidence">$accepted of 220 count today</a>$qualification No proof covers the whole compiler, and there is no independent audit.</p>
 <div class="paths">
-<a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers your source. Tests try the compiled circuit with changed values.</a>
-<a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>You approve each release $arrow</h3>The checker refuses an output from a private input until you allow it.</a>
-<a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and runs older development rules.</a>
+<a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers a rule about the source, not the circuit. Tests try the compiled circuit with changed values.</a>
+<a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>Publishing needs a word $arrow</h3>The checker refuses a private value in an output expression until you write <code>disclose</code>. An assertion can still reveal something about a private value without it.</a>
+<a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and uses an older ledger version than the target.</a>
 </div><div class="also"><a href="how-it-works/" class="inline">See how the compiler works $arrow</a><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></div></section>

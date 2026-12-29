@@ -114,7 +114,7 @@ pin map is a JSON object from operation names to trusted SHA-256 digests.
 NOCTIUM_LOCALNET_RPC=http://127.0.0.1:PORT_OF_YOUR_NODE \
 NOCTIUM_STANDALONE_MERKLE_ROOT_BUNDLES="$scratch/bundles" \
 NOCTIUM_STANDALONE_MERKLE_ROOT_MANIFESTS="$(cat "$scratch/pins.json")" \
-NOCTIUM_STANDALONE_MERKLE_ROOT_PARAMETER_CACHE=/private/tmp/noctium-proof-params \
+NOCTIUM_STANDALONE_MERKLE_ROOT_PARAMETER_CACHE="$PWD/build/verified-params" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
   --features localnet --lib \
   localnet::tests::standalone_merkle_root_check_finalizes_without_state_change \
@@ -134,7 +134,7 @@ source, plan, circuit, parameter and tool identities.
 NOCTIUM_LOCALNET_RPC=http://127.0.0.1:PORT_OF_YOUR_NODE \
 NOCTIUM_ROOT_MERKLE_RESET_BUNDLES="$scratch/bundles" \
 NOCTIUM_ROOT_MERKLE_RESET_MANIFESTS="$(cat "$scratch/pins.json")" \
-NOCTIUM_ROOT_MERKLE_RESET_PARAMETER_CACHE=/private/tmp/noctium-proof-params \
+NOCTIUM_ROOT_MERKLE_RESET_PARAMETER_CACHE="$PWD/build/verified-params" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
   --features localnet --lib \
   localnet::tests::ordinary_merkle_reset::populated_root_merkle_reset_finalizes_exact_empty_state \

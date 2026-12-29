@@ -1,20 +1,28 @@
 # Noctium
 
-Noctium is a compiler, written in Lean 4, for smart contracts on Midnight.
+Noctium is a compiler, written in Lean 4, for smart contracts on Midnight. You write a contract in Lean and can prove rules about it. For each ledger entrypoint, the compiler writes a circuit (ZKIR) and a ledger plan (Impact).
 
-You write a contract in Lean. For each ledger entrypoint, Noctium writes two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). You can prove rules about the contract in the same project.
+- **No audit.** Use test data only.
+- **No main network.** Target: Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2, for local networks only.
+- **No proof of Midnight.** Its circuits, proof system and ledger are assumed to work.
+- **Research.** One maintainer works on it with AI assistants.
 
-This is a research preview. It targets Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2 and runs on local networks only. Nobody outside the project has reviewed it.
+**Start here:** [build it and compile one example](#build-it). Then [prove a rule about a token](docs/guide/proof.md).
 
-[How it works](docs/compiler.md) · [Write a token](docs/guide/README.md) · [What you have to trust](docs/trust.md) · [Documentation](docs/README.md)
+[How it works](docs/compiler.md) · [Write a token](docs/guide/README.md) · [What you have to trust](docs/trust.md) · [Roadmap](docs/ROADMAP.md) · [Documentation](docs/README.md)
 
-![The compiler has eight stages, from the contract text to a circuit file and a ledger plan file. Each stage carries the word Proved, Checked after or Tested. A separate check compares the typed contract with the circuit file.](docs/assets/compiler.svg)
+## The aim
 
-[Each stage, with its code and its gaps](docs/compiler.md#the-stages)
+In an AI-native world, people keep control through specification and verification. A person writes and accepts the rules. AI writes the contract and its proofs and is never trusted. Lean and the compiler check.
+
+- **Works today:** Lean checks a proof about the contract source, whoever wrote it. A script compares selected circuits with their source.
+- **Still an aim:** one contract taken through every step, with this comparison inside the compiler.
+
+![Eight compiler stages, each marked Proved, Checked after or Tested.](docs/assets/compiler.svg)
 
 ## The main theorem
 
-No proof covers the whole compiler. Instead, a check reads the finished circuit file and compares it with the contract. The theorem [`iff_source`](proofs/EffectCallExact.lean) says what it means when the check passes:
+No proof covers the whole compiler. A check compares a finished circuit with the contract. The theorem [`iff_source`](proofs/EffectCallExact.lean) says what a pass means:
 
 ```lean
 theorem iff_source (checked : check decls call circuit = Bool.true)
@@ -23,11 +31,11 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-The circuit accepts exactly the calls that the typed contract accepts, whatever values a prover chooses. "Accepts" refers to our Lean model of ZKIR and the ledger, not to Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints, and a weaker form on two more. [Terms and assumptions](docs/compiler.md#the-main-theorem)
+Under these assumptions, the circuit has a satisfying witness whose ledger instructions run exactly when a typed contract call succeeds with the same inputs, next state, events and returned values. "Accepted" refers to our Lean model of ZKIR and the ledger, not Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints, and a weaker form on two more. [Terms and assumptions](docs/compiler.md#the-main-theorem)
 
 ## One example
 
-This circuit takes two private 8-bit numbers and a public sum. It accepts only when the sum is right.
+This circuit takes two private 8-bit numbers and a public sum. It accepts only the right sum.
 
 ```lean
 noctium_circuit boundedRelation where
@@ -40,14 +48,11 @@ noctium_circuit boundedRelation where
 end
 ```
 
-The [whole file](examples/BoundedScalars.lean) adds a contract that writes the result to the ledger. [More examples](examples/README.md)
+[Whole file](examples/BoundedScalars.lean) · [More examples](examples/README.md)
 
 ## Build it
 
-1. Install Git and [elan](https://github.com/leanprover/elan#installation). Elan installs the right Lean version.
-2. Get the source.
-3. Build the compiler.
-4. Compile the example.
+Install Git and [elan](https://github.com/leanprover/elan#installation), which installs Lean. Then:
 
 ```sh
 git clone https://github.com/awjreynolds/noctium.git
@@ -56,18 +61,15 @@ lake build
 lake exe noctium compile examples/BoundedScalars.lean --output build/bounded
 ```
 
-The folder `build/bounded` then holds the circuits, the ledger plan and a list of the files. Compile only source that you trust, because Lean runs code while it compiles. Proofs and transactions also need the [Rust client](docs/development/native-client.md).
+The folder `build/bounded` then holds the circuits and the ledger plan. Compile only source that you trust: Lean runs its code. Transaction proofs need the [Rust client](docs/development/native-client.md).
 
 ## Limits
 
-- The whole-call check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). The [owner token of the guide](docs/guide/owner.md) passes the check.
-- The main theorem is about our model of the ledger, which leaves out [gas and the stack limit](docs/trust.md#our-models-of-midnight).
+- The check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). Most of our example calls are outside it.
+- Our ledger model leaves out [gas and the stack limit](docs/trust.md#our-models-of-midnight).
 - Nothing proves that the typed contract says what the text says.
-- Midnight's prover, hash functions and ledger are assumed to work.
-- Noctium uses [40 of 44 current ZKIR instructions](docs/compatibility/comparison.md#pinned-zkir-4-instruction-inventory). The other four check proofs inside a circuit.
-- 0 of [220 listed capabilities](docs/compatibility/native-220.md) have accepted evidence for the current target. Earlier results must be repeated first.
-- Swift, Kotlin and C/C++ hosts are [paused](docs/development/paused-hosts.md). Rust and [TypeScript](docs/development/web-witness-sdk.md) hosts are active.
+- The local node runs an older ledger than the target.
+- 0 of [220 listed requirements](docs/compatibility/native-220.md) have accepted evidence for the target. This counts evidence, not failed tests.
+- Rust is the working host. [TypeScript](docs/development/web-witness-sdk.md) needs new live runs. Swift, Kotlin and C/C++ hosts are [paused](docs/development/paused-hosts.md).
 
-## Read on
-
-[Main theorems](docs/proofs.md) · [Roadmap](docs/ROADMAP.md) · [Comparison with Compact](docs/compatibility/comparison.md) · [Contribute](CONTRIBUTING.md) · [Report a security problem](SECURITY.md) · [MIT license](LICENSE)
+[Main theorems](docs/proofs.md) · [Comparison with Compact](docs/compatibility/comparison.md) · [Contribute](CONTRIBUTING.md) · [Report a security problem](SECURITY.md) · [MIT license](LICENSE)

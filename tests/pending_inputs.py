@@ -7,6 +7,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "b71952b888f4c54958cf90e662497869383a73ec"
+BEFORE_SHARED_CONTRACTS = "3354c8b7ed3e087283f17368cc45eeb39e232bb0"
 
 
 def test_input(owner, name, pin):
@@ -17,11 +18,20 @@ def test_input(owner, name, pin):
     item, = [entry for entry in inventory["pending"] if entry["record"] == owner]
     if hashlib.sha256((ROOT / owner).read_bytes()).hexdigest() != item["digest"]:
         raise ValueError(f"changed pending record: {owner}")
-    previous = subprocess.check_output(["git", "show", f"{BASE}:{name}"], cwd=ROOT)
-    if hashlib.sha256(previous).hexdigest() != pin:
-        raise ValueError(f"{name}: published input differs from the retained pin")
+    previous = published(name, pin)
     print(f"{owner}: {name} needs evidence from {item['step']}. Testing historical rejection only.")
     return previous
+
+
+def published(name, pin):
+    places = [(BASE, name)]
+    if name.startswith("contracts/"):
+        places = [(commit, name.replace("contracts/", "tests/", 1)) for commit in (BASE, BEFORE_SHARED_CONTRACTS)]
+    for commit, path in places:
+        data = subprocess.check_output(["git", "show", f"{commit}:{path}"], cwd=ROOT)
+        if hashlib.sha256(data).hexdigest() == pin:
+            return data
+    raise ValueError(f"{name}: published input differs from the retained pin")
 
 
 def historical_receipt(name):

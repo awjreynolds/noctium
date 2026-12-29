@@ -807,7 +807,7 @@ post-states and detached proofs. The test supplies both children an agreed
 synthetic opening outside the public exchange. Swapping the proof slots fails
 before submission.
 
-Both finalized states match the proof owners' checked transitions. Independent certification of both deployed operations remains in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
+Both finalized states match the proof owners' checked transitions. Both deployed operations have no independent certification. The [composition evidence](composition-evidence.md) lists what is shown for pairs.
 
 The current [funded observer](../../scripts/proofs/native/receipts.rs)
 reads the two submitted calls in order from the sealed transaction.

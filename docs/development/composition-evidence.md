@@ -1,4 +1,4 @@
-# Cross-contract evidence for issue 105
+# Cross-contract evidence
 
 ## What Lean proves
 

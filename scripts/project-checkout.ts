@@ -6,6 +6,5 @@ function metadata(script: string, ...args: string[]) {
   return JSON.parse(execFileSync("python3", ["-B", join(scripts, script), ...args], { encoding: "utf8" }))
 }
 
-export function checkout(target: string) {
-  return { pins: metadata("project_pins.py"), compilerDigest: metadata("compiler_identity.py", "built", target).compilerDigest }
-}
+export const checkoutPins = () => metadata("project_pins.py")
+export const checkoutCompiler = (target: string) => metadata("compiler_identity.py", "built", target).compilerDigest

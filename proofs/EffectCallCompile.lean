@@ -5,7 +5,7 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint)
 
 /-- The instructions of one effect, its read and the operands that it evaluates. -/
 structure Piece where
@@ -61,7 +61,7 @@ def Rep.operand : Rep → Option Operand
   | .field a => some a
   | _ => none
 
-def loadScalar (steps : List Step) (decls : List StateDecl) (name dst : String) (r : Reach)
+def loadScalar (steps : List Constraint) (decls : List StateDecl) (name dst : String) (r : Reach)
     (used : Cells) (ty : Ty) : Option Piece := do
   let (i, s) ← place decls name r used.tys
   guard (s = .scalar ty)
@@ -69,7 +69,7 @@ def loadScalar (steps : List Step) (decls : List StateDecl) (name dst : String) 
   let c ← cellOf ty got.rep
   return ⟨some got, used, load (slotSym i :: used.cells) [.popeq Bool.false c]⟩
 
-def loadMember (steps : List Step) (decls : List StateDecl) (name dst : String) (r : Reach)
+def loadMember (steps : List Constraint) (decls : List StateDecl) (name dst : String) (r : Reach)
     (used : Cells) : Option Piece := do
   let (i, _) ← place decls name r used.tys
   guard (used.cells ≠ [])
@@ -80,7 +80,7 @@ def loadMember (steps : List Step) (decls : List StateDecl) (name dst : String) 
   return ⟨some got, used, load full.dropLast
     [.push Bool.false last, .member, .popeq Bool.false (bitSym a)]⟩
 
-def loadSize (steps : List Step) (decls : List StateDecl) (name dst : String) (used : Cells) :
+def loadSize (steps : List Constraint) (decls : List StateDecl) (name dst : String) (used : Cells) :
     Option Piece := do
   let (i, s) ← place decls name .whole used.tys
   guard (s matches .map ..)
@@ -88,7 +88,7 @@ def loadSize (steps : List Step) (decls : List StateDecl) (name dst : String) (u
   let a ← Rep.operand got.rep
   return ⟨some got, used, load (slotSym i :: used.cells) [.size, .popeq Bool.false (countSym a)]⟩
 
-def loadEmpty (steps : List Step) (decls : List StateDecl) (name dst : String) (used : Cells) :
+def loadEmpty (steps : List Constraint) (decls : List StateDecl) (name dst : String) (used : Cells) :
     Option Piece := do
   let (i, s) ← place decls name .whole used.tys
   guard (s matches .map ..)
@@ -97,7 +97,7 @@ def loadEmpty (steps : List Step) (decls : List StateDecl) (name dst : String) (
   return ⟨some got, used, load (slotSym i :: used.cells)
     [.size, .push Bool.false ⟨[scalar 8], [lit 0]⟩, .same, .popeq Bool.true (bitSym a)]⟩
 
-def loadCount (steps : List Step) (decls : List StateDecl) (name dst : String) (used : Cells) :
+def loadCount (steps : List Constraint) (decls : List StateDecl) (name dst : String) (used : Cells) :
     Option Piece := do
   let (i, s) ← place decls name .tree used.tys
   guard (s = .counter)
@@ -106,7 +106,7 @@ def loadCount (steps : List Step) (decls : List StateDecl) (name dst : String) (
   return ⟨some got, used, load (slotSym i :: used.cells) [.popeq Bool.false (countSym a)]⟩
 
 /-- Compare a count with a located limit. -/
-def loadLess (steps : List Step) (decls : List StateDecl) (name dst : String) (used : Cells)
+def loadLess (steps : List Constraint) (decls : List StateDecl) (name dst : String) (used : Cells)
     (limit : Operand) (more : Cells) : Option Piece := do
   let (i, s) ← place decls name .tree used.tys
   guard (s = .counter)
@@ -119,7 +119,7 @@ def loadLess (steps : List Step) (decls : List StateDecl) (name dst : String) (u
 /-- The key of an item in a list node. -/
 def itemSym (i : Nat) : SymCell := ⟨[scalar 1], [lit i]⟩
 
-def loadLength (steps : List Step) (decls : List StateDecl) (name dst : String) (used : Cells) :
+def loadLength (steps : List Constraint) (decls : List StateDecl) (name dst : String) (used : Cells) :
     Option Piece := do
   let (i, s) ← place decls name .tree used.tys
   guard (s matches .list ..)
@@ -136,13 +136,13 @@ def timeSyms (before : _root_.Bool) (limit a : Operand) : List Sym :=
   else [.push Bool.false (countSym limit), .copy 3, .index Bool.false [itemSym 2]]) ++
     [.less, .popeq Bool.false (bitSym a)]
 
-def loadTime (steps : List Step) (dst : String) (before : _root_.Bool) (limit : Operand)
+def loadTime (steps : List Constraint) (dst : String) (before : _root_.Bool) (limit : Operand)
     (more : Cells) : Option Piece := do
   let got ← readOf steps dst .bool
   let a ← Rep.operand got.rep
   return ⟨some got, more, timeSyms before limit a⟩
 
-def loadAddress (steps : List Step) (dst : String) : Option Piece := do
+def loadAddress (steps : List Constraint) (dst : String) : Option Piece := do
   let got ← readOf steps dst (.bytes 32)
   let c ← cellOf (.bytes 32) got.rep
   return ⟨some got, {}, [.copy 2, .index Bool.false [itemSym 0], .popeq Bool.false c]⟩
@@ -201,7 +201,7 @@ def dropKey (decls : List StateDecl) (name : String) (r : Reach) (used : Cells) 
   return ⟨none, used, syms⟩
 
 /-- The rows and instructions of one effect. An effect that has none is not supported. -/
-def compileEffect (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
+def compileEffect (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) :
     Effect → Option Piece
   | .readCell name dst ty => loadScalar steps decls name dst .cell {} ty
   | .readMap name dst _ ty key => do
@@ -280,8 +280,8 @@ def compileEffect (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
   | .require condition => do
     let f ← locate steps fuel Γ condition
     let a ← Rep.operand f.rep
-    guard (instr (.assert a) ∈ steps)
-    return ⟨none, { rows := instr (.assert a) :: f.rows, bits := a :: f.bits }, []⟩
+    guard (Constraint.assert a ∈ steps)
+    return ⟨none, { rows := (.assert a) :: f.rows, bits := a :: f.bits }, []⟩
   | _ => none
 
 /-- The effects that read the query context. -/

@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use transient_crypto::proofs::ProofPreimage;
 
 pub struct Execution {
-    pub(super) failed_assertion: Option<String>,
+    pub(super) failed_assertion: Option<crate::plan::diagnostics::AssertionDiagnostic>,
     shielded_actions: Vec<ShieldedAction>,
     pub program: Program,
     /// Exact source schedule returned by the checked native Impact groups.
@@ -53,9 +53,16 @@ pub struct Execution {
 }
 
 impl Execution {
+    #[cfg(any(test, feature = "localnet"))]
+    pub(crate) fn failed_assertion_message(self) -> Option<String> {
+        self.failed_assertion.map(|diagnostic| diagnostic.message)
+    }
+
     #[cfg(test)]
-    pub(crate) fn failed_assertion(self) -> Option<String> {
+    pub(crate) fn failed_assertion(&self) -> Option<String> {
         self.failed_assertion
+            .as_ref()
+            .map(|diagnostic| diagnostic.describe())
     }
 
     /// Coins that the call spends and creates, in execution order.

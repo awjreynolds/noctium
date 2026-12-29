@@ -91,11 +91,11 @@ private theorem writes_shape : approveEntry.effects.zipIdx =
 
 private theorem composite_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (name : String) (keys : List PathKey) (ty : Types.CompositeType) (fields : List LedgerFieldExpr) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx
+    runGuardedEffectStep ctx
       env state (.writeCompositePath name keys ty fields) none =
       runEffectWithEnv ctx (.writeCompositePath name keys ty fields)
         env state := by
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
+  exact runGuardedEffectStep_unguarded _ _ _ _
 
 private theorem last_writes (ctx : EvalContext) (env finalEnv : EvalEnv)
     (state next : LedgerState)
@@ -115,9 +115,9 @@ private theorem last_writes (ctx : EvalContext) (env finalEnv : EvalEnv)
   obtain ⟨⟨after, updated⟩, second, yielded⟩ := bind_ok stepping
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) ctx
+  change runGuardedEffectStep ctx
     env state balanceWrite none = _ at first
-  change (mint_semantics_helper% runGuardedEffectStep) ctx
+  change runGuardedEffectStep ctx
     middle ledger approveWrite none = _ at second
   unfold balanceWrite at first
   unfold approveWrite at second

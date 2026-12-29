@@ -106,7 +106,7 @@ private theorem input_before_records {ctx : EvalContext} {env : EvalEnv} {state 
 private theorem account_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line column : Nat} {account : List Nat} {path : List Value}
     (input : env.lookup "accountId" = some (.bytes 32 account))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (burnAccountPath line column) =
+    (success : evaluatePath ctx env (burnAccountPath line column) =
       .ok path) :
     path = [.bytes 32 account] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
@@ -131,7 +131,7 @@ theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState
       (burnAccountPath line column) recordType destinations) env state = .ok (e, s)) :
     ∃ entries fields added, state.trees.lookup name = some (.map entries) ∧
       entries.lookup (.bytes 32 account) = some (.composite recordType fields) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations fields
+      checkedRecordBindings ctx destinations fields
         s!"nested composite state type mismatch '{name}'"
         s!"noncanonical nested composite value '{name}'" = .ok added ∧
       e = env ++ added ∧ s = state := by
@@ -143,7 +143,7 @@ theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 account] =
+  have lookup : treeLookup (.map entries) [.bytes 32 account] =
       entries.lookup (.bytes 32 account) := by
     change (entries.lookup (.bytes 32 account)).bind some = _
     simp

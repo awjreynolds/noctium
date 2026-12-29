@@ -75,3 +75,7 @@ class LanguageReferenceTests(unittest.TestCase):
                         changed[index] = original - {name} | replacement
                         with self.assertRaisesRegex(ValueError, "Review whole-call coverage for"):
                             check(*changed)
+
+
+if __name__ == "__main__":
+    unittest.main()

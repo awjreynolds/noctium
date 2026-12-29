@@ -131,7 +131,7 @@ mkdir -p "$scratch/node_modules/@midnightntwrk"
 ln -s "$COMPACT_RUNTIME" "$scratch/node_modules/@midnightntwrk/compact-runtime-v2"
 cp tests/compact/nested-map-size.mjs "$scratch/"
 node "$scratch/nested-map-size.mjs" "$("$COMPACTC" --version)" > "$scratch/compact.json"
-.lake/build/bin/noctium compile tests/NestedMapSize.lean \
+.lake/build/bin/noctium compile contracts/NestedMapSize.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_NESTED_MAP_SIZE_DIR="$scratch/native" \

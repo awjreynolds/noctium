@@ -11,12 +11,12 @@ esac
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/proof-workbench.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work"/{examples/openzeppelin,proofs,tests}
+mkdir -p "$work"/{examples/openzeppelin,proofs,contracts,tests}
 export LEAN_PATH="$work:${LEAN_PATH:-$(lake env printenv LEAN_PATH)}"
 
 # Build the selected source modules once. The CLI consumes their oleans.
 for file in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerification \
-    examples/openzeppelin/ConfidentialToken proofs/ConfidentialTokenTotalSupply tests/Verification; do
+    examples/openzeppelin/ConfidentialToken proofs/ConfidentialTokenTotalSupply contracts/Verification tests/Verification; do
   lean -o "$work/$file.olean" "$file.lean"
 done
 

@@ -106,7 +106,7 @@ theorem complete_cast_bool {sourceTy : Ty} (value : Expr sourceTy)
     have castValue : result = (number sourceType sourceValue != 0) := by
       rw [eval_cast_scalar ctx values value sourceType ScalarType.bool sourceValue valueEvaluation]
         at success
-      simp only [scalarCast] at success
+      simp only [ScalarNormalization.scalarCast] at success
       exact (Except.ok.inj success).symm
     have castAdmission : ScalarExpression (.cast .bool value) :=
       .cast value sourceType .bool admission

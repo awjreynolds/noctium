@@ -1,3 +1,4 @@
+pub use super::live_project;
 pub use super::store::DirectoryJournal;
 
 pub mod project_session {
@@ -153,6 +154,28 @@ mod tests {
             let name = format!("write-{}-{sequence}", std::process::id());
             fs::write(directory.0.join(name), b"private").unwrap();
         }
+        let protected = [
+            "write-recovery.json",
+            "write-0-1",
+            "write-01-2",
+            "write-1-02",
+            "write-1-2-3",
+            "write-+1-2",
+            "write-1-+2",
+            "write-4294967296-0",
+            "write-1-18446744073709551616",
+            "write-ABCDEF0123456789abcdef0123456788",
+            "write-abcdef0123456789abcdef012345678",
+            "write-abcdef0123456789abcdef01234567890",
+        ];
+        for name in protected {
+            fs::write(directory.0.join(name), b"host recovery").unwrap();
+        }
+        fs::write(
+            directory.0.join("write-abcdef0123456789abcdef0123456789"),
+            b"private",
+        )
+        .unwrap();
         fs::create_dir(directory.0.join("write-directory")).unwrap();
         fs::write(directory.0.join("notes"), b"keep").unwrap();
         let (attempt, _) = prepared_driver_fixture();
@@ -162,6 +185,10 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
             .collect();
+        for name in protected {
+            assert_eq!(fs::read(directory.0.join(name)).unwrap(), b"host recovery");
+        }
+        names.retain(|name| !protected.contains(&name.as_str()));
         names.sort();
         assert_eq!(names, ["lock", "notes", "state.json", "write-directory"]);
     }

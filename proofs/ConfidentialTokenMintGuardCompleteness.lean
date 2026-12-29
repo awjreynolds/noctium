@@ -19,7 +19,7 @@ private def initCheck := Effect.require (.eq (.ref "isInitialized") (.bool Bool.
 private abbrev guardedPrefixStep (ctx : EvalContext) :
     (Effect × Nat) → Frame → Except String (ForInStep Frame) := fun item current => do
   let guard := mintPrefixGuards[item.2]?.getD none
-  let (updatedEnv, updatedState) ← (mint_semantics_helper% runGuardedEffectStep) ctx
+  let (updatedEnv, updatedState) ← runGuardedEffectStep ctx
     current.1 current.2 item.1 guard
   pure (ForInStep.yield (updatedEnv, updatedState))
 

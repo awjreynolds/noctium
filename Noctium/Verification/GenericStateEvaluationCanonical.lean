@@ -7,7 +7,7 @@ open ScalarNormalization
 private theorem scalarCast_canonical (ctx : EvalContext)
     {target : Ty} (targetType : ScalarType target) (number : Nat)
     (value : target.Denote) (modulus : ctx.modulus = Field.modulus)
-    (evaluated : scalarCast ctx target targetType number = .ok value) :
+    (evaluated : ScalarNormalization.scalarCast ctx target targetType number = .ok value) :
     Canonical target value := by
   cases targetType with
   | native =>
@@ -232,7 +232,7 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
         simp [Expr.eval, leftEval, rightEval, bind, Bind.bind, Except.bind] at evaluated
       | ok rightValue =>
         simp only [Expr.eval, leftEval, rightEval, bind, Bind.bind, Except.bind] at evaluated
-        change scalarCast ctx _ (.uint (leftMaximum + rightMaximum))
+        change ScalarNormalization.scalarCast ctx _ (.uint (leftMaximum + rightMaximum))
           (leftValue + rightValue) = .ok value at evaluated
         exact scalarCast_canonical ctx (.uint (leftMaximum + rightMaximum))
           (leftValue + rightValue) value modulus evaluated
@@ -252,7 +252,7 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
           · exact underflow
         simp only [Expr.eval, leftEval, rightEval, noUnderflow, bind, Bind.bind,
           Except.bind] at evaluated
-        change scalarCast ctx _ (.uint leftMaximum) (leftValue - rightValue) =
+        change ScalarNormalization.scalarCast ctx _ (.uint leftMaximum) (leftValue - rightValue) =
           .ok value at evaluated
         exact scalarCast_canonical ctx (.uint leftMaximum)
           (leftValue - rightValue) value modulus evaluated
@@ -266,7 +266,7 @@ theorem expression_eval_canonical (ctx : EvalContext) (env : EvalEnv)
         simp [Expr.eval, leftEval, rightEval, bind, Bind.bind, Except.bind] at evaluated
       | ok rightValue =>
         simp only [Expr.eval, leftEval, rightEval, bind, Bind.bind, Except.bind] at evaluated
-        change scalarCast ctx _ (.uint (leftMaximum * rightMaximum))
+        change ScalarNormalization.scalarCast ctx _ (.uint (leftMaximum * rightMaximum))
           (leftValue * rightValue) = .ok value at evaluated
         exact scalarCast_canonical ctx (.uint (leftMaximum * rightMaximum))
           (leftValue * rightValue) value modulus evaluated

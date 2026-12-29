@@ -8,16 +8,16 @@ open Noctium
 theorem mint_path_recipient (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan)
     (recipient : List Nat) (keys : List Value)
     (input : env.lookup "recipient" = some (.bytes 32 recipient))
-    (evaluated : (mint_semantics_helper% evaluatePath) ctx env
+    (evaluated : evaluatePath ctx env
       [.mk (.bytes 32) (.disclose span (.ref "recipient"))] = .ok keys) :
     keys = [.bytes 32 recipient] := by
   change ([_].mapM (fun key : PathKey => match key with
     | .mk ty expression => do
       let value ← expression.eval ctx env
-      if !(mint_semantics_helper% canonical) ctx ty value then throw "noncanonical nested map key"
+      if !Noctium.canonical ctx ty value then throw "noncanonical nested map key"
       pure (Value.pack ty value))) = (Except.ok keys : Except String _) at evaluated
   cases valid : (32 == 32 && recipient.length == 32 && recipient.all (· ≤ 255)) <;>
-    cases flag : (mint_semantics_helper% canonical) ctx (.bytes 32) recipient <;>
+    cases flag : Noctium.canonical ctx (.bytes 32) recipient <;>
     simp only [List.mapM_cons, List.mapM_nil, Expr.eval, input, Value.as, valid, flag,
       pure_bind, ite_true, ite_false, _root_.Bool.false_eq_true, _root_.Bool.not_true,
       _root_.Bool.not_false] at evaluated <;>
@@ -27,15 +27,15 @@ theorem mint_path_recipient (ctx : EvalContext) (env : EvalEnv) (span : SourceSp
 /-- The successful field evaluator returns exactly its named native input. -/
 theorem mint_native_leaf (ctx : EvalContext) (env : EvalEnv) (name : String)
     (n : Nat) (leaf : Value) (input : env.lookup name = some (.native n))
-    (evaluated : (mint_semantics_helper% evalLedgerField) ctx env
+    (evaluated : evalLedgerField ctx env
       (.mk .native (.ref name)) = .ok leaf) :
     leaf = .native n := by
   change (do
       let value ← (Expr.ref name : Expr .native).eval ctx env
-      unless (mint_semantics_helper% canonical) ctx .native value do
+      unless Noctium.canonical ctx .native value do
         throw "noncanonical ledger record field"
       pure (Value.pack .native value)) = (Except.ok leaf : Except String _) at evaluated
-  cases flag : (mint_semantics_helper% canonical) ctx .native n <;>
+  cases flag : Noctium.canonical ctx .native n <;>
     simp only [Expr.eval, input, Value.as, flag, pure_bind, ite_true, ite_false,
       _root_.Bool.false_eq_true, _root_.Bool.not_true, _root_.Bool.not_false] at evaluated <;>
     cases evaluated
@@ -155,17 +155,17 @@ private theorem pending_counterReset_active_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
     (name : String) (keys : List PathKey) (notPending : name ≠ "pending")
     (preserved : beforePending env state current)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx current.1 current.2
+    (success : runGuardedActiveEffect ctx current.1 current.2
       (.counterReset name keys) = .ok result) :
     beforePending env state result := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx current.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : current.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases updated : (mint_semantics_helper% treeSet) root evaluated
+      cases updated : treeSet root evaluated
           (.scalar (.uint (2 ^ 64 - 1) 0)) with
       | none => simp [path, rootLookup, updated, Except.bind,
           Bind.bind] at success
@@ -178,17 +178,17 @@ private theorem pending_listReset_active_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
     (name : String) (keys : List PathKey) (notPending : name ≠ "pending")
     (preserved : beforePending env state current)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx current.1 current.2
+    (success : runGuardedActiveEffect ctx current.1 current.2
       (.listReset name keys) = .ok result) :
     beforePending env state result := by
-  mint_unfold_semantics runGuardedActiveEffect
-  cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+  unfold runGuardedActiveEffect runEffectWithEnv at *
+  cases path : evaluatePath ctx current.1 keys with
   | error message => simp [path, Except.bind, Bind.bind] at success
   | ok evaluated =>
     cases rootLookup : current.2.trees.lookup name with
     | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
     | some root =>
-      cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+      cases updated : treeSet root evaluated (.list []) with
       | none => simp [path, rootLookup, updated, Except.bind,
           Bind.bind] at success
       | some nextTree =>
@@ -200,11 +200,11 @@ private theorem pending_counterReset_some_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
     (name : String) (keys : List PathKey) (guard : Expr .bool)
     (notPending : name ≠ "pending") (preserved : beforePending env state current)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx current.1 current.2
+    (success : runGuardedEffectStep ctx current.1 current.2
       (.counterReset name keys) (some guard) = .ok result) :
     beforePending env state result := by
-  mint_unfold_semantics runGuardedEffectStep
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedEffectStep at *
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   dsimp only at success
   repeat' first
     | (cases success; exact preserved)
@@ -219,11 +219,11 @@ private theorem pending_listReset_some_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
     (name : String) (keys : List PathKey) (guard : Expr .bool)
     (notPending : name ≠ "pending") (preserved : beforePending env state current)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx current.1 current.2
+    (success : runGuardedEffectStep ctx current.1 current.2
       (.listReset name keys) (some guard) = .ok result) :
     beforePending env state result := by
-  mint_unfold_semantics runGuardedEffectStep
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedEffectStep at *
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   dsimp only at success
   repeat' first
     | (cases success; exact preserved)
@@ -250,7 +250,7 @@ private def pendingWrite : Effect :=
 
 private theorem pending_write_active_success (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (result : PendingFrame)
-    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx env state pendingWrite =
+    (success : runGuardedActiveEffect ctx env state pendingWrite =
       .ok result) :
     runEffectWithEnv ctx pendingWrite env state = .ok result :=
   success
@@ -338,9 +338,9 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
         obtain ⟨frame, stepSuccess, frameIsNext⟩ := pending_map_success _ stepped
         cases frameIsNext
         refine ⟨frame, rfl, ?_⟩
-        try (rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at stepSuccess)
-        try mint_unfold_semantics runGuardedEffectStep
-        mint_unfold_semantics runGuardedActiveEffect
+        try (rw [runGuardedEffectStep_unguarded] at stepSuccess)
+        try unfold runGuardedEffectStep at *
+        unfold runGuardedActiveEffect runEffectWithEnv at *
         dsimp only at stepSuccess
         repeat' first
           | mint_peel_success stepSuccess
@@ -356,9 +356,9 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
               Bind.bind, Except.bind, Pure.pure, Except.pure])
     )
   refine ⟨mid, kept, ?_⟩
-  have reached : (mint_semantics_helper% runGuardedEffectStep) ctx mid.1 mid.2
+  have reached : runGuardedEffectStep ctx mid.1 mid.2
       pendingWrite none = .ok (env', state') := by
-    cases runnerValue : (mint_semantics_helper% runGuardedEffectStep) ctx mid.1 mid.2
+    cases runnerValue : runGuardedEffectStep ctx mid.1 mid.2
         pendingWrite none with
     | error message =>
       simp only [List.forIn_cons, List.forIn_nil, pendingUnguarded, runnerValue,
@@ -370,7 +370,7 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
       cases last
       cases frame
       rfl
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at reached
+  rw [runGuardedEffectStep_unguarded] at reached
   exact pending_write_active_success ctx mid.1 mid.2 (env', state') reached
 
 /-- Peel one supplied native output from a successful ledger record evaluation. -/
@@ -378,15 +378,15 @@ theorem mint_native_cons (ctx : EvalContext) (env : EvalEnv) (name : String)
     (n : Nat) (rest : List LedgerFieldExpr) (leaves : List Value)
     (input : env.lookup name = some (.native n))
     (evaluated : (LedgerFieldExpr.mk .native (.ref name) :: rest).mapM
-      ((mint_semantics_helper% evalLedgerField) ctx env) = .ok leaves) :
+      (evalLedgerField ctx env) = .ok leaves) :
     ∃ tail, leaves = .native n :: tail ∧
-      rest.mapM ((mint_semantics_helper% evalLedgerField) ctx env) = .ok tail := by
+      rest.mapM (evalLedgerField ctx env) = .ok tail := by
   rw [List.mapM_cons] at evaluated
-  cases head : (mint_semantics_helper% evalLedgerField) ctx env (.mk .native (.ref name)) with
+  cases head : evalLedgerField ctx env (.mk .native (.ref name)) with
   | error => rw [head] at evaluated; cases evaluated
   | ok leaf =>
     rw [head] at evaluated
-    cases tail : rest.mapM ((mint_semantics_helper% evalLedgerField) ctx env) with
+    cases tail : rest.mapM (evalLedgerField ctx env) with
     | error => simp [tail, Bind.bind, Except.bind] at evaluated
     | ok values =>
       refine ⟨values, ?_, rfl⟩
@@ -400,7 +400,7 @@ def mintPendingCiphertext (c1x c1y c2x c2y : Nat) : LedgerValue :=
     [.native c1x, .native c1y, .native c2x, .native c2y]
 
 private theorem pending_root (root updated : LedgerValue) (key : Value) (payload : LedgerValue)
-    (written : (mint_semantics_helper% treeSet) root [key] payload = some updated) :
+    (written : treeSet root [key] payload = some updated) :
     ∃ entries, root = .map entries ∧ updated = .map (updateAssoc key payload entries) := by
   cases root <;> cases written
   exact ⟨_, rfl, rfl⟩

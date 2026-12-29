@@ -12,7 +12,7 @@ cd noctium
 lake build
 ```
 
-[How the compiler works](docs/compiler.md) shows the stages. Each top directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
+[How the compiler works](docs/compiler.md) shows the stages. Each top source directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
 
 ## Test
 
@@ -38,7 +38,9 @@ only Markdown or factory files skips this workflow. A separate workflow checks
 relative links on every PR.
 
 Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
-After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. A new digest without a run stays open. Every pull request checks this.
+After you change a pinned file, renew its digest with a passed run of the named step, or list it as open with `python3 -B scripts/pending_evidence.py --base main --hold 'REASON'`. Commit both `docs/compatibility/pin-runs.json` and the runner receipt under `docs/compatibility/pin-passes/` after `--renew`. Older checkpoints without receipts need a fresh run.
+
+Local renewal checks the log bytes against the checkpoint digest and requires the step’s completion line and a closed pass. The PR gate checks the step, pass result, log digest and commit against the separate receipt. It checks commit ancestry, the current pin set and the holders and pinned files against that revision, excluding declared step outputs from the file comparison. Missing or unverifiable renewals stay open. CI has no local log and does not repeat the run. The receipt is a contributor attestation. CI cannot authenticate the receipt, detect a coordinated forgery of both files or prove execution.
 Run `python3 -B scripts/refresh-evidence.py --dry` after you change a step or its programs. It starts every step without the work and names each fault.
 
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux
@@ -72,7 +74,7 @@ For build, CI and backlog maintenance, use the [engineering baseline](docs/resea
 
 ## Add an operation
 
-An operation passes through every stage, so it touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
+An operation on the ledger touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
 
 ```sh
 git grep -n counterLessThan -- Noctium runtime/src tests proofs
@@ -81,7 +83,7 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | Step | Where | What you add |
 | --- | --- | --- |
 | 1 | [IR/Effect.lean](Noctium/IR/Effect.lean) | The operation as a Lean value. Its type rules and refusals are in [EffectValidation](Noctium/IR/EffectValidation.lean) |
-| 2 | [Semantics.lean](Noctium/Semantics.lean) | What it does to the state |
+| 2 | [EffectStep.lean](Noctium/Semantics/EffectStep.lean) | What it does to the state |
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
 | 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |
 | 5 | [AppendEffect.lean](Noctium/Backend/Impact/AppendEffect.lean) | The ledger instructions. Their fields are in `FieldGroups.lean` beside it |
@@ -120,7 +122,7 @@ Keep secrets and private inputs out of pull requests. Report security issues thr
 | Lean authoring and compiler | [Architecture and boundaries](docs/designs/architecture.md), [example contracts](examples/README.md) and the matching [language implementation guide](docs/README.md#language-and-capability-references) |
 | Runtime, SDKs and private state | [Portable runtime](docs/designs/portable-runtime.md), [private-state lifecycle](docs/designs/private-state-lifecycle.md) and [native client](docs/development/native-client.md) |
 | Proof and release evidence | [Proof chain and reproduction](docs/README.md#follow-the-proof-chain), [proof registration](docs/development/proof-registration.md) and [native deployment audit](docs/development/private-claim-deployment-audit.md) |
-| Compiler proof and native conformance | [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
+| Compiler proof and native conformance | [Roadmap](docs/ROADMAP.md), [native inventory and target profiles](docs/compatibility/comparison.md) and [proof-linked conformance work](https://github.com/awjreynolds/noctium/issues/35) |
 
 If a behavior or boundary is unspecified, capture the decision and proposed acceptance check in a linked Wayfinder issue. Once agreed, record the design in `docs/designs/` when later tickets will depend on it. Link the implementation issue and its focused evidence back to the design.
 
@@ -174,7 +176,7 @@ from. Do not share that directory between checkouts. Cargo gives our crates the
 same name in every checkout and compares only file times, so it can run the
 library, tools and tests of another checkout without a message. The same holds
 for an unpacked `git archive`, whose files keep the time of the commit: build it
-in an empty target. A worktree's target takes about 5 to 8 GB and goes away with
+in an empty target. A worktree's target can take several GB and goes away with
 `git worktree remove`.
 
 For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before

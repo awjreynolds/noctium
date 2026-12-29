@@ -64,7 +64,7 @@ theorem execute (r : Frame) (balances : Accounts) (old total : Scalar)
   rw [← List.take_append_drop 3 (ops old total account xs), List.foldlM_append, supplyRead]
   rfl
 
-open ImpactScalarPrimitives (canonical unsignedBinary cast nativeLiteral scalarNumber?)
+open ImpactScalarPrimitives (unsignedBinary cast nativeLiteral scalarNumber?)
 
 structure Bindings (env : EvalEnv) (old cost : Nat) (account : List Nat)
     (a b c d : Scalar) : Prop where
@@ -98,7 +98,7 @@ theorem evaluate_suffix (modulus : ctx.modulus = Field.modulus)
     supply_fits _ (Nat.le_trans (Nat.sub_le old cost) bound)
   have slotFits : (NativeState.sized 1 (scalar 6)).Fits := by decide
   simp [suffix, instantiate, evaluate, fields, ConfidentialTokenMintImpactPlan.RecordKind.fields,
-    h.supply, h.amount, h.key, h.x, h.y, h.z, h.t, validated, valid, modulus, canonical,
+    h.supply, h.amount, h.key, h.x, h.y, h.z, h.t, validated, valid, modulus, ImpactScalarPrimitives.canonical,
     unsignedBinary, ImpactScalarPrimitives.cast, nativeLiteral, scalarNumber?, maxOk, bound, small, costSmall,
     finalSmall, Nat.le_trans enough bound, Nat.not_lt.mpr enough, Nat.le_trans (Nat.sub_le old cost) bound,
     show old ≤ uint128Max + cost by omega, show 0 < Field.modulus by decide,

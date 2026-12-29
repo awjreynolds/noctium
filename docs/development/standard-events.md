@@ -77,6 +77,8 @@ The same full-width payload digests passed with each layout. [Public byte inputs
 
 The funded Ledger 10 localnet finalized the catalog deployment at block 7 and the proved call at block 10. Both helper calls also finalized on Ledger 10. Replay of the exact accepted transaction checked the ordered version 1 logs and their payload bytes. The active call emitted `Paused`, `ShieldedSpend` with the 32-byte nullifier, and `Unpaused`. The inactive call emitted `Paused` and `Unpaused`. The pinned Compact and fresh Noctium checks reject 31- and 33-byte nullifiers. Fresh `logHelperSpend` output matches the archived ZKIR and Impact plan hashes. [Finalized helper receipts](../../tests/standard-helper-event-localnet-evidence.json)
 
+The current `logHelperSpend` Impact plan differs from the finalized receipt. All five native event tests pass, but the offline comparison stops at the plan digest. `C-EVENT-EMIT` needs fresh localnet evidence (R9b) and delivery checks (R9d-Standard).
+
 The offline comparison reads the committed receipt of the helper run, a fixture that the same program copied from that receipt, and freshly compiled `logHelperSpend` artifacts. It checks the source, Impact plan and ZKIR digests against the receipt, then compares the transaction ID, block hash, height, event tag, order, width and full payload digest of the copy with the receipt. Six altered copies are refused: a changed nullifier byte, a wrong transaction ID, a wrong block hash, a wrong height, reordered logs and another compiler digest. It reads no node and no indexer, so it is no evidence of a delivery.
 
 ```sh

@@ -22,7 +22,7 @@ BASE = "https://awjreynolds.github.io/noctium/"
 SOURCE = "https://github.com/awjreynolds/noctium"
 NAV = {"start": "Docs", "how-it-works": "How it works", "examples": "Examples", "guarantees": "Guarantees", "roadmap": "Roadmap"}
 STATUS = "Research preview · Local net only · No audit"
-NOTICE = "There is no public download yet."
+NOTICE = "No release has been published"
 OLD_PAGES = ("start", "language", "examples", "proof", "guarantees", "roadmap", "audit", "clients",
              "compact", "agents")
 OLD_FILES = ("index.html", "llms.txt", "LICENSE.txt", "FirstProof.lean", "assets/main.css",
@@ -88,7 +88,8 @@ def home(counts):
     return Template((SITE / "home.html").read_text()).substitute(
         ICONS, accepted=counts["accepted"],
         qualification="." if counts["accepted"] else (
-            ", because the earlier test runs used older code or older Midnight versions. A refresh comes next."),
+            ", because none has accepted evidence for the current code and Midnight versions. "
+            "This counts evidence, not failed tests."),
         source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
 
 
@@ -129,8 +130,8 @@ def sources(counts=None):
     pages["index"] = home(counts)
     pages["guarantees"] = Template(pages["guarantees"]).substitute(
         counts, qualification="" if counts["accepted"] else (
-            "This does not mean that nothing works. It means that no result is recent enough to count. "
-            "The code and the target changed after the earlier runs."))
+            "This does not mean that nothing works. It means that no row has accepted evidence for the "
+            "current code and Midnight versions. It is not a count of failed tests."))
     return pages, commands
 
 
@@ -256,7 +257,7 @@ def article(name, body):
 
 def layout(name, body, ids, versions):
     root = "./" if name == "index" else "../"
-    title = "Noctium · Prove what your contracts do" if name == "index" else f"{PAGES[name][0]} · Noctium"
+    title = "Noctium · Prove rules about your contracts" if name == "index" else f"{PAGES[name][0]} · Noctium"
     first = re.sub("<[^>]+>", "", re.search(r"<p>(.*?)</p>", body, re.S)[1])
     description = re.match(r".{0,200}[.?!:](?=\s|$)|.{0,200}", unescape(first), re.S)[0]
     nav = "".join(f'<a href="{root}{key}/"{" class=\"on\"" if key == name else ""}>{label}</a>'
@@ -289,7 +290,7 @@ def check_wording(name, html, counts=None):
     if match := PAUSED.search(active):
         raise ValueError(f"paused host shown as active on {name}: {match[0]}")
     if name in ("index.html", "start/index.html") and NOTICE not in html.split("<code>", 1)[0]:
-        raise ValueError(f"missing no-download notice before code on {name}")
+        raise ValueError(f"missing no-release notice before code on {name}")
 
 
 def check_source_link(name, href):
@@ -395,7 +396,7 @@ def render(counts=None):
         {name: re.sub(r"\]\([^)]+\)", "]", page) for name, page in linked.items()})
     versions = {key: fingerprint(files[f"assets/{name}"])[:8]
                 for key, name in (("css", "main.css"), ("js", "site.js"), ("index", "search.js"))}
-    listing = [f"# Noctium\n\n{STATUS}. {NOTICE}\nRead guarantees and limits before you rely on a result.\n"]
+    listing = [f"# Noctium\n\n{STATUS}. {NOTICE}.\nRead guarantees and limits before you rely on a result.\n"]
     for name, page in linked.items():
         if name == "index":
             files["index.html"] = layout(name, page, claims_by_page[name], versions)

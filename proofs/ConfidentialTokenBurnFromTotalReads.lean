@@ -36,7 +36,7 @@ theorem plain {effect : Effect} {n : Nat} (_kind : simple effect = Bool.true)
       runEffectWithEnv ctx effect env state := by
   unfold step
   rw [unguarded]
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
+  exact runGuardedEffectStep_unguarded ctx env state effect
 
 def ownerPath (line column : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩
@@ -50,10 +50,10 @@ private theorem key_step {name : String} {addr : List Nat} {span : SourceSpan}
     (valid : ValidDigest addr) (found : env.lookup name = some (.bytes 32 addr)) :
     (do
       let value ← (Expr.disclose span (.ref name) : Expr (.bytes 32)).eval ctx env
-      if !(mint_semantics_helper% canonical) ctx (.bytes 32) value then
+      if !Noctium.canonical ctx (.bytes 32) value then
         throw "noncanonical nested map key"
       pure (Value.pack (.bytes 32) value) : Except String Value) = .ok (.bytes 32 addr) := by
-  have accepted : (mint_semantics_helper% canonical) ctx (.bytes 32) addr = Bool.true := by
+  have accepted : Noctium.canonical ctx (.bytes 32) addr = Bool.true := by
     rw [canonical_eq]
     exact ConfidentialTokenMintBalanceConstruction.valid_digest valid
   have value : (Expr.disclose span (.ref name) : Expr (.bytes 32)).eval ctx env = .ok addr := by
@@ -65,32 +65,32 @@ private theorem key_step {name : String} {addr : List Nat} {span : SourceSpan}
 
 theorem owner_eval (valid : ValidDigest owner)
     (found : env.lookup "fromAddress" = some (.bytes 32 owner)) (l c : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (ownerPath l c) = .ok [.bytes 32 owner] := by
-  mint_unfold_semantics evaluatePath
+    evaluatePath ctx env (ownerPath l c) = .ok [.bytes 32 owner] := by
+  unfold evaluatePath at *
   simp only [ownerPath, List.mapM_cons, List.mapM_nil, key_step valid found]
   rfl
 
 theorem spender_eval (valid : ValidDigest spender)
     (found : env.lookup "spenderId" = some (.bytes 32 spender)) (l c : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (spenderPath l c) =
+    evaluatePath ctx env (spenderPath l c) =
       .ok [.bytes 32 spender] := by
-  mint_unfold_semantics evaluatePath
+  unfold evaluatePath at *
   simp only [spenderPath, List.mapM_cons, List.mapM_nil, key_step valid found]
   rfl
 
 theorem pair_eval (vo : ValidDigest owner) (vs : ValidDigest spender)
     (o : env.lookup "fromAddress" = some (.bytes 32 owner))
     (s : env.lookup "spenderId" = some (.bytes 32 spender)) (l c d : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (escrowPath l c d) =
+    evaluatePath ctx env (escrowPath l c d) =
       .ok [.bytes 32 owner, .bytes 32 spender] := by
-  mint_unfold_semantics evaluatePath
+  unfold evaluatePath at *
   simp only [escrowPath, List.mapM_cons, List.mapM_nil, key_step vo o, key_step vs s]
   rfl
 
 theorem member_ok {name dst : String} {keys : List PathKey} {present : _root_.Bool}
-    (at_ : (mint_semantics_helper% evaluatePath) ctx env keys = .ok path)
+    (at_ : evaluatePath ctx env keys = .ok path)
     (found : state.trees.lookup name = some root)
-    (mem : (mint_semantics_helper% treeMember) root path = .ok present) :
+    (mem : treeMember root path = .ok present) :
     runEffectWithEnv ctx (.memberPath name dst keys) env state =
       .ok ((dst, .bool present) :: env, state) := by
   simp only [runEffectWithEnv, at_, found, mem, Bind.bind, Except.bind]
@@ -98,7 +98,7 @@ theorem member_ok {name dst : String} {keys : List PathKey} {present : _root_.Bo
 
 private theorem bind_record (modulus : ctx.modulus = Field.modulus)
     (xs : List (String × Scalar)) (te ce : String) :
-    (mint_semantics_helper% checkedRecordBindings) ctx (xs.map fun x => (x.1, .native))
+    checkedRecordBindings ctx (xs.map fun x => (x.1, .native))
       (xs.map fun x => .native x.2.val) te ce =
       .ok (xs.map fun x => (x.1, .native x.2.val)) := by
   change (if ((xs.map _).length == (xs.map _).length) = Bool.true then
@@ -112,9 +112,9 @@ private theorem bind_record (modulus : ctx.modulus = Field.modulus)
 
 theorem read_ok {name dst : String} {ty : Types.CompositeType} {keys : List PathKey}
     (xs : List (String × Scalar)) (modulus : ctx.modulus = Field.modulus)
-    (at_ : (mint_semantics_helper% evaluatePath) ctx env keys = .ok path)
+    (at_ : evaluatePath ctx env keys = .ok path)
     (found : state.trees.lookup name = some root)
-    (leaf : (mint_semantics_helper% treeLookup) root path =
+    (leaf : treeLookup root path =
       some (.composite ty (xs.map fun x => .native x.2.val))) :
     runEffectWithEnv ctx (.readCompositePath name dst keys ty
       (xs.map fun x => (x.1, .native))) env state =
@@ -227,29 +227,29 @@ private theorem flag_ok {name : String} (found : env.lookup name = some (.bool B
 
 private theorem member_one {es : Tree} {k : Value} {v : LedgerValue}
     (found : es.lookup k = some v) :
-    (mint_semantics_helper% treeMember) (.map es) [k] = .ok Bool.true := by
-  have eq : (mint_semantics_helper% treeMember) (.map es) [k] = .ok (es.lookup k).isSome := rfl
+    treeMember (.map es) [k] = .ok Bool.true := by
+  have eq : treeMember (.map es) [k] = .ok (es.lookup k).isSome := rfl
   rw [eq, found]
   rfl
 
 private theorem lookup_one {es : Tree} {k : Value} {v : LedgerValue}
     (found : es.lookup k = some v) :
-    (mint_semantics_helper% treeLookup) (.map es) [k] = some v := by
+    treeLookup (.map es) [k] = some v := by
   change (es.lookup k).bind some = _
   rw [found]
   rfl
 
 theorem lookup_two {es xs : Tree} {k l : Value} {v : LedgerValue}
     (outer : es.lookup k = some (.map xs)) (inner : xs.lookup l = some v) :
-    (mint_semantics_helper% treeLookup) (.map es) [k, l] = some v := by
-  change (es.lookup k).bind (fun c => (mint_semantics_helper% treeLookup) c [l]) = _
+    treeLookup (.map es) [k, l] = some v := by
+  change (es.lookup k).bind (fun c => treeLookup c [l]) = _
   rw [outer]
   exact lookup_one inner
 
 theorem member_two {es xs : Tree} {k l : Value}
     (outer : es.lookup k = some (.map xs)) :
-    (mint_semantics_helper% treeMember) (.map es) [k, l] = .ok (xs.lookup l).isSome := by
-  mint_unfold_semantics treeMember
+    treeMember (.map es) [k, l] = .ok (xs.lookup l).isSome := by
+  unfold treeMember at *
   simp only [List.length_cons, List.length_nil, List.take, lookup_one outer]
   rfl
 

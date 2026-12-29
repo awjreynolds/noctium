@@ -298,6 +298,19 @@ lean --run scripts/Driver.lean
         self.assertEqual(self.faults(self.LOOP), [
             "scripts/replay.sh: scripts/Driver.lean imports Evidence, which is not compiled before it"])
 
+    def test_a_loop_over_a_directory_compiles_each_file_in_it(self):
+        self.write("contracts/Shared.lean", "import examples.Base\n")
+        self.write("proofs/Left.lean", "import contracts.Shared\n")
+        script = """lean -o "$scratch/examples/Base.olean" examples/Base.lean
+for source in contracts/*.lean; do
+  lean -o "$scratch/${source%.lean}.olean" "$source"
+done
+lean proofs/Left.lean
+"""
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(self.faults(script.replace("contracts/*", "examples/*")), [
+            "scripts/replay.sh: proofs/Left.lean imports contracts.Shared, which is not compiled before it"])
+
     def test_the_compiler_needs_the_imports_of_its_source(self):
         script = self.LOOP.replace("lean --run", ".lake/build/bin/noctium compile")
         self.assertEqual(self.faults(script), [])

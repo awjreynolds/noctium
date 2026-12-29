@@ -74,38 +74,55 @@ fn limits() {
         strength: ValueStrength::Strong,
         value,
     };
-    let run = |stack: &[VmValue], op: Instruction, gas| {
-        run_program(stack, &[op], gas, &INITIAL_COST_MODEL)
-    };
     assert!(matches!(
-        run(&[value(Node::Null)], Op::Pop, Some(Default::default())),
+        run_program(
+            &[value(Node::Null)],
+            &[Instruction::Pop],
+            Some(Default::default()),
+            &INITIAL_COST_MODEL
+        ),
         Err(OnchainProgramError::OutOfGas)
     ));
     assert!(matches!(
-        run(
+        run_program(
             &vec![value(Node::Null); MAX_STACK_HEIGHT as usize],
-            Op::Dup { n: 0 },
-            None
+            &[Instruction::Dup { n: 0 }],
+            None,
+            &INITIAL_COST_MODEL
         ),
         Err(OnchainProgramError::StackOverflow)
     ));
-    assert!(matches!(run(&[value(bytes(80))], Op::Log, None), Ok(r) if r.events.len() == 1));
+    assert!(
+        matches!(run_program(&[value(bytes(80))], &[Instruction::Log], None, &INITIAL_COST_MODEL), Ok(r) if r.events.len() == 1)
+    );
     assert!(matches!(
-        run(
+        run_program(
             &[value(Node::Array(
                 vec![bytes(300000), bytes(300001)].into()
             ))],
-            Op::Log,
-            None
+            &[Instruction::Log],
+            None,
+            &INITIAL_COST_MODEL
         ),
         Err(OnchainProgramError::LogBoundExceeded)
     ));
     assert!(matches!(
-        run(&[value(bytes(80)), value(bytes(80))], Op::Eq, None),
+        run_program(
+            &[value(bytes(80)), value(bytes(80))],
+            &[Instruction::Eq],
+            None,
+            &INITIAL_COST_MODEL
+        ),
         Err(OnchainProgramError::TooLongForEqual)
     ));
     for size in [578, 2048] {
-        let r = run(&[value(record(bytes(size)))], Op::Log, None).unwrap();
+        let r = run_program(
+            &[value(record(bytes(size)))],
+            &[Instruction::Log],
+            None,
+            &INITIAL_COST_MODEL,
+        )
+        .unwrap();
         assert!(r.stack.is_empty());
         assert_eq!(r.events.len(), usize::from(size == 578));
         eprintln!(

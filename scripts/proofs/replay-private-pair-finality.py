@@ -78,7 +78,7 @@ def deployment_evidence(config, private_config, source):
     private = PAIR["load"](private_config)
     require(set(private) == {CALLER}, "wrong private pair bundle inventory")
     manifest, verifier = PAIR["PINS"][CALLEE]
-    callee = bundle_evidence(settings[CALLEE], manifest, CALLEE, "tests/WitnessSource.lean")
+    callee = bundle_evidence(settings[CALLEE], manifest, CALLEE, "contracts/WitnessSource.lean")
     require(callee["compilerManifestSha256"] == source["manifestSha256"]
             and callee["sourceSha256"] == source["sourceSha256"]
             and callee["circuitSha256"] == source["files"][CALLEE + ".zkir"]
@@ -168,7 +168,7 @@ def run(work, config, registry, private_config, env, preflight=False, *, interru
     for config_path in (staged, private_staged):
         settings = PAIR["load"](config_path)
         identity["bundled_compiler"](ROOT, {op: item["bundle"] for op, item in settings.items()})
-    compiler = identity["compiler_digest"](ROOT, "HEAD", "tests/WitnessSource.lean", "tests/PairPrivateCaller.lean")
+    compiler = identity["compiler_digest"](ROOT, "HEAD", "contracts/WitnessSource.lean", "tests/PairPrivateCaller.lean")
     env.update({CONFIG_ENV: str(staged), PRIVATE_CONFIG_ENV: str(private_staged)})
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
     USE_CHECKOUT_TARGET(ROOT, env)

@@ -1,5 +1,11 @@
 # A named call result
 
+**A live call with a grouped result does not work in this version.** The
+contracts compile and each gives a bundle. But the circuit that returns a
+group is a witness circuit, so its bundle holds witness files, and the runtime
+refuses such a bundle for the called contract. The call stops before anything
+reaches the ledger. The case for the local network has not run.
+
 Declare `yields [receipt := fields(amount : UInt 8, approved : Bool)]`.
 Write `let reply := call target.pay(disclose(requested))` and use
 `reply.amount` and `reply.approved` in the same scope. The local name is free.
@@ -37,8 +43,9 @@ argument work lands after the file splits.
 
 ## Pending local ledger case
 
-Emit ledger artifacts from tests/GroupedCallResults.lean for the Ledger 10
-RC profile. Prepare the standard native_composition caller and callee bundles
+This case waits until the runtime accepts the bundle of PaymentTarget.pay.
+Then emit ledger artifacts from tests/GroupedCallResults.lean for the Ledger 10
+RC profile and prepare the standard native_composition caller and callee bundles
 for PaymentVault.forward and PaymentTarget.pay with their pinned manifest
 and parameter digests. Run `scripts/grouped-call-localnet.sh` to start
 `grouped_call::grouped_payment_finalizes_and_refuses_changed_receipts`.

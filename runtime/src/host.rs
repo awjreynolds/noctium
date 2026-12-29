@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroize;
 
 pub(crate) mod private_json;
+pub(crate) mod private_reads;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const READ: &str = "private_state.read.v1";

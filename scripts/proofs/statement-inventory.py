@@ -416,7 +416,7 @@ examples(
 examples(
     "OpaqueByteWitnessNative",
     "check_sound native_iff fixed raw_substitution_rejected altered_public_rejected",
-    "OpaqueByteWitnessReplay over tests/OpaqueByteWitnessCell full emission, decode to expected, zero hash, k=x=0, other=1, bs=[] vs [1], groups from expected operations, returned=[0]",
+    "OpaqueByteWitnessReplay over contracts/OpaqueByteWitnessCell full emission, decode to expected, zero hash, k=x=0, other=1, bs=[] vs [1], groups from expected operations, returned=[0]",
 )
 examples(
     "BoundedScalarsABI",

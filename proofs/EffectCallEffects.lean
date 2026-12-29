@@ -7,11 +7,12 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-! ### The statement for one effect -/
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node}
 
@@ -39,7 +40,7 @@ theorem lookup_missing {β : Type} {n : String} {entries : List (String × β)} 
     simpa using fun eq : n = e.1 => out (eq ▸ List.mem_map_of_mem (f := Prod.fst) inside)
 
 /-- What holds before each effect. -/
-structure Ready (ctx : EvalContext) (w : Witness) (steps : List Step) (decls : List StateDecl)
+structure Ready (ctx : EvalContext) (w : Witness) (steps : List Constraint) (decls : List StateDecl)
     (Γ : Symbols) (env : EvalEnv) (state : LedgerState) (xs : List Node) : Prop where
   modulus : ctx.modulus = Field.modulus
   defined : ∀ step ∈ steps, Defines ctx w step
@@ -59,7 +60,7 @@ def Sourced (ctx : EvalContext) (w : Witness) (p : Piece) (effect : Effect) (env
 
 /-- The effect ran on at least one side. The published fields are known to be the expected
 instructions only once every Boolean operand is a bit, so the native side may assume that. -/
-def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (p : Piece)
+def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (p : Piece)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (m : Machine) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
     ((∀ s ∈ p.syms, s.Fine w) → ∃ last, run (p.ops w) m = some last)) ∨
@@ -92,7 +93,7 @@ structure Ran (ctx : EvalContext) (hash : Hash) (w : Witness) (decls : List Stat
   moved : run (p.ops w) (holding below xs state.events) = some (holding below xs' state'.events)
 
 /-- An effect that ran on one side ran on both. -/
-abbrev Agrees (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+abbrev Agrees (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (decls : List StateDecl) (p : Piece) (effect : Effect) (env : EvalEnv) (state : LedgerState)
     (below : List (_root_.Bool × Node)) (xs : List Node) : Prop :=
   Tried ctx hash w steps p effect env state (holding below xs state.events) →
@@ -234,9 +235,9 @@ theorem load_fine {full : List SymCell} {rest : List Sym}
 /-- The value that a scalar read binds. -/
 def scalarAt (ctx : EvalContext) (root : LedgerValue) (ks : List Value) (ty : Ty) :
     Option ty.Denote :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.scalar raw) => (raw.as ty).bind fun t =>
-    if (evaluator% canonical) ctx ty t then some t else none
+    if Noctium.canonical ctx ty t then some t else none
   | _ => none
 
 theorem loadScalar_agrees (ready : Ready ctx w steps decls Γ env state xs) {name dst : String}
@@ -271,7 +272,7 @@ theorem loadScalar_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := tried.went fine
   unfold scalarAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -338,7 +339,7 @@ private theorem bit_fine {a : Operand} {b : _root_.Bool} (at_ : a.read w.native 
 
 /-- The map that a membership test reads, by all keys but the last. -/
 def memberAt (root : LedgerValue) (ks : List Value) : Option _root_.Bool :=
-  result ((evaluator% treeMember) root ks)
+  result (treeMember root ks)
 
 theorem loadMember_agrees (ready : Ready ctx w steps decls Γ env state xs) {name dst : String}
     {r : Reach} {used : Cells} {ks : List Value} {p : Piece} {effect : Effect}
@@ -386,7 +387,7 @@ theorem loadMember_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := Tried.went (p := piece) tried fine
   rw [memberAt, treeMember_snoc] at acted
   revert look
-  cases found : (evaluator% treeLookup) root kp with
+  cases found : treeLookup root kp with
   | none =>
     intro look
     rw [found] at acted
@@ -451,15 +452,15 @@ private theorem map_at {name : String} {r : Reach} {used : Cells} {ks : List Val
     (encoded : encodeState decls state = some xs)
     (placed : Placed decls state xs w name r used ks i inner d s root)
     (shape : ∃ key value, inner = .map key value) :
-    (∃ entries nodes, (evaluator% treeLookup) root ks = some (.map entries) ∧
+    (∃ entries nodes, treeLookup root ks = some (.map entries) ∧
       nodeAt (.array xs) (slotCell i :: used.cells.map (·.read w)) = some (.map nodes) ∧
       nodes.length = entries.length) ∨
-    ((evaluator% treeLookup) root ks = none ∧
+    (treeLookup root ks = none ∧
       ∀ n, nodeAt (.array xs) (slotCell i :: used.cells.map (·.read w)) = some n → n = .null) := by
   obtain ⟨_, stored, look⟩ := read_agrees encoded placed.slot placed.shape placed.keys
   cases Option.some.inj (placed.stored.symm.trans stored)
   revert look
-  cases (evaluator% treeLookup) root ks with
+  cases treeLookup root ks with
   | none => exact fun look => .inr ⟨rfl, look⟩
   | some v =>
     rintro ⟨n, here, enc⟩
@@ -593,7 +594,7 @@ theorem loadEmpty_agrees (ready : Ready ctx w steps decls Γ env state xs) {name
 
 /-- The value that a counter read binds. -/
 def countAt (root : LedgerValue) (ks : List Value) : Option Nat :=
-  match (evaluator% treeLookup) root ks with
+  match treeLookup root ks with
   | some (.scalar (.uint m n)) => if m = 2 ^ 64 - 1 ∧ n ≤ m then some n else none
   | _ => none
 
@@ -630,7 +631,7 @@ theorem loadCount_agrees (ready : Ready ctx w steps decls Γ env state xs) {name
   have tried := Tried.went (p := piece) tried fine
   unfold countAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -693,7 +694,7 @@ theorem loadLength_agrees (ready : Ready ctx w steps decls Γ env state xs) {nam
   have tried := Tried.went (p := piece) tried fine
   unfold lengthAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -779,7 +780,7 @@ theorem loadLess_agrees (ready : Ready ctx w steps decls Γ env state xs) {name 
   have tried := Tried.went (p := piece) tried fine
   unfold countAt at acted
   revert look
-  cases found : (evaluator% treeLookup) root ks with
+  cases found : treeLookup root ks with
   | none =>
     intro look
     rw [found] at acted
@@ -1025,7 +1026,7 @@ theorem store_agrees (ready : Ready ctx w steps decls Γ env state xs) {name : S
     (enc : ∀ inner, admits inner = Bool.true → encodeTree inner value = some node)
     (acted : ∀ i inner d s root, Placed decls state xs w name r used ks i inner d s root →
       admits inner = Bool.true →
-        Writes ctx env state effect d ((evaluator% treeSet) root ks value)) :
+        Writes ctx env state effect d (treeSet root ks value)) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨⟨i, inner⟩, placed, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, shape, compiled⟩ := Option.bind_eq_some_iff.mp compiled
@@ -1075,7 +1076,7 @@ theorem remove_agrees (ready : Ready ctx w steps decls Γ env state xs) {name : 
     (compiled : dropKey decls name r used = some p) (ok : used.Ok ctx hash w)
     (keys : encodeKeys used.tys ks = some (used.cells.map (·.read w)))
     (acted : ∀ i inner d s root, Placed decls state xs w name r used ks i inner d s root →
-      Writes ctx env state effect d ((evaluator% treeRemove) root ks)) :
+      Writes ctx env state effect d (treeRemove root ks)) :
     Agrees ctx hash w steps decls p effect env state below xs := by
   obtain ⟨⟨i, inner⟩, place_, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, some_, compiled⟩ := Option.bind_eq_some_iff.mp compiled
@@ -1165,7 +1166,7 @@ theorem require_agrees (ready : Ready ctx w steps decls Γ env state xs) {e : Ex
   obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨a, operand, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, present, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  have present : instr (.assert a) ∈ steps := by simpa [guard] using present
+  have present : Constraint.assert a ∈ steps := by simpa [guard] using present
   cases compiled
   obtain ⟨b, value, is, ok⟩ := locate_sound (hash := hash) ready.modulus ready.defined located
     ready.bound (tried.imp And.left fun ⟨law, _, _, went, _⟩ => ⟨law, ran_require went⟩)

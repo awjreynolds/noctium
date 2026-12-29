@@ -51,9 +51,9 @@
       "4": "let moduleOutputs ← unsafe rebuildModuleOutputs",
       "5": "let source ← unsafe evaluatedSource moduleOutputs",
       "6": "let {circuits, contracts, migrations, controls, hosted, witnesses} ← accepted (Compile.resolve source)",
-      "227": "liftIO <| IO.FS.createDirAll path",
-      "230": "for (_, name, content) in lowered do",
-      "231": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
+      "232": "liftIO <| IO.FS.createDirAll path",
+      "235": "for (_, name, content) in lowered do",
+      "236": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
     }
   },
   "execute_nextText": {

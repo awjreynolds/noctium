@@ -7,7 +7,8 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 def groupValue (ctx : EvalContext) (env : EvalEnv) (group : List (Expr .native)) :
     Option (List Scalar) :=
@@ -30,7 +31,7 @@ def program (ctx : EvalContext) (env : EvalEnv) (items : List Item) :
   (items.mapM (Item.program ctx env)).map List.flatten
 
 /-- The wire of one instruction field. A Bool is published as zero or one. -/
-def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
+def partOf (steps : List Constraint) (Γ : Symbols) : Expr .native → Option Part
   | .select condition (.native 1) (.native 0) => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
@@ -45,7 +46,7 @@ def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
     return ⟨a, Bool.false⟩
 
 /-- The wires of a value while `g` is one. A selection on `g` is then its first alternative. -/
-def whileOn (steps : List Step) (g : Operand) : Symbols → {ty : Ty} → Expr ty → Option Rep
+def whileOn (steps : List Constraint) (g : Operand) : Symbols → {ty : Ty} → Expr ty → Option Rep
   | Γ, _, .letE (source := source) name value body => do
     let v ← locate steps fuel Γ value
     whileOn steps g ((name, (source, v.rep)) :: Γ) body
@@ -57,7 +58,7 @@ def whileOn (steps : List Step) (g : Operand) : Symbols → {ty : Ty} → Expr t
   | Γ, _, e => (locate steps fuel Γ e).map (·.rep)
 
 /-- The wire of one field of an active instruction. -/
-def fieldOf (steps : List Step) (Γ : Symbols) (g : Operand) (e : Expr .native) : Option Part :=
+def fieldOf (steps : List Constraint) (Γ : Symbols) (g : Operand) (e : Expr .native) : Option Part :=
   match partOf steps Γ e with
   | some p => some p
   | none => match e with
@@ -71,7 +72,7 @@ def fieldOf (steps : List Step) (Γ : Symbols) (g : Operand) (e : Expr .native) 
       if source = .bytes 0 ∧ emptyLiteral value then some (lit 0) else none
     | _ => none
 
-def carried (steps : List Step) (Γ : Symbols) (g : Operand) :
+def carried (steps : List Constraint) (Γ : Symbols) (g : Operand) :
     List (Expr .native) → List Operand → _root_.Bool
   | [], [] => Bool.true
   | e :: es, a :: as' => (match fieldOf steps Γ g e with
@@ -80,21 +81,21 @@ def carried (steps : List Step) (Γ : Symbols) (g : Operand) :
   | _, _ => Bool.false
 
 /-- One Impact row for each instruction, in order. The rows that follow are returned. -/
-def rowsOf (steps : List Step) (Γ : Symbols) (g : Operand) : List (List (Expr .native)) →
+def rowsOf (steps : List Constraint) (Γ : Symbols) (g : Operand) : List (List (Expr .native)) →
     List (Operand × List Operand) → Option (List (Operand × List Operand))
   | [], rows => some rows
   | group :: groups, (h, fields) :: rows =>
     if g = h ∧ carried steps Γ g group fields then rowsOf steps Γ g groups rows else none
   | _, _ => none
 
-def guardWire (steps : List Step) (Γ : Symbols) : Option (Expr .bool) → Option Operand
+def guardWire (steps : List Constraint) (Γ : Symbols) : Option (Expr .bool) → Option Operand
   | none => some (.immediate one)
   | some condition => do
     let f ← locate steps fuel Γ condition
     let .field g := f.rep | none
     return g
 
-def fits (steps : List Step) (Γ : Symbols) :
+def fits (steps : List Constraint) (Γ : Symbols) :
     List Item → List (Operand × List Operand) → _root_.Bool
   | [], rows => rows.isEmpty
   | item :: items, rows => match guardWire steps Γ item.guard with
@@ -103,7 +104,7 @@ def fits (steps : List Step) (Γ : Symbols) :
       | none => Bool.false
     | none => Bool.false
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 theorem field_native {a : Operand} {v : Nat}

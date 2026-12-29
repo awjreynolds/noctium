@@ -8,7 +8,8 @@ open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate)
 open ConfidentialTokenMintImpactPlan (Term Operation)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 
 /-- The transcript values of the declared inputs. -/
@@ -27,7 +28,7 @@ def argumentCells (inputs : List Input) (env : EvalEnv) : List Cell :=
     | .«public», some (.jubjubPoint x y) => [fieldCell x, fieldCell y]
     | _, _ => []
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState} {xs : Ledger}
 
 theorem host_hosts (w : Witness) (Γ : Symbols) : Hosts (host w Γ) w Γ := by
@@ -126,7 +127,7 @@ private theorem arguments_run {environment : EvalEnv} (modulus : ctx.modulus = F
     rw [split_, runItems_append, here, Option.bind_some, ih others, cells_, List.append_assoc]
 
 /-- The parts of a compiled entrypoint. -/
-structure Parts (steps : List Step) (call : Entrypoint) (c : Compiled) (i k o e r : Piece)
+structure Parts (steps : List Constraint) (call : Entrypoint) (c : Compiled) (i k o e r : Piece)
     (reads : List (Option String × String)) : Prop where
   inputs : compileInputs steps call.circuit.inputs = some i
   constraints : compileConstraints steps i.binds call.circuit.constraints = some k
@@ -221,7 +222,7 @@ theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
   all_goals simp [Value.pack, Value.as]
 
 /-- What both sides of a call agree on. -/
-structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (call : Entrypoint) (c : Compiled) (env : EvalEnv) (state : LedgerState) (xs : Ledger)
     (prior : List Cell) (made last values : EvalEnv) (next : LedgerState) (log : List Event)
     (successor : Ledger) : Prop where

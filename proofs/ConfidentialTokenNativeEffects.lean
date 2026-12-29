@@ -7,6 +7,7 @@ Every operand of a ledger access is a reference to a located value. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation
+open Zkir (Constraint)
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
 open ConfidentialTokenMintSupply (uint128Max)
@@ -16,7 +17,7 @@ structure Piece where
   /-- Names that the effect binds, with the wires that carry them. -/
   binds : Symbols := []
   items : List Item := []
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
   tests : List Test := []
 
@@ -63,7 +64,7 @@ def fuel : Nat := 256
 def scope (Γ : Symbols) : Option (List String) :=
   if Γ.all fun s => hosted s.2.1 then some (Γ.map Prod.fst) else none
 
-def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
+def effectPiece (steps : List Constraint) (Γ : Symbols) : Effect → Option Piece
   | .readCell "initialized" d .bool => do
     let f ← locateInput steps d .«public» .bool
     let items := unguarded [.dup, .index 5 Bool.false, .popeq (.bytes 1) (.cast .native (.ref d))]
@@ -149,19 +150,19 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
   | _ => none
 
 /-- The rows that force an inactive guarded read to zero. -/
-def zeroRows (steps : List Step) (g : Operand) (x : String) : Option (List Step) := do
-  let s ← wire steps fun d => instr (.select g (.reference x) (.immediate zero) d)
-  let t ← wire steps fun d => instr (.testEq (.reference x) (.reference s) d)
-  guard (instr (.assert (.reference t)) ∈ steps)
-  return [instr (.assert (.reference t))]
+def zeroRows (steps : List Constraint) (g : Operand) (x : String) : Option (List Constraint) := do
+  let s ← wire steps fun d => .select g (.reference x) (.immediate zero) d
+  let t ← wire steps fun d => .testEq (.reference x) (.reference s) d
+  guard (Constraint.assert (.reference t) ∈ steps)
+  return [.assert (.reference t)]
 
 /-- One source effect with its optional activity guard. -/
-def compile (steps : List Step) (Γ : Symbols) : Effect × Option (Expr .bool) → Option Piece
+def compile (steps : List Constraint) (Γ : Symbols) : Effect × Option (Expr .bool) → Option Piece
   | (.require condition, none) => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
-    guard (instr (.assert a) ∈ steps)
-    return { rows := instr (.assert a) :: f.rows, bits := a :: f.bits
+    guard (Constraint.assert a ∈ steps)
+    return { rows := (.assert a) :: f.rows, bits := a :: f.bits
              tests := [← testOf (← scope Γ) condition] }
   | (effect, none) => do
     let p ← effectPiece steps Γ effect
@@ -180,7 +181,7 @@ def compile (steps : List Step) (Γ : Symbols) : Effect × Option (Expr .bool) �
       rows := f.rows ++ (p.rows ++ zeros.flatten), bits := g :: (f.bits ++ p.bits) }
 
 /-- Compile effects in order. The new names are distinct from all earlier names. -/
-def compileAll (steps : List Step) : Symbols → List (Effect × Option (Expr .bool)) →
+def compileAll (steps : List Constraint) : Symbols → List (Effect × Option (Expr .bool)) →
     Option (Symbols × Piece)
   | Γ, [] => some (Γ, {})
   | Γ, item :: rest => do

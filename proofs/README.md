@@ -10,7 +10,7 @@ Keep running the scripts below for artifact and axiom checks. Proofs import the 
 
 | Subject | Files | One theorem | Its script |
 | --- | --- | --- | --- |
-| Any call that passes the whole-call check | `EffectCall*.lean`, `HelperCalls.lean`, `BooleanCalls.lean` | [`iff_source`](EffectCallExact.lean) | [replay-effect-calls.sh](../scripts/proofs/replay-effect-calls.sh) |
+| Any call that passes the whole-call check | `EffectCall*.lean`, `ZkirMeaningAgreement.lean`, `HelperCalls.lean`, `BooleanCalls.lean` | [`iff_source`](EffectCallExact.lean) | [replay-effect-calls.sh](../scripts/proofs/replay-effect-calls.sh) |
 | Contracts with scalar state | `ShippedOperations.lean` | [`bounded_apply_exact`](ShippedOperations.lean) | [replay-shipped-operations.sh](../scripts/proofs/replay-shipped-operations.sh) |
 | Helper functions | `HelperLowering.lean` | [`transfer_decides`](HelperLowering.lean) | [replay-helper-lowering.sh](../scripts/proofs/replay-helper-lowering.sh) |
 | Confidential token. `ConfidentialTokenNative*.lean` also holds general parts that the whole-call check uses. | `ConfidentialToken*.lean`, `StoredOperands.lean` | [`iff_source`](ConfidentialTokenNativeExact.lean) | [replay-confidential-token-transfer.sh](../scripts/proofs/replay-confidential-token-transfer.sh) |

@@ -437,7 +437,7 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1427)
+        self.assertEqual(len(owners), 1425)
         self.assertEqual(owners["docs/guide/limits.md"], "R16-review")
         with self.assertRaisesRegex(ValueError, "distinct KEEP entries"):
             gate["assignments"]({**groups, "page": [p for p in groups["page"] if p != "docs/guide/limits.md"]}, graph)
@@ -763,6 +763,9 @@ class EvidenceRefresh(unittest.TestCase):
                 self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "FAILED")
                 driver.write_text("echo completed R1\n")
                 self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "PASS")
+                checkpoint = json.loads((folder / "R1.json").read_text())
+                self.assertEqual(checkpoint["pass"], {"step": "R1", "result": "PASS",
+                                 "commit": checkpoint["proofHead"], "log": checkpoint["sha256"]})
                 self.assertFalse(RUN["reason"](folder/"R1.json", "a", RUN["digest"]([])))
                 (folder / "R2.pending").write_text("in progress")
                 self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")

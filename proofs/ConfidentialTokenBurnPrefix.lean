@@ -18,7 +18,7 @@ def readOnly (binding : String) : Effect → _root_.Bool
 private theorem checked_bindings_fresh (binding : String) (ctx : EvalContext) (dests : List (String × Ty))
     (values : List Value) (typeError canonicalError : String) (added : EvalEnv)
     (fresh : dests.all (fun dest => dest.1 != binding) = _root_.Bool.true)
-    (checked : (mint_semantics_helper% checkedRecordBindings) ctx dests values
+    (checked : checkedRecordBindings ctx dests values
       typeError canonicalError = .ok added) :
     added.lookup binding = none := by
   have names : ∀ item ∈ dests.zip values, item.1.1 ≠ binding := by

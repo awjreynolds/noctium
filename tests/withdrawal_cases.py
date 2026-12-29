@@ -164,6 +164,11 @@ class NativeWithdrawals(unittest.TestCase):
         quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
         self.assertIs(quick["main_base"], WITHDRAWALS.main_base)
 
+    def test_quick_job_keeps_its_full_history(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = workflow[workflow.index("\n  quick:\n"):workflow.index("\n  review-workflow:\n")]
+        self.assertNotRegex(job, r"git fetch|--depth")
+
     def test_merged_base_requires_a_new_withdrawal(self):
         manifest = WITHDRAWALS.load(ROOT)
         base = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
