@@ -21,6 +21,8 @@ mod proof_cache;
 mod replay;
 #[path = "localnet_store/retained_bundles.rs"]
 mod retained_bundles;
+#[cfg(all(test, unix))]
+pub(crate) use retained_bundles::{load as load_retained, save as save_retained};
 mod rpc;
 mod seal;
 mod shielded_call;

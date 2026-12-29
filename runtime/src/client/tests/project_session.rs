@@ -34,7 +34,7 @@ impl Project {
         block_on(session::run(
             &self.0,
             &self.0.join("journal"),
-            &"d".repeat(64),
+            &chain.bundle(),
             args,
             chain,
         ))
@@ -72,7 +72,27 @@ impl Drop for Project {
     }
 }
 
+struct Retention {
+    directory: PathBuf,
+    source: PathBuf,
+    bundles: crate::artifacts::ContractBundleSet,
+}
+
+impl Retention {
+    fn new(root: &std::path::Path, source: PathBuf) -> Self {
+        let pin = crate::artifacts::digest(&fs::read(source.join("manifest.json")).unwrap());
+        let bundle = crate::artifacts::verify(&source, Some(&pin)).unwrap();
+        let bundles = crate::artifacts::ContractBundleSet::new(vec![bundle]).unwrap();
+        Self {
+            directory: root.join("journal"),
+            source,
+            bundles,
+        }
+    }
+}
+
 struct Fixture {
+    retention: Option<Retention>,
     inner: FakeChain,
     network: Network,
     approvals: Cell<usize>,
@@ -90,11 +110,18 @@ struct Fixture {
     runtime_mismatch: u8,
 }
 impl Fixture {
+    fn bundle(&self) -> String {
+        self.retention
+            .as_ref()
+            .map(|saved| saved.bundles.identity().to_owned())
+            .unwrap_or_else(|| "d".repeat(64))
+    }
     fn new() -> Self {
         let inner = FakeChain::new();
         let network = Network::default();
         inner.identity.borrow_mut().genesis = network.genesis.clone();
         Self {
+            retention: None,
             inner,
             network,
             approvals: Cell::new(0),
@@ -125,6 +152,14 @@ impl ChainAdapter for Fixture {
     }
     async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
         assert!(self.approvals.get() > self.inner.sent.borrow().len());
+        if let Some(saved) = &self.retention {
+            crate::localnet::load_retained(&saved.directory, saved.bundles.identity()).unwrap();
+            fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(saved.directory.join(saved.bundles.identity()))
+                .unwrap();
+        }
         let result = self.inner.submit(tx).await;
         if self.lose_reply {
             unsafe { libc::raise(libc::SIGKILL) };
@@ -193,10 +228,27 @@ impl ProjectAdapter for Fixture {
         Ok(crate::artifacts::digest(self.source.get().as_bytes()))
     }
     fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
+        if let Some(saved) = &self.retention {
+            crate::localnet::save_retained(
+                directory,
+                &saved.bundles,
+                &[("call".into(), saved.source.clone())],
+            )?;
+            if std::env::var("NOCTIUM_SESSION_TEST").as_deref() == Ok("retention:published") {
+                unsafe { libc::raise(libc::SIGKILL) };
+            }
+            return Ok(());
+        }
         fs::write(directory.join("retained"), self.source.get())
             .map_err(|_| "Cannot save the contract bundle. Nothing sent.")
     }
-    fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
+    fn public_state(&self, deployment: &Deployment) -> session::Result<Vec<u8>> {
+        if let Some(saved) = &self.retention {
+            crate::localnet::load_retained(
+                &saved.directory,
+                &deployment.revisions.last().unwrap().bundle,
+            )?;
+        }
         Ok(vec![self.height.get() as u8])
     }
     async fn prepare(
@@ -504,7 +556,14 @@ fn child_process() {
     };
     let mut chain = Fixture::new();
     let (kind, n) = action.split_once(':').unwrap();
-    let args = if kind == "upgrade" {
+    let args = if kind == "retention" {
+        chain.retention = Some(Retention::new(
+            &std::env::current_dir().unwrap(),
+            std::env::var_os("NOCTIUM_TEST_BUNDLE").unwrap().into(),
+        ));
+        chain.height.set(22);
+        UPGRADE
+    } else if kind == "upgrade" {
         chain.height.set(22);
         UPGRADE
     } else if kind == "call" {
@@ -515,7 +574,7 @@ fn child_process() {
     };
     chain.wait = kind == "hold";
     chain.lose_reply = n == "lost";
-    session::KILL_AFTER.set(if chain.lose_reply {
+    session::KILL_AFTER.set(if chain.lose_reply || matches!(n, "copy" | "published") {
         0
     } else {
         n.parse().unwrap()
@@ -524,7 +583,7 @@ fn child_process() {
     block_on(session::run(
         &root,
         &root.join("journal"),
-        &"d".repeat(64),
+        &chain.bundle(),
         args,
         &chain,
     ))
@@ -1261,4 +1320,74 @@ fn project_upgrade_killed_inside_dispatch_settles_once_and_advances_again() {
         view.deployment.revisions[2].source,
         crate::artifacts::digest(b"second")
     );
+}
+
+#[test]
+fn project_upgrade_loads_each_retained_revision_before_dispatch_and_after_recovery() {
+    let old = crate::bundles::Fixture::new();
+    let new = crate::bundles::Fixture::new();
+    old.assemble_with_conditions(&[("call", 1)]);
+    new.assemble_with_conditions(&[("call", 2)]);
+    for point in [
+        "copy",
+        "published",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "lost",
+        "0",
+    ] {
+        let p = Project::new();
+        let mut chain = Fixture::new();
+        chain.retention = Some(Retention::new(&p.0, old.path("call")));
+        let first = chain.bundle();
+        p.run(OWNED, &chain).unwrap();
+        chain.retention = Some(Retention::new(&p.0, new.path("call")));
+        let next = chain.bundle();
+        assert_ne!(first, next);
+        let result = p
+            .child(&format!("retention:{point}"))
+            .env("NOCTIUM_TEST_BUNDLE", new.path("call"))
+            .output()
+            .unwrap();
+        if point == "0" {
+            assert!(result.status.success());
+        } else {
+            assert_eq!(result.status.signal(), Some(libc::SIGKILL), "{point}");
+        }
+        let directory = p.0.join("journal");
+        let sent = !matches!(point, "copy" | "published" | "1" | "2");
+        assert_eq!(directory.join(&next).exists(), sent, "{point}");
+        assert_eq!(
+            crate::localnet::load_retained(&directory, &next).is_ok(),
+            point != "copy"
+        );
+        chain.height.set(24);
+        if point == "1" {
+            assert_eq!(
+                p.run(READ, &chain).err(),
+                Some("Attempt cancelled or rejected.")
+            );
+        } else if point == "2" {
+            chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+            assert_eq!(p.run(READ, &chain).err(), Some("Transaction rejected."));
+        }
+        for _ in 0..2 {
+            let view = p.run(READ, &chain).unwrap();
+            assert_eq!(
+                view.deployment.revisions.last().unwrap().bundle,
+                if sent { &next } else { &first }.as_str()
+            );
+        }
+        assert_eq!(chain.inner.sent.borrow().len(), 1);
+        if matches!(point, "copy" | "published") {
+            p.run(UPGRADE, &chain).unwrap();
+            assert!(directory.join(&next).exists());
+        }
+    }
 }

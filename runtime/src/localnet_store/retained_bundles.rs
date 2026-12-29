@@ -12,7 +12,7 @@ const DAMAGED: &str =
     "The saved contract bundle is missing or changed. Restore the session directory.";
 const UNSAVED: &str = "Cannot save the contract bundle. Nothing sent.";
 
-pub(super) fn load(session: &Path, identity: &str) -> Result<ContractBundleSet, &'static str> {
+pub(crate) fn load(session: &Path, identity: &str) -> Result<ContractBundleSet, &'static str> {
     let folder = session.join(FOLDER).join(identity);
     let mut bundles = Vec::new();
     for entry in fs::read_dir(folder).map_err(|_| DAMAGED)? {
@@ -44,11 +44,15 @@ fn copy_bundle(source: &Path, target: &Path, bundle: &VerifiedBundle) -> std::io
         let destination = target.join(path);
         fs::create_dir_all(destination.parent().unwrap_or(target))?;
         copy_file(&source.join(path), &destination)?;
+        #[cfg(all(test, unix))]
+        if std::env::var("NOCTIUM_SESSION_TEST").as_deref() == Ok("retention:copy") {
+            unsafe { libc::raise(libc::SIGKILL) };
+        }
     }
     Ok(())
 }
 
-pub(super) fn save(
+pub(crate) fn save(
     session: &Path,
     bundles: &ContractBundleSet,
     sources: &[(String, PathBuf)],

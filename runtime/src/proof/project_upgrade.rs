@@ -187,7 +187,7 @@ fn replacements(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bundles::{Fixture, parameters::TestParameters};
+    use crate::bundles::parameters::TestParameters;
     use base_crypto::hash::HashOutput;
     use coin_structure::coin::{TokenType, UnshieldedTokenType};
     use onchain_runtime::state::{ChargedState, StateValue};
@@ -195,7 +195,18 @@ mod tests {
     use storage::{arena::Sp, storage::HashMap};
 
     fn contract(entries: &[(&str, usize)]) -> ContractBundleSet {
-        let fixture = Fixture::new();
+        use serde_json::json;
+        let cells = json!([
+            {"name":"layout","kind":{"cell":"UIntRange<65536>"},"sealed":true},
+            {"name":"balances","kind":{"map":["UIntRange<256>","UIntRange<256>"]}}
+        ]);
+        let value = json!({"tag":"uint","value":"512","maximum":"512"});
+        let expression = json!({"tag":"cast","type":"UIntRange<65536>","value":value});
+        let constructor = json!({"parameters":[],"initializers":[{
+            "state":"layout","type":"UIntRange<65536>",
+            "value":{"kind":"scalarExpression","expression":expression}
+        }]});
+        let fixture = crate::proof::key_check_tests::byte_total(&cells, None, Some(constructor));
         fixture.assemble_with_conditions(entries);
         let bundles = ContractBundleSet::new(
             entries
@@ -355,6 +366,30 @@ mod tests {
             current.chain_identity = Some(snapshot.chain.clone());
             target.project_update(current, snapshot, &next, ttl, key, &mut rng)
         };
+        let data = |layout: u16, value| {
+            ChargedState::new(crate::root_layout::join_root(vec![
+                StateValue::Cell(Sp::new(layout.into())),
+                StateValue::Map(HashMap::new().insert(1u8.into(), value)),
+            ]))
+        };
+        let valid = || StateValue::Cell(Sp::new(7u8.into()));
+        for (bad, reason) in [
+            (
+                data(513, valid()),
+                "Sealed state changed. Check the deployment and use deploy --new.",
+            ),
+            (
+                data(512, StateValue::Map(HashMap::new())),
+                "Stored fields do not decode. Check the deployment before retrying.",
+            ),
+        ] {
+            live.data = bad;
+            snapshot.state.contract = snapshot.state.contract.insert(address, live.clone());
+            assert_eq!(update(&snapshot, &signer).err(), Some(reason));
+        }
+        live.data = data(512, valid());
+        assert_ne!(target.inner.ready_state.data, live.data);
+        snapshot.state.contract = snapshot.state.contract.insert(address, live.clone());
         assert_eq!(update(&snapshot, &wrong).err(), Some(AUTHORITY));
         let (intent, bytes, changes) = update(&snapshot, &signer).unwrap();
         assert_eq!(intent.actions.len(), 1);
