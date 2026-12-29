@@ -61,7 +61,11 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
   let mut bindings := exported.inputs.map fun input => (input.name, input.name)
   for stmt in decl.body do
     match stmt with
-    | .bind localName (.scalar _) (.at _ (.witnessCall site _ _)) =>
+    | .bind localName (.scalar _) (.at _ (.witnessCall site provider _)) =>
+      if let some signature := program.witnesses.find? (·.name == provider) then
+        if let some key := signature.privateKey then
+          if plan.stages.any (·.1 == key) then
+            throwError "unsupported private read after stage of {key}"
       let some binding := compiled.calls.find? (·.site == site) | throwError "missing witness site {site}"
       let [slot] := binding.inputs | throwError "unsupported scalar witness shape"
       bindings := (localName, slot) :: bindings

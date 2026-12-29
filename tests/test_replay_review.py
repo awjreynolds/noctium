@@ -76,3 +76,10 @@ class Review(unittest.TestCase):
 
     def test_cell_order(self):
         self.check_case(CELLS, "discard (call (← Probe.deploy 5 1 2) (Probe.go 1))")
+
+    def test_read_after_stage(self):
+        source = CELLS.replace("  assert a < b", """  stage Wallet.first := x
+  read private Wallet.first as again
+  assert eq(again, x), "stale"
+  assert a < b""")
+        self.check_case(source, "discard (call (← Probe.deploy 5 1 2) (Probe.go 3))", "private read after stage")
