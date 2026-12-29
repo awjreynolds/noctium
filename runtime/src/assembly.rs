@@ -241,7 +241,7 @@ pub(crate) fn partition_composition(
     parameters: &LedgerParameters,
 ) -> Result<CompositionForest> {
     let actions = ordered_calls(offers, parameters)?;
-    checked_forest(offers, actions)
+    checked_forest(offers, actions, parameters)
 }
 
 fn ordered_calls(
@@ -284,6 +284,7 @@ fn ordered_calls(
 fn checked_forest(
     offers: &[CompositionOffer],
     actions: Vec<ContractCall<(), Db>>,
+    parameters: &LedgerParameters,
 ) -> Result<CompositionForest> {
     let parents = composition_parents(&actions.iter().collect::<Vec<_>>())?;
     let mut previous = BTreeMap::new();

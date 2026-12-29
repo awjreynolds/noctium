@@ -139,7 +139,7 @@ pub fn replay_pair(
     }
     let verdict = judge(&actions, &state, time)?;
     if matches!(verdict, Verdict::Accepted) {
-        let forest = checked_forest(&offers, actions)?;
+        let forest = checked_forest(&offers, actions, &state.parameters)?;
         ensure!(
             forest.parents == [None, Some(0)],
             "expected one active claim and one leaf"
