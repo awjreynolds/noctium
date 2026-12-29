@@ -167,7 +167,6 @@ pub(crate) fn prepared_native_state_driver_fixture() -> (SubmissionAttempt, host
     transaction.data.expected_state = encode(&ContractState::<Db>::default()).unwrap();
     prepared_driver_fixture_for(transaction)
 }
-#[cfg(feature = "localnet")]
 pub(crate) fn prepared_deployment_fixture(
     deployment: ContractDeploy<Db>,
 ) -> (SubmissionAttempt, host::Runtime) {

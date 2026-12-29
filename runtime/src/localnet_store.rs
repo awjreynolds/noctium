@@ -136,6 +136,7 @@ impl Checked {
 
 #[cfg(all(test, unix))]
 thread_local! {
+    pub(crate) static FAIL_PHASE: std::cell::Cell<Option<Phase>> = const { std::cell::Cell::new(None) };
     pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_FILE) };
     pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -162,6 +163,24 @@ pub(super) fn byte_limit() -> usize {
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
+fn temporary_write(name: &str) -> bool {
+    let Some(suffix) = name.strip_prefix(TEMPORARY_PREFIX) else {
+        return false;
+    };
+    if let Some((pid, sequence)) = suffix.split_once('-') {
+        return pid
+            .parse::<u32>()
+            .is_ok_and(|n| n != 0 && n.to_string() == pid)
+            && sequence
+                .parse::<u64>()
+                .is_ok_and(|n| n.to_string() == sequence);
+    }
+    suffix.len() == 32
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
@@ -296,7 +315,7 @@ impl DirectoryJournal {
             timeout,
         })
     }
-    pub(super) fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
+    pub(super) fn open_private(path: &Path, exclusive: bool) -> Result<File, HostFailure> {
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         if exclusive {
@@ -328,10 +347,7 @@ impl DirectoryJournal {
     fn remove_stale_writes(&self) -> Result<(), HostFailure> {
         for entry in fs::read_dir(&self.root).map_err(|_| HostFailure)? {
             let entry = entry.map_err(|_| HostFailure)?;
-            let stale = entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.starts_with(TEMPORARY_PREFIX));
+            let stale = entry.file_name().to_str().is_some_and(temporary_write);
             if stale && entry.file_type().map_err(|_| HostFailure)?.is_file() {
                 fs::remove_file(entry.path()).map_err(|_| HostFailure)?;
             }
@@ -343,7 +359,7 @@ impl DirectoryJournal {
         write: bool,
         action: impl FnOnce(&mut State) -> Result<T, HostFailure>,
     ) -> Result<T, HostFailure> {
-        let lock = self.open_private(&self.root.join("lock"), false)?;
+        let lock = Self::open_private(&self.root.join("lock"), false)?;
         let deadline = Instant::now() + self.timeout;
         while lock.try_lock().is_err() {
             if Instant::now() >= deadline {
@@ -359,7 +375,7 @@ impl DirectoryJournal {
                 .try_exists()
                 .map_err(|_| HostFailure)?
         {
-            let guard = self.open_private(&self.root.join("project.lock"), false)?;
+            let guard = Self::open_private(&self.root.join("project.lock"), false)?;
             guard.try_lock_shared().map_err(|_| HostFailure)?;
         }
         let path = self.root.join("state.json");
@@ -369,7 +385,7 @@ impl DirectoryJournal {
             Err(_) => return Err(HostFailure),
         };
         let mut state = if exists {
-            let file = self.open_private(&path, false)?;
+            let file = Self::open_private(&path, false)?;
             let length = file.metadata().map_err(|_| HostFailure)?.len();
             let length = usize::try_from(length).map_err(|_| HostFailure)?;
             if length > MAX_FILE {
@@ -405,7 +421,7 @@ impl DirectoryJournal {
             self.remove_stale_writes()?;
             let suffix = rand::random::<u128>();
             let temporary = self.root.join(format!("{TEMPORARY_PREFIX}{suffix:032x}"));
-            let mut file = self.open_private(&temporary, true)?;
+            let mut file = Self::open_private(&temporary, true)?;
             let written = (|| {
                 file.write_all(&bytes).map_err(|_| HostFailure)?;
                 file.sync_all().map_err(|_| HostFailure)?;
@@ -488,6 +504,11 @@ impl JournalStore for DirectoryJournal {
         record: &RecoveryRecord,
         expected_revision: Option<u64>,
     ) -> Result<StoreAcknowledgement, HostFailure> {
+        #[cfg(all(test, unix))]
+        if FAIL_PHASE.get() == Some(record.phase()) {
+            FAIL_PHASE.set(None);
+            return Err(HostFailure);
+        }
         let bytes = record.private_bytes().map_err(|_| HostFailure)?;
         let digest = hash(&bytes);
         let body = record.immutable_digest().map_err(|_| HostFailure)?;

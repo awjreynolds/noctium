@@ -58,7 +58,7 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
     out_context: *mut u64,
     out_result: *mut u64,
 ) -> i32 {
-    guard_open(|| {
+    crate::abi_guard::ffi_guard!(guard_open; [descriptor, state_config, parameters, coins, out_context, out_result] => {
         unsafe {
             output(out_context)?;
             output(out_result)?;

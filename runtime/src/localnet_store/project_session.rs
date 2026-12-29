@@ -1,7 +1,7 @@
 pub use super::project_config::{Authority, Command, Network, Result};
 pub use super::store::{Anchor, Deployment, Revision};
 #[cfg(all(test, unix))]
-pub(crate) use super::store::{BYTE_LIMIT, KILL_AFTER};
+pub(crate) use super::store::{BYTE_LIMIT, FAIL_PHASE, KILL_AFTER};
 use super::store::{
     Checked, DirectoryJournal, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal, byte_limit, hash,
     sync_directory,
@@ -47,17 +47,16 @@ impl PrivateState<'_> {
 }
 
 pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
-    DirectoryJournal::new(directory, Duration::from_secs(1))
-        .and_then(|store| {
-            store.with_state(false, |state| {
-                let deployment = state
-                    .project
-                    .as_ref()
-                    .and_then(|saved| saved.record.deployment.as_ref());
-                Ok(deployment
-                    .and_then(|deployment| deployment.revisions.last())
-                    .map(|revision| revision.bundle.clone()))
-            })
+    let (_guard, store) = open_session(directory)?;
+    store
+        .with_state(false, |state| {
+            let deployment = state
+                .project
+                .as_ref()
+                .and_then(|saved| saved.record.deployment.as_ref());
+            Ok(deployment
+                .and_then(|deployment| deployment.revisions.last())
+                .map(|revision| revision.bundle.clone()))
         })
         .map_err(|_| STORE)
 }
@@ -305,11 +304,11 @@ impl Record {
             Phase::Cancelled | Phase::Rejected => (),
             Phase::Submitted | Phase::Uncertain | Phase::AwaitingCas | Phase::Committed => {
                 let result = attempt.observe_once(&mut runtime, chain, store).await;
-                if attempt.record().phase() == Phase::Rejected {
-                    self.finish(store)?;
-                    return Err("Transaction rejected.");
-                }
                 let receipt = match result {
+                    Err(crate::client::Error::Rejected) => {
+                        self.finish(store)?;
+                        return Err("Transaction rejected.");
+                    }
                     Ok(Some(ObservedReceipt::Full(receipt))) => receipt,
                     Ok(Some(ObservedReceipt::Partial(_))) => {
                         return self.terminal(store, chain, Outcome::Partial);
@@ -381,12 +380,79 @@ impl Record {
 
 fn open_writer(directory: &Path) -> Result<DirectoryJournal> {
     let mut store = DirectoryJournal::new(directory, Duration::from_secs(1)).map_err(|_| STORE)?;
-    let lock = store
-        .open_private(&store.root.join("project.lock"), false)
+    let lock = DirectoryJournal::open_private(&store.root.join("project.lock"), false)
         .map_err(|_| STORE)?;
     lock.try_lock().map_err(|_| "Project writer busy.")?;
     store.project_writer = Some(lock);
     Ok(store)
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    pub(crate) static STOP_AFTER_RENAME: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn rename_session(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::rename(from, to)?;
+    #[cfg(all(test, unix))]
+    if STOP_AFTER_RENAME.replace(STOP_AFTER_RENAME.get().saturating_sub(1)) == 1 {
+        std::process::exit(72);
+    }
+    Ok(())
+}
+
+fn recover_swap(parent: &Path, name: &str) -> Result<()> {
+    let swap = parent.join(format!(".{name}.swap"));
+    if !swap.try_exists().map_err(|_| STORE)? {
+        return Ok(());
+    }
+    sync_directory(&swap).map_err(|_| STORE)?;
+    let previous = swap.join("previous");
+    let current = parent.join(name);
+    if previous.try_exists().map_err(|_| STORE)? {
+        if !previous.join("state.json").is_file() || !previous.join("project.lock").is_file() {
+            return Err(STORE);
+        }
+        let destination = if current.try_exists().map_err(|_| STORE)? {
+            if !current.join("state.json").is_file() {
+                return Err(STORE);
+            }
+            parent.join(format!("{name}.archive-{:032x}", rand::random::<u128>()))
+        } else {
+            current
+        };
+        if destination.try_exists().map_err(|_| STORE)? {
+            return Err(STORE);
+        }
+        rename_session(&previous, &destination).map_err(|_| STORE)?;
+        if destination.file_name() != Some(name.as_ref()) {
+            eprintln!(
+                "Archived {}. The old deployment and its private state are no longer used.",
+                destination.display()
+            );
+        }
+        sync_directory(parent).map_err(|_| STORE)?;
+        sync_directory(&swap).map_err(|_| STORE)?;
+    }
+    fs::remove_dir(&swap).map_err(|_| STORE)?;
+    sync_directory(parent).map_err(|_| STORE)
+}
+
+fn open_session(directory: &Path) -> Result<(fs::File, DirectoryJournal)> {
+    if !directory.is_absolute() {
+        return Err(STORE);
+    }
+    let parent = directory.parent().ok_or(STORE)?;
+    let name = directory
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(STORE)?;
+    super::store::provision_directory(parent).map_err(|_| STORE)?;
+    let guard = DirectoryJournal::open_private(&parent.join(format!(".{name}.writer")), false)
+        .map_err(|_| STORE)?;
+    guard.try_lock().map_err(|_| "Project writer busy.")?;
+    recover_swap(parent, name)?;
+    Ok((guard, open_writer(directory)?))
 }
 
 struct Staged {
@@ -413,21 +479,16 @@ impl Staged {
 
     fn publish(self, store: &mut DirectoryJournal, parent: &Path, name: &str) -> Result<()> {
         let current = self.replaced.root.clone();
-        let archived = parent.join(format!("{name}.archive-{:032x}", rand::random::<u128>()));
-        if archived.try_exists().map_err(|_| STORE)? {
-            return Err(STORE);
-        }
-        fs::rename(&current, &archived).map_err(|_| STORE)?;
-        if let Err(error) = fs::rename(&self.path, &current) {
-            fs::rename(&archived, &current).map_err(|_| STORE)?;
-            eprintln!("Cannot start the new session: {error}. The old session stays in place.");
-            return Err(STORE);
-        }
-        eprintln!(
-            "Archived {}. The old deployment and its private state are no longer used.",
-            archived.display()
-        );
+        let swap = parent.join(format!(".{name}.swap"));
+        super::store::provision_directory(&swap).map_err(|_| STORE)?;
         sync_directory(parent).map_err(|_| STORE)?;
+        rename_session(&current, &swap.join("previous")).map_err(|_| STORE)?;
+        sync_directory(&swap).map_err(|_| STORE)?;
+        sync_directory(parent).map_err(|_| STORE)?;
+        let published = rename_session(&self.path, &current);
+        sync_directory(parent).map_err(|_| STORE)?;
+        recover_swap(parent, name)?;
+        published.map_err(|_| STORE)?;
         store.root = current;
         Ok(())
     }
@@ -461,7 +522,7 @@ pub async fn run<'a>(
     if command != Command::Read && !canonical_hash(bundle) {
         return Err(MISMATCH);
     }
-    let mut store = open_writer(directory)?;
+    let (_guard, mut store) = open_session(directory)?;
     let name = store
         .root
         .file_name()
@@ -469,10 +530,6 @@ pub async fn run<'a>(
         .ok_or(STORE)?
         .to_owned();
     let parent = store.root.parent().ok_or(STORE)?.to_owned();
-    let guard = store
-        .open_private(&parent.join(format!(".{name}.writer")), false)
-        .map_err(|_| STORE)?;
-    guard.try_lock().map_err(|_| "Project writer busy.")?;
     let mut record = store
         .with_state(false, |state| match &state.project {
             Some(saved) => Ok(saved.record.clone()),
@@ -664,10 +721,14 @@ pub async fn run<'a>(
         if event == ContractEvent::Deploy {
             chain.retain(&store.root)?;
         }
+        store.checkpoint = Some(record.clone());
         if let Some(staged) = staged.take() {
+            attempt
+                .persist_for_submission(&store)
+                .await
+                .map_err(|_| STORE)?;
             staged.publish(&mut store, &parent, &name)?;
         }
-        store.checkpoint = Some(record.clone());
         match attempt.submit_once(&mut runtime, chain, &store).await {
             Ok(_) => record.settle(chain, &store).await?,
             Err(_) => {
@@ -703,7 +764,7 @@ pub async fn run<'a>(
 }
 
 pub async fn audit_record(directory: &Path) -> Result<Json> {
-    let store = open_writer(directory)?;
+    let (_guard, store) = open_session(directory)?;
     let record = store
         .with_state(false, |state| {
             if state.project.is_none() && !state.attempts.is_empty() {

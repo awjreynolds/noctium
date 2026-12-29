@@ -19,6 +19,52 @@ fn rows<'a>(row: &'a Json, field: &str) -> Result<&'a [Json]> {
         .ok_or(Error::Descriptor)
 }
 
+pub(crate) struct PrivateStage {
+    pub capability: String,
+    pub cell: (String, String),
+}
+
+pub(crate) fn private_stages(control: &Json) -> Result<Vec<PrivateStage>> {
+    let mut stages = Vec::new();
+    for function in rows(control, "functions")? {
+        let mut blocks = vec![rows(function, "body")?];
+        while let Some(block) = blocks.pop() {
+            for statement in block {
+                match statement["tag"].as_str() {
+                    Some("if") => {
+                        blocks.push(rows(statement, "no")?);
+                        blocks.push(rows(statement, "yes")?);
+                    }
+                    Some("stage") => stages.push(PrivateStage {
+                        capability: text(statement, "capability")?,
+                        cell: (text(statement, "key")?, text(statement, "type")?),
+                    }),
+                    _ => (),
+                }
+            }
+        }
+    }
+    Ok(stages)
+}
+
+fn key_prefix(keys: &BTreeSet<String>) -> Result<String> {
+    let Some(first) = keys.first() else {
+        return Ok(KEY_PREFIX.into());
+    };
+    if !first.starts_with(KEY_PREFIX) {
+        return Err(Error::Descriptor);
+    }
+    if keys.len() == 1 {
+        return Ok(first.clone());
+    }
+    let (schema, _) = first.rsplit_once('/').ok_or(Error::Descriptor)?;
+    let prefix = format!("{schema}/");
+    if prefix == KEY_PREFIX || !keys.iter().all(|key| key.starts_with(&prefix)) {
+        return Err(Error::Descriptor);
+    }
+    Ok(prefix)
+}
+
 impl Context {
     pub fn for_control_plan(
         control: &Json,
@@ -29,6 +75,7 @@ impl Context {
         let mut operations = BTreeMap::new();
         let mut providers = Vec::new();
         let mut grants = BTreeMap::<String, BTreeSet<String>>::new();
+        let mut keys = BTreeMap::<String, BTreeSet<String>>::new();
         for witness in rows(control, "witnesses")? {
             let operation = text(witness, "operation")?;
             let capability = text(witness, "capability")?;
@@ -41,8 +88,11 @@ impl Context {
             grant.insert(operation.clone());
             if operation == READ {
                 argument_schema.insert("key".into(), "Key".into());
-                arguments.insert("key".into(), json!(text(witness, "privateKey")?));
-                grant.insert(STAGE.into());
+                let key = text(witness, "privateKey")?;
+                keys.entry(capability.clone())
+                    .or_default()
+                    .insert(key.clone());
+                arguments.insert("key".into(), json!(key));
             }
             operations.insert(
                 operation.clone(),
@@ -59,12 +109,22 @@ impl Context {
                 arguments,
             });
         }
-        let mut context = Self::for_initial_writes(namespace, base_revision, attempt_id);
+        for stage in private_stages(control)? {
+            grants
+                .entry(stage.capability.clone())
+                .or_default()
+                .insert(STAGE.into());
+            keys.entry(stage.capability)
+                .or_default()
+                .insert(stage.cell.0);
+        }
+        let mut context =
+            Self::with_commit_grant(namespace, base_revision, attempt_id, vec![CAS.into()]);
         for (id, granted) in grants {
             context.capabilities.push(Capability {
+                key_prefix: key_prefix(keys.entry(id.clone()).or_default())?,
                 id,
                 namespace: namespace.into(),
-                key_prefix: KEY_PREFIX.into(),
                 operations: granted.into_iter().collect(),
             });
         }
@@ -74,6 +134,20 @@ impl Context {
     }
 
     pub fn for_initial_writes(namespace: &str, base_revision: &str, attempt_id: &str) -> Self {
+        Self::with_commit_grant(
+            namespace,
+            base_revision,
+            attempt_id,
+            vec![STAGE.into(), CAS.into()],
+        )
+    }
+
+    fn with_commit_grant(
+        namespace: &str,
+        base_revision: &str,
+        attempt_id: &str,
+        operations: Vec<String>,
+    ) -> Self {
         Self {
             protocol_version: 1,
             namespace: namespace.into(),
@@ -83,7 +157,7 @@ impl Context {
                 id: COMMIT.into(),
                 namespace: namespace.into(),
                 key_prefix: KEY_PREFIX.into(),
-                operations: vec![STAGE.into(), CAS.into()],
+                operations,
             }],
             operations: Vec::new(),
             providers: Vec::new(),

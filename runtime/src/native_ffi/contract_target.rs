@@ -175,7 +175,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
     out_target: *mut u64,
     out_metadata: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, state_config, coins, out_target, out_metadata] => {
         unsafe {
             output(out_target)?;
             output(out_metadata)?;
@@ -259,7 +259,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
     out_target: *mut u64,
     out_metadata: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, state_config, coins, deployment_attempt_id, out_target, out_metadata] => {
         unsafe {
             output(out_target)?;
             output(out_metadata)?;
@@ -374,7 +374,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
     out_target: *mut u64,
     out_metadata: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_target, out_metadata] => {
         unsafe {
             output(out_target)?;
             output(out_metadata)?;
@@ -405,7 +405,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_check_keys(
     parameters: *const u8,
     parameters_len: usize,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, parameters] => {
         let check: KeyCheck =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
                 .map_err(|_| INVALID_ARGUMENT)?;

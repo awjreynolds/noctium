@@ -486,7 +486,12 @@ fn child_process() {
     };
     let mut chain = Fixture::new();
     let (kind, n) = action.split_once(':').unwrap();
-    let args = if kind == "call" {
+    let args = if kind == "replace" {
+        chain.height.set(22);
+        chain.preparations.set(1);
+        session::STOP_AFTER_RENAME.set(n.parse().unwrap());
+        NEW
+    } else if kind == "call" {
         chain.height.set(22);
         CALL
     } else {
@@ -494,7 +499,7 @@ fn child_process() {
     };
     chain.wait = kind == "hold";
     chain.lose_reply = n == "lost";
-    session::KILL_AFTER.set(if chain.lose_reply {
+    session::KILL_AFTER.set(if chain.lose_reply || kind == "replace" {
         0
     } else {
         n.parse().unwrap()
@@ -632,6 +637,30 @@ fn missing_receipt_stale_private_revision_and_unscoped_writes_fail_closed() {
             Some("Project journal unavailable or inconsistent.")
         );
     }
+}
+
+#[test]
+fn failed_rejection_persist_keeps_the_same_call_pending() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Rejected));
+    chain.inner.submission.set(Submission::Broadcast);
+    session::FAIL_PHASE.set(Some(Phase::Rejected));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    assert_eq!(session::FAIL_PHASE.get(), None);
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    let phase = || {
+        block_on(SubmissionAttempt::recover(&p.journal(), &"b".repeat(64)))
+            .unwrap()
+            .record()
+            .phase()
+    };
+    assert_eq!(phase(), Phase::Submitted);
+    assert_eq!(p.run(READ, &chain).err(), Some("Transaction rejected."));
+    assert_eq!(phase(), Phase::Rejected);
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
 }
 
 #[test]
@@ -1091,6 +1120,52 @@ fn settlement_space_is_reserved_before_sending() {
     );
     assert!(chain.inner.sent.borrow().is_empty());
     p.run(READ, &chain).unwrap();
+}
+
+#[test]
+fn failed_first_persist_keeps_the_old_session() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    let old = p.run(DEPLOY, &chain).unwrap().deployment;
+    let before = p.listing();
+    session::FAIL_PHASE.set(Some(Phase::Prepared));
+    assert!(p.run(NEW, &chain).is_err());
+    assert_eq!(session::FAIL_PHASE.get(), None);
+    assert!(before == p.listing());
+    assert_eq!(p.run(READ, &chain).unwrap().deployment.address, old.address);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+}
+
+#[test]
+fn interrupted_replacement_recovers_after_each_rename() {
+    for step in 1..=3 {
+        let p = Project::new();
+        let chain = Fixture::new();
+        let old = p.run(DEPLOY, &chain).unwrap().deployment;
+        let original = fs::read(p.0.join("journal/state.json")).unwrap();
+        assert_eq!(
+            p.child(&format!("replace:{step}"))
+                .output()
+                .unwrap()
+                .status
+                .code(),
+            Some(72)
+        );
+        if step == 1 {
+            assert_eq!(p.run(READ, &chain).unwrap().deployment.address, old.address);
+            assert!(fs::read(p.0.join("journal/state.json")).unwrap() == original);
+        } else {
+            assert_eq!(
+                p.run(READ, &chain).err(),
+                Some("Attempt cancelled or rejected.")
+            );
+            assert!(p.listing().iter().any(|(name, bytes)| name.starts_with("journal.archive-") && *bytes == original));
+            let attempt =
+                block_on(SubmissionAttempt::recover(&p.journal(), &"c".repeat(64))).unwrap();
+            assert_eq!(attempt.record().phase(), Phase::Cancelled);
+        }
+        assert_eq!(chain.inner.sent.borrow().len(), 1);
+    }
 }
 
 #[test]

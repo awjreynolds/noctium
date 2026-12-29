@@ -315,11 +315,10 @@ impl Contract {
                 }
                 Ok((text(read, "privateKey"), text(read, "resultType")))
             });
-            let stages = rows(control, "functions")
-                .iter()
-                .flat_map(|function| rows(function, "body"))
-                .filter(|statement| statement["tag"] == "stage")
-                .map(|stage| Ok((text(stage, "key"), text(stage, "type"))));
+            let stages = host::private_reads::private_stages(control)
+                .map_err(|_| "Cannot read private stages.")?
+                .into_iter()
+                .map(|stage| Ok(stage.cell));
             for cell in reads.chain(stages) {
                 let (key, ty) = cell?;
                 if let Some(other) = cells.insert(key.clone(), ty.clone())
@@ -668,9 +667,18 @@ impl<Host> LiveProject<Host> {
             .attempt(&deployment.last_attempt)
             .await
             .map_err(internal)?;
-        let target =
-            WitnessContractTarget::from_saved_deployment(bundles, &original, ttl, &mut rng)
-                .map_err(internal)?;
+        let target = WitnessContractTarget::from_saved_deployment(
+            bundles,
+            &deployment
+                .revisions
+                .first()
+                .ok_or(Refusal::Internal)?
+                .bundle,
+            &original,
+            ttl,
+            &mut rng,
+        )
+        .map_err(internal)?;
         let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
