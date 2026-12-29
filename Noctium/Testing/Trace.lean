@@ -43,6 +43,7 @@ def trace (ctx : EvalContext) (circuit : Circuit) (inputs : EvalEnv)
 def Trace.record (trace : Trace) (expected : Option (List EvalEnv)) (json : Lean.Json) : Lean.Json := Id.run do
   let mut result := json
   unless trace.calls.isEmpty do result := result.setObjVal! "walletCalls" (.arr trace.calls)
+  if let some rule := trace.failure then result := result.setObjVal! "walletRule" (.str rule)
   if expected.isNone && !trace.providers.isEmpty then
     result := result.setObjVal! "uncheckedWallet" (.bool Bool.true)
   return result

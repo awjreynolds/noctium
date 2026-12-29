@@ -1,6 +1,9 @@
+import copy
+import json
+import subprocess
 import unittest
 
-from test_guide_examples import REFUSED, linked_repository, shell
+from test_guide_examples import REFUSED, ROOT, linked_repository, shell
 
 HEAD = """import Contract
 import Noctium.Testing
@@ -39,6 +42,23 @@ noctium_contract Probe where
   entry go uses c where end
 end
 """
+
+
+def mutations(value):
+    if isinstance(value, dict):
+        yield dict(value, extra=True)
+        for key, field in value.items():
+            yield {k: v for k, v in value.items() if k != key}
+            for changed in mutations(field):
+                yield {**value, key: changed}
+    elif isinstance(value, list):
+        yield value + [value[0]]
+        for index, field in enumerate(value):
+            yield value[:index] + value[index + 1:]
+            for changed in mutations(field):
+                yield value[:index] + [changed] + value[index + 1:]
+    else:
+        yield value + 1 if isinstance(value, int) else value + "0"
 
 
 class Review(unittest.TestCase):
@@ -107,6 +127,26 @@ end
         checked = body.replace(action, '(expectWallet [[("seed", .native 5)]] (Probe.go 5 5))')
         self.assertNotIn("wallet arguments not checked", self.check_case(PICK, checked))
         self.check_case(changed, checked, "wallet argument mismatch")
+
+    def test_assertion(self):
+        body = 'let s ← call (← Probe.deploy) (Probe.go 5 5)\n  discard (refuse s "wrong answer" (Probe.go 5 6))'
+        for source in [PICK, PICK.replace("  output released : Native := disclose(answer)\n", "")]:
+            with self.subTest(source=source):
+                self.check_case(source, body, changed=source.replace('"wrong answer"', '"different rule"'),
+                                reason="call 2 Probe.go: private state", count=2)
+
+    def test_stopped_wallet(self):
+        source = PICK.replace(
+            "  output released : Native := disclose(answer)",
+            '  let next : Native := witness pick(answer)\n  assert eq(next, 7), "second wrong"\n'
+            '  output released : Native := disclose(next)')
+        one = '[("seed", .native 5)]'
+        body = (f'let s ← call (← Probe.deploy) (expectWallet [{one}, {one}] (Probe.go 5 5 7))\n'
+                f'  let r ← refuse s "wrong answer" (expectWallet [{one}] (Probe.go 5 6 7))\n'
+                f'  discard (refuse r "second wrong" (expectWallet [{one}, {one}] (Probe.go 5 5 8)))')
+        self.check_case(source, body, changed=source.replace("pick(answer)", "pick(0)"),
+                        reason="call 1 Probe.go: private state", count=3)
+        self.check_case(source, body.replace('"second wrong"', '"wrong answer"'), "actual: second wrong")
 
     def test_point_change(self):
         for visibility in ["public", "private"]:
@@ -185,3 +225,46 @@ end
         body = 'let a ← call (← Probe.deploy) (Probe.go 1)\n  unless Probe.go.o a != some (0, 1) do throw "wrong negative"'
         self.check_case(source, body, changed=source.replace("jubjubNeg(p)", "p"), reason="call 1 Probe.go: outputs")
         self.check_case(source, body.replace("!=", "=="), "wrong negative")
+
+    def test_request_shape(self):
+        with linked_repository("request-replay-", "runtime") as work:
+            runner = work / "runtime/target/debug/noctium-replay"
+            runner.parent.mkdir(parents=True)
+            native = ROOT / "runtime/target/debug/noctium-replay"
+            runner.write_text(f"""#!/bin/sh
+if [ "$1" = replay ]; then
+  cat > calls.json
+  exec "{native}" "$@" < calls.json
+fi
+exec "{native}" "$@"
+""")
+            runner.chmod(0o700)
+            (work / "Contract.lean").write_text(PICK)
+            (work / "Tests.lean").write_text(HEAD + """  let s ← call (← Probe.deploy) (Probe.go 5 5)
+  discard (refuse s "wrong answer" (Probe.go 5 6))]
+""")
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("PASS compiled circuit replay (2 calls)", result.stdout)
+            good = json.loads((work / "calls.json").read_text())
+            result = shell("noctium compile Contract.lean --output original", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            def replay(records):
+                return subprocess.run([native, "replay", "original"], cwd=work, text=True,
+                                      input=json.dumps(records), capture_output=True)
+
+            self.assertEqual(replay(good).returncode, 0)
+            for index, row in enumerate(good):
+                for altered in mutations(row["walletCalls"]):
+                    records = copy.deepcopy(good)
+                    records[index]["walletCalls"] = altered
+                    bad = replay(records)
+                    self.assertTrue(REFUSED(bad), bad.stdout)
+                    self.assertIn("private state", bad.stdout)
+            for rule in [None, "another rule"]:
+                records = copy.deepcopy(good)
+                records[1]["walletRule"] = rule
+                bad = replay(records)
+                self.assertTrue(REFUSED(bad), bad.stdout)
+                self.assertIn("private state", bad.stdout)

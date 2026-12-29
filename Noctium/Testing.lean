@@ -524,6 +524,14 @@ private def perform (before : Snapshot contract) (action : Action contract)
   inputs := trace.inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
+    if let some rule := trace.failure then
+      unless (result matches .error "helper assertion failed") || (result matches .error "circuit constraint failed") do
+        throw (.evaluator "wallet assertion mismatch")
+      match expected with
+      | .accept => throw (.expectation s!"unexpected refusal: {rule}")
+      | .reject wanted => unless wanted == rule do throw (.expectation s!"expected refusal: {wanted}, actual: {rule}")
+      | .either => pure ()
+      return some rule
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none

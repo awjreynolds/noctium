@@ -72,9 +72,25 @@ impl Hosted {
         let mut next = 0;
         loop {
             let status = session.advance()?;
+            if status["status"] == "failed" {
+                let rule = call
+                    .wallet_rule
+                    .as_deref()
+                    .context("unexpected wallet failure")?;
+                ensure!(
+                    status["error"]["code"] == "execution_rejected"
+                        && status["error"]["message"].as_str() == Some(rule)
+                        && recorded.next().is_none()
+                        && call.preparation_refusal.is_none()
+                        && !call.invalid_point,
+                    "wallet assertion mismatch"
+                );
+                call.check_refusal()?;
+                return Ok(json!({}));
+            }
             if status["status"] == "completed" {
                 ensure!(
-                    recorded.next().is_none(),
+                    recorded.next().is_none() && call.wallet_rule.is_none(),
                     "wallet trace mismatch"
                 );
                 break;

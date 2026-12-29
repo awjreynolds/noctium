@@ -402,6 +402,8 @@ struct Call {
     wallet: Fields,
     #[serde(default, rename = "walletCalls")]
     wallet_calls: Vec<Json>,
+    #[serde(rename = "walletRule")]
+    wallet_rule: Option<String>,
     #[serde(default, rename = "uncheckedWallet")]
     unchecked_wallet: bool,
     #[serde(default, rename = "walletAfter")]
@@ -549,24 +551,29 @@ fn replay(
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
-    let env = match environment(plan, &call.inputs) {
-        Err(error) if call.invalid_point && hash::point::invalid_coordinates(&error) => {
-            call.check_refusal()?;
-            return Ok(None);
-        }
-        result => result.context("inputs")?,
-    };
+    let env = environment(plan, &call.inputs);
     let execution = match call.execution(plan, &call.inputs, &before) {
         Ok(execution) => {
             ensure!(!call.invalid_point, "expected invalid point");
             execution
         }
         Err(error) => {
-            if call.invalid_point {
-                ensure!(hash::point::invalid_coordinates(&error), "expected invalid point");
+            if call.invalid_point || call.wallet_rule.is_some() {
+                let expected = |e: &anyhow::Error| {
+                    if call.invalid_point {
+                        hash::point::invalid_coordinates(e)
+                    } else {
+                        e.root_cause().to_string() == "helper assertion failed"
+                    }
+                };
+                ensure!(
+                    expected(&error) && env.as_ref().err().is_none_or(expected),
+                    "unexpected preparation refusal"
+                );
                 call.check_refusal()?;
                 return Ok(None);
             }
+            env.context("inputs")?;
             let reason = error.downcast_ref::<PreparationRefusal>().copied();
             let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
             if call.refused
@@ -628,6 +635,7 @@ fn replay(
         call.preparation_refusal.is_none() && call.refusal_site.is_none(),
         "source preparation refusal mismatch"
     );
+    let env = env.context("inputs")?;
     if let Err(error) = execution.preimage.check(circuit.as_ir()) {
         ensure!(
             error
@@ -750,6 +758,7 @@ fn run() -> Result<()> {
             ensure!(
                 call.wallet == call.wallet_after
                     && call.wallet_calls.is_empty()
+                    && call.wallet_rule.is_none()
                     && !call.unchecked_wallet,
                 "unexpected private state change"
             );
