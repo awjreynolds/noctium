@@ -51,21 +51,26 @@ def read_literal(text):
     if found is None:
         raise SystemExit("the literal has no circuit")
     order = re.split(r"\s*\+\+\s*", found[1].strip())
+    if order != list(named):
+        raise SystemExit("the circuit does not join every part once in order")
     return b"".join(named[name] for name in order)
+
+
+def compare(text, data):
+    held = read_literal(text)
+    if held != data:
+        place = next((i for i, pair in enumerate(zip(held, data)) if pair[0] != pair[1]),
+                     min(len(held), len(data)))
+        raise SystemExit(f"the literal differs from the file at byte {place}")
+    if text != literal(data):
+        raise SystemExit("the literal holds more than the bytes of the file")
 
 
 def main():
     source, *mode = sys.argv[1:]
     data = Path(source).read_bytes()
     if mode == ["--check"]:
-        text = TARGET.read_text()
-        held = read_literal(text)
-        if held != data:
-            place = next((i for i, pair in enumerate(zip(held, data)) if pair[0] != pair[1]),
-                         min(len(held), len(data)))
-            raise SystemExit(f"the literal differs from the file at byte {place}")
-        if text != literal(data):
-            raise SystemExit("the literal holds more than the bytes of the file")
+        compare(TARGET.read_text(), data)
         print(f"PASS {len(data)} bytes of proofs/EitherKeyBytes.lean equal {source}")
     elif mode:
         raise SystemExit(__doc__)

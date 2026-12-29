@@ -37,6 +37,7 @@ def changes(value):
         yield "changed", value + "1"
 
 
+WRITER = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
 REPORTED_ONLY = ("skipped.changed", "k.changed")
 REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the proof)"
 
@@ -64,6 +65,34 @@ class CompareProofs(unittest.TestCase):
                     with self.subTest(contract=contract, side=side, path=path):
                         with self.assertRaisesRegex(SystemExit, REFUSAL):
                             compare(contract, *pair)
+
+
+class CompareLiteral(unittest.TestCase):
+    data = bytes(range(256)) + b"abc" * 100
+
+    def test_accepts_the_literal_of_the_file(self):
+        WRITER["compare"](WRITER["literal"](self.data), self.data)
+
+    def test_names_the_first_changed_byte(self):
+        text = WRITER["literal"](self.data)
+        for place in range(len(self.data)):
+            changed = bytearray(self.data)
+            changed[place] ^= 1
+            with self.assertRaisesRegex(SystemExit, f"differs from the file at byte {place}$"):
+                WRITER["compare"](text, bytes(changed))
+        for other in (self.data[:-1], self.data + b"x"):
+            with self.assertRaisesRegex(SystemExit, "differs from the file at byte"):
+                WRITER["compare"](text, other)
+
+    def test_refuses_every_changed_line(self):
+        lines = WRITER["literal"](self.data).splitlines(keepends=True)
+        refusal = "^the (literal|circuit)|^a part of the literal"
+        for i, line in enumerate(lines):
+            for other in ("", line + line, "x" + line, line.rstrip("\n") + " -- x\n"):
+                text = "".join(lines[:i]) + other + "".join(lines[i + 1:])
+                with self.subTest(line=line, other=other):
+                    with self.assertRaisesRegex(SystemExit, refusal):
+                        WRITER["compare"](text, self.data)
 
 
 if __name__ == "__main__":

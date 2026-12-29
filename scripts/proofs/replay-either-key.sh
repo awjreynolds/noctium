@@ -23,9 +23,10 @@ export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyRules \
-  proofs.EffectCallDecides examples.EitherKey.Contract >&2
+  proofs.EitherKeyProof >&2
+python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
 mkdir -p "$scratch/oleans/tests/EitherKey"
-for module in Leak Control Attempt; do
+for module in Leak Control Attempt Literals; do
   isolated_lean -D warningAsError=true -o "$scratch/oleans/tests/EitherKey/$module.olean" \
     "tests/EitherKey/$module.lean" >&2
 done
@@ -33,7 +34,11 @@ isolated_lean -D warningAsError=true tests/EitherKeyRules.lean
 isolated_lean -D warningAsError=true tests/EitherKey/SourceRule.lean
 EITHER_KEY_FIELDS="$scratch/fields.json" isolated_lean -D warningAsError=true \
   tests/EitherKey/Fields.lean
+EITHER_KEY_BOTH="$scratch/both.zkir" isolated_lean -D warningAsError=true \
+  tests/EitherKey/Refusals.lean
 unset LEAN_PATH
 cargo build --locked --manifest-path runtime/Cargo.toml --example public_fields >&2
 python3 -B scripts/proofs/check-either-key.py "$scratch" "$scratch/fields.json" \
   "$CARGO_TARGET_DIR/debug/examples/public_fields"
+python3 -B scripts/proofs/check-either-key-disjunction.py "$scratch" "$scratch/both.zkir" \
+  "$scratch/fields.json" "$CARGO_TARGET_DIR/debug/examples/public_fields"
