@@ -147,7 +147,7 @@ structure ForeignOracle where
     fun _ _ => .error "qualified foreign point-decoding oracle is unavailable"
 
 inductive EvaluationIssue where
-  | guardFailed | constraint | duplicateKey | emptyList | counterUnderflow
+  | guardFailed | constraint | expressionAssertion | duplicateKey | emptyList | counterUnderflow
   | missingTime | claim | address | unsupportedKey | unsupportedField
   | missingKey (name : String) | missingMap (name : String)
   | mapType (name : String) | mapValue (name : String) | missingInput (name : String)
@@ -158,6 +158,7 @@ def EvaluationIssue.message : EvaluationIssue → String
   | .unsupportedField => "unsupported mixed FAB field during evaluation"
   | .guardFailed => "state transition guard failed"
   | .constraint => "circuit constraint failed"
+  | .expressionAssertion => "helper assertion failed"
   | .duplicateKey => "state map key already present"
   | .emptyList => "cannot read the head of an empty List"
   | .counterUnderflow => "Counter subtraction underflow"

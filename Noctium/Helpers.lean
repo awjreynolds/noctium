@@ -5,15 +5,6 @@ namespace Noctium.Helpers
 
 open Noctium.Helpers.Internal
 
-private def unitConstraints : Expr .bool → List (Expr .bool)
-  | .bool true => []
-  | .assertE condition body => condition :: unitConstraints body
-  | .letE name value body =>
-    match unitConstraints body with
-    | [] => [.letE name value (.bool true)]
-    | checks => checks.map (.letE name value ·)
-  | value => [.letE "$unit" value (.bool true)]
-
 /-- Compilation always performs typing, call-graph/purity analysis and DF-00.
 No caller-supplied summary or disclosure exemption is accepted. -/
 private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (program : Program) (entryName : String)
@@ -109,7 +100,10 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   }
   circuit.validate capabilities
   Disclosure.circuit circuit
-  pure {circuit, calls := lowering.witnessCalls}
+  let rules := body.unitRules.filterMap fun (tail, message, span) => do
+    guard (outputValues.isEmpty && tail < circuit.constraints.length)
+    return (circuit.constraints.length - tail - 1, message, span)
+  pure {circuit, calls := lowering.witnessCalls, rules}
 
 def compileHostedWithLimits (limits : Limits) (program : Program) (entryName : String) :
     Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName false

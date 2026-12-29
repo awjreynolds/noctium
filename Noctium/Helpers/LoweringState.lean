@@ -26,7 +26,30 @@ structure WitnessCallBinding where
 structure HostedCircuit where
   circuit : Circuit
   calls : List WitnessCallBinding
+  rules : List (Nat × String × SourceSpan) := []
   deriving Repr
+
+def Internal.unitConstraints : Expr .bool → List (Expr .bool)
+  | .bool true => []
+  | .assertE condition body => condition :: unitConstraints body
+  | .letE name value body =>
+    match unitConstraints body with
+    | [] => [.letE name value (.bool true)]
+    | checks => checks.map (.letE name value ·)
+  | value => [.letE "$unit" value (.bool true)]
+
+def Internal.assertBody (body condition : Lowered) (check : Expr .bool)
+    (message : Option String) (source : Term) (direct : Bool) : Lowered := Id.run do
+  if let .composite _ := body.ty then
+    let rule := if direct then check else Expr.eq check (.bool true)
+    return {body with constraints := condition.constraints ++ [rule] ++ body.constraints}
+  let mut rules := body.unitRules
+  if let (.unit, some text, .at span _, ⟨.bool, rest⟩) := (body.ty, message, source, body.scalar) then
+    rules := ((unitConstraints rest).length, text, span) :: rules
+  return {body with
+    scalar := ⟨body.scalar.ty, .assertE check body.scalar.value⟩
+    unitRules := rules
+    constraints := condition.constraints ++ body.constraints}
 
 structure Internal.LowerState where
   next : Nat := 0

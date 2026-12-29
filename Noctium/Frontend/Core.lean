@@ -1388,12 +1388,7 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
   let some message := message? | return none
   assertionDiagnostic stx message
 
-private def sourceAssertions (stx : Syntax) : CommandElabM (List Json) := do
-  let mut diagnostics := #[]
-  for node in stx.topDown do
-    if let some diagnostic ← sourceAssertion? node then
-      diagnostics := diagnostics.push diagnostic
-  return diagnostics.toList
+private def sourceAssertions := collectAssertions sourceAssertion?
 
 private initialize failedDeclarations : EnvExtension NameSet ←
   registerEnvExtension (pure {})
@@ -1462,7 +1457,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
     let mut nominalFieldOutputInfo := []
     let mut traces : List (String × LeafTrace) := []
     let mut outputTraces : List (String × LeafTrace) := []
-    let mut sites : Array (Nat × String) := #[]
+    let mut sites : Array RuleLocation := #[]
     let mut constraints : Array (TSyntax `term) := #[]
     for stmt in stmts do
       match stmt with
@@ -1597,7 +1592,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
           nominalFieldEnv.filter (·.1 != id.getId.toString)
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
       | `(nlcstmt| assert $value:nlexpr, $message:str) =>
-        sites := sites.push (constraints.size, message.getString)
+        sites := sites.push (← ruleSite constraints.size stmt.raw message)
         let value ← resolveCircuitTupleProjections tupleInputs value
         constraints := constraints.push (← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value {type := .bool}
@@ -1753,6 +1748,7 @@ private structure EntryEffects where
   sequences : List CallInputView := []
   iterations : Nat := 0
   diagnostics : Array Json := #[]
+  constructorRules : Array RuleLocation := #[]
   env : Bindings
   nominalUIntBindings : CircuitNominalEnv := []
   nominalFieldBindings : List (String × Option NominalFieldType) := []
@@ -4671,6 +4667,8 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       state ← elaborateEntryEffect schema parent depth state effect
       if state.constructing then
         unless state.terms.size == before + 1 do throwErrorAt effect "unsupported constructor operation"
+        if let `(nleffect| assert $_:nlexpr, $msg:str) := effect then
+          state := {state with constructorRules := state.constructorRules.push (← ruleSite before effect.raw msg)}
         let action ← constructorStatementAction effect state.terms.back! state.guards.back!
         state := {state with terms := state.terms.pop.push action}
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions effect.raw).toArray}
@@ -5717,7 +5715,7 @@ private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nl
       remaining := rest
   let mut initializerTerms : Array (TSyntax `term) := #[]
   let mut mapInsertTerms : Array (TSyntax `term) := #[]
-  let mut sites : Array (Nat × String) := #[]
+  let mut sites : Array RuleLocation := #[]
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
   let mut hasOrderedActions : _root_.Bool := _root_.Bool.false
   let mut counterIncrementTerms : Array (TSyntax `term) := #[]
@@ -5748,9 +5746,8 @@ private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nl
       nominalFieldBindings := result.nominalFieldBindings
       contractRefs := result.contractRefBindings
       traces := result.traces
-      if let `(nlconstructorinit| assert $_:nlexpr, $message:str) := initializer then
-        if result.terms.size == 1 then
-          sites := sites.push (orderedActionTerms.size, message.getString)
+      for (i, site) in result.constructorRules do
+        sites := sites.push (orderedActionTerms.size + i, site)
       if !result.terms.isEmpty then
         orderedActionTerms := orderedActionTerms ++ result.terms
         hasOrderedActions := Bool.true

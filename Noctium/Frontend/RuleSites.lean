@@ -3,14 +3,20 @@ import Lean
 namespace Noctium
 open Lean Elab Command
 
+abbrev RuleLocation := Nat × String × String × Nat × Nat
+
+def ruleSite (index : Nat) (stx : Syntax) (message : TSyntax `str) : CommandElabM RuleLocation := do
+  let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
+  return (index, message.getString, ← getFileName, pos.line, pos.column + 1)
+
 initialize ruleSites : SimplePersistentEnvExtension
-    (Name × List (Nat × String)) (Array (Name × List (Nat × String))) ←
+    (Name × List RuleLocation) (Array (Name × List RuleLocation)) ←
   registerSimplePersistentEnvExtension {
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
 
-def registerRuleSites (name : Name) (sites : Array (Nat × String)) : CommandElabM Unit := do
+def registerRuleSites (name : Name) (sites : Array RuleLocation) : CommandElabM Unit := do
   unless sites.isEmpty do
     modifyEnv fun env => ruleSites.addEntry env (name, sites.toList)
 
@@ -36,5 +42,12 @@ def assertionDiagnostic (stx : Syntax) (message : TSyntax `str) : CommandElabM (
   let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
     ("column", toJson (pos.column + 1))]
   pure (some (Json.mkObj [("span", span), ("message", toJson message.getString)]))
+
+def collectAssertions (sourceAssertion? : Syntax → CommandElabM (Option Json)) (stx : Syntax) : CommandElabM (List Json) := do
+  let mut diagnostics := #[]
+  for node in stx.topDown do
+    if let some diagnostic ← sourceAssertion? node then
+      diagnostics := diagnostics.push diagnostic
+  return diagnostics.toList
 
 end Noctium

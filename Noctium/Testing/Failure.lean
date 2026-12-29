@@ -1,3 +1,4 @@
+import Noctium.Frontend.RuleSites
 import Noctium.EntryPointHash
 import Noctium.Semantics
 
@@ -7,8 +8,16 @@ structure Call where
   «entry» : Entrypoint
   inputs : EvalEnv
 
+def Call.failedRule (call : Call) (ctx : EvalContext) (sites : List RuleLocation) :
+    Option (String × SourceSpan) := do
+  for (condition, i) in call.entry.circuit.constraints.zipIdx do
+    unless ← (condition.eval ctx call.inputs).toOption do
+      let [(_, message, file, line, column)] := sites.filter (·.1 == i) | return ← none
+      return (message, ⟨file, line, column⟩)
+  none
+
 inductive FailureCode where
-  | guardFailed | constraint | duplicateKey | emptyList | counterUnderflow | missingKey
+  | guardFailed | constraint | expressionAssertion | duplicateKey | emptyList | counterUnderflow | missingKey
   | missingTime | unsupported | unavailable (operation : String)
   | subtraction | castRange | missingInput (name : String)
   | missingMap | mapType | mapValue | evaluation
@@ -84,6 +93,7 @@ def classify (raw : String) : EvaluationFailure := Id.run do
       | .unsupportedKey | .unsupportedField => .unsupported
       | .guardFailed => .guardFailed
       | .constraint => .constraint
+      | .expressionAssertion => .expressionAssertion
       | .duplicateKey => .duplicateKey
       | .emptyList => .emptyList
       | .counterUnderflow => .counterUnderflow
@@ -116,6 +126,14 @@ def FailureCode.changed : FailureCode → Lean.Json
   | .unsupported | .missingTime | .unavailable _ => .null
   | _ => .bool Bool.true
 
+def FailureCode.advice : FailureCode → Option String
+  | .expressionAssertion => some "An assertion inside an expression refused this call. Move the assertion to its own line to test it by name."
+  | .castRange => some "A cast exceeds the target type’s range. Assert the limit before the cast."
+  | .subtraction => some "Subtraction below zero. Assert b <= a before sub(a, b)."
+  | .counterUnderflow => some "Counter subtraction below zero. Check the balance before decrementing."
+  | .emptyList => some "Cannot read the head of an empty list. Check the length before reading."
+  | _ => none
+
 def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) : String := Id.run do
   match code with
   | .guardFailed => return EvaluationIssue.guardFailed.message
@@ -125,17 +143,19 @@ def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) :
     return "Missing private input. Supply all declared arguments."
   | .subtraction =>
     return "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
-  | _ => pure ()
+  | .castRange =>
+    if let some (_, .writeMap name ..) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span) then
+      return s!"private call failed writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
+    return code.advice.getD ""
+  | _ => if let some advice := code.advice then return advice
   let some (_, effect) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span)
     | return if span == call.entry.circuit.span then
         "Private input or circuit evaluation failed. Check the declared argument types and circuit expressions."
       else "Private entry evaluation failed. Check the entry arguments and starting state."
   match code, effect with
-  | .castRange, .writeMap name .. =>
-    return s!"private call failed writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
   | _, .readMap name .. =>
     let help := match code with
-      | .missingKey => "Key absent. Check membership with 'member' and guard the read with 'when'."
+      | .missingKey => "Key absent. Check membership with 'member' and guard the read with 'when'. A skipped read gives zero. If a missing entry must fail, assert membership before the read."
       | .missingMap => "Map absent. Initialize the map before this call."
       | .mapType => "Stored value has the wrong type. Match the declared map value type."
       | .mapValue => "Invalid stored value. Check the declared range and test setup."
@@ -172,16 +192,16 @@ def context : EvalContext := {
   jubjubFromBytes32 := fun _ => unavailable .jubjubFromBytes32
 }
 
-def constructorFailure (contract : Contract) (args : EvalEnv) (sites : List (Nat × String)) (ctx : EvalContext) : String := Id.run do
+def constructorFailure (contract : Contract) (args : EvalEnv) (sites : List RuleLocation) (ctx : EvalContext) : String := Id.run do
   let ctor := contract.constructor.getD {}
   let run := fun count =>
     ({ ctor with actions := ctor.actions.take count, mapInserts := [], setInserts := [] } : Constructor).run
       ctx args contract.state encodeIssue
-  for (index, message) in sites do
+  for (index, message, file, line, column) in sites do
     if let some (.step (.require _) _) := ctor.actions[index]? then
       if (run index).isOk then
         if let .error reason := run (index + 1) then
-          if (classify reason).code == .guardFailed then return s!"Deployment refused: {message}"
+          if (classify reason).code == .guardFailed then return s!"Deployment refused: {message} at {file}:{line}:{column}"
   return "Deployment refused, but cannot tell which rule. Check the constructor assertions."
 
 end Noctium.Testing
