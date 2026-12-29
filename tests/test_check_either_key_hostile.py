@@ -217,6 +217,8 @@ class Record(unittest.TestCase):
                 ("%v0 has no false value", {"wires": wires | {"%v0": first | {"values": 0}}}),
                 ("the circuit has no row 1 add", {"wires": wires | {"%v0": first | {
                     "refusedBy": {"row 1 add, gate": first["cases"] - first["accepted"]}}}}),
+                ("%v0 has another entry", {"wires": wires | {"%v0": first | {"note": 1}}}),
+                ("another named case", {"named": [KEPT["named"][0] | {"note": 1}, *KEPT["named"][1:]]}),
                 ("the wires do not add up", {"changedCases": 5328}),
                 ("Midnight and the model differ", {"differences": 1}),
                 ("another list of situations", {"situations": {}}),
