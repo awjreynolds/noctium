@@ -62,6 +62,8 @@ pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
 }
 
 pub struct Quote<'a> {
+    pub address: &'a str,
+    pub source: &'a str,
     pub account: &'static str,
     pub authority: &'a Authority,
     pub transaction: &'a str,
@@ -100,6 +102,7 @@ pub trait ProjectAdapter: ChainAdapter {
 }
 
 pub struct View {
+    pub latest_transaction: String,
     pub deployment: Deployment,
     pub public_state: Vec<u8>,
 }
@@ -715,6 +718,8 @@ async fn prepare_session_attempt<'a>(
     check_anchor(chain, before)?;
     check_anchor(chain, &bound)?;
     if !chain.approve(Quote {
+        address: transaction.contract_address(),
+        source: &source,
         account: ACCOUNT,
         authority: &authority,
         transaction: transaction.transaction_id(),
@@ -812,8 +817,13 @@ async fn finish_session<'a>(
     if advance {
         record.save(store)?;
     }
+    let deployment = record.deployment.ok_or(EMPTY)?;
+    let latest = SubmissionAttempt::recover(store, &deployment.last_attempt)
+        .await
+        .map_err(|_| STORE)?;
     Ok(View {
-        deployment: record.deployment.ok_or(EMPTY)?,
+        latest_transaction: latest.transaction().transaction_id().to_owned(),
+        deployment,
         public_state,
     })
 }

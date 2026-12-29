@@ -574,16 +574,25 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
         })
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
-        let quote = json!({
-            "account": quote.account,
-            "authority": quote.authority,
-            "changes": self.changes.get(),
-            "transaction": quote.transaction,
-            "dust": quote.dust.to_string(),
-            "cap": quote.cap.to_string(),
-        });
-        approved_for(&self.host, self.managed.as_ref(), &quote)
+        approved_for(
+            &self.host,
+            self.managed.as_ref(),
+            &public_quote(quote, self.changes.get()),
+        )
     }
+}
+
+fn public_quote(quote: Quote<'_>, changes: Option<&Json>) -> Json {
+    json!({
+        "account": quote.account,
+        "address": quote.address,
+        "source": quote.source,
+        "authority": quote.authority,
+        "changes": changes,
+        "transaction": quote.transaction,
+        "dust": quote.dust.to_string(),
+        "cap": quote.cap.to_string(),
+    })
 }
 
 impl<Host> LiveProject<Host> {
@@ -945,8 +954,10 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
         |anchor: &Anchor| json!({"height": anchor.height.to_string(), "hash": anchor.hash});
     json!({
         "address": deployment.address,
+        "source": deployment.revisions.last().map(|revision| &revision.source),
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
+        "latestTransaction": view.latest_transaction,
         "deployed": anchor(&deployment.origin),
         "latest": anchor(&deployment.latest),
         "finalized": anchor(&deployment.finalized),

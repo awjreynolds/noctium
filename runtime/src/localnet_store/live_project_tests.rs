@@ -421,3 +421,27 @@ fn a_write_waits_through_old_blocks_until_a_fresh_one() {
     assert_eq!(waits(&[(8_940, 9_000), (9_000, 9_000)], 9), (true, 1));
     assert_eq!(waits(&[(9_060, 9_000), (9_001, 9_001)], 9), (true, 1));
 }
+
+#[test]
+fn approval_names_the_bound_address_separately_from_the_transaction() {
+    let authority = project_session::Authority {
+        threshold: 1,
+        committee: Vec::new(),
+        counter: 0,
+    };
+    let quote = public_quote(
+        Quote {
+            address: &"a".repeat(64),
+            source: &"c".repeat(64),
+            account: "dev-genesis",
+            authority: &authority,
+            transaction: &"b".repeat(64),
+            dust: 1,
+            cap: 2,
+        },
+        None,
+    );
+    assert_eq!(quote["address"], "a".repeat(64));
+    assert_eq!(quote["source"], "c".repeat(64));
+    assert_eq!(quote["transaction"], "b".repeat(64));
+}

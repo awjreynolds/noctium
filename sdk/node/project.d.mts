@@ -10,6 +10,8 @@ export interface Authority {
 }
 
 export interface Quote {
+  readonly address: string
+  readonly source: string
   readonly changes: readonly { operation: string, priorVerifierSha256: string, nextVerifierSha256: string }[] | null
   readonly account: "dev-genesis"
   readonly authority: Authority
@@ -22,8 +24,10 @@ export type Scalar = string | boolean | { readonly kind: string, readonly values
 
 export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (readonly [Scalar, Scalar | null])[]>>> {
   readonly address: string
+  readonly source: string
   readonly authority: Authority
   readonly transaction: string
+  readonly latestTransaction: string
   readonly deployed: Anchor
   readonly latest: Anchor
   readonly finalized: Anchor

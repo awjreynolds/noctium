@@ -101,6 +101,8 @@ struct Fixture {
     prepared_id: RefCell<String>,
     approvals: Cell<usize>,
     counter: Cell<u32>,
+    prepared_address: Cell<String>,
+    approved_transaction: Cell<String>,
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
@@ -131,6 +133,8 @@ impl Fixture {
             prepared_id: RefCell::default(),
             approvals: Cell::new(0),
             counter: Cell::new(0),
+            prepared_address: Cell::default(),
+            approved_transaction: Cell::default(),
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
@@ -343,6 +347,7 @@ impl ProjectAdapter for Fixture {
         };
         tx.data.policy.genesis = self.network.genesis.clone();
         tx.data.after_height = self.height.get();
+        self.prepared_address.set(tx.contract_address().to_owned());
         let mut runtime = runtime_for_entrypoint(
             name,
             tx.contract_address(),
@@ -363,8 +368,11 @@ impl ProjectAdapter for Fixture {
     fn approve(&self, quote: Quote<'_>) -> bool {
         assert_eq!(quote.account, "dev-genesis");
         assert_eq!(quote.authority.counter, self.counter.get());
+        assert_eq!(quote.address, self.prepared_address.take());
+        assert_eq!(quote.source, self.source().unwrap());
         assert!(canonical_hash(quote.transaction));
         assert_eq!(quote.transaction, self.prepared_id.borrow().as_str());
+        self.approved_transaction.set(quote.transaction.to_owned());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
         if self.wait {
@@ -554,8 +562,11 @@ fn unanswered_call_blocks_writers_until_read_settles_once() {
     chain.inner.unaccepted.set(None);
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    let approved = chain.approved_transaction.take();
     for _ in 0..2 {
-        p.run(READ, &chain).unwrap();
+        let view = p.run(READ, &chain).unwrap();
+        assert_eq!(view.latest_transaction, approved);
+        assert_ne!(view.latest_transaction, view.deployment.transaction);
     }
     assert_eq!(chain.inner.sent.borrow().len(), 2);
     assert_eq!(p.journal().revision("test").unwrap(), "r2");
