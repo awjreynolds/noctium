@@ -53,6 +53,7 @@ RULES = {
     "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
+    "doc-attribute": "Use /// for a listed Rust promise.",
     "private-doc": "Only the listed core promise belongs above this function.",
     "excuse": "Repair the gap, or make it a failing check or an issue.",
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",

@@ -1,6 +1,7 @@
 """Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
 REFUSALS = {
+    "runtime/src/doc.rs": ('#[doc = "unlisted"]\npub fn f() {}\n', {"doc-attribute": 1}),
     "Noctium/Compile/SecondWrite.lean": (
         "def save := IO.FS.writeFile path text\n",
         {"second-write": 1},
