@@ -14,6 +14,8 @@ const BAD_JOURNAL: &str = "Project journal unavailable or inconsistent.";
 const USAGE: &str =
     "Expected node start|stop|status, deploy [--new] --authority ..., call <operation> or read.";
 const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
+const OWNED: &[&str] = &["deploy", "--authority", "1", "dev-owner"];
+const UPGRADE: &[&str] = &["upgrade", "--authority", "1", "dev-owner"];
 const CALL: &[&str] = &["call", "claim"];
 const READ: &[&str] = &["read"];
 const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
@@ -74,6 +76,7 @@ struct Fixture {
     inner: FakeChain,
     network: Network,
     approvals: Cell<usize>,
+    counter: Cell<u32>,
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
@@ -95,6 +98,7 @@ impl Fixture {
             inner,
             network,
             approvals: Cell::new(0),
+            counter: Cell::new(0),
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
@@ -215,7 +219,16 @@ impl ProjectAdapter for Fixture {
         if self.advance {
             self.height.set(self.height.get() + 1);
         }
-        let (mut tx, name, value) = if let Command::Call(_) = command {
+        let (mut tx, name, value) = if command == &Command::Upgrade {
+            let deployment = deployment.unwrap();
+            let prior = &deployment.revisions.last().unwrap().authority;
+            self.counter.set(prior.counter + 1);
+            (
+                maintenance(deployment, self.height.get()),
+                if prior.counter == 0 { 'e' } else { 'f' },
+                "12",
+            )
+        } else if let Command::Call(_) = command {
             let address = if self.wrong_address {
                 Default::default()
             } else {
@@ -269,9 +282,14 @@ impl ProjectAdapter for Fixture {
         };
         tx.data.policy.genesis = self.network.genesis.clone();
         tx.data.after_height = self.height.get();
-        let mut runtime = runtime_at(
+        let mut runtime = runtime_for_entrypoint(
             name,
             tx.contract_address(),
+            if command == &Command::Upgrade {
+                "__noctium_maintenance"
+            } else {
+                "claim"
+            },
             value,
             &journal.revision("test").unwrap(),
         );
@@ -281,7 +299,7 @@ impl ProjectAdapter for Fixture {
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
         assert_eq!(quote.account, "dev-genesis");
-        assert_eq!(quote.authority.counter, 0);
+        assert_eq!(quote.authority.counter, self.counter.get());
         assert!(canonical_hash(quote.transaction));
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
@@ -486,7 +504,10 @@ fn child_process() {
     };
     let mut chain = Fixture::new();
     let (kind, n) = action.split_once(':').unwrap();
-    let args = if kind == "call" {
+    let args = if kind == "upgrade" {
+        chain.height.set(22);
+        UPGRADE
+    } else if kind == "call" {
         chain.height.set(22);
         CALL
     } else {
@@ -532,11 +553,13 @@ fn two_processes_share_one_project_writer() {
 
 #[test]
 fn kill_after_each_sync_then_recover_without_dispatch() {
-    for kind in ["deploy", "call"] {
+    for kind in ["deploy", "call", "upgrade"] {
         for n in 1..=9 {
             let p = Project::new();
             let chain = Fixture::new();
-            if kind == "call" {
+            if kind == "upgrade" {
+                p.run(OWNED, &chain).unwrap();
+            } else if kind == "call" {
                 p.run(DEPLOY, &chain).unwrap();
             }
             let status = p.child(&format!("{kind}:{n}")).output().unwrap().status;
@@ -545,8 +568,8 @@ fn kill_after_each_sync_then_recover_without_dispatch() {
             } else {
                 assert_eq!(status.signal(), Some(libc::SIGKILL), "{kind} {n}");
             }
-            let prior = usize::from(kind == "call");
-            chain.height.set(if kind == "call" { 24 } else { 22 });
+            let prior = usize::from(kind != "deploy");
+            chain.height.set(if kind != "deploy" { 24 } else { 22 });
             if n == 1 {
                 assert_eq!(
                     p.run(READ, &chain).err(),
@@ -566,6 +589,10 @@ fn kill_after_each_sync_then_recover_without_dispatch() {
                 p.journal().revision("test").unwrap(),
                 format!("r{}", prior + usize::from(n > 2))
             );
+            if kind == "upgrade" {
+                let view = p.run(READ, &chain).unwrap();
+                assert_eq!(view.deployment.revisions.len(), 1 + usize::from(n > 2));
+            }
             assert_eq!(chain.inner.sent.borrow().len(), prior);
         }
     }
@@ -1125,4 +1152,113 @@ fn a_declined_or_malformed_new_deployment_leaves_the_session_in_place() {
     p.run(NEW, &chain).unwrap();
     assert_eq!(p.listing().len(), before.len() + 1);
     assert!(p.0.join("journal/retained").exists());
+}
+
+fn maintenance(deployment: &Deployment, height: u64) -> BoundTransaction {
+    use ledger::structure::{MaintenanceUpdate, Signature, SingleUpdate};
+    let address = ContractAddress(HashOutput(
+        hex::decode(&deployment.address)
+            .unwrap()
+            .try_into()
+            .unwrap(),
+    ));
+    let mut authority = deployment
+        .revisions
+        .last()
+        .unwrap()
+        .authority
+        .native()
+        .unwrap();
+    let counter = authority.counter;
+    authority.counter += 1;
+    let mut rng = StdRng::seed_from_u64(191);
+    let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
+    let update = MaintenanceUpdate::<Db>::new(
+        address,
+        vec![SingleUpdate::ReplaceAuthority(authority.clone())],
+        counter,
+    );
+    let signature = Signature::Schnorr(signer.sign(&mut rng, &update.data_to_sign()));
+    let intent =
+        crate::assembly::NativeIntent::empty(&mut rng, Timestamp::from_secs(2_000_000_000))
+            .add_maintenance_update(update.add_signature(0, signature));
+    let proved = crate::native_client::proofless_maintenance(&intent).unwrap();
+    let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, proved).seal(rng);
+    let state = ContractState::<Db> {
+        maintenance_authority: authority,
+        ..Default::default()
+    };
+    PublicTransactionReference::from_bytes(
+        policy(),
+        &encode(&sealed).unwrap(),
+        height,
+        &encode(&state).unwrap(),
+    )
+    .unwrap()
+    .bound_view()
+}
+
+#[test]
+fn project_upgrade_needs_the_development_owner_and_explicit_authority() {
+    for words in [
+        &["upgrade"][..],
+        &["upgrade", "--authority", "locked"],
+        &["upgrade", "--new", "--authority", "1", "dev-owner"],
+        &["upgrade", "--authority", "1", "dev-owner", "dev-owner"],
+    ] {
+        assert!(Command::parse(words).is_err());
+    }
+    let p = Project::new();
+    let chain = Fixture::new();
+    assert_eq!(p.run(UPGRADE, &chain).err(), Some("No deployment."));
+    p.run(DEPLOY, &chain).unwrap();
+    assert!(p.run(UPGRADE, &chain).err().unwrap().starts_with("Locked"));
+    assert_eq!(chain.preparations.get(), 1);
+    let p = Project::new();
+    let chain = Fixture::new();
+    let signer = base_crypto::schnorr::SigningKey::sample(&mut StdRng::seed_from_u64(1));
+    let mut bytes = Vec::new();
+    serialize::Serializable::serialize(&signer.verifying_key(), &mut bytes).unwrap();
+    p.run(
+        &[
+            "deploy",
+            "--authority",
+            "1",
+            &format!("schnorr:{}", hex::encode(bytes)),
+        ],
+        &chain,
+    )
+    .unwrap();
+    assert!(
+        p.run(UPGRADE, &chain)
+            .err()
+            .unwrap()
+            .contains("not the owner")
+    );
+    assert_eq!(chain.preparations.get(), 1);
+}
+
+#[test]
+fn project_upgrade_killed_inside_dispatch_settles_once_and_advances_again() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(OWNED, &chain).unwrap();
+    let status = p.child("upgrade:lost").output().unwrap().status;
+    assert_eq!(status.signal(), Some(libc::SIGKILL));
+    chain.height.set(24);
+    assert_eq!(p.run(UPGRADE, &chain).err(), Some(PENDING));
+    for _ in 0..2 {
+        assert_eq!(p.run(READ, &chain).unwrap().deployment.revisions.len(), 2);
+    }
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    chain.source.set("second");
+    fs::write(p.0.join("Contract.lean"), "second").unwrap();
+    let view = p.run(UPGRADE, &chain).unwrap();
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(view.deployment.revisions.len(), 3);
+    assert_eq!(view.deployment.revisions[2].authority.counter, 2);
+    assert_eq!(
+        view.deployment.revisions[2].source,
+        crate::artifacts::digest(b"second")
+    );
 }

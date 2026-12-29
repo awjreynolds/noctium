@@ -172,3 +172,7 @@ impl ContractOperationTarget {
 #[cfg(test)]
 #[path = "project_target_tests.rs"]
 mod tests;
+
+#[cfg(feature = "localnet")]
+#[path = "project_upgrade.rs"]
+mod upgrade;

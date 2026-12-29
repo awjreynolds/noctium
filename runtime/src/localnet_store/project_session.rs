@@ -175,6 +175,8 @@ impl Record {
                 if !canonical_hash(&revision.source)
                     || !canonical_hash(&revision.bundle)
                     || revision.authority.counter as usize != index
+                    || (index > 0
+                        && revision.authority != d.revisions[index - 1].authority.successor()?)
                 {
                     return Err(STORE);
                 }
@@ -345,6 +347,20 @@ impl Record {
                     return self.terminal(store, chain, Outcome::Conflict);
                 }
                 if let Some(d) = &mut self.deployment {
+                    if pending.event == ContractEvent::Maintain {
+                        if pending.authority
+                            != d.revisions.last().ok_or(STORE)?.authority.successor()?
+                        {
+                            return Err(MISMATCH);
+                        }
+                        d.revisions.push(Revision {
+                            source: pending.source.clone(),
+                            bundle: pending.bundle.clone(),
+                            authority: pending.authority.clone(),
+                            transaction: pending.transaction.clone(),
+                            block: latest.clone(),
+                        });
+                    }
                     d.latest = latest;
                     d.finalized = finalized;
                     d.last_attempt = pending.attempt.clone();
@@ -453,7 +469,7 @@ pub async fn run<'a>(
     let command = Command::parse(args)?;
     if !matches!(
         command,
-        Command::Deploy { .. } | Command::Call(_) | Command::Read
+        Command::Deploy { .. } | Command::Upgrade | Command::Call(_) | Command::Read
     ) {
         return Err("Node management requires the local supervisor.");
     }
@@ -534,7 +550,7 @@ pub async fn run<'a>(
         let source = hash(
             &fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?,
         );
-        let authority = match &command {
+        let mut authority = match &command {
             Command::Deploy { authority, .. } => authority.clone(),
             _ => record
                 .deployment
@@ -548,7 +564,9 @@ pub async fn run<'a>(
         };
         if let Some(d) = &record.deployment {
             let revision = d.revisions.last().ok_or(STORE)?;
-            if revision.bundle != bundle || revision.source != source {
+            if command == Command::Upgrade {
+                authority = revision.authority.successor()?;
+            } else if revision.bundle != bundle || revision.source != source {
                 return Err(if revision.authority.committee.is_empty() {
                     "Locked deployment differs from source. Use deploy --new to archive and redeploy."
                 } else {
@@ -558,6 +576,7 @@ pub async fn run<'a>(
         }
         let event = match (&command, &record.deployment) {
             (Command::Deploy { .. }, None) => ContractEvent::Deploy,
+            (Command::Upgrade, Some(_)) => ContractEvent::Maintain,
             (Command::Call(_), Some(_)) => ContractEvent::Call,
             (_, Some(_)) => return Err("Already deployed."),
             _ => return Err(EMPTY),
@@ -595,6 +614,15 @@ pub async fn run<'a>(
         if event == ContractEvent::Deploy {
             tx.check_deployment_authority(&authority.native()?)
                 .map_err(|_| MISMATCH)?;
+        }
+        if event == ContractEvent::Maintain {
+            let expected: onchain_runtime::state::ContractState<crate::Db> =
+                serialize::tagged_deserialize(tx.expected_state()).map_err(|_| MISMATCH)?;
+            if expected.maintenance_authority != authority.native()?
+                || journal["entrypoint"] != "__noctium_maintenance"
+            {
+                return Err(MISMATCH);
+            }
         }
         if tx.policy().genesis != network.genesis
             || tx.after_height() < before.height
@@ -661,7 +689,7 @@ pub async fn run<'a>(
         if !fits {
             return Err("Journal lacks space for settlement. Nothing sent.");
         }
-        if event == ContractEvent::Deploy {
+        if matches!(event, ContractEvent::Deploy | ContractEvent::Maintain) {
             chain.retain(&store.root)?;
         }
         if let Some(staged) = staged.take() {
