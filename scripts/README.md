@@ -7,6 +7,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 - [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
 - [query-capability.py](query-capability.py): the evidence for one capability.
 - [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs.
+- [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only the local [replay-either-key.sh](proofs/replay-either-key.sh) runs it. Hosted CI does not.
 
 | Part | Content |
 | --- | --- |

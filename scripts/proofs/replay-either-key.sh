@@ -38,6 +38,7 @@ for file in tests/EitherKeyRules.lean tests/EitherKey/{SourceRule,SourceCheats,S
   jobs+=("$!")
 done
 for job in "${jobs[@]}"; do wait "$job"; done
+LEAN_PATH="$scratch/oleans:$base_lean_path" python3 -B scripts/proofs/check-either-key-second-kernel.py
 unset LEAN_PATH
 cargo build --locked --manifest-path runtime/Cargo.toml --example public_fields >&2
 python3 -B scripts/proofs/check-either-key.py "$scratch" "$scratch/fields.json" \
