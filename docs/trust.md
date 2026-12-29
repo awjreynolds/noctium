@@ -10,9 +10,11 @@ Lean prints each signature and names the premises, including nested implications
 
 ## In Lean
 
+The six theorems use three axioms: `propext`, `Classical.choice` and `Quot.sound`. The check refuses any other.
+
 | You trust | For what | What supports it | Theorems with a formal premise |
 | --- | --- | --- | --- |
-| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The theorems on [the theorem page](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. | `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+| Lean's kernel, 4.35.0 | It accepts only valid proofs. | Lean checks the proof of each statement. | `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
 | Lean's compiler | The Noctium compiler and the checks run as compiled programs. | Tests | None |
 | Elaboration | The typed contract says what the contract text says. | Tests. Read the typed contract if this matters to you. | None |
 | [Three fast functions](development/assurance.md#unproved-functions-in-the-compiled-circuit-check) in the gate | They return the same result as the proved versions. | Tests. The whole-call check does not call them. | None |
