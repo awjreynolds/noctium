@@ -26,7 +26,7 @@ The compiler does not run this check today. A script runs it.
 | Rust host | [runtime](../runtime) | Tested | No theorem covers the Rust code. |
 | Midnight prover and ledger | Midnight's own code | Assumed | Proof system, hash functions and ledger. |
 
-The whole-call check reads the bytes of the circuit file. So it covers stages 5, 6 and 7 together.
+The whole-call check reads the bytes of one finished circuit file. When that file passes, the theorem holds for it, whatever stages 5, 6 and 7 did. It says nothing about a file that was not checked.
 
 ## The main theorem
 
@@ -37,13 +37,13 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. The theorem holds for every assignment that a prover can choose, so it also covers a dishonest prover.
+In words: when the check passes, the circuit accepts exactly the calls that the typed contract accepts. Both sides have the same transcript, next state, events and returned values. Every assignment that satisfies the circuit belongs to a call that the typed contract accepts. So a dishonest prover who chooses other private values gets no other outcome in this model. The theorem does not say that Midnight's proof system is sound.
 
 - [`check`](../proofs/EffectCallExact.lean) is a program that answers yes or no. `circuit` is the bytes of the file.
 - [`Accepted`](../proofs/EffectCallExact.lean) is a Lean model of ZKIR and of the ledger instructions. It is not Midnight's code.
 - [`Called`](../proofs/EffectCallExact.lean) says that the typed contract succeeds with this outcome.
 - `modulus` says that the model uses Midnight's field.
-- `law` says that decoding the coordinates of a Jubjub point gives back those coordinates.
+- `law` says that decoding the coordinates of a Jubjub point, when it succeeds, gives back those coordinates.
 - `encoded` says that the state before the call has a ledger encoding.
 
 The theorem is [`iff_source`](../proofs/EffectCallExact.lean). Its proof uses three axioms, all from Lean itself: `propext`, `Classical.choice` and `Quot.sound`.
@@ -58,7 +58,7 @@ bash scripts/proofs/replay-effect-calls.sh
 
 The script compiles its test contracts and runs the check on 31 entrypoints. The check refuses two more, because they read the block time or the contract address. Those two pass a weaker form of the check, with its own theorem [`iff_source_in`](../proofs/EffectCallExact.lean).
 
-The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses a proof with an axiom outside the three above. The CI job for it is started by hand.
+The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses the theorems that it lists if they use an axiom outside the three above. The CI job for it is started by hand.
 
 ## Read on
 

@@ -1,12 +1,12 @@
 # What you have to trust
 
-A proof removes doubt about one statement. This page lists what stays outside every proof here. If one item is wrong, a proved result can still be false in practice.
+Lean checks one exact statement under its assumptions. This page lists the assumptions and limits of the results described here. If one item is wrong, a proved result can still be false in practice.
 
 ## In Lean
 
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The theorems on [the theorem page](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. |
+| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The theorems on [the theorem page](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other in these theorems. |
 | Lean's compiler | The Noctium compiler and the checks run as compiled programs. | Tests |
 | Elaboration | The typed contract says what the contract text says. | Tests. Read the typed contract if this matters to you. |
 | [Three fast functions](development/assurance.md#unproved-functions-in-the-compiled-circuit-check) in the gate | They return the same result as the proved versions. | Tests. The whole-call check does not call them. |
@@ -23,12 +23,12 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 
 The two ledger commits differ. Their `onchain-vm/src` and `onchain-runtime/src` directories are identical, so the instructions that were read are the ones in the build.
 
-We ran the ledger model and Midnight's code on the same programs. They agreed on 360,001 generated programs and differed on five that we wrote by hand. In three of the five the model is stricter than the ledger. In the other two it is more generous, because it does not know two size limits:
+The ledger model is not equal to Midnight's code. In two cases it is more generous than the ledger, because it does not know two size limits:
 
 - The ledger refuses an equality test on values above a size limit. The model runs the test.
 - The ledger writes no event when the payload is above a size limit. The model writes the event.
 
-So the main theorem is about the model, and these two limits are missing in it. We have not yet shown that no accepted contract reaches the limits. A repair is under way.
+So the main theorem is about the model, and these two limits are missing in it. We have not yet shown that no accepted contract reaches the limits.
 
 The ledger model also leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
@@ -45,5 +45,5 @@ The ledger model also leaves out gas and the stack limit. It has no Merkle tree.
 ## What no result here covers
 
 - Secrets that leak through timing, logs, failed calls or the bytes of a proof.
-- A public network. None has run the current target with Noctium.
-- A review by somebody outside the project. The [review pack](review/README.md) is ready for one.
+- A public network. This repository has no record of such a run for the current target.
+- An independent audit. None comes with this version. The [review pack](review/README.md) describes an older commit and lists its known gaps.

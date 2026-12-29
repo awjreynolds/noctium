@@ -20,7 +20,7 @@ A sum of two `UInt 32` values needs up to 33 bits. Before narrowing, assert the 
 
 ## Find a failed check
 
-If a test reports `wrong spender`, check whose secret signed the transfer. In `send 2 2 3 15`, Alice signs for Alice. Keep the separate refusal test where Bob signs for Alice. If the refusal reports `actual: accepted`, check the assertion comparing the signer’s hash with the sender.
+If a test reports `wrong spender`, check whose secret the call supplies. `send 2 2 3 15` supplies Alice’s secret for Alice’s account. Keep the separate refusal test that supplies Bob’s secret for Alice’s account. If the refusal reports `actual: accepted`, check the assertion that compares the hash of the secret with the sender. No signature is involved.
 
 ## Open the project in VS Code
 

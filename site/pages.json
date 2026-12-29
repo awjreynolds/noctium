@@ -20,7 +20,7 @@
   "clients": ["Applications", "Look up", "site/pages/clients.md", "SDK-INTEGRATION SDK-MAINTENANCE"],
   "how-it-works": ["How it works", "Project", "docs/compiler.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER LANG-ASSERT PRIVATE-DISCLOSURE"],
   "guarantees": ["Guarantees and limits", "Project", "site/pages/guarantees.md", "PRIVATE-DISCLOSURE LANG-ASSERT ARTIFACT-ZKIR ARTIFACT-LEDGER SDK-INTEGRATION"],
-  "roadmap": ["Roadmap", "Project", "docs/ROADMAP.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER SDK-INTEGRATION"],
+  "roadmap": ["Roadmap", "Project", "docs/ROADMAP.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER LANG-ASSERT SDK-INTEGRATION SDK-MAINTENANCE"],
   "agents": ["AI and contributors", "Project", "site/pages/agents.md", "LANG-ASSERT ADT-MAP-MEMBER"],
   "index": ["Home", "", "site/home.html", "LANG-UINT STATE-CONSTRUCTOR PRIVATE-INPUT SDK-INTEGRATION ADT-CELL-READ ADT-CELL-WRITE ADT-MAP-INSERT ADT-MAP-MEMBER LANG-ASSERT PRIVATE-DISCLOSURE ARTIFACT-ZKIR ARTIFACT-LEDGER"]
 }

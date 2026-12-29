@@ -5,8 +5,8 @@
 This is a historical report. Its list of unproved boundaries describes 16
 November 2026 and later work has narrowed several entries. For current status,
 read the [assurance boundaries](../designs/architecture.md#assurance-boundaries),
-the [proof goals](../ROADMAP.md#proof-goals) and
-[where the evidence stops](../ROADMAP.md#where-the-evidence-stops). Later
+[what works today](../ROADMAP.md#works-today) and
+[what is outstanding](../ROADMAP.md#outstanding). Later
 theorems include:
 
 - [`lowerCircuit_satisfiable_iff`](../../Noctium/Verification/ScalarTranslation.lean)

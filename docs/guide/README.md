@@ -2,23 +2,23 @@
 
 Start with [From Solidity](from-solidity.md) for a line-by-line comparison. The installed tools cover local checks, optional deployment on a disposable Docker node and a report for review.
 
-Midnight records public state on a shared ledger. A caller supplies inputs and proves the contract rules hold. The ledger checks the proof. A private input stays with the party making the proof.
+Midnight records public state on a shared ledger. A caller supplies inputs and proves that they satisfy the circuit. The ledger checks this proof. It cannot tell whether the contract says what its author meant. A private input is not in the public list of inputs. Public results can still reveal something about it.
 
 Noctium lets you write those rules in a Lean file. You’ll build a faucet with 100 test tokens. Each account number gets one claim. These balances belong to your contract. Anyone chooses the account and the amount. Never put funds behind this example.
 
 ## The target profile
 
-This release targets Midnight’s local development network only. The ledger version is 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. You need no wallet or node to finish the code.
+The compiler targets ledger version 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. Use it with test data on Midnight’s local development network only. The local node runs an older ledger version, 10.1.0.0-rc.0. You need no wallet or node to finish the code.
 
 ## Install on an Apple silicon Mac
 
-The archive is built for macOS 13.5 or later. We have no older Mac to verify the minimum.
+The tools are built for macOS 13.5 or later. We have not tested this minimum.
 
-There is no public download yet. The signed archive, installer, signature and signing key are unpublished. For now, read the [first contract](first.md) or browse the [Noctium source](https://github.com/awjreynolds/noctium).
+No release has been published, so there is no signed archive to download. The source is public. The [local build](../../scripts/release/local-install.md) makes the folder `noctium-macos-arm64` that this guide uses. That page lists the tools you need. By default the build stops below 60 GiB of free disk space. To compile a contract without this folder, follow [Build it](../../README.md#build-it). To test one from a source checkout, follow the [example guide](../../examples/README.md#build-and-test-a-project).
 
-After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and signed parameter list in `profiles/pins.json`.
+If a release is published later, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and signed parameter list in `profiles/pins.json`.
 
-Compilation and replay need no downloads. The first proof or local deployment prints each missing file, HTTPS URL and byte count before fetching up to six files (3,630,897 bytes) from `srs.midnight.network`. Midnight’s server sees your IP address and requested path. Noctium sends no project files, proof inputs or telemetry with these requests. To prepare early, run `noctium parameters fetch`. Noctium checks each length and SHA-256 before moving the temporary file into `$HOME/Library/Caches/noctium/parameters` and checks again before use. Redirects and changed files stop the command.
+Once the tools are installed, compilation and replay need no downloads. The first proof or local deployment prints each missing file, HTTPS URL and byte count before fetching up to six files (3,630,897 bytes) from `srs.midnight.network`. Midnight’s server sees your IP address and requested path. Noctium sends no project files, proof inputs or telemetry with these requests. To prepare early, run `noctium parameters fetch`. Noctium checks each length and SHA-256 before moving the temporary file into `$HOME/Library/Caches/noctium/parameters` and checks again before use. Redirects and changed files stop the command.
 
 For an offline Mac, transfer the cache directory from a prepared machine, keeping the `dust/11` subdirectory. Run `noctium parameters import /path/to/parameters` and `noctium parameters check`. Import checks the same pins and replaces damaged files. Set `export NOCTIUM_OFFLINE=1` to forbid parameter downloads. A missing file stops the run by name. A complete cache needs no network for proofs.
 
@@ -31,11 +31,11 @@ noctium test Faucet
 cd Faucet
 ```
 
-Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). On page 8 you’ll choose who, if anyone, gets to replace the code used to check proofs.
+Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). On page 8 you’ll lock the code used to check proofs. The local client accepts no other choice.
 
 The starter tracks a shared price, initially 5. `PASS build` means Lean built the project contract. The compiler emits files in a temporary directory. “Not a deployable contract bundle” means these files describe computations and state for local checks. Deployment needs more, including keys.
 
-Read the three `PASS` lines in order. The unit test refuses an update based on a stale price. The property test tries 17 new prices. The “state machine” test carries the price through a change, a stale update and a retry. Expect `3 passed, 0 failed`, then `PASS compiled circuit replay (21 calls)`. Replay runs the recorded calls against compiled circuits. Both stages must pass. Neither generates a proof or runs a ledger.
+Read the three `PASS` lines in order. The unit test refuses an update based on a stale price. The property test tries 17 new prices. The “state machine” test carries the price through a change, a stale update and a retry. Expect `3 passed, 0 failed`, then `PASS compiled circuit replay (21 calls)`. Replay runs the recorded calls against compiled circuits. Both stages must pass. Neither generates a proof or sends a transaction to a node. Replay uses Midnight’s ledger code on your machine.
 
 The “Changed values” block is part of a normal run. Some changes produce another valid call. Read the [counts and reasons](testing.md#values-that-a-dishonest-prover-changes) before treating a difference as a failure.
 

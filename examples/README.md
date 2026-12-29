@@ -3,7 +3,7 @@
 If you know Compact, start with [SharedPrice](SharedPrice/Contract.lean).
 A contract declares public ledger cells. An entry reads and writes those cells
 and uses a circuit to check inputs. The constructor sets the price to 5.
-The entry accepts a new price only if the caller saw the current price.
+The entry accepts a new price only if the caller names the current price.
 
 ## Build and test a project
 
@@ -45,12 +45,12 @@ state and clears the call outputs. For an entry named `Token.claim` with an
 output named `amount`, check `Token.claim.amount paid == some 12` on the
 snapshot returned by `call`. The reader returns `none` before a call, after a
 refusal or after another entry runs. Entry returns use the same syntax.
-Use disposable inputs. Out-of-range diagnostics print the invalid value.
+Use disposable inputs. An out-of-range input fails with its name and its limit.
 The runner compares the constructor result, acceptance, outputs and public
 state with the native runtime and checks each recorded call on the compiled
 circuit. Each suite needs at least one call. No proof or network is involved.
 The runner then [changes values in accepted calls](../docs/guide/testing.md#values-that-a-dishonest-prover-changes),
-as a dishonest prover could. The report lists each value that passes.
+as a dishonest prover could. The report groups the changes that pass by value and reason.
 
 Run `.lake/build/bin/noctium test examples/Token` for a [balance map](Token/Tests.lean).
 Pass constructor arguments to `deploy`. A missing balance reads as `none`.
@@ -74,14 +74,14 @@ list fail the comparison. Rows and k measure circuit size, not fees.
 
 ## Choose who may replace circuits
 
-Run `noctium authority Price` to inspect the choice. New projects have none.
+Run `.lake/build/bin/noctium authority Price` to inspect the choice. New projects have none.
 Choose one of these forms before deployment.
 
-- `noctium authority Price locked` gives nobody permission to replace circuits.
+- `.lake/build/bin/noctium authority Price locked` gives nobody permission to replace circuits.
   If the network retires the proof system version, the contract may stop
   working. Plan a migration before locking.
-- `noctium authority Price 1 "$PUBLIC_KEY"` gives one signer permission.
-- `noctium authority Price 2 "$KEY_A" "$KEY_B" "$KEY_C"` requires two of
+- `.lake/build/bin/noctium authority Price 1 "$PUBLIC_KEY"` gives one signer permission.
+- `.lake/build/bin/noctium authority Price 2 "$KEY_A" "$KEY_B" "$KEY_C"` requires two of
   three committee members. Choose a positive threshold up to the number of
   distinct public keys. Users must trust the chosen signer or committee.
   Any key replacement voids the report.
@@ -105,6 +105,9 @@ and relay images pinned in [development_chain.py](../scripts/development_chain.p
 `build/zkir/build-manifest.json` and verified public parameters in
 `build/verified-params` (degrees 9 and 12 plus DUST).
 
+Use Node 24. Fill every string in `Price/Brief.json` first, because the report
+refuses a blank answer.
+
 For this disposable example, choose a lock explicitly.
 
 ```sh
@@ -123,8 +126,7 @@ IDs in `Price/localnet.txt` and the public verifier in
 directory present. The command removes its containers, proving key and journal.
 The node uses rc.0 rules. This run gives no rc.2 node qualification.
 
-Use Node 24. Fill every string in `Price/Brief.json` before requesting a
-verification report. Name the privileged roles, who controls circuit replacement,
+In `Price/Brief.json`, name the privileged roles, who controls circuit replacement,
 what stays private and from whom, and a public security contact. The tool checks
 for nonblank answers and includes your words verbatim. Keep secrets out.
 See [the example brief](SharedPrice/Brief.json).
@@ -210,7 +212,7 @@ invariant, shortened public calls and separate counterexample replay outcome.
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
 - `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
-- `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: disclosure to one reader, with its proof
+- `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: encryption to a sealed key, with a proof that a call uses this key
 - `AggregateSerialization.lean`, `ScalarSerialization.lean`, `ScalarCellTranscript.lean`: how values become bytes and ledger data
 - `openzeppelin/`, `midnight/`: contracts after OpenZeppelin and Midnight
 

@@ -369,10 +369,11 @@ def model_limit_errors(root):
         said = [
             "two size limits" in text,
             "not yet shown that no accepted contract reaches" in text,
-            "repair is under way" in text,
         ]
-        if said != [missing] * 3:
+        if said != [missing] * 2:
             errors.append(f"{page}: say whether the ledger model lacks the two size limits")
+        if "under way" in text:
+            errors.append(f"{page}: name work that this tree shows, not work under way")
     return errors
 
 

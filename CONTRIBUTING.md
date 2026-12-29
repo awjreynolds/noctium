@@ -12,7 +12,7 @@ cd noctium
 lake build
 ```
 
-[How the compiler works](docs/compiler.md) shows the stages. Each top directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
+[How the compiler works](docs/compiler.md) shows the stages. Each top source directory has a README that says what is in it. The [glossary](GLOSSARY.md) explains the words.
 
 ## Test
 
@@ -63,7 +63,7 @@ For build, CI and backlog maintenance, use the [engineering baseline](docs/resea
 
 ## Add an operation
 
-An operation passes through every stage, so it touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
+An operation on the ledger touches several files. Read one that exists before you start. `counterLessThan` compares a Counter with a limit. Search for its name:
 
 ```sh
 git grep -n counterLessThan -- Noctium runtime/src tests proofs
@@ -164,7 +164,7 @@ from. Do not share that directory between checkouts. Cargo gives our crates the
 same name in every checkout and compares only file times, so it can run the
 library, tools and tests of another checkout without a message. The same holds
 for an unpacked `git archive`, whose files keep the time of the commit: build it
-in an empty target. A worktree's target takes about 5 to 8 GB and goes away with
+in an empty target. A worktree's target can take several GB and goes away with
 `git worktree remove`.
 
 For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before

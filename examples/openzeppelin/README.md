@@ -5,7 +5,10 @@ increase/decrease accounting blocks. A narrowing cast rejects overflow and
 unsigned subtraction rejects underflow. Writes explicitly disclose the updated
 supply, so supply deltas reveal mint/burn amounts as in the reference.
 
-These blocks are an ungated benchmark component. The completed token must pair
+`ConfidentialToken.lean` is a separate, larger port with its own
+[evidence and gaps](../../docs/development/confidential-token.md).
+
+The supply blocks are a benchmark component. A complete token must pair
 them atomically with encrypted mint/burn effects. This component does not yet
 include encrypted balances, account authentication, a supply getter or the
 complete token deployment.
