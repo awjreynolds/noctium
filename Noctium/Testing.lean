@@ -425,10 +425,31 @@ private def replayCoverage (artifacts : String) (calls : Array Lean.Json) : IO L
         ("accepted", Lean.toJson accepted), ("refused", Lean.toJson refused)])
   return Lean.Json.mkObj counts.toList
 
+private def matchingTests (tests : List Test) (text : String) (exact : _root_.Bool) : List Test :=
+  tests.filter fun test => if exact then test.name == text else test.name.contains text
+
+def localnetTest (tests : List Test) (name : Option String) : Except String Test := do
+  let some text := name
+    | let some test := tests.getLast? | throw "expected a localnet test"
+      return test
+  let selected := matchingTests tests text Bool.true
+  let [test] := selected
+    | throw s!"{if selected.isEmpty then "unknown" else "ambiguous"} localnet test {repr text}. Available tests: {repr (tests.map Test.name)}"
+  return test
+
 def run (tests : List Test) (artifacts runner : String)
-    (evidence : Option String := none) : IO Unit := do
+    (evidence : Option String := none) (matchText : Option String := none) : IO Unit := do
+  let tests ← match matchText with
+    | none => pure tests
+    | some text => do
+      if evidence.isSome then throw (IO.userError "saving evidence requires the full suite")
+      let selected := matchingTests tests text Bool.false
+      IO.println s!"Selected {selected.length} of {tests.length} tests"
+      if selected.isEmpty then throw (IO.userError s!"no tests matched {repr text}")
+      pure selected
   let mut results := #[]
   let save := fun (rows calls : Array Lean.Json) (replay : String) (count : Nat) (checked : Lean.Json) => do
+    if matchText.isSome then return ()
     let coverage ← replayCoverage artifacts calls
     if let some file := evidence then
       IO.FS.writeFile file (Lean.Json.mkObj [("tests", .arr rows), ("replay", .str replay),

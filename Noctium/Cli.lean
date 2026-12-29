@@ -13,7 +13,7 @@ def version : String := "0.1.0"
 def usage : String := "Noctium " ++ version ++ "\n\
 Usage: noctium --version\n\
        noctium new <project>\n\
-       noctium test [project]\n\
+       noctium test [project] [--match TEXT]\n\
        noctium cost <artifacts> [--save <new-file> | --baseline <file>]\n\
        noctium profiles\n\
        noctium check <file> [--target <manifest>]\n\
@@ -25,7 +25,7 @@ Default target: " ++ manifest ++ "\n\
 Ordinary builds deduplicate range checks and repeated assertions.\n\
 The target is a release candidate and unqualified.\n\
        noctium report <project> (--output <new-file> | --check <file>)\n\
-       noctium localnet <project> [--save-evidence]\n\
+       noctium localnet <project> [--test NAME | --save-evidence]\n\
        noctium node start | stop | status\n\
        noctium deploy [--new] --authority locked | <threshold> <key>...\n\
        noctium call <operation>\n\
@@ -286,9 +286,10 @@ private def newProject (install : Option Installation) (project : System.FilePat
     return 0
   catch e => error e.toString
 
-private def testUsage := "Usage: noctium test [project]\nBuild Contract.lean and run Tests.lean in a trusted project. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could."
+private def testUsage := "Usage: noctium test [project] [--match TEXT]\nBuild Contract.lean and run Tests.lean in a trusted project. Replay typed calls against compiled circuits. Then change values in accepted calls, as a dishonest prover could."
 
-private def testProject (install : Option Installation) (project : System.FilePath) : IO UInt32 := do
+private def testProject (install : Option Installation) (project : System.FilePath)
+    (matchText : Option String := none) : IO UInt32 := do
   try
     if let some i := install then i.check project
     IO.FS.withTempDir fun dir => do
@@ -296,9 +297,10 @@ private def testProject (install : Option Installation) (project : System.FilePa
       let tests := project / "Tests.lean"
       let source ← IO.FS.readFile tests
       let opts := { input, output := (dir / "artifacts").toString : Options }
+      let start ← IO.monoMsNow
       let status ← process install opts true #[s!"--root={project}", "-o", (dir / "Contract.olean").toString]
       if status != 0 then return ← error s!"build failed for {input}"
-      IO.println s!"PASS build {input}"
+      IO.println s!"PASS build {input} ({(← IO.monoMsNow) - start} ms)"
       IO.println "Lean source tests and compiled circuit checks. No simulation, proof generation or ledger run."
       let path ← match install with
         | some i => pure i.library.toString
@@ -308,7 +310,7 @@ private def testProject (install : Option Installation) (project : System.FilePa
       let native ← match install with
         | some i => pure i.runner
         | none => IO.FS.realPath "runtime/target/debug/noctium-replay"
-      let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress}\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
+      let runner := s!"#eval do\n  Noctium.Testing.run tests {(Lean.toJson opts.output).compress} {(Lean.toJson native.toString).compress} (matchText := {repr matchText})\n  IO.FS.writeFile {(Lean.toJson doneFile.toString).compress} \"ok\""
       let result ← IO.Process.output {
         cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
@@ -367,6 +369,9 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
     IO.println testUsage
     return 0
   | ["test"] => testProject install "."
+  | ["test", "--match"] => error testUsage
+  | ["test", "--match", text] => testProject install "." (some text)
+  | ["test", project, "--match", text] => testProject install project (some text)
   | ["test", project] => testProject install project
   | "test" :: _ => error testUsage
   | ["cost", "-h"] | ["cost", "--help"] =>
