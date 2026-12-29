@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62549, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 62547, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -435,7 +435,7 @@
 "runtime/include/noctium_control.h": {"comment": 6},
 "runtime/include/noctium_native.h": {"comment": 29, "oversized-file": 53127},
 "runtime/src/aggregates.rs": {"comment": 5, "oversized-file": 122052, "panic": 4, "private-doc": 1},
-"runtime/src/artifacts.rs": {"comment": 5, "oversized-file": 82086, "panic": 6, "private-doc": 1, "swallowed-error": 2},
+"runtime/src/artifacts.rs": {"comment": 5, "oversized-file": 81886, "panic": 6, "private-doc": 1, "swallowed-error": 2},
 "runtime/src/assembly.rs": {"comment": 18, "oversized-file": 86085, "panic": 2, "private-doc": 1, "swallowed-error": 1},
 "runtime/src/assembly/mint_parent_replay.rs": {"unrun-test": 1},
 "runtime/src/bin/noctium-assemble.rs": {"comment": 1},

@@ -16,6 +16,8 @@ use crate::circuit_keys::{
     self, CircuitKeys, CircuitTooLarge, CircuitVerifier, KeyLayout, KeySize,
 };
 
+mod circuit_row;
+
 pub const SCHEMA_VERSION: u32 = 2;
 pub const MAX_ENTRIES: usize = 64;
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -1318,15 +1320,7 @@ fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
             "plan names a circuit schema that the compiler metadata lacks",
         )?;
     } else {
-        require(
-            circuits
-                .iter()
-                .filter(|value| **value == plan["circuit"])
-                .count()
-                == 1,
-            "plan_mismatch",
-            "plan circuit schema differs from compiler metadata",
-        )?;
+        circuit_row::check(circuits, &plan, matched[0])?;
     }
     validate_witness_payloads(payloads, &metadata, &plan, &circuit, circuit_name)?;
     let (_, abi_bytes) = one(payloads, Role::Abi)?;

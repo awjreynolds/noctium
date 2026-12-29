@@ -1,0 +1,116 @@
+{"targetProfile":
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
+  "schemaVersion": 1,
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
+  "nativeSource":
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
+   "repository": "https://github.com/midnightntwrk/midnight-zkir",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
+ "schemaVersion": 4,
+ "roles":
+ ["ledger",
+  "standalone",
+  "witness",
+  "control",
+  "specialization",
+  "observations"],
+ "qualification": "unqualified-relation-and-state-description",
+ "deployable": false,
+ "contracts":
+ [{"state":
+   [{"name": "nlm_418065163353707323_state_0", "kind": {"cell": "Native"}}],
+   "name": "Stored",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "fd8b06e6b057a1d38ed2643fef1e2862cb18a4d4a98cbfcb910ffa96dfc8405b",
+     "nativePlanFile": "Stored.keep.impact.json",
+     "nativeCircuitSha256":
+     "f4ffcff33cef35305142d36733966fbdbcfab7977e88e2dbc288bf5500e9d8f0",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "Stored.keep.zkir",
+     "name": "keep",
+     "effects":
+     [{"value": {"ref": "result"},
+       "state": "nlm_418065163353707323_state_0",
+       "op": "writeCell"}],
+     "circuit": "nlm_418065163353707323_circuit_1"}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [{"name": "last", "kind": {"cell": "UIntRange<256>"}}],
+   "name": "Range",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "ff79b36f7d46ae9fa767bef01fe325ec1a90544a6a1fac3f9c87e57d490187b2",
+     "nativePlanFile": "Range.move.impact.json",
+     "nativeCircuitSha256":
+     "68d49efe68bfe0d2c1d2bf0ca9b05e82e13b8d1f7549f55157e839ae8e650cac",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "Range.move.zkir",
+     "name": "move",
+     "effects":
+     [{"type": "UIntRange<256>",
+       "state": "last",
+       "op": "readCell",
+       "destination": "before"},
+      {"op": "require",
+       "condition": {"eq": [{"ref": "before"}, {"ref": "low"}]}},
+      {"value": {"ref": "high"}, "state": "last", "op": "writeCell"}],
+     "circuit": "bounded",
+     "assertionDiagnostics":
+     [{"span": {"line": 36, "file": "tests/StandaloneRows.lean", "column": 3},
+       "message": "low equals high"},
+      {"span": {"line": 43, "file": "tests/StandaloneRows.lean", "column": 5},
+       "message": "low is not the last value"}]}],
+   "constructor": {"parameters": [], "initializers": []}}],
+ "circuits":
+ [{"sharedBindings": [],
+   "outputs":
+   [{"visibility": "public",
+     "type": "Native",
+     "name": "result",
+     "expression":
+     {"value": {"tag": "reference", "name": "value"},
+      "tag": "let",
+      "name": "$helper0",
+      "body": {"tag": "reference", "name": "$helper0"}}}],
+   "name": "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1",
+   "inputs": [{"visibility": "public", "type": "Native", "name": "value"}],
+   "file": "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1.zkir",
+   "constraints": []},
+  {"sharedBindings": [],
+   "outputs": [],
+   "name": "bounded",
+   "inputs":
+   [{"visibility": "public", "type": "UIntRange<256>", "name": "low"},
+    {"visibility": "public", "type": "UIntRange<256>", "name": "high"}],
+   "file": "bounded.zkir",
+   "constraints":
+   [{"tag": "boolXor",
+     "right": {"value": true, "tag": "bool"},
+     "left":
+     {"tag": "eq",
+      "right": {"tag": "reference", "name": "high"},
+      "left": {"tag": "reference", "name": "low"}}}],
+   "assertionDiagnostics":
+   [{"span": {"line": 36, "file": "tests/StandaloneRows.lean", "column": 3},
+     "message": "low equals high"}]}],
+ "artifacts":
+ [{"role": "standalone",
+   "file": "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1.zkir"},
+  {"role": "standalone", "file": "bounded.zkir"},
+  {"role": "specialization",
+   "file":
+   "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1.specialization.json"},
+  {"role": "ledger", "file": "Stored.keep.zkir"},
+  {"role": "ledger", "file": "Stored.keep.impact.json"},
+  {"role": "ledger", "file": "Range.move.zkir"},
+  {"role": "ledger", "file": "Range.move.impact.json"}]}
