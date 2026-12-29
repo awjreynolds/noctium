@@ -318,7 +318,7 @@ impl Contract {
             let stages = host::private_reads::private_stages(control)
                 .map_err(|_| "Cannot read private stages.")?
                 .into_iter()
-                .map(|stage| Ok((stage.key, stage.ty)));
+                .map(|stage| Ok(stage.cell));
             for cell in reads.chain(stages) {
                 let (key, ty) = cell?;
                 if let Some(other) = cells.insert(key.clone(), ty.clone())

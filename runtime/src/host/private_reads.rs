@@ -21,8 +21,7 @@ fn rows<'a>(row: &'a Json, field: &str) -> Result<&'a [Json]> {
 
 pub(crate) struct PrivateStage {
     pub capability: String,
-    pub key: String,
-    pub ty: String,
+    pub cell: (String, String),
 }
 
 pub(crate) fn private_stages(control: &Json) -> Result<Vec<PrivateStage>> {
@@ -38,8 +37,7 @@ pub(crate) fn private_stages(control: &Json) -> Result<Vec<PrivateStage>> {
                     }
                     Some("stage") => stages.push(PrivateStage {
                         capability: text(statement, "capability")?,
-                        key: text(statement, "key")?,
-                        ty: text(statement, "type")?,
+                        cell: (text(statement, "key")?, text(statement, "type")?),
                     }),
                     _ => (),
                 }
@@ -116,7 +114,9 @@ impl Context {
                 .entry(stage.capability.clone())
                 .or_default()
                 .insert(STAGE.into());
-            keys.entry(stage.capability).or_default().insert(stage.key);
+            keys.entry(stage.capability)
+                .or_default()
+                .insert(stage.cell.0);
         }
         let mut context =
             Self::with_commit_grant(namespace, base_revision, attempt_id, vec![CAS.into()]);
