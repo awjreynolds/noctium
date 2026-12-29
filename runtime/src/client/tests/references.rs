@@ -131,6 +131,25 @@ fn public_composed_reference_checks_two_ordered_calls_and_exact_receipt_state() 
         ),
         Some(Error::Identity)
     );
+    assert_eq!(
+        refusal(
+            transaction,
+            after,
+            [expected[0], (expected[1].0, &b"wrong"[..], expected[1].2)]
+        ),
+        Some(Error::Identity)
+    );
+    assert_eq!(
+        refusal(
+            transaction,
+            after,
+            [
+                expected[0],
+                (wrong_address.as_slice(), expected[1].1, expected[1].2)
+            ]
+        ),
+        Some(Error::Identity)
+    );
     let mut wrong_action: SealedTransaction = tagged_deserialize(transaction).unwrap();
     let Transaction::Standard(stx) = &mut wrong_action else {
         panic!("standard transaction")
