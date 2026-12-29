@@ -240,7 +240,7 @@ def Entrypoint.validateEffectGuard (caps : Capabilities) (e : Entrypoint)
         .merkleTreeInsertHashIndexAt .. | .merkleTreeResetAt .. |
         .merkleTreeResetHistoryAt .. => pure ()
     | .require _ => pure ()
-    | _ =>
+    | .requireAbsent .. =>
       throw {span := span, message := "native guards are supported only on ledger reads, writes, and require effects"}
 
 /-- Preserve the source diagnostic span when typed effect validation fails. -/

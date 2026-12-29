@@ -2173,7 +2173,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
         .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
         .requireContractCaller .. | .checkpoint | .blockTimeCompare .. |
         .emitEvent .. | .readCaller .. => pure ()
-    | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+    | .requireAbsent .. => throw "native guards are supported only on ledger reads, writes, and require effects"
   let active ← match guard with
     | some condition => condition.eval ctx env
     | _ => pure true
@@ -2236,7 +2236,7 @@ private def runGuardedEffectStep (ctx : EvalContext)
     | .listLength _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
     | .listHead _ _ _ _ destinations =>
       env := env ++ (← defaultBindings destinations)
-    | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+    | .requireAbsent .. => throw "native guards are supported only on ledger reads, writes, and require effects"
   pure (env, next)
 
 private theorem runGuardedEffectStep_unguarded_bind (ctx : EvalContext)

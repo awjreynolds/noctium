@@ -319,7 +319,7 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
         some _, .merkleTreeIsFull .. | some _, .checkpoint => pure effect
     | some condition, .require required =>
       pure (.require (totalizeActivityCondition condition required))
-    | some _, _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+    | some _, .requireAbsent .. => throw "native guards are supported only on ledger reads, writes, and require effects"
   let before := plan.operations.length
   let result ← appendEffect state loweredEffect plan
   let added := result.operations.length - before
@@ -390,7 +390,7 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
     else
       let priorGuards := plan.activityGuards
       pure {result with activityGuards := priorGuards ++ List.replicate added none}
-  | some _, _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+  | some _, .requireAbsent .. => throw "native guards are supported only on ledger reads, writes, and require effects"
 
 /-- A guarded require appends its totalized condition to the plan's existing
 guard list and leaves operation lowering unchanged. -/
