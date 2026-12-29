@@ -139,9 +139,16 @@ private def nestedError (ops : List Impact.Op) : Option String :=
   | .error message => some message
   | .ok _ => none
 
-#guard (nestedError [.indexPath 224 Bool.false (List.replicate 10 (Impact.slotKey 3))]).isNone
-#guard nestedError [.indexPath 224 Bool.false (List.replicate 11 (Impact.slotKey 3))] ==
-  some "a state path in a root with 226 fields has 14 keys; the limit is 13"
+private def deepRead (keys : Nat) : Impact.Op :=
+  .indexPath 224 Bool.false (List.replicate keys (Impact.slotKey 3))
+
+#guard (nestedGroups [deepRead 11]).map (·.map List.head?) == some [some 0x5d]
+#guard (nestedGroups [deepRead 13]).map (·.map List.head?) == some [some 0x5f]
+#guard nestedError [deepRead 14] ==
+  some "storage path at instruction 0 exceeds the native operand limit of 15"
+#guard (nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 10 (Impact.slotKey 3))]).isNone
+#guard nestedError [.merkleTreeResetHistoryAt 224 4 (List.replicate 11 (Impact.slotKey 3))] ==
+  some "storage path at instruction 7 exceeds the native operand limit of 15"
 #guard (nestedError [.insert 13]).isNone
 #guard nestedError [.insert 14] ==
   some "an insertion in a root with 226 fields spans 16 levels; the limit is 15"
