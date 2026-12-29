@@ -9,6 +9,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 - [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs. With `--kernel` it also proves the two Owned files in the kernel. Hosted CI does not do that.
 - [replay-either-key.sh](proofs/replay-either-key.sh): the source proofs of EitherKey, cheats and twelve real proofs, four for each of three contracts. With `--kernel` it also proves the circuit rules for the exact file. Hosted CI does not do that. [replay-either-key-hostile.sh](proofs/replay-either-key-hostile.sh): false values for EitherKey and its control, put before the constraints of the pinned circuit and the Lean model. The report says whether the constraints accept or refuse them, and the model must agree. It makes no proof and asks no ledger. Hosted CI does not run it.
 - [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only the local [replay-either-key.sh](proofs/replay-either-key.sh) with `--kernel` runs it. Hosted CI does not.
+- [stop-trace.py](proofs/stop-trace.py): checks without a network that the rule, the theorem, the hostile values and one live run of the emergency stop name the same circuit. [replay-either-key-localnet.sh](proofs/replay-either-key-localnet.sh) makes the live run and needs Docker. With `--offline` it stops before the network.
 
 | Part | Content |
 | --- | --- |

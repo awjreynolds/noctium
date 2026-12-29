@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """Compare Midnight's constraint system with the Lean row model on chosen wire values.
 
-  check-either-key-hostile.py REPORT
+  check-either-key-hostile.py REPORT [--record]
 
 REPORT is the output of the hostile_wires example of the runtime. REPORT.lean holds the
-verdicts of tests/EitherKey/Hostile.lean on the same assignments.
+verdicts of tests/EitherKey/Hostile.lean on the same assignments. The counts must equal
+docs/development/either-key-hostile.json. --record writes that file.
 """
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
+import subprocess
 import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+RECORD = ROOT / "docs/development/either-key-hostile.json"
 
 UNEQUAL = ["A is marked unequal in the high limb", "A is marked unequal in the low limb",
            "A is marked unequal in the joined bit"]
@@ -196,8 +202,24 @@ def summary(tables):
     return lines
 
 
+def recorded(reports, tables, differences):
+    """Return what the record holds: the test, the circuit of the stop and the counted cases."""
+    tests = [ROOT / "tests/EitherKey/Hostile.lean",
+             *sorted((ROOT / "runtime/examples/hostile_wires").glob("*.rs"))]
+    wires = [[row for row in table if row[2] != "statement"] for table in tables]
+    unchanged = sum(row[2] == "honest" for row in wires[0])
+    return {"contract": reports[0]["contract"], "circuitSha256": reports[0]["digest"],
+            "testFiles": {str(path.relative_to(ROOT)): sha256(path.read_bytes()).hexdigest()
+                          for path in tests},
+            "changedCases": len(wires[0]) - unchanged, "unchangedCases": unchanged,
+            "casesWithControlContract": sum(map(len, wires)), "differences": differences}
+
+
 def main():
-    path = Path(sys.argv[1])
+    path, *mode = sys.argv[1:]
+    if mode not in ([], ["--record"]):
+        raise SystemExit(__doc__)
+    path = Path(path)
     reports = json.loads(path.read_text())
     judged = json.loads(Path(f"{path}.lean").read_text())
     if [report["contract"] for report in reports] != list(EXPECTED):
@@ -214,6 +236,12 @@ def main():
     print("\n".join(summary(tables)))
     if differences:
         raise SystemExit(f"Midnight's constraints and the row model differ on {differences} cases")
+    found = recorded(reports, tables, differences)
+    if mode:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        RECORD.write_text(json.dumps({"commit": commit} | found, indent=2) + "\n")
+    elif found | {"commit": None} != json.loads(RECORD.read_text()) | {"commit": None}:
+        raise SystemExit(f"no difference, but another test than the recorded one: {found}")
 
 
 if __name__ == "__main__":
