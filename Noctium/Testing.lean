@@ -554,7 +554,7 @@ private def Action.message (action : Action contract) (ctx : EvalContext) (befor
     let (_, _, message) ← action.guards.find? fun (l, c, _) => span.line == l && span.column == c
     return message
   if reason == "circuit constraint failed" then
-    let conditions := Native.authoredConditions request.entry.circuit.constraints action.constraints.length
+    let conditions := request.entry.circuit.constraints
     guard (conditions.length == action.constraints.length)
     for condition in conditions, message in action.constraints do
       unless ← (condition.eval ctx request.inputs).toOption do return message

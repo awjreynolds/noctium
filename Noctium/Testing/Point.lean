@@ -59,11 +59,4 @@ def pointJson : Value → Except String Lean.Json
       ("x", .str (toString x)), ("y", .str (toString y))])
   | _ => throw "unsupported native replay scalar"
 
-def authoredConditions (conditions : List (Expr .bool)) (count : Nat) : List (Expr .bool) :=
-  if conditions.length == count then conditions else
-    conditions.filter fun condition =>
-      match condition with
-      | .eq left right => NativeExpression.toJson left != NativeExpression.toJson right
-      | _ => true
-
 end Noctium.Testing.Native

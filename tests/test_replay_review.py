@@ -97,3 +97,21 @@ end
         self.check_case(source, body)
         self.check_case(source.replace("  counter go", "  counter go\n  cell state_go : UInt 8"), body,
                         "generated state reader state_go conflicts")
+
+    def test_authored_reflexive_equality(self):
+        for kept in ["let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))", "let z : UInt 32 := n"]:
+            source = W + f"""noctium_circuit c where
+  public n : UInt 32
+  public y : UInt 8
+  assert eq(y, y), "always true"
+  assert eq(y, 3), "must be three"
+  {kept}
+end
+noctium_contract Probe where
+  entry go uses c where end
+end
+"""
+            body = 'let a ← call (← Probe.deploy) (Probe.go 2 3)\n  discard (refuse a "must be three" (Probe.go 2 4))'
+            with self.subTest(kept=kept):
+                self.check_case(source, body, count=2)
+                self.check_case(source, body.replace("must be three", "always true"), "actual: must be three")
