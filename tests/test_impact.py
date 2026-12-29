@@ -165,6 +165,19 @@ class ImpactTest(unittest.TestCase):
         self.assertIn("lean: 2\n  tests/Alone.lean\n  tests/Given.lean\n", shown.getvalue())
         self.assertIn("step: 1\n  R1\n", shown.getvalue())
 
+    def test_session_inventory_matches_ci_and_refresh(self):
+        root = SCRIPTS.parent
+        ci = (root / ".github/workflows/ci.yml").read_text()
+        command, = [line.strip() for line in ci.splitlines() if "node --test tests/project-session" in line]
+        files = {str(path.relative_to(root)) for path in root.glob(command.split()[-1])}
+        module = "sdk/node/project.mjs"
+        inventory = IMPACT["Map"](root, files | {module})
+        chosen = {name for kind, name in inventory.checks().values()
+                  if kind == "node" and module in inventory.built(kind, name)[0]}
+        self.assertEqual(chosen, files)
+        self.assertLessEqual({"tests/project-session.test.mjs", "tests/project-session-hosts.test.mjs"}, files)
+        self.assertIn(command, (SCRIPTS / "evidence-steps.sh").read_text().split("  R4)")[1].split(";;")[0])
+
 
 if __name__ == "__main__":
     unittest.main()
