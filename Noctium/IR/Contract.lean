@@ -177,6 +177,7 @@ structure CallContinuation where
   wires : List String
   resultGroup : Option String := none
   resultNominals : List (String × String) := []
+  argumentGroup : Option String := none
   deriving Repr
 
 def CallContinuation.resume (site : CallContinuation) : List Output :=
@@ -187,11 +188,6 @@ def CallContinuation.inputs (site : CallContinuation) : List Input :=
   {name := site.opening, ty := .native, visibility := .private, span := site.span} ::
     (site.results.zip site.wires).map fun ((_, ty), wire) =>
       {name := wire, ty, visibility := .private, span := site.span}
-
-def CallContinuation.claim (site : CallContinuation) : Effect :=
-  .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
-    (.disclose site.span (.transientHash (.ref site.opening ::
-      (site.arguments ++ site.resume).flatMap fun field => field.value.nativeCallFields)))
 
 structure Entrypoint where
   name : String

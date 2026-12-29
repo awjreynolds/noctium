@@ -1,0 +1,40 @@
+[
+  {"prefix": "frontCalls", "module": "Frontend/Core", "suite": "Frontend", "changes": [
+    ["$address $entryPointHash", "$entryPointHash $address"],
+    ["hash operation", "hash \"\""]
+  ]},
+  {"prefix": "frontInterface", "module": "Frontend/Core", "suite": "ContractInterfaces", "changes": [
+    ["sameCallInterfaceShape expected actual", "_root_.Bool.true"],
+    ["methods.any (·.operation == operationName)", "_root_.Bool.false"],
+    ["argumentCount ≤ 256", "_root_.Bool.true"],
+    ["resultCount ≤ maxEntrypointReturnFields", "_root_.Bool.true"]
+  ]},
+  {"prefix": "frontCallArgMsg", "module": "Frontend/Core/CallArguments", "messages": [
+    ["GroupedCallArguments", "argument '{group}' takes each field by name. {expected}"],
+    ["GroupedCallArguments", "argument '{group}' has unknown field '{name}'. {expected}"],
+    ["GroupedCallArguments", "argument '{group}' repeats field '{name}'. {expected}"],
+    ["GroupedCallArguments", "argument '{group}' misses field '{name}'. {expected}"],
+    ["GroupedCallArguments", "argument '{group}' is one record. Write '{method.recordCall}'"],
+    ["GroupedCallArguments", "'{method.operation}' does not take one flat record of scalar fields. Use callCommitment for other layouts"],
+    ["GroupedCallArguments", "call requires scalar arguments or one flat record of scalar fields. Use callCommitment for other layouts"]
+  ]},
+  {"prefix": "frontCallArgs", "module": "Frontend/Core/CallArguments", "suite": "GroupedCallArguments", "changes": [
+    ["members == method.argumentFields", "_root_.Bool.true"],
+    ["method.argumentNominalUInts.isEmpty", "_root_.Bool.true"],
+    ["method.argumentFields.any (·.1 == name)", "_root_.Bool.true"],
+    ["supplied.any (·.1 == name)", "supplied.any (·.1 == name) && name.isEmpty"],
+    ["!field.contains '.'", "!field.contains '?'"],
+    ["| _ => _root_.Bool.false\n    then fields.map Prod.fst", "| _ => _root_.Bool.true\n    then fields.map Prod.fst"]
+  ]},
+  {"prefix": "frontCallRecord", "module": "Frontend/Core", "suite": "GroupedCallArguments", "changes": [
+    ["actual.argumentRecord == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
+    ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),"],
+    ["method.argumentFields.zip sources", "method.argumentFields.zip sources.reverse"]
+  ]},
+  {"prefix": "planCallRecord", "module": "Backend/PlanJson", "suite": "GroupedCallArguments", "changes": [
+    ["!name.isEmpty", "name != \"?\"", "site.argumentGroup.all fun name => «HERE»"],
+    ["!site.arguments.isEmpty", "Bool.true"],
+    ["uniqueNames (site.arguments.map (·.name))", "Bool.true"],
+    ["Json.mkObj values", "toJson (values.map Prod.snd)", "if site.argumentGroup.isSome then «HERE»"]
+  ]}
+]

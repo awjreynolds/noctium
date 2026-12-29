@@ -186,6 +186,14 @@ end
                              "ledger entrypoint 'NoctiumExamples.PrivateStateCounter.advance' requires --emit witness",
                              "--emit", "ledger")
 
+    def test_circuit_without_host_effects_needs_no_witness(self):
+        output = self.work / self._testMethodName
+        result = self.run_command(CLI, "compile", "tests/GroupedCallArguments.lean", "--emit", "ledger",
+                                  "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue((output / "OrderTarget.pay.impact.json").is_file())
+        self.assertEqual(list(output.glob("*.witness*")), [])
+
     def test_plan_metadata(self):
         cells = "".join(f"  cell item{i} : Native\n" for i in range(14))
         self.compile_refused(self.source(PLAIN + "noctium_contract Full where\n  cell blob : OpaqueBytes\n" +

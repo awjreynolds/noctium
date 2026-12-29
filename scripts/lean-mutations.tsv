@@ -514,3 +514,23 @@ frontDirectMsg9	#guard errorContains (trace (exported [ {id := ⟨0, 0⟩, name 
 frontDirectMsg10	#guard match trace (assertionProgram 1 [.assert varyingCondition]) traceContext "main" [⟨.native, 1⟩] with	false
 frontConstructorMsg1	#guard_msgs in noctium_contract NarrowCounterSnapshot where	error: invalid declaration
 frontConstructorMsg2	#guard_msgs in initialize_set_keys TooManySetKeys registered 65	error: invalid declaration
+frontCallArgMsg1	#guard recordArgument	false
+frontCallArgMsg2	#guard recordArgument	false
+frontCallArgMsg3	#guard recordArgument	false
+frontCallArgMsg4	#guard recordArgument	false
+frontCallArgMsg5	#guard recordArgument	false
+frontCallArgMsg6	#guard recordArgument	false
+frontCallArgMsg7	#guard recordArgument	false
+frontCallArgs1	#guard recordArgument	false
+frontCallArgs2	#guard recordArgument	false
+frontCallArgs3	#guard recordArgument	false
+frontCallArgs4	#guard recordArgument	false
+frontCallArgs5	#guard recordArgument	false
+frontCallArgs6	#guard recordArgument	false
+frontCallRecord1	#guard recordArgument	false
+frontCallRecord2	#guard recordArgument	false
+frontCallRecord3	#guard recordArgument	false
+planCallRecord1	#guard recordArgument	false
+planCallRecord2	#guard recordArgument	false
+planCallRecord3	#guard recordArgument	false
+planCallRecord4	#guard recordArgument	false

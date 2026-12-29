@@ -206,6 +206,11 @@ def needsLedgerHost (program : Program) : Except Diagnostic Bool := do
   pure (summaries.any fun summary => summary.effects.any fun effect =>
     effect == .witness || effect == .privateState)
 
+def exportNeedsHost (program : Program) (exportName : String) : Except Diagnostic Bool := do
+  let some selected := program.exports.find? (·.name == exportName)
+    | fail {} s!"missing source export '{exportName}'"
+  needsLedgerHost {program with exports := [selected]}
+
 def prepareLedger (program : Program) (entryName : String) (ledger : List StateDecl)
     (circuitName : String := "") : Except Diagnostic PreparedEntrypoint := do
   let transformed ← Ledger.transform program

@@ -904,7 +904,7 @@ enum LocalCase {
     Independent,
     Registry,
     Caller,
-    GroupedResult,
+    Call(grouped_call::Case),
     TypedCaller,
     TypedReference,
     Aggregate,
@@ -1015,7 +1015,7 @@ fn run_local_composition(case: LocalCase) {
             | LocalCase::Aggregate
             | LocalCase::Interface => {}
             LocalCase::Registry => return qualify_registry(&node, deploy, submit).await,
-            LocalCase::GroupedResult => return grouped_call::qualify(&node, deploy, submit).await,
+            LocalCase::Call(case) => return case.qualify(&node, deploy, submit).await,
             LocalCase::Caller => return qualify_caller(&node, deploy, submit).await,
             LocalCase::TypedCaller => return qualify_typed_caller(&node, deploy, submit).await,
             LocalCase::TypedReference => {

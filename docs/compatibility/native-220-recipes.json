@@ -4590,6 +4590,32 @@
     }
   },
   "committed": {
+    "runtime/tests/fixtures/grouped-call/GroupedCallArguments": {
+      "source": "tests/GroupedCallArguments.lean",
+      "roles": [
+        "ledger"
+      ],
+      "files": [
+        "OrderTarget.pay.impact.json",
+        "OrderTarget.pay.zkir",
+        "OrderVault.forward.impact.json",
+        "OrderVault.forward.zkir",
+        "noctium.json"
+      ]
+    },
+    "runtime/tests/fixtures/grouped-call/GroupedCallResults": {
+      "source": "tests/GroupedCallResults.lean",
+      "roles": [
+        "ledger"
+      ],
+      "files": [
+        "PaymentTarget.pay.impact.json",
+        "PaymentTarget.pay.zkir",
+        "PaymentVault.forward.impact.json",
+        "PaymentVault.forward.zkir",
+        "noctium.json"
+      ]
+    },
     "tests/compiler-core": {
       "source": "tests/compiler-core/Rows.lean",
       "roles": [],

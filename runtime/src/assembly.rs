@@ -1,4 +1,5 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
+mod argument_record;
 #[cfg(test)]
 mod composition_gas_tests;
 pub mod continuation;

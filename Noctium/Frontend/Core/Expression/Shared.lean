@@ -71,6 +71,7 @@ structure CallInterface where
   argumentNominalUInts : List (String × NominalUIntType) := []
   argumentNominalFields : List (String × NominalFieldType) := []
   argumentViews : List (String × List (String × Ty))
+  argumentRecord : List String := []
   resultFields : List (String × Ty)
   resultContractRefs : List (String × Name) := []
   resultNominalUInts : List (String × NominalUIntType) := []

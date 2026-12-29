@@ -39,23 +39,26 @@ def Resolved.owners (resolved : Resolved) : Array Owner :=
 def Resolved.selectedOwners (resolved : Resolved) (request : Request) : Array Owner :=
   if request.emits .ledger then resolved.owners else #[]
 
-private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint)
-    (declaration : Name) : Option Witness.Compiled :=
-  let standalone := resolved.witnesses.find? (·.1.declaration == declaration)
-  let hosted := resolved.hosted.find? fun item =>
-    item.contract == owner && item.entrypoint == entry.name
-  (standalone.map (·.2)).orElse fun _ => hosted.map (·.witness)
+private def hostedWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint) :
+    Option Witness.Compiled :=
+  (resolved.hosted.find? fun item => item.contract == owner && item.entrypoint == entry.name).map
+    (·.witness)
+
+private def needsHost (item : SourceWitness) : Bool :=
+  (Witness.exportNeedsHost item.program item.exportName).toOption != some false
 
 def entrySource (request : Request) (source : Source) (resolved : Resolved) (owner : Owner)
     (stored : Entrypoint) : Except Refusal EntrySource := do
   let entrypoint := Passes.pruneEntrypoint stored
   let declaration := (source.declarationOf owner.name entrypoint.circuit.name).toName
-  let witness? := entryWitness? resolved owner.name entrypoint declaration
-  if witness?.isSome && !request.emits .witness then
+  let standalone? := resolved.witnesses.find? (·.1.declaration == declaration)
+  let hosted? := hostedWitness? resolved owner.name entrypoint
+  if !request.emits .witness && (standalone?.any (needsHost ·.1) || hosted?.isSome) then
     throw <| .plain s!"ledger entrypoint '{owner.name}.{entrypoint.name}' requires --emit witness"
-  let isWitness := resolved.witnesses.any (·.1.declaration == declaration)
+  let witness? := if request.emits .witness then (standalone?.map (·.2)).orElse fun _ => hosted?
+    else none
   let circuit? := resolved.circuits.find? (·.name == declaration)
-  let inputViews := if isWitness then [] else (circuit?.map (·.inputViews)).getD []
+  let inputViews := if standalone?.isSome then [] else (circuit?.map (·.inputViews)).getD []
   let {state, constructor, ..} := owner.contract
   return {owner := owner.name, declaration, state, constructor, entrypoint
           migration? := owner.migration?, witness?, inputViews}

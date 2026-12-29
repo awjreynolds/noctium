@@ -46,7 +46,11 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         .contract
         .insert(caller, ContractState::default())
         .insert(target, state.clone());
-    let args = [("amount".to_owned(), "Native".to_owned())];
+    let args = [Field {
+        name: "amount".into(),
+        ty: "Native".into(),
+        nominal: None,
+    }];
     let returns = [Field {
         name: "result".into(),
         ty: "Native".into(),
@@ -60,6 +64,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         target,
         method: "move",
         parameters: &args,
+        argument_group: None,
         returns: &returns,
         group: None,
     };
@@ -87,7 +92,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
             &current,
             expected,
             &bundle,
-            &[Value::Native(Fr::from(3u64))],
+            &Arguments::Ordered(vec![Value::Native(Fr::from(3u64))]),
         )
     };
     let mut pending = prepare(site(), &state)?;
@@ -163,7 +168,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
             &snapshot(wrong),
             &changed,
             &bundle,
-            &[Value::Native(Fr::from(3u64))]
+            &Arguments::Ordered(vec![Value::Native(Fr::from(3u64))])
         )
         .err()
         .unwrap()
@@ -382,18 +387,22 @@ fn grouped_result_binds_positional_arguments_to_callee_names() -> Result<()> {
     plan.call_inputs = vec!["qty".into()];
     plan.circuit.inputs[0].name = "qty".into();
     plan.circuit.inputs[0].ty = "UIntRange<256>".into();
-    let parameters = [("requested".into(), "UIntRange<256>".into())];
-    let args = [Value::UInt {
+    let parameters = [Field {
+        name: "requested".into(),
+        ty: "UIntRange<256>".into(),
+        nominal: None,
+    }];
+    let args = Arguments::Ordered(vec![Value::UInt {
         number: 7u8.into(),
         maximum: 255u8.into(),
-    }];
+    }]);
     assert_eq!(
-        bind_arguments(&plan, &parameters, &args)?,
+        bind_arguments(&plan, None, &parameters, &args)?,
         BTreeMap::from([("qty".into(), json!("7"))])
     );
     plan.circuit.inputs[0].ty = "Bool".into();
     crate::refusal::refused(
-        bind_arguments(&plan, &parameters, &args),
+        bind_arguments(&plan, None, &parameters, &args),
         "callee argument layout mismatch",
     );
     Ok(())

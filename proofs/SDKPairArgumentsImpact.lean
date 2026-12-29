@@ -25,12 +25,15 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "entrypoint").toOption == some "claim" &&
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "TypedWitness.PairCallArguments.claim.zkir" &&
   (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
-  NativeRelationJson.currentPlan raw ["constructor", "callInputs", "returns"] &&
+  NativeRelationJson.currentPlan raw ["constructor", "callInputs", "callInputViews", "returns"] &&
   NativeRelationJson.sameJson 3 (raw.getObjValD "constructor")
     (json% {"parameters":[],"initializers":[]}) &&
   NativeRelationJson.sameJson 5 (raw.getObjValD "state")
     (json% [{"name":"total","kind":{"cell":"UIntRange<256>"}}]) &&
   (raw.getObjValAs? (List String) "callInputs").toOption == some ["request.amount", "request.okay"] &&
+  NativeRelationJson.sameJson 6 (raw.getObjValD "callInputViews")
+    (json% [{"name":"request","fields":[{"name":"request.amount","type":"UIntRange<256>"},
+      {"name":"request.okay","type":"Bool"}]}]) &&
   (returnExpression raw).any (fun expr => ImpactExpressionComparison.«matches» 3 expr amount)
 
 def Matches (raw : Json) : Prop :=

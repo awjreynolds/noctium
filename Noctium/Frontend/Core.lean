@@ -22,6 +22,7 @@ import Noctium.Frontend.Core.Expression.Control
 import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
+import Noctium.Frontend.Core.CallArguments
 import Noctium.Frontend.Core.LongList
 import Noctium.Frontend.Surface.Form
 import Noctium.Wire
@@ -64,6 +65,7 @@ structure CircuitInfo where
   /-- Hosted call arguments are selected from source parameters, never callback slots. -/
   witnessCallArguments? : Option (List String) := none
   aggregateInputs : List CallInputView := []
+  recordInputs : List (String × List String) := []
   offeredCoins : List String := []
   sourceProgram? : Option (Name × String) := none
   /-- Structured ledger bodies are rebuilt from their typed source at export. -/
@@ -93,62 +95,6 @@ initialize migrationRegistry : SimplePersistentEnvExtension Name (Array Name) �
     addEntryFn := Array.push
   }
 
-private structure CallInterfaceSourceRefs where
-  contract : Name
-  operation : String
-  sourceExport? : Option (Name × String) := none
-  argumentContractRefs : List (String × Name) := []
-  resultContractRefs : List (String × Name) := []
-  argumentNominalUInts : List (String × NominalUIntType) := []
-  resultNominalUInts : List (String × NominalUIntType) := []
-  argumentNominalFields : List (String × NominalFieldType) := []
-  resultNominalFields : List (String × NominalFieldType) := []
-  deriving Inhabited
-
-private inductive CallAbiPart where
-  | scalar (type : Ty)
-  | view (fields : List (Nat × Ty))
-  | viewField
-  deriving BEq
-
-private def callAbiShape (fields : List (String × Ty))
-    (views : List (String × List (String × Ty))) : List CallAbiPart :=
-  let fieldNames := fields.map Prod.fst
-  fields.map fun (name, type) =>
-    match views.find? (fun (_, members) => members.any (·.1 == name)) with
-    | none => .scalar type
-    | some (_, members) =>
-      if members.head?.map Prod.fst == some name then
-        .view (members.map fun (member, type) => (fieldNames.idxOf member, type))
-      else .viewField
-
-private def Frontend.Core.Internal.CallInterface.singleGroup? (method : CallInterface) : Option String := do
-  let [(name, members)] := method.resultViews | none
-  guard (members == method.resultFields)
-  guard (members.all fun (_, ty) => match ty with
-    | .native | .bool | .uint _ | .opaqueBytes | .opaqueString => _root_.Bool.true
-    | _ => _root_.Bool.false)
-  pure name
-
-private def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
-  expected.argumentViews.length == actual.argumentViews.length &&
-  expected.resultViews.length == actual.resultViews.length &&
-  callAbiShape expected.argumentFields expected.argumentViews ==
-    callAbiShape actual.argumentFields actual.argumentViews &&
-  callAbiShape expected.resultFields expected.resultViews ==
-    callAbiShape actual.resultFields actual.resultViews &&
-  expected.argumentFields.map (fun (name, _) => expected.argumentContractRefs.lookup name) ==
-    actual.argumentFields.map (fun (name, _) => actual.argumentContractRefs.lookup name) &&
-  expected.resultFields.map (fun (name, _) => expected.resultContractRefs.lookup name) ==
-    actual.resultFields.map (fun (name, _) => actual.resultContractRefs.lookup name) &&
-  expected.argumentFields.map (fun (name, _) => expected.argumentNominalUInts.lookup name) ==
-    actual.argumentFields.map (fun (name, _) => actual.argumentNominalUInts.lookup name) &&
-  expected.resultFields.map (fun (name, _) => expected.resultNominalUInts.lookup name) ==
-    actual.resultFields.map (fun (name, _) => actual.resultNominalUInts.lookup name) &&
-  expected.argumentFields.map (fun (name, _) => expected.argumentNominalFields.lookup name) ==
-    actual.argumentFields.map (fun (name, _) => actual.argumentNominalFields.lookup name) &&
-  expected.resultFields.map (fun (name, _) => expected.resultNominalFields.lookup name) ==
-    actual.resultFields.map (fun (name, _) => actual.resultNominalFields.lookup name)
 
 initialize controlRegistry : SimplePersistentEnvExtension Name (Array Name) ←
   registerSimplePersistentEnvExtension {
@@ -527,6 +473,8 @@ scoped syntax "for" ident "in" num "..<" num "do" nlstatement* "end" : nlstateme
 scoped syntax "for" ident "in" ident "do" nlstatement* "end" : nlstatement
 scoped syntax "let" ident ":=" &"call" ident "(" nlexpr,* ")" : nlstatement
 scoped syntax ident ident "(" nlexpr,* ")" : nlstatement
+scoped syntax "let" ident ":=" &"call" ident "(" "{" noctium_record_field,* "}" ")" : nlstatement
+scoped syntax ident ident "(" "{" noctium_record_field,* "}" ")" : nlstatement
 scoped syntax "let" ident ":=" nlexpr : nlstatement
 scoped syntax (name := entryCallWithMessage) ident "(" nlexpr "," str ")" : nlstatement
 scoped syntax ident "(" ident,* ")" : nlstatement
@@ -1360,6 +1308,9 @@ private unsafe def checkGeneratedContract (name : Name)
             fun (field, nominalField) =>
               if entrypoint.callArguments.any (·.name == field) then some (field, nominalField) else none
           argumentViews := entrypoint.callInputViews.map fun view => (view.name, view.fields)
+          argumentRecord := (do
+            let [view] := entrypoint.callInputViews | none
+            (← interfaceRefs).argumentRecords.lookup view.name).getD []
           resultFields := entrypoint.returns.map fun result => (result.name, result.ty)
           resultContractRefs := (interfaceRefs.map (·.resultContractRefs)).getD []
           resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD [] ++ resultIdentities
@@ -3562,6 +3513,8 @@ private def elaborateEffect (schema : List (String × StateKind))
           let methods ← interfaceMethods interfaceName
           let some method := methods.find? (·.operation == operation)
             | throwErrorAt call s!"contract interface '{interfaceName}' has no entry '{operation}'"
+          if method.supportsCall && method.argumentGroup?.isSome then
+            throwErrorAt payload s!"use {method.recordCall} for one record argument"
           if method.argumentViews.isEmpty && method.resultViews.isEmpty && method.resultFields.length ≤ 1 then
             throwErrorAt payload "use call target.method(arguments) for a typed scalar call"
           if method.argumentViews.isEmpty && method.singleGroup?.isSome then
@@ -4581,7 +4534,7 @@ private def constructorStatementAction (source : Syntax) (term guard : TSyntax `
 
 private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term))
     (statement : TSyntax `nlstatement) (destination : Option Ident) (path : Ident)
-    (args : Array (TSyntax `nlexpr)) : CommandElabM EntryEffects := do
+    (supplied : CallArguments) : CommandElabM EntryEffects := do
   if state.constructing then throwErrorAt statement "contract calls are forbidden in constructors"
   if state.rawClaim then throwErrorAt statement "cannot mix raw claims and typed calls"
   let .str (.str .anonymous target) operation := path.getId
@@ -4590,23 +4543,20 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
     | throwErrorAt path "call requires a typed contract reference"
   let some method := (← interfaceMethods interfaceName).find? (·.operation == operation)
     | throwErrorAt path s!"contract interface '{interfaceName}' has no entry '{operation}'"
-  unless method.argumentViews.isEmpty do
-    throwErrorAt statement "call requires scalar arguments. Use callCommitment for grouped arguments"
+  let sources ← callArgumentSources method supplied statement
   let group := method.singleGroup?
   unless group.isSome || (method.resultViews.isEmpty && method.resultFields.length ≤ 1) do
     throwErrorAt statement "call requires one flat group of scalar or opaque fields, one scalar or unit. Use callCommitment for other layouts"
   unless method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
     throwErrorAt statement "call does not support nominal Field values"
-  unless args.size == method.argumentFields.length do
-    throwErrorAt statement "call argument count does not match the interface"
   let span ← spanTerm statement
   let guard ← match parent with
     | none => `(none)
     | some condition => `(some $condition)
   let address ← checkedExpression state.env (← `(nlexpr| $(mkIdent (.mkSimple target)):ident)) (.bytes 32)
   let mut arguments := #[]
-  for ((name, ty), source) in method.argumentFields.zip args.toList do
-    let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
+  for ((name, ty), source) in method.argumentFields.zip sources do
+    let value ← namingArgument method name <| checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
       source {type := ty, contractRef := method.argumentContractRefs.lookup name, nominalUInt := method.argumentNominalUInts.lookup name} state.nominalFieldBindings
     arguments := arguments.push (← `({name := $(stringTerm name), ty := $(← tyTerm ty), value := $value, span := $span : Noctium.Output}))
   let (opening, next) := chooseBranchLocalName state.env state.usedLocalNames state.nextLocal "noctium_opening_"
@@ -4638,14 +4588,17 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
       nominalUIntBindings := bindCircuitNominal bound.nominalUIntBindings localName (method.resultNominalUInts.lookup name)}
   let resultNominals ← method.resultNominalUInts.toArray.mapM fun (field, nominal) =>
     `(($(stringTerm field), $(stringTerm nominal.name)))
-  let resultGroup ← match group with
+  let groupTerm := fun (group : Option String) => match group with
     | some name => `(some $(stringTerm name))
     | none => `(none)
+  let resultGroup ← groupTerm group
+  let argumentGroup ← groupTerm method.argumentGroup?
   let site ← `({
     span := $span, index := $(natTerm state.terms.size), guard := $guard,
     target := $address, interfaceName := $(stringTerm interfaceName.toString),
     method := $(stringTerm operation), arguments := [$arguments,*], results := [$results,*],
     resultGroup := $resultGroup, resultNominals := [$resultNominals,*],
+    argumentGroup := $argumentGroup,
     opening := $(stringTerm opening), wires := [$wires,*] : Noctium.CallContinuation})
   return {(bound.pushEffect span guard (← `(Noctium.CallContinuation.claim $site))) with sites := state.sites.push site}
 
@@ -4679,10 +4632,15 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       continue
     match statement with
     | `(nlstatement| let $id:ident := call $path:ident($args:nlexpr,*)) =>
-      state ← elaborateCall state parent statement (some id) path args.getElems
+      state ← elaborateCall state parent statement (some id) path (.ordered args.getElems)
+    | `(nlstatement| let $id:ident := call $path:ident({$fields:noctium_record_field,*})) =>
+      state ← elaborateCall state parent statement (some id) path (.record fields.getElems)
     | `(nlstatement| $word:ident $path:ident ($args:nlexpr,*)) =>
       unless word.getId == `call do throwErrorAt word "expected call"
-      state ← elaborateCall state parent statement none path args.getElems
+      state ← elaborateCall state parent statement none path (.ordered args.getElems)
+    | `(nlstatement| $word:ident $path:ident ({$fields:noctium_record_field,*})) =>
+      unless word.getId == `call do throwErrorAt word "expected call"
+      state ← elaborateCall state parent statement none path (.record fields.getElems)
     | `(nlstatement| let $id:ident := $value:nlexpr) =>
       if state.constructing && hasPartialScalar value then
         throwErrorAt value "a constructor local requires a total expression"
@@ -7331,6 +7289,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
           argumentContractRefs := info.contractRefBindings
           resultContractRefs := lowered.returnContractRefs
           argumentNominalUInts := info.nominalUIntInputs
+          argumentRecords := info.recordInputs
           resultNominalUInts := lowered.returnNominalUInts
           argumentNominalFields := info.nominalFieldInputs
           resultNominalFields := lowered.returnNominalFields
@@ -7585,7 +7544,12 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       let some actual := contractEntries.find? (fun item =>
           item.contract == contractName && item.operation == expected.operation)
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
-      if expected.argumentViews.isEmpty then
+      if let some (field, _) := expected.argumentFields.find? (·.1.contains '.') then
+        throwErrorAt interface s!"field '{field}' of '{expected.operation}' needs one direct name"
+      if expected.supportsCall then
+        if let some group := expected.argumentGroup? then
+          unless actual.argumentRecord == expected.argumentFields.map Prod.fst do
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Take '{group}' as one record with scalar fields in order: {fieldNames expected.argumentFields}"
         if let some group := expected.singleGroup? then
           if actual.resultMembers.isEmpty then
             throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with direct scalar or opaque fields"
@@ -7598,9 +7562,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       -- an unrelated entry or a private argument alone does not disqualify a method.
       if let some (source, exportName) := actual.sourceExport? then
         let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program source
-        let some selected := program.exports.find? (·.name == exportName)
-          | throwErrorAt contract s!"missing source export '{exportName}'"
-        match Witness.needsLedgerHost {program with exports := [selected]} with
+        match Witness.exportNeedsHost program exportName with
         | .error diagnostic => failDisclosure diagnostic
         | .ok Bool.true => throwErrorAt contract s!"entry '{expected.operation}' depends on a witness or private state"
         | .ok Bool.false => pure ()
@@ -7786,13 +7748,13 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     | .error diagnostic => failDisclosure diagnostic
     let some exported := program.exports.find? (·.name == exportName)
       | throwErrorAt name "unknown witness entrypoint"
-    let aggregateInputs ← (exported.compositeInputs.filter (·.visibility == .private)).mapM fun input => do
+    let records ← (exported.compositeInputs.filter (·.visibility == .private)).mapM fun input => do
       let checked ← match Types.checkedExpansion {} program.composites input.type input.span with
         | .ok checked => pure checked
         | .error diagnostic => throwError diagnostic.message
       let fields := (Helpers.sourceLeafPaths checked.value input.name).zip
         (Helpers.callViewLeafTypes checked.value)
-      pure (CallInputView.mk input.name fields)
+      pure (CallInputView.mk input.name fields, scalarRecordFields checked.value)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
       inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
@@ -7804,7 +7766,8 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       outputTraces := LeafTrace.ofOutputs program exportName (outputs.map (·.1)) outputNames,
       aggregateOutputs,
       witnessCallArguments? := some (exported.inputs.map (·.name)),
-      aggregateInputs,
+      aggregateInputs := records.map Prod.fst,
+      recordInputs := records.map fun (view, fields) => (view.name, fields),
       sourceProgram? := some (sourceName, exportName),
       specializationArtifact?}
     modifyEnv fun env => witnessRegistry.addEntry env {
