@@ -947,7 +947,7 @@ jobs:
       - name: Check circuits, names and keys
         run: |
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-            --test circuit_loading --test ledger_names --test deployment_keys
+            --test circuit_loading --test ledger_names --test deployment_keys --test standalone_rows
       - name: Check browser approvals and disabled record refusals
         run: |
           cargo +1.100.0 test --manifest-path runtime/web/Cargo.toml --locked --lib

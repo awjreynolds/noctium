@@ -4793,6 +4793,19 @@
     "snapshot_collections": {
       "group": "plain"
     },
+    "standalone_rows": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_STANDALONE_TOKEN_DIR": {
+          "tree": {
+            "": {
+              "emit": "examples/openzeppelin/ConfidentialToken.lean",
+              "roles": []
+            }
+          }
+        }
+      }
+    },
     "state_layout": {
       "group": "plain"
     },
