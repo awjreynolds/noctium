@@ -39,6 +39,23 @@ def prove(program, artifacts, contract, cases):
     return json.loads(result.stdout)
 
 
+def sampled(contract, cases):
+    def require(holds, reason):
+        if not holds:
+            raise SystemExit(f"{contract}: {reason}")
+
+    require(len(cases) == 4, "another number of calls")
+    require(all({"case", "code", "A", "B"} <= set(case) for case in cases), "another record")
+    states = [(case["A"], case["B"]) for case in cases]
+    for case, digest in zip(cases, "ABAB", strict=True):
+        require(case["case"].endswith(f"code {digest}"), "another order of codes")
+        require(list(sha256(bytes(case["code"])).digest()) == case[digest],
+                f"a code does not open digest {digest}")
+        require(case["A"] != case["B"], "both digests are the same")
+    require(states[0] == states[1] and states[2] == states[3], "a pair has two states")
+    require(states[0][0] != states[2][0], "both pairs start from the same digest A")
+
+
 def same_file(artifacts, contract, digest):
     file = artifacts / DIRECTORIES[contract] / f"{contract}.stop.zkir"
     if sha256(file.read_bytes()).hexdigest() != digest:
@@ -55,7 +72,8 @@ def compare(contract, expected, proved):
         for key in ("case", "fields", "reads"):
             if model[key] != proof[key]:
                 raise SystemExit(f"{contract}, {model['case']}: {key} differ from the proof")
-        if (proof["returns"], proof["secrets"]) != ({"done": True}, 32):
+        if proof["secrets"] != 32 or list(proof["returns"]) != ["done"] or (
+                proof["returns"]["done"] is not True):
             raise SystemExit(f"{contract}, {model['case']}: another result")
     for left, right in zip(proved[::2], proved[1::2], strict=True):
         if len(left["fields"]) != len(right["fields"]):
@@ -81,6 +99,8 @@ def main():
         builds.setdefault(row["contract"], []).extend(row["cases"])
     if set(builds) != set(DIRECTORIES):
         raise SystemExit("expected three builds")
+    for contract, cases in builds.items():
+        sampled(contract, cases)
     with ThreadPoolExecutor(3) as pool:
         proved = pool.map(lambda item: prove(program, artifacts, *item), builds.items())
         for (contract, cases), rows in zip(builds.items(), proved, strict=True):

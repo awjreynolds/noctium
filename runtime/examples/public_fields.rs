@@ -3,13 +3,15 @@ use futures::executor::block_on;
 use noctium_runtime::{check, circuit_keys::local_parameters, load_files, prepare, replay_state};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, env, fs, io, path::Path};
+use std::{env, fs, io, path::Path};
 use transient_crypto::{
     curve::Fr,
     proofs::{PARAMS_VERIFIER, Zkir},
 };
 
-type Fields = BTreeMap<String, Json>;
+#[path = "../tests/common/private_tape.rs"]
+mod private_tape;
+use private_tape::{Fields, carries};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +67,11 @@ fn proved(directory: &Path, request: &Request) -> Result<Vec<Json>> {
         );
         let activity = check(&execution, &circuit)?;
         let preimage = &execution.preimage;
+        ensure!(
+            carries(&preimage.private_transcript, &case.inputs)?,
+            "{}: the private tape is not the requested code",
+            case.name
+        );
         let (proof, statement, proved_activity) =
             block_on(circuit.prove(rand::rngs::OsRng, &parameters, prover.clone(), preimage))?;
         ensure!(
