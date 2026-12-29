@@ -10,6 +10,8 @@ names its job and script. The check fails when the job no longer runs that scrip
 script no longer names the file. Both also build every module in Noctium/, since the library
 target builds only those it imports.
 
+Files in LOCAL run only in the local evidence steps, never in a workflow.
+
 New files are found automatically. A file counts as run when a workflow step, or a script that
 one calls directly or through a shell script, names its path or module, or when a file that is
 run imports it. A unit test does not count. Run `lake build noctium` first.
@@ -61,6 +63,8 @@ PREPARED = {
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/EffectCallPlanReplay.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/OwnedAccounting.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/OwnedCalls.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/HelperLowering.lean": (
@@ -70,6 +74,8 @@ PREPARED = {
     "tests/exercises/PairCertificates.lean": (
         "ci:review-workflow", "tests/exercises/check_exercises.py"),
 }
+LOCAL = {"scripts/proofs/OwnedKernel.lean": ("scripts/proofs/replay-effect-calls.sh", "--kernel")}
+EVIDENCE = "scripts/evidence-steps.sh"
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
 EXERCISE_JOB = "ci:review-workflow"
@@ -202,7 +208,7 @@ def every(graph: dict[str, dict[str, str]]) -> set[str]:
     """Checked files that compile without a script's preparation."""
     # check_exercises.py overlays the solutions on start/, whose modules they import.
     named = {name for name in graph if name.startswith(CHECKED)}
-    return {name for name in named if not name.startswith(EXERCISES)} - PREPARED.keys()
+    return {name for name in named if not name.startswith(EXERCISES)} - PREPARED.keys() - LOCAL.keys()
 
 
 def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[str]:
@@ -222,6 +228,25 @@ def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[
             texts = [(root / script).read_text()]
         if source not in SOURCE.findall(COMMENT.sub("", "\n".join(texts))):
             found.append(f"{source}: {script or job} does not name it")
+    return found
+
+
+def misplaced(root: Path, local: dict[str, tuple[str, str]]) -> list[str]:
+    """Say which local files no evidence step runs, and which ones a workflow runs."""
+    steps = SUITES["workflow_steps"](root)
+    hosted = [text for _, text in steps]
+    hosted += [(root / name).read_text() for name in SUITES["called_scripts"](root, steps)
+               if name != EVIDENCE and not name.startswith(UNIT_TESTS)]
+    evidence = (root / EVIDENCE).read_text()
+    found = []
+    for source, (script, option) in local.items():
+        call = re.compile(re.escape(Path(script).name) + r"[\"']?\s+" + re.escape(option) + r"\b")
+        if source not in SOURCE.findall(COMMENT.sub("", (root / script).read_text())):
+            found.append(f"{source}: {script} does not name it")
+        if not call.search(COMMENT.sub("", evidence)):
+            found.append(f"{source}: no evidence step passes {option} to {script}")
+        if any(call.search(COMMENT.sub("", text)) for text in hosted):
+            found.append(f"{source}: a workflow passes {option} to {script}")
     return found
 
 
@@ -426,8 +451,11 @@ def preflight(root: Path, graph: dict[str, dict[str, str]]) -> dict[str, dict]:
 
 def separate_jobs(names: set[str]) -> dict[str, str]:
     """Name the job of each given file that this check cannot compile."""
-    return {name: PREPARED[name][0] if name in PREPARED else EXERCISE_JOB
-            for name in names if name in PREPARED or name.startswith(EXERCISES)}
+    jobs = {name: job for name, (job, _) in PREPARED.items()}
+    jobs |= {name: f"local evidence, {script} {option}"
+             for name, (script, option) in LOCAL.items()}
+    return {name: jobs.get(name, EXERCISE_JOB)
+            for name in names if name in jobs or name.startswith(EXERCISES)}
 
 
 def main() -> int:
