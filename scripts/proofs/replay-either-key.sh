@@ -54,12 +54,15 @@ check() { isolated_lean -D warningAsError=true "$1"; }
 four_at_a_time emit examples/openzeppelin/ConfidentialToken.lean examples/EitherKey/Contract.lean \
   tests/EitherKey/Leak.lean tests/EitherKey/Control.lean
 emit tests/EitherKeyBlind/Contract.lean Blind
+emit tests/SlotTrace/Contract.lean Parcel
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/ConfidentialToken"
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyBytes \
   proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat proofs.SlotTrace >&2
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Blind/EmergencyStop.stop.zkir" --check --blind
+python3 -B scripts/proofs/write-either-key-bytes.py \
+  "$scratch/Parcel/ParcelTally.unloadPair.zkir" --check --counter
 four_at_a_time module tests/EitherKeyBlind/Contract.lean tests/EitherKeyBlind/BytesFront.lean \
   tests/EitherKeyBlind/BytesBack.lean
 module tests/EitherKeyBlind/Bytes.lean
