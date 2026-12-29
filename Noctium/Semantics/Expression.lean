@@ -617,7 +617,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let value ← value.eval ctx env
     body.eval ctx ((name, Value.pack source value) :: env)
   | .assertE condition body => do
-    unless (← condition.eval ctx env) do throw "helper assertion failed"
+    unless (← condition.eval ctx env) do throw (ctx.reportUnsupported .expressionAssertion)
     body.eval ctx env
   | .copyValue value | .disclose _ value => value.eval ctx env
   | .eq (ty := ty) a b => do

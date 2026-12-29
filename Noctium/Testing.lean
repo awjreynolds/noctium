@@ -8,20 +8,6 @@ import Noctium.Frontend
 
 namespace Noctium.Testing
 
-private def Call.publicAction (call : Call) : String := Id.run do
-  let .ok origins := Disclosure.inputEnvironment call.entry.circuit | return call.entry.name ++ "()"
-  let mut args := #[]
-  for input in call.entry.circuit.inputs do
-    let some [] := origins.lookup input.name | continue
-    let some value := call.inputs.lookup input.name | continue
-    match input.ty, value with
-    | .uint bound, .uint actual n =>
-      if bound == actual && n <= bound then args := args.push s!"{input.name}={n}"
-    | .native, .native n => args := args.push s!"{input.name}={n}"
-    | .bool, .bool b => args := args.push s!"{input.name}={b}"
-    | _, _ => continue
-  return call.entry.name ++ "(" ++ String.intercalate ", " args.toList ++ ")"
-
 private def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerState) :
     SourceSpan × Option Nat := Id.run do
   let «entry» := call.entry
@@ -147,15 +133,17 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
   return trials.reverse
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (sample : Option (List LedgerState)) (session : Hash.Session) : IO (List Lean.Json) := do
+    (sample : Option (List LedgerState)) (session : Hash.Session) : IO (DuplicateChecks × List Lean.Json) := do
   let isolated := call.duplicateStates ctx before (if sample.isSome then fields else [])
   let mut number := 0
+  let mut checks := []
   for (effect, i) in call.entry.effects.zipIdx do
     if let .requireAbsent field .. := effect then
       number := number + 1
-      unless isolated.any (·.1 == i) do
-        IO.println s!"{call.entry.name}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
-  let some refusals := sample | return []
+      match isolated.lookup i with
+      | some none => pure ()
+      | trial => checks := (number, field, trial.isSome) :: checks
+  let some refusals := sample | return (checks.reverse, [])
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
   let states := (changedStates before).filter (·.2 != before)
@@ -169,7 +157,7 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
   let duplicates := (isolated.filterMap Prod.snd).map fun (field, state) => probe field state
   let refusedStarts := refusals.map fun state => probe (changedFields before state) state
   let trials := duplicates ++ refusedStarts ++ given ++ stored
-  trials.zipIdx.mapM fun (trial, i) => do
+  let rows ← trials.zipIdx.mapM fun (trial, i) => do
     let (names, inputs, start, state) := trial
     let result ← Hash.resolve session fun table =>
       Hash.capture do
@@ -187,13 +175,14 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     return if i < duplicates.length then row.setObjVal! "duplicate" (.bool Bool.true)
       else if i < duplicates.length + refusedStarts.length then row.setObjVal! "refusalStart" (.bool Bool.true)
       else row
+  return (checks.reverse, rows)
 
 private inductive CallFailure where
   | evaluator (reason : String)
   | expectation (diagnostic : String)
 
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
+    (sites : List RuleLocation) (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
   let ctx := { ctx with reportUnsupported := encodeIssue }
   let raw ← liftM (Hash.capture (call.entry.run ctx call.inputs before encodeIssue))
@@ -221,6 +210,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
+      | .error ⟨.constraint, _⟩ => ((call.failedRule ctx sites).map Prod.snd).getD call.entry.circuit.span
       | .error _ => call.failureSpan ctx before
       | .ok _ => call.entry.span
     if let .error reason := result then
@@ -229,7 +219,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let message := match failure, Disclosure.inputEnvironment call.entry.circuit with
       | .expectation diagnostic, .ok _ => diagnostic
       | .evaluator reason, .ok origins =>
-        if origins.all (·.2.isEmpty) then reason
+        if origins.all (·.2.isEmpty) then match result with
+          | .error failure => failure.code.advice.getD reason
+          | _ => reason
         else match result with
           | .error failure => call.privateFailure span failure.code
           | .ok _ => "private call expectation failed"
@@ -243,7 +235,7 @@ def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
   if let (some clock, some supplied) := (seconds, ctx.blockTimeSeconds) then
     unless clock == supplied do throw "warp and call context specify different block times"
   let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
-  let (after, refused, _) ← call.checked ctx before [] fun result => do
+  let (after, refused, _) ← call.checked ctx before [] [] fun result => do
     (expect (result.mapError (·.detail))).mapError CallFailure.evaluator
     return none
   return (after, refused)
@@ -282,7 +274,7 @@ private def simpleTest (kind name : String) (check : Check Unit) : Test :=
 private def Test.checked (test : Test) : Check Unit := do
   let start := (← get).calls.size
   test.check
-  unless ((← get).calls.extract start).any (!·.isDeployment) do throw "no typed calls recorded"
+  unless ((← get).calls.extract start).any (!·.isDeployment) do throw "This test makes no call. Use call or refuse at least once."
 
 def Test.result (test : Test) : Except String Unit := test.checked.run' #[]
 
@@ -467,7 +459,7 @@ structure Snapshot (contract : Contract) where
 structure Action (contract : Contract) where
   request : Call
   guards : List (Nat × Nat × String)
-  constraints : List (Nat × String)
+  constraints : List RuleLocation
   reads : List (String × String)
   stages : List (String × String)
   schedule : Except String (List Helpers.WitnessStep) := .ok []
@@ -503,7 +495,7 @@ private def deployment (contract : Contract) (args wallet : EvalEnv) (ctx : Eval
   return result.mapError classify
 
 def deployContract (contract : Contract) (args wallet : EvalEnv)
-    (sites : List (Nat × String) := []) : Check (Snapshot contract) := do
+    (sites : List RuleLocation := []) : Check (Snapshot contract) := do
   let ctx := Hash.supply context (← get).hashes
   let result ← deployment contract args wallet ctx
   let state ← liftM (result.mapError fun reason =>
@@ -511,20 +503,20 @@ def deployContract (contract : Contract) (args wallet : EvalEnv)
   let encoded ← liftM (valuesJson args)
   let after ← liftM (stateJson state)
   let row := Lean.Json.mkObj [("deployed", .str contract.name), ("constructor", encoded), ("after", after)]
-  updateCalls (·.push ⟨row, fun _ _ => pure [], none, none, none⟩)
+  updateCalls (·.push ⟨row, fun _ _ => pure ([], []), none, none, none⟩)
   return ⟨state, some args, wallet, none⟩
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
   let ctx := Hash.supply context (← get).hashes
   match ← deployment contract args wallet ctx with
-  | .ok _ => throw "expected deployment refusal, actual: accepted"
+  | .ok _ => throw "The deployment was accepted. Check the arguments and constructor assertions."
   | .error reason =>
     unless reason.code == .guardFailed || reason.code == .counterUnderflow do throw reason.detail
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
     let record := if reason.code == .counterUnderflow then
       record.setObjVal! "reason" (.str "counterUnderflow") else record
-    updateCalls (·.push ⟨record, fun _ _ => pure [], none, none, none⟩)
+    updateCalls (·.push ⟨record, fun _ _ => pure ([], []), none, none, none⟩)
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (code : FailureCode) :
     Option String := do
@@ -534,12 +526,7 @@ private def Action.message (action : Action contract) (ctx : EvalContext) (befor
     let span := request.failureSpan ctx before
     let (_, _, message) ← action.guards.find? fun (l, c, _) => span.line == l && span.column == c
     return message
-  if code == .constraint then
-    let conditions := request.entry.circuit.constraints
-    for condition in conditions, i in [:conditions.length] do
-      unless ← (condition.eval ctx request.inputs).toOption do
-        let [(_, message)] := action.constraints.filter (·.1 == i) | return ← none
-        return message
+  if code == .constraint then return (← request.failedRule ctx action.constraints).1
   none
 
 private inductive Expectation where
@@ -565,9 +552,10 @@ private def perform (before : Snapshot contract) (action : Action contract)
     unless wanted == trace.providers do throw "wallet argument mismatch"
   inputs := trace.inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
-  let (after, refused, outputs) ← action.request.checked ctx before.ledger contract.state fun result => do
+  let (after, refused, outputs) ← action.request.checked ctx before.ledger contract.state action.constraints fun result => do
     if let some rule := trace.failure then
-      unless (result matches .error ⟨.helperAssertion, _⟩) || (result matches .error ⟨.constraint, _⟩) do
+      unless (result matches .error ⟨.expressionAssertion, _⟩) ||
+          ((result matches .error ⟨.constraint, _⟩) && action.message ctx before.ledger .constraint == some rule) do
         throw (.evaluator "wallet assertion mismatch")
       match expected with
       | .accept => throw (.expectation s!"unexpected refusal: {rule}")
@@ -579,7 +567,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
       | .error reason => do
         let found := action.message ctx before.ledger reason.code
         if reason.code == .constraint && found.isNone then
-          throw (.expectation "Circuit refused the call, but cannot tell which rule. Check the entry assertions.")
+          throw (.expectation "The circuit refused, but the test tool cannot tell which rule. Break one rule at a time.")
         pure found
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
@@ -901,7 +889,7 @@ elab "test_interface " source:ident : command => do
       guards := guards.push (← `(($(quote line), $(quote column), $(quote msg))))
     let declaration ← declared «entry».circuit
     let constraints := if plan.assertions.isEmpty then rules declaration.toName
-      else plan.assertions.zipIdx.map Prod.swap
+      else plan.assertions
     let schedule := plan.schedule?.getD (← `(Except.ok []))
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
       ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], $(quote constraints), $(quote plan.reads), $(quote plan.stages), $schedule, none⟩))

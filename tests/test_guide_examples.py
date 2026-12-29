@@ -638,7 +638,7 @@ def tests : List Test := [
         cases = [
             ("warp 100", "warp 98", "cannot go backwards"),
             ("warp 99", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
-            ("refuseDeploy 0", "refuseDeploy 1", "expected deployment refusal"),
+            ("refuseDeploy 0", "refuseDeploy 1", "The deployment was accepted."),
             ("refuseDeploy 0", "refuseDeploy (2 ^ 64)", "constructor input 1 'second': use a UInt"),
         ]
         with linked_repository("clock-") as work:

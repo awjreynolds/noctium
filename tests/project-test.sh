@@ -51,7 +51,7 @@ grep -Fq 'PASS state machine retry after stale update' "$report"
 grep -Fq '3 passed, 0 failed' "$report"
 
 sed 's/^]$/  , unit "empty" (pure ())]/' examples/SharedPrice/Tests.lean >"$project/Tests.lean"
-expect_failure 'FAIL unit empty: no typed calls recorded'
+expect_failure 'FAIL unit empty: This test makes no call. Use call or refuse at least once.'
 grep -Fq '3 passed, 1 failed' "$report"
 cp examples/SharedPrice/Tests.lean "$project/Tests.lean"
 

@@ -671,8 +671,8 @@ mutual
         let types := (← get).types
         pure (bindings.foldr (fun (name, component) body =>
           sequence types name {ty := .scalar component.ty, scalar := component} body) body)
-      | .assert condition message =>
-        let condition ← lowerTerm program declaration.id.scope env declaration.span condition
+      | .assert source message =>
+        let condition ← lowerTerm program declaration.id.scope env declaration.span source
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
         if let some rule := message then recordCheck conditionExpr rule
@@ -682,15 +682,9 @@ mutual
           pure {body with constraints := []}
         else do
           let body ← lowerBodyWith program declaration env rest continuation
-          if let .composite _ := body.ty then
-            let state ← get
-            let direct := state.callPath == [declaration.id] && !state.scalarOutputs.isEmpty
-            let check := if direct then conditionExpr else Expr.eq conditionExpr (.bool true)
-            pure {body with constraints := condition.constraints ++ [check] ++ body.constraints}
-          else
-            pure {body with
-              scalar := ⟨body.scalar.ty, .assertE conditionExpr body.scalar.value⟩
-              constraints := condition.constraints ++ body.constraints}
+          let state ← get
+          pure (assertBody body condition conditionExpr message source
+            (state.callPath == [declaration.id] && !state.scalarOutputs.isEmpty))
       | .branch (.bool conditionValue) yes no => do
         let entryState ← get
         let resume : LowerEnv → LowerM Lowered := fun _ => do

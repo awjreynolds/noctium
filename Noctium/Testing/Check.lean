@@ -3,9 +3,11 @@ import Noctium.Testing.Hash
 
 namespace Noctium.Testing
 
+abbrev DuplicateChecks := List (Nat × String × _root_.Bool)
+
 structure Record where
   json : Lean.Json
-  changes : Option (List LedgerState) → Hash.Session → IO (List Lean.Json)
+  changes : Option (List LedgerState) → Hash.Session → IO (DuplicateChecks × List Lean.Json)
   refusalMessage : Option String := none
   contractName : Option String := none
   refusalStart : Option LedgerState := none
@@ -55,21 +57,32 @@ def sampleSize := 4
 def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
   let mut sampled : List (String × String) := []
   let mut result := #[]
+  let mut checks := #[]
   for call in calls do
     let field := fun name => ((call.json.getObjVal? name).toOption.getD .null).compress
-    let operation := call.contractName.getD "" ++ "." ++ field "operation"
+    if field "refused" != "false" then
+      result := result.push call.replayJson
+      continue
+    let entryName := (call.json.getObjValAs? String "operation").toOption.getD ""
+    let operation := (call.contractName.map (· ++ ".")).getD "" ++ entryName
     let key := field "before" ++ field "inputs" ++ field "blockTimeSeconds"
     let known := sampled.filter (·.1 == operation)
-    if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
+    let mut sample := none
+    if known.length < sampleSize && !known.any (·.2 == key) then
       sampled := (operation, key) :: sampled
-      let starts := calls.toList.filterMap fun row => do
+      sample := some (calls.toList.filterMap fun row => do
         guard (row.contractName == call.contractName &&
           (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
-        row.refusalStart
-      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes (some starts) session).toArray))
-    else
-      if field "refused" == "false" then discard (call.changes none session)
-      result := result.push call.replayJson
+        row.refusalStart)
+    let (rules, changes) ← call.changes sample session
+    for (number, name, judged) in rules do
+      checks := checks.push ((operation, number, name), judged)
+    result := result.push (if sample.isSome then call.replayJson.setObjVal! "changes" (.arr changes.toArray)
+      else call.replayJson)
+  for key in (checks.toList.map Prod.fst).eraseDups do
+    unless checks.any (fun row => row.1 == key && row.2) do
+      let (op, number, field) := key
+      IO.println s!"{op}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
   return result
 
 end Noctium.Testing

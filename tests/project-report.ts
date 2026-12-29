@@ -31,15 +31,17 @@ function invoke(args: string[], reason?: string) {
 const output = (name: string, reason?: string) => invoke(["report", project, "--output", path(name)], reason)
 const check = (name: string, reason?: string) => invoke(["report", project, "--check", path(name)], reason)
 
-function change(data: object, fields: (string | number)[], remove = false) {
+function change(data: object, fields: (string | number)[], remove = false, command = true) {
   const changed = structuredClone(data)
   const parent = fields.slice(0, -1).reduce<object>((obj, key) => Reflect.get(obj, key), changed)
   const last = fields.at(-1)!
   if (remove) Reflect.deleteProperty(parent, last)
   else Reflect.set(parent, last, "changed")
-  save("changed.json", changed)
   const label = "report" + fields.map(key => typeof key === "number" ? "[" + key + "]" : "." + key).join("")
-  check("changed.json", "mismatch: " + label)
+  if (command) {
+    save("changed.json", changed)
+    check("changed.json", "mismatch: " + label)
+  } else assert.equal(difference(data, changed), label)
   console.log("PASS refused", label)
 }
 
@@ -131,7 +133,7 @@ theorem registered : PrivacyObligation policy := by
   console.log("PASS two operations, private names, release, ledger, registration, transitive sources and packages")
   check("first.json")
   change(data, ["operations", bob], true)
-  change(data, ["packages", "lean"], true)
+  change(data, ["packages", "lean"], true, false)
   writeFileSync(file("Nested/Leaf.lean"), "def leaf := 2\n")
   check("first.json", "report.source.Nested/Leaf.lean")
   writeFileSync(file("Contract.lean"), source.replace("disclose(ticket)", "disclose(alternate)"))
@@ -258,7 +260,7 @@ function changedFields(half: number) {
     ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
     ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
     ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["changedValues", "checked", op, "trials"], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]]
-  for (const [index, fields] of all.entries()) if (index % 2 === half) change(data, fields)
+  for (const [index, fields] of all.entries()) if (index % 2 === half) change(data, fields, false, index === half)
 }
 
 function failedSuites() {
@@ -275,19 +277,23 @@ function failedSuites() {
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace("    write bob := true",
     '    read alice as taken\n    assert eq(taken, false), "already booked"\n    write bob := true'))
   output("fixed.json")
-  const suite = read("fixed.json").suite
+  const fixed = read("fixed.json")
+  const suite = fixed.suite
   assert.equal(suite.calls, 10)
   assert.equal(suite.replay, "pass")
   assert.deepEqual(suite.tests[1].sequence, { seed: 42, runs: 12, depth: 8, attemptedRuns: 12, accepted: 30, refused: 66,
     failure: null, shortSequence: [] })
   check("fixed.json")
   for (const key of Object.keys(suite.tests[1].sequence)) {
-    const altered = read("fixed.json")
+    const altered = structuredClone(fixed)
     const { sequence } = altered.suite.tests[1]
     const value = sequence[key]
     sequence[key] = Array.isArray(value) ? ["mint()"] : typeof value === "number" ? value + 1 : "another invariant"
-    save("altered.json", altered)
-    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
+    const label = "report.suite.tests[1].sequence." + key
+    if (key === "seed") {
+      save("altered.json", altered)
+      check("altered.json", "mismatch: " + label)
+    } else assert.equal(difference(fixed, altered), label)
   }
   console.log("PASS shortened counterexample, changed records and repaired campaign")
 }

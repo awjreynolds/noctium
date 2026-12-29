@@ -19,7 +19,7 @@ structure Hosted where
   reads : List (String × String) := []
   stages : List (String × String) := []
   providers : List (String × String) := []
-  assertions : List String := []
+  assertions : List RuleLocation := []
   schedule? : Option Term := none
 
 def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := do
@@ -64,9 +64,10 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
     | .stage _ key (.scalar ty) (.at _ (.ref source)) =>
       let some slot := bindings.lookup source | throwError "unsupported private stage source: {source}"
       plan := { plan with cells := plan.cells ++ [(key, ty)], stages := plan.stages ++ [(key, slot)] }
-    | .assert _ (some msg) => plan := { plan with assertions := plan.assertions ++ [msg] }
+    | .assert .. => pure ()
     | .return .. | .bind .. | .evaluate .. => pure ()
     | _ => throwError "unsupported private state statement in {circuit.name}"
-  return plan
+  return {plan with assertions := compiled.rules.map fun (i, msg, span) =>
+    (i, msg, span.file, span.line, span.column)}
 
 end Noctium.Testing.Wallet

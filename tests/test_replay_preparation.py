@@ -72,6 +72,72 @@ def faults(value):
 
 
 class ReplayPreparation(unittest.TestCase):
+    def test_wallet_positions(self):
+        for payload in [False, True]:
+            with self.subTest(payload=payload), linked_repository("positions-") as work:
+                wire = """private def oneWire : Noctium.Helpers.Wire.Codec := {
+  payload := .structure "Pair"
+  frameBytes := 1
+  composites := {structures := [{id := "Pair", fields := [{name := "x", type := .scalar (.uint 255)}]}]}
+}
+""" if payload else ""
+                (work / "Contract.lean").write_text("import Noctium.Frontend\nopen scoped Noctium\n" + wire +
+                    "noctium_witness_circuit wall" + (" using oneWire" if payload else "") + " where\n" +
+                    ("  public pair : Payload oneWire\n" if payload else "") + """  public x : UInt 8
+  public y : UInt 8
+  assert eq(y, x), "rule A"
+  assert eq(x, 7), "rule B"
+end
+noctium_contract Probe where
+  entry run uses wall where end
+end
+""")
+                extra = " 1" if payload else ""
+                (work / "Tests.lean").write_text(f"""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def positions := unit "wallet positions" do
+  let s ← Probe.deploy
+  discard (refuse s "rule A" (Probe.run 7 4{extra}))
+  discard (refuse s "rule B" (Probe.run 4 4{extra}))
+def tests := [unit "wallet positions" do
+  if let .error reason := positions.result then throw reason
+  discard (call (← Probe.deploy) (Probe.run 7 7{extra}))]
+""")
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                self.assertIn("PASS unit wallet positions", output)
+                if payload:
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn("[WitnessInput]", output)
+                else:
+                    self.assertEqual(result.returncode, 0, output)
+
+    def test_duplicate_summary(self):
+        with linked_repository("summary-") as work:
+            (work / "Contract.lean").write_text(CONTRACT)
+            (work / "Tests.lean").write_text(TESTS.split("    let a ←")[0] + """
+    for i in [:7] do discard (call s (Registry.register i))
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertNotIn("duplicate rule not judged", output)
+
+    def test_wallet_expression_assertion(self):
+        with linked_repository("expression-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            tests = (suite / "Tests.lean").read_text().replace("update 1 true", "update 2 true")
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("An assertion inside an expression refused this call.", output)
+            self.assertNotIn("Check the declared argument types", output)
+
     def test_private_diagnostics(self):
         marker = "3567190281"
         with linked_repository("witness-") as work:
@@ -210,7 +276,7 @@ end
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertIn("register: duplicate rule not judged for taken (check 2)", output)
+            self.assertEqual(output.count("Registry.register: duplicate rule not judged for taken (check 2)"), 1, output)
             self.assertNotIn("not judged for taken (check 1)", output)
 
     def test_raw_duplicate(self):
@@ -224,7 +290,7 @@ end
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertEqual(output.count("register: duplicate rule not judged for taken (check 1)"), 2, output)
+            self.assertEqual(output.count("register: duplicate rule not judged for taken (check 1)"), 1, output)
 
     def test_prior_assertion_does_not_match_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(

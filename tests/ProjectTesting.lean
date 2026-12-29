@@ -7,11 +7,11 @@ private def failure (test : Test) : String :=
   | .ok _ => "unexpected success"
   | .error reason => reason
 
-#guard failure (unit "only time" (warp 0)) == "no typed calls recorded"
+#guard failure (unit "only time" (warp 0)) == "This test makes no call. Use call or refuse at least once."
 #guard failure (unit "rewind" do warp 9; warp 8) == "block time cannot go backwards from 9 to 8 seconds"
 #guard failure (unit "overflow" (warp (2 ^ 64))) == "block time must fit UInt 64 seconds"
-#guard failure (unit "empty" (pure ())) == "no typed calls recorded"
-#guard failure (property "noop" [1] fun _ => pure ()) == "no typed calls recorded"
+#guard failure (unit "empty" (pure ())) == "This test makes no call. Use call or refuse at least once."
+#guard failure (property "noop" [1] fun _ => pure ()) == "This test makes no call. Use call or refuse at least once."
 #guard failure (property "empty" ([] : List Nat) fun _ => pure ()) == "no cases"
 #guard failure (property "late" [1, 2, 3] fun n => do
   if n > 1 then throw s!"bad input {n}") == "case 2: bad input 2"
@@ -486,7 +486,7 @@ private def expectShift (message : String) (action := RuleSite.shift 11) := unit
 #guard (failure (expectShift "first limit" { RuleSite.shift 11 with constraints := [] })).contains
   "cannot tell which rule"
 #guard (failure (expectShift "second limit" { RuleSite.shift 11 with
-  constraints := [(1, "second limit"), (1, "first limit")] })).contains "cannot tell which rule"
+  constraints := [(1, "second limit", "", 1, 1), (1, "first limit", "", 1, 1)] })).contains "cannot tell which rule"
 #guard (failure (unit "zero" do discard (RuleSite.deploy 0))).contains "initial must be positive"
 #guard (failure (unit "large" do discard (RuleSite.deploy 11))).contains "initial too high"
 
@@ -533,3 +533,26 @@ private def trailingRefusal (action : Action TrailingLet) (message : String) := 
 #guard [TrailingLet.bytesCase 4 2, TrailingLet.uintCase 4 2].all fun action =>
   (trailingRefusal action "must be three").result.isOk &&
   (failure (trailingRefusal action "always true")).contains "expected refusal: always true, actual: must be three"
+
+noctium_contract DeploymentRules where
+  cell value : UInt 8
+  constructor(n : UInt 8, enabled : Bool) where
+    initialize value := n
+    if enabled then { assert eq(n, 7), "branch seven" } else { }
+    checkNumber(n)
+  end
+  noctium_function checkNumber(x : UInt 8) : Unit where
+    assert eq(x, 7), "function seven"
+  end
+  entry inspect uses rulesBeforeUInt where end
+end
+
+test_interface DeploymentRules
+
+#guard (failure (unit "branch" do discard (DeploymentRules.deploy 4 Bool.true))).contains "branch seven"
+#guard (failure (unit "function" do discard (DeploymentRules.deploy 4 Bool.false))).contains "function seven"
+#guard (failure (expectShift "second limit")).contains "ProjectTesting.lean:463:"
+#guard (sample.privateFailure {} .counterUnderflow).contains "Counter"
+#guard (sample.privateFailure {} .emptyList).contains "empty"
+#guard (sample.privateFailure {} .castRange).contains "cast"
+#guard (sample.privateFailure {} (classify (encodeIssue .expressionAssertion)).code).contains "inside an expression"
