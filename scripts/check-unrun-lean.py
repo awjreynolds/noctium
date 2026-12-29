@@ -79,7 +79,8 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "proofs/EitherKeyKernel.lean", "proofs/EitherKeyView.lean", "proofs/EitherKeyCircuit.lean",
     "proofs/EitherKeyReader.lean", "proofs/EitherKeyProof.lean", "tests/EitherKey/Refusals.lean",
     "tests/EitherKey/ControlKernel.lean", "tests/EitherKey/ControlRules.lean",
-    "tests/EitherKey/LeakRules.lean")}
+    "tests/EitherKey/LeakRules.lean", "tests/EitherKeyBlind/Kernel.lean",
+    "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
 EVIDENCE = "scripts/evidence-steps.sh"
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"

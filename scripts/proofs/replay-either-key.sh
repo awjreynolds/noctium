@@ -41,8 +41,9 @@ four_at_a_time() {
   if [[ ${#jobs[@]} != 0 ]]; then finished "${jobs[@]}" || return 1; fi
 }
 emit() {
+  local output=${2:-$(basename "$1" .lean)}
   lake env lean --run NoctiumMain.lean compile "$1" --target "$profile" \
-    --emit ledger --emit witness --output "$scratch/$(basename "$1" .lean)" >&2
+    --emit ledger --emit witness --output "$scratch/$output" >&2
 }
 module() {
   mkdir -p "$scratch/oleans/$(dirname "$1")"
@@ -52,11 +53,17 @@ check() { isolated_lean -D warningAsError=true "$1"; }
 
 four_at_a_time emit examples/openzeppelin/ConfidentialToken.lean examples/EitherKey/Contract.lean \
   tests/EitherKey/Leak.lean tests/EitherKey/Control.lean
+emit tests/EitherKeyBlind/Contract.lean Blind
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/ConfidentialToken"
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyBytes \
   proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat >&2
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
+python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Blind/EmergencyStop.stop.zkir" --check --blind
+four_at_a_time module tests/EitherKeyBlind/Contract.lean tests/EitherKeyBlind/BytesFront.lean \
+  tests/EitherKeyBlind/BytesBack.lean
+module tests/EitherKeyBlind/Bytes.lean
+module tests/EitherKeyBlind/Source.lean
 four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
   tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
 module tests/EitherKey/Literals.lean
@@ -69,6 +76,9 @@ if [[ $kernel == 1 ]]; then
   module proofs/EitherKeyView.lean
   four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
   check proofs/EitherKeyProof.lean
+  module tests/EitherKeyBlind/Kernel.lean
+  module tests/EitherKeyBlind/View.lean
+  check tests/EitherKeyBlind/Proof.lean
   module tests/EitherKey/Refusals.lean
   module tests/EitherKey/ControlKernel.lean
   module tests/EitherKey/ControlRules.lean

@@ -2,7 +2,7 @@
 """Write the emitted EitherKey circuit as a Lean literal, or compare the literal with the file.
 
   write-either-key-bytes.py ZKIR_FILE            write proofs/EitherKeyBytes*.lean
-  write-either-key-bytes.py ZKIR_FILE --check    fail unless each byte of the literal is the file's
+  write-either-key-bytes.py ZKIR_FILE --check [--blind]  fail unless each byte of the literal is the file's
 """
 from pathlib import Path
 import re
@@ -27,7 +27,7 @@ def lines(values):
     yield line.rstrip()
 
 
-def literal(data):
+def literal(data, blind=False):
     parts = [data[i:i + PART] for i in range(0, len(data), PART)]
     names = [f"part{i}" for i in range(len(parts))]
     bodies = [f"def {name} : ArtifactBytes.Bytes := [\n  " + "\n  ".join(lines(part)) + "\n"
@@ -36,9 +36,13 @@ def literal(data):
     rows = [" ++ ".join(names[i:i + 8]) for i in range(0, len(names), 8)]
     joined = ["def circuit : ArtifactBytes.Bytes :=\n  " + " ++\n  ".join(rows) + "\n"]
     content = {FRONT: bodies[:half], BACK: bodies[half:], WHOLE: joined}
-    return {name: "".join(f"import {module}\n" for module in IMPORTED[name])
+    texts = {name: "".join(f"import {module}\n" for module in IMPORTED[name])
             + "\nnamespace EitherKeyBytes\n\nopen Noctium.Verification\n\n" + "\n".join(items)
             + "\nend EitherKeyBytes\n" for name, items in content.items()}
+    if blind:
+        return {name: text.replace("proofs.EitherKeyBytes", "tests.EitherKeyBlind.Bytes")
+                .replace("EitherKeyBytes", "BlindBytes") for name, text in texts.items()}
+    return texts
 
 
 def read_literal(texts):
@@ -57,22 +61,26 @@ def read_literal(texts):
     return b"".join(named[name] for name in order)
 
 
-def compare(texts, data):
+def compare(texts, data, blind=False):
     held = read_literal(texts)
     if held != data:
         place = next((i for i, pair in enumerate(zip(held, data)) if pair[0] != pair[1]),
                      min(len(held), len(data)))
         raise SystemExit(f"the literal differs from the file at byte {place}")
-    if texts != literal(data):
+    if texts != literal(data, blind):
         raise SystemExit("the literal holds more than the bytes of the file")
 
 
 def main():
     source, *mode = sys.argv[1:]
     data = Path(source).read_bytes()
-    if mode == ["--check"]:
-        compare({name: (PROOFS / name).read_text() for name in IMPORTED}, data)
-        print(f"PASS {len(data)} bytes of proofs/EitherKeyBytes.lean equal {source}")
+    if mode in (["--check"], ["--check", "--blind"]):
+        blind = "--blind" in mode
+        folder = PROOFS.parent / "tests/EitherKeyBlind" if blind else PROOFS
+        paths = {name: folder / (name.removeprefix("EitherKey") if blind else name)
+                 for name in IMPORTED}
+        compare({name: path.read_text() for name, path in paths.items()}, data, blind)
+        print(f"PASS {len(data)} bytes of {paths[WHOLE].relative_to(PROOFS.parent)} equal {source}")
     elif mode:
         raise SystemExit(__doc__)
     else:

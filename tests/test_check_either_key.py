@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -80,6 +81,22 @@ class CompareLiteral(unittest.TestCase):
 
     def test_accepts_the_literal_of_the_file(self):
         WRITER["compare"](WRITER["literal"](self.data), self.data)
+
+    def test_blind_checker_rejects_one_whitespace_change(self):
+        folder = ROOT / "tests/EitherKeyBlind"
+        texts = {name: (folder / name.removeprefix("EitherKey")).read_text()
+                 for name in WRITER["IMPORTED"]}
+        data = WRITER["read_literal"](texts)
+        place = data.index(b" ")
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "EmergencyStop.stop.zkir"
+            command = [sys.executable, WRITER["__file__"], str(file), "--check", "--blind"]
+            file.write_bytes(data)
+            subprocess.run(command, capture_output=True, check=True)
+            file.write_bytes(data[:place] + b"\t" + data[place + 1:])
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr.strip(), f"the literal differs from the file at byte {place}")
 
     def test_names_the_first_changed_byte(self):
         text = WRITER["literal"](self.data)
@@ -195,10 +212,17 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
 
     def test_only_the_kernel_option_runs_the_kernel_files(self):
         local = [name for name, (script, _) in LOCAL.items() if script == self.REPLAY]
-        self.assertEqual(len(local), 9)
+        self.assertEqual(len(local), 12)
         for options, runs in (((), False), (("--kernel",), True)):
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
+            self.assertIn("/Blind/EmergencyStop.stop.zkir --check --blind", text)
+            for part in ("Contract", "BytesFront", "BytesBack", "Bytes", "Source"):
+                self.assertIn(f"tests/EitherKeyBlind/{part}.lean", text)
+            if runs:
+                order = [text.index(f"tests/EitherKeyBlind/{part}.lean")
+                         for part in ("Kernel", "View", "Proof")]
+                self.assertEqual(order, sorted(order))
             for name in [*local, "check-either-key-disjunction.py"]:
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
@@ -208,7 +232,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 26)
+        self.assertEqual(len(names), 34)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)
