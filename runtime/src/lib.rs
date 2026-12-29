@@ -165,7 +165,7 @@ mod impact_widths;
 mod environment;
 
 pub use environment::{OutputEvaluation, environment};
-pub use value::unsigned::UnsignedUnderflow;
+pub use value::unsigned::{CastRange, UnsignedUnderflow};
 
 mod preparation;
 

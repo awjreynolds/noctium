@@ -603,6 +603,12 @@ fn replay(
                 }
                 bail!("preparation failed: {operation}: {reason} (source mismatch)");
             }
+            if let Some(range) = error.downcast_ref::<noctium_runtime::CastRange>() {
+                bail!(
+                    "preparation failed: {operation}: {}",
+                    failure::cast_range(range)
+                );
+            }
             if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
                 bail!(
                     "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",

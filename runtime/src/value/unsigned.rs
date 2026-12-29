@@ -72,3 +72,14 @@ impl std::fmt::Display for UnsignedUnderflow {
 }
 
 impl std::error::Error for UnsignedUnderflow {}
+
+#[derive(Debug)]
+pub struct CastRange(pub num_bigint::BigUint);
+
+impl std::fmt::Display for CastRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned value outside declared type")
+    }
+}
+
+impl std::error::Error for CastRange {}

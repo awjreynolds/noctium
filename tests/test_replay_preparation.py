@@ -102,6 +102,40 @@ class ReplayPreparation(unittest.TestCase):
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertIn(f"[{code}]", result.stdout)
 
+    def test_unguarded_cast(self):
+        with linked_repository("cast-") as work:
+            (work / "Contract.lean").write_text("""import Noctium
+open scoped Noctium
+noctium_circuit payment where
+  public amount : UInt 8
+end
+noctium_contract Window where
+  cell spent : UInt 8
+  entry withdraw uses payment where
+    read spent as used
+    assert add(used, amount) <= 20, "limit"
+    write spent := cast(UInt 8, add(used, amount))
+  end
+end
+""")
+            (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Window
+def tests : List Test := [
+  unit "amounts" do
+    let s ← call (← Window.deploy) (Window.withdraw 1)
+    discard (refuse s "limit" (Window.withdraw 255))
+]
+""")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("PASS unit amounts", output)
+            self.assertIn("test amounts, step 2: call 2 Window.withdraw: preparation failed: operation", output)
+            self.assertIn("[CastRange] Cast to UInt 8 exceeds 255. Guard the write", output)
+            self.assertNotIn("PASS compiled circuit replay", output)
+
     def test_reserved_messages(self):
         for message in ["missingKey", "emptyList", "counterUnderflow"]:
             with self.subTest(message=message):
