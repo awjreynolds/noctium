@@ -5,7 +5,7 @@ namespace Noctium.Testing
 
 structure Record where
   json : Lean.Json
-  changes : List LedgerState → Hash.Session → IO (List Lean.Json)
+  changes : Option (List LedgerState) → Hash.Session → IO (List Lean.Json)
   refusalMessage : Option String := none
   contractName : Option String := none
   refusalStart : Option LedgerState := none
@@ -60,8 +60,9 @@ def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lea
         guard (row.contractName == call.contractName &&
           (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
         row.refusalStart
-      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes starts session).toArray))
+      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes (some starts) session).toArray))
     else
+      if field "refused" == "false" then discard (call.changes none session)
       result := result.push call.replayJson
   return result
 
