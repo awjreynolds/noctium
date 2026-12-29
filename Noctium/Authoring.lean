@@ -222,11 +222,6 @@ private def quoteSpan (span : SourceSpan) : CommandElabM (TSyntax `term) := do
     line := $(natTerm span.line),
     column := $(natTerm span.column) : Noctium.SourceSpan }))
 
-private def sourceScalarTypeName (source : CircuitSourceType) : String :=
-  match source.nominalUInt with
-  | some declaration => declaration.name
-  | none => source.nominalFieldName.getD (typeName source.type)
-
 private partial def compositeTypeTerm : Types.CompositeType → CommandElabM (TSyntax `term)
   | .unit => `(Noctium.Types.CompositeType.unit)
   | .scalar ty => do `(Noctium.Types.CompositeType.scalar $(← tyTerm ty))
@@ -941,7 +936,7 @@ private def scopePatternBindings (initial : ReadableBody) (bindings : List Patte
     let (updated, internalName) ← bindReadableName body id
     body := {updated with env :=
       (id.getId.toString, type, .ref internalName, (nominalUInt, none), fields) :: updated.env}
-    scopedBindings := scopedBindings ++ [{id, internalName, type, project}]
+    scopedBindings := scopedBindings ++ [{id, internalName, type, project := namedUIntTerm nominalUInt ∘ project}]
   pure (body, scopedBindings)
 
 private def patternStatements (bindings : List ScopedPatternBinding) (source : Helpers.Term) :
@@ -1112,7 +1107,7 @@ private partial def lowerReadableStatement (programName path : String)
     let stagedTerm := if field.signature.resultNominalField.isSome then
       .cast .native value.term
     else
-      value.term
+      value.rawUIntTerm value.term
     pure {body with
       statements := body.statements ++ value.before ++ [.stage field.capability field.key type (.at (← spanValue statement) stagedTerm)]
       observation := {body.observation with
@@ -1142,7 +1137,7 @@ private partial def lowerReadableStatement (programName path : String)
     let arm : Lowered := {
       type := .unit
       term := .unit
-      before := [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
+      before := conditionValue.before ++ [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
       signatures := noBody.witnesses}
     -- Keep the continuation outside the branch so subsequent effects lower once.
     let (term, lowered) ← (lowerConditionalArm statement programName body.env arm).run {
@@ -1156,7 +1151,7 @@ private partial def lowerReadableStatement (programName path : String)
       logicalAliases := body.logicalAliases
       scopeBindings := body.scopeBindings
       shapeOnlyRefs := body.shapeOnlyRefs
-      statements := body.statements ++ conditionValue.before ++ [.evaluate term]
+      statements := body.statements ++ [.evaluate term]
       helperProgram := lowered.iterationProgram}
   | `(noctium_witness_statement| for $index:ident in $start:noctium_range_bound ..<
       $stop:noctium_range_bound do $nested:noctium_witness_statement* end) => do
@@ -1224,8 +1219,10 @@ private partial def lowerReadableStatement (programName path : String)
       | none =>
         (unresolvedIterationParameter itemName).run initialLoopState
     let placeholderType := knownElementType.getD .unit
+    let (nominal, fields) ← iterationIdentity sequence sequenceValue placeholderType
     let mut loop := {childScope with
-      env := (itemName, placeholderType, .ref elementRef, (none, none), []) :: sourceBody.env
+      env := (itemName, placeholderType, namedUIntTerm nominal (.ref elementRef),
+        (nominal, none), fields) :: sourceBody.env
       statements := []
       logicalAliases := []
       helperProgram := some program
@@ -1251,7 +1248,8 @@ private partial def lowerReadableStatement (programName path : String)
     let (callbackProgram, _) ←
       (iterationProgram statement programName loop.witnesses).run callbackState
     let (compiledProgram, term) ← match Iteration.mapWithLimits {}
-        callbackProgram 0 resolvedHelperEnv sequenceSpan [sequenceTerm] operator with
+        callbackProgram 0 resolvedHelperEnv sequenceSpan [sequenceTerm] operator none
+          (uintCaptures sourceBody.env) with
       | .ok result => pure result
       | .error diagnostic => throwErrorAt statement diagnostic.message
     pure {body with
@@ -1329,12 +1327,12 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         match Helpers.Wire.attach library (codecs.map (·.2)) with
         | .ok program => pure (some program)
         | .error message => throwErrorAt stx message
-    let initialComposites := (attached.map (·.composites)).getD
+    let composites := (attached.map (·.composites)).getD
       (Helpers.Wire.compositeEnv {} (codecs.map (·.2)))
-    let exprState : AuthoringExprState := {codecs, composites := initialComposites}
+    let exprState : AuthoringExprState := {codecs, composites}
     let mut sourceBody : ReadableBody := {
       observation := {entryName := exportName}
-      composites := initialComposites
+      composites
       helperProgram := attached
       witnesses := (attached.map (·.witnesses)).getD []}
     let mut parameters : List Parameter := []
@@ -1501,7 +1499,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         if sourceBody.env.any (·.1 == bindingName) || authoredOutputs.any (·.name == bindingName) then
           throwErrorAt stx "generated composite output binding collides with a source name"
         body := body ++ item.value.before ++ [
-          .bind bindingName item.value.type (.at item.span item.value.term)]
+          .bind bindingName item.value.type (.at item.span (item.value.rawUIntTerm item.value.term))]
         let leaves : List Noctium.Helpers.Term ← match item.value.type with
           | .scalar (.bytes length) =>
             pure ((List.range length).map fun index => .cast .native (.bytesAt (.ref bindingName) index))
@@ -1523,12 +1521,11 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       while declarations.any (fun declaration => declaration.id == ⟨0, ordinal⟩) do
         ordinal := ordinal + 1
     let declId : DeclarationId := ⟨0, ordinal⟩
-    let typedFunctions := asFunction || !inherited.isEmpty
     let declaration : Noctium.Helpers.Declaration :=
       { id := declId,
         name := if asFunction then name.getId.toString else programNameText,
-        nominalUIntParameters := if typedFunctions then nominalUIntInputs else [],
-        nominalUIntResult := if typedFunctions && !grouped then authoredOutputs.head?.bind (·.value.nominalUInt) else none,
+        nominalUIntParameters := nominalUIntInputs,
+        nominalUIntResult := if !grouped then authoredOutputs.head?.bind (·.value.nominalUInt) else none,
         parameters := parameters,
         compositeParameters := aggregateInputs.map fun input => (input.name, input.type),
         nominalFieldParameters := nominalFieldInputs,

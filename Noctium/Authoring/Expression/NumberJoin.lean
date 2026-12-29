@@ -57,8 +57,8 @@ private def equalScalars (site leftSource rightSource : Source) (left right : Lo
   let .scalar rightType := right.type | throwErrorAt site "eq does not accept Unit"
   unless left.nominalField == right.nominalField do
     throwErrorAt site "eq nominal Field operands must have the same nominal type"
-  unless left.nominalUInt == right.nominalUInt do
-    throwErrorAt site "eq nominal UInt operands must have the same nominal type"
+  requireMatchingUInt site left.nominalUInt right.nominalUInt
+    "eq nominal UInt operands must have the same nominal type"
   if left.nominalUInt.isSome then
     unless leftType == rightType do
       throwErrorAt site "eq nominal UInt operands do not match their declared bound"
@@ -88,8 +88,8 @@ def lowerSelect (context : LowerContext) (site condition yesSource noSource : Su
     | throwErrorAt site "select does not accept Unit"
   unless yes.nominalField == no.nominalField do
     throwErrorAt site "select branches require the same nominal Field type"
-  unless yes.nominalUInt == no.nominalUInt do
-    throwErrorAt site "select branches require the same nominal UInt type"
+  requireMatchingUInt site yes.nominalUInt no.nominalUInt
+    "select branches require the same nominal UInt type"
   let {nominalUInt, nominalField, ..} := yes
   let (type, yes, no) ← joinScalars site yesSource noSource
     {yes with nominalUInt := none, nominalField := none}
@@ -100,8 +100,8 @@ def lowerSelect (context : LowerContext) (site condition yesSource noSource : Su
 private def checkArms (site : Syntax) (yes no : Lowered) : ExprM Unit := do
   unless yes.nominalField == no.nominalField do
     throwErrorAt site "conditional branches require the same nominal Field type"
-  unless yes.nominalUInt == no.nominalUInt do
-    throwErrorAt site "conditional branches require the same nominal UInt type"
+  requireMatchingUInt site yes.nominalUInt no.nominalUInt
+    "conditional branches require the same nominal UInt type"
   unless yes.nominalUIntFields == no.nominalUIntFields do
     throwErrorAt site "conditional branches require the same nominal UInt fields"
   match yes.type, no.type with

@@ -73,16 +73,4 @@ def lowerNumber (walk : Walk) (scope : NameScope) (site : Source) :
 where
   plain := withoutNominals walk scope site
 
-def numberMayFail (mayFail : Tree → _root_.Bool) :
-    Number Tree → _root_.Bool
-  | .literal _ | .boolean _ | .uint _ => Bool.false
-  | .cast .. | .inverse _ | .arithmetic .sub _ _ => Bool.true
-  | .arithmetic .add left right | .arithmetic .mul left right | .order _ left right
-  | .equal left right | .gate _ left right | .shortCircuit _ left right =>
-    mayFail left || mayFail right
-  | .negation value => mayFail value
-  | .conditional .words _ _ _ | .foreignOperator .. => Bool.false
-  | .select condition yes no | .conditional .call condition yes no =>
-    mayFail condition || mayFail yes || mayFail no
-
 end Noctium.Frontend.Core.Internal

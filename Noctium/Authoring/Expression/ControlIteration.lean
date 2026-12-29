@@ -27,6 +27,8 @@ private structure CallbackParameter where
   surfaceName : String
   reference : String
   type : Option ResultType
+  nominal : Option NominalUIntType
+  fields : List (List String × NominalUIntType)
 
 private structure Stage where
   span : SourceSpan
@@ -52,7 +54,7 @@ private def elementTypes (context : LowerContext) (site : Source) (stage : Stage
   | .error diagnostic => throwErrorAt site diagnostic.message
 
 private def bindParameters (site : Source) (stage : Stage) (countMessage : String)
-    (parameters : List Ident) (types : List (Option ResultType)) :
+    (parameters : List Ident) (types : List (Option ResultType)) (folding := _root_.Bool.false) :
     ExprM (List CallbackParameter) := do
   unless parameters.length == types.length do throwErrorAt site countMessage
   let names := parameters.map (·.getId.toString)
@@ -61,15 +63,19 @@ private def bindParameters (site : Source) (stage : Stage) (countMessage : Strin
   modify fun state => {state with
     iterationProgram := some stage.program
     requiresOutputViews := Bool.true}
-  (names.zip types).mapM fun (surfaceName, type) => do
+  ((names.zip types).zip stage.values).zipIdx.mapM fun (((surfaceName, type), value), index) => do
     let reference ← if type.isSome then pure surfaceName
       else unresolvedIterationParameter surfaceName
-    pure {surfaceName, reference, type}
+    let (nominal, fields) ← if folding && index == 0 then
+        pure (value.nominalUInt, value.nominalUIntFields)
+      else liftM (iterationIdentity site value (type.getD .unit))
+    pure {surfaceName, reference, type, nominal, fields}
 
 private def callbackContext (scope : LowerScope) (context : LowerContext) (name : String)
     (parameters : List CallbackParameter) : LowerContext :=
   let bindings := parameters.map fun parameter =>
-    (parameter.surfaceName, parameter.type.getD .unit, .ref parameter.reference, (none, none), [])
+    (parameter.surfaceName, parameter.type.getD .unit,
+      namedUIntTerm parameter.nominal (.ref parameter.reference), (parameter.nominal, none), parameter.fields)
   scope s!"{context.callPrefix}.{name}" (bindings ++ context.env)
 
 private def applyCallback (context : LowerContext) (site : Source) (stage : Stage)
@@ -84,7 +90,7 @@ private def applyCallback (context : LowerContext) (site : Source) (stage : Stag
   let environment := iterationEnvironment context.env stage.staged retained
   let operator := Iteration.Operator.anonymous
     (parameters.map fun parameter => {name := parameter.reference, type := none}) none
-    (views ++ callback.before ++ [.return (some callback.term)])
+    (views ++ callback.before ++ [.return (some (callback.rawUIntTerm callback.term))])
   let values := stage.values ++ [callback]
   let program ← iterationProgram site context.programName (values.flatMap (·.signatures))
   let (program, term) ← match apply program environment operator with
@@ -139,8 +145,9 @@ def lowerMap (scope : LowerScope) (context : LowerContext) (expected : Option Re
     else pure (← lower expectedElement, Bool.false)
   let result ← applyCallback context site stage parameters callback fun program environment operator =>
     Iteration.mapWithLimits {} program 0 environment stage.span stage.terms operator
-      (if shapeOnly then some .unit else expectedElement)
-  pure {result with shapeOnly}
+      (if shapeOnly then some .unit else expectedElement) (uintCaptures context.env)
+  let nominalUIntFields := indexedNominalUIntFields (List.replicate (length.getD 0) callback)
+  pure {result with shapeOnly, nominalUIntFields}
 
 def lowerFold (scope : LowerScope) (context : LowerContext) (site initial : Source)
     (sequences : List Source) (parameters : List Ident) (body : Source) : ExprM Lowered := do
@@ -151,10 +158,16 @@ def lowerFold (scope : LowerScope) (context : LowerContext) (site initial : Sour
   let types ← elementTypes context site stage (stage.terms.drop 1)
   let parameters ← bindParameters site stage
     "fold callback needs an accumulator and one parameter per sequence" parameters
-    (some initial.type :: types)
+    (some initial.type :: types) Bool.true
   let callback ← (callbackContext scope context "fold" parameters).lower body none Bool.false
-  applyCallback context site stage parameters callback fun program environment operator =>
+  requireMatchingUInt site initial.nominalUInt callback.nominalUInt
+    "fold requires matching nominal UInt state"
+  unless initial.nominalUIntFields == callback.nominalUIntFields do
+    throwErrorAt site "fold requires matching nominal UInt fields"
+  let result ← applyCallback context site stage parameters callback fun program environment operator =>
     Iteration.foldWithLimits {} program 0 environment stage.span
-      stage.terms.head! (stage.terms.drop 1) operator
+      (initial.rawUIntTerm stage.terms.head!) (stage.terms.drop 1) operator (uintCaptures context.env)
+  pure {result with term := namedUIntTerm initial.nominalUInt result.term
+                    nominalUInt := initial.nominalUInt, nominalUIntFields := initial.nominalUIntFields}
 
 end Noctium.Authoring.Internal

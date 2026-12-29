@@ -22,10 +22,4 @@ def lowerAggregate (scope : NameScope) (site : Tree) :
   | .element .. | .enumTag _ | .enumMember .. | .enumCast .. | .enumDecode .. | .codec .. =>
     throwErrorAt site "unsupported Noctium expression"
 
-def aggregateMayFail : Aggregate Tree → _root_.Bool
-  | .defaultScalar _ | .branch .. | .either .. | .present _ | .absentScalar _ | .absentNamed _
-  | .absentPayload _ | .defaultPayload _ | .record .. | .sequence .. | .payloadVector ..
-  | .slice .. | .field .. | .element .. | .enumTag _ | .enumMember .. | .enumCast ..
-  | .enumDecode .. | .codec .. => Bool.false
-
 end Noctium.Frontend.Core.Internal

@@ -91,6 +91,13 @@ theorem keeps_copy (a : String) : Keeps clean layout [a] (unary .copy a) :=
       (fun _ out => unary_row layout a out "not" (by decide)) (by row_names)
   · exact keeps_copy a
 
+@[keep_rule] theorem keeps_copyByteOperand (a : String) :
+    Keeps clean layout [a] (copyByteOperand a) := by
+  unfold copyByteOperand
+  split
+  · exact Keeps.pure fun _ member => .inl member
+  · exact keeps_copy a
+
 @[keep_rule] theorem keeps_nativeAdd (leftZero rightZero : _root_.Bool) (a b : String) :
     Keeps clean layout [a, b] (nativeAdd leftZero rightZero a b) := by
   unfold nativeAdd

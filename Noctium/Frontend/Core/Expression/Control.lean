@@ -34,18 +34,4 @@ def lowerControl (walk : Walk) (scope : NameScope) (site : Source) :
   | .block .. | .map .. | .fold .. | .assertUnit .. | .assumeFreshOpening _ | .tupleAt ..
   | .witness .. | .publicAddress .. => throwErrorAt site "unsupported Noctium expression"
 
-def controlMayFail (mayFail : Source → _root_.Bool) : Control Source → _root_.Bool
-  | .assertThen .. => Bool.true
-  | .binding _ value body => mayFail value || mayFail body
-  | .disclose value | .copyValue value => mayFail value
-  | .commitment {callee := .contract _, opening, inputs, outputs, ..}
-  | .commitment {callee := .interface _ _, opening, inputs, outputs, ..} =>
-    let anyMayFail : CallValue Source → _root_.Bool
-      | .single value => mayFail value
-      | .fields _ _ values => values.any mayFail
-    mayFail opening || inputs.any anyMayFail || outputs.any anyMayFail
-  | .commitment {callee := .reference, ..} | .name _ | .block .. | .map .. | .fold ..
-  | .assertUnit .. | .assumeFreshOpening _ | .tupleAt .. | .call .. | .witness ..
-  | .publicAddress .. => Bool.false
-
 end Noctium.Frontend.Core.Internal

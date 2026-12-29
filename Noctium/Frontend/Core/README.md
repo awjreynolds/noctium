@@ -5,6 +5,16 @@ Core.lean elaborates the direct form of a contract. The expression families stan
 | File | Subject |
 | --- | --- |
 | `../Core.lean` | Entries, state, effects and the expressions that no family file holds |
+| `StatementAction.lean` | Evaluation of guarded constructor statements |
+| `Totality.lean`, `TotalityCases.lean` | Classify expressions by whether evaluation might fail and check every constructor |
+| `RuleCases.lean` | Check expression rules under each nominal typing mode |
+| `Expression/NumberArithmetic.lean` | Arithmetic and operand bounds |
+| `Expression/NumberCast.lean` | Scalar casts |
+| `Expression/NumberChoice.lean` | Selection and conditionals |
+| `Expression/NumberJoin.lean` | Equality and order comparisons |
+| `Expression/BytesWire.lean` | Scalar serialization and deserialization |
+| `Expression/ControlCommitment.lean` | Call commitment hashes |
+| `Expression/ControlScope.lean` | Name lookup, bindings and assertions |
 | `Expression/Number.lean` | Numbers and Booleans |
 | `Expression/Bytes.lean` | Byte strings: length, joins, conversions, encoding |
 | `Expression/Curves.lean` | Curve points, scalars and signatures |

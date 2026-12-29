@@ -90,7 +90,7 @@ def Internal.lowerBytes : Expr (.bytes length) → LowerM ByteOperands
   | .disclose _ value => Internal.lowerBytes value
   | .copyValue value => do
     let operand ← Internal.lowerBytes value
-    pure {operand with values := ← operand.values.mapM (fun value => unary .copy value)}
+    pure {operand with values := ← operand.values.mapM copyByteOperand}
   | .bytes32Literal values | .bytesLiteral _ values => pure {values := values.map fieldImmediate}
   | .reverseBytes (length := length) value => do
     lowerFixedReverse length (← Internal.lowerBytes value)

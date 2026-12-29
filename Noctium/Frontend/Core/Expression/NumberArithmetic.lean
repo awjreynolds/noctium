@@ -25,10 +25,14 @@ private def rawArithmetic (site : Source) (operation : ScalarPolicy.Binary)
       | .mul => `(Noctium.Expr.mul $left $right)
     pure (.native, term)
   | .uint maximum =>
+    let bound : Ty → TSyntax `term := fun
+      | .uint maximum => natTerm maximum
+      | _ => natTerm 0
+    let (leftBound, rightBound) := (bound leftType, bound rightType)
     let term ← match operation with
-      | .add => `(Noctium.Expr.uadd $left $right)
-      | .sub => `(Noctium.Expr.usub $left $right)
-      | .mul => `(Noctium.Expr.umul $left $right)
+      | .add => `(Noctium.Expr.uadd (m := $leftBound) (n := $rightBound) $left $right)
+      | .sub => `(Noctium.Expr.usub (m := $leftBound) (n := $rightBound) $left $right)
+      | .mul => `(Noctium.Expr.umul (m := $leftBound) (n := $rightBound) $left $right)
     pure (.uint maximum, term)
   | .opaqueBytes => throwErrorAt site "OpaqueBytes do not support scalar arithmetic"
   | .bool => throwErrorAt site "invalid arithmetic result type"
@@ -68,9 +72,9 @@ def lowerArithmetic (walk : Walk) (scope : NameScope) (site : Source)
     if let some nominal := left.nominal then
       return ← nominalArithmetic site operation nominal left right
     match mode with
-    | .ignored =>
+    | .ignored | .uint =>
       raw <$> rawArithmetic site operation leftSource rightSource (left.type, left.term)
         (right.type, right.term)
-    | .uint | .field => return {← simpler with nominal := none}
+    | .field => return {← simpler with nominal := none}
 
 end Noctium.Frontend.Core.Internal

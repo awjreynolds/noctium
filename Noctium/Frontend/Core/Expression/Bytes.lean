@@ -135,13 +135,4 @@ def lowerBytes (walk : Walk) (scope : NameScope) (site : Tree) :
 where
   plain := withoutNominals walk scope site
 
-def bytesMayFail (mayFail : Tree → _root_.Bool) :
-    ByteForm Tree → _root_.Bool
-  | .digestLiteral _ | .literal .. => Bool.false
-  | .slice .. | .decode .wire .. | .decode .canonical .. => Bool.true
-  | .byte value _ | .reverse _ value | .convert _ value | .serialize value _
-  | .decode .reducing _ value => mayFail value
-  | .encode value length => length.getNat < 32 || mayFail value
-  | .concat left right => mayFail left || mayFail right
-
 end Noctium.Frontend.Core.Internal
