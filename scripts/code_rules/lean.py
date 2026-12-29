@@ -22,6 +22,10 @@ DECLARATION = re.compile(
     r"|axiom|syntax|macro|macro_rules|elab|elab_rules|notation|run_cmd|noctium_\w+|#\w+)\b",
     re.MULTILINE,
 )
+RUNNER_PROSE = re.compile(
+    r"(?:\b(?:reason|failure|detail|message)\s*(?:==|!=|\.\s*(?:startsWith|contains|endsWith))"
+    r"|(?:\||\blet)\s*\.error)\s*$"
+)
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
@@ -192,6 +196,10 @@ def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
     code = blanked(text, found)
     yield from comment_hits(path, text, code, found, first)
     yield from write_hits(path, code)
+    if path.startswith(("Noctium/Testing.", "Noctium/Testing/")):
+        for span in found:
+            if span.kind == "literal" and RUNNER_PROSE.search(code, max(0, span.start - 160), span.start):
+                yield Hit("runner-prose", path, first + text.count("\n", 0, span.start), "literal diagnostic")
     if path.startswith("Noctium/Frontend"):
         for span in found:
             if span.kind == "literal" and text[max(0, span.start - 2) : span.start] == "s!":

@@ -1,6 +1,12 @@
 """Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
 REFUSALS = {
+    "Noctium/Testing.lean": (
+        'def verdict r := match r with\n  | .error "failed" => true\n'
+        '  | .error reason => reason.startsWith "unsupported" || reason == "guard failed"\n'
+        '  | .ok _ => false\n',
+        {"runner-prose": 3},
+    ),
     "Noctium/Compile/SecondWrite.lean": (
         "def save := IO.FS.writeFile path text\n",
         {"second-write": 1},
