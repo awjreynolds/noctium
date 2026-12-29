@@ -76,6 +76,16 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
             continue;
         }
         let schema = kind.get("tree").unwrap_or(kind);
+        let mut leaf = schema;
+        let mut depth = 0;
+        while let Some(child) = leaf.get("map").and_then(|parts| parts.get(1)) {
+            depth += 1;
+            leaf = child;
+        }
+        if depth > 16 {
+            let field = state["name"].as_str().unwrap_or("unknown");
+            limits.insert(format!("field {field} has depth {depth}, maximum 16"));
+        }
         let name = schema
             .as_object()
             .and_then(|fields| fields.keys().find(|key| *key != "historic"))

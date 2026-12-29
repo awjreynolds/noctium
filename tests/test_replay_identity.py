@@ -51,3 +51,30 @@ def tests := [unit "each go has its own counter" do
                                             input=json.dumps([changed]), text=True, capture_output=True)
                     self.assertTrue(REFUSED(result), result.stdout)
                     self.assertIn(message, result.stdout)
+
+    def test_depth_limit(self):
+        for depth in (16, 17):
+            with self.subTest(depth=depth), linked_repository("depth-") as work:
+                (work / "Contract.lean").write_text("""import Noctium
+open scoped Noctium
+noctium_circuit noArgs where end
+noctium_contract Deep where
+  tree indices : """ + "Native => " * depth + """struct Item { x : Native active : Bool }
+  entry inspect uses noArgs where end
+end
+""")
+                (work / "Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Deep
+def tests := [unit "depth" do discard (call (← Deep.deploy) Deep.inspect)]
+""")
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                if depth == 16:
+                    self.assertEqual(result.returncode, 0, output)
+                    self.assertIn("PASS compiled circuit replay (1 calls)", output)
+                else:
+                    self.assertTrue(REFUSED(result), output)
+                    self.assertIn("Deep.inspect: field indices has depth 17, maximum 16", output)
+                    self.assertNotIn("PASS unit", output)
