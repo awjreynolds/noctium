@@ -94,9 +94,13 @@ private def packedShieldedBurnPlan : Except String Lean.Json := do
   | .ok plan =>
     let returns := (plan.getObjValD "returns").getArr?.toOption.getD #[]
     let views := (plan.getObjValD "returnViews").getArr?.toOption.getD #[]
+    let packed (offset : Nat) (fields : List String) := Json.mkObj [
+      ("leafOffset", toJson offset), ("byteLength", toJson 32),
+      ("fields", toJson fields), ("chunkWidths", toJson [1, 31])]
     returns.size == 5 && views.size == 1 &&
       ((views[0]!.getObjValD "fields").getArr?.toOption.getD #[]).size == 5 &&
-      ((views[0]!.getObjValD "packedBytesFields").getArr?.toOption.getD #[]).size == 2
+      views[0]!.getObjValD "packedBytesFields" == Json.arr #[
+        packed 1 ["result_1", "result_2"], packed 33 ["result_3", "result_4"]]
   | .error _ => _root_.Bool.false
 
 private def shieldedBurnReturnContext : EvalContext := {
