@@ -28,7 +28,7 @@ refused "$scratch/error" "$scratch/error" "$cli" compile examples/Owned/Contract
 grep -F 'only supported by check' "$scratch/error"
 
 "$cli" check examples/NoctiumPrivateClaim.lean --public > "$scratch/claim"
-grep -F 'NoctiumPrivateClaim.lean:29:3  success requires  assert eq(disclose(computedRoot), root)' "$scratch/claim" | grep -E 'depends on private: .*sibling1'
+grep -F 'NoctiumPrivateClaim.lean:29:3' "$scratch/claim" | grep -F 'assert eq(disclose(computedRoot), root)' | grep -E 'depends on private: .*sibling1'
 grep -F 'insert spent[nullifier]' "$scratch/claim" | grep -F 'key' | grep -F 'depends on private: secret'
 "$cli" check tests/disclosure/public-vote.lean --public Poll.vote > "$scratch/vote"
 grep -F 'write total := add(before, voteDelta)' "$scratch/vote" | grep -F 'depends on private: choice'
@@ -38,7 +38,7 @@ grep -F 'whether the event happened' "$scratch/event" | grep -F 'depends on priv
 grep -F 'event data' "$scratch/event" | grep -E 'depends on private: .*nullifier'
 "$cli" check examples/PrivateStateCounter.lean --public > "$scratch/counter"
 grep -F 'PrivateStateCounter.lean:21:3  success requires a value from 0 to 255' "$scratch/counter" | grep -E 'depends on private: .*previous'
-grep -F 'PrivateStateCounter.lean:21:3  success requires  assert' "$scratch/counter" | grep -F 'depends on private: previous, next'
+grep -F 'PrivateStateCounter.lean:21:3' "$scratch/counter" | grep -F 'depends on private: previous, next'
 if grep -E '[$]helper|success requires .*output nextCount' "$scratch/counter"; then exit 1; fi
 "$cli" check examples/EligibilityEscrowComposition.lean --public authorize > "$scratch/committed"
 grep -F 'argument in call commitment' "$scratch/committed"
@@ -63,4 +63,25 @@ grep -F 'success requires the first amount to cover the second  write result' "$
 grep -F 'success requires the first amount to cover the second  output tag' "$scratch/math" | grep -F 'depends on private: wide'
 grep -F 'Deployment and failed transactions on chain' "$scratch/math"
 grep -F 'unsalted hashes are guessable' "$scratch/math"
+for case in helpers branches readback returns calls frames implicit names; do
+  "$cli" check "tests/disclosure/observations/$case.lean" --public > "$scratch/$case"
+done
+grep -F 'helpers.lean:5:3  success requires a value from 0 to 255  return cast(UInt 8, w)' "$scratch/helpers" | grep -F 'wide' | grep -F 'other'
+grep -F 'branches.lean:10:5  success requires the first amount' "$scratch/branches" | grep -F 'depends on private: flag'
+grep -F 'branches.lean:12:5  success requires a value' "$scratch/branches" | grep -F 'depends on private: flag, wide'
+grep -F 'branches.lean:14:3  success requires a value' "$scratch/branches" | grep -F 'depends on private: wide'
+grep -F 'write total := disclose(left)  depends on private: left' "$scratch/readback"
+grep -F 'write copy := finalAmount' "$scratch/readback" | grep -F 'right, left'
+grep -F 'write copy := after' "$scratch/readback" | grep -F 'who, left'
+grep -F 'success requires the first amount to cover the second  return difference' "$scratch/returns"
+grep -F 'fresh opening, reply of the call' "$scratch/calls"
+grep -F 'write total := disclose(receipt.amount)' "$scratch/calls" | grep -F 'reply of the call'
+grep -F 'write copy := stored' "$scratch/frames" | grep -F 'frame'
+grep -F 'names.lean:7:3  success requires a value' "$scratch/names" | grep -F 'depends on private: wide'
+for name in position secret x y; do
+  grep -Fx "also depends on private: $name (condition not located)" "$scratch/implicit"
+done
+grep -F 'a private index was in range' "$scratch/implicit"
+grep -F 'computed from it, not readable' "$scratch/implicit"
+test "$(grep -c 'assert eq(next, cast' "$scratch/counter")" -eq 1
 echo 'Public owner, claim, vote, guarded event and wallet checks passed'

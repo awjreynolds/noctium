@@ -107,3 +107,30 @@ run_cmd do
       view.lines.map (·.label) == ["return commitment answer", "call succeeded"] do
     throwError "committed or unused output listed as clear"
   Lean.logInfo "return-only and unused results stay out of public outputs"
+
+run_cmd do
+  let inputs : Circuit := {name := "pick", inputs := [
+    ⟨"left", .native, .private, {}⟩, ⟨"right", .native, .private, {}⟩, ⟨"active", .bool, .public, {}⟩]}
+  let ep : Entrypoint := {
+    name := "replace", circuit := inputs
+    effects := [.writeCell "total" .native (.ref "left"), .writeCell "total" .native (.ref "right"),
+      .readCell "total" "stored" .native, .writeCell "copy" .native (.ref "stored")]
+    effectGuards := [none, some (.ref "active"), none, none]}
+  let lines := (PublicView.operation `Book ep).lines
+  unless lines.any (fun l => l.label == "  writeCell value" && l.dependencies.contains "left" &&
+      l.dependencies.contains "right") do throwError "guarded replacement forgot an earlier write"
+  Lean.logInfo "guarded replacement keeps both origins"
+
+run_cmd do
+  let circuit : Circuit := {name := "test", inputs := [
+    ⟨"choice", .bool, .private, {}⟩, ⟨"wide", .uint 65535, .private, {}⟩]
+    constraints := [.ref "choice"]}
+  let ep : Entrypoint := {
+    name := "answer", circuit
+    returns := [{name := "small", ty := .uint 255, value := .cast (.uint 255) (.ref (ty := .uint 65535) "wide")}]}
+  let lines := (PublicView.operation `Book ep).lines
+  unless lines.any (fun l => l.label == "success requires a value from 0 to 255" && l.dependencies == ["wide"]) do
+    throwError "return lost narrowing condition"
+  unless lines.any (fun l => l.label == "call succeeded" && l.dependencies.contains "choice") do
+    throwError "call success lost circuit condition"
+  Lean.logInfo "return narrowing and circuit success keep their inputs"

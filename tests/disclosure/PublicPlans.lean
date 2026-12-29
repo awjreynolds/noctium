@@ -5,7 +5,11 @@ open Noctium Lean Elab Command
 
 private def explain (assertions : List SourceSpan) (ep : Entrypoint) (state : List StateDecl) (lines : List PublicView.Line) :
     Except String Backend.Impact.Plan := do
-  let observations := lines.filter fun l => !l.label.startsWith "success requires "
+  let listed := lines.filter fun l => l.label == "call succeeded" || l.label == "condition not located" ||
+    l.label.startsWith "success requires"
+  for name in PublicView.constraintInputs ep.circuit do
+    unless listed.any (·.dependencies.contains name) do throw s!"missing private condition {name}"
+  let observations := lines.filter fun l => !l.label.startsWith "success requires " && l.label != "condition not located"
   let mut labels := observations.map (·.label)
   let mut plan : Backend.Impact.Plan := {}
   for arg in ep.callInputs do
