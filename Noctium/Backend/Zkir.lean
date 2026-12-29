@@ -359,6 +359,9 @@ def unary (op a : String) (operandField : String := "a") : LowerM String := do
   modify fun s => {s with expressions := (key, output) :: s.expressions}
   return output
 
+def copyByteOperand (value : String) : LowerM String :=
+  if value.startsWith "0x" then pure value else unary "copy" value "val"
+
 /-- less_than assumes bounded operands. Range-check the value first and only
 compare against a constant fitting the same width. Power-of-two limits need no comparison. -/
 def constrainUnsigned (maximum : Nat) (value : String) : LowerM Unit := do
@@ -2917,7 +2920,7 @@ private def lowerBytes : Expr (.bytes length) → LowerM ByteOperands
   | .disclose _ value => lowerBytes value
   | .copyValue value => do
     let operand ← lowerBytes value
-    pure {operand with values := ← operand.values.mapM (fun value => unary "copy" value "val")}
+    pure {operand with values := ← operand.values.mapM copyByteOperand}
   | .bytes32Literal values | .bytesLiteral _ values => pure {values := values.map fieldImmediate}
   | .reverseBytes (length := length) value => do
     lowerFixedReverse length (← lowerBytes value)
@@ -3889,9 +3892,12 @@ theorem lowerBytes_copyValue_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operands
   apply bind_preservesOutputCapacityFrame _ _
-    (listMapM_preservesOutputCapacityFrame operands.values
-      (fun value => unary "copy" value "val")
-      (by intro value; exact copyVal_preservesOutputCapacityFrame value))
+    (listMapM_preservesOutputCapacityFrame operands.values copyByteOperand (by
+      intro value
+      unfold copyByteOperand
+      split
+      · exact pure_preservesOutputCapacityFrame value
+      · exact copyVal_preservesOutputCapacityFrame value))
   intro copied
   exact pure_preservesOutputCapacityFrame {operands with values := copied}
 

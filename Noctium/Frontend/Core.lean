@@ -4213,6 +4213,10 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
     pure {state.dropUnused key with coins}
   | _ => elaborateCoinState schema parent depth state effect
 
+private def evaluated (value : TSyntax `term) (name := "$evaluated") : CommandElabM (TSyntax `term) :=
+  `(Noctium.Effect.require
+    (Noctium.Expr.letE $(stringTerm name) $value (Noctium.Expr.bool Bool.true)))
+
 private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `term))
     (id : Ident) (source : TSyntax `nlexpr) : CommandElabM EntryEffects := do
   ensureFresh state.env id
@@ -4237,9 +4241,7 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
   let guard ← match parent with
     | none => `(none)
     | some condition => `(some $condition)
-  let check ← `(Noctium.Effect.require
-    (Noctium.Expr.letE $(stringTerm name) $value (Noctium.Expr.bool Bool.true)))
-  return bound.pushEffect (← spanTerm source) guard check
+  return bound.pushEffect (← spanTerm source) guard (← evaluated value name)
 
 private def ledgerLoop? (state : EntryEffects) (statement : TSyntax `nlstatement) :
     CommandElabM (Option (Ident × Array (Nat ⊕ String) × Array (TSyntax `nlstatement))) := do
@@ -4467,6 +4469,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let present? := match condition with
         | `(nlexpr| $id:ident) => some id.getId.toString
         | _ => none
+      let mayFail := hasPartialScalar (readTree condition)
       let condition ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings condition
         {type := .bool} state.nominalFieldBindings
       let parentExpression ← match parent with
@@ -4479,6 +4482,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let elsePath : Option (TSyntax `term) := some (←
         `(Noctium.GuardedExpression.activityGuardWithin
           $parentExpression $negated))
+      let before := state.terms.size
       let branchEnv := state.env
       let branchNominalUIntBindings := state.nominalUIntBindings
       let branchNominalFieldBindings := state.nominalFieldBindings
@@ -4524,6 +4528,11 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         contractRefBindings := branchContractRefs
         traces := branchTraces
         optionalRecordHeads := branchOptionalRecordHeads}
+      if mayFail && state.terms.size == before then
+        let guard ← match parent with
+          | none => `(none)
+          | some expression => `(some $expression)
+        state := state.pushEffect (← spanTerm statement) guard (← evaluated condition)
     | _ => throwErrorAt statement "unsupported Noctium state statement"
   pure state
 

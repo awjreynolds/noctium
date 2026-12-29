@@ -570,6 +570,12 @@ def bytesByteAtTerm (length : Nat) (bytes : Term) (index : Nat) : Term :=
   else .unary s!"bytes_byte_at:{length}:{index}" bytes
 
 /-- A Native widened from an unsigned value bounded to one byte has 31 zero high bytes. -/
+def selectedTerm : Ty → Term → Term
+  | .bytes length, .bytes terms =>
+    bytesFromChunksTerm length ((List.range (bytesChunkCount length)).map fun index =>
+      packByteTerms ((terms.drop (index * 31)).take 31))
+  | _, term => term
+
 def isWidenedByte : Expr ty → Bool
   | .cast (source := .uint maximum) .native _ => maximum ≤ 255
   | _ => false
@@ -1127,7 +1133,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let condition ← normalize env condition
     let yes ← normalize env yes
     let no ← normalize env no
-    pure {requireSourceType ty (selectTerm condition.term yes.term no.term)
+    pure {requireSourceType ty (selectedTerm ty (selectTerm condition.term yes.term no.term))
       (condition.bounds ++ yes.bounds ++ no.bounds) with
       assertions := condition.assertions ++ yes.assertions ++ no.assertions}
   | .poseidon2 domain left right => do
