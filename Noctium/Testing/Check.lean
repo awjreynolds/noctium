@@ -37,6 +37,25 @@ def Check.run (check : Check α) (calls : Array Record) : Except String (α × A
 def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
   Prod.fst <$> check.run calls
 
+private def fetchNative (runner : String) (request : Native.Request) : IO (List Nat) := do
+  let fields := request.fields.map toString
+  let hash := request.operation == "hash"
+  let body := if hash then Lean.toJson fields else Lean.toJson (request.operation, fields)
+  let response ← IO.Process.output { cmd := runner, args := #[if hash then "test-hash" else "test-point"] }
+    (some body.compress)
+  unless response.exitCode == 0 && response.stderr.isEmpty do
+    throw (IO.userError (if hash then Hash.unavailable else Native.invalidPoint))
+  IO.ofExcept (Hash.decodeReply request response.stdout)
+
+def hashSession (runner : String) : IO Hash.Session := do
+  return ⟨fetchNative runner, ← IO.mkRef {}⟩
+
+def Check.runNative (check : Check α) (calls : Array Record) (session : Hash.Session) :
+    IO (Except String (α × Array Record)) :=
+  Hash.resolve session fun hashes =>
+    (StateT.run check { calls, hashes }).run.map fun result =>
+      result.map fun (value, state) => (value, state.calls)
+
 def warp (seconds : Nat) : Check Unit := do
   unless seconds < 2 ^ 64 do throw "block time must fit UInt 64 seconds"
   if let some previous := (← get).seconds then

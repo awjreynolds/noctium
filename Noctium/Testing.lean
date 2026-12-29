@@ -57,25 +57,6 @@ private def Call.refusalSite (call : Call) (ctx : EvalContext) (before : LedgerS
   let number := ((call.entry.effects.take i).filterMap (refusalField kind)).length + 1
   return Lean.Json.mkObj [("field", .str field), ("number", Lean.toJson number)]
 
-private def fetchNative (runner : String) (request : Native.Request) : IO (List Nat) := do
-  let fields := request.fields.map toString
-  let hash := request.operation == "hash"
-  let body := if hash then Lean.toJson fields else Lean.toJson (request.operation, fields)
-  let response ← IO.Process.output { cmd := runner, args := #[if hash then "test-hash" else "test-point"] }
-    (some body.compress)
-  unless response.exitCode == 0 && response.stderr.isEmpty do
-    throw (IO.userError (if hash then Hash.unavailable else Native.invalidPoint))
-  IO.ofExcept (Hash.decodeReply request response.stdout)
-
-def hashSession (runner : String) : IO Hash.Session := do
-  return ⟨fetchNative runner, ← IO.mkRef {}⟩
-
-def Check.runNative (check : Check α) (calls : Array Record) (session : Hash.Session) :
-    IO (Except String (α × Array Record)) :=
-  Hash.resolve session fun hashes =>
-    (StateT.run check { calls, hashes }).run.map fun result =>
-      result.map fun (value, state) => (value, state.calls)
-
 private def updateCalls (f : Array Record → Array Record) : Check Unit :=
   modify fun state => { state with calls := f state.calls }
 
