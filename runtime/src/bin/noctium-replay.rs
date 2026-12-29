@@ -657,7 +657,7 @@ fn replay(
     };
     ensure!(
         call.preparation_refusal.is_none() && call.refusal_site.is_none(),
-        "source preparation refusal mismatch"
+        "source preparation refusal mismatch. The source stops before the circuit, but the compiled plan continues. Rebuild and report a repeated mismatch."
     );
     if execution
         .circuit_refused(circuit)
@@ -731,6 +731,7 @@ fn run() -> Result<()> {
         "unsupported native replay: {}",
         limits.into_iter().collect::<Vec<_>>().join(", ")
     );
+    dishonest::check_transcript_diagnostic()?;
     if command == "check-replay" && rest.is_empty() {
         return Ok(());
     }

@@ -129,6 +129,25 @@ end
     print("PASS plan digest mismatch, malformed artifacts, options and replay input")
 
 
+def direct_check(work):
+    source = work / "Contract.lean"
+    source.write_text("""import Noctium.Frontend
+open scoped Noctium
+noctium_circuit narrow where
+  public n : UInt 16
+  let low : UInt 8 := cast(UInt 8, n)
+end
+noctium_contract Narrow where
+  entry inspect uses narrow where end
+end
+""")
+    bundle = work / "narrow"
+    check(CLI, "compile", source, "--output", bundle)
+    row = dict(operation="inspect", inputs={"n": "300"}, before={}, after={}, outputs={}, refused=True)
+    check(HOST, "replay", bundle, calls=[row], refusal="[DirectCheck]")
+    print("PASS failed cast is not an assertion refusal")
+
+
 def storage(work):
     for project in ("examples/Token", "tests/ReplayCollections"):
         bundle = work / Path(project).name
@@ -181,3 +200,4 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=scratch) as directory:
         exercise(Path(directory))
         storage(Path(directory))
+        direct_check(Path(directory))

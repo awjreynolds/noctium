@@ -225,6 +225,36 @@ fn as_proved(circuit: &CheckedCircuit) -> IrSource {
     open
 }
 
+const UNCONSUMED: &str = "Transcripts not fully consumed";
+
+pub(super) fn check_transcript_diagnostic() -> Result<()> {
+    let circuit = IrSource {
+        version: Default::default(),
+        inputs: vec![],
+        outputs: vec![],
+        do_communications_commitment: false,
+        instructions: Arc::new(vec![Instruction::Output { vals: vec![] }]),
+        inner_vks: vec![],
+    };
+    let preimage = ProofPreimage {
+        inputs: vec![],
+        private_transcript: vec![],
+        public_transcript_inputs: vec![Fr::from(0u64)],
+        public_transcript_outputs: vec![],
+        inner_proofs: vec![],
+        binding_input: Fr::from(0u64),
+        communications_commitment: None,
+        key_location: transient_crypto::proofs::KeyLocation("check".into()),
+    };
+    ensure!(
+        preimage
+            .check(&circuit)
+            .is_err_and(|error| error.to_string() == UNCONSUMED),
+        "Replay cannot identify unused circuit inputs. Check the installed circuit checker version."
+    );
+    Ok(())
+}
+
 impl Meter {
     fn new(circuit: &IrSource, reveal: Option<Vec<Operand>>) -> Result<Self> {
         let mut circuit = circuit.clone();
@@ -267,7 +297,7 @@ impl Meter {
                     return Ok(Some((fields, revealed)));
                 };
                 let text = error.to_string();
-                if text == "Transcripts not fully consumed" {
+                if text == UNCONSUMED {
                     break;
                 }
                 let Some((index, value)) = computed_field(&text)? else {

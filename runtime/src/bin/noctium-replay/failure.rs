@@ -27,7 +27,7 @@ impl Display for Failure {
         use Failure::*;
         let message = match self {
             CircuitRefused => {
-                "Source accepted, circuit refused. Compare the entry assertions with the test."
+                "Source accepted, circuit refused. Rebuild and report a repeated mismatch."
             }
             CircuitAccepted => {
                 "Source refused, circuit accepted. Check for a missing constraint before trusting this build."
