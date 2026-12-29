@@ -297,7 +297,7 @@ impl DirectoryJournal {
             timeout,
         })
     }
-    pub(super) fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
+    pub(super) fn open_private(path: &Path, exclusive: bool) -> Result<File, HostFailure> {
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         if exclusive {
@@ -344,7 +344,7 @@ impl DirectoryJournal {
         write: bool,
         action: impl FnOnce(&mut State) -> Result<T, HostFailure>,
     ) -> Result<T, HostFailure> {
-        let lock = self.open_private(&self.root.join("lock"), false)?;
+        let lock = Self::open_private(&self.root.join("lock"), false)?;
         let deadline = Instant::now() + self.timeout;
         while lock.try_lock().is_err() {
             if Instant::now() >= deadline {
@@ -360,7 +360,7 @@ impl DirectoryJournal {
                 .try_exists()
                 .map_err(|_| HostFailure)?
         {
-            let guard = self.open_private(&self.root.join("project.lock"), false)?;
+            let guard = Self::open_private(&self.root.join("project.lock"), false)?;
             guard.try_lock_shared().map_err(|_| HostFailure)?;
         }
         let path = self.root.join("state.json");
@@ -370,7 +370,7 @@ impl DirectoryJournal {
             Err(_) => return Err(HostFailure),
         };
         let mut state = if exists {
-            let file = self.open_private(&path, false)?;
+            let file = Self::open_private(&path, false)?;
             let length = file.metadata().map_err(|_| HostFailure)?.len();
             let length = usize::try_from(length).map_err(|_| HostFailure)?;
             if length > MAX_FILE {
@@ -406,7 +406,7 @@ impl DirectoryJournal {
             self.remove_stale_writes()?;
             let suffix = rand::random::<u128>();
             let temporary = self.root.join(format!("{TEMPORARY_PREFIX}{suffix:032x}"));
-            let mut file = self.open_private(&temporary, true)?;
+            let mut file = Self::open_private(&temporary, true)?;
             let written = (|| {
                 file.write_all(&bytes).map_err(|_| HostFailure)?;
                 file.sync_all().map_err(|_| HostFailure)?;
