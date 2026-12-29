@@ -663,8 +663,8 @@ fn run() -> Result<()> {
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
     let mut deployments = 0;
-    let mut early = BTreeMap::<&str, Vec<&Call>>::new();
-    let mut accepted = Vec::new();
+    let mut early = BTreeSet::new();
+    let mut accepted = BTreeSet::new();
     let mut before_circuit = 0;
     for (index, record) in calls.iter().enumerate() {
         let call = match record {
@@ -737,24 +737,14 @@ fn run() -> Result<()> {
             return Ok(());
         }
         if call.preparation_refusal.is_some() {
-            early.entry(name.as_str()).or_default().push(call);
+            early.insert(name);
             before_circuit += 1;
         } else if !call.refused {
-            accepted.push((index, name, call, plan, circuit));
+            accepted.insert(name);
         }
-    }
-    for (index, name, call, plan, circuit) in accepted {
-        let refusals = early.remove(name.as_str());
-        if call.changes.is_some() || refusals.is_some() {
+        if let Some(changes) = &call.changes {
             let tally = tallies.entry(name.clone()).or_default();
-            if let Err(error) = dishonest::check(
-                call,
-                call.changes.as_deref().unwrap_or_default(),
-                refusals.as_deref().unwrap_or_default(),
-                plan,
-                circuit,
-                tally,
-            ) {
+            if let Err(error) = dishonest::check(call, changes, plan, circuit, tally) {
                 bail!("call {} {name}: changed values: {error}", index + 1);
             }
         }
@@ -769,7 +759,7 @@ fn run() -> Result<()> {
     if before_circuit > 0 {
         println!("{before_circuit} calls refused before the circuit by ledger rules.");
     }
-    for name in early.keys() {
+    for name in early.difference(&accepted) {
         println!("{name}: no accepted call, circuit not checked for these refusals.");
     }
     if !tallies.is_empty()

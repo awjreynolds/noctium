@@ -22,6 +22,8 @@ pub(super) struct Change {
     after: Fields,
     outputs: Fields,
     refused: Option<bool>,
+    #[serde(default)]
+    duplicate: bool,
 }
 
 impl Change {
@@ -125,6 +127,7 @@ const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
 const UNUSED: &str = "not part of the circuit";
+const DUPLICATE_UNJUDGED: &str = "duplicate rule not judged";
 const NO_READS: &str = "no statement that the ledger can read";
 const STATEMENT: &str = "public statement";
 
@@ -854,7 +857,7 @@ impl Trial<'_> {
         Ok(assignment)
     }
 
-    fn change(&mut self, change: &Change, context: &Call) -> Result<()> {
+    fn change(&mut self, change: &Change) -> Result<()> {
         let plan = self.subject.plan;
         let state = change.state.iter().map(|field| format!("starting {field}"));
         let inputs = change.names.iter().cloned();
@@ -865,7 +868,7 @@ impl Trial<'_> {
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let assignment = self.with_inputs(change, &inputs)?;
-        let source = context.execution(plan, &change.inputs, &state).ok();
+        let source = self.call.execution(plan, &change.inputs, &state).ok();
         if change.refused == Some(false) {
             let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
@@ -873,7 +876,7 @@ impl Trial<'_> {
                 return Ok(());
             }
         }
-        let before = context.context(state);
+        let before = self.call.context(state);
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
             self.judge(&name, change, outcome, source.as_ref());
@@ -885,8 +888,12 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            let change = (&change.inputs, &change.before);
-            self.untried(NO_READS, &name, &change)?;
+            let reason = if change.duplicate {
+                DUPLICATE_UNJUDGED
+            } else {
+                NO_READS
+            };
+            self.untried(reason, &name, &(&change.inputs, &change.before))?;
             return Ok(());
         };
         let outcome = self.attempt_from(&adapted, &before, &change.before)?;
@@ -907,6 +914,9 @@ impl Trial<'_> {
     ) {
         let (statement, after) = match outcome {
             Outcome::CircuitRefuses => return,
+            Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.duplicate => {
+                return self.keep(DUPLICATE_UNJUDGED, name);
+            }
             Outcome::LedgerRefuses => return self.keep(LEDGER, name),
             Outcome::LedgerUnsupported => return self.keep(UNJUDGED, name),
             Outcome::Accepted(statement, after) => (statement, after),
@@ -938,7 +948,6 @@ impl Trial<'_> {
 pub(super) fn check(
     call: &Call,
     changes: &[Change],
-    refusals: &[&Call],
     plan: &Plan,
     circuit: &CheckedCircuit,
     tally: &mut Tally,
@@ -972,23 +981,7 @@ pub(super) fn check(
     trial.flags_with_values()?;
     trial.ranges()?;
     for change in changes {
-        trial.change(change, call)?;
-    }
-    for refused in refusals {
-        let site = refused
-            .refusal_site
-            .as_ref()
-            .context("missing refusal location")?;
-        let change = Change {
-            names: refused.inputs.keys().cloned().collect(),
-            state: Some(site.field.clone()),
-            inputs: refused.inputs.clone(),
-            before: refused.before.clone(),
-            after: refused.after.clone(),
-            outputs: Fields::new(),
-            refused: Some(true),
-        };
-        trial.change(&change, refused)?;
+        trial.change(change)?;
     }
     Ok(())
 }

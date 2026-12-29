@@ -194,7 +194,33 @@ private def changedStates (state : LedgerState) : List (String × LedgerState) :
   ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
   ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
-private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState)
+private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : LedgerState)
+    (fields : List StateDecl) : List (String × LedgerState) := Id.run do
+  unless call.entry.effects.any (fun effect => effect matches .requireAbsent ..) do return []
+  let .ok outputs := call.entry.circuit.run ctx call.inputs | return []
+  let mut env := outputs ++ call.inputs
+  let mut current := before.resetCallEffects
+  let mut trials := []
+  for effect in call.entry.effects, i in [:call.entry.effects.length] do
+    if let .requireAbsent name keyTy key := effect then
+      let some field := fields.find? (·.name == name) | continue
+      let .map _ valueTy := field.kind | continue
+      let .ok value := defaultValue valueTy | continue
+      let .ok raw := key.eval ctx env | continue
+      let some entries := before.maps.lookup name | continue
+      let k := Value.pack keyTy raw
+      if (entries.lookup k).isNone then
+        let maps := updateAssoc name ((k, value) :: entries) before.maps
+        let start := { before with maps }
+        if (call.failureSite ctx start).2 == some i then
+          trials := (name, start) :: trials
+    let guards := call.entry.effectGuards[i]?.toList
+    let .ok (nextEnv, nextState) := runEffectsWithGuardsAndEnv ctx [effect] guards env current | break
+    env := nextEnv
+    current := nextState
+  return trials.reverse
+
+private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (fetch : Hash.Fetch) : IO (List Lean.Json) := do
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
@@ -204,19 +230,22 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
       (name, if name == changed then least value else value))).filter (·.2 != call.inputs)
   let stored := states.flatMap fun (field, state) =>
     starts.map fun (names, inputs) => (names, inputs, state, some field)
-  let trials ← (given ++ stored).mapM fun (names, inputs, start, state) => do
+  let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) =>
+    ([], call.inputs, state, some field)
+  let trials ← (duplicates ++ given ++ stored).zipIdx.mapM fun ((names, inputs, start, state), i) => do
     let result ← Hash.resolve fetch fun table =>
       Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
-    return (names, inputs, start, state, result)
-  return trials.filterMap fun (names, inputs, start, state, result) => (Except.toOption <| show Except String Lean.Json from do
+    return (names, inputs, start, state, result, i)
+  return trials.filterMap fun (names, inputs, start, state, result, i) => (Except.toOption <| show Except String Lean.Json from do
     let (outputs, after) := result.toOption.getD ([], start)
     let refused : Lean.Json := match result with
       | .ok _ => .bool Bool.false
       | .error reason => if reason.startsWith "unsupported" || reason == "missing execution block time" then .null else .bool Bool.true
-    return Lean.Json.mkObj [
+    let row := Lean.Json.mkObj [
       ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
       ("before", ← stateJson start), ("after", ← stateJson after),
-      ("outputs", ← valuesJson outputs), ("refused", refused)])
+      ("outputs", ← valuesJson outputs), ("refused", refused)]
+    return if i < duplicates.length then row.setObjVal! "duplicate" (.bool Bool.true) else row)
 
 private inductive CallFailure where
   | evaluator (reason : String)
@@ -260,7 +289,7 @@ private def Call.privateFailure (call : Call) (span : SourceSpan) (reason : Stri
     return s!"{fallback} reading map '{name}'.\nhelp: Check the key. A skipped read gives zero. If a missing entry must fail, assert membership before the read. To allow a new key, use 'member' and guard the read with 'when'."
   | _, _ => return fallback
 
-private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
+private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
   let result ← liftM (Hash.capture (call.entry.run ctx call.inputs before))
@@ -282,7 +311,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, call.changes ctx before, message, none⟩)
+    updateCalls (·.push ⟨timed, call.changes ctx before fields, message, none⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -312,7 +341,7 @@ def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
   if let (some clock, some supplied) := (seconds, ctx.blockTimeSeconds) then
     unless clock == supplied do throw "warp and call context specify different block times"
   let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
-  let (after, refused, _) ← call.checked ctx before fun result => do
+  let (after, refused, _) ← call.checked ctx before [] fun result => do
     (expect result).mapError CallFailure.evaluator
     return none
   return (after, refused)
@@ -564,7 +593,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
     inputs := (slot, value) :: inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let ctx := Hash.supply { context with blockTimeSeconds := (← get).seconds } (← get).hashes
-  let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
+  let (after, refused, outputs) ← action.request.checked ctx before.ledger contract.state fun result => do
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
