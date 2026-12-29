@@ -851,7 +851,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "48ce67501f2dba074470b9521e087b2f267cca26a8222a3cb13855ebd58315ea"
+      "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -2555,7 +2555,7 @@
       "record": "runtime/src/localnet_ffi.rs",
       "step": "R16-review",
       "reason": "Review the runtime lint repairs against the next native run.",
-      "digest": "c866a87cda53ec6f88515e80a28f7e0e574f5331df331f6d113d3edb17087547"
+      "digest": "1431d5e9538561a5c1c82f929dddc1b1e6f16a0eb47432b486dfdea51a5dcae2"
     },
     {
       "record": "runtime/src/proof.rs",
@@ -3263,7 +3263,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "584fed870d03c44d0e48842e0b02e0aff8a8f072bcebac1b08a5414aa4b4fc37"
+      "digest": "d9dbd7a9702387bf0f52c3390c9080f7098051f89333952acaafe0a6dbbcfbac"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
