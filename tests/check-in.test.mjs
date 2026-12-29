@@ -19,9 +19,12 @@ async function trace(platform, action, exchanges, outcome) {
     return next
   }
   const result = run(platform, host, action, address)
-  if (outcome instanceof RegExp) await assert.rejects(result, outcome)
-  else assert.deepEqual(await result, { address, visitor: outcome })
-  assert.deepEqual(seen, exchanges.map(([request]) => request))
+  try {
+    if (outcome instanceof RegExp) await assert.rejects(result, outcome)
+    else assert.deepEqual(await result, { address, visitor: outcome })
+  } finally {
+    assert.deepEqual(seen, exchanges.map(([request]) => request))
+  }
 }
 
 for (const platform of ["node", "chrome"]) {

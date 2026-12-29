@@ -30,6 +30,7 @@ parameters and sdk/typescript development packages. Build with
 
     lake build
     cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
+    .lake/build/bin/noctium test examples/CheckIn
     sh examples/CheckIn/build.sh
     node --test tests/check-in.test.mjs
 
