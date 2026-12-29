@@ -25,9 +25,10 @@ pub(super) struct Change {
 }
 
 impl Change {
-    fn source_call(&self, operation: &str) -> Call {
+    fn source_call(&self, original: &Call) -> Call {
         Call {
-            operation: operation.into(),
+            operation: original.operation.clone(),
+            block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
             wallet: Fields::new(),
@@ -861,22 +862,15 @@ impl Trial<'_> {
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let assignment = self.with_inputs(change, &inputs)?;
-        let source = prepare(
-            plan,
-            &change.inputs,
-            &state,
-            offline_parameters(),
-            Default::default(),
-        )
-        .ok();
+        let source = self.call.execution(plan, &change.inputs, &state).ok();
         if change.refused == Some(false) {
-            let call = change.source_call(&self.call.operation);
+            let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
                 self.fault(&name, &format!("differs from the source call in {error}"));
                 return Ok(());
             }
         }
-        let before = QueryContext::new(state, Default::default());
+        let before = self.call.context(state);
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
             self.judge(&name, change, outcome, source.as_ref());
@@ -947,13 +941,7 @@ pub(super) fn check(
 ) -> Result<()> {
     let subject = Subject::new(plan, circuit)?;
     let state = replay_state(plan, &call.before)?;
-    let honest = prepare(
-        plan,
-        &call.inputs,
-        &state,
-        offline_parameters(),
-        Default::default(),
-    )?;
+    let honest = call.execution(plan, &call.inputs, &state)?;
     let assignment = subject.assignment(circuit, &honest)?;
     let mut trial = Trial {
         subject: &subject,
@@ -961,7 +949,7 @@ pub(super) fn check(
         assignment,
         honest,
         call,
-        before: QueryContext::new(state, Default::default()),
+        before: call.context(state),
         tally,
         fresh: true,
     };

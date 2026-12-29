@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
     CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
-    replay_state,
+    prepare_with_context, replay_state,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -115,6 +115,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "listPopFront"
                 | "listReset"
                 | "emitEvent"
+                | "blockTimeCompare"
         ) {
             limits.insert(format!("operation {op}"));
         }
@@ -123,7 +124,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && matches!(name, "pushFront" | "insert") {
+        if kind == "step" && matches!(name, "pushFront" | "insert" | "require") {
             continue;
         }
         if !matches!(
@@ -148,6 +149,8 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
 fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
     let plan = serde_json::json!({"operations":[
         {"op":"emitEvent"},
+        {"op":"blockTimeCompare"},
+        {"op":"guarded","operation":{"op":"blockTimeCompare"}},
         {"op":"guarded","operation":{"op":"emitEvent"}},
         {"op":"guarded","operation":{"op":"unknown"}}
     ]});
@@ -162,6 +165,7 @@ fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() 
     let plan = serde_json::json!({"constructor":{"actions":[
         {"kind":"step","effect":{"op":"pushFront"}},
         {"kind":"step","effect":{"op":"insert"}},
+        {"kind":"step","effect":{"op":"require"}},
         {"kind":"step","effect":{"op":"unknown"}}
     ]}});
     assert_eq!(
@@ -289,6 +293,8 @@ fn cost(ops: &Operations, args: &[String]) -> Result<()> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
+    #[serde(rename = "blockTimeSeconds")]
+    block_time_seconds: Option<u64>,
     operation: String,
     inputs: Fields,
     constructor: Option<Fields>,
@@ -301,6 +307,54 @@ struct Call {
     outputs: Fields,
     refused: bool,
     changes: Option<Vec<dishonest::Change>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Record {
+    Call(Call),
+    Refusal {
+        #[serde(rename = "refusedDeployment")]
+        refused_deployment: String,
+        constructor: Fields,
+    },
+}
+
+impl Call {
+    fn context(
+        &self,
+        state: onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> onchain_runtime::context::QueryContext<noctium_runtime::Db> {
+        let mut context = onchain_runtime::context::QueryContext::new(state, Default::default());
+        if let Some(seconds) = self.block_time_seconds {
+            context.call_context.tblock = base_crypto::time::Timestamp::from_secs(seconds);
+        }
+        context
+    }
+
+    fn execution(
+        &self,
+        plan: &Plan,
+        inputs: &Fields,
+        state: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> Result<noctium_runtime::Execution> {
+        if self.block_time_seconds.is_some() {
+            prepare_with_context(
+                plan,
+                inputs,
+                self.context(state.clone()),
+                offline_parameters(),
+            )
+        } else {
+            prepare(
+                plan,
+                inputs,
+                state,
+                offline_parameters(),
+                Default::default(),
+            )
+        }
+    }
 }
 
 fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
@@ -350,13 +404,7 @@ fn replay(
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
     let env = environment(plan, &call.inputs).context("inputs")?;
-    let execution = prepare(
-        plan,
-        &call.inputs,
-        &before,
-        offline_parameters(),
-        Default::default(),
-    )
+    let execution = call.execution(plan, &call.inputs, &before)
     .map_err(|error| {
         if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
             anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard the write with `{}`.", guard.0)
@@ -421,12 +469,41 @@ fn run() -> Result<()> {
         prove || (command == "replay" && (rest.is_empty() || summary)),
         "expected replay, prove-one or cost"
     );
-    let calls: Vec<Call> =
+    let calls: Vec<Record> =
         serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
-    for (index, call) in calls.iter().enumerate() {
+    let mut deployments = 0;
+    for (index, record) in calls.iter().enumerate() {
+        let call = match record {
+            Record::Call(call) => call,
+            Record::Refusal {
+                refused_deployment,
+                constructor,
+            } => {
+                ensure!(!prove, "cannot prove a refused deployment");
+                let mut plans = ops
+                    .iter()
+                    .filter(|(name, _)| {
+                        name.rsplit_once('.')
+                            .is_some_and(|(contract, _)| contract == refused_deployment)
+                    })
+                    .peekable();
+                ensure!(plans.peek().is_some(), "unknown deployment contract");
+                for (_, operation) in plans {
+                    match construct_state(&operation.plan, constructor) {
+                        Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
+                        Err(error)
+                            if error.root_cause().to_string() == "constructor assertion failed" => {
+                        }
+                        Err(error) => return Err(error.context("constructor arguments")),
+                    }
+                }
+                deployments += 1;
+                continue;
+            }
+        };
         let mut matches = ops
             .iter()
             .filter(|(_, op)| op.plan.entrypoint == call.operation);
@@ -471,11 +548,19 @@ fn run() -> Result<()> {
             }
         }
     }
+    if deployments > 0 {
+        println!("PASS native constructor replay ({deployments} refused)");
+    }
     println!(
         "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len()
+        calls.len() - deployments
     );
-    if !tallies.is_empty() || summary || calls.iter().all(|call| call.refused) {
+    if !tallies.is_empty()
+        || summary
+        || calls
+            .iter()
+            .all(|row| !matches!(row, Record::Call(call) if !call.refused))
+    {
         dishonest::report(ops.keys(), &tallies)?;
         if summary {
             eprintln!("{}", serde_json::to_string(&tallies)?);
