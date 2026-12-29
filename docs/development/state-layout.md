@@ -35,8 +35,7 @@ The root of the state is an Array. A field is named by its declaration order.
 - Above 15 fields, the root holds segments of 15 fields. The first segment holds the
   remainder. With 16 fields it holds one, and with 30 fields it holds 15.
 - Above 225 fields, the segments are grouped in the same way. A contract has at most 3375
-  fields. Above about 1100 fields, Lean's recursion limit can stop the compiler. Write
-  `set_option maxRecDepth 100000` before the contract.
+  fields. The compiler refuses more, with that number in the message.
 
 Each key of a root path is one byte. In a contract with 17 fields, the third field has the
 path `[1, 0]`.
@@ -69,11 +68,10 @@ compiler, hosts and tests cover nested roots.
   and three in the last segment. Noctium reads back the nine values that Compact wrote.
 - The same file runs coin, Merkle tree, Map, List and Counter operations in a root of 14 fields
   and in a root of 26 fields, and compares the results. Compact is not part of this comparison.
-- `runtime/tests/state_layout_limits.rs` writes and reads the first and the last field of three
-  contracts with 257 fields, a Cell, a Counter and a Map, and of one contract with 3375 fields.
-  The circuit accepts each call, the ledger's own machine gives the same state, and no field in
-  between changes. A skipped conditional write changes nothing. Compact is not part of this
-  test.
+- `tests/StateLayoutLimits.lean` holds a contract with 257 fields and one with 3375. Each has a
+  Cell, a Counter, a Map, a List and a Merkle tree at both ends. A test of `noctium-replay`
+  writes, reads and clears them. The ledger reads the words of each circuit, runs them, and only
+  those ten fields change. Compact is not part of this test.
 - `tests/compact/state-layout.mjs` records the Compact states. Compact reads its own fields from
   the recorded bytes.
 - `tests/StateLayoutPaths.lean` compares the root paths with a separate version of Compact's

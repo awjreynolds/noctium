@@ -1219,10 +1219,11 @@ private def aggregateInputs (program : Program) (entry : Export) : Except Diagno
 private def sourcePreflight (limits : Limits) (program : Program) :
     Except Diagnostic (List (DeclarationId × SourceSize)) := do
   validateLimits limits
-  if program.ledger.length > limits.maxDeclarations then resource {} "ledger declarations"
-  if program.nominalUIntCells.length > limits.maxDeclarations then resource {} "nominal UInt cells"
+  let most := limits.maxDeclarations
+  if program.ledger.length > most then resource {} s!"a contract with these helpers has at most {most} ledger fields"
+  if program.nominalUIntCells.length > most then resource {} "nominal UInt cells"
   unless uniqueNames (program.nominalUIntCells.map Prod.fst) do fail {} "duplicate nominal UInt Cell"
-  if program.nominalFieldCells.length > limits.maxDeclarations then resource {} "nominal Field cells"
+  if program.nominalFieldCells.length > most then resource {} "nominal Field cells"
   unless uniqueNames (program.nominalFieldCells.map Prod.fst) do fail {} "duplicate nominal Field Cell"
   for (name, nominal) in program.nominalFieldCells do
     let some declaration := program.ledger.find? (·.name == name)
@@ -1232,7 +1233,7 @@ private def sourcePreflight (limits : Limits) (program : Program) :
     unless ty == .native do fail {} s!"nominal Field Cell '{name}' must use Native storage"
     textMetadata nominal
     unless validWitnessIdentifier nominal do fail {} "invalid nominal Field identity"
-  if program.nominalUIntMaps.length > limits.maxDeclarations then resource {} "nominal UInt Maps"
+  if program.nominalUIntMaps.length > most then resource {} "nominal UInt Maps"
   unless uniqueNames (program.nominalUIntMaps.map Prod.fst) do fail {} "duplicate nominal UInt Map"
   for (name, nominalMap) in program.nominalUIntMaps do
     let some declaration := program.ledger.find? (·.name == name)
@@ -1246,7 +1247,7 @@ private def sourcePreflight (limits : Limits) (program : Program) :
         liftError {} (ScalarPolicy.validate (.uint nominal.maximum))
         unless ty == .uint nominal.maximum do
           fail {} s!"nominal UInt Map '{name}' type mismatch"
-  if program.nominalFieldMapKeys.length > limits.maxDeclarations then resource {} "nominal Field Map keys"
+  if program.nominalFieldMapKeys.length > most then resource {} "nominal Field Map keys"
   unless uniqueNames (program.nominalFieldMapKeys.map Prod.fst) do
     fail {} "duplicate nominal Field Map key"
   for (name, nominal) in program.nominalFieldMapKeys do
@@ -1257,7 +1258,7 @@ private def sourcePreflight (limits : Limits) (program : Program) :
     unless keyTy == .native do fail {} s!"nominal Field Map key '{name}' must use Native storage"
     textMetadata nominal
     unless validWitnessIdentifier nominal do fail {} "invalid nominal Field identity"
-  if program.nominalFieldMapValues.length > limits.maxDeclarations then resource {} "nominal Field Map values"
+  if program.nominalFieldMapValues.length > most then resource {} "nominal Field Map values"
   unless uniqueNames (program.nominalFieldMapValues.map Prod.fst) do
     fail {} "duplicate nominal Field Map value"
   for (name, nominal) in program.nominalFieldMapValues do
@@ -1269,7 +1270,7 @@ private def sourcePreflight (limits : Limits) (program : Program) :
     textMetadata nominal
     unless validWitnessIdentifier nominal do fail {} "invalid nominal Field identity"
   checkLedgerSchema {} program.ledger
-  if program.declarations.length > limits.maxDeclarations then resource {} "declarations"
+  if program.declarations.length > most then resource {} "declarations"
   if program.scopes.length > limits.maxScopes then resource {} "scopes"
   if program.exports.length > limits.maxExports then resource {} "exports"
   if program.witnesses.length > 32 then resource {} "typed witness declarations"

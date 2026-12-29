@@ -247,5 +247,5 @@ mod tests;
 mod changes;
 
 #[cfg(test)]
-#[path = "wide_root_tests.rs"]
-mod wide_root;
+#[path = "state_layout_limits_tests.rs"]
+mod state_layout_limits;

@@ -2,58 +2,86 @@ import Noctium.Frontend
 
 open Lean Elab Command Noctium
 
-set_option maxRecDepth 100000
+private def commandLines (lines : List String) : String := "\n".intercalate lines
 
-private structure FieldForm where
-  kind : String
-  declaration : String → String
-  storing : String → String → String
-  loading : String → String
-  resultType : String
+private def fields (place : String) : List String := [
+  s!"cell {place}Cell : Native", s!"counter {place}Count", s!"map {place}Table : Bytes32 => Native",
+  s!"list {place}Queue : Native", s!"merkleTree {place}Tree : 4"]
 
-private def fieldKinds : List FieldForm := [
-  {kind := "Cell", declaration := fun name => s!"cell {name} : UInt 16"
-   storing := fun name value => s!"write {name} := {value}"
-   loading := fun name => s!"read {name} as got_{name}", resultType := "UInt 16"},
-  {kind := "Counter", declaration := fun name => s!"counter {name}"
-   storing := fun name value => s!"increment {name} by {value}"
-   loading := fun name => s!"read {name} as got_{name}", resultType := "UInt 64"},
-  {kind := "Map", declaration := fun name => s!"map {name} : UInt 16 => UInt 16"
-   storing := fun name value => s!"insert {name}[key] := {value}"
-   loading := fun name => s!"read {name}[key] as got_{name}", resultType := "UInt 16"}]
+private def writes (place : String) : List String := [
+  s!"write {place}Cell := amount", s!"increment {place}Count by count",
+  s!"insert {place}Table[owner] := amount", s!"pushFront {place}Queue := amount",
+  s!"insertField {place}Tree := amount"]
 
-private def lines (items : List α) (line : α → String) : String :=
-  "\n".intercalate (items.map line)
+private def reads (place : String) : List String := [
+  s!"read {place}Cell as {place}Value", s!"read {place}Count as {place}Total",
+  s!"read {place}Table[owner] as {place}Entry", s!"length {place}Queue as {place}Length",
+  s!"isFull {place}Tree as {place}Full"]
 
-private def limitsSource (contract : String) (total : Nat) (kinds : List FieldForm) : String :=
-  let pads := List.range (total - 2 * kinds.length)
-  let both := kinds.map (·, "first", "v") ++ kinds.map (·, "last", "w")
-  let named := both.map fun (field, place, value) => (field, place ++ field.kind, value)
-  s!"noctium_contract {contract} where
-{lines (named.take kinds.length) fun (field, name, _) => "  " ++ field.declaration name}
-{lines pads fun index => s!"  cell between{index} : Bool"}
-{lines (named.drop kinds.length) fun (field, name, _) => "  " ++ field.declaration name}
-  constructor() where
-  end
-  entry put uses limitValues where
-{lines named fun (field, name, value) => "    " ++ field.storing name value}
-  end
-  entry putWhen uses limitChoice where
-{lines named fun (field, name, value) => "    when enabled " ++ field.storing name value}
-  end
-  entry get uses limitKey where
-{lines named fun (field, name, _) => "    " ++ field.loading name}
-{lines named fun (field, name, _) => s!"    return {name}Out : {field.resultType} := got_{name}"}
-  end
-end"
+private def results (place : String) : List String := [
+  s!"return {place}ValueOut : Native := {place}Value", s!"return {place}TotalOut : UInt 64 := {place}Total",
+  s!"return {place}EntryOut : Native := {place}Entry", s!"return {place}LengthOut : UInt 64 := {place}Length",
+  s!"return {place}FullOut : Bool := {place}Full"]
+
+private def clears (place : String) : List String := [
+  s!"reset {place}Cell", s!"reset {place}Count", s!"remove {place}Table[owner]",
+  s!"popFront {place}Queue", s!"reset {place}Tree"]
+
+private def bothEnds (part : String → List String) : List String := part "first" ++ part "last"
+
+private def wideRoot (total : Nat) : String :=
+  let between := (List.range (total - (bothEnds fields).length)).map fun index => s!"cell between{index} : Native"
+  commandLines <| [s!"noctium_contract WideRoot{total} where"] ++ fields "first" ++ between ++ fields "last" ++
+    ["entry put uses wideInputs where"] ++ bothEnds writes ++ ["end"] ++
+    ["entry putWhen uses wideInputs where"] ++ (bothEnds writes).map ("when enabled " ++ ·) ++ ["end"] ++
+    ["entry get uses wideOwner where"] ++ bothEnds reads ++ bothEnds results ++ ["end"] ++
+    ["entry clear uses wideOwner where"] ++ bothEnds clears ++ ["end", "end"]
+
+private def elaborateSource (source : String) : CommandElabM Unit := do
+  match Parser.runParserCategory (← getEnv) `command source with
+  | .ok command => elabCommand command
+  | .error reason => throwError reason
+
+noctium_circuit wideInputs where
+  public enabled : Bool
+  public owner : Bytes32
+  public amount : Native
+  public count : UInt 16
+end
+
+noctium_circuit wideOwner where
+  public owner : Bytes32
+end
 
 run_cmd
-  let circuits := [
-    "noctium_circuit limitValues where\n  public key : UInt 16\n  public v : UInt 16\n  public w : UInt 16\nend",
-    "noctium_circuit limitChoice where\n  public enabled : Bool\n  public key : UInt 16\n  public v : UInt 16\n  public w : UInt 16\nend",
-    "noctium_circuit limitKey where\n  public key : UInt 16\nend"]
-  let narrow := fieldKinds.map fun field => limitsSource s!"Limit257{field.kind}" 257 [field]
-  for source in circuits ++ narrow ++ [limitsSource "Limit3375" 3375 fieldKinds] do
-    match Parser.runParserCategory (← getEnv) `command source with
-    | .ok command => elabCommand command
-    | .error reason => throwError reason
+  for total in [257, 3375] do elaborateSource (wideRoot total)
+
+run_cmd
+  let names := (List.range 3375).map fun index => s!"field{index}"
+  elaborateSource <| commandLines <| ["noctium_contract WideConstructor where"] ++
+    names.map (s!"cell {·} : Native") ++ ["constructor(start : Native) where"] ++
+    names.map (s!"initialize {·} := start") ++ ["end", "end"]
+
+#guard WideRoot3375.state.map (·.name) == (WideRoot257.state.take 5).map (·.name) ++
+  (List.range 3365).map (s!"between{·}") ++ (WideRoot257.state.drop 252).map (·.name)
+#guard WideConstructor.state.map (·.name) == (List.range 3375).map (s!"field{·}")
+#guard WideConstructor.constructor.any fun initial =>
+  initial.initializers.map (·.state) == WideConstructor.state.map (·.name)
+
+private def helperRefusal (fields : Nat) : Option String :=
+  match Helpers.syntacticPreflight {} {
+      ledger := (List.range fields).map fun index => {name := s!"field{index}", kind := .cell .bool}} with
+  | .ok _ => none
+  | .error diagnostic => some diagnostic.message
+
+#guard helperRefusal 256 != helperRefusal 257
+#guard helperRefusal 257 ==
+  some "helper resource limit exceeded: a contract with these helpers has at most 256 ledger fields"
+
+run_cmd
+  let before ← get
+  elaborateSource (wideRoot 3376)
+  let messages ← (← get).messages.toList.mapM fun message => message.data.toString
+  modify fun _ => before
+  unless messages == ["a contract has 3376 ledger fields; the limit is 3375"] do
+    throwError "unexpected answer to 3376 fields: {messages}"

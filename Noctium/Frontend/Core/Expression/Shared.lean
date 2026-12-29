@@ -242,6 +242,13 @@ def stringTerm (value : String) : TSyntax `term := ⟨Syntax.mkStrLit value⟩
 
 def natTerm (value : Nat) : TSyntax `term := ⟨Syntax.mkNumLit (toString value)⟩
 
+def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
+  let fileMap ← getFileMap
+  let pos := fileMap.toPosition (stx.getPos?.getD 0)
+  let file ← getFileName
+  `({ file := $(stringTerm file), line := $(natTerm pos.line),
+      column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
+
 abbrev Bindings := List (String × Ty × TSyntax `term)
 
 private partial def constantMentions (environment : Environment) (name : String)

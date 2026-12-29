@@ -17,6 +17,7 @@ import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Frontend.Core.Expression.Number
+import Noctium.Frontend.Core.LongList
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -788,13 +789,6 @@ private partial def nativeExprListTerm : List (TSyntax `term) → CommandElabM (
   | value :: rest => do
     let tail ← nativeExprListTerm rest
     `($value :: $tail)
-
-private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
-  let fileMap ← getFileMap
-  let pos := fileMap.toPosition (stx.getPos?.getD 0)
-  let file ← getFileName
-  `({ file := $(stringTerm file), line := $(natTerm pos.line),
-      column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
 
 private partial def syntaxIdentifiers : Syntax → List String
   | .ident _ _ name _ => [name.toString]
@@ -6528,7 +6522,7 @@ private def duplicateInitializer (destination : String) (isRecord : _root_.Bool 
   s!"The constructor sets '{destination}' twice.\nhelp: {help}"
 
 set_option maxHeartbeats 1000000 in
-private unsafe def elaborateConstructor (source : TSyntax `nlstate)
+private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
     (nominalUIntCells : List (String × NominalUIntType))
     (nominalFieldCells : List (String × NominalFieldType))
@@ -7085,14 +7079,13 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       initializedNames := destination :: initializedNames
       initializerTerms := initializerTerms.push
         (← `(Noctium.ConstructorInitializer.mk $(stringTerm destination) $typeTerm $valueTerm))
-  let parameters := parameterTerms
-  let initializers := initializerTerms
+  let list := longListTerm contract
   let mapInserts := if hasOrderedActions then #[] else mapInsertTerms
   let actions := if hasOrderedActions then orderedActionTerms else #[]
-  let counterIncrements := counterIncrementTerms
-  let setInserts := setInsertTerms
-  `(some (Noctium.Constructor.mk [$parameters,*] [$initializers,*] [$mapInserts,*]
-    [$counterIncrements,*] [$setInserts,*] [$actions,*] $witnessTerm))
+  `(some (Noctium.Constructor.mk [$parameterTerms,*]
+    $(← list ``ConstructorInitializer initializerTerms) $(← list ``ConstructorMapInsert mapInserts)
+    $(← list ``ConstructorCounterIncrement counterIncrementTerms)
+    $(← list ``ConstructorSetInsert setInsertTerms) $(← list ``ConstructorAction actions) $witnessTerm))
 
 private def checkMerkleLeafWidth (source : Syntax) (fields : List Ty) : CommandElabM Unit := do
   let widths ← fields.mapM fun ty =>
@@ -8102,10 +8095,8 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
       let isSealed := startsWith "sealed" state
       concreteSchema := concreteSchema ++
         [{name := id.getId.toString, kind, «sealed» := isSealed}]
-      let sealedTerm ← if isSealed then `(Bool.true) else `(Bool.false)
-      stateTerms := stateTerms.push (← `(({
-        name := $(stringTerm id.getId.toString), kind := $term, «sealed» := $sealedTerm,
-        span := $(← spanTerm state)} : Noctium.StateDecl)))
+      stateTerms := stateTerms.push (← stateDeclTerm id term isSealed state)
+    let stateList ← stateListTerm name stateTerms
     let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
     let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
     let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
@@ -8323,7 +8314,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         let circuitId := mkIdent localCircuitName
         let circuitName := stringTerm fullCircuitName.toString
         elabCommand (← `(def $circuitId : Noctium.Circuit :=
-          match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
+          match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName $stateList with
           | .ok compiledEntry => {compiledEntry.circuit with name := $circuitName}
           | .error _ => {name := $circuitName}))
         unsafe checkGeneratedCircuit fullCircuitName
@@ -8345,7 +8336,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         }]
         let circuitTerm := mkCIdent fullCircuitName
         entryTerms := entryTerms.push (← `(
-          match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
+          match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName $stateList with
           | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm}
           | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm}))
       | _ => throwErrorAt entryStx "unsupported Noctium entrypoint"
@@ -8362,7 +8353,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
             for init in result.initializers do
               if (contractRefState.lookup init.state).isSome then
                 throwErrorAt source "structured helpers do not support typed contract reference cells"
-          `(match Noctium.Helpers.compileConstructor $sourceTerm $exportName [$stateTerms,*] with
+          `(match Noctium.Helpers.compileConstructor $sourceTerm $exportName $stateList with
             | .ok ctor => some ctor
             | .error diagnostic => panic! diagnostic.message)
         | _ =>
@@ -8370,12 +8361,12 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
             for init in inits do
               if (syntaxIdentifiers init.raw).any coinState.contains then
                 throwErrorAt init "a constructor cannot store a coin"
-          elaborateConstructor ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
+          elaborateConstructor name ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
             contractRefState recordFieldTypes recordKeyFieldTypes merkleLeafTypes functions
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
     elabCommand (← `(def $name : Noctium.Contract := Noctium.Contract.mk
-      $(stringTerm fullName.toString) [$stateTerms,*] $constructorTerm [$entryTerms,*] $span))
+      $(stringTerm fullName.toString) $stateList $constructorTerm [$entryTerms,*] $span))
     unsafe checkGeneratedContract fullName interfaceSourceRefs coinState
     modifyEnv fun e => contractRegistry.addEntry e fullName
   | _ => throwUnsupportedSyntax
