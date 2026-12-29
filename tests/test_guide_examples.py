@@ -398,6 +398,35 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("`noctium cost build/token-guide` reports circuit size in rows and `k`", guide)
         self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
 
+    def test_replay_preflight(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        tests = FENCE.findall(guide)[0][1]
+        for before, after, reason, hint in [
+            ("    read reserve as left", '    blockTimeBefore(100) as early\n    assert early, "late"\n    read reserve as left',
+             "operation blockTimeCompare", "Block-time comparisons need a clock"),
+            ("    initialize reserve", '    assert true, "setup"\n    initialize reserve',
+             "constructor require", "Constructor assertions"),
+        ]:
+            with self.subTest(reason=reason), linked_repository("preflight-") as work:
+                (work / "Contract.lean").write_text(self.contract.replace(before, after))
+                (work / "Tests.lean").write_text(tests)
+                result = shell("noctium test", work)
+                output = result.stdout + result.stderr
+                self.assertTrue(REFUSED(result), output)
+                self.assertIn("PASS build", output)
+                self.assertIn(reason, output)
+                self.assertNotIn("PASS unit", output)
+                self.assertIn("No source tests ran", output)
+                self.assertIn(hint, output)
+
+    def test_replay_limits_in_guide(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        for phrase in ["before any source test runs", "operation blockTimeCompare",
+                       "constructor require", "must fit `UInt 64` and uses seconds",
+                       "At 100 seconds the result is false", "no test clock", "vm.warp"]:
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
     def test_unguarded_subtraction(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
         with linked_repository("underflow-") as work:

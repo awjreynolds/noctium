@@ -64,6 +64,15 @@ Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The 
 
 Check both balances and the reserve after a refusal. The retry for 8 catches a failed call leaving a key behind. The exact payout catches a strict less-than check.
 
+## When a build passes but tests never start
+
+`noctium test` checks replay support for the whole project before any source test runs. Even an entry outside your test sequence counts. After `PASS build`, look for `PASS unit` and the compiled replay result.
+
+- `operation blockTimeCompare` means an entry compares block time. For example, `blockTimeBefore(100) as early` binds a Boolean. At 100 seconds the result is false. Use `blockTimeAtOrAfter(100) as due` to include equality on the other side. The cutoff must fit `UInt 64` and uses seconds. The runner has no test clock or equivalent of Foundry’s `vm.warp`.
+- `constructor require` means an `assert` in the constructor. Replay supports ordinary entry assertions like the ones in the faucet.
+
+Keep the checks in your contract. Use `noctium check Contract.lean` and `noctium compile Contract.lean` to check the source and generate artifacts. Neither command tests a deadline or a rejected deployment.
+
 ## Values that a dishonest prover changes
 
 The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit or the ledger must refuse each change, or the result must be one that `Contract.lean` allows. Midnight’s ledger code then judges each changed public statement that it can read.

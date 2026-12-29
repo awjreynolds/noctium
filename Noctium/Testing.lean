@@ -382,7 +382,14 @@ def run (tests : List Test) (artifacts runner : String)
   let support ← IO.Process.output {
     cmd := runner, args := #["check-replay", artifacts]
   }
-  if support.exitCode != 0 then throw (IO.userError support.stdout.trimAscii.toString)
+  if support.exitCode != 0 then
+    let reason := support.stdout.trimAscii.toString
+    let mut message := reason ++ "\nNo source tests ran. The replay check failed before the first test."
+    if reason.contains "operation blockTimeCompare" then
+      message := message ++ "\nBlock-time comparisons need a clock. noctium test does not supply one."
+    if reason.contains "constructor require" then
+      message := message ++ "\nConstructor assertions (assert) are unsupported in replay."
+    throw (IO.userError message)
   let mut failures := 0
   let mut calls := #[]
   let mut counterexamples := #[]
