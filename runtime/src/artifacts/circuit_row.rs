@@ -5,10 +5,14 @@ const MESSAGES: &str = "assertionDiagnostics";
 
 pub(super) fn check(circuits: &[Value], plan: &Value, entrypoint: &Value) -> Result<()> {
     let circuit = &plan["circuit"];
-    let mut named = circuits.iter().filter(|row| {
-        let file = row.get("file");
-        file.is_some() && file == circuit.get("file")
-    });
+    let Some(file) = circuit.get("file") else {
+        return require(
+            !circuits.iter().any(|row| names_circuit_of(plan, row)),
+            "plan_mismatch",
+            "the metadata has a standalone circuit that the plan does not name",
+        );
+    };
+    let mut named = circuits.iter().filter(|row| row.get("file") == Some(file));
     let (Some(row), None) = (named.next(), named.next()) else {
         return require(
             false,
@@ -41,12 +45,23 @@ fn without(value: &Value, names: &[&str]) -> Option<Map<String, Value>> {
     Some(fields)
 }
 
-fn declaration(plan: &Value) -> Option<&str> {
+fn declarations(plan: &Value) -> Option<[String; 2]> {
     let circuit = plan["circuit"]["name"].as_str()?;
-    let declaration = plan["circuit"]["file"].as_str()?.strip_suffix(".zkir")?;
     let contract = plan["contractName"].as_str()?;
     let in_module = format!("{contract}.__moduleCircuit.{circuit}");
-    (declaration == circuit || declaration == in_module).then_some(declaration)
+    Some([circuit.to_owned(), in_module])
+}
+
+fn names_circuit_of(plan: &Value, row: &Value) -> bool {
+    declarations(plan).is_none_or(|names| names.iter().any(|name| row["name"] == **name))
+}
+
+fn declaration(plan: &Value) -> Option<&str> {
+    let declaration = plan["circuit"]["file"].as_str()?.strip_suffix(".zkir")?;
+    declarations(plan)?
+        .iter()
+        .any(|name| name == declaration)
+        .then_some(declaration)
 }
 
 fn messages(value: &Value) -> Option<&[Value]> {

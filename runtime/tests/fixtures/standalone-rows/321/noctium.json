@@ -70,7 +70,29 @@
        "message": "low equals high"},
       {"span": {"line": 43, "file": "tests/StandaloneRows.lean", "column": 5},
        "message": "low is not the last value"}]}],
-   "constructor": {"parameters": [], "initializers": []}}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [{"name": "last", "kind": {"cell": "UIntRange<65536>"}}],
+   "priorState": [{"name": "last", "kind": {"cell": "UIntRange<256>"}}],
+   "name": "Widened",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "35142329e2dd6641c03b3b1da1a597b2888ee8d8ffe258f3df20e91538fdf3fb",
+     "nativePlanFile": "Widened.migrate.impact.json",
+     "nativeCircuitSha256":
+     "81416818edba3d70f89bd83f2ef5e47490e073bc9a5cda08578d6b26a699cbb9",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "Widened.migrate.zkir",
+     "name": "migrate",
+     "effects":
+     [{"type": "UIntRange<256>",
+       "state": "last",
+       "op": "readCell",
+       "destination": "last"},
+      {"value":
+       {"cast": {"value": {"ref": "last"}, "type": "UIntRange<65536>"}},
+       "state": "last",
+       "op": "writeCell"}],
+     "circuit": "Widened.migrate"}]}],
  "circuits":
  [{"sharedBindings": [],
    "outputs":
@@ -113,4 +135,6 @@
   {"role": "ledger", "file": "Stored.keep.zkir"},
   {"role": "ledger", "file": "Stored.keep.impact.json"},
   {"role": "ledger", "file": "Range.move.zkir"},
-  {"role": "ledger", "file": "Range.move.impact.json"}]}
+  {"role": "ledger", "file": "Range.move.impact.json"},
+  {"role": "ledger", "file": "Widened.migrate.zkir"},
+  {"role": "ledger", "file": "Widened.migrate.impact.json"}]}

@@ -44,3 +44,9 @@ noctium_contract Range where
     write last := high
   end
 end
+
+noctium_migration Widened where
+  prior last : UInt 8
+
+  next last : UInt 16 := last
+end

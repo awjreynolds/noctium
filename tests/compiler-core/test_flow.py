@@ -378,6 +378,18 @@ end''')
         schema = {key: value for key, value in rows[0].items() if key != "assertionDiagnostics"}
         self.assertEqual(schema | {"name": plan["name"]}, plan)
 
+    def test_a_plan_names_a_standalone_file_only_for_a_standalone_circuit(self):
+        output = self.work / "standalone-rows"
+        result = self.run_command(CLI, "compile", "tests/StandaloneRows.lean", "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        named = {path.name.removesuffix(".impact.json"):
+                 json.loads(path.read_text())["circuit"].get("file")
+                 for path in output.glob("*.impact.json")}
+        circuits = json.loads((output / "noctium.json").read_text())["circuits"]
+        self.assertIsNone(named.pop("Widened.migrate"))
+        self.assertEqual(sorted(named), ["Range.move", "Stored.keep"])
+        self.assertEqual(sorted(named.values()), sorted(row["file"] for row in circuits))
+
     def test_two_contracts_from_one_module(self):
         body = (HERE / "WitnessLimit.lean").read_text()
         owners = ("First", "Second")

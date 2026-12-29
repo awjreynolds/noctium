@@ -5675,6 +5675,8 @@
         "Range.move.zkir",
         "Stored.keep.impact.json",
         "Stored.keep.zkir",
+        "Widened.migrate.impact.json",
+        "Widened.migrate.zkir",
         "noctium.json"
       ]
     },

@@ -9,6 +9,7 @@ use bundles::{Fixture, assemble, emitted_recipe};
 const EMITTED: &str = "tests/fixtures/standalone-rows/321";
 const MODULE: &str = "Stored.keep";
 const ASSERTED: &str = "Range.move";
+const MIGRATION: &str = "Widened.migrate";
 
 fn load(entry: &str, change: impl FnOnce(&mut Value)) -> Result<(), BundleError> {
     load_with_plan(entry, |metadata, _| change(metadata))
@@ -79,6 +80,43 @@ fn a_module_contract_with_standalone_output_loads() {
 #[test]
 fn a_circuit_with_an_assertion_and_standalone_output_loads() {
     load(ASSERTED, |_| ()).unwrap();
+}
+
+#[test]
+fn a_migration_beside_standalone_circuits_loads() {
+    load(MIGRATION, |_| ()).unwrap();
+}
+
+#[test]
+fn a_migration_does_not_name_its_ledger_file_as_a_standalone_file() {
+    let error = load_with_plan(MIGRATION, |_, plan| {
+        assert_eq!(plan["circuit"].get("file"), None);
+        plan["circuit"]["file"] = plan["nativeCircuitFile"].clone();
+    })
+    .unwrap_err();
+    assert_eq!(
+        error.message,
+        "plan standalone file differs from the compiler inventory"
+    );
+}
+
+#[test]
+fn a_plan_without_a_standalone_file_has_no_circuit_row() {
+    let expected = "the metadata has a standalone circuit that the plan does not name";
+    for entry in [MODULE, ASSERTED] {
+        let error = load_with_plan(entry, |_, plan| {
+            plan["circuit"].as_object_mut().unwrap().remove("file");
+        })
+        .unwrap_err();
+        assert_eq!(error.message, expected);
+    }
+    let added = refusal(MIGRATION, |metadata| {
+        let mut copy = row(metadata, ASSERTED).clone();
+        copy["name"] = json!(MIGRATION);
+        copy["file"] = json!("other.zkir");
+        metadata["circuits"].as_array_mut().unwrap().push(copy);
+    });
+    assert_eq!(added, expected);
 }
 
 #[test]
