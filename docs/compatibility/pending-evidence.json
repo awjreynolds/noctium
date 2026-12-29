@@ -1,5 +1,5 @@
 {
-  "sources": "d1040968c2639e63279f6ec2880c20fc2af6038fc01803d57417de32333d7834",
+  "sources": "3bcac2fea6bb6f05259aff717f12dc985e6686c8a15b15d774e209be0696330d",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "ce4feb426f963d870cc4467c46c2dd949cba002bafb179626b5a5a7103004ca1",
@@ -3233,7 +3233,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2f22c0f37d2d7a2ef1807650774dc12ce1ef03c5166dc4f211e07b4deb18ce6b"
+      "digest": "d648c8d4d2518195a3577c8b907f168b22c13cbdbd037e5d7e795630b750b5e1"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -6347,7 +6347,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "94684c144c29beef13f5a0089c6294aba75f1887462781ba4c1f33a41f6b89b8"
+      "digest": "4e34d0bf9ff67d2e6889d1c1aedb349fa17bead250e33cde3d8c2c15e6eae52f"
     },
     {
       "record": "docs/development/committed-returns.md",

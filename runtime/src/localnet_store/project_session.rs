@@ -3,8 +3,8 @@ pub use super::store::{Anchor, Deployment, Revision};
 #[cfg(all(test, unix))]
 pub(crate) use super::store::{BYTE_LIMIT, FAIL_PHASE, KILL_AFTER};
 use super::store::{
-    Checked, DirectoryJournal, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal, byte_limit, hash,
-    sync_directory,
+    Checked, DirectoryJournal, FileLock, MAX_ATTEMPTS, Outcome, Pending, Record, Terminal,
+    byte_limit, hash, sync_directory,
 };
 use crate::client::{
     ChainAdapter, ContractEvent, JournalStore, NetworkPolicy, ObservedReceipt, SubmissionAttempt,
@@ -20,7 +20,7 @@ use serde_json::Value as Json;
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const STORE: &str = "Project journal unavailable or inconsistent.";
@@ -378,12 +378,14 @@ impl Record {
     }
 }
 
+fn lock_writer(path: &Path) -> Result<FileLock> {
+    let file = DirectoryJournal::open_private(path, false).map_err(|_| STORE)?;
+    FileLock::exclusive(file, Instant::now()).map_err(|_| "Project writer busy.")
+}
+
 fn open_writer(directory: &Path) -> Result<DirectoryJournal> {
     let mut store = DirectoryJournal::new(directory, Duration::from_secs(1)).map_err(|_| STORE)?;
-    let lock = DirectoryJournal::open_private(&store.root.join("project.lock"), false)
-        .map_err(|_| STORE)?;
-    lock.try_lock().map_err(|_| "Project writer busy.")?;
-    store.project_writer = Some(lock);
+    store.project_writer = Some(lock_writer(&store.root.join("project.lock"))?);
     Ok(store)
 }
 
@@ -438,7 +440,7 @@ fn recover_swap(parent: &Path, name: &str) -> Result<()> {
     sync_directory(parent).map_err(|_| STORE)
 }
 
-fn open_session(directory: &Path) -> Result<(fs::File, DirectoryJournal)> {
+fn open_session(directory: &Path) -> Result<(FileLock, DirectoryJournal)> {
     if !directory.is_absolute() {
         return Err(STORE);
     }
@@ -448,9 +450,7 @@ fn open_session(directory: &Path) -> Result<(fs::File, DirectoryJournal)> {
         .and_then(|n| n.to_str())
         .ok_or(STORE)?;
     super::store::provision_directory(parent).map_err(|_| STORE)?;
-    let guard = DirectoryJournal::open_private(&parent.join(format!(".{name}.writer")), false)
-        .map_err(|_| STORE)?;
-    guard.try_lock().map_err(|_| "Project writer busy.")?;
+    let guard = lock_writer(&parent.join(format!(".{name}.writer")))?;
     recover_swap(parent, name)?;
     Ok((guard, open_writer(directory)?))
 }

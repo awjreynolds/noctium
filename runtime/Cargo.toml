@@ -65,6 +65,7 @@ unexpected_cfgs = "deny"
 
 [workspace.lints.clippy]
 too_many_lines = "deny"
+disallowed_methods = "deny"
 
 [lints]
 workspace = true

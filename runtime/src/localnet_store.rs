@@ -24,6 +24,10 @@ use super::project_config::{Authority, Network};
 use crate::client::ContractEvent;
 use zeroize::Zeroize;
 
+#[path = "localnet_store/file_lock.rs"]
+mod file_lock;
+pub(super) use file_lock::FileLock;
+
 #[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Anchor {
@@ -280,7 +284,7 @@ pub(super) fn provision_directory(path: &Path) -> Result<(), HostFailure> {
 }
 
 pub struct DirectoryJournal {
-    pub(super) project_writer: Option<File>,
+    pub(super) project_writer: Option<FileLock>,
     pub(super) checkpoint: Option<Record>,
     pub(super) root: PathBuf,
     timeout: Duration,
@@ -359,14 +363,10 @@ impl DirectoryJournal {
         write: bool,
         action: impl FnOnce(&mut State) -> Result<T, HostFailure>,
     ) -> Result<T, HostFailure> {
-        let lock = Self::open_private(&self.root.join("lock"), false)?;
-        let deadline = Instant::now() + self.timeout;
-        while lock.try_lock().is_err() {
-            if Instant::now() >= deadline {
-                return Err(HostFailure);
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        let lock = FileLock::exclusive(
+            Self::open_private(&self.root.join("lock"), false)?,
+            Instant::now() + self.timeout,
+        )?;
         if write
             && self.project_writer.is_none()
             && self
@@ -375,8 +375,7 @@ impl DirectoryJournal {
                 .try_exists()
                 .map_err(|_| HostFailure)?
         {
-            let guard = Self::open_private(&self.root.join("project.lock"), false)?;
-            guard.try_lock_shared().map_err(|_| HostFailure)?;
+            FileLock::shared(Self::open_private(&self.root.join("project.lock"), false)?)?;
         }
         let path = self.root.join("state.json");
         let exists = match fs::symlink_metadata(&path) {
