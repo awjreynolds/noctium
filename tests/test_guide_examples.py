@@ -173,7 +173,7 @@ class TokenGuide(unittest.TestCase):
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
-        "proof": ["lean import", "lean append", "sh"],
+        "proof": ["lean import", "lean append", "sh", "lean token"],
         "calls": ["lean", "sh"],
         "localnet": ["sh"],
         "audit": ["json", "sh"],
@@ -187,6 +187,10 @@ class TokenGuide(unittest.TestCase):
         fences = dict(FENCE.findall((ROOT / "docs/guide/owner.md").read_text()))
         self.assertEqual(fences["lean"], (ROOT / "examples/Owned/Contract.lean").read_text())
         self.assertEqual(fences["lean tests"], (ROOT / "examples/Owned/Tests.lean").read_text())
+
+    def test_token_proof(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/proof.md").read_text()))
+        self.assertEqual(fences["lean token"], (ROOT / "examples/Token/Proof.lean").read_text())
 
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
@@ -240,6 +244,8 @@ class TokenGuide(unittest.TestCase):
                     if name == "owner" and index >= 4:
                         continue
                     if name in ("localnet", "audit") and not trial:
+                        continue
+                    if kind == "lean token":
                         continue
                     if kind == "json":
                         (work / "Brief.json").write_text(body)

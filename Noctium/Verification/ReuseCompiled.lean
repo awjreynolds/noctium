@@ -6,6 +6,7 @@ namespace Noctium.Verification.ReuseCompiled
 
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
   ReuseTrace ReuseReroute ReuseLowering ReuseProgram ReuseExact ReuseFingerprint
+open Outcomes (bind_ok)
 
 /-- Both programs accept the same source inputs and show the same input stream,
 transcript and returned values. The first half is the security direction. -/
