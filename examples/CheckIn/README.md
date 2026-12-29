@@ -20,3 +20,32 @@ a call and on every returned view. After a lost reply, read only. Rust
 checks the original attempt against finalized history and finishes pending
 work. Report the resulting visitor or an empty cell. On an unresolved
 attempt stop and request another read. Never replay the write.
+
+## Run from the checkout root with Node 24
+
+Use the checkout's normal local node prerequisites, Chrome, verified
+parameters and sdk/typescript development packages. Build with
+
+    lake build
+    cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
+    sh examples/CheckIn/build.sh
+    node --test tests/check-in.test.mjs
+
+Start the managed node once. Approve each exact transaction at the terminal.
+Replace ADDRESS with the printed public address. Choose node or chrome on
+any line. Chrome runs headless in a disposable profile without extensions.
+
+    noctium node start
+    node examples/CheckIn/run.mjs node deploy
+    node examples/CheckIn/run.mjs chrome arrive ADDRESS
+    node examples/CheckIn/run.mjs node read ADDRESS
+
+After a crash run read ADDRESS. If the node stopped, restart the same node
+and read again. If source changed, restore the deployed Contract.lean.
+Run deploy in a fresh project directory for a separate check-in.
+The check-in records a public value, without authenticating a visitor.
+
+The offline tests check request order and decoding only. On a dedicated,
+fresh managed network, node tests/check-in-live.mjs runs two new projects.
+The test approves local locked transactions, stops its own native client
+after forwarding and drops a second project's reply after inclusion.
