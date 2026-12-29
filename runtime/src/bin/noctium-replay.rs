@@ -189,7 +189,7 @@ fn read_artifact(dir: &Path, file: &str, role: &str) -> Result<Vec<u8>> {
             io::ErrorKind::IsADirectory => "expected a file",
             _ => "read failed",
         };
-        anyhow::anyhow!("{role}: {reason}. Check the build directory and file permissions.")
+        anyhow::anyhow!("{role}: {reason}")
     })
 }
 

@@ -116,7 +116,7 @@ end
     for suffix, role in [("impact.json", "plan"), ("zkir", "circuit")]:
         path = bundle / f"Quote.update.{suffix}"
         backup = path.rename(bundle / "saved")
-        check(HOST, "check-replay", bundle, refusal=f"Quote.update: {role}: missing")
+        check(HOST, "check-replay", bundle, refusal=f"Quote.update: {role}: missing. Recompile")
         backup.rename(path)
     for raw, reason in [("[", "incomplete JSON"), ("[!", "invalid JSON")]:
         output = check(HOST, "replay", bundle, raw=raw, refusal=reason)
