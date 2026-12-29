@@ -13,7 +13,7 @@ floor() {
 floor
 MACOSX_DEPLOYMENT_TARGET=$(< scripts/release/macos-target)
 export MACOSX_DEPLOYMENT_TARGET
-lake build noctium +Noctium Noctium.Verification.Payout
+lake build noctium +Noctium Noctium.Verification.Payout Noctium.Verification.EntryTactic
 floor
 source scripts/cargo-target.sh "$PWD"
 mkdir -p build/install
@@ -65,10 +65,12 @@ LEAN
 modules "import Noctium
 import Noctium.Cli
 import Noctium.Testing
-import Noctium.Verification.Payout" > build/install/library
+import Noctium.Verification.Payout
+import Noctium.Verification.EntryTactic" > build/install/library
 modules "import Noctium.Cli" > build/install/front
 grep -Fxq Noctium/Installation build/install/front
 grep -Fxq Noctium/Verification/Payout build/install/library
+grep -Fxq Noctium/Verification/EntryTactic build/install/library
 while IFS= read -r module; do
   mkdir -p "$lib/$(dirname "$module")"
   cp -c ".lake/build/lib/lean/$module.olean" "$lib/$module.olean"
