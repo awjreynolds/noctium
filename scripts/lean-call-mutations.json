@@ -1,13 +1,13 @@
 [
   {"prefix": "frontCalls", "module": "Frontend/Core", "suite": "Frontend", "changes": [
-    ["$address $entryPointHash", "$entryPointHash $address"],
-    ["hash operation", "hash \"\""]
+    ["$address $entryPointHash", "$entryPointHash $address", null, "Frontend/Core/Effects"],
+    ["hash operation", "hash \"\"", null, "Frontend/Core/Effects"]
   ]},
   {"prefix": "frontInterface", "module": "Frontend/Core", "suite": "ContractInterfaces", "changes": [
-    ["sameCallInterfaceShape expected actual", "_root_.Bool.true"],
-    ["methods.any (·.operation == operationName)", "_root_.Bool.false"],
-    ["argumentCount ≤ 256", "_root_.Bool.true"],
-    ["resultCount ≤ maxEntrypointReturnFields", "_root_.Bool.true"]
+    ["sameCallInterfaceShape expected actual", "_root_.Bool.true", null, "Frontend/Core/Commands"],
+    ["methods.any (·.operation == operationName)", "_root_.Bool.false", null, "Frontend/Core/Commands"],
+    ["argumentCount ≤ 256", "_root_.Bool.true", null, "Frontend/Core/Commands"],
+    ["resultCount ≤ maxEntrypointReturnFields", "_root_.Bool.true", null, "Frontend/Core/Commands"]
   ]},
   {"prefix": "frontCallArgMsg", "module": "Frontend/Core/CallArguments", "messages": [
     ["GroupedCallArguments", "argument '{group}' takes each field by name. {expected}"],
@@ -27,9 +27,9 @@
     ["| _ => _root_.Bool.false\n    then fields.map Prod.fst", "| _ => _root_.Bool.true\n    then fields.map Prod.fst"]
   ]},
   {"prefix": "frontCallRecord", "module": "Frontend/Core", "suite": "GroupedCallArguments", "changes": [
-    ["actual.argumentRecord == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
-    ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),"],
-    ["method.argumentFields.zip sources", "method.argumentFields.zip (match sources with | [a, b, c] => [b, a, c] | other => other)"]
+    ["actual.argumentRecord == expected.argumentFields.map Prod.fst", "_root_.Bool.true", null, "Frontend/Core/Commands"],
+    ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),", null, "Frontend/Core/Statements"],
+    ["method.argumentFields.zip sources", "method.argumentFields.zip (match sources with | [a, b, c] => [b, a, c] | other => other)", null, "Frontend/Core/Statements"]
   ]},
   {"prefix": "planCallRecord", "module": "Backend/PlanJson", "suite": "GroupedCallArguments", "changes": [
     ["!name.isEmpty", "name != \"?\"", "site.argumentGroup.all fun name => «HERE»"],

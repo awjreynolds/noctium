@@ -15,7 +15,7 @@ The compiler does not run this check today. A script runs it.
 
 | Stage | Code | Status | What the status leaves out |
 | --- | --- | --- | --- |
-| 1. Elaborate | [Core.lean](../Noctium/Frontend/Core.lean), [Helpers.lean](../Noctium/Helpers.lean) | Tested | Nothing proves that the typed contract says what the text says. |
+| 1. Elaborate | [Core elaboration](../Noctium/Frontend/Core/README.md), [Helpers.lean](../Noctium/Helpers.lean) | Tested | Nothing proves that the typed contract says what the text says. |
 | 2. Validate | [IR.lean](../Noctium/IR.lean), [Disclosure.lean](../Noctium/Disclosure.lean) | Tested | No general theorem says that an accepted contract leaks nothing. |
 | 3. Prune | [Passes.lean](../Noctium/Passes.lean) | Proved | [`pruneEntrypoint_run`](../Noctium/Passes.lean) covers every entrypoint. |
 | 4. Lower the effects | [Impact.lean](../Noctium/Backend/Impact.lean) | Tested | Theorems cover the plans of some token calls. None covers every plan. |

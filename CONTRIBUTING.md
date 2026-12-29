@@ -85,7 +85,7 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | 1 | [IR/Effect.lean](Noctium/IR/Effect.lean) | The operation as a Lean value. Its type rules and refusals are in [EffectValidation](Noctium/IR/EffectValidation.lean) |
 | 2 | [EffectStep.lean](Noctium/Semantics/EffectStep.lean) | What it does to the state |
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
-| 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |
+| 4 | [Grammar.lean](Noctium/Frontend/Core/Grammar.lean) | The syntax |
 | 5 | [AppendEffect.lean](Noctium/Backend/Impact/AppendEffect.lean) | The ledger instructions. Their fields are in `FieldGroups.lean` beside it |
 | 6 | [OperationJson.lean](Noctium/Backend/OperationJson.lean) | The form in the plan file |
 | 7 | [plan.rs](runtime/src/plan.rs) | The host's reading of the plan file |

@@ -43,7 +43,7 @@ Many small files that all reach into each other are no better than one large fil
 | `Backend/NativeProducer.lean`, 82 KB | 38 | 16 → **7**, no circle | Divided: 6 files, at most 5 names from one part |
 | `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divided: 14 parts and the root, see [its page](../../Noctium/IR/README.md) |
 | `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
-| `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
+| [Frontend/Core](../../Noctium/Frontend/Core/README.md) | 25 parts | Under 50 KB each | Core.lean imports the three command modules |
 | `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Divided by subject into 26 parts with 130 internal names. [The table](source-file-parts.md) |
 | `Helpers.lean`, 267 KB | 195 | 102 → 80 | Divided by concept, 18 parts, see [the list](source-file-parts.md) |
 | `Authoring.lean`, 271 KB | 147 | 122 → 101 | Wait |

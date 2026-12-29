@@ -12,7 +12,7 @@ Try an existing identifier with different secrets. Then ask whether a state with
 
 ## 2. Check the meaning of the source, about 100 lines
 
-In Noctium/Frontend/Core.lean read the insert branches near 5414, then elaborateCompositePathWrite at 4189. Follow lowerTreePath and elaborateLedgerFieldValues. The result must select a named record and preserve the declared leaf order. The term is Effect.writeCompositePath. Compare the four values against SpendableCiphertext at the declaration, before looking at the generated program. Swapping two Native fields survives a type check.
+In Noctium/Frontend/Core/ read the insert branches in Effects.lean, then elaborateCompositePathWrite in Records.lean. Follow lowerTreePath in Paths.lean and elaborateLedgerFieldValues in Entry.lean. The result must select a named record and preserve the declared leaf order. The term is Effect.writeCompositePath. Compare the four values against SpendableCiphertext at the declaration, before looking at the generated program. Swapping two Native fields survives a type check.
 
 Read Noctium/Backend/Impact.lean at lowerWithEffectBoundaries. Entry validation and disclosure precede the public input prefix and guarded effects. Inspect Noctium/Disclosure.lean at entrypoint. Try removing the explicit disclosure on a private-derived output. A theorem about the elaborated term starts after this translation.
 

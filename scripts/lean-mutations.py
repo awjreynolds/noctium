@@ -203,52 +203,52 @@ def frontend_group(prefix, module, suite, cases):
 
 
 frontend_group("frontState", "Frontend/Core", "Frontend", [
-    ("startsWith \"sealed\" state", "_root_.Bool.false"),
+    ("startsWith \"sealed\" state", "_root_.Bool.false", None, "Frontend/Core/StateDeclarations"),
     ("if isSealed", "if _root_.Bool.false", None, "Frontend/Core/LongList"),
-    ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
-    ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then"),
-    ("entryNames", "[]", "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        checkEntryName «HERE» id"),
+    ("schema.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false", None, "Frontend/Core/StateDeclarations"),
+    ("initializedNames.contains destination", "_root_.Bool.false", "| _ => throwErrorAt initializer \"unsupported constructor initializer\"\n      if «HERE» then", "Frontend/Core/Constructor"),
+    ("entryNames", "[]", "      | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>\n        checkEntryName «HERE» id", "Frontend/Core/Contract"),
 ])
 frontend_group("frontTypes", "Frontend/Core", "Frontend", [
-    ("env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ \".\"))", "_root_.Bool.false"),
-    ("inputInfo.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false"),
+    ("env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ \".\"))", "_root_.Bool.false", None, "Frontend/Core/Circuits"),
+    ("inputInfo.any (fun p => p.1 == id.getId.toString)", "_root_.Bool.false", None, "Frontend/Core/Circuits"),
     ("m ≤ n", "_root_.Bool.true", None, "Frontend/Core/Expression/Shared"),
 ])
 frontend_group("frontLiteral", "Frontend/Core", "NumberLiterals", [
     ("value < Field.modulus", "_root_.Bool.true", None, "Frontend/Core/Expression/Shared"),
 ])
 frontend_group("frontEvents", "Frontend/Core", "GuardedSpendEvent", [
-    ("EventKind.unshieldedSpend", "EventKind.unshieldedReceive"),
-    ("concatenateEventFields encoded", "concatenateEventFields encoded.reverse"),
-    ("(kind.fields.lookup key).isSome", "_root_.Bool.true"),
-    ("(values.lookup key).isSome", "_root_.Bool.false"),
+    ("EventKind.unshieldedSpend", "EventKind.unshieldedReceive", None, "Frontend/Core/Events"),
+    ("concatenateEventFields encoded", "concatenateEventFields encoded.reverse", None, "Frontend/Core/Events"),
+    ("(kind.fields.lookup key).isSome", "_root_.Bool.true", None, "Frontend/Core/Events"),
+    ("(values.lookup key).isSome", "_root_.Bool.false", None, "Frontend/Core/Events"),
 ])
 frontend_group("frontTokens", "Frontend/Core", "Frontend", [
-    ("mintShielded", "mintUnshielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)"),
-    ("mintUnshielded", "mintShielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)"),
-    ("Bool.true", "Bool.false", "(Noctium.Expr.bool «HERE»))\n      state := {state with terms := state.terms.push term}"),
-    ("incUnshieldedInputs", "incUnshieldedOutputs", "let term ← `(Noctium.Effect.«HERE» $color $amount $isUnshielded)"),
-    ("incUnshieldedOutputs", "incUnshieldedInputs", "let term ← `(Noctium.Effect.«HERE» $color $amount $isUnshielded)"),
-    ("ClaimKind.nullifier", "ClaimKind.spend"),
-    ("ClaimKind.receive", "ClaimKind.spend", "| \"receive\" => `(Noctium.Shielded«HERE»)"),
-    ("ClaimKind.spend", "ClaimKind.receive"),
+    ("mintShielded", "mintUnshielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)", "Frontend/Core/Effects"),
+    ("mintUnshielded", "mintShielded", "let term ← `(Noctium.Effect.«HERE» $domain $amount)", "Frontend/Core/Effects"),
+    ("Bool.true", "Bool.false", "(Noctium.Expr.bool «HERE»))\n      state := {state with terms := state.terms.push term}", "Frontend/Core/Effects"),
+    ("incUnshieldedInputs", "incUnshieldedOutputs", "let term ← `(Noctium.Effect.«HERE» $color $amount $isUnshielded)", "Frontend/Core/Effects"),
+    ("incUnshieldedOutputs", "incUnshieldedInputs", "let term ← `(Noctium.Effect.«HERE» $color $amount $isUnshielded)", "Frontend/Core/Effects"),
+    ("ClaimKind.nullifier", "ClaimKind.spend", None, "Frontend/Core/Effects"),
+    ("ClaimKind.receive", "ClaimKind.spend", "| \"receive\" => `(Noctium.Shielded«HERE»)", "Frontend/Core/Effects"),
+    ("ClaimKind.spend", "ClaimKind.receive", None, "Frontend/Core/Effects"),
 ])
 frontend_group("frontCoin", "Frontend/Core", "Coins", [
-    ("$(coin.nonce) $(coin.color)", "$(coin.color) $(coin.nonce)", "Noctium.ShieldedAction.receive «HERE» $(coin.amount) $self))\n  state.bindCoin result coin {owned := _root_.Bool.true} _root_.Bool.true"),
-    ("$(coin.nonce) $(coin.color)", "$(coin.color) $(coin.nonce)", "pure (state.pushEffect span guard (← `(Noctium.Effect.shielded Noctium.ShieldedAction.input\n    «HERE» $(coin.amount) $self)))"),
-    ("shieldedOutputNonce", "shieldedChangeNonce", "⟨← `(Noctium.Wire.«HERE» $(coin.nonce)), coin.color, amount, .raw,"),
-    ("shieldedChangeNonce", "shieldedOutputNonce"),
-    ("$(coin.amount) $amount", "$amount $(coin.amount)"),
-    ("$(b.amount)", "$(a.amount)"),
+    ("$(coin.nonce) $(coin.color)", "$(coin.color) $(coin.nonce)", "Noctium.ShieldedAction.receive «HERE» $(coin.amount) $self))\n  state.bindCoin result coin {owned := _root_.Bool.true} _root_.Bool.true", "Frontend/Core/Coins"),
+    ("$(coin.nonce) $(coin.color)", "$(coin.color) $(coin.nonce)", "pure (state.pushEffect span guard (← `(Noctium.Effect.shielded Noctium.ShieldedAction.input\n    «HERE» $(coin.amount) $self)))", "Frontend/Core/Coins"),
+    ("shieldedOutputNonce", "shieldedChangeNonce", "⟨← `(Noctium.Wire.«HERE» $(coin.nonce)), coin.color, amount, .raw,", "Frontend/Core/Coins"),
+    ("shieldedChangeNonce", "shieldedOutputNonce", None, "Frontend/Core/Coins"),
+    ("$(coin.amount) $amount", "$amount $(coin.amount)", None, "Frontend/Core/Coins"),
+    ("$(b.amount)", "$(a.amount)", None, "Frontend/Core/Coins"),
 ])
 
 
 frontend_group("frontOwnership", "Frontend/Core", "CoinRefusals", [
-    ("binding.owned", "_root_.Bool.true"),
-    ("binding.discarded", "_root_.Bool.false", "if «HERE» then throwErrorAt name \"coin '{key}' was discarded\""),
-    ("state.presentCoins.contains present", "_root_.Bool.true"),
-    ("mentionsValue state.callerValues expected", "_root_.Bool.false"),
-    ("first.getId == second.getId", "_root_.Bool.false"),
+    ("binding.owned", "_root_.Bool.true", None, "Frontend/Core/Coins"),
+    ("binding.discarded", "_root_.Bool.false", "if «HERE» then throwErrorAt name \"coin '{key}' was discarded\"", "Frontend/Core/Coins"),
+    ("state.presentCoins.contains present", "_root_.Bool.true", None, "Frontend/Core/Coins"),
+    ("mentionsValue state.callerValues expected", "_root_.Bool.false", None, "Frontend/Core/Coins"),
+    ("first.getId == second.getId", "_root_.Bool.false", None, "Frontend/Core/Coins"),
 ])
 frontend_group("frontReadable", "Authoring", "Frontend", [
     ("m ≤ n", "_root_.Bool.true", None, "Authoring/Expression/Shared"),
@@ -257,28 +257,28 @@ frontend_group("frontOrder", "Authoring", "UIntOrder", [
     ("right.nominalUInt", "left.nominalUInt", "requireMatchingUInt site left.nominalUInt «HERE»\n    \"order comparison requires matching nominal UInt operands\"", "Authoring/Expression/Number"),
 ])
 frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
-    ("constructorSyntax?.isSome", "_root_.Bool.false"),
-    ("actual.type == input.ty", "_root_.Bool.true"),
+    ("constructorSyntax?.isSome", "_root_.Bool.false", None, "Frontend/Core/StateDeclarations"),
+    ("actual.type == input.ty", "_root_.Bool.true", None, "Frontend/Core/ConstructorInputs"),
 ])
 
 
 frontend_group("frontCheckpoint", "Frontend/Core", "CoinRefusals", [
-    ("(state.coins.lookup name.getId.toString).any (·.beforeCheckpoint)", "_root_.Bool.false"),
-    ("coin.beforeCheckpoint || coin.created", "coin.beforeCheckpoint"),
-    ("names.getLast?", "(none : Option (TSyntax `ident))"),
+    ("(state.coins.lookup name.getId.toString).any (·.beforeCheckpoint)", "_root_.Bool.false", None, "Frontend/Core/Coins"),
+    ("coin.beforeCheckpoint || coin.created", "coin.beforeCheckpoint", None, "Frontend/Core/Coins"),
+    ("names.getLast?", "(none : Option (TSyntax `ident))", None, "Frontend/Core/Coins"),
 ])
 
 
 frontend_group("frontRegistry", "Frontend/Core", "EnumState", [
-    ("(noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false"),
-    ("(noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false"),
-    ("(noctiumNominalFieldTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false"),
-    ("sourceTypeDeclared (← getEnv) fullName", "_root_.Bool.false", "throwErrorAt name s!\"invalid fieldless enum identity '{fullName}'\"\n    if «HERE» then"),
+    ("(noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false", None, "Frontend/Core/Expressions"),
+    ("(noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false", None, "Frontend/Core/Expressions"),
+    ("(noctiumNominalFieldTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false", None, "Frontend/Core/Expressions"),
+    ("sourceTypeDeclared (← getEnv) fullName", "_root_.Bool.false", "throwErrorAt name s!\"invalid fieldless enum identity '{fullName}'\"\n    if «HERE» then", "Frontend/Core/Expressions"),
 ])
 frontend_group("frontImport", "Frontend/Core", "modules/ImportedModuleTypes", [
-    ("(noctiumImportedModuleTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false"),
-    ("sourceTypeDeclared (← getEnv) fullName", "_root_.Bool.false", "throwErrorAt name s!\"duplicate nominal UInt type '{name.getId}'\"\n    if «HERE» then"),
-    ("sourceTypeDeclared (← getEnv) aliasName.toString", "_root_.Bool.false"),
+    ("(noctiumImportedModuleTypeRegistry.getState env).any (·.1 == name)", "_root_.Bool.false", None, "Frontend/Core/Expressions"),
+    ("sourceTypeDeclared (← getEnv) fullName", "_root_.Bool.false", "throwErrorAt name s!\"duplicate nominal UInt type '{name.getId}'\"\n    if «HERE» then", "Frontend/Core/Expressions"),
+    ("sourceTypeDeclared (← getEnv) aliasName.toString", "_root_.Bool.false", None, "Frontend/Core/ModuleCommands"),
 ])
 frontend_group("frontAlias", "Authoring", "EnumState", [
     ("sourceTypeDeclared (← getEnv) fullName", "_root_.Bool.false"),
@@ -299,29 +299,29 @@ frontend_messages("frontAuthorMsg", "Authoring", frontend_message_cases.AUTHORIN
 
 
 frontend_messages("frontOpeningMsg", "Frontend/Core", [
-    ("disclosure/fresh-opening", "assumeFreshOpening requires a persistent or transient FAB commitment"),
-    ("disclosure/fresh-opening", "fresh opening requires a direct private input", "| throwErrorAt opening \"«HERE»\""),
-    ("disclosure/fresh-opening", "fresh opening requires a direct private input", "throwErrorAt opening \"«HERE»\"\n  -- Avoid implicit UInt-to-Native widening of a low-entropy opening."),
-    ("disclosure/fresh-opening", "fresh opening requires the exact opening type without coercion"),
-    ("disclosure/fresh-opening", "fresh opening must have a single use in the circuit"),
-    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "| throwErrorAt payload \"«HERE»\""),
-    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "throwErrorAt payload \"«HERE»\"\n  withRef value `(nlexpr| disclose($commitment))"),
+    ("disclosure/fresh-opening", "assumeFreshOpening requires a persistent or transient FAB commitment", None, "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh opening requires a direct private input", "| throwErrorAt opening \"«HERE»\"", "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh opening requires a direct private input", "throwErrorAt opening \"«HERE»\"\n  -- Avoid implicit UInt-to-Native widening of a low-entropy opening.", "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh opening requires the exact opening type without coercion", None, "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh opening must have a single use in the circuit", None, "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "| throwErrorAt payload \"«HERE»\"", "Frontend/Core/Circuits"),
+    ("disclosure/fresh-opening", "fresh commitment payload requires direct circuit inputs", "throwErrorAt payload \"«HERE»\"\n  withRef value `(nlexpr| disclose($commitment))", "Frontend/Core/Circuits"),
 ])
 frontend_messages("frontTypeMsg", "Frontend/Core", [
-    ("EnumState", "duplicate Noctium source type '{name.getId}'", "throwErrorAt name s!\"«HERE»\"\n    let maximum ← match ScalarPolicy.sized bits.getNat with"),
-    ("modules/ImportedModuleTypes", "duplicate imported type name '{aliasName}'"),
+    ("EnumState", "duplicate Noctium source type '{name.getId}'", "throwErrorAt name s!\"«HERE»\"\n    let maximum ← match ScalarPolicy.sized bits.getNat with", "Frontend/Core/Expressions"),
+    ("modules/ImportedModuleTypes", "duplicate imported type name '{aliasName}'", None, "Frontend/Core/ModuleCommands"),
 ])
 
 
 frontend_messages("frontStateMsg", "Frontend/Core", [
-    ("EnumHistoricMerkleLeaf", "MerkleTree enum leaf type mismatch", "throwErrorAt value \"«HERE»\"\n      pure [(enumeration.valueType,"),
-    ("NativeCellReset", "cell reset does not accept a key path", "unless sourceKeys.isEmpty do throwErrorAt path \"«HERE»\"\n    let type ← tyTerm ty"),
+    ("EnumHistoricMerkleLeaf", "MerkleTree enum leaf type mismatch", "throwErrorAt value \"«HERE»\"\n      pure [(enumeration.valueType,", "Frontend/Core/MerkleLeaves"),
+    ("NativeCellReset", "cell reset does not accept a key path", "unless sourceKeys.isEmpty do throwErrorAt path \"«HERE»\"\n    let type ← tyTerm ty", "Frontend/Core/Operations"),
 ])
 
 
 frontend_messages("frontConstructorMsg", "Frontend/Core", [
-    ("OrderedConstructorCounterRead", "counter snapshot requires a UInt64 Cell"),
-    ("SealedRootSetConstructor", "constructor collection action limit exceeded", "throwErrorAt initializer \"«HERE»\"\n      let destination := stateName.getId.toString\n      match schema.find? (·.1 == destination) with\n      | some (_, .tree (.set keyTy)) => do"),
+    ("OrderedConstructorCounterRead", "counter snapshot requires a UInt64 Cell", None, "Frontend/Core/Constructor"),
+    ("SealedRootSetConstructor", "constructor collection action limit exceeded", "throwErrorAt initializer \"«HERE»\"\n      let destination := stateName.getId.toString\n      match schema.find? (·.1 == destination) with\n      | some (_, .tree (.set keyTy)) => do", "Frontend/Core/Constructor"),
 ])
 for entry in json.loads(Path(__file__).with_name("lean-call-mutations.json").read_text()):
     if "messages" in entry:

@@ -84,7 +84,7 @@ def read_events():
 
 
 def check_events(events, expected):
-    frontend = rules["definition"]("Noctium/Frontend/Core.lean", "eventKind")
+    frontend = rules["definition"]("Noctium/Frontend/Core/Events.lean", "eventKind")
     names = set(re.findall(r'\| "(\w+)" => pure', frontend))
     if names != expected.keys():
         raise ValueError(f"Missing or unknown event schemas: {names ^ expected.keys()}")

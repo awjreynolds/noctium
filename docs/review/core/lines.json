@@ -1,6 +1,6 @@
 {
   "elaborateCompositePathWriteText": {
-    "source": "Noctium/Frontend/Core.lean#elaborateCompositePathWrite",
+    "source": "Noctium/Frontend/Core/Records.lean#elaborateCompositePathWrite",
     "lines": {
       "3": "let treeSchema ← treeStateSchema schema storage",
       "4": "let (path, result) ← lowerTreePath state.env treeSchema keys",

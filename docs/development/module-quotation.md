@@ -7,7 +7,7 @@ Both commands use temporary files under `build/experiments`.
 
 ## How the compiler exposes the checked contract
 
-The [frontend](../../Noctium/Frontend/Core.lean) rebuilds the registered
+The [frontend](../../Noctium/Frontend/Core/ModuleCommands.lean) rebuilds the registered
 module request and validates the resulting contract. For supported
 modules the frontend defines the named contract as a closed Lean term.
 The kernel reduces the entrypoint list without evaluating the partial
