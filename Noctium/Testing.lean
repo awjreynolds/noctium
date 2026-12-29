@@ -34,9 +34,9 @@ private def Call.failureSite (call : Call) (ctx : EvalContext) (before : LedgerS
   let mut state := before.resetCallEffects
   for effect in «entry».effects, span in «entry».effectSpans, i in [0:«entry».effects.length] do
     let guards := «entry».effectGuards[i]?.toList
-    match runEffectsWithGuardsAndEnv ctx [effect] guards env state with
+    match runEffectsPendingLedger ctx [effect] guards env state with
     | .error _ => return (span, some i)
-    | .ok (nextEnv, nextState) =>
+    | .ok (nextEnv, nextState, _) =>
       env := nextEnv
       state := nextState
   return («entry».span, none)
@@ -96,7 +96,7 @@ private def valueJson : Value → Except String Lean.Json
   | .bytes _ bs => pure (Lean.Json.mkObj [("kind", .str "bytes"), ("values", Lean.toJson bs)])
   | _ => throw "unsupported native replay scalar"
 
-private def valuesJson (values : EvalEnv) : Except String Lean.Json := do
+def valuesJson (values : EvalEnv) : Except String Lean.Json := do
   unless uniqueNames (values.map Prod.fst) do throw "duplicate replay field"
   return Lean.Json.mkObj (← values.mapM fun (name, value) => do pure (name, ← valueJson value))
 
@@ -120,7 +120,7 @@ termination_by entries => sizeOf entries
 decreasing_by all_goals simp_wf <;> omega
 end
 
-private def stateJson (state : LedgerState) : Except String Lean.Json := do
+def stateJson (state : LedgerState) : Except String Lean.Json := do
   unless state == state.resetCallEffects do throw "unsupported native replay: call effects"
   let maps := state.maps.map fun (name, entries) =>
     (name, LedgerValue.map (entries.map fun (k, v) => (k, .scalar v)))
@@ -352,6 +352,8 @@ structure Test where
 private def Test.checked (test : Test) : Check Unit := do
   let start := (← get).calls.size
   test.check
+  if (← get).calls.any (fun row => (row.json.getObjVal? "pair").isOk) then
+    throw "pair pending native replay and changed values"
   unless (← get).calls.size > start do throw "no typed calls recorded"
 
 def Test.result (test : Test) : Except String Unit := test.checked.run' #[]
@@ -525,7 +527,7 @@ structure Action (contract : Contract) where
 section
 variable {contract : Contract}
 
-private def validateInputs (inputs : EvalEnv) : Except String Unit := do
+def validateInputs (inputs : EvalEnv) : Except String Unit := do
   for (name, value) in inputs do
     let invalid := fun (limit : Nat) => s!"input {name} exceeds limit {limit}"
     match value with
@@ -553,7 +555,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
     updateCalls (·.push ⟨record, fun _ => [], none⟩)
   | .error reason => throw reason
 
-private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
+def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
     Option String := do
   let request := action.request
   if reason == "state transition guard failed" || reason == "state map key already present" then
