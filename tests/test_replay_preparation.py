@@ -1,8 +1,10 @@
+import hashlib
 import json
+import shutil
 import subprocess
 import unittest
 
-from test_guide_examples import CAPTURE, REFUSED, ROOT, linked_repository, shell
+from test_guide_examples import CAPTURE, REFUSED, ROOT, check, linked_repository, shell
 
 
 CONTRACT = """import Noctium
@@ -70,15 +72,29 @@ def faults(value):
 
 
 class ReplayPreparation(unittest.TestCase):
+    def test_reserved_messages(self):
+        for message in ["missingKey", "emptyList", "counterUnderflow"]:
+            with self.subTest(message=message):
+                status, output = check(CONTRACT.replace('"duplicate"', f'"{message}"'))
+                self.assertEqual(status, 1, output)
+                self.assertIn("reserved refusal name", output)
+
     def test_reasons(self):
         with linked_repository("preparation-") as work:
             (work / "Contract.lean").write_text(CONTRACT)
-            (work / "Tests.lean").write_text(TESTS + CAPTURE)
+            evidence = '#eval Noctium.Testing.run tests "out" "runtime/target/debug/noctium-replay" (some "evidence.json")\n'
+            (work / "Tests.lean").write_text(TESTS + CAPTURE + evidence)
             result = shell("noctium compile Contract.lean --output out && noctium test", work)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertIn("PASS compiled circuit replay (6 calls)", output)
-            self.assertIn("Registry.register compiled replay: 1 accepted, 1 refused", output)
+            self.assertIn("PASS compiled circuit replay (2 calls)", output)
+            self.assertIn("4 calls refused before the circuit by ledger rules", output)
+            self.assertIn("Registry.register compiled replay: 1 accepted, 0 refused by the circuit, 1 refused before the circuit", output)
+            self.assertIn("front: no accepted call, circuit not checked", output)
+            summary = json.loads((work / "evidence.json").read_text())
+            self.assertEqual((summary["calls"], summary["refusedBeforeCircuit"]), (2, 4))
+            self.assertEqual(summary["compiled"]["Registry.register"],
+                             {"accepted": 1, "refused": 0, "refusedBeforeCircuit": 1})
             rows = next(json.loads(line[6:]) for line in result.stdout.splitlines() if line.startswith("TRACE "))
 
             def replay(row):
@@ -94,6 +110,9 @@ class ReplayPreparation(unittest.TestCase):
                             result = replay(dict(row, preparationRefusal=kind))
                             self.assertTrue(REFUSED(result), result.stdout)
                             self.assertIn("source mismatch", result.stdout)
+                for delta in [dict(number=2), dict(field="other")]:
+                    altered = dict(row, refusalSite={**row["refusalSite"], **delta})
+                    self.assertTrue(REFUSED(replay(altered)), altered)
                 for changed in faults(row):
                     with self.subTest(changed=changed):
                         self.assertTrue(REFUSED(replay(changed)), changed)
@@ -122,5 +141,116 @@ class ReplayPreparation(unittest.TestCase):
             self.assertTrue(REFUSED(result), output)
             self.assertIn("PASS unit prior assertion", output)
             self.assertRegex(output, r"test prior assertion, step 1: call 1 Registry.lookup: preparation failed: operation \d+ popeq: missing map path key \(source mismatch\)")
+            self.assertIn("The source stopped at an earlier assertion. Guard the read with `when known`", output)
             self.assertNotIn("219", output)
             self.assertNotIn("PASS compiled circuit replay", output)
+
+
+TWO = """import Noctium
+open scoped Noctium
+noctium_circuit registration where
+  public id : UInt 8
+end
+noctium_contract Registry where
+  map taken : UInt 8 => UInt 8
+  map banned : UInt 8 => UInt 8
+  map price : UInt 8 => UInt 8
+  map stock : UInt 8 => UInt 8
+  entry add uses registration where
+    insert taken[id] := 1
+    insert price[id] := 1
+  end
+  entry ban uses registration where
+    insert banned[id] := 1
+  end
+  entry register uses registration where
+    assert missing(banned[id]), "banned"
+    assert missing(taken[id]), "already registered"
+    insert taken[id] := 0
+  end
+  entry quote uses registration where
+    read price[id] as a
+    read stock[id] as b
+  end
+end
+"""
+
+TWO_TESTS = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Registry
+
+def tests : List Test := [
+  unit "two" do
+    let s ← call (← Registry.deploy) (Registry.add 7)
+    let s ← refuse s "already registered" (Registry.register 7)
+    let s ← refuse s "missingKey" (Registry.quote 7)
+    let s ← call s (Registry.ban 7)
+    discard (refuse s "banned" (Registry.register 7)),
+  unit "accepted" do
+    discard (call (← Registry.deploy) (Registry.register 9))
+]
+
+"""
+
+
+class Artifacts(unittest.TestCase):
+    def corrupt(self, work, entry, redirect):
+        out = work / "out"
+        copy = work / entry
+        shutil.copytree(out, copy)
+        manifest = copy / "noctium.json"
+        text = manifest.read_text()
+        operation = next(row for row in json.loads(text)["contracts"][0]["entrypoints"] if row["name"] == entry)
+        plan = copy / operation["nativePlanFile"]
+        circuit = copy / operation["nativeCircuitFile"]
+        native = json.loads(plan.read_text())
+        ir = json.loads(circuit.read_text())
+        steps = ir["instructions"]
+        if redirect:
+            slots = [field["name"] for field in native["state"]]
+            source, target = map(slots.index, redirect)
+            for step in native["operations"]:
+                if step["op"] == "index" and step["slot"] == source:
+                    step["slot"] = target
+            for step in steps:
+                if step["op"] == "impact" and step["inputs"][:3] == ["0x50", "0x01", "0x01"] and int(step["inputs"][3], 16) == source:
+                    step["inputs"][3] = f"0x{target:02x}"
+        else:
+            wire = next(x["output"] for x in steps if x["op"] == "public_input" and "absence" in x["output"])
+            member = next(i for i, x in enumerate(steps) if x["op"] == "impact" and x["inputs"] == ["0x18"])
+            self.assertEqual(steps[member + 1]["inputs"][0], "0x0c")
+            steps[member + 1]["inputs"][-1] = wire
+            tests = {x["output"] for x in steps if x["op"] == "test_eq" and wire in (x["a"], x["b"])}
+            ir["instructions"] = [x for x in steps if x["op"] != "assert" or x["cond"] not in tests]
+            self.assertLess(len(ir["instructions"]), len(steps))
+        for path, data in [(circuit, ir)] + ([(plan, native)] if redirect else []):
+            old = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertIn(old, text)
+            path.write_text(json.dumps(data, separators=(",", ":")))
+            text = text.replace(old, hashlib.sha256(path.read_bytes()).hexdigest())
+        manifest.write_text(text)
+        return copy
+
+    def test_artifacts(self):
+        for contract, tests, edits in [
+            (CONTRACT, TESTS, [("register", None)]),
+            (TWO, TWO_TESTS, [("register", ("banned", "taken")), ("quote", ("price", "stock"))]),
+        ]:
+            with linked_repository("faults-") as work:
+                (work / "Contract.lean").write_text(contract)
+                (work / "Tests.lean").write_text(tests + CAPTURE)
+                result = shell("noctium compile Contract.lean --output out && noctium test", work)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                rows = [row for line in result.stdout.splitlines() if line.startswith("TRACE ") for row in json.loads(line[6:])]
+                for entry, redirect in edits:
+                    with self.subTest(entry=entry, redirect=redirect):
+                        selected = [row for row in rows if row["operation"] == entry]
+                        def run(folder):
+                            return subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", folder],
+                                                  input=json.dumps(selected), capture_output=True, text=True)
+                        honest = run(work / "out")
+                        self.assertEqual(honest.returncode, 0, honest.stdout)
+                        bad = run(self.corrupt(work, entry, redirect))
+                        self.assertTrue(REFUSED(bad), bad.stdout)
+                        self.assertIn("source mismatch" if redirect else "FAIL changed starting taken", bad.stdout)
