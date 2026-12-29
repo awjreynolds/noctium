@@ -188,45 +188,51 @@ partial def anyType (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) 
     if scope.readable then return value else return value.copy
 
 partial def readable (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
-  let whole := if type matches .bytes 32 || !type.isBytes then 1 else 0
-  match ← weighted [(1, 0), (whole, 1), (whole, 2), (whole, 3), (whole, 4), (whole, 5), (1, 6),
-      (whole, 7)] with
-  | 0 => do
-    let matching := scope.functions.filter (·.result == type)
-    if matching.isEmpty then return ← exact scope type fuel
-    let function ← pick (matching.map some)
-    let some function := function | exact scope type fuel
+  let matching := scope.functions.filter (·.result == type)
+  let chosen ← if !matching.isEmpty && (← oneIn 4) then pick (matching.map some) else pure none
+  if let some function := chosen then
     let arguments ← function.parameters.mapM fun parameter =>
       return ⟨parameter, ← exact scope parameter fuel⟩
     return Typed.application function.name arguments function.meaning
-  | 1 => do
-    let values ← several (1 + (← below 3)) (exact scope type fuel)
+  match ElementType.of? type with
+  | some ⟨element, same⟩ => return same ▸ (← aggregateValue scope element fuel)
+  | none => exact scope type fuel
+
+partial def aggregateValue (scope : Scope) (type : ElementType) (fuel : Nat) :
+    Gen (Typed type.type) := do
+  let own := exact scope type.type fuel
+  match ← below 7 with
+  | 0 => do
+    let values ← several (1 + (← below 3)) own
     return Typed.element values (Typed.literal (← below values.length))
-  | 2 => do
-    let values ← several (1 + (← below 3)) (exact scope type fuel)
+  | 1 => do
+    let values ← several (1 + (← below 3)) own
     let last := if ← risky then 255 else values.length - 1
     return Typed.element values (← unsigned scope last fuel).2
-  | 3 => return Typed.pairElement (← exact scope (← elementType) fuel) (← exact scope type fuel)
-  | 4 => return (← exact scope type fuel).presentValue
-  | 5 => do
+  | 2 => do
+    let first ← elementType
+    return Typed.pairElement (first := first) (← exact scope first.type fuel) (← own)
+  | 3 => return Typed.presentValue (← own)
+  | 4 => do
     let side ← pick ["left", "right"]
-    return Typed.eitherSide (scope.control (← exact scope .bool fuel)) (← exact scope type fuel)
-      (← exact scope type fuel) side
-  | 6 => do
+    let test ← exact scope .bool fuel
+    return Typed.eitherSide (scope.control test) (← own) (← own) side
+  | 5 => do
     let item ← elementType
-    let initial ← exact scope type fuel
-    let values ← several (1 + (← below 3)) (exact scope item fuel)
+    let initial ← own
+    let values ← several (1 + (← below 3)) (exact scope item.type fuel)
     let total ← fresh "total"
     let current ← fresh "item"
     let secret := initial.secret || values.any (·.secret)
-    let inner := (scope.with total type secret).with current item secret
-    return Typed.fold initial values total current (← exact inner type fuel)
+    let inner := (scope.with total type.type secret).with current item.type secret
+    return Typed.fold (item := item) initial values total current (← exact inner type.type fuel)
   | _ => do
     let item ← elementType
-    let values ← several (1 + (← below 3)) (exact scope item fuel)
+    let values ← several (1 + (← below 3)) (exact scope item.type fuel)
     let current ← fresh "item"
-    let inner := scope.with current item (values.any (·.secret))
-    return Typed.mapped values current (← exact inner type fuel) (← below values.length)
+    let inner := scope.with current item.type (values.any (·.secret))
+    let body ← exact inner type.type fuel
+    return Typed.mapped (item := item) values current body (← below values.length)
 
 partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
   match ← weighted [(5, 0), (3, 1), (2, 2), (2, 3), (2, 4), (1, 5), (2, 6), (1, 7), (1, 8),
@@ -252,8 +258,10 @@ partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
     return Typed.equal (← exact scope (.bytes length) fuel) (← exact scope (.bytes length) fuel)
   | 7 => return (← unsigned scope maxUint fuel).2.cast .bool
   | 8 => return Typed.equal (← exact scope .bool fuel) (← exact scope .bool fuel)
-  | _ => return Typed.isPresent (scope.control (← exact scope .bool fuel)) (← exact scope
-        (← elementType) fuel)
+  | _ => do
+    let item ← elementType
+    let test ← exact scope .bool fuel
+    return Typed.isPresent (item := item) (scope.control test) (← exact scope item.type fuel)
 
 partial def bounded (scope : Scope) (maximum fuel : Nat) : Gen (Typed (.uint maximum)) := do
   match ← weighted [(6, 0), (1, 1), (1, 2), (2, 3)] with

@@ -1,4 +1,5 @@
 import tests.RandomContracts.Meaning
+import Lean.Data.Json
 
 namespace RandomContracts
 
@@ -101,6 +102,14 @@ partial def same : Held → Held → Bool
     left.length == right.length && left.all fun (key, item) =>
       (right.lookup key).any (same item)
   | _, _ => false
+
+open Lean (Json toJson) in
+partial def json : Held → Json
+  | .leaves values => Json.mkObj [("leaves", toJson (values.map Meaning.json))]
+  | .rows values => Json.mkObj [("rows", toJson (values.map (·.map Meaning.json)))]
+  | .entries pairs =>
+    let rows := pairs.map fun (key, value) => Json.arr #[key.json, value.json]
+    Json.mkObj [("entries", toJson (rows.toArray.qsort fun a b => a.compress < b.compress))]
 
 end Held
 

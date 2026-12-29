@@ -1,6 +1,7 @@
 import Noctium.Field
 import Noctium.IR.Expression
 import Noctium.EntryPointHash
+import Lean.Data.Json
 
 namespace RandomContracts
 open Noctium (Ty)
@@ -129,6 +130,13 @@ def digest (value : Meaning) : Meaning :=
 
 def element (values : List Meaning) (index : Meaning) : Meaning :=
   all values fun _ => index.onNumber fun index => values.getD index .fails
+
+open Lean (Json toJson) in
+def json : Meaning → Json
+  | .unknown => .null
+  | .fails => .str "a refusal"
+  | .number held => .str (toString held)
+  | .bytes held => toJson held
 
 end Meaning
 

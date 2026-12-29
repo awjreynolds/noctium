@@ -3,6 +3,7 @@ open scoped Noctium
 
 noctium_circuit Inputs0 where
   public a0 : UInt 8
+  public a1 : UInt 8
 end
 
 noctium_contract Subject where

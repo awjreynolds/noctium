@@ -56,7 +56,7 @@ def field (index : Nat) : Gen Field := do
   | 2 => return ⟨name, .counter⟩
   | 3 => return ⟨name, .set (← keyType)⟩
   | 4 => return ⟨name, .nested (← keyType) (← keyType) (← storedType)⟩
-  | 5 => return ⟨name, .sequence (← elementType) (← elementType)⟩
+  | 5 => return ⟨name, .sequence (← storedElement) (← storedElement)⟩
   | _ => return ⟨name, .record (← storedType) (← storedType)⟩
 
 end RandomContracts

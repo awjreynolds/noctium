@@ -1,4 +1,4 @@
-import tests.RandomContracts.Choices
+import tests.RandomContracts.Edges
 import tests.RandomContracts.Leaves
 import tests.RandomContracts.Meaning
 import tests.RandomContracts.Tree
@@ -236,16 +236,18 @@ def application (function : String) (arguments : List ((source : Ty) × Typed so
 private def items (values : List (Typed type)) : List (SequenceItem Tree) :=
   values.map fun value => {spread := false, value := value.tree}
 
-private def sequence (values : List (Typed type)) : Tree := aggregate (.sequence .vector
+private def sequence {item : ElementType} (values : List (Typed item.type)) : Tree := aggregate (.sequence .vector
     (items values))
 
-def element (values : List (Typed type)) (index : Typed (.uint m)) : Typed type :=
+def element {item : ElementType} (values : List (Typed item.type)) (index : Typed (.uint m)) :
+    Typed item.type :=
   {tree := aggregate (.element (sequence values) index.tree)
    secret := index.secret || values.any (·.secret)
    meaning := fun environment => .element (values.map (·.meaning environment))
      (index.meaning environment)}
 
-def pairElement (left : Typed first) (right : Typed second) : Typed second :=
+def pairElement {first second : ElementType} (left : Typed first.type)
+    (right : Typed second.type) : Typed second.type :=
   let items := [{spread := false, value := left.tree}, {spread := false, value := right.tree}]
   {tree := aggregate (.element (aggregate (.sequence .tuple items)) (literal 1).tree)
    secret := left.secret || right.secret
@@ -256,20 +258,22 @@ def packed (values : List (Typed (.uint 255))) : Typed (.bytes values.length) :=
   {tree := aggregate (.sequence .packed (items values)), secret := values.any (·.secret)
    meaning := fun environment => .allBytes (values.map (·.meaning environment))}
 
-def presentValue (value : Typed type) : Typed type :=
+def presentValue {item : ElementType} (value : Typed item.type) : Typed item.type :=
   {tree := aggregate (.field (aggregate (.present value.tree)) (identifier "value"))
    secret := value.secret
    meaning := fun environment => value.meaning environment}
 
-def isPresent (condition : Typed .bool) (value : Typed type) : Typed .bool :=
-  let absent := aggregate (.absentScalar (typeSyntax type))
+def isPresent {item : ElementType} (condition : Typed .bool) (value : Typed item.type) :
+    Typed .bool :=
+  let absent := aggregate (.absentScalar (typeSyntax item.type))
   let chosen := number (.conditional .call condition.tree (aggregate (.present value.tree)) absent)
   {tree := aggregate (.field chosen (identifier "is_some")), secret :=
       condition.secret || value.secret
    meaning := fun environment => .all [condition.meaning environment, value.meaning environment]
        fun _ => condition.meaning environment}
 
-def eitherSide (condition : Typed .bool) (left right : Typed type) (side : String) : Typed type :=
+def eitherSide {item : ElementType} (condition : Typed .bool) (left right : Typed item.type)
+    (side : String) : Typed item.type :=
   {tree := aggregate (.field (aggregate (.either condition.tree left.tree right.tree))
       (identifier side))
    secret := condition.secret || left.secret || right.secret
@@ -279,8 +283,9 @@ def eitherSide (condition : Typed .bool) (left right : Typed type) (side : Strin
        (if side == "left" then left.meaning environment else .unknown)
        (if side == "left" then .unknown else right.meaning environment)}
 
-def fold (initial : Typed type) (values : List (Typed item)) (total current : String)
-    (body : Typed type) : Typed type :=
+def fold {result item : ElementType} (initial : Typed result.type)
+    (values : List (Typed item.type)) (total current : String) (body : Typed result.type) :
+    Typed result.type :=
   {tree := control (.fold initial.tree [sequence values] [identifier total,
       identifier current] body.tree)
    secret := initial.secret || body.secret || values.any (·.secret)
@@ -288,8 +293,8 @@ def fold (initial : Typed type) (values : List (Typed item)) (total current : St
      known.foldl (fun sum item => sum.bind fun sum =>
        body.meaning ((current, item) :: (total, sum) :: environment)) (initial.meaning environment)}
 
-def mapped (values : List (Typed item)) (current : String) (body : Typed type) (index : Nat) :
-    Typed type :=
+def mapped {result item : ElementType} (values : List (Typed item.type)) (current : String)
+    (body : Typed result.type) (index : Nat) : Typed result.type :=
   let sequence := control (.map [sequence values] [identifier current] body.tree)
   {tree := aggregate (.element sequence (literal index).tree)
    secret := body.secret || values.any (·.secret)

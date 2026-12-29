@@ -15,7 +15,7 @@ Most tested contracts were written by us, so they test what we thought of. This 
 
 Each random decision is a number below a bound. The seed fixes the numbers, and the numbers fix the contract. A number of zero is always the simplest decision.
 
-A value carries its Noctium type in its Lean type, so Lean refuses an ill-typed construction in the generator. A value also knows whether it holds a private input. It is disclosed before it reaches state, control or a result. When the compiler refuses a generated contract, the run counts the refusal with its message.
+A value carries its Noctium type in its Lean type, and tuples, vectors, folds, Maybe and Either take only the element types that the readable syntax supports. So Lean refuses a construction in the generator that breaks these rules. This is no proof that every generated text is valid: ranges, disclosure and conditions that can never hold are left to the compiler. A value also knows whether it holds a private input. It is disclosed before it reaches state, control or a result. When the compiler refuses a generated contract, the run counts the refusal with its message, and the short run expects exactly the refusals that are recorded for its seeds.
 
 A contract has up to four state fields, one or two entries and sometimes a constructor, a ledger function or an ordinary function. Both syntaxes of a circuit occur.
 
@@ -34,19 +34,21 @@ For each call these results must agree on acceptance, outputs and new state:
 
 The host builds the witness and the instructions from the plan file. That part is our code. So `noctium-replay` also reads the instructions back from the public fields that the circuit computed and runs those.
 
+Every sampled call goes to the judge, also when the entry has no accepted call. The run fails when an entry was never replayed, when Lean could not record a call, when a change was accepted and not judged, and when the judge stops without an answer. A complaint about the text hides none of these.
+
 Agreement does not show that a circuit is constrained. For accepted calls the judge also changes each public field, each ledger read and each input, also to one above the maximum. It accepts such a change only when the Lean meaning has a call with the same public result. A call that Lean refuses is offered to the circuit from an accepted call of the same entry, with the values that the ledger holds.
 
 `check` of the `zkir` crate evaluates the rows. It makes no proof. A fault inside Midnight's own constraints stays unseen here.
 
 ## Shrink and keep
 
-A failing contract is shrunk by its numbers: remove a range, or lower one number, and keep the change when the same kind of failure stays. The result is well typed again, because the same generator reads the numbers. The search stops after a minute. The text and its calls go to `tests/random-contracts/`, and the short run judges them each time. A contract there can name a planted fault. The run then also checks that the judge still finds that fault in it. Text, not the seed, is kept, because a change of the generator changes what a seed means.
+A failing contract is shrunk by its numbers: remove a range, or lower one number, and keep the change when the same kind of failure stays. The result is well typed again, because the same generator reads the numbers. The search stops after a minute. The text and its calls go to `tests/random-contracts/`, and the short run judges them each time. A contract there can name a planted fault. The run then also checks that the judge still finds that fault in it. Text, not the seed, is kept, because a change of the generator changes what a seed means. Each kept call has the outcome that the text means: refused or not, outputs and new state.
 
 ## Planted faults
 
-[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until the judge complains. A fault that is never found fails the run.
+[random_faults.py](../../scripts/random_faults.py) changes the compiled files as a wrong compiler would have written them, such as a lost range check or a raise that lowers. The short run plants each one, contract after contract, until a replay disagrees. A crash of the judge finds nothing. A fault that is never found fails the run.
 
-`expected.json` holds the number of seeds, the least coverage, and how many contracts of these seeds meet a compiler error that is already reported. A disagreement with the pinned code is never expected.
+`expected.json` holds the number of seeds, the least coverage and the known errors. A known error is named by its contract and by a digest of its message. It may disappear. Another contract or another message fails the run. A disagreement with the pinned code can not be recorded as known.
 
 ## Report
 
@@ -66,4 +68,4 @@ python3 scripts/random-contracts.py --seed 1 --count 2000
 python3 scripts/random-contracts.py --seed 17 --count 1 --shrink build/short
 ```
 
-The first command is the short run with fixed seeds. It belongs to the ordinary tests.
+The first command is the short run with fixed seeds. `scripts/check-random-contracts.sh` builds the judge and starts it. No pull request and no schedule runs it: it is a required local step before a batch is joined, and a person can start it in `conformance.yml`.

@@ -21,13 +21,14 @@ JUDGE = Path("runtime/target/debug/noctium-replay")
 LIBRARY = Path(".lake/build/lib/libnoctium_Noctium.dylib")
 LAYERS = (
     ("Choices", "Leaves", "Tree", "Meaning", "Inventory"),
-    ("Typed", "Edges", "World"),
-    ("Expression", "State", "Values"),
+    ("Edges", "World"),
+    ("Typed", "State", "Values"),
+    ("Expression",),
     ("Statement",),
     ("Contract",),
     ("Calls",),
     ("Text",),
-    ("Run",),
+    ("Run", "TextCases"),
 )
 INSTRUCTIONS = [
     "encode",
@@ -89,12 +90,13 @@ HOST_REFUSAL = re.compile(r"^call 1 \S+: (inputs|preparation|private state)")
 
 OWN_FILES = re.compile(r": private state$")
 INTERNAL = ("native producer invariant", "Application type mismatch", "sorry", "Invalid match")
-EXPECTED = (
+ORDINARY = (
     "native producer resource limit exceeded",
     "constant violates native range/equality constraint",
     "inv cannot invert an operand known to be zero",
     "asserted less_than has an impossible zero bound",
 )
+UNJUDGED = "accepted by the circuit, NOT JUDGED"
 
 
 class Broken(RuntimeError):
@@ -226,31 +228,42 @@ def kind_of(message):
 
 
 def judge(result, directory):
-    """Ask noctium-replay about the calls of one compiled contract."""
+    """Ask noctium-replay about the calls of one compiled contract.
+
+    Complaints about the text, disagreements of the replay and a stopped judge stay apart.
+    """
     artifacts = directory / "artifacts"
     result["instructions"], result["operations"] = products(artifacts)
     accepted = json.loads((directory / "accepted.json").read_text())
     refused = json.loads((directory / "refused.json").read_text())
-    lines, result["changes"] = replay(artifacts, accepted) if accepted else ([], {})
-    lines = result.get("text", []) + lines
-    result["direct"] = {"circuit": 0, "host": 0}
+    result["replay"], result["stopped"] = [], []
+    result["changes"], result["direct"] = {}, {"circuit": 0, "host": 0}
+    result["replayed"] = Counter()
+    if accepted:
+        answer = replay(artifacts, accepted)
+        result["changes"] = answer["changes"]
+        result["replay"] += answer["complaints"]
+        result["stopped"] += answer["stopped"]
+        result["replayed"].update(call["operation"] for call in accepted)
     for call in refused:
-        found, _ = replay(artifacts, [call])
-        host = bool(found) and HOST_REFUSAL.search(found[0]) is not None
-        result["direct"]["host" if host else "circuit"] += 1
-        lines += [] if host else found
-    result["verdict"] = "differ" if lines else "agree" if accepted else "no accepted call"
-    if lines:
-        result["messages"] = lines
-        result["kind"] = kind_of(lines[0])
+        answer = replay(artifacts, [call])
+        found = answer["complaints"]
+        result["stopped"] += answer["stopped"]
+        result["replayed"][call["operation"]] += 1
+        if found and HOST_REFUSAL.search(found[0]):
+            result["direct"]["host"] += 1
+            continue
+        result["direct"]["circuit"] += not answer["stopped"]
+        result["replay"] += found
     return result
 
 
 def found_after(fault, results, workers=4):
-    """Plant one fault in kept contracts, in order, until the judge complains.
+    """Plant one fault in kept contracts, in order, until a replay disagrees.
 
     Return the number of contracts tried, of those that the fault changed, and the complaint.
-    A complaint of the private state check is no finding, because that check compares files.
+    A stopped judge is no finding. Neither is a complaint of the private state check, because
+    that check compares files.
     """
 
     def attempt(result):
@@ -260,9 +273,9 @@ def found_after(fault, results, workers=4):
             shutil.copytree(folder, copy)
             if not random_faults.plant(fault, copy / "artifacts"):
                 return False, None
-            found = judge({"stage": "judge", "text": []}, copy)
-        real = found["verdict"] == "differ" and not OWN_FILES.search(found["messages"][0])
-        return True, found["messages"][0] if real else None
+            found = judge({"stage": "judge"}, copy)
+        real = [line for line in found["replay"] if not OWN_FILES.search(line)]
+        return True, real[0] if real else None
 
     changed = 0
     kept = [(index, result) for index, result in enumerate(results, 1) if "folder" in result]
@@ -278,7 +291,7 @@ def found_after(fault, results, workers=4):
 
 
 def replay(artifacts, calls):
-    """Return the complaints of noctium-replay and its counts of changed values."""
+    """Return the complaints of noctium-replay, its changed values and how it stopped."""
     run = subprocess.run(
         [JUDGE, "replay", artifacts, "--summary"],
         input=json.dumps(calls).encode(),
@@ -287,21 +300,26 @@ def replay(artifacts, calls):
     )
     text = run.stdout.decode()
     if run.returncode == 0:
-        return [], changes(text)
+        return {"complaints": [], "stopped": [], "changes": changes(run.stderr)}
     if run.returncode != 1:
-        return [f"noctium-replay ended with exit code {run.returncode}"], {}
+        reason = f"noctium-replay ended with exit code {run.returncode}"
+        return {"complaints": [], "stopped": [reason], "changes": {}}
     faults = [line.strip() for line in text.splitlines() if line.strip().startswith("FAIL")]
-    lines = faults or text.strip().splitlines()[:1] or ["exit code 1 without a reason"]
-    return lines, changes(text)
+    lines = faults or text.strip().splitlines()[:1]
+    stopped = [] if lines else ["noctium-replay gave no reason"]
+    return {"complaints": lines, "stopped": stopped, "changes": {}}
 
 
-def changes(text):
+def changes(summary):
+    """Count each different change once. Every tried change must have exactly one outcome."""
     found = Counter()
-    for tried, refused in re.findall(r"(\d+) different changes to .*?, (\d+) refused", text):
-        found["tried"] += int(tried)
-        found["refused"] += int(refused)
-    for reason, values in re.findall(r"^    (?!FAIL)([^:\n]+): (.*)$", text, re.MULTILINE):
-        found[reason] += sum(map(int, re.findall(r"\((\d+)", values)))
+    for tally in json.loads(summary or b"{}").values():
+        outcomes = tally["outcomes"]
+        if tally["tried"] != tally["refused"] + sum(outcomes.values()):
+            raise Broken(f"noctium-replay counts {tally['tried']} changes but not their outcomes")
+        found.update({"tried": tally["tried"], "refused by the circuit": tally["refused"]})
+        found.update(outcomes)
+        found.update({f"not tried: {reason}": count for reason, count in tally["untried"].items()})
     return dict(found)
 
 
@@ -334,7 +352,7 @@ def run_jobs(env, jobs, workers=4, size=25, keep=(), fault=None):
                 if fault:
                     random_faults.plant(fault, place / "artifacts")
                 judge(result, place)
-            if result.get("verdict", result["stage"]) not in keep:
+            if ("failed" if failure(result) else "passed") not in keep:
                 shutil.rmtree(place, ignore_errors=True)
             else:
                 result["folder"] = place.as_posix()
@@ -355,19 +373,35 @@ def clear(results):
         shutil.rmtree(run)
 
 
-def failure(result):
-    """Return the kind of a failure, or None for a contract without one.
+def failures(result):
+    """Return every kind of failure of one contract, the gravest first.
 
-    A valid contract that the compiler's own check of its output refuses is a failure too.
+    A valid contract that the compiler refuses is a failure too. Its kind starts with
+    "own check" when the message is internal, and with "refusal" otherwise.
     """
     stage = result["stage"]
-    message = result.get("messages", [""])[0]
+    messages = result.get("messages", [])
     if stage in ("harness", "crash"):
-        return f"{stage}: {kind_of(message)}"
+        return [f"{stage}: {kind_of(messages[0])}"]
     if stage in ("frontend", "backend"):
-        internal = any(mark in message for mark in INTERNAL) and not message.endswith(EXPECTED)
-        return f"own check: {kind_of(message)}" if internal else None
-    return f"judge: {result['kind']}" if result.get("verdict") == "differ" else None
+        internal = any(mark in messages[0] for mark in INTERNAL)
+        label = "own check" if internal and not messages[0].endswith(ORDINARY) else "refusal"
+        return [f"{label}: {kind_of(messages[0])}"]
+    found = [f"stopped: {kind_of(line)}" for line in result["stopped"]]
+    found += [f"replay: {kind_of(line)}" for line in result["replay"]]
+    if result["changes"].get(UNJUDGED):
+        found.append("replay: a change was accepted and not judged")
+    for entry in result["entries"]:
+        found += [f"recording: {kind_of(line)}" for line in entry["recording"]]
+        if not result["replayed"].get(entry["name"]):
+            found.append("no replay: an entry was never replayed")
+    found += [kind_of(line) for line in result["text"]]
+    return list(dict.fromkeys(found))
+
+
+def failure(result):
+    """Return the gravest kind of failure, or None. An ordinary refusal is none."""
+    return next((kind for kind in failures(result) if not kind.startswith("refusal")), None)
 
 
 def shorter(choices, width):
@@ -407,7 +441,7 @@ def shrink(env, result, workers=4, seconds=60, fault=None):
             for index, one in enumerate(candidates)
         ]
         answers = run_jobs(env, jobs, workers, size=max(len(jobs) // workers, 1), fault=fault)
-        good = [answer["choices"] for answer in answers if failure(answer) == wanted]
+        good = [answer["choices"] for answer in answers if wanted in failures(answer)]
         if good:
             best = min(good, key=lambda one: (len(one), one))
     return best

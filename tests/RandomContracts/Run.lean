@@ -52,50 +52,73 @@ private def compile (directory : String) : CommandElabM Unit := do
     $(quote "artifacts"):str $(quote roles):str)
   try elabCommand command catch error => logException error
 
-private def givenAttempts (contract : Noctium.Contract) (operation : Noctium.Entrypoint)
-    (calls : List Json) : Except String (List Attempt) := do
-  let own := calls.filter fun call =>
-    (call.getObjValAs? String "operation").toOption == some operation.name
-  own.mapM fun call => do
-    let inputs ← readInputs operation.circuit.inputs (← call.getObjVal? "inputs")
-    attempt operation inputs (← readState contract.state (← call.getObjVal? "before"))
+private structure Tried where
+  attempts : List Attempt := []
+  recording : List String := []
+  complaints : List String := []
+  decided : Nat := 0
+  cases : List Json := []
+
+private def given (contract : Noctium.Contract) (operation : Noctium.Entrypoint) (calls : List Json) :
+    Tried := Id.run do
+  let mut tried : Tried := {}
+  for call in calls do
+    unless (call.getObjValAs? String "operation").toOption == some operation.name do continue
+    match reloaded contract operation call with
+    | .error reason => tried := {tried with recording := reason :: tried.recording}
+    | .ok (attempt, complaints) =>
+      let decided := tried.decided + if (call.getObjVal? "expected").isOk then 1 else 0
+      tried := {tried with
+        attempts := tried.attempts ++ [attempt], decided, cases := tried.cases ++ [call]
+        complaints := tried.complaints ++ complaints}
+  return tried
+
+private def explored (promise : Option Promise) (operation : String)
+    (attempts : List Attempt) (recording : List String) : Tried := Id.run do
+  let answers := attempts.map fun attempt => (attempt, promise.bind (·.broken attempt))
+  let broken := answers.filter fun (_, answer) => answer.any (!·.isEmpty)
+  let (accepted, refused) := chosen attempts 3
+  let kept := (broken.map (·.1)).take 3 ++ accepted ++ refused
+  let expected := fun (attempt : Attempt) => promise.bind (·.expected attempt.inputs attempt.start)
+  return {attempts := accepted ++ refused, recording
+          complaints := broken.flatMap fun (_, answer) => answer.getD []
+          decided := (answers.filter (·.2.isSome)).length
+          cases := kept.map fun attempt => attempt.case operation (expected attempt)}
+
+private structure Recorded where
+  calls : Judged := {}
+  cases : List Json := []
+  entries : List Json := []
+  complaints : List String := []
+  attempts : Nat := 0
+  decided : Nat := 0
 
 private def record (job : Job) (text : String) (contract : Noctium.Contract)
-    (promises : List Promise) : CommandElabM (Judged × List (String × Json)) := do
+    (promises : List Promise) : Recorded := Id.run do
   let hints := Hints.ofText text
   let mut source := Source.seeded (job.seed.getD 0 + 1000003)
-  let mut calls : Judged := {}
-  let mut accepted := 0
-  let mut refused := []
-  let mut unjudged := []
-  let mut silent := []
-  let mut broken := []
-  let mut decided := 0
-  let mut total := 0
+  let mut whole : Recorded := {}
   for declared in contract.entrypoints do
     let operation := Noctium.Passes.pruneEntrypoint declared
-    let (tried, failed) ← match job.calls with
-      | some given => (do
-          let tried ← ofExcept (givenAttempts contract operation given)
-          pure (tried, []))
-      | none => do
-        let (result, next) := (attempts hints contract operation 24).run source
-        source := next
-        pure result
-    for promise in promises.filter (·.entry == declared.name) do
-      let answers := tried.filterMap (promise.broken declared)
-      decided := decided + answers.length
-      broken := broken ++ answers.flatten
-    total := total + tried.length
-    let (passed, stopped) := chosen tried 3
-    if passed.isEmpty then silent := operation.name :: silent
-    accepted := accepted + passed.length
-    refused := refused ++ stopped.filterMap (·.refusal)
-    unjudged := unjudged ++ failed
-    calls := calls.join (judged tried)
-  return (calls, [("accepted", toJson accepted), ("refused", toJson refused),
-    ("unjudged", toJson unjudged), ("silent", toJson silent),
-    ("attempts", toJson total), ("decided", toJson decided), ("text", toJson (broken.take 3))])
+    let mut count := 0
+    let mut tried : Tried := {}
+    match job.calls with
+    | some calls =>
+      tried := given contract operation calls
+      count := tried.attempts.length
+    | none =>
+      let ((attempts, recording), next) := (attempts hints contract operation 24).run source
+      source := next
+      count := attempts.length
+      tried := explored (promises.find? (·.entry == declared.name)) operation.name attempts recording
+    let (accepted, refused) := chosen tried.attempts tried.attempts.length
+    let entry := Json.mkObj [("name", toJson operation.name), ("accepted", toJson accepted.length),
+      ("refused", toJson (refused.filterMap (·.refusal))), ("recording", toJson tried.recording)]
+    whole := {
+      calls := whole.calls.join (judged accepted refused), cases := whole.cases ++ tried.cases
+      entries := whole.entries ++ [entry], complaints := whole.complaints ++ tried.complaints
+      attempts := whole.attempts + count, decided := whole.decided + tried.decided}
+  return whole
 
 private unsafe def execute (job : Job) (directory : System.FilePath) : CommandElabM Json := do
   let started := match job.choices with
@@ -107,7 +130,8 @@ private unsafe def execute (job : Job) (directory : System.FilePath) : CommandEl
   IO.FS.createDirAll directory
   IO.FS.writeFile (directory / "Subject.lean")
     ("import Noctium.Frontend\nopen scoped Noctium\n\n" ++ text)
-  let header := [("name", toJson job.name), ("seed", toJson (job.seed.getD 0)), ("choices", toJson source.choices)]
+  let header := [("name", toJson job.name), ("seed", toJson (job.seed.getD 0)),
+    ("choices", toJson source.choices)]
   elabCommand (← `(open scoped Noctium))
   let found ← elaborate text
   let front ← errors
@@ -119,11 +143,13 @@ private unsafe def execute (job : Job) (directory : System.FilePath) : CommandEl
   let back ← errors
   unless back.isEmpty do
     return Json.mkObj (header ++ [("stage", .str "backend"), ("messages", toJson back)])
-  let (calls, counts) ← record job text contract promises
+  let {calls, cases, entries, complaints, attempts, decided} := record job text contract promises
   IO.FS.writeFile (directory / "accepted.json") (toJson calls.accepted).compress
   IO.FS.writeFile (directory / "refused.json") (toJson calls.refused).compress
-  return Json.mkObj (header ++ counts ++ [("stage", .str "judge"),
-    ("forms", toJson forms)])
+  IO.FS.writeFile (directory / "cases.json") (toJson cases).compress
+  return Json.mkObj (header ++ [("stage", .str "judge"), ("forms", toJson forms),
+    ("entries", toJson entries), ("text", toJson complaints.eraseDups),
+    ("attempts", toJson attempts), ("decided", toJson decided)])
 
 private unsafe def isolated (job : Job) (directory : System.FilePath) : CommandElabM Json := do
   let before ← get

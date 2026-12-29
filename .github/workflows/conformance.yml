@@ -53,11 +53,7 @@ jobs:
           python3 -B scripts/compare-forms.py
           python3 -B scripts/check-unrun-lean.py --all --jobs 4
       - name: Judge random contracts with the pinned Midnight code
-        run: |
-          set -euo pipefail
-          cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
-          python3 -B -m unittest tests/test_random_contracts.py tests/test_random_faults.py
-          python3 -B scripts/random-contracts.py
+        run: bash scripts/check-random-contracts.sh
   release-manifest:
     if: github.event_name == 'workflow_dispatch'
     name: Reproduce the release manifest on Linux

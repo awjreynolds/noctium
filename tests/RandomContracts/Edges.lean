@@ -30,7 +30,31 @@ def scalarType : Gen Ty := do
   | 2 => return .native
   | _ => return .bytes (← pick lengths)
 
-def elementType : Gen Ty := do
+inductive ElementType where
+  | bool
+  | native
+  | uint (maximum : Nat)
+
+def ElementType.type : ElementType → Ty
+  | .bool => .bool
+  | .native => .native
+  | .uint maximum => .uint maximum
+
+def ElementType.of? : (type : Ty) → Option {element : ElementType // element.type = type}
+  | .bool => some ⟨.bool, rfl⟩
+  | .native => some ⟨.native, rfl⟩
+  | .uint maximum => some ⟨.uint maximum, rfl⟩
+  | _ => none
+
+instance : Inhabited ElementType := ⟨.bool⟩
+
+def elementType : Gen ElementType := do
+  match ← weighted [(6, 0), (3, 1), (3, 2)] with
+  | 0 => return .uint (← pick maxima)
+  | 1 => return .bool
+  | _ => return .native
+
+def storedElement : Gen Ty := do
   match ← scalarType with
   | .bytes _ => return .bytes 32
   | type => return type

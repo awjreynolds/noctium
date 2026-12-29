@@ -19,22 +19,24 @@ import json
 import os
 import sys
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 
 import random_contracts as random
 import random_faults
 
 KEPT = Path("tests/random-contracts")
+MAY_BE_KNOWN = ("own check", "refusal", "text")
 HEADER = "import Noctium.Frontend\nopen scoped Noctium\n\n"
 
 
 def kept_jobs():
-    """Read each contract that once failed, with its calls."""
+    """Read each kept contract with its calls and what each call must do."""
     jobs = []
     for path in sorted(KEPT.glob("*.lean")):
         kept = json.loads(path.with_suffix(".json").read_text())
         text = path.read_text().split(HEADER, 1)[1]
-        jobs.append({"name": path.stem, "source": text, "calls": kept["calls"]})
+        jobs.append({"name": path.stem, "source": text, "calls": kept["cases"]})
     return jobs
 
 
@@ -69,26 +71,30 @@ def short_name(kind):
 def summary(results, forms):
     """Print what the run reached and return the same numbers."""
     judged = [result for result in results if result["stage"] == "judge"]
-    refusals = Counter(
-        random.kind_of(result["messages"][0])
-        for result in results
-        if result["stage"] in ("frontend", "backend")
+    entries = [(result, entry) for result in judged for entry in result["entries"]]
+    kinds = [(result, random.failures(result)) for result in results]
+    refusals = Counter(kind for _, found in kinds for kind in found if kind.startswith("refusal"))
+    failures = Counter(
+        kind for _, found in kinds for kind in found if not kind.startswith("refusal")
     )
-    failures = Counter(kind for kind in map(random.failure, results) if kind)
+    reasons = Counter(random.kind_of(reason) for _, entry in entries for reason in entry["refused"])
     reached = Counter(short_name(kind) for result in judged for kind in set(result["forms"]))
     own = {f"{category} {short_name(kind)}": reached[short_name(kind)] for category, kind in forms}
     instructions = total(judged, "instructions")
     report = {
         "contracts": len(results),
         "compiled": len(judged),
-        "withAcceptedCall": sum(result["accepted"] > 0 for result in judged),
-        "acceptedCalls": sum(result["accepted"] for result in judged),
+        "entries": len(entries),
+        "entriesReplayed": sum(
+            result["replayed"].get(entry["name"], 0) > 0 for result, entry in entries
+        ),
+        "entriesWithAcceptedCall": sum(entry["accepted"] > 0 for _, entry in entries),
+        "recordingErrors": sum(len(entry["recording"]) for _, entry in entries),
+        "acceptedCalls": sum(entry["accepted"] for _, entry in entries),
+        "refusedCalls": sum(len(entry["refused"]) for _, entry in entries),
         "callsInLean": sum(result["attempts"] for result in judged),
         "decidedByText": sum(result["decided"] for result in judged),
-        "refusedCalls": sum(len(result["refused"]) for result in judged),
-        "refusalReasons": Counter(
-            random.kind_of(reason) for result in judged for reason in result["refused"]
-        ),
+        "refusalReasons": reasons,
         "changes": total(judged, "changes"),
         "directRefusals": total(judged, "direct"),
         "compilerRefusals": refusals,
@@ -96,17 +102,13 @@ def summary(results, forms):
         "instructions": {name: instructions[name] for name in random.INSTRUCTIONS},
         "operations": total(judged, "operations"),
         "forms": own,
+        "failed": {
+            result["name"]: found for result, found in kinds if random.failure(result) or found
+        },
     }
-    for name in (
-        "contracts",
-        "compiled",
-        "withAcceptedCall",
-        "acceptedCalls",
-        "refusedCalls",
-        "callsInLean",
-        "decidedByText",
-    ):
-        print(f"{name}: {report[name]}")
+    for name, value in report.items():
+        if isinstance(value, int):
+            print(f"{name}: {value}")
     for name in ("changes", "directRefusals", "compilerRefusals", "refusalReasons", "failures"):
         listed(name, report[name])
     for name in ("instructions", "operations", "forms"):
@@ -118,12 +120,12 @@ def summary(results, forms):
 
 
 def save_short(env, result, folder, args):
-    """Shrink one failure and write its text and calls."""
+    """Shrink one failure and write its text, its calls and what each call must do."""
     choices = random.shrink(env, result, args.jobs, fault=args.fault)
     [short] = random.run_jobs(
         env,
         [{"name": "short", "choices": choices, "seed": result.get("seed", 0)}],
-        keep=("differ", "backend", "frontend", "crash", "harness"),
+        keep=("failed",),
         fault=args.fault,
     )
     if "folder" not in short:
@@ -132,48 +134,33 @@ def save_short(env, result, folder, args):
     place = Path(short["folder"])
     text = (place / "Subject.lean").read_text()
     (folder / f"{result['name']}.lean").write_text(text)
-    calls = []
-    for name in ("accepted.json", "refused.json"):
-        if (place / name).exists():
-            for call in json.loads((place / name).read_text()):
-                changes = call.pop("changes", None) or []
-                offers = [change for change in changes if change["names"] == list(call["inputs"])]
-                calls += [
-                    call,
-                    *(
-                        {
-                            "operation": call["operation"],
-                            "inputs": offer["inputs"],
-                            "before": offer["before"],
-                        }
-                        for offer in offers
-                    ),
-                ]
-    kept = [{key: call[key] for key in ("operation", "inputs", "before")} for call in calls]
-    (folder / f"{result['name']}.json").write_text(
-        json.dumps({"fault": args.fault, "calls": kept}, indent=1) + "\n"
-    )
+    cases = place / "cases.json"
+    kept = {
+        "fault": args.fault,
+        "cases": json.loads(cases.read_text()) if cases.exists() else [],
+    }
+    (folder / f"{result['name']}.json").write_text(json.dumps(kept, indent=1) + "\n")
     random.clear([short])
-    print(f"{result['name']}: {random.failure(result)}\n  {len(choices)} choices\n{text}")
-    print("\n".join(short.get("messages", [])))
+    print(f"{result['name']}: {random.failures(short)}\n  {len(choices)} choices\n{text}")
 
 
 def first_failure(env, args):
-    """Run in blocks and stop after the first block with a failure."""
+    """Run in blocks and stop after the first block with a failure that is not ignored."""
     results = []
     for start in range(args.seed, args.seed + args.count, args.block):
         stop = min(start + args.block, args.seed + args.count)
         jobs = [{"name": f"r{seed}", "seed": seed} for seed in range(start, stop)]
-        results += random.run_jobs(env, jobs, args.jobs, size=max(len(jobs) // args.jobs, 1))
+        size = max(len(jobs) // args.jobs, 1)
+        results += random.run_jobs(env, jobs, args.jobs, size=size, fault=args.fault)
         found = {}
         for index, result in enumerate(results):
-            kind = random.failure(result)
-            if kind and kind not in args.ignore:
-                found.setdefault(kind.split(":")[0], (index + 1, kind))
+            for kind in random.failures(result):
+                if not kind.startswith(("refusal", *args.ignore)):
+                    found.setdefault(kind.split(":")[0], (index + 1, kind))
         if found:
             break
     print(json.dumps({"contracts": len(results), "first": found}))
-    return results
+    return 1 if found else 0
 
 
 def plant_faults(results, workers):
@@ -188,29 +175,29 @@ def plant_faults(results, workers):
     return missed
 
 
+def mark(kind):
+    """Name a known error by a digest, so that the file does not describe it."""
+    return sha256(kind.encode()).hexdigest()[:16]
+
+
 def verdict(report, expected):
     """Return what is wrong with a short run.
 
-    The fixed seeds meet a counted number of known compiler errors. The pinned code has none.
+    Every failure and refusal must be the known one of its own contract. A known one may
+    disappear. A disagreement of the replay, a stopped judge or a missing replay is never known.
     """
-    found = {"own check": 0, "judge: text": 0}
     wrong = []
-    for kind, count in report["failures"].items():
-        group = next((name for name in found if kind.startswith(name)), None)
-        if group:
-            found[group] += count
-        else:
-            wrong.append(kind)
-    if found["own check"] > expected["knownRefusals"]:
-        wrong.append(f"{found['own check']} valid contracts refused by the compiler")
-    if found["judge: text"] > expected["knownTextDifferences"]:
-        wrong.append(f"{found['judge: text']} contracts differ from their text")
+    for name, kinds in report["failed"].items():
+        known = expected["known"].get(name, [])
+        for kind in kinds:
+            if not kind.startswith(MAY_BE_KNOWN) or mark(kind) not in known:
+                wrong.append(f"{name} {kind}")
     measured = {
-        "compiled": report["compiled"],
-        "acceptedCalls": report["acceptedCalls"],
-        "refusedCalls": report["refusedCalls"],
-        "decidedByText": report["decidedByText"],
-        "changesRefused": report["changes"]["refused"],
+        name: report[name]
+        for name in ("compiled", "acceptedCalls", "refusedCalls", "decidedByText")
+    }
+    measured |= {
+        "changesRefused": report["changes"].get("refused by the circuit", 0),
         "formsReached": sum(count > 0 for count in report["forms"].values()),
         "instructionsReached": sum(count > 0 for count in report["instructions"].values()),
     }
@@ -235,6 +222,9 @@ def options():
     parser.add_argument("--fault", choices=random_faults.FAULTS, help="plant one fault")
     parser.add_argument("--faults", action="store_true", help="also plant each known fault")
     parser.add_argument("--shrink", type=Path, help="folder for the short form of each failure")
+    parser.add_argument(
+        "--renew", action="store_true", help="record the known errors of the fixed seeds"
+    )
     parser.add_argument("--report", type=Path, help="write the counts and each failure")
     return parser.parse_args()
 
@@ -244,8 +234,7 @@ def main():
     os.chdir(random.ROOT)
     env = random.build()
     if args.count and args.first:
-        first_failure(env, args)
-        return 0
+        return first_failure(env, args)
     expected = json.loads((KEPT / "expected.json").read_text())
     if args.count:
         jobs = [
@@ -256,17 +245,24 @@ def main():
         jobs += kept_jobs()
     planting = args.faults or not args.count
     results = random.run_jobs(
-        env, jobs, args.jobs, keep=("agree",) if planting else (), fault=args.fault
+        env, jobs, args.jobs, keep=("passed",) if planting else (), fault=args.fault
     )
     report = summary(results, random.inventory(env))
     failed = [result for result in results if random.failure(result)]
     if args.report:
-        args.report.write_text(json.dumps({**report, "failed": failed}, indent=1) + "\n")
+        report["contractsThatFailed"] = failed
+        args.report.write_text(json.dumps(report, indent=1) + "\n")
+    if args.renew:
+        known = {name: [mark(kind) for kind in kinds] for name, kinds in report["failed"].items()}
+        (KEPT / "expected.json").write_text(
+            json.dumps({**expected, "known": known}, indent=1) + "\n"
+        )
     if args.shrink:
         seen = set()
         for result in failed:
-            if random.failure(result) not in seen and "choices" in result:
-                seen.add(random.failure(result))
+            wanted = random.failure(result)
+            if wanted not in seen and "choices" in result:
+                seen.add(wanted)
                 save_short(env, result, args.shrink, args)
     wrong = verdict(report, expected) if not args.count else list(report["failures"])
     if planting:

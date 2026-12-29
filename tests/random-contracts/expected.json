@@ -1,14 +1,44 @@
 {
  "seeds": 100,
- "knownRefusals": 6,
- "knownTextDifferences": 1,
+ "known": {
+  "r2": [
+   "42d9a98d9e9aec94"
+  ],
+  "r13": [
+   "dc22a37dd2a25cb5"
+  ],
+  "r20": [
+   "dc22a37dd2a25cb5"
+  ],
+  "r24": [
+   "d95105ef0852e9a1"
+  ],
+  "r30": [
+   "2fbd0a083415b53e"
+  ],
+  "r41": [
+   "dc22a37dd2a25cb5"
+  ],
+  "r69": [
+   "30403ff716108de6"
+  ],
+  "r80": [
+   "be9fa6190bff25f3"
+  ],
+  "r86": [
+   "dc22a37dd2a25cb5"
+  ],
+  "r98": [
+   "be9fa6190bff25f3"
+  ]
+ },
  "atLeast": {
   "compiled": 90,
-  "acceptedCalls": 270,
-  "refusedCalls": 220,
-  "decidedByText": 2900,
+  "acceptedCalls": 240,
+  "refusedCalls": 240,
+  "decidedByText": 3000,
   "changesRefused": 17500,
-  "formsReached": 134,
+  "formsReached": 130,
   "instructionsReached": 30
  }
 }

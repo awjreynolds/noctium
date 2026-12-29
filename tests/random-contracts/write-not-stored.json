@@ -1,113 +1,69 @@
 {
  "fault": "write-not-stored",
- "calls": [
+ "cases": [
   {
-   "operation": "e0",
-   "inputs": {
-    "a0": "9"
+   "before": {
+    "f0": "234"
    },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "8"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "8",
+    "a1": "128"
+   },
+   "operation": "e0"
+  },
+  {
    "before": {
     "f0": "0"
-   }
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "52"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "52",
+    "a1": "37"
+   },
+   "operation": "e0"
   },
   {
-   "operation": "e0",
-   "inputs": {
-    "a0": "10"
-   },
    "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "8"
+    "f0": "67"
    },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "0"
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "255"
+      ]
+     }
+    }
    },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
    "inputs": {
-    "a0": "255"
+    "a0": "255",
+    "a1": "7"
    },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "72"
-   },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "0"
-   },
-   "before": {
-    "f0": "1"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "0"
-   },
-   "before": {
-    "f0": "255"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "86"
-   },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "255"
-   },
-   "before": {
-    "f0": "86"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "86"
-   },
-   "before": {
-    "f0": "0"
-   }
-  },
-  {
-   "operation": "e0",
-   "inputs": {
-    "a0": "255"
-   },
-   "before": {
-    "f0": "86"
-   }
+   "operation": "e0"
   }
  ]
 }

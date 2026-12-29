@@ -16,13 +16,7 @@ structure Attempt where
   outputs : EvalEnv
   deployed : Option EvalEnv := none
 
-private def acceptedReasons :=
-  ["state transition guard failed", "circuit constraint failed", "state map key already present"]
-
 def Attempt.accepted (attempt : Attempt) : Bool := attempt.refusal.isNone
-
-def Attempt.reachesCircuit (attempt : Attempt) : Bool :=
-  attempt.refusal.any (acceptedReasons.contains ·)
 
 def attempt (operation : Entrypoint) (inputs : EvalEnv) (start : LedgerState) :
     Except String Attempt := do
@@ -92,6 +86,9 @@ def attempts (hints : Hints) (contract : Contract) (operation : Entrypoint) (cou
     match attempt operation inputs start with
     | .error reason => failed := reason :: failed
     | .ok result =>
+      if result.refusal.any (·.startsWith "unsupported") then
+        failed := result.refusal.toList ++ failed
+        continue
       let constructed := deployed.filter (·.2 == start) |>.map (·.1)
       kept := {result with deployed := constructed} :: kept
       if result.accepted then previous := some result.after
@@ -107,9 +104,8 @@ structure Judged where
 def Judged.join (left right : Judged) : Judged :=
   ⟨left.accepted ++ right.accepted, left.refused ++ right.refused⟩
 
-def judged (attempts : List Attempt) : Judged :=
-  let (accepted, refused) := chosen attempts 3
-  let direct := (refused.filter (·.reachesCircuit)).map (·.json none)
+def judged (accepted refused : List Attempt) : Judged :=
+  let direct := refused.map (·.json none)
   match accepted with
   | [] => {refused := direct}
   | first :: rest => ⟨first.json (some (rest ++ refused)) :: rest.map (·.json none), direct⟩
