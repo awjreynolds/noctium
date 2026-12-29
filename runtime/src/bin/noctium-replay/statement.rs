@@ -245,3 +245,7 @@ mod tests;
 #[cfg(test)]
 #[path = "statement_changes_tests.rs"]
 mod changes;
+
+#[cfg(test)]
+#[path = "wide_root_tests.rs"]
+mod wide_root;
