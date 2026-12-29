@@ -146,6 +146,13 @@ def owned(directory):
     metadata = json.loads((bundle / "noctium.json").read_text())
     [entry] = [entry for entry in metadata["contracts"][0]["entrypoints"] if entry["name"] == "transfer"]
     circuit = json.loads((bundle / entry["nativeCircuitFile"]).read_text())
+    renamed = json.dumps(circuit).replace('"%input_amount"', '"%input_unmapped"')
+    assert json.loads(renamed) != circuit
+    record(bundle, metadata, entry, json.loads(renamed))
+    code, report = replay(bundle, json.dumps([call]))
+    assert code == 1 and "the test tool found no place for amount in this circuit, so this change was not tried" in report, report
+    assert "accepted, but the source refuses it" not in report, report
+    print("PASS an unmapped input stops the trial before a verdict")
     [shown] = [step["output"] for step in circuit["instructions"]
                if step["op"] == "cond_select" and step["bit"] == "%input_listed" and step["a"] == "0x01"]
     [popped] = [step for step in circuit["instructions"] if step["op"] == "impact" and shown in step["inputs"]]

@@ -858,7 +858,7 @@ impl Trial<'_> {
         Ok(())
     }
 
-    fn with_inputs(&mut self, change: &Change, names: &[String]) -> Result<Assignment> {
+    fn with_inputs(&self, change: &Change, names: &[String]) -> Result<Assignment> {
         let mut assignment = self.assignment.clone();
         for name in names {
             let slots: Vec<_> = self
@@ -867,11 +867,10 @@ impl Trial<'_> {
                 .iter()
                 .filter(|slot| slot.owner.as_ref() == Some(name))
                 .collect();
-            if slots.is_empty() {
-                let value = (name, &change.inputs[name]);
-                self.untried(UNUSED, std::slice::from_ref(name), &value)?;
-                continue;
-            }
+            ensure!(
+                !slots.is_empty(),
+                "the test tool found no place for {name} in this circuit, so this change was not tried"
+            );
             let values = encode(&change.inputs[name], slots.len())?;
             ensure!(values.len() == slots.len(), "changed input width");
             for (slot, value) in slots.into_iter().zip(values) {

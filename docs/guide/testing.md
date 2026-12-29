@@ -96,7 +96,7 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | no statement that the ledger can read | The number does not fit the stored type, or the ledger stops before the first read. |
 | duplicate rule not judged | The ledger stopped the trial. This gives no evidence about the circuit’s duplicate check. |
 | skipped ledger read with no public effect | The call skips this read. |
-| not part of the circuit | The compiler removed an unused value. |
+| the test tool found no place for an input | Replay stopped because the runner found no circuit slot for a changed input. The trial has no verdict. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. A changed input reaching a time comparison without a clock is NOT JUDGED. |
 
 In this part, `FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
