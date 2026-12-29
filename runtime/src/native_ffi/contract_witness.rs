@@ -218,7 +218,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_begin(
     coins_len: usize,
     out_witness: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [call_descriptor, inputs, host_context, chain_parameters, srs, coins, out_witness] => {
         unsafe { output(out_witness)? };
         let begin: ContractCallBegin = serde_json::from_slice(unsafe {
             input(call_descriptor, call_descriptor_len, MAX_DESCRIPTOR)?
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_advance(
     witness: u64,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_result] => {
         unsafe { output(out_result)? };
         let _work = Work::reserve()?;
         let mut lease = ContractWitnessLease::reserve(witness)?;
@@ -337,7 +337,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_private_request(
     witness: u64,
     out_private: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_private] => {
         unsafe { output(out_private)? };
         let mut lease = ContractWitnessLease::reserve(witness)?;
         let request = lease
@@ -362,7 +362,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_resume(
     response_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [response, out_result] => {
         unsafe { output(out_result)? };
         let response: crate::control::TypedResponse =
             serde_json::from_slice(unsafe { input(response, response_len, MAX_BYTES)? })
@@ -424,7 +424,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_prove_result(
     coins_len: usize,
     out_private: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [coins, out_private] => {
         unsafe { output(out_private)? };
         let rng = unsafe { entropy(coins, coins_len)? };
         let _work = Work::reserve()?;
@@ -451,7 +451,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_cancel(
     witness: u64,
     out_state: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_state] => {
         unsafe { output(out_state)? };
         let _work = Work::reserve()?;
         let mut lease = ContractWitnessLease::reserve(witness)?;

@@ -33,7 +33,7 @@ pub unsafe extern "C" fn noctium_native_bundle_reason(out: *mut u8, capacity: us
     code.len()
 }
 
-pub(super) fn guard_open(operation: impl FnOnce() -> Result<(), i32>) -> i32 {
+pub(super) fn guard_open(operation: impl FnOnce() -> Result<(), i32> + Send) -> i32 {
     let mut reason = "";
     let status = guard(|| {
         BUNDLE_REASON.set("");

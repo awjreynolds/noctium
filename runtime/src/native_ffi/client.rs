@@ -219,7 +219,7 @@ pub unsafe extern "C" fn noctium_client_start(
     setup_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, setup, out_client] => {
         unsafe { output(out_client)? };
         if kind > 1 {
             return Err(INVALID_ARGUMENT);
@@ -294,7 +294,7 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
     descriptor_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, out_client] => {
         unsafe { output(out_client)? };
         let descriptor: crate::native_client::Descriptor =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
@@ -346,7 +346,7 @@ pub unsafe extern "C" fn noctium_client_recover_checked(
     transaction_id_len: usize,
     out_client: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [descriptor, context, transaction_id, out_client] => {
         unsafe { output(out_client)? };
         let descriptor = unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? };
         let descriptor = serde_json::from_slice(descriptor).map_err(|_| INVALID_ARGUMENT)?;
@@ -386,7 +386,7 @@ pub unsafe extern "C" fn noctium_client_command(
     command_len: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [command, out_result] => {
         unsafe { output(out_result)? };
         let command = std::str::from_utf8(unsafe { input(command, command_len, 32)? })
             .ok()
@@ -408,7 +408,7 @@ pub unsafe extern "C" fn noctium_client_command(
 /// out_result must reference a writable token.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_client_advance(client: u64, out_result: *mut u64) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_result] => {
         unsafe { output(out_result)? };
         ClientCall::reserve()?.poll(client, out_result)
     })
@@ -433,7 +433,7 @@ pub unsafe extern "C" fn noctium_client_request_or_reply(
 }
 
 unsafe fn client_request(client: u64, out_request: *mut u64, out_reply: Option<*mut u64>) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_request, out_reply] => {
         unsafe { output(out_request)? };
         if let Some(out) = out_reply {
             unsafe { output(out)? };
@@ -479,7 +479,7 @@ pub unsafe extern "C" fn noctium_client_resume(
     reply: u64,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [metadata, out_result] => {
         unsafe { output(out_result)? };
         let m: ClientReply =
             serde_json::from_slice(unsafe { input(metadata, metadata_len, MAX_DESCRIPTOR)? })
@@ -538,7 +538,7 @@ pub unsafe extern "C" fn noctium_client_resume(
 /// out_reply must reference writable memory. This explicitly reports a host service failure, never rejection evidence.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_client_service_failure(request: u64, out_reply: *mut u64) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_reply] => {
         unsafe { output(out_reply)? };
         let token = service_reply(request, crate::native_client::ServiceReply::Failure)?;
         unsafe { out_reply.write(token) }
@@ -553,7 +553,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
     request: u64,
     out_payload: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_payload] => {
         unsafe { output(out_payload)? };
         let _work = Work::reserve()?;
         let q = registry(|r| {
@@ -633,7 +633,7 @@ pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
 }
 
 unsafe fn client_bytes(client: u64, out: *mut u64, state: bool) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out] => {
         unsafe { output(out)? };
         let lease = ClientLease::take(client)?;
         let d = lease.driver.as_ref().ok_or(INTERNAL)?;
@@ -686,7 +686,7 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
     client: u64,
     out_private: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_private] => {
         unsafe { output(out_private)? };
         registry(|r| {
             if r.private_buffer_count() >= MAX_PRIVATE {

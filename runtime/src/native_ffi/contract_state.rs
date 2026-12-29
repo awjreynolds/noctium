@@ -140,7 +140,7 @@ pub unsafe extern "C" fn noctium_native_contract_state_take(
     client: u64,
     out_state: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_state] => {
         unsafe { output(out_state)? };
         let _work = Work::reserve()?;
         registry(|r| {
