@@ -84,7 +84,7 @@ INSTRUCTIONS = [
 ]
 
 
-HOST_REFUSAL = re.compile(r"^call 1 \S+: (preparation|private state)")
+HOST_REFUSAL = re.compile(r"^call 1 \S+: (inputs|preparation|private state)")
 
 
 OWN_FILES = re.compile(r": private state$")
@@ -92,6 +92,8 @@ INTERNAL = ("native producer invariant", "Application type mismatch", "sorry", "
 EXPECTED = (
     "native producer resource limit exceeded",
     "constant violates native range/equality constraint",
+    "inv cannot invert an operand known to be zero",
+    "asserted less_than has an impossible zero bound",
 )
 
 

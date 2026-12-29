@@ -1,1 +1,14 @@
-{"seeds": 100, "knownRefusals": 12, "knownTextDifferences": 1, "atLeast": {}}
+{
+ "seeds": 100,
+ "knownRefusals": 6,
+ "knownTextDifferences": 1,
+ "atLeast": {
+  "compiled": 90,
+  "acceptedCalls": 270,
+  "refusedCalls": 220,
+  "decidedByText": 2900,
+  "changesRefused": 17500,
+  "formsReached": 134,
+  "instructionsReached": 30
+ }
+}

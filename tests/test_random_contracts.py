@@ -68,6 +68,9 @@ Changed values, as a dishonest prover could send them:
         accepted = (["call 1 Subject.e0: refusal"], {})
         self.assertEqual(self.judged([([], {}), host], [{}])["verdict"], "agree")
         self.assertEqual(self.judged([([], {}), accepted], [{}])["verdict"], "differ")
+        early = (["call 1 Subject.e0: inputs"], {})
+        self.assertEqual(self.judged([([], {}), early], [{}])["verdict"], "agree")
+        self.assertEqual(self.judged([early], [])["verdict"], "differ")
         self.assertEqual(
             self.judged([([], {}), ([], {})], [{}])["direct"], {"circuit": 1, "host": 0}
         )
