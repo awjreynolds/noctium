@@ -56,6 +56,7 @@ struct Configuration {
     sequence: bool,
     #[serde(default)]
     additional_bundles: Vec<BundlePath>,
+    either_key: Option<Json>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -144,6 +145,8 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
     )?;
     Ok(runtime)
 }
+#[path = "native_client/either_key.rs"]
+mod either_key;
 #[path = "../src/bin/noctium-replay/hosted.rs"]
 mod hosted;
 type Fields = BTreeMap<String, Json>;
@@ -456,6 +459,11 @@ async fn run(configuration: Configuration) -> Result<()> {
     let dust_srs = cache.parameters(material.k()).await?;
     let bundle = artifacts::verify(&configuration.bundle, Some(&configuration.manifest_sha256))?;
 
+    let audit = configuration
+        .either_key
+        .as_ref()
+        .map(|expected| either_key::Audit::new(expected, &bundle, &configuration.manifest_sha256))
+        .transpose()?;
     let private = read(&configuration.private_config, 1_048_576)?;
     let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
@@ -530,8 +538,9 @@ async fn run(configuration: Configuration) -> Result<()> {
             &base,
             writes,
         )?;
+        let observed = audit.as_ref().map(|_| bound.clone());
         let attempt = SubmissionAttempt::new(bound, &id, &mut runtime)?;
-        finish(
+        let current = finish(
             attempt,
             runtime,
             &node,
@@ -540,7 +549,11 @@ async fn run(configuration: Configuration) -> Result<()> {
             target,
             lose_reply,
         )
-        .await
+        .await?;
+        if let (Some(check), Some(transaction)) = (&audit, observed) {
+            check.observe(&node, &transaction)?;
+        }
+        Ok(current)
     };
     if !configuration.sequence {
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
@@ -781,6 +794,13 @@ fn main() {
         let path = args
             .next()
             .ok_or_else(|| anyhow!("usage: native_client HOST_CONFIG.json"))?;
+        if path == "--check-either-key" {
+            let work = args
+                .next()
+                .ok_or_else(|| anyhow!("missing offline directory"))?;
+            ensure!(args.next().is_none(), "unexpected audit argument");
+            return either_key::check(Path::new(&work));
+        }
         if path == "--project-record" {
             let directory = args
                 .next()
