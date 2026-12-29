@@ -19,6 +19,7 @@ from code_rules.tools import output
 from code_rules.withdrawn_rows import history_problems, host_split
 from code_rules.withdrawn_rows import load as load_withdrawals
 
+INITIALIZER_RECORD = "docs/development/sdk-initializer-deployment.json"
 PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
 RECORD = re.compile(
     r"^docs/development/(?!.*(?:policy|candidate|gate-records))|^docs/compatibility/native-(?!.*recipes)"
@@ -356,7 +357,7 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
     approved = set()
     eligible = {"docs/development/sdk-supplement.json",
                 "docs/development/confidential-token-mint-case.json",
-                "docs/development/sdk-initializer-deployment.json"}
+                INITIALIZER_RECORD}
     for path in sorted(eligible.intersection(reviewed)):
         review = reviewed[path]
         blob = subprocess.run(["git", "show", f"{start}:{path}"], cwd=root, capture_output=True)
@@ -399,6 +400,9 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
             normalized = {**after, "rows": rows}
             for place in relabelled(before, normalized):
                 yield Hit("relabelled-record", new, 1, place)
+            continue
+        if new == INITIALIZER_RECORD and not (old == new and new in approved):
+            yield Hit("relabelled-record", new, 1, "initializer change needs exact record review")
             continue
         if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))

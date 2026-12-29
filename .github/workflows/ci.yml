@@ -102,9 +102,9 @@ jobs:
           python3 -B -m unittest \
             tests/test_contract_inputs.py tests/test_native_220.py tests/test_replay_native_220.py tests/test_check_development_node.py \
             tests/test_coin_readiness.py tests/test_execution_identity.py tests/test_evidence_refresh.py \
-            tests/test_coin_citations.py tests/test_scalar_record_review.py tests/test_record_pins.py \
+            tests/test_{coin_citations,scalar_record_review,initializer_record_review,record_pins}.py \
             tests/test_{proof_pins,evidence_overlap,local_build_space}.py \
-            tests/test_replay_live_receipts.py tests/test_receipt_selection.py tests/test_browser_indexer_state.py \
+            tests/test_{replay_live_receipts,receipt_selection,browser_indexer_state}.py \
             tests/test_refresh_reviews.py
       - name: Compare native row checks
         if: ${{ !cancelled() }}
