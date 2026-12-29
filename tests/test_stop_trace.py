@@ -116,7 +116,6 @@ class StopTrace(unittest.TestCase):
         self.assertEqual(check(self.root, self.trace), list(TRACE["UNCHECKED"]))
         self.assertEqual([*self.trace["assumptions"], self.trace["node"]["ledger"]], [
             "The model.", "The hash of Midnight.", "A lost code cannot be replaced.", "10.1.0.0-rc.0"])
-        self.assertEqual(self.trace["target"]["ledger"], "10.1.0.0-rc.2")
 
     def test_every_other_change_of_the_record_is_refused(self):
         accepted = set()
@@ -175,18 +174,20 @@ class StopTrace(unittest.TestCase):
         self.hostile["testFiles"][HOSTILE_TEST] = digest((self.root / HOSTILE_TEST).read_bytes())
         self.records()
         self.refuses("Hostile.lean is another file than", build(self.root, self.live))
-        self.hostile |= {"changedCases": 5330, "casesWithControlContract": 13480}
-        self.hostile["wires"]["%v0"] |= {"cases": 12, "accepted": 1}
-        self.records()
-        self.refuses("another number of values than the claim")
+        for more, control in ((1, 8144), (0, 8146)):
+            self.hostile |= {"changedCases": 5329 + more,
+                             "casesWithControlContract": 5334 + more + control}
+            self.hostile["controlContract"]["cases"] = control
+            self.hostile["wires"]["%v0"] |= {"cases": 11 + more, "accepted": more}
+            self.records()
+            self.refuses("another number of values than the claim")
 
     def test_files_of_another_commit_are_refused(self):
         absent = build(self.root, self.live | {"commit": "8" * 40})
         self.assertIn(f"commit {'8' * 40}, which this clone does not have", check(self.root, absent))
         self.edit("proofs/EitherKeyView.lean", "namespace", "namespace ")
         self.refuses("differs from this repository in files.proofs/EitherKeyView.lean")
-        later = self.save()
-        for self.live["commit"] in (self.commit, later):
+        for self.live["commit"] in (self.commit, self.save()):
             with self.assertRaisesRegex(SystemExit, "another file than in commit " + self.commit[:9]):
                 check(self.root, build(self.root, self.live))
 

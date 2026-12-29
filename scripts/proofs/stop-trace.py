@@ -42,8 +42,8 @@ LIVE = {"commit": COMMIT, "node": ".+@sha256:" + DIGEST, "profile": re.escape(PR
         "planSha256": DIGEST, "manifestSha256": DIGEST,
         "expected": {"verifierSha256": DIGEST, "stateSha256": DIGEST},
         "stops": {"A": STOP, "B": STOP}}
-UNCHECKED = ("planSha256, manifestSha256", "addresses, blocks and transactions",
-             "heights and state digests, except their agreement with each other")
+UNCHECKED = ("planSha256, manifestSha256, addresses, blocks and transactions", "heights and state "
+             "digests, except their agreement with each other")
 
 
 def require(holds, reason):
@@ -132,9 +132,8 @@ def build(root, live):
             and f"({hostile['casesWithControlContract']:,} cases together" in claim,
             "the hostile test has another number of values than the claim")
     counts = ("commit", "testFiles", "changedCases", "casesWithControlContract", "differences")
-    image, found = live["node"].split("@")
     nodes = [row for row in read(root, "midnight-releases.json")["releases"]
-             if row.get("images", {}).get(image) == found]
+             if live["node"] in map("@".join, row.get("images", {}).items())]
     require(len(nodes) == 1, "the node is no published version")
     target = read(root, f"profiles/{PROFILE}-target.json")
     return {"commit": live["commit"], "operation": "EitherKey.stop", "files": files,
