@@ -451,7 +451,7 @@ fn open_session_mode(directory: &Path, preview: bool) -> Result<(fs::File, Direc
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or(STORE)?;
-    if preview && !directory.join("state.json").is_file() {
+    if preview && !parent.is_dir() {
         return Err(EMPTY);
     }
     super::store::provision_directory(parent).map_err(|_| STORE)?;
@@ -465,6 +465,9 @@ fn open_session_mode(directory: &Path, preview: bool) -> Result<(fs::File, Direc
             .map_err(|_| STORE)?
         {
             return Err("Interrupted deployment. Run read first.");
+        }
+        if !directory.join("state.json").is_file() {
+            return Err(EMPTY);
         }
     } else {
         recover_swap(parent, name)?;

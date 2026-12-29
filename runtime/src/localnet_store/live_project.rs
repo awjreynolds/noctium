@@ -33,6 +33,8 @@ use crate::{
     value::input_value,
     witness_execution::{WitnessExecution, WitnessProof},
 };
+use coin_structure::coin::{PublicAddress, TokenType};
+use onchain_runtime::context::ClaimedUnshieldedSpendsKey;
 use rand::{SeedableRng, rngs::StdRng};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
@@ -150,6 +152,7 @@ struct LiveProject<Host> {
 
 enum Refusal {
     Assertion(String),
+    Coins(String),
     Internal,
 }
 
@@ -556,7 +559,7 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
             _ => Err(Refusal::Internal),
         };
         result.map_err(|refusal| match refusal {
-            Refusal::Assertion(message) => {
+            Refusal::Assertion(message) | Refusal::Coins(message) => {
                 PreparationFailure::Assertion(self.assertion.get_or_init(|| message))
             }
             Refusal::Internal => PreparationFailure::Internal,
@@ -655,7 +658,7 @@ impl<Host> LiveProject<Host> {
         journal: &PrivateState<'_>,
     ) -> Result<(SubmissionAttempt, host::Runtime), Refusal> {
         let snapshot = self.node.sync().map_err(internal)?;
-        let (attempt, frozen) = self
+        let (attempt, frozen, _) = self
             .prepare_call(prepared, name, deployment, journal, &snapshot)
             .await?;
         let parameters = prepared
@@ -677,17 +680,25 @@ impl<Host> LiveProject<Host> {
         let prepared = self.prepared.as_ref().ok_or("No deployment.")?;
         let snapshot = self.node.sync().map_err(node_message)?;
         let height = snapshot.height;
-        let (_, frozen) = self
+        let (_, frozen, mut tokens) = self
             .prepare_call(prepared, name, deployment, journal, &snapshot)
             .await
             .map_err(|error| preview_refusal(height, error))?;
         let (before, after) = frozen
-            .public_transition()
+            .prepared()
+            .and_then(PreparedProof::public_transition)
             .ok_or("Missing public transition.")?;
-        let fields = |bytes| {
-            public_fields(&prepared.contract, bytes).map_err(|_| "Cannot read the public state.")
+        let before = decode_state(before)?;
+        let after = decode_state(after)?;
+        balance_changes(&before, &after, &mut tokens);
+        let (_, operation) = prepared.contract.first()?;
+        let fields = |state: &State| {
+            crate::ledger_fields(&operation.plan, &state.data)
+                .map_err(|_| "Cannot read the public state.")
         };
-        Ok(public_changes(height, fields(before)?, fields(after)?))
+        let mut report = public_changes(height, fields(&before)?, fields(&after)?);
+        report["tokens"] = json!(tokens);
+        Ok(report)
     }
 
     async fn prepare_call(
@@ -697,7 +708,7 @@ impl<Host> LiveProject<Host> {
         deployment: &Deployment,
         journal: &PrivateState<'_>,
         snapshot: &Snapshot,
-    ) -> Result<(String, Frozen), Refusal> {
+    ) -> Result<(String, Frozen, Vec<String>), Refusal> {
         let ttl = Self::expires(snapshot);
         let mut rng = StdRng::from_entropy();
         let bundles = retained_bundles::load(&self.session, prepared.contract.bundles.identity())
@@ -738,7 +749,13 @@ impl<Host> LiveProject<Host> {
             Some(control) => self.hosted(call, prepared, control, journal)?,
             None => call.direct(&prepared.inputs, journal)?,
         };
-        Ok((attempt, frozen))
+        let coins = frozen
+            .prepared()
+            .ok_or(Refusal::Internal)?
+            .coins()
+            .map_err(internal)?;
+        let tokens = project_coins(coins)?;
+        Ok((attempt, frozen, tokens))
     }
 
     fn hosted(
@@ -854,10 +871,10 @@ enum Frozen {
 }
 
 impl Frozen {
-    fn public_transition(&self) -> Option<(&[u8], &[u8])> {
+    fn prepared(&self) -> Option<&PreparedProof> {
         match self {
-            Self::Hosted(proof) => proof.public_transition(),
-            Self::Direct(pair) => pair.0.public_transition(),
+            Self::Hosted(proof) => proof.prepared_call(),
+            Self::Direct(pair) => Some(&pair.0),
         }
     }
 
@@ -894,9 +911,116 @@ impl Frozen {
     }
 }
 
+fn token_name(token: TokenType) -> String {
+    match token {
+        TokenType::Dust => "DUST".into(),
+        TokenType::Unshielded(id) => format!("unshielded token {}", hex::encode(id.0.0)),
+        TokenType::Shielded(id) => format!("shielded token {}", hex::encode(id.0.0)),
+    }
+}
+
+fn balance_changes(before: &State, after: &State, lines: &mut Vec<String>) {
+    let mut balances = BTreeMap::new();
+    for (token, amount) in before.balance.clone() {
+        balances.entry(token_name(token)).or_insert((0, 0)).0 = amount;
+    }
+    for (token, amount) in after.balance.clone() {
+        balances.entry(token_name(token)).or_insert((0, 0)).1 = amount;
+    }
+    for (name, (old, new)) in balances {
+        if old != new {
+            lines.push(format!("Contract balance for {name}: {old} -> {new}"));
+        }
+    }
+}
+
+fn project_coins(coins: crate::CallCoins<'_>) -> Result<Vec<String>, Refusal> {
+    let mut lines = Vec::new();
+    let mut needs_offer = !coins.actions.is_empty();
+    for (part, effects) in [
+        ("Guaranteed", coins.guaranteed),
+        ("Fallible", coins.fallible),
+    ] {
+        let Some(effects) = effects else { continue };
+        let mut available = BTreeMap::<TokenType, u128>::new();
+        for (domain, amount) in effects.unshielded_mints.clone() {
+            let token = TokenType::Unshielded(coins.address.custom_unshielded_token_type(domain));
+            lines.push(format!("{part} mint: {amount} of {}", token_name(token)));
+            available.insert(token, amount.into());
+        }
+        for (domain, amount) in effects.shielded_mints.clone() {
+            let token = TokenType::Shielded(coins.address.custom_shielded_token_type(domain));
+            lines.push(format!("{part} mint: {amount} of {}", token_name(token)));
+            available.insert(token, amount.into());
+        }
+        for (token, amount) in effects.unshielded_outputs.clone() {
+            lines.push(format!(
+                "{part} payment from contract: {amount} of {}",
+                token_name(token)
+            ));
+            let total = available.entry(token).or_default();
+            *total = total.saturating_add(amount);
+        }
+        for (token, amount) in effects.unshielded_inputs.clone() {
+            lines.push(format!(
+                "{part} payment to contract: {amount} of {}",
+                token_name(token)
+            ));
+            needs_offer |= amount > available.get(&token).copied().unwrap_or_default();
+        }
+        for (ClaimedUnshieldedSpendsKey(token, recipient), amount) in
+            effects.claimed_unshielded_spends.clone()
+        {
+            let destination = match recipient {
+                PublicAddress::Contract(address) if address == coins.address => {
+                    "this contract".into()
+                }
+                PublicAddress::Contract(address) => {
+                    format!("contract {}", hex::encode(address.0.0))
+                }
+                PublicAddress::User(address) => format!("user {}", hex::encode(address.0.0)),
+            };
+            lines.push(format!(
+                "{part} spend claim: {amount} of {} to {destination}",
+                token_name(token)
+            ));
+            needs_offer |= recipient != PublicAddress::Contract(coins.address)
+                || effects.unshielded_inputs.get(&token).map(|value| *value) != Some(amount);
+        }
+        for (kind, count) in [
+            (
+                "shielded coin spends",
+                effects.claimed_shielded_spends.size(),
+            ),
+            (
+                "shielded coin receipts",
+                effects.claimed_shielded_receives.size(),
+            ),
+            ("shielded nullifiers", effects.claimed_nullifiers.size()),
+        ] {
+            if count != 0 {
+                lines.push(format!("{part} claims for {kind}: {count}"));
+                needs_offer = true;
+            }
+        }
+        let calls = effects.claimed_contract_calls.size();
+        if calls != 0 {
+            lines.push(format!("{part} claims for contract calls: {calls}"));
+        }
+    }
+    lines.sort();
+    if needs_offer {
+        return Err(Refusal::Coins(format!(
+            "Project calls pay DUST fees only and cannot supply the required coin inputs or outputs.\n{}",
+            lines.join("\n")
+        )));
+    }
+    Ok(lines)
+}
+
 fn preview_refusal(height: u64, error: Refusal) -> String {
     let reason = match error {
-        Refusal::Assertion(message) => message,
+        Refusal::Assertion(message) | Refusal::Coins(message) => message,
         Refusal::Internal => "Preparation refused.".into(),
     };
     format!("finalized height {height}: {reason}")
@@ -1036,10 +1160,15 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
     })
 }
 
+type State = onchain_runtime::state::ContractState<crate::Db>;
+
+fn decode_state(mut bytes: &[u8]) -> Result<State, String> {
+    serialize::tagged_deserialize(&mut bytes).map_err(|_| "Cannot read the state.".into())
+}
+
 fn public_fields(contract: &Contract, bytes: &[u8]) -> Result<Fields, String> {
     let (_, operation) = contract.first()?;
-    let state: onchain_runtime::state::ContractState<crate::Db> =
-        serialize::tagged_deserialize(&mut &*bytes).map_err(|_| "Cannot read the state.")?;
+    let state = decode_state(bytes)?;
     crate::ledger_fields(&operation.plan, &state.data).map_err(|error| error.to_string())
 }
 
@@ -1104,6 +1233,24 @@ async fn select(
     Ok((identity, Some(prepared)))
 }
 
+fn sync_project(
+    command: &Command,
+    prepared: bool,
+    attach: impl FnOnce(&[u8; 32]) -> Result<(), String>,
+    wait: impl FnOnce() -> Result<(), String>,
+    sync: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if !prepared {
+        return sync();
+    }
+    if !matches!(command, Command::Preview(_)) {
+        let mut seed = [0; 32];
+        seed[31] = 1;
+        attach(&seed)?;
+    }
+    wait()
+}
+
 async fn run_on(
     request: Request,
     host: impl ProjectHost,
@@ -1124,14 +1271,13 @@ async fn run_on(
         .as_ref()
         .map(|prepared| prepared.contract.source())
         .transpose()?;
-    if prepared.is_some() && !matches!(command, Command::Preview(_)) {
-        let mut seed = [0; 32];
-        seed[31] = 1;
-        node.attach_dust_seed(&seed).map_err(node_message)?;
-        wait_for_current_block(&node)?;
-    } else {
-        node.sync().map_err(node_message)?;
-    }
+    sync_project(
+        &command,
+        prepared.is_some(),
+        |seed| node.attach_dust_seed(seed).map_err(node_message),
+        || wait_for_current_block(&node),
+        || node.sync().map(|_| ()).map_err(node_message),
+    )?;
     let live = LiveProject {
         managed,
         source,

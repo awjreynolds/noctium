@@ -484,3 +484,117 @@ fn preview_reports_only_changed_public_fields_or_the_assertion() {
         "finalized height 32: Preparation refused."
     );
 }
+
+#[test]
+fn preview_self_mint_changes_only_the_token_balance() {
+    use base_crypto::hash::HashOutput;
+    use coin_structure::contract::ContractAddress;
+    use onchain_runtime::context::Effects;
+    let address = ContractAddress(HashOutput([2; 32]));
+    let domain = HashOutput([1; 32]);
+    let color = address.custom_unshielded_token_type(domain);
+    let token = TokenType::Unshielded(color);
+    let self_claim = ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(address));
+    let mint = Effects::<crate::Db> {
+        unshielded_mints: [(domain, 17)].into_iter().collect(),
+        unshielded_inputs: [(token, 17)].into_iter().collect(),
+        claimed_unshielded_spends: [(self_claim, 17)].into_iter().collect(),
+        ..Default::default()
+    };
+    let before = State::default();
+    let mut after = before.clone();
+    after.balance = after.balance.insert(token, 17);
+    let mut lines = project_coins(crate::CallCoins {
+        address,
+        actions: &[],
+        guaranteed: Some(&mint),
+        fallible: None,
+    })
+    .ok()
+    .unwrap();
+    balance_changes(&before, &after, &mut lines);
+    let name = format!("unshielded token {}", hex::encode(color.0.0));
+    assert_eq!(
+        lines,
+        [
+            format!("Guaranteed mint: 17 of {name}"),
+            format!("Guaranteed payment to contract: 17 of {name}"),
+            format!("Guaranteed spend claim: 17 of {name} to this contract"),
+            format!("Contract balance for {name}: 0 -> 17"),
+        ]
+    );
+}
+
+#[test]
+fn project_coins_require_external_funding_only_for_uncovered_effects() {
+    use base_crypto::hash::HashOutput;
+    use coin_structure::{
+        coin::{Commitment, Nullifier},
+        contract::ContractAddress,
+    };
+    use onchain_runtime::context::Effects;
+    let address = ContractAddress(HashOutput([2; 32]));
+    let domain = HashOutput([1; 32]);
+    let token = TokenType::Unshielded(address.custom_unshielded_token_type(domain));
+    let check = |guaranteed, fallible| {
+        project_coins(crate::CallCoins {
+            address,
+            actions: &[],
+            guaranteed,
+            fallible,
+        })
+    };
+    let empty = Effects::<crate::Db>::default();
+    let mut credit = empty.clone();
+    credit.unshielded_inputs = [(token, 17)].into_iter().collect();
+    let mut debit = empty.clone();
+    debit.unshielded_outputs = [(token, 17)].into_iter().collect();
+    let mut balanced = credit.clone();
+    balanced.unshielded_outputs = debit.unshielded_outputs.clone();
+    for effects in [&empty, &debit, &balanced] {
+        assert!(check(Some(effects), None).is_ok());
+    }
+    let mut unsupported = [empty.clone(), empty.clone(), empty.clone(), empty.clone()];
+    unsupported[0].claimed_nullifiers = [Nullifier(domain)].into_iter().collect();
+    unsupported[1].claimed_shielded_receives = [Commitment(domain)].into_iter().collect();
+    unsupported[2].claimed_shielded_spends = [Commitment(domain)].into_iter().collect();
+    unsupported[3].claimed_unshielded_spends = [(
+        ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(Default::default())),
+        17,
+    )]
+    .into_iter()
+    .collect();
+    for effects in unsupported.iter().chain([&credit]) {
+        for result in [
+            check(Some(effects), Some(&debit)),
+            check(Some(&debit), Some(effects)),
+        ] {
+            let Err(Refusal::Coins(reason)) = result else {
+                panic!("missing coin refusal")
+            };
+            assert!(reason.contains("cannot supply"));
+        }
+    }
+}
+
+#[test]
+fn preview_waits_for_current_time_without_attaching_a_seed() {
+    for command in [
+        Command::Preview("mint".into()),
+        Command::Call("mint".into()),
+    ] {
+        let mut attached = false;
+        let result = sync_project(
+            &command,
+            true,
+            |_| {
+                attached = true;
+                Ok(())
+            },
+            || Err("old block".into()),
+            || Ok(()),
+        );
+        assert_eq!(result, Err("old block".into()));
+        assert_eq!(attached, matches!(command, Command::Call(_)));
+    }
+}

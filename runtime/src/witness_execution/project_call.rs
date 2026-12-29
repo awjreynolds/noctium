@@ -28,7 +28,7 @@ impl WitnessProvedCall {
 }
 
 impl WitnessProof {
-    pub(crate) fn public_transition(&self) -> Option<(&[u8], &[u8])> {
-        self.prepared.as_ref()?.public_transition()
+    pub(crate) fn prepared_call(&self) -> Option<&PreparedProof> {
+        self.prepared.as_ref()
     }
 }

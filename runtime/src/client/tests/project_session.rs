@@ -1329,18 +1329,24 @@ fn preview_leaves_an_unsettled_session_alone() {
     let directory = p.0.join("journal");
     let swap = p.0.join(".journal.swap");
     fs::create_dir(&swap).unwrap();
-    let before = p.listing();
-    let refused = block_on(session::preview(
-        &p.0,
-        &directory,
-        &"d".repeat(64),
-        "claim",
-        &chain,
-        async |_, _| panic!("prepared during replacement"),
-    ));
-    assert_eq!(
-        refused.err(),
-        Some("Interrupted deployment. Run read first.")
-    );
-    assert!(p.listing() == before);
+    for moved in [false, true] {
+        if moved {
+            fs::rename(&directory, swap.join("previous")).unwrap();
+        }
+        let before = p.listing();
+        let refused = block_on(session::preview(
+            &p.0,
+            &directory,
+            &"d".repeat(64),
+            "claim",
+            &chain,
+            async |_, _| panic!("prepared during replacement"),
+        ));
+        assert_eq!(
+            refused.err(),
+            Some("Interrupted deployment. Run read first.")
+        );
+        assert!(p.listing() == before);
+        assert_eq!(swap.join("previous/state.json").is_file(), moved);
+    }
 }
