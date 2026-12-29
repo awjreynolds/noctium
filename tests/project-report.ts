@@ -423,6 +423,7 @@ function reviewInputs() {
 
 const selected = process.argv.slice(2)
 const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+  memory: () => execFileSync("python3", ["-B", "tests/project-report-memory.py"], { stdio: "inherit" }),
   changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
   for (const name of selected.length ? selected : Object.keys(known)) {
