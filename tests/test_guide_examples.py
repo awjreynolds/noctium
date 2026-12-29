@@ -484,7 +484,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertTrue(REFUSED(result), output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
-            self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
+            self.assertEqual(failures, ["FAIL unit six claims: call input 1 'base': use a UInt from 0 through 255."], output)
             self.assertIn("claim(account=7)", output)
 
 
@@ -638,7 +638,7 @@ def tests : List Test := [
             ("warp 100", "warp 98", "cannot go backwards"),
             ("warp 99", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
             ("refuseDeploy 0", "refuseDeploy 1", "expected deployment refusal"),
-            ("refuseDeploy 0", "refuseDeploy (2 ^ 64)", "input second exceeds limit"),
+            ("refuseDeploy 0", "refuseDeploy (2 ^ 64)", "constructor input 1 'second': use a UInt"),
         ]
         with linked_repository("clock-") as work:
             (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])

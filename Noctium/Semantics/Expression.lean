@@ -772,13 +772,15 @@ theorem Expr.eval_reverseBytes_twice (ctx : EvalContext) (env : EvalEnv)
   simp [Expr.eval]
 
 /-- Check constraints in source order, preserving the first evaluation error. -/
-def runConstraints (ctx : EvalContext) (env : EvalEnv) : List (Expr .bool) → Except String Unit
+def runConstraints (ctx : EvalContext) (env : EvalEnv) (conditions : List (Expr .bool))
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Unit :=
+  match conditions with
   | [] => .ok ()
   | condition :: rest =>
     match condition.eval ctx env with
     | .error message => .error message
-    | .ok false => .error "circuit constraint failed"
-    | .ok true => runConstraints ctx env rest
+    | .ok false => .error (report .constraint)
+    | .ok true => runConstraints ctx env rest report
 
 theorem disclose_evaluation (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan) (value : Expr ty) :
     (Expr.disclose span value).eval ctx env = value.eval ctx env := by

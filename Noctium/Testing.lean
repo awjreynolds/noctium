@@ -115,16 +115,114 @@ private def stateJson (state : LedgerState) : Except String Lean.Json := do
     result := result.setObjVal! name (← treeJson root)
   return result
 
-private def preparationRefusal (reason : String) : Option String :=
-  match reason with
-  | "state map key already present" => some "duplicateKey"
-  | "cannot read the head of an empty List" => some "emptyList"
-  | "Counter subtraction underflow" => some "counterUnderflow"
-  | _ => if reason.startsWith "missing map key in '" then some "missingKey" else none
+private inductive FailureCode where
+  | guardFailed | constraint | duplicateKey | emptyList | counterUnderflow | missingKey
+  | missingTime | unsupported | unavailable (operation : String)
+  | subtraction | castRange | missingInput (name : String)
+  | missingMap | mapType | mapValue | evaluation
+  deriving BEq
 
-private def isRefusal (reason : String) : _root_.Bool :=
-  reason == "state transition guard failed" || reason == "circuit constraint failed" ||
-    (preparationRefusal reason).isSome
+private structure EvaluationFailure where
+  code : FailureCode
+  detail : String
+
+private inductive SourceOperation where
+  | jubjub_pointValid
+  | jubjubFromCoordinates
+  | jubjubMulGenerator
+  | jubjubMul
+  | jubjubAdd
+  | jubjubNeg
+  | hashToCurve
+  | foreign_pointAdd
+  | curveMul
+  | curveMulGenerator
+  | foreign_pointToBytes
+  | foreign_pointFromBytes
+  | transientHash
+  | opaqueBytesCompress
+  | sha512
+  | keccak256
+  | jubjubToBytes32
+  | jubjubFromBytes32
+  | poseidon2
+  deriving Lean.ToJson, Lean.FromJson
+
+private def SourceOperation.label : SourceOperation → String
+  | .jubjub_pointValid => "jubjub.pointValid"
+  | .jubjubFromCoordinates => "jubjubFromCoordinates"
+  | .jubjubMulGenerator => "jubjubMulGenerator"
+  | .jubjubMul => "jubjubMul"
+  | .jubjubAdd => "jubjubAdd"
+  | .jubjubNeg => "jubjubNeg"
+  | .hashToCurve => "hashToCurve"
+  | .foreign_pointAdd => "foreign.pointAdd"
+  | .curveMul => "curveMul"
+  | .curveMulGenerator => "curveMulGenerator"
+  | .foreign_pointToBytes => "foreign.pointToBytes"
+  | .foreign_pointFromBytes => "foreign.pointFromBytes"
+  | .transientHash => "transientHash"
+  | .opaqueBytesCompress => "opaqueBytesCompress"
+  | .sha512 => "sha512"
+  | .keccak256 => "keccak256"
+  | .jubjubToBytes32 => "jubjubToBytes32"
+  | .jubjubFromBytes32 => "jubjubFromBytes32"
+  | .poseidon2 => "poseidon2"
+
+private def unavailable (op : SourceOperation) : Except String α :=
+  .error ("noctium.unavailable:" ++ (Lean.toJson op).compress)
+
+private def unavailableFunction (raw : String) : Option String := do
+  let json ← raw.dropPrefix? "noctium.unavailable:"
+  let value ← (Lean.Json.parse json.toString).toOption
+  let op : SourceOperation ← (Lean.fromJson? value).toOption
+  return op.label
+
+private def encodeIssue (issue : EvaluationIssue) : String :=
+  "noctium.issue:" ++ (Lean.toJson issue).compress
+
+private def decodeIssue (raw : String) : Option EvaluationIssue := do
+  let json ← raw.dropPrefix? "noctium.issue:"
+  let value ← (Lean.Json.parse json.toString).toOption
+  (Lean.fromJson? value).toOption
+
+private def classify (raw : String) : EvaluationFailure := Id.run do
+  if let some issue := decodeIssue raw then
+    let code : FailureCode := match issue with
+      | .guardFailed => .guardFailed
+      | .constraint => .constraint
+      | .duplicateKey => .duplicateKey
+      | .emptyList => .emptyList
+      | .counterUnderflow => .counterUnderflow
+      | .missingTime => .missingTime
+      | .claim => .unavailable "claimContractCall"
+      | .address => .unavailable "readSelf"
+      | .missingInput name => .missingInput name
+      | .missingKey _ => .missingKey
+      | .missingMap _ => .missingMap
+      | .mapType _ => .mapType
+      | .mapValue _ => .mapValue
+    return ⟨code, issue.message⟩
+  let code : FailureCode := match raw with
+    | "unsigned subtraction underflow" => .subtraction
+    | "scalar conversion exceeds unsigned bound" => .castRange
+    | "unsupported record Set key field" | "unsupported mixed FAB field during evaluation" => .unsupported
+    | _ => (unavailableFunction raw).map FailureCode.unavailable |>.getD .evaluation
+  return ⟨code, raw⟩
+
+private def FailureCode.preparation : FailureCode → Option String
+  | .duplicateKey => some "duplicateKey"
+  | .emptyList => some "emptyList"
+  | .counterUnderflow => some "counterUnderflow"
+  | .missingKey => some "missingKey"
+  | _ => none
+
+private def FailureCode.isRefusal (code : FailureCode) : _root_.Bool :=
+  code == .guardFailed || code == .constraint || code.preparation.isSome
+
+private def FailureCode.changed : FailureCode → Lean.Json
+  | .unsupported | .missingTime | .unavailable _ => .null
+  | _ => .bool Bool.true
 
 private def otherValues : Value → List Value
   | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
@@ -206,11 +304,11 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
   let stored := states.flatMap fun (field, state) =>
     starts.map fun (names, inputs) => (names, inputs, state, some field)
   (given ++ stored).filterMap fun (names, inputs, start, state) => (Except.toOption <| show Except String Lean.Json from do
-    let result := call.entry.run ctx inputs start
+    let result := (call.entry.run ctx inputs start encodeIssue).mapError classify
     let (outputs, after) := result.toOption.getD ([], start)
     let refused : Lean.Json := match result with
       | .ok _ => .bool Bool.false
-      | .error reason => if reason.startsWith "unsupported" || reason == "missing execution block time" then .null else .bool Bool.true
+      | .error reason => reason.code.changed
     return Lean.Json.mkObj [
       ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
       ("before", ← stateJson start), ("after", ← stateJson after),
@@ -220,49 +318,36 @@ private inductive CallFailure where
   | evaluator (reason : String)
   | expectation (diagnostic : String)
 
-private def unavailableFunction : String → Option String
-  | "qualified Jubjub point-validation oracle is unavailable" => some "jubjub.pointValid"
-  | "qualified Jubjub coordinate oracle is unavailable" => some "jubjubFromCoordinates"
-  | "qualified Jubjub generator-multiplication oracle is unavailable" => some "jubjubMulGenerator"
-  | "qualified Jubjub multiplication oracle is unavailable" => some "jubjubMul"
-  | "qualified Jubjub addition oracle is unavailable" => some "jubjubAdd"
-  | "qualified Jubjub negation oracle is unavailable" => some "jubjubNeg"
-  | "qualified hash_to_curve oracle is unavailable" => some "hashToCurve"
-  | "qualified foreign point-addition oracle is unavailable" => some "foreign.pointAdd"
-  | "qualified foreign point-multiplication oracle is unavailable" => some "curveMul"
-  | "qualified foreign generator-multiplication oracle is unavailable" => some "curveMulGenerator"
-  | "qualified foreign point-serialization oracle is unavailable" => some "foreign.pointToBytes"
-  | "qualified foreign point-decoding oracle is unavailable" => some "foreign.pointFromBytes"
-  | "qualified transient_hash oracle is unavailable" => some "transientHash"
-  | "qualified Bytes32 persistent-hash oracle is unavailable" => some "persistentHash32"
-  | "qualified FAB Compress oracle is unavailable" => some "opaqueBytesCompress"
-  | "qualified SHA-512 oracle is unavailable" => some "sha512"
-  | "qualified Keccak-256 oracle is unavailable" => some "keccak256"
-  | "qualified Jubjub byte-serialization oracle is unavailable" => some "jubjubToBytes32"
-  | "qualified Jubjub byte-decoding oracle is unavailable" => some "jubjubFromBytes32"
-  | "unsupported test oracle: poseidon2" => some "poseidon2"
-  | "reference evaluator does not execute cross-contract claims" => some "claimContractCall"
-  | "missing execution contract address" => some "readSelf"
-  | _ => none
-
-private def Call.privateFailure (call : Call) (span : SourceSpan) (reason : String) : String := Id.run do
-  let fallback := "private call failed"
+private def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) : String := Id.run do
+  match code with
+  | .guardFailed => return EvaluationIssue.guardFailed.message
+  | .constraint => return EvaluationIssue.constraint.message
+  | .missingInput name => return s!"missing input '{name}'"
+  | .subtraction =>
+    return "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
+  | _ => pure ()
   let some (_, effect) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span)
-    | return fallback
-  match reason, effect with
-  | "unsigned subtraction underflow", _ =>
-    return s!"{fallback}.\nhelp: Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
-  | "scalar conversion exceeds unsigned bound", .writeMap name .. =>
-    return s!"{fallback} writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
+    | return if span == call.entry.circuit.span then
+        "Private input or circuit evaluation failed. Check the declared argument types and circuit expressions."
+      else "Private entry evaluation failed. Check the entry arguments and starting state."
+  match code, effect with
+  | .castRange, .writeMap name .. =>
+    return s!"private call failed writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
   | _, .readMap name .. =>
-    return s!"{fallback} reading map '{name}'.\nhelp: Check the key. A skipped read gives zero. If a missing entry must fail, assert membership before the read. To allow a new key, use 'member' and guard the read with 'when'."
-  | _, _ => return fallback
+    let help := match code with
+      | .missingKey => "Key absent. Check membership with 'member' and guard the read with 'when'."
+      | .missingMap => "Map absent. Initialize the map before this call."
+      | .mapType => "Stored value has the wrong type. Match the declared map value type."
+      | .mapValue => "Invalid stored value. Check the declared range and test setup."
+      | _ => "Check the read condition and key expression against the map declaration."
+    return s!"private call failed reading map '{name}'.\nhelp: {help}"
+  | _, _ => return "Private state operation failed. Check the expression types and starting state."
 
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
-    (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
+    (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
-  let result := call.entry.run ctx call.inputs before
-  if let .error "missing execution block time" := result then
+  let result := (call.entry.run ctx call.inputs before encodeIssue).mapError classify
+  if let .error ⟨.missingTime, _⟩ := result then
     throw s!"missing block time: set the time in seconds with warp before {call.publicAction}"
   match expect result with
   | .ok message =>
@@ -273,7 +358,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
     let record := match result with
-      | .error reason => match preparationRefusal reason with
+      | .error reason => match reason.code.preparation with
         | some kind => record.setObjVal! "preparationRefusal" (.str kind)
         | none => record
       | .ok _ => record
@@ -287,18 +372,14 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
       | .error _ => call.failureSpan ctx before
       | .ok _ => call.entry.span
     if let .error reason := result then
-      if let some name := unavailableFunction reason then
+      if let .unavailable name := reason.code then
         throw s!"source tests do not provide {name}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
     let message := match failure, Disclosure.inputEnvironment call.entry.circuit with
       | .expectation diagnostic, .ok _ => diagnostic
       | .evaluator reason, .ok origins =>
         if origins.all (·.2.isEmpty) then reason
         else match result with
-          | .error "state transition guard failed" => "state transition guard failed"
-          | .error "circuit constraint failed" => "circuit constraint failed"
-          | .error failure =>
-            if call.entry.circuit.inputs.any (fun input => failure == s!"missing input '{input.name}'")
-            then failure else call.privateFailure span failure
+          | .error failure => call.privateFailure span failure.code
           | .ok _ => "private call expectation failed"
       | _, .error _ => "invalid disclosure metadata"
     throw s!"{message}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
@@ -311,7 +392,7 @@ def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
     unless clock == supplied do throw "warp and call context specify different block times"
   let ctx := { ctx with blockTimeSeconds := seconds.orElse fun _ => ctx.blockTimeSeconds }
   let (after, refused, _) ← call.checked ctx before fun result => do
-    (expect result).mapError CallFailure.evaluator
+    (expect (result.mapError (·.detail))).mapError CallFailure.evaluator
     return none
   return (after, refused)
 
@@ -507,7 +588,29 @@ def context : EvalContext := {
   modulus := Field.modulus
   persistentHash32 := fun bytes =>
     pure ((EntryPointHash.sha256Bytes ⟨(bytes.map UInt8.ofNat).toArray⟩).map UInt8.toNat)
-  poseidon2 := fun _ _ _ => .error "unsupported test oracle: poseidon2"
+  poseidon2 := fun _ _ _ => unavailable .poseidon2
+  jubjub := {
+    pointValid := fun _ => unavailable .jubjub_pointValid
+    fromCoordinates := fun _ _ => unavailable .jubjubFromCoordinates
+    mulGenerator := fun _ => unavailable .jubjubMulGenerator
+    mul := fun _ _ => unavailable .jubjubMul
+    add := fun _ _ => unavailable .jubjubAdd
+    neg := fun _ => unavailable .jubjubNeg
+    hashToCurve := fun _ => unavailable .hashToCurve
+  }
+  foreign := {
+    pointAdd := fun _ _ _ => unavailable .foreign_pointAdd
+    pointMul := fun _ _ _ => unavailable .curveMul
+    mulGenerator := fun _ _ => unavailable .curveMulGenerator
+    pointToBytes := fun _ _ => unavailable .foreign_pointToBytes
+    pointFromBytes := fun _ _ => unavailable .foreign_pointFromBytes
+  }
+  transientHash := fun _ => unavailable .transientHash
+  opaqueBytesCompress := fun _ => unavailable .opaqueBytesCompress
+  sha512 := fun _ => unavailable .sha512
+  keccak256 := fun _ => unavailable .keccak256
+  jubjubToBytes32 := fun _ => unavailable .jubjubToBytes32
+  jubjubFromBytes32 := fun _ => unavailable .jubjubFromBytes32
 }
 
 structure Snapshot (contract : Contract) where
@@ -526,42 +629,48 @@ structure Action (contract : Contract) where
 section
 variable {contract : Contract}
 
-private def validateInputs (inputs : EvalEnv) : Except String Unit := do
-  for (name, value) in inputs do
-    let invalid := fun (limit : Nat) => s!"input {name} exceeds limit {limit}"
+private def validateInputs (role : String) (inputs : EvalEnv) : Except String Unit := do
+  for ((name, value), i) in inputs.zipIdx do
+    let site := s!"{role} input {i + 1} '{name}'"
     match value with
-    | .uint limit n => if n > limit then throw (invalid limit)
-    | .native n => if n >= context.modulus then throw (invalid (context.modulus - 1))
+    | .uint limit n => if n > limit then throw s!"{site}: use a UInt from 0 through {limit}."
+    | .native n => if n >= context.modulus then
+        throw s!"{site}: use a Native from 0 through {context.modulus - 1}."
     | .bytes length bytes =>
-      if bytes.length != length then throw s!"input {name} expected {length} bytes"
-      for byte in bytes do
-        if byte > 255 then throw (invalid 255)
+      if bytes.length != length then throw s!"{site}: supply exactly {length} bytes."
+      for (byte, j) in bytes.zipIdx do
+        if byte > 255 then throw s!"{site}, byte {j + 1}: use an integer from 0 through 255."
     | _ => pure ()
 
+private def deployment (contract : Contract) (args wallet : EvalEnv) :
+    Except EvaluationFailure (Snapshot contract) := do
+  let _ ← (contract.validate .source).mapError fun _ => EvaluationFailure.mk .evaluation "invalid contract"
+  (validateInputs "constructor" args).mapError classify
+  (validateInputs "wallet" wallet).mapError classify
+  let state ← ((contract.constructor.getD {}).run context args contract.state encodeIssue).mapError classify
+  return ⟨state, some args, wallet, none⟩
+
 def deployContract (contract : Contract) (args wallet : EvalEnv) :
-    Check (Snapshot contract) := do
-  let _ ← liftM ((contract.validate .source).mapError fun _ => "invalid contract")
-  liftM (validateInputs args)
-  liftM (validateInputs wallet)
-  return ⟨← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
+    Check (Snapshot contract) :=
+  liftM ((deployment contract args wallet).mapError (·.detail))
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
-  match (deployContract contract args wallet).run #[] with
+  match deployment contract args wallet with
   | .ok _ => throw "expected deployment refusal, actual: accepted"
-  | .error "state transition guard failed" =>
+  | .error ⟨.guardFailed, _⟩ =>
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
     updateCalls (·.push ⟨record, fun _ => [], none⟩)
-  | .error reason => throw reason
+  | .error reason => throw reason.detail
 
-private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
+private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (code : FailureCode) :
     Option String := do
   let request := action.request
-  if reason == "state transition guard failed" || reason == "state map key already present" then
+  if code == .guardFailed || code == .duplicateKey then
     let span := request.failureSpan ctx before
     let (_, _, message) ← action.guards.find? fun (l, c, _) => span.line == l && span.column == c
     return message
-  if reason == "circuit constraint failed" then
+  if code == .constraint then
     let conditions := request.entry.circuit.constraints
     guard (conditions.length == action.constraints.length)
     for condition in conditions, message in action.constraints do
@@ -578,7 +687,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
   let some operation := contract.entrypoints.find? (·.name == action.request.entry.name)
     | throw s!"unknown call {action.request.entry.name}"
   let mut inputs := action.request.inputs
-  liftM ((validateInputs inputs).mapError fun reason => s!"{reason}\n  {action.request.publicAction}")
+  liftM ((validateInputs "call" inputs).mapError fun reason => s!"{reason}\n  {action.request.publicAction}")
   for (slot, key) in action.reads do
     let some value := before.wallet.lookup key | throw "missing private state"
     inputs := (slot, value) :: inputs
@@ -589,12 +698,12 @@ private def perform (before : Snapshot contract) (action : Action contract)
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
     | .either, .error reason =>
-      unless isRefusal reason do throw (.evaluator reason)
-      return some ((action.message ctx before.ledger reason).getD reason)
+      unless reason.code.isRefusal do throw (.evaluator reason.detail)
+      return some ((action.message ctx before.ledger reason.code).getD reason.detail)
     | _, .error reason =>
-      let some actual := action.message ctx before.ledger reason <|>
-          (if expected matches .reject _ then preparationRefusal reason else none)
-        | throw (.evaluator reason)
+      let some actual := action.message ctx before.ledger reason.code <|>
+          (if expected matches .reject _ then reason.code.preparation else none)
+        | throw (.evaluator reason.detail)
       let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
@@ -676,25 +785,35 @@ private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
   modify fun state => { state with seconds }
   let mut state := initial
   let mut previous : Option Lean.Json := none
-  for action in calls do
+  for (action, i) in calls.zipIdx do
     state := (← perform state action .either).1
     let some ⟨row, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
     if let some prior := previous then
-      unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption &&
-          (prior.getObjVal? "walletAfter").toOption == (row.getObjVal? "wallet").toOption &&
-          (row.getObjVal? "constructor").toOption.isNone do
-        throw "disconnected replay sequence"
+      let site := s!"Replay step {i + 1} ({action.request.entry.name})"
+      unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption do
+        throw s!"{site}: ledger state changed between calls. Use the preceding snapshot."
+      unless (prior.getObjVal? "walletAfter").toOption == (row.getObjVal? "wallet").toOption do
+        throw s!"{site}: wallet changed between calls. Use the preceding wallet."
+      if (row.getObjVal? "constructor").isOk then
+        throw s!"{site}: second deployment. Deploy once before the sequence."
     previous := some row
 
 private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Except String (String × Check Unit × Option String × SequenceResult) := do
-  unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
-      config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
+  if config.runs == 0 then throw "Sequence runs is zero. Set runs to at least 1."
+  if config.depth == 0 then throw "Sequence depth is zero. Set depth to at least 1."
+  if config.replayRun == 0 then throw "Sequence replayRun starts at 1. Choose a positive run number."
+  if config.replayRun > config.runs then throw "Sequence replayRun exceeds runs. Choose a run from 1 through runs."
   let (initial, { seconds, .. }) ← StateT.run deploy { calls := #[] }
   let names := config.calls.map fun gen => (gen (mkStdGen config.seed)).request.entry.name
   let labels := config.invariants.map Prod.fst
-  unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&
-      labels.all (· != "") do throw "provide distinct named calls and invariants"
+  if names.isEmpty then throw "Sequence calls is empty. Add a call generator."
+  if labels.isEmpty then throw "Sequence invariants is empty. Add an invariant."
+  for (name, i) in names.zipIdx do
+    if (names.take i).contains name then throw s!"Sequence call {i + 1} repeats an entry. Use one generator per entry."
+  for (label, i) in labels.zipIdx do
+    if label.isEmpty then throw s!"Sequence invariant {i + 1} needs a nonempty label."
+    if (labels.take i).contains label then throw s!"Sequence invariant {i + 1} repeats a label. Choose a unique label."
   for name in names do
     unless contract.entrypoints.any (·.name == name) do throw s!"unknown call {name}"
   let generators := names.zip config.calls

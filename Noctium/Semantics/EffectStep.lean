@@ -206,7 +206,7 @@ private def tokenBalanceValue (ctx : EvalContext) (env : EvalEnv)
 /-- Execute one ordered source effect, preserving its environment and exact
 error behavior. The list evaluator below folds this worker from left to right. -/
 def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
-    (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
+    (state : LedgerState) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   let mut env := env
   let mut next := state
   do
@@ -218,10 +218,10 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       env := (destination, Value.pack ty value) :: env
     | .readMap name destination keyTy valueTy key =>
       let key := Value.pack keyTy (← key.eval ctx env)
-      let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-      let some raw := entries.lookup key | throw s!"missing map key in '{name}'"
-      let some value := raw.as valueTy | throw s!"state map value type mismatch '{name}'"
-      if !canonical ctx valueTy value then throw s!"noncanonical state map value '{name}'"
+      let some entries := next.maps.lookup name | throw (report (.missingMap name))
+      let some raw := entries.lookup key | throw (report (.missingKey name))
+      let some value := raw.as valueTy | throw (report (.mapType name))
+      if !canonical ctx valueTy value then throw (report (.mapValue name))
       env := (destination, Value.pack valueTy value) :: env
     | .readMember name destination keyTy valueTy key =>
       let key := Value.pack keyTy (← key.eval ctx env)
@@ -233,11 +233,11 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
           throw s!"noncanonical state map entry '{name}'"
       env := (destination, Value.bool (entries.lookup key).isSome) :: env
     | .readContractAddress destination =>
-      env := (destination, ← contractAddressValue ctx) :: env
+      env := (destination, ← contractAddressValue ctx report) :: env
     | .require condition =>
-      if !(← condition.eval ctx env) then throw "state transition guard failed"
+      if !(← condition.eval ctx env) then throw (report .guardFailed)
     | .claimContractCall .. =>
-      throw "reference evaluator does not execute cross-contract claims"
+      throw (report .claim)
     | .claimShielded kind digest =>
       next ← claimShielded ctx env next kind digest
     | .shielded action nonce color amount address =>
@@ -262,7 +262,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .readTokenBalance destination color isUnshielded query =>
       env := (destination, ← tokenBalanceValue ctx env color isUnshielded query) :: env
     | .blockTimeCompare destination before deadline =>
-      env := (destination, ← blockTimeResult ctx env before deadline) :: env
+      env := (destination, ← blockTimeResult ctx env before deadline report) :: env
     | .writeCell name ty value =>
       let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
       if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
@@ -278,7 +278,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .requireAbsent name keyTy key =>
       let key := Value.pack keyTy (← key.eval ctx env)
       let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-      if (entries.lookup key).isSome then throw "state map key already present"
+      if (entries.lookup key).isSome then throw (report .duplicateKey)
     | .readPath name destination keys ty => do
       let evaluated ← evaluatePath ctx env keys
       let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
@@ -362,7 +362,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
       let current ← counterValueAt ctx root evaluated
       let amount ← amount.eval ctx env
-      let value ← adjustCounter current amount subtract
+      let value ← adjustCounter current amount subtract report
       let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
         | throw s!"nested Counter parent is missing or not a map '{name}'"
       next := {next with trees := updateAssoc name updated next.trees}
@@ -383,7 +383,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       let evaluated ← evaluatePath ctx env keys
       let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
       let entries ← listPayloadAt root evaluated
-      let some leaves := entries.head? | throw "cannot read the head of an empty List"
+      let some leaves := entries.head? | throw (report .emptyList)
       env := env ++ (← checkedRecordBindings ctx destinations leaves
         "List head record field count or type mismatch" "noncanonical List record field")
     | .listPushFront name keys _type values => do
@@ -611,8 +611,8 @@ theorem runEffectWithEnv_numberedInsert_fresh
 ordered read environment for expressions evaluated after the effects. Returning
 an error never exposes that tentative state. -/
 def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
-    (state : LedgerState) : Except String (EvalEnv × LedgerState) :=
-  effects.foldlM (fun frame effect => runEffectWithEnv ctx effect frame.1 frame.2)
+    (state : LedgerState) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) :=
+  effects.foldlM (fun frame effect => runEffectWithEnv ctx effect frame.1 frame.2 report)
     (env, state)
 
 theorem runEffectsWithEnv_singleton (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
@@ -675,9 +675,9 @@ theorem runEffectsWithEnv_same_claim_twice (ctx : EvalContext) (after : List Eff
       secondValue (by simp)
 
 def runGuardedActiveEffect (ctx : EvalContext)
-    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) (report : EvaluationIssue → String := EvaluationIssue.message) :
     Except String (EvalEnv × LedgerState) :=
-  runEffectWithEnv ctx effect env state
+  runEffectWithEnv ctx effect env state report
 
 /-- The guarded runner and the unguarded runner give one active effect the same meaning. This does
 not cover an effect whose guard is false, or a list of effects. -/
@@ -688,7 +688,7 @@ theorem runGuardedActiveEffect_eq_runEffectsWithEnv (ctx : EvalContext) (env : E
 
 def runGuardedEffectStep (ctx : EvalContext)
     (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect)
-    (guard : Option (Expr .bool)) : Except String (EvalEnv × LedgerState) := do
+    (guard : Option (Expr .bool)) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   let mut env := initialEnv
   let mut next := initialState
   if guard.isSome then
@@ -719,7 +719,7 @@ def runGuardedEffectStep (ctx : EvalContext)
     | some condition => condition.eval ctx env
     | _ => pure true
   if active then
-    let (updatedEnv, updatedState) ← runGuardedActiveEffect ctx env next effect
+    let (updatedEnv, updatedState) ← runGuardedActiveEffect ctx env next effect report
     env := updatedEnv
     next := updatedState
   else

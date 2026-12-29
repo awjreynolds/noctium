@@ -1,6 +1,6 @@
 # Test a sequence of claims
 
-Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base exceeds limit 255`, followed by `claim(account=7)`. Keep real secrets out of tests.
+Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `call input 1 'base': use a UInt from 0 through 255.`, followed by `claim(account=7)`. Keep real secrets out of tests.
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 

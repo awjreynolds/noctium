@@ -241,8 +241,30 @@ def defaultBindings (destinations : List (String × Ty)) : Except String EvalEnv
   destinations.mapM fun (destination, ty) => do
     pure (destination, ← defaultValue ty)
 
-def contractAddressValue (ctx : EvalContext) : Except String Value := do
-  let some address := ctx.ownContractAddress | throw "missing execution contract address"
+inductive EvaluationIssue where
+  | guardFailed | constraint | duplicateKey | emptyList | counterUnderflow
+  | missingTime | claim | address
+  | missingKey (name : String) | missingMap (name : String)
+  | mapType (name : String) | mapValue (name : String) | missingInput (name : String)
+  deriving BEq, Lean.ToJson, Lean.FromJson
+
+def EvaluationIssue.message : EvaluationIssue → String
+  | .guardFailed => "state transition guard failed"
+  | .constraint => "circuit constraint failed"
+  | .duplicateKey => "state map key already present"
+  | .emptyList => "cannot read the head of an empty List"
+  | .counterUnderflow => "Counter subtraction underflow"
+  | .missingTime => "missing execution block time"
+  | .claim => "reference evaluator does not execute cross-contract claims"
+  | .address => "missing execution contract address"
+  | .missingKey name => s!"missing map key in '{name}'"
+  | .missingMap name => s!"missing state map '{name}'"
+  | .mapType name => s!"state map value type mismatch '{name}'"
+  | .mapValue name => s!"noncanonical state map value '{name}'"
+  | .missingInput name => s!"missing input '{name}'"
+
+def contractAddressValue (ctx : EvalContext) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Value := do
+  let some address := ctx.ownContractAddress | throw (report .address)
   unless address.length == 32 && address.all (· < 256) do
     throw "invalid execution contract address"
   pure (.bytes 32 address)

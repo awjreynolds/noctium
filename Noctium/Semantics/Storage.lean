@@ -196,10 +196,10 @@ def counterLessThanValue (ctx : EvalContext) (env : EvalEnv) (state : LedgerStat
   let value ← counterValueAt ctx root evaluated
   pure (.bool (value < limit))
 
-def adjustCounter (current amount : Nat) (subtract : Bool) : Except String Nat := do
+def adjustCounter (current amount : Nat) (subtract : Bool) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Nat := do
   let maximum := 2 ^ 64 - 1
   if subtract then
-    if current < amount then throw "Counter subtraction underflow"
+    if current < amount then throw (report .counterUnderflow)
     pure (current - amount)
   else
     if current > maximum - amount then throw "Counter addition overflow"
@@ -212,8 +212,8 @@ def listPayloadAt (root : LedgerValue) (keys : List Value) :
   pure entries
 
 def blockTimeResult (ctx : EvalContext) (env : EvalEnv) (before : Bool)
-    (deadline : Expr (.uint (2 ^ 64 - 1))) : Except String Value := do
-  let some time := ctx.blockTimeSeconds | throw "missing execution block time"
+    (deadline : Expr (.uint (2 ^ 64 - 1))) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String Value := do
+  let some time := ctx.blockTimeSeconds | throw (report .missingTime)
   unless time < 2 ^ 64 do throw "block time exceeds u64"
   let seconds ← deadline.eval ctx env
   unless seconds < 2 ^ 64 do throw "block time deadline exceeds u64"

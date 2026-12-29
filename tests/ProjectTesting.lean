@@ -85,33 +85,36 @@ private def missingFunction (ctx : Noctium.EvalContext) : String :=
   failure (unit "missing function" (discard (request.check ctx {} fun result => discard result)))
 
 #guard missingFunction context == "source tests do not provide poseidon2\n  pay(amount=7) at Contract.lean:12:5"
-#guard missingFunction ctx == "private call failed\n  pay(amount=7) at Contract.lean:12:5"
+#guard missingFunction ctx == "Private state operation failed. Check the expression types and starting state.\n  pay(amount=7) at Contract.lean:12:5"
+
+private def oracleFailure (result : Except String α) : String :=
+  match result with
+  | .ok _ => "unexpected success"
+  | .error reason => missingFunction {ctx with poseidon2 := fun _ _ _ => .error reason}
 
 #guard [
-  ("qualified Jubjub point-validation oracle is unavailable", "jubjub.pointValid"),
-  ("qualified Jubjub coordinate oracle is unavailable", "jubjubFromCoordinates"),
-  ("qualified Jubjub generator-multiplication oracle is unavailable", "jubjubMulGenerator"),
-  ("qualified Jubjub multiplication oracle is unavailable", "jubjubMul"),
-  ("qualified Jubjub addition oracle is unavailable", "jubjubAdd"),
-  ("qualified Jubjub negation oracle is unavailable", "jubjubNeg"),
-  ("qualified hash_to_curve oracle is unavailable", "hashToCurve"),
-  ("qualified foreign point-addition oracle is unavailable", "foreign.pointAdd"),
-  ("qualified foreign point-multiplication oracle is unavailable", "curveMul"),
-  ("qualified foreign generator-multiplication oracle is unavailable", "curveMulGenerator"),
-  ("qualified foreign point-serialization oracle is unavailable", "foreign.pointToBytes"),
-  ("qualified foreign point-decoding oracle is unavailable", "foreign.pointFromBytes"),
-  ("qualified transient_hash oracle is unavailable", "transientHash"),
-  ("qualified Bytes32 persistent-hash oracle is unavailable", "persistentHash32"),
-  ("qualified FAB Compress oracle is unavailable", "opaqueBytesCompress"),
-  ("qualified SHA-512 oracle is unavailable", "sha512"),
-  ("qualified Keccak-256 oracle is unavailable", "keccak256"),
-  ("qualified Jubjub byte-serialization oracle is unavailable", "jubjubToBytes32"),
-  ("qualified Jubjub byte-decoding oracle is unavailable", "jubjubFromBytes32"),
-  ("unsupported test oracle: poseidon2", "poseidon2"),
-  ("reference evaluator does not execute cross-contract claims", "claimContractCall"),
-  ("missing execution contract address", "readSelf")].all fun (reason, name) =>
-    missingFunction {ctx with poseidon2 := fun _ _ _ => .error reason} ==
-      s!"source tests do not provide {name}\n  pay(amount=7) at Contract.lean:12:5"
+  (oracleFailure (context.jubjub.pointValid (0, 0)), "jubjub.pointValid"),
+  (oracleFailure (context.jubjub.fromCoordinates 0 0), "jubjubFromCoordinates"),
+  (oracleFailure (context.jubjub.mulGenerator 0), "jubjubMulGenerator"),
+  (oracleFailure (context.jubjub.mul (0, 0) 0), "jubjubMul"),
+  (oracleFailure (context.jubjub.add (0, 0) (0, 0)), "jubjubAdd"),
+  (oracleFailure (context.jubjub.neg (0, 0)), "jubjubNeg"),
+  (oracleFailure (context.jubjub.hashToCurve []), "hashToCurve"),
+  (oracleFailure (context.foreign.pointAdd .secp256k1 .identity .identity), "foreign.pointAdd"),
+  (oracleFailure (context.foreign.pointMul .secp256k1 .identity 0), "curveMul"),
+  (oracleFailure (context.foreign.mulGenerator .secp256k1 0), "curveMulGenerator"),
+  (oracleFailure (context.foreign.pointToBytes .secp256k1 .identity), "foreign.pointToBytes"),
+  (oracleFailure (context.foreign.pointFromBytes .secp256k1 []), "foreign.pointFromBytes"),
+  (oracleFailure (context.transientHash []), "transientHash"),
+  (oracleFailure (context.opaqueBytesCompress []), "opaqueBytesCompress"),
+  (oracleFailure (context.sha512 []), "sha512"),
+  (oracleFailure (context.keccak256 []), "keccak256"),
+  (oracleFailure (context.jubjubToBytes32 (0, 0)), "jubjubToBytes32"),
+  (oracleFailure (context.jubjubFromBytes32 []), "jubjubFromBytes32"),
+  (oracleFailure (context.poseidon2 0 0 0), "poseidon2")].all fun (message, name) =>
+    message == s!"source tests do not provide {name}\n  pay(amount=7) at Contract.lean:12:5"
+
+#guard oracleFailure (α := Nat) (.error "state transition guard failed") == missingFunction ctx
 
 private def replayOrder : Check Unit := do
   for n in [7, 3, 8] do
@@ -175,12 +178,20 @@ private def broken := trial { generated with invariants := generated.invariants 
         ((row.getObjVal? "after").bind (·.getObjValAs? String "price")).toOption)) ==
         [(some "start", some "8"), (some "finish", some "9")]
 
-#guard failure (trial { generated with depth := 0 }) == "invalid sequence bounds or replay run"
-#guard failure (trial { generated with replayRun := 7 }) == "invalid sequence bounds or replay run"
+#guard failure (trial { generated with runs := 0 }) == "Sequence runs is zero. Set runs to at least 1."
+#guard failure (trial { generated with replayRun := 0 }) ==
+  "Sequence replayRun starts at 1. Choose a positive run number."
+#guard failure (trial { generated with calls := [] }) == "Sequence calls is empty. Add a call generator."
+#guard failure (trial { generated with invariants := [("", fun _ => true)] }) ==
+  "Sequence invariant 1 needs a nonempty label."
+#guard failure (trial { generated with invariants := [("a", fun _ => true), ("a", fun _ => true)] }) ==
+  "Sequence invariant 2 repeats a label. Choose a unique label."
+#guard failure (trial { generated with depth := 0 }) == "Sequence depth is zero. Set depth to at least 1."
+#guard failure (trial { generated with replayRun := 7 }) == "Sequence replayRun exceeds runs. Choose a run from 1 through runs."
 #guard failure (trial { generated with invariants := [] }) ==
-  "provide distinct named calls and invariants"
+  "Sequence invariants is empty. Add an invariant."
 #guard failure (trial { generated with calls := generated.calls ++ generated.calls }) ==
-  "provide distinct named calls and invariants"
+  "Sequence call 3 repeats an entry. Use one generator per entry."
 #guard failure (trial { generated with calls := [fun _ => {finish with request := sample}] }) == "unknown call pay"
 #guard failure (trial { generated with calls := [fun _ => {start 7 with request := {(start 7).request with inputs := [("secret", .native 73)]}}] }) ==
   "evaluation failed at start(): missing input 'amount'\n  start() at Contract.lean:2:1"
@@ -189,6 +200,14 @@ private def broken := trial { generated with invariants := generated.invariants 
   "steps (seed 42) source: 6 sequences of length 8, 15 accepted, 33 refused, replay run 2"
 #guard failure (trial { generated with calls := [fun _ => finish] }) ==
   "6 sequences of length 8, 0 accepted, 48 refused, never accepted: finish"
+#guard failure (trial { generated with runs := 0 }) == "Sequence runs is zero. Set runs to at least 1."
+#guard failure (trial { generated with replayRun := 0 }) ==
+  "Sequence replayRun starts at 1. Choose a positive run number."
+#guard failure (trial { generated with calls := [] }) == "Sequence calls is empty. Add a call generator."
+#guard failure (trial { generated with invariants := [("", fun _ => true)] }) ==
+  "Sequence invariant 1 needs a nonempty label."
+#guard failure (trial { generated with invariants := [("a", fun _ => true), ("a", fun _ => true)] }) ==
+  "Sequence invariant 2 repeats a label. Choose a unique label."
 #guard failure (trial { generated with depth := 1, calls :=
     [fun _ => start 7, fun _ => finish] }) ==
   "6 sequences of length 1, 4 accepted, 2 refused, never accepted: finish"
@@ -283,7 +302,7 @@ private def firstFailure (action : Action Reward) (expected : Option String := n
     | none => discard (call initial action)
     | some message => discard (refuse initial message action))
 
-#guard (firstFailure (claim 300)).contains "input base exceeds limit 255"
+#guard (firstFailure (claim 300)).contains "call input 1 'base': use a UInt from 0 through 255."
 #guard (firstFailure (claim 99)).contains "unexpected refusal: reserve too low"
 #guard (firstFailure (claim 0)).contains "unexpected refusal: empty base"
 #guard (firstFailure (claim 99) (some "typo")).contains "expected refusal: typo, actual: reserve too low"
@@ -293,12 +312,12 @@ private def firstFailure (action : Action Reward) (expected : Option String := n
   seed := 1, runs := 1, depth := 1
   calls := [fun _ => claim 300]
   invariants := [("unused", fun _ => Bool.true)]
-})).contains "input base exceeds limit 255"
+})).contains "call input 1 'base': use a UInt from 0 through 255."
 
 #guard (failure (unit "constructor range" (discard
-  (deployContract Reward [("limit", .uint 255 300)] [])))) == "input limit exceeds limit 255"
+  (deployContract Reward [("limit", .uint 255 300)] [])))) == "constructor input 1 'limit': use a UInt from 0 through 255."
 #guard (failure (unit "wallet range" (discard
-  (deployContract Reward [] [("key", .bytes 1 [256])])))) == "input key exceeds limit 255"
+  (deployContract Reward [] [("key", .bytes 1 [256])])))) == "wallet input 1 'key', byte 1: use an integer from 0 through 255."
 
 noctium_circuit lockInputs where
   private pin : UInt 8
@@ -338,7 +357,7 @@ private def lockFailure (action : Action Locks) : String :=
 private def bytes := List.replicate 32 73
 
 #guard (lockFailure (Locks.unchecked 73 73 bytes Bool.false 2 10)).contains
-  "A skipped read gives zero. If a missing entry must fail, assert membership before the read."
+  "Key absent. Check membership with 'member' and guard the read with 'when'."
 #guard (unit "missing account stays refused" do
   discard (refuse (← Locks.deploy) "unknown account" (Locks.checked 73 73 bytes Bool.false 2 10))).result.isOk
 
@@ -347,13 +366,13 @@ private def bytes := List.replicate 32 73
 #guard (lockFailure (Locks.debit 73 73 bytes Bool.false 2 65537)).contains "Check the cast range."
 
 #guard lockFailure (Locks.denied 300 73 bytes Bool.false 2 10) ==
-  "input pin exceeds limit 255\n  denied(account=2, now=10)"
+  "call input 1 'pin': use a UInt from 0 through 255.\n  denied(account=2, now=10)"
 #guard lockFailure (Locks.denied 73 (2^256) bytes Bool.false 2 10) ==
-  s!"input nonce exceeds limit {Noctium.Testing.context.modulus - 1}\n  denied(account=2, now=10)"
+  s!"call input 2 'nonce': use a Native from 0 through {Noctium.Testing.context.modulus - 1}.\n  denied(account=2, now=10)"
 #guard lockFailure (Locks.denied 73 73 (List.replicate 32 300) Bool.false 2 10) ==
-  "input key exceeds limit 255\n  denied(account=2, now=10)"
+  "call input 3 'key', byte 1: use an integer from 0 through 255.\n  denied(account=2, now=10)"
 #guard lockFailure (Locks.denied 73 73 [73] Bool.false 2 10) ==
-  "input key expected 32 bytes\n  denied(account=2, now=10)"
+  "call input 3 'key': supply exactly 32 bytes.\n  denied(account=2, now=10)"
 #guard (lockFailure (Locks.denied 73 73 bytes Bool.false 2 10)).contains
   "unexpected refusal: denied (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.\n  denied(account=2, now=10) at"
 
@@ -367,7 +386,7 @@ private def bytes := List.replicate 32 73
     let changed : Action contract :=
       {action with request := {action.request with «entry» := op}}
     discard (refuse initial "denied" changed)) ==
-    "input pin exceeds limit 255\n  denied(account=2, now=10)"
+    "call input 1 'pin': use a UInt from 0 through 255.\n  denied(account=2, now=10)"
 
 noctium_circuit pingInputs where
   private amount : UInt 8
