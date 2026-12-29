@@ -153,6 +153,7 @@ def save_short(env, result, folder, args):
     (folder / f"{result['name']}.json").write_text(
         json.dumps({"fault": args.fault, "calls": kept}, indent=1) + "\n"
     )
+    random.clear([short])
     print(f"{result['name']}: {random.failure(result)}\n  {len(choices)} choices\n{text}")
     print("\n".join(short.get("messages", [])))
 
