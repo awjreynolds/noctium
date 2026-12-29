@@ -41,6 +41,13 @@ CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
 RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
+APPROVED = {
+    ("runtime/examples/hostile_wires/planting.rs", "stand-in"): (
+        2,
+        "MockProver evaluates the gates, lookups and copies of the unchanged pinned circuit on "
+        "chosen cell values. It makes no proof and stands in for nothing.",
+    ),
+}
 COUPLING = {
     "wrong-import": "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
     "stale-import-exception": f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
@@ -228,6 +235,16 @@ def listed(text: str) -> Counter[str]:
     return total
 
 
+def approved(base_list: str, now_list: str) -> Counter[str]:
+    """Return the hits of each rule that APPROVED allows and the merge base does not list yet."""
+    before, now = json.loads(base_list), json.loads(now_list)
+    total: Counter[str] = Counter()
+    for (path, rule), (count, _) in APPROVED.items():
+        found = min(count, now.get(path, {}).get(rule, 0))
+        total[rule] += max(0, found - before.get(path, {}).get(rule, 0))
+    return total
+
+
 def divided_files(root: Path) -> dict[str, list[str]]:
     """Return the parts of each divided file, by the file that they come from."""
     return json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
@@ -261,6 +278,7 @@ def raised(root: Path, base: str) -> list[str]:
     old_check = output(["git", "show", f"{start}:{CHECK}"], root, (0,))
     now_list = (root / KNOWN).read_text()
     now = listed(now_list)
+    before += approved(base_list, now_list)
     if not (root / LIST).exists():
         problems = []
     else:

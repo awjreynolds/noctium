@@ -346,6 +346,27 @@ class UnrunLeanTests(unittest.TestCase):
                 found = check.misplaced(self.root, {source: (script, "--kernel")})
                 self.assertEqual(found, [f"{source}: {reason}"] if reason else [])
 
+    def test_a_local_file_whose_script_takes_no_option(self):
+        source, script = "tests/Slow.lean", "scripts/replay.sh"
+        workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
+        good = {
+            ".github/workflows/ci.yml": workflow % "lake build",
+            script: f"lean {source}\n",
+            check.EVIDENCE: 'bash "$P/replay.sh"\n',
+        }
+        for changed, reason in [
+            ({}, None),
+            ({check.EVIDENCE: 'bash "$P/other-replay.sh"\n'}, f"no evidence step runs {script}"),
+            ({".github/workflows/ci.yml": workflow % f"bash {script}"}, f"a workflow runs {script}"),
+        ]:
+            with self.subTest(reason=reason):
+                for name, text in (good | changed).items():
+                    path = self.root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text)
+                found = check.misplaced(self.root, {source: (script, "")})
+                self.assertEqual(found, [f"{source}: {reason}"] if reason else [])
+
     def test_every_local_file_of_this_repository_stays_local(self):
         self.assertEqual(check.misplaced(check.ROOT, check.LOCAL), [])
 

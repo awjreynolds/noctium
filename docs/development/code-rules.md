@@ -192,7 +192,7 @@ Keep an exception on the function with `#[expect(clippy::too_many_lines, reason 
 
 ## Known hits
 
-`scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter.
+`scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter. One entry came later: `runtime/examples/hostile_wires/planting.rs` uses `MockProver`. It evaluates the gates, lookups and copies of the unchanged pinned circuit on chosen cell values. It makes no proof and stands in for nothing.
 
 - A new hit fails, with its place and what to do.
 - A repaired hit must leave the list. Run the command with `--update`. That never raises a number.

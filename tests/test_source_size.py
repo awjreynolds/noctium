@@ -229,5 +229,28 @@ class MergeBase(unittest.TestCase):
         self.assertEqual(self.raised({"a.rs": 90_000}), "")
 
 
+class ApprovedHits(unittest.TestCase):
+    """An approved hit allows one file, one rule and one count until the merge base lists it."""
+
+    FILE, RULE = "runtime/examples/hostile_wires/planting.rs", "stand-in"
+
+    def test_only_the_constraint_check_is_approved(self):
+        counts = {key: count for key, (count, _) in CHECK["APPROVED"].items()}
+        self.assertEqual(counts, {(self.FILE, self.RULE): 2})
+
+    def test_the_allowance(self):
+        for title, before, now, count in [
+            ("the new entry", {}, {self.FILE: {self.RULE: 2}}, 2),
+            ("no more than its count", {}, {self.FILE: {self.RULE: 5}}, 2),
+            ("one of the two", {}, {self.FILE: {self.RULE: 1}}, 1),
+            ("another file", {}, {"runtime/examples/other.rs": {self.RULE: 2}}, 0),
+            ("another rule", {}, {self.FILE: {"panic": 2}}, 0),
+            ("in the merge base", {self.FILE: {self.RULE: 2}}, {self.FILE: {self.RULE: 2}}, 0),
+        ]:
+            with self.subTest(title):
+                allowed = CHECK["approved"](json.dumps(before), json.dumps(now))
+                self.assertEqual(allowed[self.RULE], count)
+
+
 if __name__ == "__main__":
     unittest.main()

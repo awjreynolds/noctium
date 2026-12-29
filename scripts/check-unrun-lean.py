@@ -83,6 +83,7 @@ LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in 
     "tests/EitherKey/ControlKernel.lean", "tests/EitherKey/ControlRules.lean",
     "tests/EitherKey/LeakRules.lean", "tests/EitherKeyBlind/Kernel.lean",
     "tests/EitherKeyBlind/View.lean", "tests/EitherKeyBlind/Proof.lean")}
+LOCAL["tests/EitherKey/Hostile.lean"] = ("scripts/proofs/replay-either-key-hostile.sh", "")
 EVIDENCE = "scripts/evidence-steps.sh"
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
@@ -246,13 +247,16 @@ def misplaced(root: Path, local: dict[str, tuple[str, str]]) -> list[str]:
     evidence = (root / EVIDENCE).read_text()
     found = []
     for source, (script, option) in local.items():
-        call = re.compile(re.escape(Path(script).name) + r"[\"']?\s+" + re.escape(option) + r"\b")
+        name = re.escape(Path(script).name)
+        call = re.compile(name + r"[\"']?\s+" + re.escape(option) + r"\b" if option
+                          else r"\bbash\s+[\"']?(?:\S*/)?" + name + r"(?![\w.-])")
+        named = f"passes {option} to {script}" if option else f"runs {script}"
         if source not in SOURCE.findall(COMMENT.sub("", (root / script).read_text())):
             found.append(f"{source}: {script} does not name it")
         if not call.search(COMMENT.sub("", evidence)):
-            found.append(f"{source}: no evidence step passes {option} to {script}")
+            found.append(f"{source}: no evidence step {named}")
         if any(call.search(COMMENT.sub("", text)) for text in hosted):
-            found.append(f"{source}: a workflow passes {option} to {script}")
+            found.append(f"{source}: a workflow {named}")
     return found
 
 
@@ -464,7 +468,7 @@ def preflight(root: Path, graph: dict[str, dict[str, str]]) -> dict[str, dict]:
 def separate_jobs(names: set[str]) -> dict[str, str]:
     """Name the job of each given file that this check cannot compile."""
     jobs = {name: job for name, (job, _) in PREPARED.items()}
-    jobs |= {name: f"local evidence, {script} {option}"
+    jobs |= {name: f"local evidence, {script} {option}".rstrip()
              for name, (script, option) in LOCAL.items()}
     return {name: jobs.get(name, EXERCISE_JOB)
             for name in names if name in jobs or name.startswith(EXERCISES)}

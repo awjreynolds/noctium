@@ -1,5 +1,5 @@
 {
-".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61890, "swallowed-error": 6},
+".github/workflows/ci.yml": {"comment": 5, "oversized-file": 61915, "swallowed-error": 6},
 ".github/workflows/conformance.yml": {"comment": 2},
 ".github/workflows/foundation-source-evidence.yml": {"comment": 2},
 ".github/workflows/links.yml": {"comment": 1},
@@ -398,6 +398,7 @@
 "proofs/ShippedOperations.lean": {"private-doc": 2},
 "runtime/examples/browser_localnet_provider.rs": {"comment": 1},
 "runtime/examples/confidential_token_localnet/token.rs": {"comment": 1},
+"runtime/examples/hostile_wires/planting.rs": {"stand-in": 2},
 "runtime/examples/native_client.rs": {"comment": 1, "private-doc": 1, "swallowed-error": 1},
 "runtime/examples/pair_audit/mod.rs": {"comment": 13, "unrun-test": 6},
 "runtime/examples/private_claim_replay.rs": {"comment": 1},
