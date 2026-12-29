@@ -7,8 +7,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/divided_inputs.py"))
-USERS = ("pair-provider", "scalar-compiler-agreement", "scalar-general", "scalar-pending-lookup",
-         "scalar-source-reconstruction", "scalar-staged-refusal")
+USERS = ("pair-provider", "pair-registration", "scalar-compiler-agreement", "scalar-general",
+         "scalar-pending-lookup", "scalar-registration", "scalar-source-reconstruction", "scalar-staged-refusal")
 
 
 class DividedInputs(unittest.TestCase):
@@ -33,7 +33,7 @@ class DividedInputs(unittest.TestCase):
             check = checker["check_inputs"]
             check.__globals__["PARTS"] = {"check_parts": self.refuse}
             arguments = (ROOT, None)[:check.__code__.co_argcount]
-            with self.subTest(name), self.assertRaisesRegex(ValueError, "called with .*Semantics.lean"):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "called with .*(Semantics|Zkir).lean"):
                 check(*arguments)
 
     @staticmethod
