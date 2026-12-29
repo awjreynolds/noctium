@@ -356,6 +356,19 @@ private def lockFailure (action : Action Locks) : String :=
 
 private def bytes := List.replicate 32 73
 
+private def mapSetupFailure (state : Noctium.LedgerState) : String :=
+  let action := Locks.unchecked 173 3567190281 (List.replicate 32 173) Bool.false 2 10
+  failure (unit "map setup" do
+    let initial ← Locks.deploy
+    discard (call {initial with ledger := state} action))
+
+#guard (mapSetupFailure {}).contains "Map absent. Initialize the map before this call."
+#guard (mapSetupFailure {maps := [("lockedUntil", [(.uint 255 2, .native 3567190281)])]}).contains
+  "Stored value has the wrong type."
+#guard (mapSetupFailure {maps := [("lockedUntil", [(.uint 255 2, .uint (2^32-1) (2^32))])]}).contains
+  "Invalid stored value."
+#guard !(mapSetupFailure {}).contains "3567190281" && !(mapSetupFailure {}).contains "173"
+
 #guard (lockFailure (Locks.unchecked 73 73 bytes Bool.false 2 10)).contains
   "Key absent. Check membership with 'member' and guard the read with 'when'."
 #guard (unit "missing account stays refused" do
