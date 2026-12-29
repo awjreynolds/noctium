@@ -27,6 +27,7 @@ def generator := Value.jubjubPoint
 def invalidPoint := "invalid or unavailable native Jubjub point"
 
 def decodePoint (revision operation response : String) : Except String (List Nat) := do
+  if operation == "point" && response == revision ++ " point invalid" then return []
   let [pin, op, x, y] := response.splitOn " " | throw invalidPoint
   unless pin == revision && op == operation do throw invalidPoint
   [x, y].mapM fun field => do
@@ -35,7 +36,9 @@ def decodePoint (revision operation response : String) : Except String (List Nat
     return n
 
 private def point (table : Table) (op : String) (fields : List Nat) : Except String (Nat × Nat) := do
-  let [x, y] ← lookup table op fields | throw invalidPoint
+  let result ← lookup table op fields
+  if result.isEmpty && op == "point" then throw "no such point"
+  let [x, y] := result | throw invalidPoint
   return (x, y)
 
 def oracle (table : Table) : JubjubOracle := {

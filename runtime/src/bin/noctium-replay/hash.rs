@@ -1,5 +1,5 @@
 #[path = "point.rs"]
-mod point;
+pub(super) mod point;
 use anyhow::{Result, ensure};
 use noctium_runtime::{MAX_TRANSIENT_HASH_FIELDS, canonical_field, field_decimal};
 use transient_crypto::{curve::Fr, hash::transient_hash};

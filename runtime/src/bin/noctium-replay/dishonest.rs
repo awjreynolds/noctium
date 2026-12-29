@@ -37,6 +37,7 @@ impl Change {
             before: self.before.clone(),
             after: self.after.clone(),
             outputs: self.outputs.clone(),
+            invalid_point: false,
             refused: false,
             preparation_refusal: None,
             refusal_site: None,

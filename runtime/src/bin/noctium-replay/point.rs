@@ -44,10 +44,21 @@ fn coordinates(operation: &str, values: &[String]) -> Result<serde_json::Value> 
     Ok(evaluate(&expr, &Environment::new())?.public_json())
 }
 
+pub(crate) fn invalid_coordinates(error: &anyhow::Error) -> bool {
+    matches!(error.root_cause().to_string().as_str(),
+        "invalid Jubjub point" | "noncanonical Jubjub point encoding" | "Jubjub coordinates do not round trip")
+}
+
 pub(super) fn run(revision: &str) -> Result<()> {
     let (operation, values): (String, Vec<String>) =
         serde_json::from_reader(std::io::stdin().lock())?;
-    let result = coordinates(&operation, &values)?;
+    let result = match coordinates(&operation, &values) {
+        Err(error) if operation == "point" && invalid_coordinates(&error) => {
+            print!("{revision} point invalid");
+            return Ok(());
+        }
+        result => result?,
+    };
     let (Some(x), Some(y)) = (result["x"].as_str(), result["y"].as_str()) else {
         bail!("invalid point result")
     };

@@ -113,6 +113,22 @@ end
                                 changed=source.replace('  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"\n', ""),
                                 reason="changed who")
 
+    def test_coordinates(self):
+        source = W + """noctium_circuit c where
+  public x : Native
+  public y : Native
+  let p : JubjubPoint := jubjubFromCoordinates(x, y)
+  output o : JubjubPoint := disclose(p)
+end
+noctium_contract Probe where
+  entry go uses c where end
+end
+"""
+        body = 'let s ← call (← Probe.deploy) (Probe.go 0 1)\n  discard (refuse s "no such point" (Probe.go 0 0))'
+        self.check_case(source, body, changed=source.replace("jubjubFromCoordinates(x, y)", "jubjubFromCoordinates(x, 1)"),
+                        reason="call 2 Probe.go: expected invalid point", count=2)
+        self.check_case(source, body.replace("no such point", "other rule"), "actual: no such point")
+
     def test_used_scalar(self):
         source = W + """noctium_circuit c where
   public who : JubjubScalar

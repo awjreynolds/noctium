@@ -36,7 +36,10 @@ class ReplayPoints(unittest.TestCase):
                 result = point(fault)
                 self.assertTrue(REFUSED(result), result.stdout)
                 self.assertEqual(result.stdout.strip(), "invalid native curve request")
-        for request in [["point", ["0", "0"]], ["generator", [ORDER]], ["multiply", ["0", "1", ORDER]]]:
+        invalid = point(["point", ["0", "0"]])
+        self.assertEqual(invalid.returncode, 0, invalid.stdout)
+        self.assertEqual(invalid.stdout, f"{PIN} point invalid")
+        for request in [["generator", [ORDER]], ["multiply", ["0", "1", ORDER]]]:
             result = point(request)
             self.assertTrue(REFUSED(result), result.stdout)
             self.assertEqual(result.stdout.strip(), "invalid native curve request")
@@ -54,7 +57,7 @@ class ReplayPoints(unittest.TestCase):
             self.assertIn("1 accepted, 3 refused by the circuit", result.stdout)
             for changed, reason in [
                 (tests.replace("!= some (0, 1)", "== some (0, 1)"), "wrong packet"),
-                (tests.replace("Inbox.deploy receiver", "Inbox.deploy (0, 0)", 1), "invalid or unavailable native Jubjub point"),
+                (tests.replace("Inbox.deploy receiver", "Inbox.deploy (0, 0)", 1), "no such point"),
                 (tests.replace("receiver 42 17", f"receiver 42 {ORDER}", 1), "invalid Jubjub scalar"),
             ]:
                 suite.write_text(changed)

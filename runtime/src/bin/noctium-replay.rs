@@ -405,6 +405,8 @@ struct Call {
     before: Fields,
     after: Fields,
     outputs: Fields,
+    #[serde(default, rename = "invalidPoint")]
+    invalid_point: bool,
     refused: bool,
     #[serde(rename = "preparationRefusal")]
     preparation_refusal: Option<PreparationRefusal>,
@@ -543,10 +545,24 @@ fn replay(
         let deployed = construct_state(plan, args).context("constructor arguments")?;
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
-    let env = environment(plan, &call.inputs).context("inputs")?;
+    let env = match environment(plan, &call.inputs) {
+        Err(error) if call.invalid_point && hash::point::invalid_coordinates(&error) => {
+            call.check_refusal()?;
+            return Ok(None);
+        }
+        result => result.context("inputs")?,
+    };
     let execution = match call.execution(plan, &call.inputs, &before) {
-        Ok(execution) => execution,
+        Ok(execution) => {
+            ensure!(!call.invalid_point, "expected invalid point");
+            execution
+        }
         Err(error) => {
+            if call.invalid_point {
+                ensure!(hash::point::invalid_coordinates(&error), "expected invalid point");
+                call.check_refusal()?;
+                return Ok(None);
+            }
             let reason = error.downcast_ref::<PreparationRefusal>().copied();
             let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
             if call.refused

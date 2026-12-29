@@ -128,7 +128,7 @@ private def preparationRefusal (reason : String) : Option String :=
   | _ => if reason.startsWith "missing map key in '" then some "missingKey" else none
 
 private def isRefusal (reason : String) : _root_.Bool :=
-  reason == "state transition guard failed" || reason == "circuit constraint failed" ||
+  reason == "no such point" || reason == "state transition guard failed" || reason == "circuit constraint failed" ||
     (preparationRefusal reason).isSome
 
 private def otherValues : Value → List Value
@@ -286,6 +286,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
     let mut record := record
+    if let .error "no such point" := result then record := record.setObjVal! "invalidPoint" (.bool Bool.true)
     if let .error reason := result then
       if let some kind := preparationRefusal reason then
         let some site := call.refusalSite ctx before kind | throw "missing source refusal location"
@@ -550,6 +551,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
     Option String := do
+  if reason == "no such point" then return reason
   let request := action.request
   if reason == "state transition guard failed" || reason == "state map key already present" then
     let span := request.failureSpan ctx before
