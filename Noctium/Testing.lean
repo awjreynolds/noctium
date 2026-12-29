@@ -1,3 +1,4 @@
+import Noctium.Testing.Changes
 import Noctium.Testing.Metadata
 import Noctium.EntryPointHash
 import Noctium.Testing.Check
@@ -130,77 +131,6 @@ private def preparationRefusal (reason : String) : Option String :=
 private def isRefusal (reason : String) : _root_.Bool :=
   reason == "no such point" || reason == "state transition guard failed" || reason == "circuit constraint failed" ||
     (preparationRefusal reason).isSome
-
-private def otherValues : Value → List Value
-  | .jubjubScalar n => [.jubjubScalar 0, .jubjubScalar 1, .jubjubScalar ((n + 1) % Jubjub.scalarOrder)]
-  | .jubjubPoint .. => [.jubjubPoint 0 1, Native.generator]
-  | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
-  | .bool b => [.bool !b]
-  | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)
-  | .bytes size values =>
-    let raise := fun i => values.modify i fun b => (b + 1) % 256
-    [.bytes size (raise 0), .bytes size (raise (size - 1))]
-  | _ => []
-
-private def raised (amount : Nat) : Value → Value
-  | .native n => .native ((n + amount) % Field.modulus)
-  | .uint maximum n => .uint maximum (min (n + amount) maximum)
-  | value => value
-
-private def lowered : Value → Value
-  | .native n => .native ((n + Field.modulus - 1) % Field.modulus)
-  | .uint maximum n => .uint maximum (n - 1)
-  | value => value
-
-private def farStep (values : List Value) : Nat :=
-  values.foldl (fun step value => match value with
-    | .uint maximum _ => min step (maximum / 4)
-    | _ => step) (2 ^ 64)
-
-private def least : Value → Value
-  | .native _ => .native 0
-  | .uint maximum _ => .uint maximum 0
-  | value => value
-
-private def changedInputs (inputs : EvalEnv) : List (List String × EvalEnv) :=
-  let replace := fun (names : List String) (change : Value → Value) =>
-    inputs.map fun (name, value) => (name, if names.contains name then change value else value)
-  let single := inputs.flatMap fun (name, value) =>
-    (otherValues value).map fun other => ([name], replace [name] fun _ => other)
-  let names := inputs.map Prod.fst
-  let few := names.take 8
-  let pairs := few.flatMap fun a => (few.filter (a < ·)).map fun b => [a, b]
-  let several := (names :: pairs).flatMap fun group =>
-    let far := farStep ((inputs.filter (group.contains ·.1)).map Prod.snd)
-    [raised 1, lowered, raised far].map fun move => (group, replace group move)
-  ((single ++ several).filter fun (_, changed) => changed != inputs).eraseDups
-
-private def eachOther (change : α → List α) : List α → List (List α)
-  | [] => []
-  | first :: rest => (change first).map (· :: rest) ++ (eachOther change rest).map (first :: ·)
-
-private def otherTrees : Nat → LedgerValue → List LedgerValue
-  | _, .scalar value => (otherValues value).map .scalar
-  | _, .composite type fields => (eachOther otherValues fields).map (.composite type)
-  | _, .list (_ :: rest) => [.list rest]
-  | depth + 1, .map entries =>
-    let few := entries.take 2
-    let rest := entries.drop 2
-    let changed := eachOther (fun (key, child) => (otherTrees depth child).map (key, ·)) few
-    (changed ++ few.map (fun row => few.filter (· != row))).map fun some => .map (some ++ rest)
-  | _, _ => []
-
-private def changedStates (state : LedgerState) : List (String × LedgerState) :=
-  let one := fun {α : Type} (change : α → List α) (fields : List (String × α)) =>
-    fields.flatMap fun (name, _) =>
-      (eachOther (fun (other, value) =>
-        if other == name then (change value).map (other, ·) else []) fields).map (name, ·)
-  let maps := fun (entries : List (Value × Value)) =>
-    eachOther (fun (key, value) => (otherValues value).map (key, ·)) (entries.take 2)
-      |>.map (· ++ entries.drop 2) |>.append [entries.drop 1]
-  ((one otherValues state.cells).map fun (name, cells) => (name, { state with cells })) ++
-  ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
-  ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState)
     (fetch : Hash.Fetch) : IO (List Lean.Json) := do
@@ -489,6 +419,8 @@ def run (tests : List Test) (artifacts runner : String)
     save results counterexamples "not run" 0 (.mkObj [])
     throw (IO.userError "source tests failed")
 
+  if calls.any (fun row => (row.json.getObjVal? "uncheckedWallet").isOk) then
+    IO.println "Fixed answers supplied, wallet arguments not checked by the test."
   replayCalls runner artifacts (← withChanges calls runner) ends evidence.isSome fun status count checked =>
     save results (if status == "pass" then calls.map (·.replayJson) else #[]) status count checked
 
@@ -512,7 +444,11 @@ structure Action (contract : Contract) where
   constraints : List String
   reads : List (String × String)
   stages : List (String × String)
-  schedule : Except String (List Helpers.WitnessCallBinding) := .ok []
+  schedule : Except String (List Helpers.WitnessStep) := .ok []
+  expectedWallet : Option (List EvalEnv) := none
+
+def expectWallet (args : List EvalEnv) (action : Action contract) : Action contract :=
+  {action with expectedWallet := some args}
 
 section
 variable {contract : Contract}
@@ -581,7 +517,11 @@ private def perform (before : Snapshot contract) (action : Action contract)
   let ctx := Hash.supply { context with blockTimeSeconds := (← get).seconds } (← get).hashes
   let admission ← liftM (Hash.capture (Native.validatePoints ctx inputs))
   liftM admission
-  inputs ← liftM (← liftM (Hash.capture (Wallet.selectInputs ctx operation.circuit inputs action.schedule)))
+  let recorded ← liftM (Hash.capture (Wallet.trace ctx operation.circuit inputs action.schedule valuesJson))
+  let trace ← liftM recorded
+  if let some wanted := action.expectedWallet then
+    unless wanted == trace.providers do throw "wallet argument mismatch"
+  inputs := trace.inputs
   let action : Action contract := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked ctx before.ledger fun result => do
     match expected, result with
@@ -598,7 +538,7 @@ private def perform (before : Snapshot contract) (action : Action contract)
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
   updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
-    { row with contractName := some contract.name }
+    { row with contractName := some contract.name, json := trace.record action.expectedWallet row.json }
   if let some args := before.deployment then
     let encoded ← liftM (valuesJson args)
     updateCalls fun rows => rows.modify (rows.size - 1) fun row =>
@@ -895,7 +835,7 @@ elab "test_interface " source:ident : command => do
       constraints := constraints.push (quote msg)
     let schedule := plan.schedule?.getD (← `(Except.ok []))
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
-      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages), $schedule⟩))
+      ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages), $schedule, none⟩))
   for state in contract.state do
     let reader := if contract.entrypoints.any (·.name == state.name) then "state_" ++ state.name else state.name
     if reader != state.name && (contract.state.any (·.name == reader) ||

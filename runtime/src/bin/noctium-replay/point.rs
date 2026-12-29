@@ -45,8 +45,12 @@ fn coordinates(operation: &str, values: &[String]) -> Result<serde_json::Value> 
 }
 
 pub(crate) fn invalid_coordinates(error: &anyhow::Error) -> bool {
-    matches!(error.root_cause().to_string().as_str(),
-        "invalid Jubjub point" | "noncanonical Jubjub point encoding" | "Jubjub coordinates do not round trip")
+    matches!(
+        error.root_cause().to_string().as_str(),
+        "invalid Jubjub point"
+            | "noncanonical Jubjub point encoding"
+            | "Jubjub coordinates do not round trip"
+    )
 }
 
 pub(super) fn run(revision: &str) -> Result<()> {

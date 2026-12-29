@@ -17,7 +17,7 @@ private def unitConstraints : Expr .bool → List (Expr .bool)
 /-- Compilation always performs typing, call-graph/purity analysis and DF-00.
 No caller-supplied summary or disclosure exemption is accepted. -/
 private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (program : Program) (entryName : String)
-    (allowGuardedWitnesses : Bool) : Except Diagnostic HostedCircuit := do
+    (allowGuardedWitnesses : Bool) (recordSteps : Bool := false) : Except Diagnostic HostedCircuit := do
   let program ← prepareProgramWithLimits limits program
   let summaries ← analyzeWithLimits limits program
   for summary in summaries do
@@ -68,7 +68,7 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   let returns ← scalarReturnLayout program declaration entry.scalarReturnBindings
   let (body, lowering) ← (lowerCall program declaration values entry.span returns).run
     {reserved := inputs.map (·.name), types := inputTypes,
-      scalarOutputs := entry.scalarReturnBindings, allowGuardedWitnesses, remaining := limits.maxExecutionSteps}
+      scalarOutputs := entry.scalarReturnBindings, allowGuardedWitnesses, recordSteps, remaining := limits.maxExecutionSteps}
   let inputs := inputs ++ lowering.witnessInputs
   let outputName := ((List.range (inputs.length + 1)).map fun n =>
     if n == 0 then "result" else s!"result{n}").find?
@@ -109,7 +109,10 @@ private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (p
   }
   circuit.validate capabilities
   Disclosure.circuit circuit
-  pure {circuit, calls := lowering.witnessCalls}
+  pure {circuit, calls := lowering.witnessCalls, steps := lowering.reversedSteps.reverse}
+
+def witnessSteps (program : Program) (entryName : String) : Except Diagnostic (List WitnessStep) := do
+  return (← compileHostedMode Capabilities.crypto {} program entryName true true).steps
 
 def compileHostedWithLimits (limits : Limits) (program : Program) (entryName : String) :
     Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName false

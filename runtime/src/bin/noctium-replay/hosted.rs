@@ -68,10 +68,15 @@ impl Hosted {
             }),
         )?;
         let calls = rows(&self.binding, "calls")?;
+        let mut recorded = call.wallet_calls.iter();
         let mut next = 0;
         loop {
             let status = session.advance()?;
             if status["status"] == "completed" {
+                ensure!(
+                    recorded.next().is_none(),
+                    "wallet trace mismatch"
+                );
                 break;
             }
             ensure!(status["status"] == "need_host", "private control execution");
@@ -81,8 +86,14 @@ impl Hosted {
             let row = calls.get(ordinal).context("missing witness binding")?;
             let req = &status["request"];
             ensure!(req["name"] == row["name"], "unexpected witness request");
+            let private = session.private_request()?;
+            let expected = recorded.next().context("missing wallet request")?;
+            ensure!(
+                expected
+                    == &json!({"name":req["name"],"ordinal":ordinal,"arguments":private["arguments"]}),
+                "wallet request mismatch"
+            );
             let value = if req["operation"] == host::READ {
-                let private = session.private_request()?;
                 let key = label(&private["arguments"], "key")?;
                 private["invocationWrites"]
                     .get(key)

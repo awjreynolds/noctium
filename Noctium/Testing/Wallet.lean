@@ -1,23 +1,16 @@
+import Noctium.Testing.Trace
 import Noctium.Compile.Witness
 import Noctium.Frontend
 
 namespace Noctium.Testing.Wallet
 
-def schedule (program : Helpers.Program) (exportName circuit outputName : String) :
-    Except String (List Helpers.WitnessCallBinding) := do
-  let .ok prepared := Witness.prepare program exportName circuit outputName
+def schedule (program : Helpers.Program) (exportName : String) :
+    Except String (List Helpers.WitnessStep) := do
+  let .ok prepared := Helpers.prepareProgramWithLimits {} program
     | throw "private schedule unavailable"
-  return prepared.calls
-
-def selectInputs (ctx : EvalContext) (circuit : Circuit) (inputs : EvalEnv)
-    (calls : Except String (List Helpers.WitnessCallBinding)) : Except String EvalEnv := do
-  let mut values := inputs
-  for binding in ← calls do
-    if binding.guarded && !(← binding.guard.eval ctx values) then
-      for slot in binding.inputs do
-        let some input := circuit.inputs.find? (·.name == slot) | throw "missing private input"
-        values := updateAssoc slot (← defaultValue input.ty) values
-  return values
+  let .ok steps := Helpers.witnessSteps (Witness.eraseProgram prepared) exportName
+    | throw "private schedule unavailable"
+  return steps
 
 open Lean Elab Command
 
@@ -41,9 +34,8 @@ def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := d
   let some decl := program.declarations.find? (·.id == exported.target)
     | throwError "missing witness declaration"
   let mut plan : Hosted := {}
-  if compiled.calls.any (·.guarded) then
-    let term ← `(Wallet.schedule $(mkCIdent info.sourceName) $(quote info.exportName)
-      $(quote circuit.name) $(quote info.outputName))
+  if !compiled.calls.isEmpty then
+    let term ← `(Wallet.schedule $(mkCIdent info.sourceName) $(quote info.exportName))
     plan := { plan with schedule? := some term }
   for binding in compiled.calls do
     let some signature := program.witnesses.find? (·.name == binding.name)

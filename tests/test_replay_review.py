@@ -98,6 +98,16 @@ end
         self.check_case(source.replace("  counter go", "  counter go\n  cell state_go : UInt 8"), body,
                         "generated state reader state_go conflicts")
 
+    def test_wallet_arguments(self):
+        action = "(Probe.go 5 5)"
+        body = f"discard (call (← Probe.deploy) {action})"
+        changed = PICK.replace("pick(amount)", "pick(0)")
+        output = self.check_case(PICK, body, changed=changed, reason="call 1 Probe.go: private state")
+        self.assertEqual(output.count("wallet arguments not checked"), 1)
+        checked = body.replace(action, '(expectWallet [[("seed", .native 5)]] (Probe.go 5 5))')
+        self.assertNotIn("wallet arguments not checked", self.check_case(PICK, checked))
+        self.check_case(changed, checked, "wallet argument mismatch")
+
     def test_point_change(self):
         for visibility in ["public", "private"]:
             source = W + f"""noctium_circuit c where

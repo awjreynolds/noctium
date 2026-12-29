@@ -400,6 +400,10 @@ struct Call {
     constructor: Option<Fields>,
     #[serde(default)]
     wallet: Fields,
+    #[serde(default, rename = "walletCalls")]
+    wallet_calls: Vec<Json>,
+    #[serde(default, rename = "uncheckedWallet")]
+    unchecked_wallet: bool,
     #[serde(default, rename = "walletAfter")]
     wallet_after: Fields,
     before: Fields,
@@ -744,7 +748,9 @@ fn run() -> Result<()> {
                 .with_context(|| format!("call {} {name}: private state", index + 1))?;
         } else {
             ensure!(
-                call.wallet == call.wallet_after,
+                call.wallet == call.wallet_after
+                    && call.wallet_calls.is_empty()
+                    && !call.unchecked_wallet,
                 "unexpected private state change"
             );
         }

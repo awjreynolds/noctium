@@ -23,9 +23,15 @@ structure WitnessCallBinding where
   guarded : Bool := false
   deriving Repr
 
+inductive WitnessStep where
+  | request (binding : WitnessCallBinding) (arguments : List (String × Scalar)) (key : Option String)
+  | check (condition : Expr .bool) (message : String)
+  deriving Repr
+
 structure HostedCircuit where
   circuit : Circuit
   calls : List WitnessCallBinding
+  steps : List WitnessStep := []
   deriving Repr
 
 structure Internal.LowerState where
@@ -35,6 +41,8 @@ structure Internal.LowerState where
   witnessInputs : List Input := []
   privateOrigins : List (String × PrivateOriginKind) := []
   witnessCalls : List WitnessCallBinding := []
+  recordSteps : Bool := false
+  reversedSteps : List WitnessStep := []
   witnessConstraints : List (Expr .bool) := []
   scalarOutputs : List String := []
   ledgerMode : Bool := false
@@ -88,6 +96,15 @@ private def closeBindings (types : TypeEnv) (bindings : List LocalBinding)
 
 def Internal.closeGuard (types : TypeEnv) (guard : Expr .bool)
     (bindings : List LocalBinding) : Expr .bool := closeBindings types bindings guard
+
+def Internal.closedScalar (state : LowerState) (value : Scalar) : Scalar :=
+  ⟨value.ty, closeBindings state.types state.localBindings value.value⟩
+
+def Internal.recordCheck (condition : Expr .bool) (message : String) : LowerM Unit := do
+  let state ← get
+  unless state.recordSteps do return
+  let checked := closeGuard state.types (.select state.guard condition (.bool true)) state.localBindings
+  modify fun s => {s with reversedSteps := .check checked message :: s.reversedSteps}
 
 private def closeExpression (types : TypeEnv) (bindings : List LocalBinding)
     (value : Expr ty) : Expr ty := closeBindings types bindings value
