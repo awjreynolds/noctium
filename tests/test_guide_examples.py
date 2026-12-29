@@ -326,7 +326,7 @@ class TokenGuide(unittest.TestCase):
                 if trial and name == "audit":
                     self.assertIn("Verification report matches local evidence.", output)
                     report = json.loads((work / "Review/report.json").read_text())
-                    self.assertEqual(report["operations"]["Token.claim"]["compiled"], {"accepted": 4, "refused": 4})
+                    self.assertEqual(report["operations"]["Token.claim"]["compiled"], {"accepted": 4, "refused": 3, "refusedBeforeCircuit": 1})
                     self.assertEqual(report["operations"]["Token.claim"]["sourceRules"], ["payout for Token.claim.policy"])
                     self.assertIn("Token.claim source rule proved: payout for Token.claim.policy", output)
                     self.assertIn("Contract.allClaims", report["theoremAxioms"])

@@ -117,7 +117,7 @@ Look for `FAIL unit last token: expected an empty reserve` and `1 passed, 1 fail
 noctium test
 ```
 
-Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
+Expect `2 passed, 0 failed` with seven calls checked by the circuit and one refused before the circuit. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
