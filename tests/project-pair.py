@@ -5,13 +5,15 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from refused import refused
+
 
 def run(*args, trace=None, reject=None, env=None):
     result = subprocess.run(args, env=env, input=trace, capture_output=True, text=True)
     if reject is None:
         if result.returncode:
             raise AssertionError(result.stderr + result.stdout[:300])
-    elif result.returncode != 1 or reject not in result.stdout:
+    elif not refused(result) or reject not in result.stdout:
         raise AssertionError((reject, result.returncode, result.stdout[:300]))
     return result.stdout
 
