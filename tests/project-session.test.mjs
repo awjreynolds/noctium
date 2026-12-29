@@ -184,3 +184,14 @@ test("the SDK answers an identity question from its supervisor", async () => {
     await assert.rejects(project(async () => { throw Error("absent") }).read(), /^Error: {"unmanaged":"absent"}$/)
   } finally { rmSync(folder, { recursive: true }) }
 })
+
+for (const [name, body, expected] of [
+  ["nonzero exit", "say({view:{}});process.exitCode=1", /stopped without a result/],
+  ["signal", "say({view:{}});process.kill(process.pid,'SIGTERM')", /stopped without a result/],
+  ["native refusal", "say({refusal:'declined'});process.exitCode=1", /^Error: declined$/],
+  ...["view", "refusal"].flatMap(first => ["quote", "identify", "view", "refusal"].map(next =>
+    [first + " then " + next, "say({" + first + ":'first'});say({" + next + ":'second'})", /after a terminal reply/])),
+]) test("project client terminal response, " + name, async () => {
+  const { folder, open } = scriptedClient("await next();" + body)
+  try { await assert.rejects(open().read(), expected) } finally { rmSync(folder, { recursive: true }) }
+})

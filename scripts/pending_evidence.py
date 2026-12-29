@@ -32,10 +32,7 @@ def source_digest(root, revision):
         ["git", "ls-tree", "-r", "-z", revision, "--", *SOURCES], cwd=root))
 
 
-def unique(items):
-    if len(dict(items)) != len(items):
-        raise ValueError("duplicate evidence field")
-    return dict(items)
+unique = evidence_pins.unique
 
 
 def read(path):
@@ -154,16 +151,32 @@ def hold(root, reason, base=None):
     path.write_text(json.dumps({**doc, "pending": kept + added}, ensure_ascii=False, indent=2) + "\n")
 
 
-def passed_run(root, step, node):
-    """Return the checkpoint of the last pass of a step, from a refresh or from --touched."""
+def passed_run(pins, step):
+    root = pins.root
+    head = evidence_pins.git(root, "rev-parse", "HEAD").decode().strip()
+    fallback = stale = None
     for folder in ("evidence-refresh", "evidence-touch"):
         path = root / "build/experiments" / folder / f"{step}.json"
-        if path.is_file():
-            saved = json.loads(path.read_bytes())
-            log = path.parent / saved["log"]
-            if (log.is_file() and digest(log.read_bytes()) == saved["sha256"]
-                    and log.read_bytes().splitlines()[-1:] == [f"completed {step}".encode()] and not saved.get("open")):
-                return saved
+        try:
+            saved = read(path)
+            commit = saved["proofHead"]
+            log = (path.parent / saved["log"]).read_bytes()
+            if (saved.get("open") or digest(log) != saved["sha256"]
+                    or log.splitlines()[-1:] != [f"completed {step}".encode()]
+                    or saved["pass"] != evidence_pins.pass_receipt(step, commit, saved["sha256"])):
+                continue
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+        if not pins.matches(step, commit):
+            stale = commit
+        elif commit == head:
+            return saved
+        else:
+            fallback = saved
+    if fallback:
+        return fallback
+    if stale:
+        raise ValueError(f"a pin or a pinned file of {step} changed after its run at {stale}")
     raise ValueError(f"no passed run of {step} in this checkout: python3 -B scripts/refresh-evidence.py --touched HEAD "
                      f"--step {step}")
 
@@ -175,10 +188,10 @@ def renew(root, step):
         raise ValueError(f"unknown step {step}")
     if stale := [str(pin) for pin in pins.wrong.values() if pin.step == step]:
         raise ValueError("\n".join([*stale, f"{step} still has pins that do not fit"]))
-    saved = passed_run(root, step, pins.graph[step])
-    inputs = sorted(pins.reads(step) - set(pins.graph[step]["outputs"]))
-    if subprocess.run(["git", "diff", "--quiet", saved["proofHead"], "--", *inputs], cwd=root).returncode:
-        raise ValueError(f"a pin or a pinned file of {step} changed after its run at {saved['proofHead']}")
+    saved = passed_run(pins, step)
+    receipt = evidence_pins.pass_path(root, step)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text(json.dumps(saved["pass"], indent=2) + "\n")
     path = root / evidence_pins.RUNS
     runs = read(path) if path.is_file() else {}
     runs[step] = {"commit": saved["proofHead"], "log": saved["sha256"], "pins": pins.state(step)}

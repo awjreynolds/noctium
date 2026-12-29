@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { realpathSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
+import { pathToFileURL } from "node:url"
 
 export function sessionDirectory(project) {
   const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
@@ -26,7 +27,13 @@ function message(line) {
 
 const authorityWords = /^(locked|[1-9][0-9]*( (dev-owner|schnorr:[0-9a-f]{64}|ecdsa:0[23][0-9a-f]{64}))+)$/
 
-async function managedNode() {
+async function managedNode(installation) {
+  if (installation !== undefined) {
+    const supervisor = pathToFileURL(join(installation, "scripts/project-local-node.mjs"))
+    const { nodeIdentity } = await import(supervisor.href)
+    return nodeIdentity(JSON.parse(readFileSync(join(installation, "profiles/pins.json"), "utf8")))
+  }
+  if (!import.meta.url.endsWith("/sdk/node/project.mjs")) throw Error("Specify the Noctium installation path.")
   const [{ networkPins }, { nodeIdentity }] = await Promise.all(
     [import("../../scripts/project-build.ts"), import("../../scripts/project-local-node.mjs")])
   return nodeIdentity(await networkPins())
@@ -42,6 +49,7 @@ async function talk(child, request, approve, identify) {
   answer(request)
   try {
     for await (const line of createInterface({ input: child.stdout })) {
+      if (outcome) throw Error("Unexpected message after a terminal reply.")
       const [kind, value] = message(line)
       if (kind === "quote") answer({ approved: await approve(Object.freeze(value)) === true })
       else if (kind === "identify") answer(await identified(identify))
@@ -60,14 +68,16 @@ async function exchange(client, request, approve, identify) {
   if (end.status === "rejected") throw end.reason
   if (conversation.status === "rejected") throw conversation.reason
   const outcome = conversation.value
-  if (outcome?.kind === "view") return outcome.value
-  throw Error(outcome?.value ?? "The project client stopped without a result. Run read to settle the original transaction.",
+  if (outcome?.kind === "view" && end.value === 0) return outcome.value
+  if (outcome?.kind === "refusal") throw Error(outcome.value, { cause: unsent })
+  throw Error("The project client stopped without a result. Run read to settle the original transaction.",
     { cause: unsent })
 }
 
-export function openProject({ project, client, parameters }, identify = managedNode) {
+export function openProject({ project, client, parameters, installation }, identify = () => managedNode(installation)) {
   for (const path of [project, client, parameters])
     if (typeof path !== "string" || !isAbsolute(path)) throw TypeError("openProject needs absolute paths")
+  if (installation !== undefined && !isAbsolute(installation)) throw TypeError("Expected an absolute installation path")
   const root = realpathSync(project)
   const session = sessionDirectory(root)
   function run(args, { bundles = [], inputs, approve } = {}) {

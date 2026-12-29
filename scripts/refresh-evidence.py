@@ -24,6 +24,7 @@ from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Qui
 from live_inputs import LIVE_PIN, check_order
 from evidence_resources import inspect_graph, inventory
 from evidence_start import report, start, writer_of
+from evidence_pins import pass_receipt
 from evidence_touch import touched
 from paused_hosts import paused
 from record_pins import OWNERS as RECORDS, validate_producers, verify_products
@@ -302,8 +303,10 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
     link = work / "link"
     link.symlink_to(work.name)
     link.replace(alias)
-    save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
-         log=str(log.relative_to(STATE)), sha256=sha(log.read_bytes()), products=products, tools=built,
+    log_digest = sha(log.read_bytes())
+    save(STATE / (name + ".json"), dict({"pass": pass_receipt(name, start_head, log_digest)},
+         inputs=key, outputs=paths_digest(node["outputs"]),
+         log=str(log.relative_to(STATE)), sha256=log_digest, products=products, tools=built,
          seconds=seconds, open=list(still_open), proofHead=start_head,
          session=digest(os.getenv("NOCTIUM_REFRESH_SESSION")),
          proofs={p.name: sha(p.read_bytes()) for p in work.glob("*.proof.json")}))

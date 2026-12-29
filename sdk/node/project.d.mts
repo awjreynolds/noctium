@@ -53,4 +53,5 @@ export function openProject<State = ProjectView["state"]>(options: {
   readonly project: string
   readonly client: string
   readonly parameters: string
+  readonly installation?: string
 }): Project<State>

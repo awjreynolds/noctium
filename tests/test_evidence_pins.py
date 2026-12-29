@@ -213,8 +213,81 @@ class Renewed(Repository):
         folder = self.root / "build/experiments/evidence-touch"
         self.write(f"build/experiments/evidence-touch/{step}.run/step.log", last or f"completed {step}\n")
         log = folder / f"{step}.run/step.log"
-        (folder / f"{step}.json").write_text(json.dumps(
-            dict(proofHead=self.head(), log=f"{step}.run/step.log", sha256=pins.sha(log.read_bytes()))))
+        digest = pins.sha(log.read_bytes())
+        (folder / f"{step}.json").write_text(json.dumps({
+            "proofHead": self.head(), "log": f"{step}.run/step.log", "sha256": digest,
+            "pass": pins.pass_receipt(step, self.head(), digest)}))
+
+    def test_gate_requires_a_matching_pass_and_revision(self):
+        self.renew_core()
+        step = "R6-core"
+        state = pins.Pins(self.root).state(step)
+
+        def record(row):
+            self.write(pins.RUNS, json.dumps({step: row}))
+            return self.gate(self.base)
+
+        with self.subTest("pins alone"):
+            self.assertIn("no run", record({"pins": state}))
+        row = dict(commit=self.head(), pins=state, log=pins.sha(b"completed R6-core\n"))
+        with self.subTest("no pass"):
+            self.assertIn("no run", record(row))
+        self.passed(step)
+        self.quiet(pending_evidence.renew, self.root, step)
+        receipt = f"docs/compatibility/pin-passes/{step}.json"
+        passed = json.loads((self.root / receipt).read_text())
+        self.assertEqual(record(row), "")
+        for path, fields in ((pins.RUNS, row), (receipt, passed)):
+            edits = [fields | {"extra": "x"}]
+            for key, value in fields.items():
+                edits.append(fields | {key: "f" * len(value)})
+                edits.append({k: v for k, v in fields.items() if k != key})
+            for edit in edits:
+                with self.subTest(path=path, edit=edit):
+                    self.write(path, json.dumps({step: edit} if path == pins.RUNS else edit))
+                    self.assertIn("no run", self.gate(self.base))
+            self.write(path, json.dumps({step: row} if path == pins.RUNS else passed))
+        self.write(receipt, json.dumps(passed | {"log": "short"}))
+        self.assertIn("no run", record(row | {"log": "short"}))
+        for commit in ("f" * 40, self.base):
+            self.write(receipt, json.dumps(passed | {"commit": commit}))
+            self.assertIn("no run", record(row | {"commit": commit}))
+
+    def test_renewal_requires_the_runner_receipt_and_log(self):
+        self.renew_core()
+        step = "R6-core"
+        self.passed(step)
+        path = self.root / "build/experiments/evidence-touch/R6-core.json"
+        saved = json.loads(path.read_text())
+        edits = [saved | {"open": ["pending"]}]
+        for key in saved:
+            edits.append(saved | {key: "other"})
+            edits.append({k: v for k, v in saved.items() if k != key})
+        for edit in edits:
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "no passed run"):
+                path.write_text(json.dumps(edit))
+                pending_evidence.renew(self.root, step)
+        path.write_text(json.dumps(saved))
+        (path.parent / saved["log"]).write_text("changed\ncompleted R6-core\n")
+        with self.assertRaisesRegex(ValueError, "no passed run"):
+            pending_evidence.renew(self.root, step)
+
+    def test_matching_touch_beats_old_refresh(self):
+        step = "R6-core"
+        folder = self.root / "build/experiments"
+        for changed in (True, False):
+            with self.subTest(changed=changed):
+                self.passed(step)
+                (folder / "evidence-touch").rename(folder / "evidence-refresh")
+                if changed:
+                    self.renew_core()
+                else:
+                    self.write("unrelated.md", "unrelated")
+                    self.commit()
+                self.passed(step)
+                self.quiet(pending_evidence.renew, self.root, step)
+                self.assertEqual(json.loads((self.root / pins.RUNS).read_text())[step]["commit"], self.head())
+                (folder / "evidence-refresh").rename(folder / f"previous-{changed}")
 
     def test_a_copied_digest_without_a_run_is_refused_until_it_is_open_or_verified(self):
         self.assertEqual(self.gate(self.base), "")
@@ -522,6 +595,10 @@ class Touched(Repository):
                 self.assertIn(words, text)
                 saved = self.root / "build/experiments/evidence-touch/R1.json"
                 self.assertEqual(saved.is_file(), words == "PASS")
+                if words == "PASS":
+                    checkpoint = json.loads(saved.read_text())
+                    self.assertEqual(checkpoint["pass"], {"step": "R1", "result": "PASS",
+                                     "commit": checkpoint["proofHead"], "log": checkpoint["sha256"]})
                 self.git("checkout", "-q", ".")
                 (self.root / "stray").unlink(missing_ok=True)
 

@@ -60,3 +60,46 @@ class ContractInputs(unittest.TestCase):
                 before = digest()
                 source.write_text("def c := 2")
                 self.assertNotEqual(before, digest())
+
+    def test_k7_reports_follow_the_bundled_contract(self):
+        import hashlib
+        scalar = runpy.run_path(str(ROOT / "sdk/typescript/test/prepare-qualification.py"))["SCALAR"]
+        swift = runpy.run_path(str(ROOT / "scripts/proofs/record-swift-rust-k7.py"))
+        android = (ROOT / "scripts/proofs/replay-android-rust-k7.sh").read_text()
+        with self.subTest("Swift"):
+            self.assertEqual(swift["SOURCE"], f"{scalar.source}:{scalar.name}")
+        with self.subTest("Android"):
+            self.assertIn('hashes["source"] = scalar_source(repo, fixture / "bundle")', android)
+            self.assertIn('"source": f"{SCALAR.source}:{SCALAR.name}"', android)
+            self.assertNotIn("tests/WitnessSource.lean", android)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "bundle"
+            source = root / scalar.source
+            source.parent.mkdir()
+            source.write_bytes((ROOT / scalar.source).read_bytes())
+            bundled = bundle / "source" / scalar.source
+            bundled.parent.mkdir(parents=True)
+            bundled.write_bytes(source.read_bytes())
+            wrapper = root / "tests/WitnessSource.lean"
+            wrapper.parent.mkdir()
+            digest = hashlib.sha256(source.read_bytes()).hexdigest()
+            row = dict(role="source", name=scalar.source, path="source/" + scalar.source,
+                       size=source.stat().st_size, sha256=digest)
+
+            def check(entries):
+                (bundle / "manifest.json").write_text(json.dumps({"entries": entries}))
+                return swift["scalar_source"](root, bundle)
+
+            for text in ("first", "second"):
+                wrapper.write_text(text)
+                self.assertEqual(check([row]), digest)
+            faults = [[], [row, row], [row | {"extra": True}]]
+            for key in row:
+                faults.extend(([row | {key: "wrong"}], [{k: v for k, v in row.items() if k != key}]))
+            for entries in faults:
+                with self.subTest(entries=entries), self.assertRaises(ValueError):
+                    check(entries)
+            bundled.write_text("different")
+            with self.assertRaises(ValueError):
+                check([row])
