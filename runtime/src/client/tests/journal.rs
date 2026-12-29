@@ -540,3 +540,32 @@ fn live_retry_persists_terminal_cas_receipt_before_runtime_ack() {
         assert_eq!(store.cas_calls.get(), 1);
     });
 }
+
+#[test]
+fn an_attempt_that_cannot_be_read_back_is_neither_saved_nor_sent() {
+    use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
+    use onchain_runtime::state::{ChargedState, StateValue};
+
+    let attempt = |length: usize| {
+        let text = AlignedValue {
+            value: Value(vec![ValueAtom(vec![b'a'; length])]),
+            alignment: Alignment::singleton(AlignmentAtom::Compress),
+        };
+        let (mut attempt, mut runtime) = prepared_deployment_fixture(ContractDeploy {
+            initial_state: ContractState::<Db> {
+                data: ChargedState::new(StateValue::Cell(Sp::new(text))),
+                ..Default::default()
+            },
+            nonce: HashOutput([3; 32]),
+        });
+        let chain = FakeChain::new();
+        let store = MemoryStore::default();
+        block_on(async {
+            let sent = attempt.submit_once(&mut runtime, &chain, &store).await;
+            let saved = SubmissionAttempt::recover(&store, &"a".repeat(64)).await;
+            (sent, chain.sent.borrow().len(), saved.is_ok())
+        })
+    };
+    assert_eq!(attempt(32_764), (Ok(Submission::Uncertain), 1, true));
+    assert_eq!(attempt(32_765), (Err(Error::InvalidTransaction), 0, false));
+}

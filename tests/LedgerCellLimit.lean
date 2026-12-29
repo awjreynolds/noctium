@@ -36,4 +36,4 @@ private def refusal (title : String) : Option String :=
 
 #guard refusal (letters 32764) == none
 #guard refusal (letters 32765) ==
-  some "title takes 32769 bytes in a ledger cell, the limit is 32768 bytes"
+  some "title has 32765 bytes, the limit is 32764 bytes"

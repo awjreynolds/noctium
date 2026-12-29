@@ -3,7 +3,7 @@ use crate::MODULUS;
 #[cfg(test)]
 use crate::canonical_field;
 use crate::foreign::ForeignType;
-use crate::ledger_cell::compressed_cell;
+use crate::ledger_cell::{end_marked_cell, text_cell};
 use anyhow::{Result, anyhow, ensure};
 use base_crypto::fab::{AlignedValue, ValueAtom};
 use num_bigint::BigUint;
@@ -23,7 +23,7 @@ pub(crate) fn binary_key_cell(bytes: &[u8]) -> Result<AlignedValue> {
         bytes.last() != Some(&0),
         "binary key has trailing zero bytes"
     );
-    compressed_cell(ValueAtom(bytes.to_vec()))
+    text_cell(ValueAtom(bytes.to_vec()))
 }
 
 pub(crate) fn opaque_bytes_cell(bytes: &[u8]) -> Result<AlignedValue> {
@@ -31,7 +31,7 @@ pub(crate) fn opaque_bytes_cell(bytes: &[u8]) -> Result<AlignedValue> {
     if !encoded.is_empty() {
         encoded.push(1);
     }
-    compressed_cell(ValueAtom(encoded))
+    end_marked_cell(ValueAtom(encoded))
 }
 
 pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
@@ -51,7 +51,7 @@ pub(crate) fn opaque_string_cell(text: &str) -> Result<AlignedValue> {
         atom.is_in_normal_form(),
         "opaque string has trailing zero bytes"
     );
-    compressed_cell(atom)
+    text_cell(atom)
 }
 
 pub fn max_uint() -> BigUint {

@@ -1,6 +1,6 @@
 use crate::expression::evaluate::evaluate;
 use crate::expression::{Environment, Expr};
-use crate::ledger_cell::{fit_ledger_cell, in_field};
+use crate::ledger_cell::{in_field, joined_cell};
 use crate::ledger_schema::records::{CheckedRecordSchema, checked_root_cell_record_schema};
 use crate::primitives::field_decimal;
 use crate::value::encoding::{
@@ -151,7 +151,7 @@ pub(crate) fn aligned_record_value(
         .collect();
     in_field(
         &format!("record {{{}}}", names.join(", ")),
-        fit_ledger_cell(AlignedValue::concat(parts.iter())),
+        joined_cell(&parts),
     )
 }
 pub(crate) fn decode_record_value(

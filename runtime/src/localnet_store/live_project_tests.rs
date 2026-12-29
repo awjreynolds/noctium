@@ -432,6 +432,6 @@ fn an_input_above_a_ledger_cell_is_refused_with_its_size() {
     check_inputs(&given(32_764), &expected).unwrap();
     assert_eq!(
         check_inputs(&given(32_765), &expected).unwrap_err(),
-        "Input note takes 32769 bytes in a ledger cell, the limit is 32768 bytes."
+        "Input note has 32765 bytes, the limit is 32764 bytes."
     );
 }

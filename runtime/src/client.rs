@@ -1325,6 +1325,16 @@ enum RecoveryKind {
     PairCallee,
 }
 impl RecoveryKind {
+    fn of_version(version: u32) -> Option<Self> {
+        [
+            Self::Single,
+            Self::ComposedCallee,
+            Self::PairCaller,
+            Self::PairCallee,
+        ]
+        .into_iter()
+        .find(|kind| kind.version() == version)
+    }
     fn version(self) -> u32 {
         match self {
             Self::Single => 1,

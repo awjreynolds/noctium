@@ -882,7 +882,7 @@ fn a_private_text_above_a_ledger_cell_is_refused_by_name() {
         let given = BTreeMap::from([("secret".into(), text(length))]);
         Session::from_json(source, given, context(&[])).map(|_| ())
     };
-    let size = "takes 32769 bytes in a ledger cell, the limit is 32768 bytes";
+    let size = "has 32765 bytes, the limit is 32764 bytes";
     answer(32_764).unwrap();
     argument(32_764).unwrap();
     for (refusal, name) in [(answer(32_765), "memo"), (argument(32_765), "secret")] {

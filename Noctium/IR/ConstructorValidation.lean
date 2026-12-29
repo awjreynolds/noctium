@@ -6,10 +6,8 @@ namespace Noctium
 open IR
 
 def fitCell (state text : String) : Except String Unit :=
-  let headers := maxCellBytes - maxOpaqueStringBytes
   if text.utf8ByteSize ≤ maxOpaqueStringBytes then pure ()
-  else throw s!"{state} takes {text.utf8ByteSize + headers} bytes in a ledger cell, \
-    the limit is {maxCellBytes} bytes"
+  else throw s!"{state} has {text.utf8ByteSize} bytes, the limit is {maxOpaqueStringBytes} bytes"
 
 private def constructorTypeOfValue : ConstructorValue → ConstructorType
   | .scalar (ty := ty) _ => .scalar ty

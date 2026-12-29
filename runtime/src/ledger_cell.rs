@@ -4,45 +4,70 @@ use onchain_runtime::state::CELL_BOUND;
 use serialize::Serializable;
 use std::fmt;
 
+const COMPRESSED_HEADERS: usize = 4;
+
 #[derive(Debug)]
 pub struct OversizedCell {
     field: Option<String>,
-    size: usize,
+    bytes: usize,
+    limit: usize,
 }
 
 impl fmt::Display for OversizedCell {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let field = self.field.as_deref().unwrap_or("the value");
+        let Self { bytes, limit, .. } = self;
         write!(
             formatter,
-            "{field} takes {} bytes in a ledger cell, the limit is {CELL_BOUND} bytes",
-            self.size
+            "{field} has {bytes} bytes, the limit is {limit} bytes"
         )
     }
 }
 
 impl std::error::Error for OversizedCell {}
 
-pub(crate) fn fit_ledger_cell(value: AlignedValue) -> Result<AlignedValue> {
-    let size = value.serialized_size();
-    if size > CELL_BOUND {
-        return Err(OversizedCell { field: None, size }.into());
+fn fit_ledger_cell(value: AlignedValue, bytes: usize, limit: usize) -> Result<AlignedValue> {
+    if value.serialized_size() > CELL_BOUND {
+        return Err(OversizedCell {
+            field: None,
+            bytes,
+            limit,
+        }
+        .into());
     }
     Ok(value)
 }
 
-pub(crate) fn compressed_cell(atom: ValueAtom) -> Result<AlignedValue> {
-    fit_ledger_cell(AlignedValue {
+pub(crate) fn text_cell(text: ValueAtom) -> Result<AlignedValue> {
+    compressed_cell(text, 0)
+}
+
+pub(crate) fn end_marked_cell(bytes: ValueAtom) -> Result<AlignedValue> {
+    compressed_cell(bytes, 1)
+}
+
+fn compressed_cell(atom: ValueAtom, end_mark: usize) -> Result<AlignedValue> {
+    let bytes = atom.0.len().saturating_sub(end_mark);
+    let limit = CELL_BOUND - COMPRESSED_HEADERS - end_mark;
+    let value = AlignedValue {
         value: FabValue(vec![atom]),
         alignment: Alignment::singleton(AlignmentAtom::Compress),
-    })
+    };
+    fit_ledger_cell(value, bytes, limit)
+}
+
+pub(crate) fn joined_cell(parts: &[AlignedValue]) -> Result<AlignedValue> {
+    let value = AlignedValue::concat(parts);
+    let bytes: usize = value.value.0.iter().map(|atom| atom.0.len()).sum();
+    let limit = (bytes + CELL_BOUND).saturating_sub(value.serialized_size());
+    fit_ledger_cell(value, bytes, limit)
 }
 
 pub(crate) fn in_field<T>(field: &str, result: Result<T>) -> Result<T> {
     result.map_err(|error| match error.downcast::<OversizedCell>() {
-        Ok(OversizedCell { field: None, size }) => OversizedCell {
+        Ok(oversized) if oversized.field.is_none() => OversizedCell {
             field: Some(field.into()),
-            size,
+            ..oversized
         }
         .into(),
         Ok(named) => named.into(),
@@ -74,8 +99,7 @@ mod tests {
     use std::collections::BTreeMap;
     use storage::arena::Sp;
 
-    const TEXT_HEADERS: usize = 4;
-    const LONGEST_TEXT: usize = CELL_BOUND - TEXT_HEADERS;
+    const LONGEST_TEXT: usize = CELL_BOUND - COMPRESSED_HEADERS;
 
     fn read_back(value: AlignedValue) -> std::io::Result<()> {
         let contract = ContractState::<Db> {
@@ -106,8 +130,8 @@ mod tests {
         Value::OpaqueString("a".repeat(length))
     }
 
-    fn taken(size: usize) -> String {
-        format!("takes {size} bytes in a ledger cell, the limit is {CELL_BOUND} bytes")
+    fn too_long(bytes: usize, limit: usize) -> String {
+        format!("has {bytes} bytes, the limit is {limit} bytes")
     }
 
     fn plan() -> Plan {
@@ -145,7 +169,7 @@ mod tests {
             vec![16_380, 16_378],
             vec![16_380, 16_379],
         ] {
-            let accepted = fit_ledger_cell(unchecked(&atoms)).is_ok();
+            let accepted = joined_cell(&[unchecked(&atoms)]).is_ok();
             assert_eq!(read_back(unchecked(&atoms)).is_ok(), accepted, "{atoms:?}");
         }
     }
@@ -157,10 +181,12 @@ mod tests {
             let read = decode_state_cell(&cell, "OpaqueString", "compress").unwrap();
             assert_eq!(read, letters(length));
         }
-        refused(
-            aligned_storage_cell(&letters(LONGEST_TEXT + 1)),
-            &taken(CELL_BOUND + 1),
-        );
+        for length in [LONGEST_TEXT + 1, 524_288, 1_048_577] {
+            refused(
+                aligned_storage_cell(&letters(length)),
+                &too_long(length, LONGEST_TEXT),
+            );
+        }
     }
 
     #[test]
@@ -171,26 +197,25 @@ mod tests {
         read_back(aligned_storage_cell(&value).unwrap()).unwrap();
         refused(
             input_value("OpaqueString", &text(&format!("{longest}é"))),
-            &taken(CELL_BOUND + 2),
+            &too_long(LONGEST_TEXT + 2, LONGEST_TEXT),
         );
     }
 
     #[test]
     fn opaque_bytes_count_their_end_mark() {
+        let longest = LONGEST_TEXT - 1;
         let bytes = |length| Value::OpaqueBytes(vec![0; length]);
-        let longest = aligned_storage_cell(&bytes(LONGEST_TEXT - 1)).unwrap();
-        read_back(longest).unwrap();
-        refused(
-            aligned_storage_cell(&bytes(LONGEST_TEXT)),
-            &taken(CELL_BOUND + 1),
-        );
-        refused(
-            input_value(
-                "OpaqueBytes",
-                &json!({"kind":"opaqueBytes", "values":vec![0; LONGEST_TEXT]}),
-            ),
-            &taken(CELL_BOUND + 1),
-        );
+        read_back(aligned_storage_cell(&bytes(longest)).unwrap()).unwrap();
+        for refusal in [
+            aligned_storage_cell(&bytes(longest + 1)).map(|_| ()),
+            input_value("OpaqueBytes", &marked(longest + 1)).map(|_| ()),
+        ] {
+            refused(refusal, &too_long(longest + 1, longest));
+        }
+    }
+
+    fn marked(length: usize) -> Json {
+        json!({"kind":"opaqueBytes", "values":vec![7; length]})
     }
 
     #[test]
@@ -207,8 +232,38 @@ mod tests {
         read_back(record(16_380, 16_378).unwrap()).unwrap();
         refused(
             record(16_380, 16_379),
-            &format!("record {{left, right}} {}", taken(CELL_BOUND + 1)),
+            &format!("record {{left, right}} {}", too_long(32_759, 32_758)),
         );
+    }
+
+    #[test]
+    fn a_constructor_map_key_above_a_cell_is_never_deployed() {
+        let marks: Plan = serde_json::from_value(json!({
+            "schemaVersion":2, "target":crate::profile::NAME,
+            "targetProfile":crate::profile::target_json(), "entrypoint":"find",
+            "opaqueBytesCodec":"compact-key-v1",
+            "circuit":{"inputs":[],"outputs":[],"sharedBindings":[]},
+            "state":[{"name":"marks",
+                "kind":{"map":["OpaqueBytes","UIntRange<18446744073709551616>"]}}],
+            "operations":[],"reads":[],
+            "constructor":{"parameters":[{"name":"tag","type":"OpaqueBytes"}],
+                "initializers":[],
+                "mapInserts":[{"state":"marks","key":{"tag":"reference","name":"tag"},
+                    "value":{"tag":"uint","maximum":"18446744073709551615","value":"7"}}]}
+        }))
+        .unwrap();
+        let deploy = |length| {
+            let arguments = BTreeMap::from([("tag".to_owned(), marked(length))]);
+            crate::constructor::deployment_state(&marks, &arguments)
+        };
+        let longest = LONGEST_TEXT - 1;
+        deploy(longest).unwrap();
+        for length in [longest + 1, 524_287, 524_288] {
+            assert_eq!(
+                deploy(length).unwrap_err().to_string(),
+                format!("tag {}", too_long(length, longest))
+            );
+        }
     }
 
     #[test]
@@ -217,8 +272,8 @@ mod tests {
         let long = "a".repeat(LONGEST_TEXT + 1);
         let longest = "a".repeat(LONGEST_TEXT);
         let one = |name: &str, value: Json| BTreeMap::from([(name.to_owned(), value)]);
-        let titled = format!("title {}", taken(CELL_BOUND + 1));
-        let noted = format!("note {}", taken(CELL_BOUND + 1));
+        let titled = format!("title {}", too_long(LONGEST_TEXT + 1, LONGEST_TEXT));
+        let noted = format!("note {}", too_long(LONGEST_TEXT + 1, LONGEST_TEXT));
         let state = construct_state(&plan, &one("title", json!(longest))).unwrap();
         let call = |value: &str| {
             prepare(
@@ -240,7 +295,10 @@ mod tests {
                 create_state(&plan, &one("note", json!(long))).map(|_| ()),
                 &noted,
             ),
-            (call(&long), &format!("next {}", taken(CELL_BOUND + 1))),
+            (
+                call(&long),
+                &format!("next {}", too_long(LONGEST_TEXT + 1, LONGEST_TEXT)),
+            ),
         ] {
             assert_eq!(refusal.unwrap_err().to_string(), *expected);
         }
@@ -256,11 +314,11 @@ mod tests {
 
     #[test]
     fn a_reason_keeps_the_size_below_later_context() {
-        let oversized = in_field("next", fit_ledger_cell(unchecked(&[LONGEST_TEXT + 1])));
+        let oversized = in_field("next", joined_cell(&[unchecked(&[LONGEST_TEXT + 1])]));
         let error = oversized.unwrap_err().context("preparation");
         assert_eq!(
             refusal_reason(&error),
-            format!("next {}", taken(CELL_BOUND + 1))
+            format!("next {}", too_long(LONGEST_TEXT + 1, LONGEST_TEXT))
         );
         let other = anyhow::anyhow!("cause").context("inputs");
         assert_eq!(refusal_reason(&other), "inputs");
