@@ -18,3 +18,5 @@ jobs:
         working-directory: runtime
       - run: cargo clippy --locked --workspace --all-features --lib --bins
         working-directory: runtime
+      - run: cargo +1.100.0 check --locked --workspace --all-features --all-targets
+        working-directory: runtime
