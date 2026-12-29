@@ -30,7 +30,7 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.ConfidentialTokenMintAssignment proofs.EffectCallPlan \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.ConfidentialTokenMintAssignment proofs.EffectCallKernel \
   examples.StandardEvents examples.Owned.Contract >&2
 
 mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
@@ -55,6 +55,8 @@ done
 isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
   scripts/proofs/OwnedCalls.lean
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
+  scripts/proofs/OwnedKernel.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
   -D warningAsError=true scripts/proofs/EffectCallReplay.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \

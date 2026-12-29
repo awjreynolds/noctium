@@ -36,6 +36,68 @@ theorem spelled_eq : ImpactDecimal.parseCanonical = spelled := by
       rw [(found (beq_iff_eq.mp same)).1] at old
       cases old
 
-kernel_copy spelling of checkAgreed using spelled_eq
+/-- One number for each byte list. The leading one keeps the length. -/
+def codeOf (code : Nat) : List UInt8 → Nat
+  | [] => code
+  | byte :: rest => codeOf (code * 256 + byte.toNat) rest
+
+private theorem codeOf_bounds (code : Nat) (bytes : List UInt8) :
+    code * 256 ^ bytes.length ≤ codeOf code bytes ∧
+      codeOf code bytes < (code + 1) * 256 ^ bytes.length := by
+  induction bytes generalizing code with
+  | nil => simp [codeOf]
+  | cons byte rest ih =>
+    obtain ⟨low, high⟩ := ih (code * 256 + byte.toNat)
+    have small : byte.toNat < 256 := byte.toNat_lt
+    rw [codeOf, List.length_cons, Nat.pow_succ', ← Nat.mul_assoc, ← Nat.mul_assoc]
+    exact ⟨Nat.le_trans (Nat.mul_le_mul_right _ (by omega)) low,
+      Nat.lt_of_lt_of_le high (Nat.mul_le_mul_right _ (by omega))⟩
+
+private theorem codeOf_inj {a b : List UInt8} {x y : Nat} (length : a.length = b.length)
+    (same : codeOf x a = codeOf y b) : x = y ∧ a = b := by
+  induction a generalizing b x y with
+  | nil => cases b <;> first | exact ⟨same, rfl⟩ | cases length
+  | cons p a ih =>
+    cases b with
+    | nil => cases length
+    | cons q b =>
+      obtain ⟨head, rfl⟩ := ih (Nat.succ.inj length) same
+      have one : p.toNat < 256 := p.toNat_lt
+      have two : q.toNat < 256 := q.toNat_lt
+      have bytes : p.toNat = q.toNat := by omega
+      exact ⟨by omega, by rw [UInt8.toNat_inj.mp bytes]⟩
+
+private theorem codeOf_length {a b : List UInt8} (same : codeOf 1 a = codeOf 1 b) :
+    a.length = b.length := by
+  have reach {a b : List UInt8} (same : codeOf 1 a = codeOf 1 b) : ¬ a.length < b.length := by
+    intro less
+    have high := (codeOf_bounds 1 a).2
+    have low := (codeOf_bounds 1 b).1
+    have wide : 256 ^ (a.length + 1) ≤ 256 ^ b.length := Nat.pow_le_pow_right (by decide) less
+    rw [Nat.pow_succ] at wide
+    omega
+  have one := reach same
+  have two := reach same.symm
+  omega
+
+def textCode (text : String) : Nat := codeOf 1 text.toByteArray.data.toList
+
+theorem textCode_iff (a b : String) : textCode a = textCode b ↔ a = b := by
+  refine ⟨fun same => ?_, congrArg textCode⟩
+  have bytes := (codeOf_inj (codeOf_length same) same).2
+  exact String.toByteArray_inj.mp (ByteArray.ext (Array.toList_inj.mp bytes))
+
+/-- String equality through one comparison of numbers. -/
+def sameText (a b : String) : Decidable (a = b) :=
+  decidable_of_iff (textCode a = textCode b) (textCode_iff a b)
+
+theorem sameText_eq : String.decEq = sameText := by
+  funext a b
+  exact Subsingleton.elim _ _
+
+kernel_copy fast of check using sameText_eq keeping String.instOrd,
+  Types.instDecidableEqCompositeType, Types.checkedExpansion, Types.CompositeType.fingerprint
+kernel_copy fastPlan of checkAgreed using sameText_eq, spelled_eq keeping String.instOrd,
+  Types.instDecidableEqCompositeType, Types.checkedExpansion, Types.CompositeType.fingerprint
 
 end Noctium.EffectCall

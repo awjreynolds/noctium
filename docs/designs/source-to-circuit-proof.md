@@ -19,11 +19,11 @@ Two proof families cover the middle, and their gaps differ.
 | Typed program to ZKIR | [`accepted_entrypoint_run_sound`](../../Noctium/Verification/GenericStateAcceptedSoundness.lean#L30) and [`..._complete`](../../Noctium/Verification/GenericStateConverseCompleteness.lean#L299), rewrites off. For default files, [`checked_bytes_accepted_iff`](../../Noctium/Verification/ShippedGuardedCertificate.lean#L225). | Scalar cells and maps, at most 15 fields | The completeness theorem needs an entrypoint without conditions and returns. |
 | Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L519), [`decides`](../../proofs/EffectCallDecides.lean#L198) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
 | Typed program to Impact, in the circuit | [`effect_agrees`](../../proofs/EffectCallAgree.lean#L793), used by `iff_source` | Same effects. The rows carry the instruction fields that the ledger must run. | Nothing inside the class |
-| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L449) for the general family. | The meaning of the state layout and the constructor [in the plan](../compatibility/compositions.md#plan-file). They are only compared with what the compiler writes. |
+| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L523) for the general family. | The meaning of the state layout and the constructor [in the plan](../compatibility/compositions.md#plan-file). They are only compared with what the compiler writes. |
 | Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Verification/ArtifactBytes.lean#L135). No printer theorem is needed. | Circuits up to 256 KiB and plan files up to 1 MiB in the whole-call checks | Rust reads the same tree and builds the right ledger program from the plan. |
 | Native semantics | None. See the assumptions. | | [`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) and finite runs |
 
-A `check` runs as compiled Lean, so its result for one file is not a kernel theorem. The theorems are.
+A `check` runs as compiled Lean, so its result for one file is not a kernel theorem. The theorems are. For the two Owned files [the kernel evaluates it](../../scripts/proofs/OwnedKernel.lean).
 
 ### Assumptions about Midnight
 
@@ -71,7 +71,7 @@ The [contract](../../examples/Owned/Contract.lean#L35) has three assertions, two
 | 6 | Plan file for the general machine. Done for the operations, reads, outputs and returns of class C. | `accepted_builds` | None | Declared reads equal the public transcript | 0 | The Rust host reads a plan in another way. No theorem covers it. |
 | | **Typed program to both files, class C** | | | | **5** | |
 | 7 | Source text to typed program | An independent interpreter of the class C syntax | Compare with the elaborated contract by `rfl` | Name scope, implicit widths and the placement of conditions | 5 | It copies the elaborator's mistakes, or `rfl` is too slow. |
-| 8 | Kernel result for one file | None | Evaluate the check in the kernel | None. It is computation. | 3 | Time or memory. Compiled Lean then stays trusted. |
+| 8 | Kernel result for one file. Done for Owned `mint` and `transfer`. | A reducible form of the decimal reader | [Evaluate the check in the kernel](../../scripts/proofs/OwnedKernel.lean) | None. It is computation. | 0 | Memory on large files. |
 
 One real token now has a full statement from typed program to circuit. With a small budget, do step 5 next.
 
@@ -79,7 +79,7 @@ One real token now has a full statement from typed program to circuit. With a sm
 
 **What to leave out.** A theorem that the check accepts everything the lowerer emits. It needs an invariant for the whole caching lowerer and a proof that the parser inverts the JSON printer. We guess 15 nights or more. It would rule out a wrong refusal and add no safety.
 
-The nights are estimates. Steps 1, 2, 3 and 6 are done.
+The nights are estimates. Steps 1, 2, 3, 6 and 8 are done.
 
 ## 4. What the result would let us say
 
@@ -98,4 +98,4 @@ We could still not say:
 - that a deployed key belongs to these bytes, or that the constructor set the right first state
 - that a call stays within gas and size limits, or that the Rust host submits it
 - anything about privacy or about contracts outside class C
-- that the proof avoids trust in compiled Lean, unless step 8 succeeds for that file
+- that the proof avoids trust in compiled Lean, except for the [two Owned files](../../scripts/proofs/OwnedKernel.lean), and there without the comparison of the plan file with the plan writer

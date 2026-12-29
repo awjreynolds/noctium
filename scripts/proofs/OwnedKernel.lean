@@ -5,23 +5,26 @@ namespace Noctium.OwnedKernel
 
 open Verification NativeRelation EffectCall Mine.Accounting
 
-artifact_bytes mintCircuit "Mine.mint.zkir"
-artifact_bytes mintPlan "Mine.mint.impact.json"
-artifact_bytes transferCircuit "Mine.transfer.zkir"
-artifact_bytes transferPlan "Mine.transfer.impact.json"
+artifact_bytes mintCircuit "EFFECT_CALL_ARTIFACTS" "Mine.mint.zkir"
+artifact_bytes mintPlan "EFFECT_CALL_ARTIFACTS" "Mine.mint.impact.json"
+artifact_bytes transferCircuit "EFFECT_CALL_ARTIFACTS" "Mine.transfer.zkir"
+artifact_bytes transferPlan "EFFECT_CALL_ARTIFACTS" "Mine.transfer.impact.json"
 
-theorem mint_checked : check Mine.state mint mintCircuit = Bool.true := by decide +kernel
+theorem mint_checked : check Mine.state mint mintCircuit = Bool.true := by
+  rw [fast.Noctium.EffectCall.check.equal]
+  decide +kernel
 
 theorem mint_agreed : checkAgreed Mine.state mint mintCircuit mintPlan = Bool.true := by
-  rw [spelling.Noctium.EffectCall.checkAgreed.equal]
+  rw [fastPlan.Noctium.EffectCall.checkAgreed.equal]
   decide +kernel
 
 theorem transfer_checked : check Mine.state transfer transferCircuit = Bool.true := by
+  rw [fast.Noctium.EffectCall.check.equal]
   decide +kernel
 
 theorem transfer_agreed :
     checkAgreed Mine.state transfer transferCircuit transferPlan = Bool.true := by
-  rw [spelling.Noctium.EffectCall.checkAgreed.equal]
+  rw [fastPlan.Noctium.EffectCall.checkAgreed.equal]
   decide +kernel
 
 variable {ctx : EvalContext} {hash : Hash} {state : LedgerState} {xs : List Node}
