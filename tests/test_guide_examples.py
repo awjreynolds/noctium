@@ -173,6 +173,7 @@ class TokenGuide(unittest.TestCase):
         "checks": ["lean", "sh", "sh"],
         "testing": ["lean", "sh", "lean insert", "sh reject", "lean replace", "sh", "lean deadline", "lean deadline tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
+        "allowance": ["lean allowance", "lean allowance tests"],
         "proof": ["lean import", "lean append", "sh"],
         "calls": ["lean", "sh"],
         "localnet": ["sh", "sh"],
@@ -237,7 +238,7 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
-                    if kind in ("lean deadline", "lean deadline tests"):
+                    if kind in ("lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests"):
                         continue
                     if name == "owner" and index >= 4:
                         continue
@@ -345,6 +346,30 @@ class TokenGuide(unittest.TestCase):
 class NewcomerMessages(unittest.TestCase):
     contract = FENCE.findall((ROOT / "docs/guide/checks.md").read_text())[0][1]
 
+    def test_guarded_map_writes(self):
+        source = self.contract.replace("  constructor()", "  tree limits : UInt 8 => UInt 8 => UInt 16\n  constructor()")
+        source = source.replace("insert balances[account] := amount", "member balances[account] as claimed\n    ACTION")
+        for action, hint in [
+            ("when claimed insert limits[account] := emptyMap", "insertDefault"),
+            ("when claimed insert limits[account][account] := amount", "if condition then"),
+        ]:
+            with self.subTest(action=action):
+                status, output = check(source.replace("ACTION", action))
+                self.assertEqual(status, 1, output)
+                self.assertIn(hint, output)
+        status, output = check(source.replace("ACTION", "when boolNot(claimed) insertDefault limits[account]\n    if claimed then {\n      insert limits[account][account] := amount\n    } else {\n    }"))
+        self.assertEqual(status, 0, output)
+
+    def test_guard_reference(self):
+        guards = (ROOT / "docs/language/guards.md").read_text()
+        self.assertIn("when fresh insertDefault limits[owner]", guards)
+        self.assertIn("if enabled then { insert limits[owner][spender] := amount }", guards)
+
+    def test_call_reference(self):
+        contracts = (ROOT / "docs/language/contracts.md").read_text()
+        self.assertIn("private circuit inputs", contracts)
+        self.assertIn("does not replay `claimContractCall`", contracts)
+
     def test_first_message(self):
         cases = [
             ("output amount : UInt 16", "output amount : UInt 8", "Expected UInt 8, found UIntRange 511", "cast(UInt 8, value)"),
@@ -358,7 +383,7 @@ class NewcomerMessages(unittest.TestCase):
             ("  end\nend\n", "  end\n", "Unclosed block.", "Add 'end'"),
             ("  end\n  entry", "  entry", "Unclosed constructor.", "Add 'end'"),
             ("sub(left, amount)", "left - amount", "unexpected token '-'", "Use sub(a, b)"),
-            ("eq(claimed, false)", "claimed == false", "Unexpected '=='", "Use eq(a, b)"),
+            ("missing(balances[account])", "amount == 0", "Unexpected '=='", "Use eq(a, b)"),
             ('assert amount <= left, "reserve too low"', 'require(amount <= 50, "too much")',
              "Unexpected 'require'", 'Use assert condition, "message"'),
             ("open scoped Noctium", "", "unexpected identifier", "open scoped Noctium"),
@@ -400,6 +425,19 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("`noctium cost build/token-guide` reports circuit size in rows and `k`", guide)
         self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
 
+    def test_allowance(self):
+        blocks = dict(FENCE.findall((ROOT / "docs/guide/allowance.md").read_text()))
+        with linked_repository("allowance-") as work:
+            (work / "Contract.lean").write_text(blocks["lean allowance"])
+            (work / "Tests.lean").write_text(blocks["lean allowance tests"])
+            result = shell("noctium compile Contract.lean --output out && noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("PASS unit allowance", output)
+            self.assertIn("Allowance.approve compiled replay: 3 accepted, 0 refused", output)
+            self.assertIn("Allowance.spend compiled replay: 2 accepted, 2 refused", output)
+            self.assertIn("PASS compiled circuit replay (7 calls)", output)
+
     def test_deadline(self):
         guide = (ROOT / "docs/guide/testing.md").read_text()
         effects = (ROOT / "docs/language/effects.md").read_text().split("## Time\n")[1].split("## ")[0]
@@ -426,9 +464,15 @@ class NewcomerMessages(unittest.TestCase):
             output = result.stdout + result.stderr
             self.assertTrue(REFUSED(result), output)
             self.assertIn("PASS unit six claims", result.stdout + result.stderr)
-            message = "call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`."
+            message = "test six claims, step 4: call 4 Token.claim: preparation failed: operation 16 push: unsigned subtraction underflow. Guard the write with `when amount <= left`."
             self.assertIn(message, output)
             self.assertIn(message, (ROOT / "docs/guide/checks.md").read_text())
+            prior = '  unit "earlier" do\n    discard (call (← Token.deploy) (claim 7 9 3)),\n'
+            (work / "Tests.lean").write_text(tests.replace('  unit "six claims"', prior + '  unit "six claims"'))
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn(message.replace("call 4", "call 5"), output)
 
     def test_oversized_private_input(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]

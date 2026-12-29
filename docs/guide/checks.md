@@ -1,8 +1,8 @@
 # Refuse invalid claims
 
-An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Put checks before writes. `member` reads whether the key exists. Assert the result is false. In Solidity, a failed `require` stops execution. Here, the compiled circuit also prepares the value for the write. With 88 left and a request for 89, an unconditional subtraction would need a negative unsigned number. `when` skips the write. The circuit still has rows for the subtraction, and they work on a harmless value when the condition is false. The assertion still refuses the claim with “reserve too low”.
+An `assert` needs a true or false condition. A false condition refuses the call and leaves public state unchanged. Put checks before writes. Use `assert missing(balances[account]), "already claimed"` to refuse a second claim. In Solidity, a failed `require` stops execution. Here, the compiled circuit also prepares the value for the write. With 88 left and a request for 89, an unconditional subtraction would need a negative unsigned number. `when` skips the write. The circuit still has rows for the subtraction, and they work on a harmless value when the condition is false. The assertion still refuses the claim with “reserve too low”.
 
-Without the guard, the source tests pass and replay reports “call 4 Token.claim: preparation failed: unsigned subtraction underflow. Guard the write with `when amount <= left`.” Restore the guard before `write reserve`. The source checker alone won’t catch this case.
+Without the guard, the source tests pass and replay reports “test six claims, step 4: call 4 Token.claim: preparation failed: operation 16 push: unsigned subtraction underflow. Guard the write with `when amount <= left`.” Restore the guard before `write reserve`. The source checker alone won’t catch this case.
 
 ```lean
 import Noctium
@@ -25,8 +25,7 @@ noctium_contract Token where
     read reserve as left
     assert amount > 0, "empty claim"
     assert amount <= left, "reserve too low"
-    member balances[account] as claimed
-    assert eq(claimed, false), "already claimed"
+    assert missing(balances[account]), "already claimed"
     insert balances[account] := amount
     when amount <= left write reserve := sub(left, amount)
   end
