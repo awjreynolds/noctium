@@ -55,10 +55,13 @@ import assert from "node:assert/strict"
 import { recordSequence } from "./scripts/project-localnet.ts"
 const [, , project, work] = process.argv
 const selected = recordSequence(project, project, work, "reject stale price")
-assert.equal(selected.length, 1)
-assert.equal(selected[0].refused, true)
+assert.equal(selected.length, 2)
+assert.equal(selected[0].deployed, "SharedPrice")
+assert.equal(selected[1].refused, true)
 process.env.NOCTIUM_LOCALNET_TEST = "reject stale price"
-assert.equal(recordSequence(project, project, work).length, 3)
+const last = recordSequence(project, project, work)
+assert.equal(last[0].deployed, "SharedPrice")
+assert.equal(last.length, 4)
 JS
 grep -Fxq 'Localnet test reject stale price (selected by name)' "$log"
 grep -Fxq 'Localnet test retry after stale update (last of 3)' "$log"
@@ -95,7 +98,9 @@ node --input-type=module - "$work/token" "$work" <<'JS' | tee "$log"
 import assert from "node:assert/strict"
 import { recordSequence } from "./scripts/project-localnet.ts"
 const [, , project, work] = process.argv
-assert.equal(recordSequence(project, project, work, "bounded debits").length, 4)
+const rows = recordSequence(project, project, work, "bounded debits")
+assert.equal(rows[0].deployed, "Token")
+assert.equal(rows.length, 5)
 JS
 grep -Fxq 'Localnet test bounded debits (selected by name)' "$log"
 echo 'PASS selected campaigns use the author name and skipped generators stay idle'
