@@ -128,7 +128,9 @@ class Reading(unittest.TestCase):
                      "python3 -m pip install x", "python3 -c x", "python3 scripts/a.py > x", "python3 scripts/a.py &",
                      "python3 scripts/a.py $(touch x)", "python3 scripts/a.py `touch x`", 'python3 scripts/a.py "$(touch x)"',
                      "python3 scripts/a.py $GITHUB_SHA", "python3 scripts/a.py ${{ github.sha }}", "PATH=x python3 scripts/a.py",
-                     "npm ci --prefix sdk/typescript", "npm install", "python3 scripts/a.py 'open"):
+                     "npm ci --prefix sdk/typescript", "npm install", "python3 scripts/a.py 'open",
+                     "cargo +1.100.0 check --locked --workspace --all-features --all-targets --config a.toml",
+                     "cargo clippy --locked --workspace --all-features --lib --bins --fix"):
             with self.subTest(line):
                 self.assertTrue(self.read(JOB + "      - run: |\n          " + line + "\n").unknown)
 
