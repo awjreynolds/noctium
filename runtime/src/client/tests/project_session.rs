@@ -817,7 +817,7 @@ fn rejected_deployment_does_not_pin_a_build_forever() {
 fn full_journal_still_reads_but_never_prepares() {
     let p = Project::new();
     let chain = Fixture::new();
-    p.run(DEPLOY, &chain).unwrap();
+    p.run(OWNED, &chain).unwrap();
     let path = p.0.join("journal/state.json");
     let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let entry = saved["attempts"]["a".repeat(64)].clone();
@@ -825,10 +825,12 @@ fn full_journal_still_reads_but_never_prepares() {
         saved["attempts"][format!("{i:064x}")] = entry.clone();
     }
     fs::write(path, saved.to_string()).unwrap();
-    assert_eq!(
-        p.run(CALL, &chain).err(),
-        Some("Journal full. No transaction prepared. Preserve this session.")
-    );
+    for command in [CALL, UPGRADE] {
+        assert_eq!(
+            p.run(command, &chain).err(),
+            Some("Journal full. No transaction prepared. Preserve this session.")
+        );
+    }
     assert_eq!(chain.preparations.get(), 1);
     p.run(READ, &chain).unwrap();
 }
