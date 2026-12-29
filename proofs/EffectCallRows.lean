@@ -77,20 +77,9 @@ private theorem commonGuard_value {steps : List Constraint} {w : Witness} {ctx :
     w.native (commonGuard steps g) = w.native g := by
   have fixed {s : Constraint} (mem : s ∈ steps) (same : shareGuard steps s = s) : Holds ctx hash w s :=
     ok.elim (· s mem) (· s (List.mem_map.mpr ⟨s, mem, same⟩))
-  have narrow {a : Operand} {k : Nat} (known : within steps a k = Bool.true) :
-      (a.read w.native).val < 2 ^ k := by
-    unfold within at known
-    split at known
-    · exact of_decide_eq_true known
-    · obtain ⟨s, mem, known⟩ := List.any_eq_true.mp known
-      split at known <;> try contradiction
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at known
-      obtain ⟨rfl, small⟩ := known
-      exact Nat.lt_of_lt_of_le (fixed mem rfl) (Nat.pow_le_pow_right (by decide) small)
-  have lt {a b : Operand} {k : Nat} {d : String} (mem : Constraint.lessThan a b k d ∈ steps)
-      (left : within steps a k = Bool.true) (right : within steps b k = Bool.true) :
+  have lt {a b : Operand} {k : Nat} {d : String} (mem : Constraint.lessThan a b k d ∈ steps) :
       w.native d = bit (decide ((a.read w.native).val < (b.read w.native).val)) :=
-    fixed mem rfl (narrow left) (narrow right)
+    (fixed mem rfl).2
   have eq {t d : String}
       (mem : Constraint.testEq (.reference t) (.immediate zero) d ∈ steps) :
       w.native d = bit (decide (w.native t = zero)) := fixed mem rfl
@@ -116,9 +105,9 @@ private theorem commonGuard_value {steps : List Constraint} {w : Witness} {ctx :
     split at matched <;> try contradiction
     split at matched <;> try contradiction
     rename_i known
-    obtain ⟨rfl, left, right⟩ := known
+    obtain ⟨rfl, _⟩ := known
     change w.native n = _
-    rw [eq (wire_mem found), eq mem, lt (wire_mem matched) left right, lt inside left right]
+    rw [eq (wire_mem found), eq mem, lt (wire_mem matched), lt inside]
 
 /-- Sharing keeps the constraints, the tests, the transcripts, the instructions and the returned
 wires. The constraints of either list are enough; no test of the VM is assumed. -/

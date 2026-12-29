@@ -58,6 +58,7 @@ jobs:
       - name: Prove ZKIR overload rows and refuse altered witnesses
         run: |
           set -euo pipefail
+          python3 -B tests/test_all_tests_ran.py
           scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-overload-proofs.XXXXXX")
           trap 'rm -rf "$scratch"' EXIT
           export NOCTIUM_NATIVE_K14_SRS="$scratch/bls_midnight_2p14"
@@ -67,9 +68,11 @@ jobs:
             fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244 \
             "$NOCTIUM_NATIVE_K14_SRS" | sha256sum --check --status
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --test zkir_constraint_proofs -- --list > "$scratch/listed"
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
             --test zkir_constraint_proofs -- --include-ignored --color never \
             | tee "$scratch/proofs.log"
-          grep -Fq 'test result: ok. 13 passed; 0 failed; 0 ignored;' "$scratch/proofs.log"
+          python3 -B scripts/check-all-tests-ran.py "$scratch/listed" "$scratch/proofs.log"
       - name: Check which Jubjub coordinate pairs each native path admits
         run: |
           set -euo pipefail

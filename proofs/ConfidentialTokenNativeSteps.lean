@@ -63,7 +63,7 @@ inductive Lane where
   | point (v : Nat × Nat)
   | exponent (v : Fin Jubjub.scalarOrder)
   | digest (v : List Nat)
-  /-- A comparison fixes its output only for operands within its width. -/
+  /-- The check asks for operands within the exact width, as the pinned VM does. -/
   | below (a b width : Nat)
 
 def Has (w : Witness) : String × Lane → Prop
@@ -251,7 +251,7 @@ theorem covered_accepts (defined : ∀ step ∈ steps, Defines ctx w step) {rows
   split at here
   · exact ⟨trivial, flags _ (List.contains_iff_mem.mp here)⟩
   · obtain ⟨fits, result⟩ := compared inside
-    exact ⟨fun _ _ => result, fits⟩
+    exact ⟨⟨⟨comparison_bounded fits.1, comparison_bounded fits.2⟩, result⟩, fits⟩
   · rename_i a
     simp only [Bool.and_eq_true] at here
     refine ⟨good _ (List.contains_iff_mem.mp here.1), ?_⟩

@@ -48,7 +48,8 @@ VALUE_OPTIONS = {"--target-dir", "--message-format", "--jobs", "-j", "--color",
                  "--profile", "--package", "-p"}
 FLAGS = {"--locked", "--offline", "--frozen", "--no-run", "--no-fail-fast", "--quiet",
          "-q", "--release"}
-HARNESS_FLAGS = {"--exact", "--ignored", "--include-ignored", "--nocapture", "--show-output", "-q"}
+HARNESS_FLAGS = {"--exact", "--ignored", "--include-ignored", "--list", "--nocapture",
+                 "--show-output", "-q"}
 HARNESS_VALUES = {"--color", "--format", "--test-threads"}
 
 
@@ -141,7 +142,7 @@ def parse_cargo(place, words):
     unread = [w for w in (*command.suites, *command.filters, *command.skips) if "$" in w]
     if unread:
         raise CheckError(f"{place}: cannot read the value of {unread[0]}")
-    if "--no-run" in words:
+    if "--no-run" in words or "--list" in command.harness:
         return None
     if not command.suites:
         raise CheckError(f"{place}: name the suites that cargo test runs")

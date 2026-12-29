@@ -137,7 +137,8 @@ theorem completeness (hash : Hash) (expected left right total : Nat)
   have z : scalar 0 = zero := rfl
   have less : left + right < 511 := by omega
   simp [program, Instruction.Holds, Operand.read, witness,
-    lv, rv, sv, limit, z, less, bit, Ne.symm zero_ne_one, show zero.val = 0 from rfl] <;> omega
+    lv, rv, sv, limit, z, less, bit, Ne.symm zero_ne_one, show zero.val = 0 from rfl,
+    show comparisonBits 9 = 10 from rfl] <;> omega
 
 #print axioms soundness
 #print axioms completeness

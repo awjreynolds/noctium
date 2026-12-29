@@ -141,6 +141,7 @@ theorem bits_holds (hash : Hash) (witness : Assignment) (value : Operand) (maxim
 
 theorem nonpower_holds (hash : Hash) (witness : Assignment) (value : Operand) (maximum : Nat)
     (output : String) (admitted : maximum ≤ ScalarPolicy.maxUint)
+    (power : maximum + 1 ≠ 2 ^ (maximum.log2 + 1))
     (range : (value.read witness).val ≤ maximum) (outputOne : witness output = one) :
     ∀ (instruction : Instruction), instruction ∈ [.bits value (maximum.log2 + 1),
       .lessThan value (.immediate (scalar (maximum + 1))) (maximum.log2 + 1) output,
@@ -149,10 +150,14 @@ theorem nonpower_holds (hash : Hash) (witness : Assignment) (value : Operand) (m
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl
   · exact bits_holds hash witness value maximum range
-  · intro _ _
-    change witness output = bit (decide ((value.read witness).val < (scalar (maximum + 1)).val))
-    have canonical := threshold_canonical maximum admitted
+  · have canonical := threshold_canonical maximum admitted
     have threshold := scalar_no_wrap (maximum + 1) canonical
+    have room : (scalar (maximum + 1)).val < 2 ^ (maximum.log2 + 1) := by
+      rw [threshold]
+      exact Nat.lt_of_le_of_ne Nat.lt_log2_self power
+    refine ⟨⟨comparison_bounded (bits_holds hash witness value maximum range),
+      comparison_bounded room⟩, ?_⟩
+    change witness output = bit (decide ((value.read witness).val < (scalar (maximum + 1)).val))
     rw [outputOne, threshold]
     simp only [Nat.lt_succ_of_le range, decide_true, bit, ↓reduceIte]
   · change witness output ≠ zero
@@ -211,7 +216,7 @@ theorem constrainUnsigned_complete (hash : Hash) (witness : Assignment)
         exact (ScalarWitness.Instruction.Holds.assign_frame hash witness s!"%v{state.next}" one instruction
           (priorIndependent instruction member)).mpr (priorHolds instruction member)
       have newHolds := nonpower_holds hash afterWitness value maximum s!"%v{state.next}" admitted
-        (by rw [stable]; exact range) (assign_same witness s!"%v{state.next}" one)
+        power (by rw [stable]; exact range) (assign_same witness s!"%v{state.next}" one)
       refine ⟨afterWitness, prior ++ [.bits value (maximum.log2 + 1),
         .lessThan value (.immediate (scalar (maximum + 1))) (maximum.log2 + 1) s!"%v{state.next}",
         .assert (.reference s!"%v{state.next}")],

@@ -69,10 +69,6 @@ PREPARED = {
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
     "scripts/proofs/ShippedOperations.lean": (
         "ci:assurance", "scripts/proofs/replay-shipped-operations.sh"),
-    "tests/compiler-core/FormKinds.lean": (
-        "conformance:lean", "tests/compiler-core/test_forms.py"),
-    "tests/compiler-core/FormMessages.lean": (
-        "conformance:lean", "tests/compiler-core/test_forms.py"),
     "tests/exercises/PairCertificates.lean": (
         "ci:review-workflow", "tests/exercises/check_exercises.py"),
 }

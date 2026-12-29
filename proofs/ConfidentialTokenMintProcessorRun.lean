@@ -426,8 +426,9 @@ theorem lessThan_step_holds (ctx : EvalContext) (hash : Hash)
     have leftFinal := operand_stable hExt hLeft
     have rightFinal := operand_stable hExt hRight
     have outputFinal := put_output hPut
+    have ranges : left.val < 2 ^ width ∧ right.val < 2 ^ width := by simpa using bounded
     simp [Holds, Instruction.Holds, scalarWitness, leftFinal, rightFinal,
-      outputFinal]
+      outputFinal, comparison_bounded ranges.1, comparison_bounded ranges.2]
   · simp [bounded] at result
 
 theorem output_step_holds (ctx : EvalContext) (hash : Hash)
@@ -543,8 +544,9 @@ theorem supply_step_holds_after (ctx : EvalContext) (hash : Hash)
       have leftFinal := operand_stable hExt hLeft
       have rightFinal := operand_stable hExt hRight
       have outputFinal := assigned_stable later (put_preserves_existing hPut).2.1
+      have ranges : left.val < 2 ^ width ∧ right.val < 2 ^ width := by simpa using bounded
       simp [Holds, Instruction.Holds, scalarWitness, leftFinal, rightFinal,
-        outputFinal]
+        outputFinal, comparison_bounded ranges.1, comparison_bounded ranges.2]
     · simp [bounded] at result
   | add a b dst =>
     rcases Option.bind_eq_some_iff.mp accepted with ⟨left, hLeft, rest⟩
