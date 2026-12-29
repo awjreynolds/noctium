@@ -135,6 +135,72 @@ def trials(work, lean):
     print("Restored original statement, proof and definitions", flush=True)
 
 
+def review(work, lean):
+    failed = []
+
+    def expect(number, ok):
+        print(f"Review {number}: {'PASS' if ok else 'FAIL'}", flush=True)
+        if not ok:
+            failed.append(number)
+
+    trust = (ROOT / "docs/trust.md").read_text()
+    def refused(action, word):
+        try:
+            action()
+        except ValueError as error:
+            return word in str(error)
+        return False
+
+    (work / "docs").mkdir()
+    page = work / "docs/compiler.md"
+    (work / "docs/proofs.md").write_text("")
+    source = work / "Example.lean"
+    original = "namespace Noctium.EffectCall\ntheorem iff_source : True := trivial\nend Noctium.EffectCall\n"
+    source.write_text(original)
+    link = "[`iff_source`](../Example.lean)\n"
+    page.write_text(link + "The theorem is [`ghost`](../Example.lean#L1).")
+    expect(2, refused(lambda: CHECK["published"](work), "ghost"))
+    page.write_text(link)
+    names = CHECK["published"](work)
+    for extra in ["/-\nnamespace Example\n-/", "namespace Example\nend Example"]:
+        source.write_text(original + extra)
+        expect(3, CHECK["published"](work) == names)
+    expect(5, refused(lambda: CHECK["trust_page"](trust + "|Extra trust | scope | evidence | ghost |", []), "Extra trust"))
+
+    env = dict(os.environ, LEAN_PATH=str(work) + os.pathsep + os.environ["LEAN_PATH"])
+    def compile_module(name, text):
+        (work / f"{name}.lean").write_text(text)
+        subprocess.run([*lean, "-o", f"{name}.olean", f"{name}.lean"], cwd=work, env=env, check=True)
+
+    def sample(left, right):
+        for module, value in [("P", left), ("Q", right)]:
+            compile_module(module, f"namespace Demo\nprivate def guard : Prop := {value}\nend Demo\ndef {module} := Demo.guard\n")
+        compile_module("Claims", """import P
+import Q
+def OpenZeppelinPort.ConfidentialTokenNative.Coordinates : Prop := True
+def Demo.Coordinates : Prop := True
+theorem swap : (P ∧ ¬Q) → True := fun _ => trivial
+theorem both (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ∧ True) : True := law.2
+theorem other (law : Demo.Coordinates) : Demo.Coordinates := law
+""")
+        compile_module("Read", """import Claims
+import proofs.StatementFingerprint
+open Lean
+run_cmd do
+  let result ← Elab.Command.liftTermElabM <| PublishedStatements.manifest ["swap", "both", "other"]
+  IO.FS.writeFile "sample.json" result.compress
+""")
+        return json.loads((work / "sample.json").read_text())["theorems"]
+
+    first, both, other = sample("True", "False")
+    expect(1, first["fingerprint"] != sample("False", "True")[0]["fingerprint"])
+    expect(4, refused(lambda: CHECK["trust_page"](trust, [other]), "Demo.Coordinates"))
+    row = next(line for line in CHECK["trust_page"](trust, [both]).splitlines()
+               if line.startswith("| Hash and curve"))
+    expect(4, row.endswith("| `both` |"))
+    assert not failed, failed
+
+
 def main():
     os.chdir(ROOT)
     fields()
@@ -151,6 +217,8 @@ def main():
         runner["emit_token"]([source for _, source in jobs], scratch)
         if runner["compile_jobs"](lean, jobs, {}, 4, scratch):
             raise SystemExit("import failed")
+        with TemporaryDirectory(dir=parent) as work:
+            review(Path(work), lean)
         with TemporaryDirectory(dir=parent) as work:
             trials(Path(work), lean)
 

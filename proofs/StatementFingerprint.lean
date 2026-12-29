@@ -15,15 +15,18 @@ private structure Graph where
   ids : Std.HashMap Expr Nat := {}
   intern : Std.HashMap String Nat := {}
   nodes : Array String := #[]
-  uses : NameSet := {}
+  uses : Array Name := #[]
 
 private def visit (graph : IO.Ref Graph) (fuel : Nat) (e : Expr) : MetaM Nat := do
   let fuel + 1 := fuel | throwError "statement expression too deep"
   if let some i := (← graph.get).ids[e]? then return i
   let child (x : Expr) := visit graph fuel x
   let reference (n : Name) : MetaM String := do
-    graph.modify fun g => { g with uses := g.uses.insert n }
-    return (toJson (label n)).compress
+    let uses := (← graph.get).uses
+    let i := uses.idxOf n
+    if i == uses.size then graph.modify fun g => { g with uses := uses.push n }
+    let key := (toJson (label n)).compress
+    return if (uses.take i).any (fun m => label m == label n) then s!"{key}#{i}" else key
   let binder (n : Name) (t b : Expr) (bi : BinderInfo) : MetaM String := do
     let domain ← child t
     let body ← withLocalDecl n bi t fun x => child (b.instantiate1 x)
@@ -57,7 +60,7 @@ private def visit (graph : IO.Ref Graph) (fuel : Nat) (e : Expr) : MetaM Nat := 
 
 private structure Entry where
   line : String
-  uses : NameSet
+  uses : Array Name
 
 private def entry (info : ConstantInfo) : MetaM Entry := do
   let graph ← IO.mkRef ({} : Graph)
@@ -65,11 +68,11 @@ private def entry (info : ConstantInfo) : MetaM Entry := do
   let ty ← readExpr info.type
   let body ← match info with
     | .inductInfo d => do
-      graph.modify fun g => { g with uses := g.uses ++ NameSet.ofList (d.all ++ d.ctors) }
+      graph.modify fun g => { g with uses := g.uses ++ (d.all ++ d.ctors).toArray }
       pure s!"inductive {d.numParams} {d.ctors.map label}"
     | .ctorInfo d => do pure s!"constructor {d.cidx}"
     | .recInfo d => do
-      graph.modify fun g => { g with uses := g.uses ++ NameSet.ofList d.all }
+      graph.modify fun g => { g with uses := g.uses ++ d.all.toArray }
       pure s!"recursor {← d.rules.mapM fun r => readExpr r.rhs}"
     | .defnInfo d => do pure s!"def {← readExpr d.value}"
     | .opaqueInfo d => do pure s!"opaque {← readExpr d.value}"
@@ -82,12 +85,12 @@ private def entry (info : ConstantInfo) : MetaM Entry := do
 
 private abbrev Cache := IO.Ref (NameMap Entry)
 
-private def closure (cache : Cache) (fuel : Nat) (todo : List Name) (seen : NameSet := {}) :
-    MetaM NameSet := do
+private def closure (cache : Cache) (fuel : Nat) (todo : List Name) (seen : NameMap Nat := {}) :
+    MetaM (NameMap Nat) := do
   let n :: rest := todo | return seen
   let fuel + 1 := fuel | throwError "too many declaration dependencies"
   if seen.contains n then return ← closure cache fuel rest seen
-  let seen := seen.insert n
+  let seen := seen.insert n (Std.TreeMap.size seen)
   let env ← getEnv
   let some idx := env.getModuleIdxFor? n | throwError "unknown dependency {n}"
   let root := env.header.moduleNames[idx.toNat]!.getRoot
@@ -100,6 +103,14 @@ private def closure (cache : Cache) (fuel : Nat) (todo : List Name) (seen : Name
       pure item
   closure cache fuel (item.uses.toList ++ rest) seen
 
+private def premiseHeads (n : Name) (fuel : Nat) (t : Expr) : MetaM (List String) := do
+  let fuel + 1 := fuel | throwError "too many conjuncts"
+  if t.isAppOfArity ``And 2 then
+    return (← premiseHeads n fuel t.appFn!.appArg!) ++ (← premiseHeads n fuel t.appArg!)
+  let some head := t.getAppFn.constName? | throwError "unsupported premise {n} : {t}"
+  let key := if n.isAnonymous || n == `a || n.isInternal then "" else s!"{label n} : "
+  return [key ++ head.toString]
+
 private def premises (fuel : Nat) (e : Expr) : MetaM (List String) := do
   let fuel + 1 := fuel | throwError "too many nested premises"
   if e.isAppOfArity ``And 2 then
@@ -109,9 +120,7 @@ private def premises (fuel : Nat) (e : Expr) : MetaM (List String) := do
   let .forallE n t b bi := e | return []
   let more ← withLocalDecl n bi t fun x => premises fuel (b.instantiate1 x)
   unless ← isProp t do return more
-  let head := (t.getAppFn.constName?.map label).getD (toString (← ppExpr t))
-  let name := if n.isAnonymous || n == `a || n.isInternal then head else label n
-  return (if name == head then name else s!"{name} : {head}") :: more
+  return (← premiseHeads n 8192 t) ++ more
 
 private def statement (cache : Cache) (name : Name) : MetaM Json := do
   let some (.thmInfo thm) := (← getEnv).find? name | throwError "missing theorem {name}"
@@ -122,14 +131,17 @@ private def statement (cache : Cache) (name : Name) : MetaM Json := do
   let root ← entry (.thmInfo thm)
   let names ← closure cache 1000000 root.uses.toList
   let entries ← cache.get
-  let lines := names.toList.filterMap fun n => (entries.find? n).map (·.line)
+  let edges (item : Entry) := (item.line, item.uses.map fun n => names.find? n)
+  let lines := (Std.TreeMap.toList names).filterMap fun (n, i) =>
+    (entries.find? n).map fun item => (i, edges item)
+  let ordered := lines.mergeSort fun a b => a.1 ≤ b.1
   let signature := (← withCurrHeartbeats <| PrettyPrinter.ppSignature name).fmt.pretty 100
   return Json.mkObj [
     ("name", toJson name.toString),
     ("statement", toJson (signature.splitOn "\n")),
     ("premises", toJson (← withCurrHeartbeats <| premises 8192 thm.type)),
     ("axioms", toJson (axs.map toString)),
-    ("fingerprint", toJson (digest ("\n".intercalate (root.line :: lines.mergeSort))))]
+    ("fingerprint", toJson (digest (toJson (edges root, ordered)).compress))]
 
 def manifest (names : List String) : MetaM Json := do
   let cache ← IO.mkRef ({} : NameMap Entry)

@@ -30,7 +30,8 @@ def published(root=ROOT):
             if not found:
                 raise ValueError(f"{page}: {target} does not declare {name}")
             if found[1] == "theorem":
-                names.add(READER["qualified"](source, name))
+                module = ".".join(path.relative_to(root).with_suffix("").parts)
+                names.add(f"{module} {name}")
                 linked.add(name)
         for name in re.findall(r"^theorem\s+([\w.]+)", text, re.MULTILINE):
             if name not in linked:
@@ -47,10 +48,26 @@ ITEMS = (
 )
 
 
+PREMISES = {
+    "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates": "Hash and curve functions",
+    "Noctium.Verification.NativeRelation.HashAgreement": "Hash and curve functions",
+    "scene : Noctium.EffectCall.Surrounds": None,
+    "Noctium.Verification.ScalarNormalization.CanonicalInputs": None,
+    "Noctium.Verification.GenericStateEncoding.AdmittedState": None,
+    "law : True": None,
+    **{f"{name} : Eq": None for name in ("checked", "modulus", "encoded", "lowered", "offered", "accepted")},
+}
+
+
 def trust_page(text, rows):
+    unknown = {p for row in rows for p in row["premises"]} - PREMISES.keys()
+    if unknown:
+        raise ValueError(f"classify new premises before publication: {sorted(unknown)}")
     found = []
     result = []
     for line in text.splitlines():
+        if "|" in line and not (line.startswith("| ") and line.endswith("|")):
+            raise ValueError(f"unsupported trust row {line}")
         if line.startswith("| "):
             cells = line.split("|")[1:-1]
             if len(cells) not in (3, 4):
@@ -69,9 +86,7 @@ def trust_page(text, rows):
                 for row in rows:
                     if item == "Lean's kernel" and row["axioms"]:
                         uses.append(row["name"])
-                    if item == "Hash and curve functions" and any(
-                        p.split(".")[-1] in ("Coordinates", "HashAgreement") for p in row["premises"]
-                    ):
+                    if any(PREMISES[p] == item for p in row["premises"]):
                         uses.append(row["name"])
                 value = ", ".join(f"`{name}`" for name in uses) or "None"
             line = "|" + "|".join(cells[:3]) + f"| {value} |"

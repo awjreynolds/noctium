@@ -16,7 +16,7 @@
     "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
     "encoded : Eq"],
    "name": "Noctium.EffectCall.iff_source",
-   "fingerprint": "f3a6fc734b3e17f7d20f9017a7e64aca9a15208910d52940de4069160e49ed9c",
+   "fingerprint": "38eae080b73183691498c52c7e4c38efbd9e45c4b99341589a3b3e34801008be",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]},
   {"statement":
    ["Noctium.EffectCall.iff_source_in {ctx : Noctium.EvalContext} {state : Noctium.LedgerState}",
@@ -37,7 +37,7 @@
     "scene : Noctium.EffectCall.Surrounds",
     "encoded : Eq"],
    "name": "Noctium.EffectCall.iff_source_in",
-   "fingerprint": "e99643bbdf9eba543540b54a441dc0400472af819bd4a0985599b3e4f432c0ca",
+   "fingerprint": "aff18fc9fa065353ca9a323967d534dd88ba8ae86f3c5cd7126c11a64c6e2a71",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]},
   {"statement":
    ["Noctium.HelperCalls.bytes_follow_helper {program : Noctium.Helpers.Program} {entryName : String}",
@@ -76,7 +76,7 @@
     "encoded : Eq",
     "offered : Eq"],
    "name": "Noctium.HelperCalls.bytes_follow_helper",
-   "fingerprint": "35506f0d15d9f2f84451a46d8a257db8d43ca328359b7269134140b15ed32c80",
+   "fingerprint": "094332cd4d511fed8d13f7e7b0698146f3ea96a14829e3657b6aee9843e16d86",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]},
   {"statement":
    ["Noctium.Passes.pruneEntrypoint_run (ctx : Noctium.EvalContext) (env : Noctium.EvalEnv)",
@@ -85,7 +85,7 @@
     "    Noctium.Entrypoint.run ctx entry env state"],
    "premises": [],
    "name": "Noctium.Passes.pruneEntrypoint_run",
-   "fingerprint": "f5d8a391fccaa2ead834f719337eb6295e955f7757e93425952f49d13b3801cc",
+   "fingerprint": "220df8a7d334e85f716c8f1314eaf655a0f487055c9893a98cb4e84cf743368c",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]},
   {"statement":
    ["Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff {state : List Noctium.StateDecl}",
@@ -117,7 +117,7 @@
     "Noctium.Verification.ScalarNormalization.CanonicalInputs",
     "Noctium.Verification.GenericStateEncoding.AdmittedState"],
    "name": "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff",
-   "fingerprint": "e4d9b72f8cb1174443175eaa7bda9d7ca33a3cfbd24fb2f8c4191aa1e5b7b692",
+   "fingerprint": "1ae0bf216f172231de6773faeabcbbcc522247007d476d20251e51c8b06c9a93",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]},
   {"statement":
    ["OpenZeppelinPort.ConfidentialTokenNative.iff_source {ctx : Noctium.EvalContext}",
@@ -141,7 +141,7 @@
     "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
     "encoded : Eq"],
    "name": "OpenZeppelinPort.ConfidentialTokenNative.iff_source",
-   "fingerprint": "7a8449f2b188591030623a77873eb9a0ab6ee27a4875dc1f53744fda3d55fa85",
+   "fingerprint": "7dcac20b85e71b575a9bd81e313e1e7e059619031bf4640af3830de138c65466",
    "axioms": ["propext", "Classical.choice", "Quot.sound"]}],
  "definitions":
  ["Noctium.Backend.Impact.Aligned b0c14f4141329d6347cd9013466a84955e48cd34fcc54e934a88faa3ad4e7bf6",
