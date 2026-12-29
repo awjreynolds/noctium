@@ -197,33 +197,52 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
     let bytes = read_artifact(dir, "noctium.json", "noctium.json")?;
     let metadata: Json = serde_json::from_slice(&bytes).context("noctium.json: invalid JSON")?;
     let mut inventory = BTreeSet::new();
-    for row in metadata["artifacts"].as_array().context("inventory")? {
+    for row in metadata["artifacts"]
+        .as_array()
+        .context("noctium.json: expected a list of files")?
+    {
         if row["role"] == "ledger" {
             ensure!(
-                inventory.insert(row["file"].as_str().context("file")?),
+                inventory.insert(
+                    row["file"]
+                        .as_str()
+                        .context("noctium.json: ledger file has no name")?
+                ),
                 "noctium.json lists a ledger file twice"
             );
         }
     }
     let mut operations = Operations::new();
-    for contract in metadata["contracts"].as_array().context("contracts")? {
-        let name = contract["name"].as_str().context("contract name")?;
-        for entry in contract["entrypoints"].as_array().context("entrypoints")? {
-            let op = entry["name"].as_str().context("operation")?;
+    for contract in metadata["contracts"]
+        .as_array()
+        .context("noctium.json: expected a list of contracts")?
+    {
+        let name = contract["name"]
+            .as_str()
+            .context("noctium.json: missing contract name")?;
+        for entry in contract["entrypoints"]
+            .as_array()
+            .context("noctium.json: expected a list of entries")?
+        {
+            let op = entry["name"]
+                .as_str()
+                .context("noctium.json: missing entry name")?;
             let operation = (|| -> Result<Operation> {
-                let mut read = |key: &str| -> Result<Vec<u8>> {
-                    let file = entry[key].as_str().context("artifact name")?;
+                let mut read = |key: &str, role: &str| -> Result<Vec<u8>> {
+                    let file = entry[key]
+                        .as_str()
+                        .with_context(|| format!("noctium.json: missing {role} filename"))?;
                     ensure!(
                         Path::new(file).file_name() == Some(file.as_ref()),
-                        "artifact path"
+                        "noctium.json: use a filename without directories for the {role}"
                     );
                     ensure!(
                         inventory.remove(file),
-                        "file missing or reused in noctium.json"
+                        "{role} file missing or reused in noctium.json"
                     );
-                    read_artifact(dir, file, key)
+                    read_artifact(dir, file, role)
                 };
-                let plan = read("nativePlanFile")?;
+                let plan = read("nativePlanFile", "plan")?;
                 let identity: Json = serde_json::from_slice(&plan).context("plan: invalid JSON")?;
                 ensure!(
                     identity["contractName"] == name
@@ -231,7 +250,7 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
                         && identity["nativeCircuitFile"] == entry["nativeCircuitFile"],
                     "plan names a different contract, entry or circuit"
                 );
-                let circuit = read("nativeCircuitFile")?;
+                let circuit = read("nativeCircuitFile", "circuit")?;
                 let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
                 let record = CompilerRecord::from_metadata(&bytes, name, op)
                     .context("noctium.json: invalid entry record")?;

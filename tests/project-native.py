@@ -13,9 +13,9 @@ HOST = TARGET / "debug/noctium-replay"
 SECRET = "3567190281"
 
 
-def check(*args, calls=None, refusal=None):
+def check(*args, calls=None, refusal=None, raw=None):
     result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True,
-                            input=json.dumps(calls) if calls is not None else None)
+                            input=json.dumps(calls) if calls is not None else raw)
     output = result.stdout + result.stderr
     if SECRET in output:
         raise AssertionError("private input reached the report")
@@ -113,6 +113,14 @@ end
         check(CLI, "cost", bundle, refusal=reason)
         check(HOST, "replay", bundle, calls=[call], refusal=reason)
         path.write_bytes(original)
+    for suffix, role in [("impact.json", "plan"), ("zkir", "circuit")]:
+        path = bundle / f"Quote.update.{suffix}"
+        backup = path.rename(bundle / "saved")
+        check(HOST, "check-replay", bundle, refusal=f"Quote.update: {role}: missing")
+        backup.rename(path)
+    for raw, reason in [("[", "incomplete JSON"), ("[!", "invalid JSON")]:
+        output = check(HOST, "replay", bundle, raw=raw, refusal=reason)
+        assert "Replay input at line 1, column " in output, output
     check(HOST, "check-replay", work / "missing", refusal="noctium.json: missing")
     for args in [("unknown",), ("check-replay", "bad"), ("cost", "--save"), ("replay", "--bad")]:
         check(HOST, args[0], work / "missing", *args[1:], refusal="[Usage] Use check-replay")
