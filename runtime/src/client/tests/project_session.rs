@@ -73,6 +73,7 @@ impl Drop for Project {
 struct Fixture {
     inner: FakeChain,
     network: Network,
+    prepared_id: RefCell<String>,
     approvals: Cell<usize>,
     preparations: Cell<usize>,
     approve: bool,
@@ -94,6 +95,7 @@ impl Fixture {
         Self {
             inner,
             network,
+            prepared_id: RefCell::default(),
             approvals: Cell::new(0),
             preparations: Cell::new(0),
             approve: true,
@@ -275,6 +277,8 @@ impl ProjectAdapter for Fixture {
             value,
             &journal.revision("test").unwrap(),
         );
+        assert_ne!(tx.transaction_id(), tx.intent_id());
+        self.prepared_id.replace(tx.transaction_id().to_owned());
         let attempt =
             SubmissionAttempt::new(tx, &name.to_string().repeat(64), &mut runtime).unwrap();
         Ok((attempt, runtime))
@@ -283,6 +287,7 @@ impl ProjectAdapter for Fixture {
         assert_eq!(quote.account, "dev-genesis");
         assert_eq!(quote.authority.counter, 0);
         assert!(canonical_hash(quote.transaction));
+        assert_eq!(quote.transaction, self.prepared_id.borrow().as_str());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
         if self.wait {
