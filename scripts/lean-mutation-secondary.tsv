@@ -418,3 +418,4 @@ vmroot6,vmroot3,vmroot7,vmroot8	#guard rootWrite 257 256 == some [[0x71] ++ key 
 vmroot3	#guard Impact.rootPath 257 255 == [1, 14, 13]	false
 vmroot3	#guard Impact.rootPath 257 256 == [1, 14, 14]	false
 vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
+frontCallRecord3	#guard_msgs in run_cmd do	error: type amount: expected 'argument 'order', field 'amount': Noctium expression type mismatch', found 'argument 'order', field 'fee': Noctium expression type mismatch. Expected UInt 8, found Bool.\nhelp: Supply a UInt 8 expression here.\nExpected fields: amount, fee, approved\n'
