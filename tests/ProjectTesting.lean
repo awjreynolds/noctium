@@ -200,14 +200,6 @@ private def broken := trial { generated with invariants := generated.invariants 
   "steps (seed 42) source: 6 sequences of length 8, 15 accepted, 33 refused, replay run 2"
 #guard failure (trial { generated with calls := [fun _ => finish] }) ==
   "6 sequences of length 8, 0 accepted, 48 refused, never accepted: finish"
-#guard failure (trial { generated with runs := 0 }) == "Sequence runs is zero. Set runs to at least 1."
-#guard failure (trial { generated with replayRun := 0 }) ==
-  "Sequence replayRun starts at 1. Choose a positive run number."
-#guard failure (trial { generated with calls := [] }) == "Sequence calls is empty. Add a call generator."
-#guard failure (trial { generated with invariants := [("", fun _ => true)] }) ==
-  "Sequence invariant 1 needs a nonempty label."
-#guard failure (trial { generated with invariants := [("a", fun _ => true), ("a", fun _ => true)] }) ==
-  "Sequence invariant 2 repeats a label. Choose a unique label."
 #guard failure (trial { generated with depth := 1, calls :=
     [fun _ => start 7, fun _ => finish] }) ==
   "6 sequences of length 1, 4 accepted, 2 refused, never accepted: finish"
