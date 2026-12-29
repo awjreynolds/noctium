@@ -1,5 +1,5 @@
 //! Snapshot-bound validation for the coin that proves an unshielded caller.
-use crate::{Db, client::Snapshot, proof::ProvedNativeIntent};
+use crate::{Db, chain_view::Snapshot, transaction_types::ProvedNativeIntent};
 use coin_structure::coin::UserAddress;
 use ledger::structure::{ContractAction, Signature, UnshieldedOffer, Utxo, UtxoOutput, UtxoSpend};
 
@@ -152,7 +152,7 @@ pub(crate) mod tests {
             let offer = scope.guaranteed_offer();
             let inputs: Vec<UtxoSpend> = (&offer.inputs).into();
             let outputs: Vec<UtxoOutput> = (&offer.outputs).into();
-            assert_eq!(inputs, [spend.clone()]);
+            assert_eq!(inputs.as_slice(), std::slice::from_ref(&spend));
             assert_eq!(
                 outputs,
                 [UtxoOutput {

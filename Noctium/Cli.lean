@@ -25,8 +25,11 @@ Default target: " ++ manifest ++ "\n\
 Ordinary builds deduplicate range checks and repeated assertions.\n\
 The target is a release candidate and unqualified.\n\
        noctium report <project> (--output <new-file> | --check <file>)\n\
-       noctium authority <project> [locked | <threshold> <public-key>...]\n\
-       noctium localnet <project> [--save-evidence]"
+       noctium localnet <project> [--save-evidence]\n\
+       noctium node start | stop | status\n\
+       noctium deploy [--new] --authority locked | <threshold> <key>...\n\
+       noctium call <operation>\n\
+       noctium read"
 
 def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
 Options:\n\
@@ -272,7 +275,6 @@ private def newProject (install : Option Installation) (project : System.FilePat
       IO.FS.removeDirAll project
       throw e
     IO.println s!"Created {project}. Fill in Brief.json. Run noctium test {project}"
-    IO.println s!"Before deployment choose who may replace circuits. Run noctium authority {project}"
     return 0
   catch e => error e.toString
 
@@ -316,6 +318,23 @@ private def hostCommand (cmd : String) (args : List String) : IO UInt32 := do
     child.wait
   catch _ => error s!"cannot start {cmd}, check the project build instructions"
 
+private def withInputs := "[ -p /dev/fd/3 ] || [ -f /dev/fd/3 ] || exec 3</dev/null; exec \"$0\" \"$@\""
+
+private def checkoutRoot : IO System.FilePath := do
+  let some root := (← IO.appPath).parent.bind (·.parent) |>.bind (·.parent) |>.bind (·.parent)
+    | throw (IO.userError "missing Noctium checkout root")
+  return root
+
+private def sessionCommand (args : List String) (install : Option Installation) : IO UInt32 := do
+  try
+    if let some i := install then
+      if args.head? != some "node" && !args.any (["-h", "--help"].contains ·) then i.check "."
+    let (node, root) ← match install with
+      | some i => pure ((i.root / "libexec/node").toString, i.root)
+      | none => pure ("node", ← checkoutRoot)
+    hostCommand "/bin/sh" (["-c", withInputs, node, (root / "scripts/project-report.ts").toString] ++ args)
+  catch e => error e.toString
+
 def run (args : List String) (install : Option Installation := none) : IO UInt32 := do
   match args with
   | [] | ["--help"] | ["-h"] =>
@@ -326,7 +345,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
     return 0
   | ["new", project] => newProject install project
   | "new" :: _ => error newUsage
-  | "authority" :: rest | "localnet" :: rest | "report" :: rest =>
+  | "localnet" :: rest | "report" :: rest =>
     try
       if let some i := install then
         if let project :: _ := rest then
@@ -335,6 +354,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
       let script := (install.map (fun i => (i.root / "scripts/project-report.ts").toString)).getD "scripts/project-report.ts"
       hostCommand node (script :: args)
     catch e => error e.toString
+  | "node" :: _ | "deploy" :: _ | "call" :: _ | "read" :: _ => sessionCommand args install
   | ["test", "-h"] | ["test", "--help"] =>
     IO.println testUsage
     return 0

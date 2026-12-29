@@ -1,4 +1,4 @@
-import scripts.proofs.FoundationSourceSyntax
+import proofs.FoundationSourceSyntax
 import proofs.PrivateClaimElaboration
 import proofs.BoundedScalarsElaboration
 

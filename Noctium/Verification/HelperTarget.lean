@@ -9,11 +9,6 @@ namespace Noctium.Verification.HelperTarget
 
 open Helpers HelperSource HelperSymbolic HelperSimulation
 
-elab "open_semantics " names:ident+ : command => do
-  ReuseAccess.openPrivate `Noctium.Semantics `Noctium names
-
-open_semantics scalarCast scalarNumber sameValue canonical
-
 /-- The number of a scalar. -/
 def num : (ty : Ty) → ty.Denote → Nat
   | .native, value | .uint _, value => value

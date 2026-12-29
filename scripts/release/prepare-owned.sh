@@ -24,5 +24,4 @@ grep -F 'PASS unit local mint, transfer and wrong spender' ../test.log
 grep -F 'PASS compiled circuit replay (16 calls)' ../test.log
 grep -F 'Mine.mint compiled replay: 7 accepted, 2 refused' ../test.log
 grep -F 'Mine.transfer compiled replay: 3 accepted, 4 refused' ../test.log
-noctium authority . locked
 printf 'From %s run noctium localnet . --save-evidence\n' "$PWD"

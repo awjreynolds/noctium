@@ -1,4 +1,4 @@
-import tests.WitnessSource
+import contracts.WitnessSource
 
 /-! Source behavior of the checked `TypedWitness.ScalarWitness.claim` fixture.
 The evaluator receives typed values returned by host callbacks as circuit
@@ -125,7 +125,7 @@ theorem run_of_canonical {ctx : EvalContext} {env : EvalEnv} (valid : Canonical 
       next value typed =>
         dsimp only at evaluated
         split at evaluated <;> try contradiction
-        next canonical => simp only [typed, canonical]; rfl
+        next canonical => simp only [found, typed, canonical]; rfl
   · intro pair mem
     have declared : pair.1 ∈ claim.circuit.inputs.map Input.name := by
       rw [← valid.names]

@@ -11,6 +11,8 @@ from paused_hosts import active
 LIVE_PIN = "scripts/record-pins/live-receipts.json"
 INDEXER_REFERENCE = "tests/standard-helper-event-localnet-evidence.json"
 OTHER_TESTS = {
+    "runtime/src/proof/maintenance_proposal/tests/replacement.rs": {
+        "tests/native-second-authority-rotation-state-fixture.json"},
     "runtime/src/client/tests/recorded_composition.rs": {
         "docs/development/independent-composition-receipt.json"},
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": {

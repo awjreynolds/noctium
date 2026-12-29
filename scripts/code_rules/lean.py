@@ -25,6 +25,7 @@ DECLARATION = re.compile(
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
+    "unchecked-opcode": re.compile(r"\b0x[3-9a][0-9a-f]\b[\s)]*\+|\+\s*0x[3-9a][0-9a-f]\b", re.I),
     "partial-call-reset": re.compile(
         r"\bwith(?:\s+(?:unshielded(?:Inputs|Outputs|SpendClaims|Mints)|shielded(?:Claims|Mints))"
         r"\s*:=\s*\[\s*\],?){3,5}\s*\}"
@@ -50,6 +51,16 @@ NEGATIVE_TESTS = (
     "tests/proof-corpus/negatives/",
 )
 KERNEL_PATHS = ("Noctium/", "proofs/")
+COMPLETE_MATCHES = {
+    "Noctium/Backend/Impact.lean": ("sourceNames",),
+    "Noctium/Backend/StateJson.lean": ("constructorStepJson",),
+    "Noctium/IR.lean": ("Effect.writeTarget",),
+}
+BINDER = r"(?:[^\W\d][\w'!?]*)"
+CATCH_ALL = re.compile(
+    rf"(?<!\|)\|(?!\|)(?:[\s(]*(?:{BINDER}\s*@\s*(?:{BINDER}\s*:\s*)?)?[\s(]*{BINDER}"
+    r"\s*(?::[^|=]*)?[\s)]*(?=\|(?!\|)|=>)|\s*(?==>))"
+)
 
 
 @dataclass(frozen=True)
@@ -127,9 +138,24 @@ def comment_hits(path: str, text: str, code: str, found: list[Span], first: int)
 
 def applies(rule: str, path: str) -> bool:
     """Leave out the tests that need an unproved claim, and code that no theorem is about."""
+    if rule == "unchecked-opcode":
+        return path == "Noctium/Backend/Impact.lean"
     if rule == "unproved":
         return not path.startswith(NEGATIVE_TESTS)
     return rule != "outside-kernel" or path.startswith(KERNEL_PATHS)
+
+
+def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
+    """Report a catch-all in a function that must name every form, and a listed name that is gone."""
+    for name in COMPLETE_MATCHES.get(path, ()):
+        start = re.search(rf"^(?:private\s+)?def\s+{re.escape(name)}(?![\w.'])", code, re.MULTILINE)
+        if not start:
+            yield Hit("silent-default", path, 1, f"no definition of {name}")
+            continue
+        following = DECLARATION.search(code, start.end())
+        for found in CATCH_ALL.finditer(code, start.end(), following.start() if following else len(code)):
+            line = 1 + code.count("\n", 0, found.start())
+            yield Hit("silent-default", path, line, f"{name}: {found[0].strip()}")
 
 
 def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
@@ -158,7 +184,9 @@ def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
 def file_hits(source: tuple[Path, str]) -> list[Hit]:
     """Report every rule that one Lean file breaks."""
     root, path = source
-    return list(lean_hits(path, (root / path).read_text()))
+    text = (root / path).read_text()
+    code = blanked(text, list(spans(text)))
+    return [*lean_hits(path, text), *catch_all_hits(path, code)]
 
 
 def all_file_hits(root: Path, files: list[str]) -> Iterator[Hit]:

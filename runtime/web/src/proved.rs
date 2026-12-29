@@ -116,7 +116,10 @@ fn transaction_completion(status: &Value) -> Option<Value> {
 }
 
 enum ProofTarget {
-    Fresh { bundle: VerifiedBundle, ttl: u64 },
+    Fresh {
+        bundle: Box<VerifiedBundle>,
+        ttl: u64,
+    },
     Contract,
 }
 
@@ -177,7 +180,7 @@ impl AuthenticatedWitness {
         Ok(Self(Some(Invocation {
             mode: None,
             target: ProofTarget::Fresh {
-                bundle,
+                bundle: Box::new(bundle),
                 ttl: target.ttl,
             },
             execution,

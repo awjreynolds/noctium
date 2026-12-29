@@ -1,5 +1,4 @@
-#[path = "../common/refusal.rs"]
-mod refusal;
+use super::common_refusal as refusal;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

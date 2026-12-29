@@ -214,7 +214,7 @@ theorem Bound.congr {w' : Witness} (b : Bound i d w)
   · exact (native _ (by decide)).trans b.h113
 
 theorem digest_ok {bytes out : List Nat}
-    (evaluated : (mint_semantics_helper% evaluatePersistentHash) ctx bytes = .ok out) :
+    (evaluated : evaluatePersistentHash ctx bytes = .ok out) :
     ctx.persistentHash32 bytes = .ok out ∧ ValidDigest out := by
   change (do
       let result ← ctx.persistentHash32 bytes
@@ -408,8 +408,8 @@ private theorem address_nonzero {env : EvalEnv} (laws : Laws ctx) (bounds : Boun
   have literal : (Expr.bytes32Literal (List.replicate 32 0)).eval ctx env =
       .ok (List.replicate 32 0) := by rw [Expr.eval]; rfl
   have pos : 0 < Field.modulus := by decide
-  have blank0 : (mint_semantics_helper% bytesFieldChunk) 32 0 (List.replicate 32 0) = 0 := rfl
-  have blank1 : (mint_semantics_helper% bytesFieldChunk) 32 1 (List.replicate 32 0) = 0 := rfl
+  have blank0 : bytesFieldChunk 32 0 (List.replicate 32 0) = 0 := rfl
+  have blank1 : bytesFieldChunk 32 1 (List.replicate 32 0) = 0 := rfl
   simp only [required, addressZero, chunkZero, Expr.eval, fetched, literal, laws.modulus, blank0,
     blank1, ite_eq_left pos, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
   have impossible : Bool.false = Bool.true := Except.ok.inj success

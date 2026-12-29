@@ -365,3 +365,62 @@ rule:
   all:
     - has: {field: function, regex: '(^|\.)(prepare_staged_transaction|settle|finalize)$'}
     - has: {field: arguments, has: {pattern: $PROVED.native()}}
+---
+id: crash-as-refusal-python
+language: python
+severity: error
+rule:
+  any:
+    - pattern: $TEST.assertNotEqual($RUN.returncode, 0, $$$REST)
+    - pattern: $TEST.assertNotEqual($RUN.returncode, 0)
+    - pattern: $TEST.assertTrue($RUN.returncode, $$$REST)
+    - pattern: $TEST.assertTrue($RUN.returncode)
+    - kind: assert_statement
+      any:
+        - has: {pattern: $RUN.returncode}
+        - has: {stopBy: {kind: call}, pattern: $RUN.returncode != 0}
+        - has: {kind: boolean_operator, stopBy: end, has: {field: left, pattern: $RUN.returncode}}
+    - kind: call
+      all:
+        - has: {field: function, regex: '^(require|REQUIRE)$'}
+        - has: {field: arguments, has: {stopBy: {kind: call}, pattern: $RUN.returncode != 0}}
+    - kind: boolean_operator
+      all:
+        - has: {field: operator, regex: '^or$'}
+        - has:
+            stopBy: {not: {kind: boolean_operator}}
+            any: [{pattern: $RUN.returncode == 0}, {pattern: not $RUN.returncode}]
+---
+id: crash-as-refusal-javascript
+language: javascript
+severity: error
+rule:
+  any:
+    - pattern: assert.notEqual($RUN.status, 0, $$$REST)
+    - pattern: assert.notEqual($RUN.status, 0)
+    - pattern: assert.ok($RUN.status > 0, $$$REST)
+    - pattern: assert.ok($RUN.status > 0)
+    - kind: template_string
+      regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+---
+id: crash-as-refusal-typescript
+language: typescript
+severity: error
+rule:
+  any:
+    - pattern: assert.notEqual($RUN.status, 0, $$$REST)
+    - pattern: assert.notEqual($RUN.status, 0)
+    - pattern: assert.ok($RUN.status > 0, $$$REST)
+    - pattern: assert.ok($RUN.status > 0)
+    - kind: template_string
+      regex: '(?m)^\s*import\s*\{\s*refused\s*\}\s*from\s*["''][^"'']*refused\.mjs["'']'
+---
+id: crash-as-refusal-bash
+language: bash
+severity: error
+rule:
+  kind: if_statement
+  all:
+    - has: {field: condition, kind: redirected_statement, not: {regex: '^!'}}
+    - has: {kind: command, regex: '^(exit|return) 1$'}
+    - not: {has: {kind: else_clause}}

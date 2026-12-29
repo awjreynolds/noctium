@@ -80,7 +80,7 @@ private theorem checks_shape : approveEntry.effects.take 14 = prior ++ keyChecks
 private theorem key_path_eval {ctx : EvalContext} {env : EvalEnv} {name : String}
     {line : Nat} {account : List Nat} {path : List Value}
     (input : env.lookup name = some (.bytes 32 account))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (keyPath name line) = .ok path) :
+    (success : evaluatePath ctx env (keyPath name line) = .ok path) :
     path = [.bytes 32 account] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success
@@ -113,7 +113,7 @@ private theorem read_key {ctx : EvalContext} {env e : EvalEnv} {state s : Ledger
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 account] =
+  have lookup : treeLookup (.map entries) [.bytes 32 account] =
       entries.lookup (.bytes 32 account) := by
     change (entries.lookup (.bytes 32 account)).bind some = _
     simp

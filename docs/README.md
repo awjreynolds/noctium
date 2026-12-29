@@ -10,6 +10,7 @@ Write a contract, prove a rule about its source in Lean, and compile it for Midn
 
 - `compiler.md`, `proofs.md`, `trust.md`: the design, the main theorems and what they leave open
 - `guide/`: how to write a contract
+- `language.md`, `language/`: syntax, examples and checker coverage
 - `development/`: reports on features, hosts, experiments and evidence runs
 - `compatibility/`: what Midnight and Compact offer, and what Noctium covers
 - `designs/`: design decisions
@@ -24,6 +25,8 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
 | Your task | Start here |
 | --- | --- |
+| Look up syntax and check coverage | [Contract language](language.md) |
+| Check a Lean theorem | [Proof commands](../proofs/README.md) |
 | Build a token with balances | [Contract author guide](guide/README.md) |
 | Prove a token accounting rule | [First proof](guide/proof.md) |
 | Practise a proof, or run an outside author session | [Proof exercises](development/exercises/README.md) |

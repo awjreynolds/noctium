@@ -1,5 +1,5 @@
 import Noctium.Frontend
-import scripts.proofs.FoundationSourceSyntax
+import proofs.FoundationSourceSyntax
 
 /-! Parse the two Foundation fixtures without evaluating their commands. -/
 namespace FoundationSourceSyntax

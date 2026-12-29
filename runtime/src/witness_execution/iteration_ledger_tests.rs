@@ -50,13 +50,13 @@ fn iteration_host_context(control: &Json, attempt: &str) -> Json {
 #[test]
 fn iteration_return_fields_follow_the_declared_order() {
     let mut reordered: Json = serde_json::from_str(PLAN).unwrap();
-    crate::validate_return_views_json(&reordered).unwrap();
+    crate::return_views::validate_return_views_json(&reordered).unwrap();
     reordered["returnViews"][0]["fields"]
         .as_array_mut()
         .unwrap()
         .swap(0, 1);
     crate::refusal::refused(
-        crate::validate_return_views_json(&reordered),
+        crate::return_views::validate_return_views_json(&reordered),
         "composite return fields are out of order",
     );
 }

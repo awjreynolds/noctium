@@ -26,7 +26,7 @@ def leaf (n : String) := LedgerFieldExpr.mk .native (.ref n)
 private theorem leaves {names : List String} {vs : List Scalar} {values : List Value}
     (size : names.length = vs.length)
     (given : ∀ pair ∈ nativeBindings names vs, env.lookup pair.1 = some pair.2)
-    (ok : (names.map leaf).mapM ((mint_semantics_helper% evalLedgerField) ctx env) = .ok values) :
+    (ok : (names.map leaf).mapM (evalLedgerField ctx env) = .ok values) :
     values = (vs.map Fin.val).map Value.native := by
   induction names generalizing vs values with
   | nil => cases vs <;> cases size; cases ok; rfl

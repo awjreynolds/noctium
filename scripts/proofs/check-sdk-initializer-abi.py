@@ -7,7 +7,7 @@ VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py
 MODEL = VERIFIER["MODEL"]
 SOURCE = "proofs/SDKInitializerABI.lean"
 SOURCE_SHA256 = "92c52e2e42fcf101f942ddbbe091703b9729e75802036a2afb3d010c38341811"
-FRAME = "tests/ConstructorPreflight.lean"
+FRAME = "contracts/ConstructorPreflight.lean"
 FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
 SUPPORT = {
     "Noctium/Verification/ImpactDecimal.lean":

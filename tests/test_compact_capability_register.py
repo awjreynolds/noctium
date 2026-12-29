@@ -62,7 +62,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
                         feature[fault] = "verified" if fault == "equivalence" else "Both paths accept nonzero padding."
                     self.write_matrix(matrix)
                     result = self.run_checker(self.matrix_path)
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn("nonzero padding", result.stdout + result.stderr)
 
     def test_contract_features_keep_their_source_cases(self):
@@ -135,7 +135,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("baseline pin mismatch: featureToolchain", result.stdout + result.stderr)
 
     def test_duplicate_case_id_is_rejected(self):
@@ -145,7 +145,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(f"duplicate case ID: {case_id}", result.stdout + result.stderr)
 
     def test_missing_observed_evidence_file_is_rejected(self):
@@ -157,7 +157,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(f"missing evidence file for {case['id']}: {reference}",
                       result.stdout + result.stderr)
 
@@ -173,7 +173,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             f"missing case evidence for {case['id']}: ZK",
             result.stdout + result.stderr,
@@ -186,7 +186,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             f"case status contradicts oracle outcome for {case['id']}",
             result.stdout + result.stderr,
@@ -201,7 +201,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             "upstream-open case under verified row: LIST-HEAD-SECP256K1-SCALAR",
             result.stdout + result.stderr,
@@ -214,7 +214,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
             row[key] = value(row[key]) if callable(value) else value
         self.write_matrix(matrix)
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(message, result.stderr)
 
     def test_old_targets_fail_for_distinct_reasons_on_features_and_cited_programs(self):
@@ -628,6 +628,10 @@ class StrongWords(unittest.TestCase):
             {**good, "target": "ledger 9.2.0, zkir 3.2.1", "needed": self.TARGET},
             {**good, "calls": [], "contracts": [{"deployment": BLOCK}]})
 
+    def test_a_module_without_functions_provides_no_proof(self):
+        self.write("runtime/tests/a.rs", "pub mod proofs;")
+        self.refused("proof test of C-A is missing or makes no proof")
+
     def test_the_words_need_a_proof_test_too(self):
         self.write("runtime/tests/a.rs", "#[test]\nfn a() { circuit.check(key); }")
         self.refused("proof test of C-A is missing or makes no proof")
@@ -655,6 +659,49 @@ class StrongWords(unittest.TestCase):
             with self.subTest(name=name):
                 self.row["compared"]["proofTest"] = f"runtime/tests/a.rs::{name}"
                 self.refused(f"makes no proof: runtime/tests/a.rs::{name}")
+
+    def test_funded_proof_needs_both_active_includes(self):
+        localnet = "runtime/src/localnet"
+        paths = ("tests/maps.rs", "tests/funded_ledger.rs")
+        self.write(f"{localnet}/{paths[0]}", "#[test]\nfn maps() { ledger.submit(); }")
+        helper = "impl FundedLedgerTest {\n    fn submit() { circuit.prove(key); }\n}"
+        self.write(f"{localnet}/{paths[1]}", helper)
+        self.write(f"{localnet}/cached.rs", helper.replace("prove(", "load_cached("))
+        includes = [f'include!("{path}");' for path in paths]
+        source = self.root / localnet / paths[0]
+
+        def credited(lines):
+            self.write(f"{localnet}/tests.rs", "\n".join(lines))
+            self.register.proof_tests.cache_clear()
+            return self.register.proof_tests(source)
+
+        for index, line in enumerate(includes):
+            for replacement in ("", 'include!("cached.rs");', f"// {line}", f"/*\n{line}\n*/",
+                                f'r#"{line}"#', f'include!("cached.rs"); // {line}'):
+                with self.subTest(path=paths[index], replacement=replacement):
+                    changed = includes.copy()
+                    changed[index] = replacement
+                    self.assertEqual(credited(changed), set())
+                    self.assertEqual(credited(includes), {"maps"})
+
+    def test_proved_accessor_does_not_make_a_proof(self):
+        self.write("runtime/tests/a.rs",
+                   "#[test]\nfn a() { let proved = || cache.get(); proved().native(); }")
+        self.refused("proof test of C-A is missing or makes no proof")
+
+    def test_only_prover_methods_start_a_proof_chain(self):
+        path = "runtime/tests/a.rs"
+        for method in ("prove", "prove_locally", "prove_call"):
+            call = f"circuit.{method}(key)"
+            for body in ("", call.replace(method, "proved"), call.replace(method, method + "_cached"),
+                         f"/* {call} */", f'"{call}"', f"// {call}"):
+                with self.subTest(method=method, body=body):
+                    self.write(path, f"#[test]\nfn a() {{ {body}\n}}")
+                    self.register.proof_tests.cache_clear()
+                    self.refused("proof test of C-A is missing or makes no proof")
+            self.write(path, f"#[test]\nfn a() {{ {call}; }}")
+            self.register.proof_tests.cache_clear()
+            self.register.validate_comparison(self.row, set())
 
     def test_without_the_record_no_program_counts(self):
         (self.root / "docs/compatibility/compact-runs.json").unlink()

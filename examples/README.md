@@ -72,34 +72,6 @@ Save the cost baseline once. After edits, compile to an empty directory and
 compare against the saved file. More rows, a higher k or a changed operation
 list fail the comparison. Rows and k measure circuit size, not fees.
 
-## Choose who may replace circuits
-
-Install Node 24 first. The commands from here on need it.
-
-Run `.lake/build/bin/noctium authority Price` to inspect the choice. New projects have none.
-Choose one of these forms before deployment.
-
-- `.lake/build/bin/noctium authority Price locked` gives nobody permission to replace circuits.
-  If the network retires the proof system version, the contract may stop
-  working. Plan a migration before locking.
-- `.lake/build/bin/noctium authority Price 1 "$PUBLIC_KEY"` gives one signer permission.
-- `.lake/build/bin/noctium authority Price 2 "$KEY_A" "$KEY_B" "$KEY_C"` requires two of
-  three committee members. Choose a positive threshold up to the number of
-  distinct public keys. Users must trust the chosen signer or committee.
-  Any key replacement voids the report.
-
-Supply public keys only. Use `schnorr:` and 64 lowercase hex digits, or
-`ecdsa:` and a compressed public key (02 or 03 plus 64 lowercase hex digits).
-The command checks encoding shape only. Keep the ordered declaration in
-`Price/authority.txt` with the project. The command refuses to overwrite the
-file. Editing the file changes the declaration alone.
-
-The direct localnet client supports locked deployment only. The command
-refuses signer declarations before starting a node. The verification report records
-the declared choice, including a missing choice, without reading the chain.
-Checking the deployed committee, threshold and verifier keys requires a
-chain readback even with saved receipts.
-
 ## Prove a price update and check the verification report
 
 Use committed compiler and profile sources. Localnet needs Docker, the node
@@ -107,14 +79,10 @@ and relay images pinned in [development_chain.py](../scripts/development_chain.p
 `build/zkir/build-manifest.json` and verified public parameters in
 `build/verified-params` (degrees 9 and 12 plus DUST).
 
-Fill every string in `Price/Brief.json` first, because the report
-refuses a blank answer.
-
-For this disposable example, choose a lock explicitly. If you already locked `Price`
-above, skip the first command, because it refuses to overwrite the choice.
+Install Node 24 first. Fill every string in `Price/Brief.json`, because the report
+refuses a blank answer. Disposable deployments always lock the verifier.
 
 ```sh
-.lake/build/bin/noctium authority Price locked
 .lake/build/bin/noctium localnet Price --save-evidence
 .lake/build/bin/noctium report Price --output price.json
 .lake/build/bin/noctium report Price --check price.json

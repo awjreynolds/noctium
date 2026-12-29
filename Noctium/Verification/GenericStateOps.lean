@@ -347,7 +347,7 @@ theorem evalOperations_chunks (ctx : EvalContext) (env : EvalEnv)
 def FieldAdmitted : Impact.Op → Prop
   | .index slot _ => slot < Field.modulus
   | .mapIndex slot _ => slot < Field.modulus
-  | .insert levels => 0x90 + levels < Field.modulus
+  | .insert levels => levels < 16
   | _ => True
 
 private theorem literal_eval (ctx : EvalContext) (env : EvalEnv)
@@ -507,9 +507,14 @@ theorem evalOp_fields_exact (ctx : EvalContext) (env : EvalEnv)
     rw [evalFields_literal_cons ctx env 0x18 [] modulus (by decide)]
     rfl
   | insert levels =>
+    have fits : levels < 16 := admitted
+    have bound : 0x90 + levels < Field.modulus :=
+      Nat.lt_trans (Nat.add_lt_add_left fits 0x90) (by decide)
+    simp only [Impact.Op.fields, Impact.Op.fieldGroups, Impact.operandGroup, dite_eq_left fits,
+      List.flatten_singleton]
     change evalFields ctx env [.native (0x90 + levels)] =
       (evalOp ctx env (.insert levels)).map NativeState.Op.fields
-    rw [evalFields_literal_cons ctx env (0x90 + levels) [] modulus admitted]
+    rw [evalFields_literal_cons ctx env (0x90 + levels) [] modulus bound]
     rfl
   | index slot path =>
     have slotBound : slot < Field.modulus := admitted

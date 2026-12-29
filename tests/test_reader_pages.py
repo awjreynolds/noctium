@@ -42,7 +42,7 @@ class ReaderPages(unittest.TestCase):
             *CHECK["WORKFLOWS"],
             "lean-toolchain",
             "runtime/Cargo.toml",
-            "runtime/src/lib.rs",
+            "runtime/src/plan.rs",
             CHECK["CONTRIBUTE"],
             CHECK["RECORDED_COMPARISON"],
             CHECK["CALL_LIST"],
@@ -163,9 +163,9 @@ class ReaderPages(unittest.TestCase):
             README, r"^(Noctium is a compiler)", "Noctium has a compiler", "first sentence"
         )
         self.refuse_each(README, r"^(# Noctium)$", "# A compiler", "first sentence")
-        self.refuse_each(
-            README, r"(Comparisons with `<` and `<=` are not in it\.)", "", "covers `<`"
-        )
+        text = (self.root / README).read_text()
+        found = self.refused(README, text + "\nComparisons with `<` and `<=` are not in it.")
+        self.assertIn("README.md: say whether the check covers `<` and `<=`", found)
         for group in (1, 2):
             self.refuse_each(README, r"(\d+) of \[(\d+) listed", "7", "0 of 220 rows", group)
         self.refuse_each(
@@ -191,11 +191,10 @@ class ReaderPages(unittest.TestCase):
                 "",
                 "whether the compiler runs",
             )
-        for form in CHECK["WITHOUT_RULE"]:
-            self.refuse_each(
-                COMPILER, rf"has no rule for[^.\n]*({re.escape(form)})", "", "no rule for"
-            )
-        self.refuse_each(COMPILER, r"has no rule for ()", "`boolAnd`, ", "no rule for")
+        for form in [*CHECK["WITHOUT_RULE"], "`boolAnd`"]:
+            text = (self.root / COMPILER).read_text()
+            found = self.refused(COMPILER, text + f"\nThe check has no rule for {form}.")
+            self.assertIn(f"{COMPILER}: the check has no rule for []", found)
 
     def with_changed_folder(self, folder, name, text):
         if (self.root / folder).is_symlink():
@@ -213,17 +212,16 @@ class ReaderPages(unittest.TestCase):
         )
         self.assertIn("whether the compiler runs the check ['Noctium/Compiler.lean']", found)
 
-    def test_a_check_that_gains_a_rule(self):
+    def test_a_check_that_loses_a_rule(self):
         source = (ROOT / CHECK["RULES"]).read_text()
-        found = self.with_changed_folder(
-            "proofs",
-            CHECK["RULES"],
-            source.replace(
-                "    | _, _ => none", "    | _, .ult left right => none\n    | _, _ => none"
-            ),
-        )
-        self.assertIn("the check has no rule for ['`boolNot`', '`boolOr`', '`boolXor`']", found)
-        self.assertIn("README.md: say whether the check covers `<` and `<=`", found)
+        for form in set(CHECK["WITHOUT_RULE"].values()):
+            CHECK["lean_text"].cache_clear()
+            changed = source.replace(f"| _, .{form} ", "| _, .other ")
+            self.assertNotEqual(source, changed)
+            found = self.with_changed_folder("proofs", CHECK["RULES"], changed)
+            missing = sorted(name for name, rule in CHECK["WITHOUT_RULE"].items() if rule == form)
+            self.assertIn(f"the check has no rule for {missing}", found)
+            self.assertEqual("say whether the check covers" in found, form == "ult")
 
     def test_every_pin_of_the_trust_page(self):
         trust, releases = CHECK["TRUST"], CHECK["RELEASES"]
@@ -236,7 +234,10 @@ class ReaderPages(unittest.TestCase):
                 "model .*, build",
                 group,
             )
-        self.refuse_each(trust, r"(The two ledger commits differ\.)", "", "say whether")
+        text = (self.root / trust).read_text()
+        for name in ("ledger", "ZKIR"):
+            found = self.refused(trust, text + f"\nThe two {name} commits differ.")
+            self.assertIn(f"{trust}: say whether the two {name.lower()} commits differ", found)
         self.refuse_each(trust, r"kernel, (\S+) \|", "4.1.0", "uses Lean")
         self.refuse_each(trust, r"local node uses ledger ([\w.-]+),", "9", "local node uses")
         self.refuse_each("lean-toolchain", r":v(.*)$", "4.99.0", "uses Lean 4.99.0")
@@ -259,7 +260,6 @@ class ReaderPages(unittest.TestCase):
             "a2b3012" + "8" * 33,
             "whether the two ledger commits differ",
         )
-        self.refuse_each(trust, r"(The two ledger commits)", "The two ZKIR commits", "zkir commits")
         self.refuse_each(
             "runtime/Cargo.toml", r'^ledger = .*tag = "([^"]+)"', "other", "does not use only"
         )
@@ -349,14 +349,14 @@ class ReaderPages(unittest.TestCase):
                 "not yet shown that no accepted contract reaches",
             ):
                 with self.subTest(page=page, part=part):
-                    found = self.refused(page, text.replace(part, ""))
+                    found = self.refused(page, text + "\n" + part)
                     self.assertIn(f"{page}: say whether the ledger model {message}", found)
         source = (ROOT / CHECK["MACHINE"]).read_text()
-        repaired = re.sub(r"are\s+not\s+modeled", "are modeled", source)
-        self.assertNotEqual(source, repaired)
-        self.assertEqual(
-            self.with_changed_folder("proofs", CHECK["MACHINE"], repaired).count(message), 3
-        )
+        for item in ("def eqLimit : Nat := 64", "def logLimit : Nat := 1024",
+                     "dataSize ≤ logLimit", "a.serializedSize ≤ eqLimit ∨ b.serializedSize ≤ eqLimit"):
+            changed = source.replace(item, "false")
+            self.assertNotEqual(source, changed)
+            self.assertEqual(self.with_changed_folder("proofs", CHECK["MACHINE"], changed).count(message), 3)
 
     def test_an_accepted_call_also_runs_its_ledger_instructions(self):
         self.refuse_each(

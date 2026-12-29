@@ -1,16 +1,13 @@
 //! Bounded native DUST fee construction. The host owns wallet state, keys and approval.
 #[cfg(feature = "localnet")]
-use crate::{CoinOffers, client::Snapshot};
-use crate::{
-    Db,
-    proof::{ProvedNativeIntent, TrustedParameters},
-};
+use crate::{CoinOffers, chain_view::Snapshot};
+use crate::{Db, proof_parameters::TrustedParameters, transaction_types::ProvedNativeIntent};
 use base_crypto::{rng::SplittableRng, time::Timestamp};
 use coin_structure::coin::TokenType;
 use ledger::{
     dust::{DUST_EXPECTED_FILES, DustActions, DustLocalState, DustOutput, DustSecretKey},
     structure::{
-        ContractAction, Intent, LedgerParameters, ProofMarker, Signature, SignatureVerifyingKey,
+        ContractAction, Intent, LedgerParameters, Signature, SignatureVerifyingKey,
         StandardTransaction, Transaction,
     },
 };
@@ -18,16 +15,14 @@ use rand::rngs::StdRng;
 use sha2::{Digest, Sha256};
 use std::io;
 use storage::arena::Sp;
+use transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial, Resolver, Zkir};
 #[cfg(feature = "localnet")]
-use transient_crypto::proofs::Proof;
-use transient_crypto::{
-    commitment::{PedersenRandomness, PureGeneratorPedersen},
-    proofs::{KeyLocation, ProvingKeyMaterial, Resolver, Zkir},
-};
+use transient_crypto::{commitment::PedersenRandomness, proofs::Proof};
 
-pub type UnsealedTransaction = Transaction<Signature, ProofMarker, PedersenRandomness, Db>;
-pub type SealedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
-pub const CONTRACT_SEGMENT: u16 = 1;
+pub use crate::{
+    primitives::CONTRACT_SEGMENT,
+    transaction_types::{SealedTransaction, UnsealedTransaction},
+};
 pub const FUNDING_SEGMENT: u16 = 2;
 
 pub(crate) fn admissible_actions(intent: &ProvedNativeIntent) -> bool {
@@ -142,6 +137,10 @@ impl DustFunding {
 
     /// Speculative selection leaves the retained wallet unchanged. Replay accepted chain events
     /// before preparing another attempt. Approval and sealing belong to the host signer.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     pub async fn fund(
         &self,
         contract: &ProvedNativeIntent,
@@ -168,6 +167,10 @@ impl DustFunding {
     }
 
     #[cfg(feature = "localnet")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     pub(crate) async fn fund_unshielded_caller(
         &self,
         contract: &ProvedNativeIntent,
@@ -190,6 +193,10 @@ impl DustFunding {
     }
 
     #[cfg(feature = "localnet")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     pub(crate) async fn fund_unshielded_mint(
         &self,
         contract: &ProvedNativeIntent,
@@ -219,6 +226,10 @@ impl DustFunding {
 
     /// Fund the local recipient-collision test's single synthetic user output.
     #[cfg(all(test, feature = "localnet"))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     pub(crate) async fn fund_test_unshielded_offer(
         &self,
         contract: &ProvedNativeIntent,
@@ -253,6 +264,10 @@ impl DustFunding {
     }
 
     #[cfg(feature = "localnet")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     pub(crate) async fn fund_shielded_offers(
         &self,
         contract: &ProvedNativeIntent,
@@ -290,6 +305,10 @@ impl DustFunding {
         .await
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     async fn fund_base(
         &self,
         contract: &ProvedNativeIntent,
@@ -308,6 +327,10 @@ impl DustFunding {
         .await
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
+    )]
     async fn fund_base_inner(
         &self,
         contract: &ProvedNativeIntent,

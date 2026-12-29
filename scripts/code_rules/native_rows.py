@@ -25,7 +25,7 @@ WITHDRAWALS = "scripts/code_rules/withdrawn-rows.json"
 def native_row_hits(root: Path, base: str, corrections=None) -> Iterator[Hit]:
     """A changed accepted row needs the reviewed wording, checks and inputs of its own run."""
     manifest_path = root / WITHDRAWALS
-    withdrawals = load_withdrawals(root) if manifest_path.is_file() else {
+    withdrawals = load_withdrawals(root, base) if manifest_path.is_file() else {
         "baseRevision": base, "acceptedBaseRevisions": [], "rows": {}
     }
 

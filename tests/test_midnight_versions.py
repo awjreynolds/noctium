@@ -1,10 +1,15 @@
 """Tests for scripts/check-midnight-versions.py."""
 
 import copy
+from io import BytesIO
+import os
 import json
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler
 
 ROOT = Path(__file__).resolve().parents[1]
 script = runpy.run_path(str(ROOT / "scripts/check-midnight-versions.py"))
@@ -404,6 +409,43 @@ def upstream_page(data, url):
         if url.endswith(f"/{item['name']}")
     ]
     return "\n".join(lines)
+
+
+class ReleaseRequest(unittest.TestCase):
+    api = "https://api.github.com/repos/example/project/releases"
+
+    def test_only_direct_api_requests_get_the_job_token(self):
+        seen = []
+
+        def open_page(request, timeout):
+            seen.append(request.get_header("Authorization"))
+            redirected = HTTPRedirectHandler().redirect_request(
+                request, None, 302, "Found", {}, "https://example.org/release"
+            )
+            self.assertIsNone(redirected.get_header("Authorization"))
+            return BytesIO(b"release")
+
+        with patch.dict(script["fetch"].__globals__, urlopen=open_page), patch.dict(
+            os.environ, MIDNIGHT_RELEASE_TOKEN="job-token"
+        ):
+            for url in (
+                self.api, "http://api.github.com/test", "https://api.github.com.example.org/",
+                "https://api.github.com@example.org/", "https://api.github.com:8080/",
+                "https://registry.npmjs.org/pkg", "https://crates.io/api", "https://hub.docker.com/",
+            ):
+                self.assertEqual(script["fetch"](url), "release")
+            del os.environ["MIDNIGHT_RELEASE_TOKEN"]
+            self.assertEqual(script["fetch"](self.api), "release")
+        self.assertEqual(seen, ["Bearer job-token"] + [None] * 8)
+
+    def test_rate_limits_fail_the_lookup(self):
+        for code in (403, 429):
+            with self.subTest(code=code), patch("time.sleep"), patch.dict(
+                script["fetch"].__globals__,
+                urlopen=Mock(side_effect=HTTPError(self.api, code, "rate limit exceeded", {}, None)),
+            ):
+                with self.assertRaisesRegex(SystemExit, f"HTTP Error {code}: rate limit exceeded"):
+                    script["fetch"](self.api)
 
 
 class UpstreamCheck(unittest.TestCase):

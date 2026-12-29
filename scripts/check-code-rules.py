@@ -12,29 +12,44 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from functools import cache
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
+from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
 from code_rules.lean import all_file_hits
+from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
+from code_rules.refusal_moves import moved_refusals
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
 from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
-from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax_hits
+from code_rules.tools import ast_grep, output, project_hits, ruff_hits, shell_hits, syntax_hits
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
 RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
+COUPLING = {
+    "wrong-import": "It runs against the layers in docs/development/code-rules.md. Move the shared part.",
+    "stale-import-exception": f"No such import breaks a direction. Take it out of {EXCEPTIONS}.",
+    "unplaced-module": "Give it an area in scripts/code_rules/lean_coupling.py, so that the rules hold.",
+    "proof-imports-test": "A proof needs no test or script. Move what they share out of tests/.",
+    "private-reach": "It opens a private name of another module. Use or state a public interface there.",
+}
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
+    "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
     "private-doc": "Only the listed core promise belongs above this function.",
@@ -42,6 +57,7 @@ RULES = {
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
     "outside-kernel": "No theorem can say what this code does. Write a total definition.",
+    "silent-default": "A new form gets this answer unseen. Name every form of the match.",
     "proof-budget": "Thousands of heartbeats. Split the proof instead of raising the limit.",
     "suppressed-check": "Repair what the tool reports, or give the reason in the tool's own field.",
     "swallowed-error": "A failure here looks like success. Handle it or let it stop the run.",
@@ -60,6 +76,7 @@ RULES = {
     "scale-parser": "Keep base58 out of the runtime. Disable scale-value defaults and use no optional features.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
     "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
+    "crash-as-refusal": "A crash passes this test. Require exit code 1, or use tests/refused.sh.",
     "vague-refusal": "Any error passes this test. Name the expected error.",
     "stand-in": "A simulator or mock is no evidence. Use real keys, proofs and a real ledger.",
     "finality-height": "Pair the finalized head hash with its own height.",
@@ -67,7 +84,10 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
-    "oversized-file": "Too large for one read. Divide it by subject: docs/development/code-rules.md.",
+    "internal-reach": "Only its folder and the listed users may use an internal module.",
+    "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
+    "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
+    **COUPLING,
 }
 Counts = dict[str, dict[str, int]]
 
@@ -89,6 +109,8 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
     found += size_hits(root, files)
+    found += coupling_hits(root, files)
+    found += internal_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -200,6 +222,26 @@ def listed(text: str) -> Counter[str]:
     return total
 
 
+def divided_files(root: Path) -> dict[str, list[str]]:
+    """Return the parts of each divided file, by the file that they come from."""
+    return json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
+
+
+def rust_private_docs(root, start):
+    archive = subprocess.run(
+        ["git", "archive", start, "--", "*.rs", LIST, "Noctium"], cwd=root, capture_output=True, check=True
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory).resolve()
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+            files.extractall(base, filter="data")
+        allowed = promises(base)
+        paths = [str(path.relative_to(base)) for path in base.rglob("*.rs") if path.is_file()]
+        return sum(match["ruleId"] == "private-doc-rust"
+                   and (match["file"], match["range"]["start"]["line"] + 1) not in allowed
+                   for match in ast_grep(base, paths))
+
+
 def raised(root: Path, base: str) -> list[str]:
     """Describe each rule whose listed total rose. Only a new rule may bring hits."""
     if not (root / KNOWN).is_file():
@@ -216,17 +258,64 @@ def raised(root: Path, base: str) -> list[str]:
     if not (root / LIST).exists():
         problems = []
     else:
-        diff = output(["git", "diff", "--unified=0", "--no-color", start, "--", "Noctium/*.lean", "runtime/src/*.rs"], root, (0,))
-        problems = [f"{file}:{line}: unlisted core documentation" for file, line in new_docs(diff, promises(root))]
+        rules = "scripts/code_rules/rules/docs.yml"
+        if now["private-doc"] > before["private-doc"] and output(
+            ["git", "ls-tree", "--name-only", start, "--", rules], root, (0,)
+        ) and "restricted-members:" not in output(["git", "show", f"{start}:{rules}"], root, (0,)):
+            previous = sum(row.get("private-doc", 0) for path, row in json.loads(base_list).items()
+                           if path.endswith(".rs"))
+            before["private-doc"] += rust_private_docs(root, start) - previous
+        diff = output(["git", "-c", "core.quotePath=true", "diff", "--no-renames", "--unified=0",
+                       "--src-prefix=a/", "--dst-prefix=b/", "--no-color", start, "--",
+                       "Noctium/*.lean", "runtime/src/*.rs"], root, (0,))
+
+        @cache
+        def source(file, old):
+            if old:
+                return output(["git", "show", f"{start}:{file}"], root, (0,)).split("\n")
+            return (root / file).read_text().split("\n")
+
+        @cache
+        def generated(file, old):
+            return file.endswith(".rs") and "Generated by Noctium" in source(file, old)[0]
+
+        problems = [f"{file}:{line}: unlisted core documentation"
+                    for file, line in new_docs(diff, promises(root), generated, source)]
     if output(["git", "ls-tree", "--name-only", start, "--", RUST_REFUSALS], root, (0,)):
         recorded = json.loads(output(["git", "show", f"{start}:{RUST_REFUSALS}"], root, (0,)))
-        for path, entry in json.loads((root / RUST_REFUSALS).read_text()).items():
-            limit = recorded.get(path, {}).get("count", 0)
-            if entry["count"] > limit:
-                problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
+        current = json.loads((root / RUST_REFUSALS).read_text())
+
+        def read_rust(path, old):
+            if not path.endswith(".rs") or not (root / path).resolve().is_relative_to(root):
+                return ""
+            if old:
+                if not output(["git", "ls-tree", "--name-only", start, "--", path], root, (0,)):
+                    return ""
+                return output(["git", "show", f"{start}:{path}"], root, (0,))
+            return (root / path).read_text() if (root / path).is_file() else ""
+
+        before_counts = {path: entry["count"] for path, entry in recorded.items()}
+        after_counts = {path: entry["count"] for path, entry in current.items()}
+        moved = moved_refusals(before_counts, after_counts, read_rust)
+        for path, count in after_counts.items():
+            limit = before_counts.get(path, 0)
+            if count > limit + moved[path]:
+                problems.append(f"{path}: {count} bare Rust refusals, {limit} at the merge base.")
     if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
-        divided = json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
-        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided)
+        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):
+        allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
+        problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())
+        problems += raised_counts(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", INTERNAL], root, (0,)):
+        listed_users = json.loads(output(["git", "show", f"{start}:{INTERNAL}"], root, (0,)))
+        divided = {
+            module
+            for module in listed_users
+            if output(["git", "ls-tree", start, "--", module.replace(".", "/") + "/"], root, (0,))
+        }
+        current = json.loads((root / INTERNAL).read_text()) if (root / INTERNAL).is_file() else {}
+        problems += widened(listed_users, current, divided)
     template = "docs/review/core/Challenge.lean.in"
     limit = json.loads(base_list).get(template, {}).get("unproved", 24)
     if json.loads(now_list).get(template, {}).get("unproved", 0) > min(24, limit):

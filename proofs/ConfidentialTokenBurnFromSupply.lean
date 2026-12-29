@@ -54,18 +54,18 @@ private def holds (state : LedgerState) (value : Nat) (frame : Frame) : Prop :=
   frame.2.cells = state.cells ∧ frame.1.lookup "value" = some (.uint uint128Max value)
 
 private theorem reset_cells (state next : LedgerState) (name : String) (keys : List Value)
-    (result : (mint_semantics_helper% resetMapAt) state name keys = .ok next) :
+    (result : resetMapAt state name keys = .ok next) :
     next.cells = state.cells := by
-  mint_unfold_semantics resetMapAt
+  unfold resetMapAt at *
   repeat' first | (cases result; rfl) | mint_peel_success result | split at result
 
 set_option maxHeartbeats 1800000 in
 private theorem active_holds (ctx : EvalContext) (state : LedgerState) (value : Nat)
     (frame after : Frame) (effect : Effect)
     (admitted : allowed effect = _root_.Bool.true) (kept : holds state value frame)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : holds state value after := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [allowed, _root_.Bool.false_eq_true] at admitted
   all_goals
     dsimp only at active
@@ -88,16 +88,16 @@ private theorem step_holds (ctx : EvalContext) (state : LedgerState) (value : Na
     (admitted : allowed effect = _root_.Bool.true)
     (supported : guardAllowed effect guard = _root_.Bool.true)
     (kept : holds state value frame)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (success : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : holds state value after := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact active_holds ctx state value frame after effect admitted kept success
   | some condition =>
     cases effect <;> simp [guardAllowed] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at success
       repeat' first
         | exact kept
@@ -108,7 +108,7 @@ private theorem step_holds (ctx : EvalContext) (state : LedgerState) (value : Na
 
 private def step (ctx : EvalContext) (i : Item) (frame : Frame) :
     Except String (ForInStep Frame) := do
-  let (env, next) ← (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 i.1
+  let (env, next) ← runGuardedEffectStep ctx frame.1 frame.2 i.1
       (guardAt i.2)
   pure (.yield (env, next))
 
@@ -147,7 +147,7 @@ theorem burnFrom_subtract (ctx : EvalContext) (env : EvalEnv) (supply value : Na
   all_goals
     simp [newSupply, Expr.eval, supplyInput, amount, Value.as, canonical_eq, modulus,
       supplyBound, valueBound, policy, smallSupply, smallValue, tooMuch] <;>
-      unfold_semantics_scalar_helpers
+      simp [Noctium.scalarCast]
   all_goals simp_all <;> rfl
 
 private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)

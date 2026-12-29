@@ -36,12 +36,13 @@ floor
 stage=$(mktemp -d build/install/stage.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 lib=$stage/noctium/.lake/build/lib/lean
-mkdir -p "$stage"/{bin,libexec,template,profiles,scripts} "$lib"
+mkdir -p "$stage"/{bin,libexec,template,profiles,scripts,sdk/node} "$lib"
 node -e 'if (process.versions.node.split(".")[0] !== "24") throw Error("expected Node 24")'
 cp -c "$(command -v node)" "$stage/libexec/node"
 cp -c "$CARGO_TARGET_DIR"/debug/{noctium-replay,noctium-bundle,examples/native_client} "$stage/libexec/"
 cp runtime/include/noctium_native.h midnight-releases.json "$stage/profiles/"
-cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,localnet,parameters}.ts,project-{receipts,node}.mjs} "$stage/scripts/"
+cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,build,localnet,session,parameters}.ts,project-{receipts,node,local-node}.mjs} "$stage/scripts/"
+cp sdk/node/project.mjs "$stage/sdk/node/"
 python3 -B scripts/project_pins.py --release > "$stage/profiles/pins.json"
 cache=${NOCTIUM_CHECKOUT:-$PWD}/build
 jq 'del(.binary)' "$cache/zkir/build-manifest.json" > "$stage/profiles/native-zkir.json"

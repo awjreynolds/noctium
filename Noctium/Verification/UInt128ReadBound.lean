@@ -1,5 +1,5 @@
 import Noctium.Verification.ScalarTermMeaning
-import Noctium.Backend.LedgerReadOptimization
+import Noctium.Verification.LedgerReadOptimization
 
 namespace Noctium.Verification.UInt128ReadBound
 

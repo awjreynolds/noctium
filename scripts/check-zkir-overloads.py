@@ -322,7 +322,9 @@ def check_test(root: Path, label: str, row: dict) -> None:
         fail(f"{label} names a test that does not exist: {row['test']}")
     if "ignore" in declared[1]:
         fail(f"{label} names an ignored test: {row['test']}")
-    if row["fixture"].removeprefix("runtime/tests/") not in text:
+    own = re.findall(rf'#\[path = "({re.escape(Path(path).stem)}/[^"]+)"\]\s+mod \w+;', text)
+    texts = [text, *((root / path).parent.joinpath(name).read_text() for name in own)]
+    if not any(row["fixture"].removeprefix("runtime/tests/") in text for text in texts):
         fail(f"{label} names a test that does not load {row['fixture']}")
 
 

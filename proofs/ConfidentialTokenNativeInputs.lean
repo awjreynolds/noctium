@@ -7,8 +7,8 @@ value has a fixed wire spelling and a fixed list of rows that check it. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation NativeRelationJson
-open ConfidentialTokenMintRelation (Row)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidPoint ValidDigest littleEndian)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenMintCreditCompleteness (high low)
 
 def byteWire (name : String) (i : Nat) : String := s!"%input_{name}_byte_{i}"
@@ -33,27 +33,27 @@ def encode (visibility : Visibility) : (ty : Ty) → ty.Denote → List Scalar
   | _, _ => []
 
 /-- The packed value of private bytes `30 - k` to `30`. -/
-def packedBytes (steps : List Step) (name : String) : Nat → Option Operand
+def packedBytes (steps : List Constraint) (name : String) : Nat → Option Operand
   | 0 => some (.reference (byteWire name 30))
   | k + 1 => do
     let before ← packedBytes steps name k
-    let shifted ← wire steps fun d => instr (.mul (.immediate (scalar 256)) before d)
+    let shifted ← wire steps fun d => .mul (.immediate (scalar 256)) before d
     let d ← wire steps fun d =>
-      instr (.add (.reference (byteWire name (29 - k))) (.reference shifted) d)
+      (.add (.reference (byteWire name (29 - k))) (.reference shifted) d)
     return .reference d
 
-def width (steps : List Step) (wire : String) (bits : Nat) : Option Step := do
-  guard (instr (.bits (.reference wire) bits) ∈ steps)
-  return instr (.bits (.reference wire) bits)
+def width (steps : List Constraint) (wire : String) (bits : Nat) : Option Constraint := do
+  guard (Constraint.bits (.reference wire) bits ∈ steps)
+  return (.bits (.reference wire) bits)
 
-def locateInput (steps : List Step) (name : String) (visibility : Visibility) (ty : Ty) :
+def locateInput (steps : List Constraint) (name : String) (visibility : Visibility) (ty : Ty) :
     Option Found :=
   match ty with
   | .native => return ⟨.field (.reference ("%input_" ++ name)), [], []⟩
   | .bool => do
     let a := Operand.reference ("%input_" ++ name)
-    guard (instr (.boolean a) ∈ steps)
-    return ⟨.field a, [instr (.boolean a)], [a]⟩
+    guard (Constraint.boolean a ∈ steps)
+    return ⟨.field a, [.boolean a], [a]⟩
   | .uint maximum => do
     let k := Nat.log2 (maximum + 1)
     guard (maximum + 1 = 2 ^ k ∧ maximum ≤ ScalarPolicy.maxUint)
@@ -61,8 +61,8 @@ def locateInput (steps : List Step) (name : String) (visibility : Visibility) (t
   | .jubjubPoint => do
     let x := "%input_" ++ name ++ "_x"
     let y := "%input_" ++ name ++ "_y"
-    let d ← wire steps fun d => row (.fromCoordinates (.reference x) (.reference y) d)
-    let (u, v) ← wires steps fun u v => row (.intoCoordinates d u v)
+    let d ← wire steps fun d => .fromCoordinates (.reference x) (.reference y) d
+    let (u, v) ← wires steps fun u v => .intoCoordinates d u v
     return ⟨.point d, pointRows (.reference x) (.reference y) d u v, []⟩
   | .bytes 32 => match visibility with
     | .«public» => do
@@ -75,18 +75,18 @@ def locateInput (steps : List Step) (name : String) (visibility : Visibility) (t
       return ⟨.bytes (.reference (byteWire name 31)) (← packedBytes steps name 30), rows, []⟩
   | _ => none
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {name : String} {visibility : Visibility}
 
 /-- What the source knows about a typed value that arrives in the transcript. The
 native circuit decodes a point from its coordinates, and the source receives it. -/
 def Admitted (ctx : EvalContext) : (ty : Ty) → ty.Denote → Prop
   | .jubjubPoint, p => ValidPoint ctx p ∧ ctx.jubjub.fromCoordinates p.1 p.2 = .ok p
-  | ty, v => (mint_semantics_helper% canonical) ctx ty v = Bool.true
+  | ty, v => Noctium.canonical ctx ty v = Bool.true
 
-theorem width_mem {wire : String} {bits : Nat} {step : Step}
+theorem width_mem {wire : String} {bits : Nat} {step : Constraint}
     (h : width steps wire bits = some step) :
-    step = instr (.bits (.reference wire) bits) ∧ step ∈ steps := by
+    step = (.bits (.reference wire) bits) ∧ step ∈ steps := by
   unfold width at h
   obtain ⟨_, mem, eq⟩ := Option.bind_eq_some_iff.mp h
   cases eq
@@ -139,7 +139,7 @@ structure Carries (ctx : EvalContext) (w : Witness) (name : String) (visibility 
   wires : (inputWires name visibility ty).map w.native = encode visibility ty v
 
 /-- Every row accepts, or the transcript carries an admitted source value. -/
-private def Supplied (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+private def Supplied (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (name : String) (visibility : Visibility) (ty : Ty) : Prop :=
   (∀ step ∈ steps, Holds ctx hash w step) ∨ ∃ v, Carries ctx w name visibility ty v
 
@@ -164,7 +164,7 @@ private theorem digest_bytes {lo hi : Scalar} (small : hi.val < 2 ^ 8) :
   · rw [List.mem_singleton.mp h]; exact small
 
 private theorem canonical_digest {v : List Nat} (valid : ValidDigest v) :
-    (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true := by
+    Noctium.canonical ctx (.bytes 32) v = Bool.true := by
   simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]
   exact ⟨valid.1, fun b m => Nat.le_of_lt_succ (valid.2 b m)⟩
 
@@ -198,7 +198,7 @@ private theorem input_native (modulus : ctx.modulus = Field.modulus) {f : Found}
   let v := w.native ("%input_" ++ name)
   have fits : v.val < ctx.modulus := by rw [modulus]; exact v.isLt
   refine ⟨v.val, ⟨?_, ?_⟩, rfl, by simp, by simp⟩
-  · change (mint_semantics_helper% canonical) ctx .native v.val = Bool.true
+  · change Noctium.canonical ctx .native v.val = Bool.true
     simpa [canonical_eq] using fits
   · simp [inputWires, encode, v, scalar_val]
 
@@ -234,7 +234,7 @@ private theorem input_uint (modulus : ctx.modulus = Field.modulus) {maximum : Na
     rcases good with all | ⟨v, carries⟩
     · have h : (w.native ("%input_" ++ name)).val < 2 ^ Nat.log2 (maximum + 1) := all _ mem
       omega
-    · have admitted : (mint_semantics_helper% canonical) ctx (.uint maximum) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.uint maximum) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, decide_eq_true_eq] at admitted
       have eq : w.native ("%input_" ++ name) = scalar v := by
@@ -244,8 +244,7 @@ private theorem input_uint (modulus : ctx.modulus = Field.modulus) {maximum : Na
   have is : (Rep.field (.reference ("%input_" ++ name))).Is ctx w (.uint maximum)
       (w.native ("%input_" ++ name)).val := ⟨rfl, small, Nat.le_of_lt_succ bound⟩
   refine ⟨_, ⟨is.canonical modulus, by simp [inputWires, encode, scalar_val]⟩, is, ?_, by simp⟩
-  simpa [Holds, ConfidentialTokenBurnFrom.Relation.Holds,
-    ConfidentialTokenMintNativeMeaning.Holds, Instruction.Holds, Operand.read, ← size] using bound
+  simpa [Holds, Operand.read, ← size] using bound
 
 private theorem input_point {f : Found}
     (defined : ∀ step ∈ steps, Defines ctx w step)
@@ -294,7 +293,7 @@ private theorem input_public {f : Found}
       have rest : lo.val < 2 ^ 248 := all _ mem'
       obtain ⟨first, second⟩ := digest_limbs (lo := lo) (hi := hi) rest rfl
       exact ⟨_, ⟨by simp [littleEndian], digest_bytes top⟩, second, first⟩
-    · have admitted : (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.bytes 32) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
         decide_eq_true_eq] at admitted
@@ -322,7 +321,7 @@ private theorem input_private {f : Found}
   obtain ⟨lo, packed, eq⟩ := Option.bind_eq_some_iff.mp found
   cases eq
   have ranged : ∀ step ∈ rows, ∃ i < 32,
-      step = instr (.bits (.reference (byteWire name i)) 8) ∧ step ∈ steps := by
+      step = (.bits (.reference (byteWire name i)) 8) ∧ step ∈ steps := by
     intro step mem
     obtain ⟨i, lt, eq⟩ := mapM_mem widths step mem
     exact ⟨i, List.mem_range.mp lt, width_mem eq⟩
@@ -332,7 +331,7 @@ private theorem input_private {f : Found}
     · obtain ⟨step, eq⟩ := mapM_some widths i (List.mem_range.mpr lt)
       obtain ⟨rfl, mem⟩ := width_mem eq
       exact all _ mem
-    · have admitted : (mint_semantics_helper% canonical) ctx (.bytes 32) v = Bool.true :=
+    · have admitted : Noctium.canonical ctx (.bytes 32) v = Bool.true :=
         carries.admitted
       simp only [canonical_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
         decide_eq_true_eq] at admitted

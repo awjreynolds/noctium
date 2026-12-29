@@ -31,7 +31,7 @@ private theorem owner_key_checks_shape : burnFromEntry.effects.take 12 =
 private theorem owner_path_eval {ctx : EvalContext} {env : EvalEnv} {owner : List Nat}
     {path : List Value}
     (ownerInput : env.lookup "fromAddress" = some (.bytes 32 owner))
-    (success : (mint_semantics_helper% evaluatePath) ctx env ownerPath = .ok path) :
+    (success : evaluatePath ctx env ownerPath = .ok path) :
     path = [.bytes 32 owner] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
   rw [List.mapM_cons] at success
@@ -54,7 +54,7 @@ private theorem read_owner_key {ctx : EvalContext} {env e : EvalEnv} {state s : 
     ∃ entries fields added, state.trees.lookup "encryptionKeys" = some (.map entries) ∧
       entries.lookup (.bytes 32 owner) = some (.composite
         (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey") fields) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx
+      checkedRecordBindings ctx
         [("storedOwnerKey_x", .native), ("storedOwnerKey_y", .native)] fields
         "nested composite state type mismatch 'encryptionKeys'"
         "noncanonical nested composite value 'encryptionKeys'" = .ok added ∧
@@ -66,7 +66,7 @@ private theorem read_owner_key {ctx : EvalContext} {env e : EvalEnv} {state s : 
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 owner] =
+  have lookup : treeLookup (.map entries) [.bytes 32 owner] =
       entries.lookup (.bytes 32 owner) := by
     change (entries.lookup (.bytes 32 owner)).bind some = _
     simp

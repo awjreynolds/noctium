@@ -21,10 +21,10 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend \
   Noctium.Verification.GenericStateMapAdmission >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports"/{examples/openzeppelin,proofs,tests/scalars} "$scratch/artifacts"
+mkdir -p "$scratch/imports"/{examples/openzeppelin,proofs,contracts} "$scratch/artifacts"
 for module in examples/BoundedScalars examples/PrivateStateCounter \
   examples/ScalarCellTranscript examples/openzeppelin/PublicSupply \
-  tests/Issue43GuardedPartialWrites tests/scalars/GuardedScalarMapAdmission \
+  contracts/Issue43GuardedPartialWrites contracts/GuardedScalarMapAdmission \
   proofs/ShippedOperations; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/$module.olean" "$module.lean" >&2
@@ -43,8 +43,8 @@ emit examples/BoundedScalars.lean bounded-standalone --emit standalone
 emit examples/PrivateStateCounter.lean counter --emit ledger --emit witness
 emit examples/openzeppelin/PublicSupply.lean supply --emit ledger
 emit examples/ScalarCellTranscript.lean transcript --emit ledger
-emit tests/scalars/GuardedScalarMapAdmission.lean guarded-map --emit ledger
-emit tests/Issue43GuardedPartialWrites.lean guarded-writes --emit ledger
+emit contracts/GuardedScalarMapAdmission.lean guarded-map --emit ledger
+emit contracts/Issue43GuardedPartialWrites.lean guarded-writes --emit ledger
 
 SHIPPED_ARTIFACTS="$scratch/artifacts" lean -D Elab.async=false -D warningAsError=true \
   scripts/proofs/ShippedOperations.lean

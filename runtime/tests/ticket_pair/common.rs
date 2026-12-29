@@ -75,20 +75,20 @@ pub fn address(value: &str) -> Result<ContractAddress> {
 }
 
 pub fn booth_data(plan: &Plan, quota: &ContractAddress, sold: u64) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([
             ("quota".into(), json!({"kind":"bytes","values":quota.0.0})),
             ("sold".into(), json!(sold.to_string())),
         ]),
-    )?)
+    )
 }
 
 pub fn quota_data(plan: &Plan, left: u64) -> Result<ChargedState<Db>> {
-    Ok(create_state(
+    create_state(
         plan,
         &BTreeMap::from([("left".into(), json!(left.to_string()))]),
-    )?)
+    )
 }
 
 /// The exact state of a contract with one installed operation.

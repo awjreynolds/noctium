@@ -493,7 +493,7 @@ fn stored_layout_migrates_after_an_interrupted_upgrade() -> anyhow::Result<()> {
         let journal = PathBuf::from(env::var("NOCTIUM_STAGED_UPGRADE_JOURNAL")?);
         let start = env::var("NOCTIUM_STAGED_UPGRADE_START")?.parse()?;
         let host = LayoutHost::connect(journal, None).await?;
-        let owner = SigningKey::sample(&mut StdRng::from_entropy());
+        let owner = SigningKey::sample(StdRng::from_entropy());
         let migration = layout_versions(owner.verifying_key(), host.ttl)?;
         let prior = use_prior_version(&host, &migration, &owner).await?;
         let mut receipts = prior.receipts;

@@ -8,11 +8,11 @@ open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate key)
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 open ConfidentialTokenMintSupply (uint128Max)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
 
 /-- One write. Both sides replace the same slot, or both fail. -/
@@ -97,17 +97,17 @@ theorem empty_ran {name : String} {path : List PathKey} {p : Piece}
   rw [← nested_nested] at agrees
   refine write_ran at_ ready ?_ native agrees rfl tried
   have run : act ctx env state (.emptyMapPath name path) = (do
-      let some updated := (mint_semantics_helper% treeSet) root (keys ks) (.map [])
+      let some updated := treeSet root (keys ks) (.map [])
         | throw s!"nested map or set parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, Bind.bind, Except.bind]
-    mint_unfold_semantics resetMapAt
+    unfold resetMapAt at *
     have some_ : (keys ks).isEmpty = Bool.false := by simpa using full
     simp only [some_, Bool.false_and, Bool.false_eq_true, ite_false, here.stored]
-    cases (mint_semantics_helper% treeSet) root (keys ks) (.map []) <;> rfl
-  cases one : (mint_semantics_helper% treeSet) root (keys ks) (.map []) <;> rw [one] at run
+    cases treeSet root (keys ks) (.map []) <;> rfl
+  cases one : treeSet root (keys ks) (.map []) <;> rw [one] at run
   · exact ⟨_, run⟩
   · exact run
 
@@ -136,16 +136,16 @@ theorem reset_ran {name : String} {path : List PathKey} {p : Piece}
   rw [here.length, deep] at agrees
   refine write_ran at_ ready ?_ native agrees rfl tried
   have run : act ctx env state (.counterReset name path) = (do
-      let some updated := (mint_semantics_helper% treeSet) root (keys ks)
+      let some updated := treeSet root (keys ks)
           (.scalar (.uint (2 ^ 64 - 1) 0))
         | throw s!"nested Counter parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, Bind.bind, Except.bind]
-    cases (mint_semantics_helper% treeSet) root (keys ks) (.scalar (.uint (2 ^ 64 - 1) 0)) <;>
+    cases treeSet root (keys ks) (.scalar (.uint (2 ^ 64 - 1) 0)) <;>
       rfl
-  cases one : (mint_semantics_helper% treeSet) root (keys ks)
+  cases one : treeSet root (keys ks)
       (.scalar (.uint (2 ^ 64 - 1) 0)) <;> rw [one] at run
   · exact ⟨_, run⟩
   · exact run
@@ -155,7 +155,7 @@ private theorem fields_sound (modulus : ctx.modulus = Field.modulus)
     (bound : Bound ctx w Γ env) (hosts : Hosts host w Γ) {values : List LedgerFieldExpr}
     {terms : List Term} (found : values.mapM (fieldTerm Γ) = some terms) :
     ∃ ns : List Nat, ns.length = terms.length ∧ (∀ n ∈ ns, n < Field.modulus) ∧
-      values.mapM ((mint_semantics_helper% evalLedgerField) ctx env) =
+      values.mapM (evalLedgerField ctx env) =
         .ok (ns.map Value.native) ∧
       terms.mapM (fun term => do
         let .native n ← evaluate ctx host term | none
@@ -176,7 +176,7 @@ private theorem fields_sound (modulus : ctx.modulus = Field.modulus)
       cases one
       refine ⟨n :: ns, by simp [len], List.forall_mem_cons.mpr ⟨fits, small⟩, ?_, ?_⟩
       · rw [List.mapM_cons, source]
-        mint_unfold_semantics evalLedgerField
+        unfold evalLedgerField at *
         simp [Expr.eval, canonical_eq, modulus, fits, Bind.bind, Except.bind, pure, Except.pure,
           Value.pack]
       · rw [List.mapM_cons, plan]
@@ -193,7 +193,7 @@ private theorem fields_sound (modulus : ctx.modulus = Field.modulus)
     refine ⟨n :: ns, by simp [len], List.forall_mem_cons.mpr ⟨fits, small⟩, ?_, ?_⟩
     · have ok := (refOf_eval (ctx := ctx) (env := env) ref_).trans (ref_eval modulus at_ is)
       rw [List.mapM_cons, source]
-      mint_unfold_semantics evalLedgerField
+      unfold evalLedgerField at *
       dsimp only
       rw [ok]
       simp only [Bind.bind, Except.bind, fine]
@@ -238,20 +238,20 @@ theorem write_composite_ran {name : String} {path : List PathKey} {ty : Types.Co
   rw [here.length, deep] at agrees
   refine write_ran at_ ready ?_ native agrees rfl tried
   have run : act ctx env state (.writeCompositePath name path (shape kind) values) = (do
-      let some updated := (mint_semantics_helper% treeSet) root (keys ks)
+      let some updated := treeSet root (keys ks)
           (.composite (shape kind) (ns.map Value.native))
         | throw s!"nested map parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, source, Bind.bind, Except.bind]
-    cases (mint_semantics_helper% treeSet) root (keys ks)
+    cases treeSet root (keys ks)
       (.composite (shape kind) (ns.map Value.native)) <;> rfl
-  change match (mint_semantics_helper% treeSet) root (keys ks)
+  change match treeSet root (keys ks)
     (.composite (shape kind) (ns.map Value.native)) with
     | some _ => _
     | none => _
-  cases one : (mint_semantics_helper% treeSet) root (keys ks)
+  cases one : treeSet root (keys ks)
       (.composite (shape kind) (ns.map Value.native)) <;> rw [one] at run
   · exact ⟨_, run⟩
   · exact run
@@ -282,23 +282,23 @@ theorem remove_ran {name : String} {path : List PathKey} {p : Piece}
       Option.map_map, Function.comp_def]
     cases dropPath node (parents ++ [k]) <;> rfl
   refine write_ran at_ ready ?_ native ?_ rfl tried
-    (after := (mint_semantics_helper% treeRemove) root (keys ks))
+    (after := treeRemove root (keys ks))
   · have run : act ctx env state (.removePath name path) = (do
-        let some updated := (mint_semantics_helper% treeRemove) root (keys ks)
+        let some updated := treeRemove root (keys ks)
           | throw s!"nested map or set parent is missing or not a map '{name}'"
         pure (env, { state with trees := updateAssoc name updated state.trees })) := by
       unfold act
-      mint_unfold_semantics runGuardedActiveEffect
+      unfold runGuardedActiveEffect runEffectWithEnv at *
       simp only [here.source, Bind.bind, Except.bind]
-      mint_unfold_semantics removeMapAt
+      unfold removeMapAt at *
       have size := here.length
       match ks, size with
       | [], size | [_], size => simp at size; omega
       | a :: b :: rest, _ =>
         simp only [List.map_cons, here.stored]
-        cases (mint_semantics_helper% treeRemove) root
+        cases treeRemove root
           (Value.bytes 32 a :: Value.bytes 32 b :: rest.map (Value.bytes 32)) <;> rfl
-    cases one : (mint_semantics_helper% treeRemove) root (keys ks) <;> rw [one] at run
+    cases one : treeRemove root (keys ks) <;> rw [one] at run
     · exact ⟨_, run⟩
     · exact run
   · rw [nested_nested]
@@ -333,9 +333,9 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
   rw [add_run here.small, here.slot, Option.bind_some] at items
   have run : act ctx env state (.counterAdjust name path Bool.false (.uint (2 ^ 32 - 1) amount)) =
       (do
-      let current ← (mint_semantics_helper% counterValueAt) ctx root (keys ks)
-      let value ← (mint_semantics_helper% adjustCounter) current amount Bool.false
-      let some updated := (mint_semantics_helper% treeSet) root (keys ks)
+      let current ← counterValueAt ctx root (keys ks)
+      let value ← adjustCounter current amount Bool.false
+      let some updated := treeSet root (keys ks)
           (.scalar (.uint (2 ^ 64 - 1) value))
         | throw s!"nested Counter parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
@@ -348,11 +348,11 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
         exact Nat.lt_trans small (by decide)
       exact ite_eq_left (by simp [canonical_eq, wide, fits, bound])
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, value, Bind.bind, Except.bind]
-    cases (mint_semantics_helper% counterValueAt) ctx root (keys ks) <;> rfl
+    cases counterValueAt ctx root (keys ks) <;> rfl
   rw [counter_value ready.modulus] at run
-  cases one : (mint_semantics_helper% treeLookup) root (keys ks) <;>
+  cases one : treeLookup root (keys ks) <;>
     cases two : getPath node ks <;> rw [one, two] at agrees <;> try contradiction
   · rw [one] at run
     rw [two] at items
@@ -363,8 +363,8 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
   rw [two] at items
   simp only [fits, ite_true] at run
   by_cases room : n + amount < 2 ^ 64
-  · have added : (mint_semantics_helper% adjustCounter) n amount Bool.false = .ok (n + amount) := by
-      mint_unfold_semantics adjustCounter
+  · have added : adjustCounter n amount Bool.false = .ok (n + amount) := by
+      unfold adjustCounter at *
       have : ¬n > 2 ^ 64 - 1 - amount := by omega
       simp only [this, ite_false, Bool.false_eq_true]
       rfl
@@ -374,12 +374,12 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
       Option.map_map, Function.comp_def] at items
     refine write_ran at_ ready ?_ items agrees rfl tried
     simp only [added, Bind.bind, Except.bind] at run
-    cases one : (mint_semantics_helper% treeSet) root (keys ks)
+    cases one : treeSet root (keys ks)
         (.scalar (.uint (2 ^ 64 - 1) (n + amount))) <;> rw [one] at run
     · exact ⟨_, run⟩
     · exact run
-  · have full : ∃ e, (mint_semantics_helper% adjustCounter) n amount Bool.false = .error e := by
-      mint_unfold_semantics adjustCounter
+  · have full : ∃ e, adjustCounter n amount Bool.false = .error e := by
+      unfold adjustCounter at *
       have : n > 2 ^ 64 - 1 - amount := by omega
       simp only [this, ite_true, Bool.false_eq_true, ite_false]
       exact ⟨_, rfl⟩
@@ -414,14 +414,14 @@ theorem list_reset_ran {name : String} {path : List PathKey} {p : Piece}
     Function.comp_def] at items
   refine write_ran at_ ready ?_ items agrees rfl tried
   have run : act ctx env state (.listReset name path) = (do
-      let some updated := (mint_semantics_helper% treeSet) root (keys [k]) (.list [])
+      let some updated := treeSet root (keys [k]) (.list [])
         | throw s!"nested List parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, Bind.bind, Except.bind]
-    cases (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rfl
-  cases one : (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rw [one] at run
+    cases treeSet root (keys [k]) (.list []) <;> rfl
+  cases one : treeSet root (keys [k]) (.list []) <;> rw [one] at run
   · exact ⟨_, run⟩
   · exact run
 
@@ -461,10 +461,10 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
     list_push_run here.small, update, here.slot, Option.bind_some, Option.map_map,
     Function.comp_def] at items
   have run : act ctx env state (.listPushFront name path ty values) = (do
-      let some (.list memos) := (mint_semantics_helper% treeLookup) root (keys [k])
+      let some (.list memos) := treeLookup root (keys [k])
         | throw "missing or non-list state value"
       if memos.length ≥ 2 ^ 64 - 1 then throw "List length overflow"
-      let some updated := (mint_semantics_helper% treeSet) root (keys [k])
+      let some updated := treeSet root (keys [k])
           (.list (ns.map Value.native :: memos))
         | throw s!"nested List parent is missing or not a map '{name}'"
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
@@ -475,13 +475,13 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
       rw [List.map_eq_nil_iff.mp none_] at this
       cases this
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [here.source, here.stored, source, some_, Bind.bind, Except.bind]
-    mint_unfold_semantics listPayloadAt
-    cases (mint_semantics_helper% treeLookup) root (keys [k]) with
+    unfold listPayloadAt at *
+    cases treeLookup root (keys [k]) with
     | none => rfl
     | some leaf => cases leaf <;> rfl
-  cases one : (mint_semantics_helper% treeLookup) root (keys [k]) <;>
+  cases one : treeLookup root (keys [k]) <;>
     cases two : getPath node [k] <;> rw [one, two] at agrees <;> try contradiction
   · rw [one] at run
     rw [two] at items
@@ -505,7 +505,7 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
     have agrees := set_agrees child here.bytes pushed.2
     rw [here.length, deep] at agrees
     refine write_ran at_ ready ?_ items agrees rfl tried
-    cases one : (mint_semantics_helper% treeSet) root (keys [k])
+    cases one : treeSet root (keys [k])
         (.list (ns.map Value.native :: memos)) <;> rw [one] at run
     · exact ⟨_, run⟩
     · exact run
@@ -547,7 +547,7 @@ theorem supply_ran {maximum : Nat} {value : Expr (.uint maximum)} {p : Piece}
       (value.eval ctx env).map fun n => (env, { state with
         cells := updateAssoc "totalSupply" (.uint uint128Max n) state.cells }) := by
     unfold act
-    mint_unfold_semantics runGuardedActiveEffect
+    unfold runGuardedActiveEffect runEffectWithEnv at *
     simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true,
       ite_false, Value.as, beq_self_eq_true, ite_true, Option.isNone_some]
     cases value.eval ctx env <;> rfl

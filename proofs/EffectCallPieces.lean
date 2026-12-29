@@ -6,10 +6,11 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidDigest littleEndian)
+open Zkir.Constraint (Holds)
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 /-! ### Transcript values -/
@@ -81,7 +82,7 @@ theorem carries_unique (modulus : ctx.modulus = Field.modulus) {name : String} {
     (a : Carried ctx w name ty v) (b : Carried ctx w name ty u) : v = u :=
   encode_inj modulus kind a.admitted b.admitted (a.wires.symm.trans b.wires)
 
-def locateRead (steps : List Step) (name : String) : Ty → Option Found
+def locateRead (steps : List Constraint) (name : String) : Ty → Option Found
   | .bytes 32 => do
     let hi := "%input__noctium_bytes_" ++ name ++ "_0"
     let lo := "%input__noctium_bytes_" ++ name ++ "_1"
@@ -95,10 +96,10 @@ structure Read where
   name : String
   ty : Ty
   rep : Rep
-  rows : List Step
+  rows : List Constraint
   bits : List Operand
 
-def readOf (steps : List Step) (name : String) (ty : Ty) : Option Read := do
+def readOf (steps : List Constraint) (name : String) (ty : Ty) : Option Read := do
   guard (hosted ty)
   let f ← locateRead steps name ty
   return ⟨name, ty, f.rep, f.rows, f.bits⟩
@@ -188,7 +189,7 @@ theorem readOf_sound (modulus : ctx.modulus = Field.modulus)
 structure Cells where
   tys : List Key := []
   cells : List SymCell := []
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
 /-- Every recorded row accepts, every recorded flag is a bit, and every part is readable. -/
@@ -200,7 +201,7 @@ structure Cells.Ok (k : Cells) (ctx : EvalContext) (hash : Hash) (w : Witness) :
 /-- The nesting depth that the expression search covers. -/
 def fuel : Nat := 64
 
-def locateCell (steps : List Step) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option Cells := do
+def locateCell (steps : List Constraint) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option Cells := do
   let f ← locate steps fuel Γ e
   let c ← cellOf ty f.rep
   return ⟨[.scalar ty], [c], f.rows, f.bits⟩
@@ -209,7 +210,7 @@ theorem locateCell_sound (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (bound : Bound ctx w Γ env) {ty : Ty}
     {e : Expr ty} {k : Cells} (found : locateCell steps Γ e = some k)
     (good : Good ctx hash w steps (e.eval ctx env)) :
-    ∃ v c, e.eval ctx env = .ok v ∧ (evaluator% canonical) ctx ty v = Bool.true ∧
+    ∃ v c, e.eval ctx env = .ok v ∧ Noctium.canonical ctx ty v = Bool.true ∧
       k.tys = [.scalar ty] ∧ k.cells = [c] ∧ encodeValue ty (Value.pack ty v) = some (c.read w) ∧
       k.Ok ctx hash w := by
   obtain ⟨f, located, found⟩ := Option.bind_eq_some_iff.mp found
@@ -221,7 +222,7 @@ theorem locateCell_sound (modulus : ctx.modulus = Field.modulus)
     List.forall_mem_singleton.mpr fine⟩
 
 /-- A located number that an instruction carries under its own tag. -/
-def locateWord (steps : List Step) (Γ : Symbols) {ty : Ty} (e : Expr ty) :
+def locateWord (steps : List Constraint) (Γ : Symbols) {ty : Ty} (e : Expr ty) :
     Option (Operand × Cells) := do
   let f ← locate steps fuel Γ e
   let .field a := f.rep | none
@@ -233,7 +234,7 @@ theorem locateWord_sound (modulus : ctx.modulus = Field.modulus)
     (found : locateWord steps Γ e = some (a, k))
     (good : Good ctx hash w steps (e.eval ctx env)) :
     ∃ v : Nat, e.eval ctx env = .ok v ∧
-      (evaluator% canonical) ctx (.uint maximum) v = Bool.true ∧
+      Noctium.canonical ctx (.uint maximum) v = Bool.true ∧
       (a.read w.native).val = v ∧ v ≤ maximum ∧ k.cells = [] ∧ k.Ok ctx hash w := by
   obtain ⟨⟨rep, rows, bits⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
   dsimp only at found
@@ -241,7 +242,7 @@ theorem locateWord_sound (modulus : ctx.modulus = Field.modulus)
   obtain ⟨v, value, is, ok⟩ := locate_sound (hash := hash) modulus defined located bound good
   exact ⟨v, value, is.canonical modulus, is.1, is.2.2, rfl, ok.rows, ok.bits, by simp⟩
 
-def locateKeys (steps : List Step) (Γ : Symbols) : List PathKey → Option Cells
+def locateKeys (steps : List Constraint) (Γ : Symbols) : List PathKey → Option Cells
   | [] => some {}
   | .mk _ e :: rest => do
     let k ← locateCell steps Γ e
@@ -256,24 +257,24 @@ theorem Cells.Ok.append {a b : Cells} (x : a.Ok ctx hash w) (y : b.Ok ctx hash w
     fun _ m => (List.mem_append.mp m).elim (x.fine _) (y.fine _)⟩
 
 theorem path_cons {ty : Ty} (e : Expr ty) (rest : List PathKey) :
-    (evaluator% evaluatePath) ctx env (.mk ty e :: rest) = e.eval ctx env >>= fun v =>
-      if (evaluator% canonical) ctx ty v then
-        (evaluator% evaluatePath) ctx env rest >>= fun vs => .ok (Value.pack ty v :: vs)
+    evaluatePath ctx env (.mk ty e :: rest) = e.eval ctx env >>= fun v =>
+      if Noctium.canonical ctx ty v then
+        evaluatePath ctx env rest >>= fun vs => .ok (Value.pack ty v :: vs)
       else .error "noncanonical nested map key" := by
-  unfold_evaluator evaluatePath
+  unfold evaluatePath
   rw [List.mapM_cons]
   dsimp only
   cases value : e.eval ctx env with
   | error _ => rfl
   | ok v =>
     simp only [bind, Except.bind]
-    cases good : (evaluator% canonical) ctx ty v <;> simp <;> rfl
+    cases good : Noctium.canonical ctx ty v <;> simp <;> rfl
 
 /-- A nonempty path has a key. -/
 theorem path_some (head : PathKey) (rest : List PathKey) : ¬ Keys ctx env (head :: rest) [] := by
   obtain ⟨ty, e⟩ := head
   intro path
-  replace path : (evaluator% evaluatePath) ctx env (.mk ty e :: rest) = .ok [] := path
+  replace path : evaluatePath ctx env (.mk ty e :: rest) = .ok [] := path
   rw [path_cons] at path
   cases value : e.eval ctx env with
   | error _ => rw [value] at path; cases path
@@ -287,7 +288,7 @@ theorem path_some (head : PathKey) (rest : List PathKey) : ¬ Keys ctx env (head
 theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) (bound : Bound ctx w Γ env)
     {keys : List PathKey} {k : Cells} (found : locateKeys steps Γ keys = some k)
-    (good : Good ctx hash w steps ((evaluator% evaluatePath) ctx env keys)) :
+    (good : Good ctx hash w steps (evaluatePath ctx env keys)) :
     ∃ ks, Keys ctx env keys ks ∧ encodeKeys k.tys ks = some (k.cells.map (·.read w)) ∧
       k.Ok ctx hash w := by
   induction keys generalizing k with
@@ -308,13 +309,13 @@ theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨ks, path, more, fine⟩ := ih two (good.imp id fun h => ⟨h.1, by
       obtain ⟨_, _, ran⟩ := h
       simp only [value, canon, bind, Except.bind, ite_true] at ran
-      cases rest_ : (evaluator% evaluatePath) ctx env rest with
+      cases rest_ : evaluatePath ctx env rest with
       | error _ => rw [rest_] at ran; cases ran
       | ok vs => exact ⟨vs, rfl⟩⟩)
     refine ⟨Value.pack ty v :: ks, ?_, ?_, ok.append fine⟩
-    · change (evaluator% evaluatePath) ctx env _ = _
+    · change evaluatePath ctx env _ = _
       rw [path_cons]
-      simp only [value, canon, show (evaluator% evaluatePath) ctx env rest = _ from path, bind,
+      simp only [value, canon, show evaluatePath ctx env rest = _ from path, bind,
         Except.bind, ite_true]
     · rw [tys, cells]
       simp only [List.singleton_append, encodeKeys, encodeKey, enc, more, List.map_cons,
@@ -326,13 +327,13 @@ theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
 structure Joined where
   tys : List Ty := []
   whole : SymCell := ⟨[], []⟩
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
 /-- A stored value of these fields. -/
 def Joined.value (j : Joined) : Cells := ⟨[], [j.whole], j.rows, j.bits⟩
 
-def locateFields (steps : List Step) (Γ : Symbols) : List LedgerFieldExpr → Option Joined
+def locateFields (steps : List Constraint) (Γ : Symbols) : List LedgerFieldExpr → Option Joined
   | [] => some {}
   | .mk ty e :: rest => do
     let f ← locate steps fuel Γ e
@@ -372,7 +373,7 @@ theorem locateFields_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨vs, path, tys, more, tail⟩ := ih others (good.imp id fun h => ⟨h.1, by
       obtain ⟨_, _, ran⟩ := h
       simp only [value, canon, bind, Except.bind, ite_true] at ran
-      cases rest_ : rest.mapM ((evaluator% evalLedgerField) ctx env) with
+      cases rest_ : rest.mapM (evalLedgerField ctx env) with
       | error _ => rw [rest_] at ran; cases ran
       | ok vs => exact ⟨vs, rest_⟩⟩)
     refine ⟨Value.pack ty v :: vs, ?_, by rw [tys]; rfl, ?_, ?_⟩
@@ -388,7 +389,7 @@ theorem locateFields_sound (modulus : ctx.modulus = Field.modulus)
           (tail.fine _ (List.mem_singleton.mpr rfl) p)⟩
 
 /-- A path of scalar keys that ends in a record key. -/
-def locateEntry (steps : List Step) (Γ : Symbols) (keys : List PathKey)
+def locateEntry (steps : List Constraint) (Γ : Symbols) (keys : List PathKey)
     (values : List LedgerFieldExpr) : Option Cells := do
   let k ← locateKeys steps Γ keys
   let j ← locateFields steps Γ values
@@ -443,7 +444,7 @@ private theorem empty_eval {n : Nat} {e : Expr (.bytes n)} (literal : emptyLiter
   simp [Expr.eval, pure, Except.pure]
 
 /-- An empty payload is a literal. Any other payload is one 32-byte value. -/
-def locatePayload (steps : List Step) (Γ : Symbols) (n : Nat) (e : Expr (.bytes n)) :
+def locatePayload (steps : List Constraint) (Γ : Symbols) (n : Nat) (e : Expr (.bytes n)) :
     Option Cells :=
   if n = 32 then locateCell steps Γ e
   else if n = 0 ∧ emptyLiteral e then some { cells := [⟨[scalar 0], []⟩] }

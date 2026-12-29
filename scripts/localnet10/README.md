@@ -16,8 +16,8 @@ node scripts/localnet10/stack.mjs run node scripts/localnet10/wallet.mjs      # 
 `run COMMAND` starts the stack, checks the runtime version, the genesis block, finality, the indexer
 and the proof server, runs the command and removes the stack, also after a failure.
 
-One stack runs at a time on a machine, for all checkouts: names and ports are fixed. A second `run` or
-`params` waits until the first ends. It holds `127.0.0.1:29945` as the lock. A run that was killed can
+One stack runs at a time on a machine, for all checkouts: names and ports are fixed. A second `run`
+waits until the first ends. It holds `127.0.0.1:29945` as the lock. A run that was killed can
 leave its containers; the next run then stops and prints how to remove them.
 
 | Service | Address |
@@ -26,10 +26,11 @@ leave its containers; the next run then stops and prints how to remove them.
 | Proof server | `127.0.0.1:26300` |
 | Indexer | `http://127.0.0.1:28088/api/v4/graphql` |
 
-`params` is the only step with a network connection. The proof server fetches Midnight's public
-parameters and checks their digests. They go to `build/experiments/l10/params`, or to
-`NOCTIUM_L10_PROOF_CACHE`. The proof server fetches the sizes k = 10 to 15 by itself. `params` also asks
-for k = 9, which the counter needs, and k = 16, which the largest coin circuits need.
+`params` is the only step with a network connection. It fetches Midnight's public parameters with
+`scripts/proving_parameters.py` and checks each file against its pinned digest. They go to
+`build/verified-params`, or to `NOCTIUM_L10_PROOF_CACHE`. Keep them out of `/private/tmp`. macOS empties
+that folder after some days, also while a container uses it. `run` checks every file before the proof
+server starts and names each missing or changed one. The proof server gets the folder read-only.
 
 `wallet.mjs` sends an unshielded and a shielded transfer from the genesis wallet of the development
 chain. It reads the result from the indexer and the node. The wallet is the one of the
@@ -84,8 +85,7 @@ send, merge and mint coins, before and after a `checkpoint`, and pay a stored an
 condition. After each call the test reads the contract state, the coin commitments and the nullifiers from
 the node. It also sends calls that the node must refuse. It refuses to start with uncommitted changes.
 
-The circuits need the public parameters up to k = 16. If the run reports that k = 16 is not in the cache,
-your folder is from an older `params`: run `node scripts/localnet10/stack.mjs params` again.
+The circuits need the public parameters up to k = 16.
 
 A fresh run writes `docs/development/coin-claims-localnet-receipt-v2.json`. A matching sealed run keeps its original receipt and compiler. The earlier file stays as history. The record names the commit, the
 target, the compiler, the contracts, each finalized call with its block, the circuit digests, and each

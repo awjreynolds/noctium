@@ -38,7 +38,7 @@ theorem escrow_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line col1 col2 : Nat} {owner spender : List Nat} {path : List Value}
     (ownerInput : env.lookup "fromAddress" = some (.bytes 32 owner))
     (spenderInput : env.lookup "spenderId" = some (.bytes 32 spender))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (escrowPath line col1 col2) =
+    (success : evaluatePath ctx env (escrowPath line col1 col2) =
       .ok path) :
     path = [.bytes 32 owner, .bytes 32 spender] := by
   change ([_, _] : List PathKey).mapM (m := Except String) _ = Except.ok path at success

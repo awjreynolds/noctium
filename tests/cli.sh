@@ -2,15 +2,13 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
 expect_failure() {
-  if "$@" > "$scratch/stdout" 2> "$scratch/stderr"; then
-    echo "expected command failure: $*" >&2
-    exit 1
-  fi
+  refused "$scratch/stdout" "$scratch/stderr" "$@"
 }
 
 "$cli" --version
@@ -90,7 +88,9 @@ open Lean Elab Command in
 elab "incomplete_command" : command => match loaded with | .ok _ => pure ()
 incomplete_command
 LEAN
-expect_failure "$cli" check "$scratch/incomplete-command.lean"
+crash_status=0
+"$cli" check "$scratch/incomplete-command.lean" > "$scratch/stdout" 2> "$scratch/stderr" || crash_status=$?
+[[ $crash_status == 1 ]]
 grep -F 'noctium: error: Lean stopped with exit code' "$scratch/stderr" > /dev/null
 grep -F 'Check the macros and commands that this source defines' "$scratch/stderr" > /dev/null
 
@@ -165,6 +165,20 @@ LEAN
 expect_failure "$cli" compile "$scratch/collision.lean" --output "$scratch/collision-output"
 grep -F "generated artifact filenames collide: 'Collision.claim.zkir' (ledger and standalone)" "$scratch/stdout" > /dev/null
 test ! -e "$scratch/collision-output"
+
+cat > "$scratch/letter-case.lean" <<'LEAN'
+import Noctium.Frontend
+open scoped Noctium
+noctium_circuit claim where
+  public amount : UInt 16
+end
+noctium_circuit Claim where
+  public deadline : UInt 16
+end
+LEAN
+expect_failure "$cli" compile "$scratch/letter-case.lean" --output "$scratch/letter-case-output"
+grep -F "generated artifact filenames differ only in letter case: 'Claim.zkir' and 'claim.zkir'" "$scratch/stdout" > /dev/null
+test ! -e "$scratch/letter-case-output"
 
 sed 's/noctium_contract Collision where/noctium_contract CollisionOther where/' \
   "$scratch/collision.lean" > "$scratch/collision-control.lean"

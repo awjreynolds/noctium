@@ -15,12 +15,12 @@ esac
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/opaque-witness.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "$scratch"/{tests,proofs}
+mkdir -p "$scratch"/{contracts,proofs}
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.SourceEffects \
   Noctium.Verification.ArtifactBytes Noctium.Verification.NativeRelationJson \
   Noctium.Verification.NativeState Noctium.Verification.GenericStateExportAudit
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
-for module in tests/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure \
+for module in contracts/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure \
   proofs/OpaqueByteWitnessNative proofs/OpaqueByteCellPreservation \
   proofs/OpaqueByteCellRoundtrip proofs/OpaqueByteWitnessPolicy; do
   lean -D Elab.async=false -o "$scratch/$module.olean" "$module.lean"
@@ -70,7 +70,7 @@ run_cmd do
         throwError "unapproved axiom {name} in {root}"
 EOF
 lean "$scratch/Axioms.lean"
-compile=(lean --run NoctiumMain.lean compile tests/OpaqueByteWitnessCell.lean
+compile=(lean --run NoctiumMain.lean compile contracts/OpaqueByteWitnessCell.lean
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json)
 "${compile[@]}" --output "$scratch/full"
 "${compile[@]}" --emit ledger --emit witness --emit observations --output "$scratch/selected"

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { root, runnerPath } from "./project-host.ts"
@@ -71,7 +71,7 @@ async function main([command, action, source, ...extra]: string[]) {
     console.log("Verified proving parameters in " + cache)
   } else if (command === "prove-one" && action && !source && !extra.length) {
     await prepare(pins, cache, offline)
-    const work = mkdtempSync(join(tmpdir(), "noctium-proof-"))
+    const work = mkdtempSync(join(realpathSync(tmpdir()), "noctium-proof-"))
     try {
       for (const [name, pin] of Object.entries(pins)) {
         const file = join(work, name)

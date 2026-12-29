@@ -2,6 +2,7 @@
 # Prerequisites: lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Claim Noctium.Verification
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 case "$#" in
   0) cli=(lean --run NoctiumMain.lean) ;;
   1) cli=("$1") ;;
@@ -10,12 +11,12 @@ esac
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/proof-workbench.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work"/{examples/openzeppelin,proofs,tests}
+mkdir -p "$work"/{examples/openzeppelin,proofs,contracts,tests}
 export LEAN_PATH="$work:${LEAN_PATH:-$(lake env printenv LEAN_PATH)}"
 
 # Build the selected source modules once. The CLI consumes their oleans.
 for file in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerification \
-    examples/openzeppelin/ConfidentialToken proofs/ConfidentialTokenTotalSupply tests/Verification; do
+    examples/openzeppelin/ConfidentialToken proofs/ConfidentialTokenTotalSupply contracts/Verification tests/Verification; do
   lean -o "$work/$file.olean" "$file.lean"
 done
 
@@ -23,10 +24,7 @@ proof() { "${cli[@]}" proof "$@"; }
 reject() {
   local reason=$1
   shift
-  if proof "$@" >"$work/out" 2>"$work/error"; then
-    echo "unexpected proof command success: $*" >&2
-    exit 1
-  fi
+  refused "$work/out" "$work/error" proof "$@"
   test ! -s "$work/out"
   grep -F "$reason" "$work/error"
 }
@@ -51,7 +49,7 @@ proof check proofs.PrivateClaimVerification _root_.PrivateClaim.claim "_root_.$c
 # The generated text must elaborate as ordinary Lean once only the proof
 # body is filled. Reuse an existing proof without changing the statement.
 proof scaffold "${claimArgs[@]}" functional >"$work/claim"
-grep -F 'examples/PrivateClaim.lean:32:3' "$work/claim"
+grep -F 'examples/PrivateClaim.lean:36:3' "$work/claim"
 grep -F "theorem $claim.policy.functionalScaffold : Noctium.Verification.FunctionalObligation $claim.policy := by" "$work/claim"
 grep -F 'hInvariant hPrecondition hRun' "$work/claim"
 awk -v proof="$claim.functional" '
@@ -94,7 +92,7 @@ grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"
 grep -F 'operation source location: examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 
 reject wrong_obligation check "${claimArgs[@]}" privacy "$claim.functional"
-grep -F 'examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'examples/PrivateClaim.lean:36:3' "$work/error"
 grep -F "Noctium.Verification.PrivacyObligation $claim.policy" "$work/error"
 
 # The CLI can evaluate an opaque selector even when kernel reduction cannot
@@ -114,7 +112,7 @@ reject "wrong_obligation: submitted proof '$claim.functional'" check OpaqueClaim
 grep -F 'expected privacy proposition:' "$work/error"
 grep -F 'Noctium.Verification.PrivacyObligation claimPolicy' "$work/error"
 grep -F 'contract/operation: PrivateClaim.claim' "$work/error"
-grep -F 'operation source location: examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'operation source location: examples/PrivateClaim.lean:36:3' "$work/error"
 
 reject unknown_proof check "${tokenArgs[@]}" functional "$token.missing"
 grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
@@ -126,7 +124,7 @@ grep -F 'policy target: OpenZeppelinPort.ConfidentialToken.totalSupply (entrypoi
 grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
 reject 'proof_scaffold_operation_missing: PrivateClaim.missing' check proofs.PrivateClaimVerification \
   PrivateClaim.missing "$claim.policy" functional "$claim.functional"
-grep -F 'policy target: PrivateClaim.claim (entrypoint index 0) at examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F 'policy target: PrivateClaim.claim (entrypoint index 0) at examples/PrivateClaim.lean:36:3' "$work/error"
 reject wrong_obligation check tests.Verification VerificationFixture.contract.run \
   VerificationFixture.wrongSpecPolicy functional VerificationFixture.functional
 reject forbidden_axiom check tests.Verification VerificationFixture.contract.run \

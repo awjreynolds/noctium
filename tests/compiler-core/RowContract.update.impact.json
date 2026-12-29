@@ -1,0 +1,155 @@
+{"targetProfile":
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
+  "schemaVersion": 1,
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
+  "nativeSource":
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
+   "repository": "https://github.com/midnightntwrk/midnight-zkir",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
+ "state":
+ [{"sealed": true, "name": "marker", "kind": {"cell": "Native"}},
+  {"name": "current", "kind": {"cell": "Native"}}],
+ "schemaVersion": 2,
+ "reads": [],
+ "operations":
+ [{"operation":
+   {"storage": false,
+    "op": "push",
+    "expression": {"value": "1", "tag": "constant"},
+    "alignment": "bytes:1"},
+   "op": "guarded",
+   "guard": {"value": false, "tag": "bool"}},
+  {"operation":
+   {"storage": true,
+    "op": "push",
+    "expression":
+    {"value": {"value": false, "tag": "bool"},
+     "tag": "let",
+     "name": "_noctium_activity_guard_x",
+     "body": {"value": "21", "tag": "constant"}},
+    "alignment": "field"},
+   "op": "guarded",
+   "guard": {"value": false, "tag": "bool"}},
+  {"operation": {"op": "insert", "n": 1},
+   "op": "guarded",
+   "guard": {"value": false, "tag": "bool"}}],
+ "nativeCircuitFile": "RowContract.update.zkir",
+ "guards": [],
+ "entrypoint": "update",
+ "contractName": "RowContract",
+ "constructor":
+ {"witness":
+  {"type": "Native",
+   "name": "chosen",
+   "control":
+   {"witnesses":
+    [{"resultType": "Native",
+      "privateKey": null,
+      "parameters": [{"type": "Native", "name": "seed"}],
+      "operation": "noctium.witness.chooseInitial.v1",
+      "name": "chooseInitial",
+      "capability": "chooseInitial"}],
+    "types": [],
+    "schemaVersion": 2,
+    "name": "noctium.witness-circuit.initializeWallet.v1",
+    "mode": "native",
+    "limits": {"maxSteps": 131072},
+    "kind": "host-control",
+    "inputs": [{"visibility": "public", "type": "Native", "name": "seed"}],
+    "functions":
+    [{"resultType": "Native",
+      "parameters": [{"type": "Native", "name": "seed"}],
+      "name": "initializeWallet",
+      "id": "s0d0",
+      "body":
+      [{"value":
+        {"tag": "witnessCall",
+         "span":
+         {"line": 32, "file": "tests/compiler-core/Rows.lean", "column": 3},
+         "site": "initializeWallet.call.s1.0",
+         "name": "chooseInitial",
+         "arguments":
+         [{"tag": "reference",
+           "span":
+           {"line": 32, "file": "tests/compiler-core/Rows.lean", "column": 3},
+           "name": "seed"}]},
+        "type": "Native",
+        "tag": "bind",
+        "span":
+        {"line": 30, "file": "tests/compiler-core/Rows.lean", "column": 1},
+        "name": "selected"},
+       {"tag": "assert",
+        "span":
+        {"line": 30, "file": "tests/compiler-core/Rows.lean", "column": 1},
+        "message": "wrong seed",
+        "condition":
+        {"tag": "eq",
+         "span":
+         {"line": 33, "file": "tests/compiler-core/Rows.lean", "column": 3},
+         "right":
+         {"tag": "reference",
+          "span":
+          {"line": 33, "file": "tests/compiler-core/Rows.lean", "column": 3},
+          "name": "seed"},
+         "left":
+         {"tag": "reference",
+          "span":
+          {"line": 33, "file": "tests/compiler-core/Rows.lean", "column": 3},
+          "name": "selected"}}},
+       {"tag": "assert",
+        "span":
+        {"line": 30, "file": "tests/compiler-core/Rows.lean", "column": 1},
+        "message": "wrong seed again",
+        "condition":
+        {"tag": "eq",
+         "span":
+         {"line": 34, "file": "tests/compiler-core/Rows.lean", "column": 3},
+         "right":
+         {"tag": "reference",
+          "span":
+          {"line": 34, "file": "tests/compiler-core/Rows.lean", "column": 3},
+          "name": "seed"},
+         "left":
+         {"tag": "reference",
+          "span":
+          {"line": 34, "file": "tests/compiler-core/Rows.lean", "column": 3},
+          "name": "selected"}}},
+       {"value":
+        {"value":
+         {"tag": "reference",
+          "span":
+          {"line": 35, "file": "tests/compiler-core/Rows.lean", "column": 3},
+          "name": "selected"},
+         "tag": "disclose",
+         "span":
+         {"line": 35, "file": "tests/compiler-core/Rows.lean", "column": 3}},
+        "tag": "return",
+        "span":
+        {"line": 30, "file": "tests/compiler-core/Rows.lean", "column": 1}}]}],
+    "entry": "s0d0",
+    "binding":
+    "{\"calls\":[{\"inputs\":[\"$helper2\"],\"name\":\"chooseInitial\",\"ordinal\":\"0\",\"path\":[\"s0d0\"],\"resultType\":\"Native\",\"site\":\"initializeWallet.call.s1.0\"}],\"circuitInputs\":[{\"name\":\"seed\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"$helper2\",\"type\":\"Native\",\"visibility\":\"private\"}],\"circuitName\":\"initializeWallet\",\"circuitOutputs\":[{\"name\":\"released\",\"type\":\"Native\"}],\"inputBindings\":[{\"inputs\":[\"seed\"],\"name\":\"seed\",\"type\":\"Native\"}],\"kind\":\"typed-witness-bindings\",\"nativeRelation\":{\"do_communications_commitment\":false,\"inputs\":[],\"instructions\":[{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_seed\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":\"0x01\",\"inputs\":[\"%input_seed\"],\"op\":\"impact\"},{\"guard\":null,\"op\":\"private_input\",\"output\":\"%input_$helper2\",\"type\":\"Scalar<BLS12-381>\"},{\"a\":\"%input_$helper2\",\"b\":\"%input_seed\",\"op\":\"test_eq\",\"output\":\"%v0\"},{\"cond\":\"%v0\",\"op\":\"assert\"},{\"cond\":\"%v0\",\"op\":\"assert\"},{\"guard\":\"0x01\",\"inputs\":[\"%input_$helper2\"],\"op\":\"impact\"},{\"op\":\"output\",\"vals\":[\"%input_$helper2\"]}],\"outputs\":[\"Scalar<BLS12-381>\"],\"version\":{\"major\":4,\"minor\":0}},\"schemaVersion\":1,\"signatures\":[{\"capability\":\"chooseInitial\",\"name\":\"chooseInitial\",\"operation\":\"noctium.witness.chooseInitial.v1\",\"parameters\":[{\"name\":\"seed\",\"type\":\"Native\"}],\"privateKey\":null,\"resultType\":\"Native\"}],\"sourceExport\":\"noctium.witness-circuit.initializeWallet.v1\",\"target\":{\"kind\":\"standalone\"},\"types\":[]}\n"}},
+  "parameters": [{"type": "Native", "name": "seed"}],
+  "initializers":
+  [{"value":
+    {"kind": "scalarExpression",
+     "expression": {"tag": "reference", "name": "chosen"}},
+    "type": "Native",
+    "state": "marker"}]},
+ "circuit":
+ {"sharedBindings": [],
+  "outputs": [],
+  "name": "noInputs",
+  "inputs": [],
+  "file": "noInputs.zkir",
+  "constraints": []}}

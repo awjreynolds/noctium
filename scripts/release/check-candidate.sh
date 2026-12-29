@@ -20,9 +20,10 @@ isolated() {
     /usr/bin/sandbox-exec -p "$policy" "$@" 2>&1 | cat
 }
 reject() {
-  local expected=$1
+  local expected=$1 status=0
   shift
-  if isolated "$@" >"$tmp/rejected" 2>&1 || ! grep -F "$expected" "$tmp/rejected"; then
+  isolated "$@" >"$tmp/rejected" 2>&1 || status=$?
+  if ((status == 0 || status > 127)) || ! grep -F "$expected" "$tmp/rejected"; then
     cat "$tmp/rejected" >&2
     exit 1
   fi

@@ -142,13 +142,13 @@ echo compiled > "$target"
         for jobs in ("", "0", "5", "two", "-1", "1.5"):
             with self.subTest(jobs=jobs):
                 result = self.replay(jobs)
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, 2)
                 self.assertIn("NOCTIUM_PROOF_JOBS must be 1, 2, 3 or 4", result.stderr)
                 self.assertFalse((self.base / "lake.called").exists())
 
     def test_failure_waits_for_running_sibling_and_stops_dependants(self):
         result = self.replay("2", "failure")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("fixture compiler failure", result.stdout + result.stderr)
         self.assertTrue((self.base / "joined").is_file())
         self.assertNotIn("Final", (self.base / "started").read_text())
@@ -159,7 +159,7 @@ echo compiled > "$target"
         output.parent.mkdir(parents=True)
         output.write_text("old")
         result = self.replay("2")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(str(self.scratch / "oleans"), result.stderr)
         self.assertIn("File exists", result.stderr)
         self.assertEqual(output.read_text(), "old")
@@ -167,18 +167,18 @@ echo compiled > "$target"
     def test_changed_source_is_rejected(self):
         self.check_control()
         result = self.replay("2", "changed")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("proof source changed during replay: examples/Base.lean", result.stderr)
 
     def test_implicit_lake_root_checked_before_first_local_module(self):
         result = self.replay("4", "changed_root")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("proof source changed during replay: Noctium/Cli.lean", result.stderr)
         self.assertFalse((self.base / "started").exists())
 
     def test_missing_proof_root_rejected(self):
         result = self.replay(roots=())
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("expected at least one local mint proof root", result.stderr)
         self.assertFalse((self.base / "lake.called").exists())
 
@@ -192,7 +192,7 @@ echo compiled > "$target"
     def test_cycle_rejected_before_lake(self):
         (self.base / "proofs/Right.lean").write_text("import proofs.Final\n")
         result = self.replay("4")
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("cyclic mint import", result.stderr)
         self.assertFalse((self.base / "lake.called").exists())
 
@@ -208,7 +208,7 @@ echo compiled > "$target"
     def assert_invalid_output(self, mode):
         self.check_control()
         result = self.replay("2", mode)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(f"invalid isolated Lean output: {self.scratch}/oleans/proofs/Left.olean", result.stderr)
         self.assertNotIn("Final", (self.base / "started").read_text())
 
@@ -255,8 +255,9 @@ class ModuleLists(unittest.TestCase):
             f"proofs/{name}.lean: no script that a workflow runs compiles this proof"
             for name in ("Final", "Right")])
         script = (ROOT / "scripts/check-unrun-lean.py").read_text()
-        for name in ("check-runtime-suites", "rust_test_inventory", "started_by"):
+        for name in ("check-runtime-suites", "lean_imports", "rust_test_inventory", "started_by"):
             self.write(f"scripts/{name}.py", (ROOT / f"scripts/{name}.py").read_text())
+        self.write("lean-toolchain", (ROOT / "lean-toolchain").read_text())
         self.write("scripts/check-unrun-lean.py", script)
         self.write(".github/workflows/ci.yml", run + "      - run: scripts/check-unrun-lean.py\n")
         self.assertEqual(self.module["unreached"](self.base), [])
@@ -296,6 +297,19 @@ lean --run scripts/Driver.lean
         self.assertEqual(self.faults(script), [])
         self.assertEqual(self.faults(self.LOOP), [
             "scripts/replay.sh: scripts/Driver.lean imports Evidence, which is not compiled before it"])
+
+    def test_a_loop_over_a_directory_compiles_each_file_in_it(self):
+        self.write("contracts/Shared.lean", "import examples.Base\n")
+        self.write("proofs/Left.lean", "import contracts.Shared\n")
+        script = """lean -o "$scratch/examples/Base.olean" examples/Base.lean
+for source in contracts/*.lean; do
+  lean -o "$scratch/${source%.lean}.olean" "$source"
+done
+lean proofs/Left.lean
+"""
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(self.faults(script.replace("contracts/*", "examples/*")), [
+            "scripts/replay.sh: proofs/Left.lean imports contracts.Shared, which is not compiled before it"])
 
     def test_the_compiler_needs_the_imports_of_its_source(self):
         script = self.LOOP.replace("lean --run", ".lake/build/bin/noctium compile")

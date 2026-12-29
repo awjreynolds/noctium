@@ -88,7 +88,7 @@ def check_operation(report, op):
         pins = row["provenance"]
         artifacts = pins["artifactSha256"]
         require(pins["relatedEvidenceSha256"]["sdk-registry.json"] == op["registrySha256"] and
-                pins["sourceSha256"]["tests/WitnessSource.lean"] == op["sourceSha256"] and
+                pins["sourceSha256"]["contracts/WitnessSource.lean"] == op["sourceSha256"] and
                 artifacts["noctium.json"] == op["metadataSha256"] and
                 artifacts["bindings/typescript/" + SCALAR["OP"] + ".ts"] == op["bindingSha256"] and
                 artifacts[SCALAR["OP"] + ".impact.json"] == op["planSha256"], "crossed SDK identity")

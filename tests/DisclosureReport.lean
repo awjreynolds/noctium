@@ -55,13 +55,6 @@ end
 
 open Lean Elab Command
 
-def unnamed_forms_are_refused : _root_.Bool :=
-  disclosureReportError? ["value", "add(<unsupported-expression>, 1)"] ==
-    some "the disclosure report has no name for a form in 'add(<unsupported-expression>, 1)'" &&
-  disclosureReportError? ["value", "add(value, 1)"] == none
-
-#guard unnamed_forms_are_refused
-
 elab "#unknown_form " expr:nlexpr : command => do
   let report := collectExpressionMetadata {entryName := "unknown"} expr
   unless report.explicitReleases == ["first", "second", "third"] &&
@@ -81,8 +74,6 @@ elab "#report_form " expr:nlexpr : command => do
   let wrapped ← `(nlexpr| disclose($expr))
   let report := collectExpressionMetadata {entryName := "form"} wrapped
   let some name := report.explicitReleases.head? | throwError "missing release"
-  if let some message := disclosureReportError? (report.explicitReleases ++ report.authoredProves) then
-    throwError "{message}"
   let some source := expr.raw.reprint | throwError "missing report test source"
   if source.contains "disclose(flag)" then
     unless name.contains "disclose(flag)" && report.explicitReleases.contains "flag" &&
@@ -206,7 +197,6 @@ elab "#report_form " expr:nlexpr : command => do
 #report_form curveMul(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form curveFromCoordinates(assert(disclose(flag), "flag", x), assert(disclose(flag), "flag", x))
 #report_form foreignToBytes(assert(disclose(flag), "flag", x))
-#report_form item(assert(disclose(flag), "flag", x))
 #report_form item(assert(disclose(flag), "flag", x))
 #report_form witness item(assert(disclose(flag), "flag", x))
 end every_witness_form_has_a_report_name

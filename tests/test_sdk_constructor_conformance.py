@@ -52,9 +52,25 @@ class ConstructorConformance(unittest.TestCase):
                 path, original = self.inputs[stream]
                 path.write_bytes(original)
 
+    def test_native_ffi_modules_await_review(self):
+        pending = CHECK["PENDING_R6_I0"]
+        modules = {str(path.relative_to(ROOT)) for path in (ROOT / "runtime/src/native_ffi").rglob("*.rs")}
+        modules.add("runtime/src/abi_guard.rs")
+        self.assertEqual(set(pending), modules)
+        reviewed = json.loads((ROOT / "scripts/proofs/reviewed-inputs.json").read_text())
+        self.assertTrue(modules.isdisjoint(row[1] for row in reviewed))
+        self.assertTrue(modules.isdisjoint(CHECK["SUPPORT"]))
+        for name, pin in pending.items():
+            self.assertEqual(sha256((ROOT / name).read_bytes()).hexdigest(), pin, name)
+        with self.assertRaisesRegex(ValueError, "R6-i0 native FFI modules await review"):
+            CHECK["check_inputs"](ROOT, False)
+
     def test_reviewed_support(self):
         support = {
             "runtime/Cargo.lock", "runtime/src/constructor.rs", "runtime/src/collection_ffi.rs",
+            "runtime/src/constructor/actions.rs", "runtime/src/constructor/initialization.rs",
+            "runtime/src/constructor/bounded_byte_defaults.rs",
+            "runtime/src/collection_ffi/opaque_marker_tests.rs",
             "runtime/src/lib.rs", "runtime/src/native_ffi.rs", "runtime/tests/common/cell_snapshot.rs",
             "runtime/tests/sdk_constructor_abi.rs", "scripts/proofs/sdk-constructor-abi.mjs",
             "proofs/SDKInitializerABI.lean", "proofs/SDKInspectABI.lean",

@@ -36,7 +36,7 @@ PARAMETERS = {
 DESCRIPTOR_SHA = "71127628dcd07a0b50a5fb20cccdcde7364a6262bcc90110fd94aa7ce75b3850"
 Operation = namedtuple("Operation", "name source circuit_sha manifest_sha witness plan_sha control_sha")
 SCALAR = Operation(
-    "TypedWitness.ScalarWitness.claim", "tests/WitnessSource.lean",
+    "TypedWitness.ScalarWitness.claim", "contracts/WitnessSource.lean",
     "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
     "a5bff46aeeb92bd2be3098cc30d84c5aac9edd8c2809a1cfac8b39f7058f4563", True,
     "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",

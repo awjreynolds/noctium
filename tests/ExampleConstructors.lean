@@ -53,7 +53,7 @@ private def guardedCount (enabled : _root_.Bool) : Option LedgerValue := do
 #guard guardedCount Bool.true == some (.scalar (.uint (2 ^ 64 - 1) 7))
 #guard guardedCount Bool.false == some (.scalar (.uint (2 ^ 64 - 1) 0))
 
-#guard match Constructor.run {«witness» := some ⟨"secret", .native, "control"⟩} Testing.context [] [] with
+#guard match Constructor.run {«witness» := some ⟨"secret", .native, "circuit", "control"⟩} Testing.context [] [] with
   | .error "unsupported constructor witness" => Bool.true
   | _ => Bool.false
 

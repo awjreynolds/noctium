@@ -206,7 +206,7 @@ private theorem run_circuit (c : Circuit) (inputs : c.inputs = claim.circuit.inp
       next value typed =>
         dsimp only at evaluated
         split at evaluated <;> try contradiction
-        next canonical => simp only [typed, canonical]; rfl
+        next canonical => simp only [found, typed, canonical]; rfl
   · intro pair mem
     have declared : pair.1 ∈ claim.circuit.inputs.map Input.name := by
       rw [← valid.names]

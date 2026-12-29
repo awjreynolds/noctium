@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -11,10 +12,8 @@ reject() {
   local name="$1"
   local fragment="$2"
   shift 2
-  if "$cli" compile "$scratch/$name.lean" --output "$scratch/$name-output" "$@" > "$scratch/$name-error" 2>&1; then
-    echo "unauthorized disclosure compiled: $name" >&2
-    exit 1
-  fi
+  refused "$scratch/$name-error" "$scratch/$name-error" \
+    "$cli" compile "$scratch/$name.lean" --output "$scratch/$name-output" "$@"
   grep -F "$fragment" "$scratch/$name-error" > /dev/null
   test ! -e "$scratch/$name-output"
 }

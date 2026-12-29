@@ -189,21 +189,6 @@ fn verifier_digest(operation: &ContractOperation) -> Result<Option<String>> {
 }
 
 impl WitnessContractTarget {
-    /// Draft an owner-authorized change against the exact current contract state.
-    pub fn propose_maintenance(
-        &self,
-        current: &CurrentStateContext,
-        request: &MaintenanceRequest,
-    ) -> Result<MaintenanceProposal> {
-        let ttl = request.ttl;
-        match &request.action {
-            MaintenanceAction::ReplaceVerifier { operation } => {
-                self.draft_verifier_key_replacement(current, operation, ttl)
-            }
-            MaintenanceAction::Lock {} => self.draft_installation(current, &[], true, ttl),
-        }
-    }
-
     pub(super) fn maintenance_proposal(
         &self,
         current: &CurrentStateContext,
@@ -261,6 +246,8 @@ mod tests {
     use rand::{SeedableRng, rngs::StdRng};
 
     const TTL: u64 = 1800;
+
+    mod replacement;
 
     fn proposal(owner: &SigningKey, counter: u32, state: &[u8], ttl: u64) -> MaintenanceProposal {
         let locked = ContractMaintenanceAuthority {

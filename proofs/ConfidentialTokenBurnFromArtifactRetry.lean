@@ -5,7 +5,7 @@ namespace OpenZeppelinPort.ConfidentialTokenBurnFrom.ArtifactRetry
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution
-open ImpactScalarPrimitives (canonical equal scalarType?)
+open ImpactScalarPrimitives (equal scalarType?)
 open ArtifactHistory (Call applyCall)
 open CompleteWitness (params readState)
 open NativeEscrow (start)
@@ -24,7 +24,7 @@ private theorem epoch_eq {a b : EpochWitness.Epoch}
   have fitsB : b.val ≤ 2^64-1 := Nat.le_sub_one_of_lt b.isLt
   have smallA : a.val < Field.modulus := Nat.lt_trans a.isLt (by decide)
   have smallB : b.val < Field.modulus := Nat.lt_trans b.isLt (by decide)
-  simp [evaluate,actual,requested,validated,valid,canonical,modulus,cap,fitsA,fitsB,
+  simp [evaluate,actual,requested,validated,valid,ImpactScalarPrimitives.canonical,modulus,cap,fitsA,fitsB,
     smallA,smallB,equal,scalarType?,guard] at ok
   exact beq_iff_eq.mp (Value.bool.inj (Option.some.inj ok))
 

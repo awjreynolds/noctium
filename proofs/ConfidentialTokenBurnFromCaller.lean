@@ -24,9 +24,9 @@ private theorem active_keeps (ctx : EvalContext) (name : String) (value : Value)
     (frame after : CallerFrame) (effect : Effect)
     (admitted : keepsBinding name effect = _root_.Bool.true)
     (kept : frame.1.lookup name = some value)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : after.1.lookup name = some value := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [keepsBinding, _root_.Bool.false_eq_true] at admitted
   all_goals
     dsimp only at active
@@ -46,16 +46,16 @@ private theorem step_keeps (ctx : EvalContext) (name : String) (value : Value)
     (admitted : keepsBinding name effect = _root_.Bool.true)
     (supported : supportedGuard effect guard = _root_.Bool.true)
     (kept : frame.1.lookup name = some value)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (success : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : after.1.lookup name = some value := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    rw [runGuardedEffectStep_unguarded] at success
     exact active_keeps ctx name value frame after effect admitted kept success
   | some condition =>
     cases effect <;> simp [supportedGuard] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at success
       repeat' first
         | exact kept
@@ -69,7 +69,7 @@ def callerGuard (ep : Entrypoint) (index : Nat) := ep.effectGuards[index]?.getD 
 
 def callerStep (ep : Entrypoint) (ctx : EvalContext) (i : Effect × Nat) (frame : CallerFrame) :
     Except String (ForInStep CallerFrame) := do
-  let (env, next) ← (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 i.1
+  let (env, next) ← runGuardedEffectStep ctx frame.1 frame.2 i.1
       (callerGuard ep i.2)
   pure (.yield (env, next))
 
@@ -157,10 +157,10 @@ private def cellOnly : Effect → _root_.Bool
 
 private theorem cell_keeps_trees (ctx : EvalContext) (frame after : CallerFrame)
     (effect : Effect) (kind : cellOnly effect = _root_.Bool.true)
-    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect none =
+    (success : runGuardedEffectStep ctx frame.1 frame.2 effect none =
       .ok after) : after.2.trees = frame.2.trees := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
-  mint_unfold_semantics runGuardedActiveEffect
+  rw [runGuardedEffectStep_unguarded] at success
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [cellOnly, _root_.Bool.false_eq_true] at kind
   all_goals
     dsimp only at success
@@ -209,7 +209,7 @@ theorem burnFrom_write_frame (ctx : EvalContext) (env env' : EvalEnv)
     ∃ (before : EvalEnv) (input : LedgerState) (after : EvalEnv) (updated : LedgerState),
       (∀ name ∈ escrowWriteNames, ∀ value, env.lookup name = some value →
         before.lookup name = some value) ∧
-      (mint_semantics_helper% runGuardedEffectStep) ctx before input operation none =
+      runGuardedEffectStep ctx before input operation none =
         .ok (after, updated) ∧ next.trees = updated.trees := by
   have loop := effects_loop ctx env env' state next success
   have splitAt : burnFromEntry.effects.zipIdx =

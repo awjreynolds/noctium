@@ -7,7 +7,7 @@ test_interface DoubleBooking
 private def alice (confirm : Bool) := DoubleBooking.bookAlice (confirm := confirm) (ticket := 73)
 private def bob (confirm : Bool) := DoubleBooking.bookBob (confirm := confirm) (ticket := 73)
 
-private def exclusive (state : Snapshot) : Bool :=
+private def exclusive (state : Snapshot DoubleBooking) : Bool :=
   !(DoubleBooking.alice state == some true && DoubleBooking.bob state == some true)
 
 def tests : List Test := [

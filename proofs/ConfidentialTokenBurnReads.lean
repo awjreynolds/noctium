@@ -126,7 +126,7 @@ variable {env : EvalEnv} {ctx : EvalContext} {stored supplied : Values}
 def passes (context : EvalContext) (args : EvalEnv) :=
   checks.all fun term => decide (evaluate context args term = some (.bool Bool.true))
 
-open ImpactScalarPrimitives (canonical scalarType? scalarNumber? nativeLiteral)
+open ImpactScalarPrimitives (scalarType? scalarNumber? nativeLiteral)
 
 set_option maxHeartbeats 1000000 in
 theorem guards_iff (modulus : ctx.modulus = Field.modulus)
@@ -135,7 +135,7 @@ theorem guards_iff (modulus : ctx.modulus = Field.modulus)
       init = Bool.true ∧ registered = Bool.true ∧ stored = supplied := by
   have eq : ∀ x y : Scalar, x.val = y.val ↔ x = y := fun _ _ => ⟨Fin.ext, congrArg Fin.val⟩
   simp [passes, checks, names, storedNames, evaluate, h.initialized, h.memberFlag, h.sx, h.sy,
-    h.x, h.y, h.sa, h.sb, h.sc, h.sd, h.a, h.b, h.c, h.d, valid, validated, canonical, modulus,
+    h.x, h.y, h.sa, h.sb, h.sc, h.sd, h.a, h.b, h.c, h.d, valid, validated, ImpactScalarPrimitives.canonical, modulus,
     ImpactScalarPrimitives.equal, scalarType?, guard, eq,
     show (Ty.bool == Ty.bool) = Bool.true from rfl,
     show (Ty.native == Ty.native) = Bool.true from rfl]
@@ -157,7 +157,7 @@ theorem instantiate_reads (modulus : ctx.modulus = Field.modulus)
     Registration.keyPlan, Registration.coords, plain, evaluateOperations, evaluateScheduled,
     instantiate, evaluate, fields, key, aligned, ConfidentialTokenMintImpactPlan.RecordKind.fields,
     h.initialized, h.memberFlag, h.sx, h.sy, h.sa, h.sb, h.sc, h.sd, h.a, h.b, h.c, h.d,
-    keyInput, keyOk, valid, validated, canonical, modulus, ImpactScalarPrimitives.cast,
+    keyInput, keyOk, valid, validated, ImpactScalarPrimitives.canonical, modulus, ImpactScalarPrimitives.cast,
     scalarNumber?, nativeLiteral, show 1 < Field.modulus by decide, coord, guard, ready, fits,
     ops, Arguments.keyOps, Arguments.echo, Registration.initialized, Registration.probe,
     Registration.loadKey, balanceRead, Values.keyFields, Values.balance]

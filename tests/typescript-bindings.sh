@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 case "$#:${1:-}" in
   0:) native=false ;;
   1:--native-constructor) native=true ;;
@@ -18,7 +19,7 @@ compile() {
 }
 npm test --prefix "$sdk"
 for out in first second; do
-  compile tests/WitnessSource.lean "$out" --emit ledger --emit witness --emit control --bindings typescript
+  compile contracts/WitnessSource.lean "$out" --emit ledger --emit witness --emit control --bindings typescript
 done
 diff -r "$scratch/first/bindings" "$scratch/second/bindings"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
@@ -31,10 +32,8 @@ grep -Fq '"spent": sdk.nativeBoolMap' "$claim_binding"
 grep -Fxq '  witnesses: {},' "$claim_binding"
 test ! -e "$scratch/claim/PrivateClaim.claim.witness.json"
 test ! -e "$scratch/claim/PrivateClaim.claim.witness.control.json"
-if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
-  echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
-  exit 1
-fi
+refused "$scratch/rejected" "$scratch/rejected" \
+  compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust
 grep -Fq -- '--bindings rust requires a ledger entrypoint with a host witness' "$scratch/rejected"
 test ! -e "$scratch/unsupported-rust"
 compile examples/PrivateClaim.lean default-claim
@@ -59,11 +58,9 @@ for name in sys.argv[1:]:
     assert plan["contractName"] == "PrivateClaim" and plan["entrypoint"] == "claim"
     assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
 PYTHON
-sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
-if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "unsafe name accepted" >&2
-  exit 1
-fi
+sed 's/allowCall/__proto__/g' contracts/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
+refused "$scratch/rejected" "$scratch/rejected" \
+  compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript
 grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
 lake env lean -DwarningAsError=true tests/TypeScriptProviderNames.lean
 lake env lean -DwarningAsError=true tests/TypeScriptLedgerKinds.lean
@@ -73,8 +70,8 @@ for suffix in impact.json witness.json witness.control.json zkir; do
   file="NoctiumExamples.PrivateStateCounter.advance.$suffix"
   cmp "$scratch/counter-base/$file" "$scratch/counter/$file"
 done
-compile tests/WitnessSource.lean default
-compile tests/WitnessSource.lean rust --emit ledger --emit witness --bindings rust
+compile contracts/WitnessSource.lean default
+compile contracts/WitnessSource.lean rust --emit ledger --emit witness --bindings rust
 test ! -e "$scratch/default/bindings"
 test ! -e "$scratch/rust/bindings/typescript"
 test -d "$scratch/rust/bindings/rust"
@@ -106,7 +103,7 @@ TS
 for dir in first ctor counter claim; do
   cp "$scratch/$dir"/bindings/typescript/*.ts "$scratch/src/"
 done
-sed 's/allowCall/permitted/g' tests/ConstructorPreflight.lean > "$scratch/Renamed.lean"
+sed 's/allowCall/permitted/g' contracts/ConstructorPreflight.lean > "$scratch/Renamed.lean"
 compile "$scratch/Renamed.lean" renamed --emit ledger --bindings typescript
 cd "$scratch"
 node --input-type=module <<'JS'
@@ -160,9 +157,8 @@ if "$native"; then
   node dist/inspect-native.mjs
 fi
 cp renamed/bindings/typescript/*.ts src/
-if check --module NodeNext --noEmit > stale.log; then
-  echo "stale caller accepted" >&2
-  exit 1
-fi
+stale_status=0
+check --module NodeNext --noEmit > stale.log || stale_status=$?
+[[ $stale_status == 1 || $stale_status == 2 ]]
 grep -Fq 'allowCall' stale.log
 echo 'Generated binding checks passed, including stale caller rejection.'

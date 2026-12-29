@@ -124,6 +124,10 @@ def reached(functions, roots):
     for key in functions:
         names[key[2]].append(key)
     pending = [key for key in functions if key[2] in roots.get(key[0].name, ())]
+    requested = {(file, name) for file, group in roots.items() for name in group}
+    missing = requested - {(path.name, name) for path, _, name in pending}
+    if missing:
+        raise ValueError(f"unresolved runtime review roots: {sorted(missing)}")
     seen = set()
     while pending:
         key = pending.pop()
@@ -177,22 +181,24 @@ for path, start, end, name, body, test in rust_functions():
     ):
         functions[path, start, name] = blank_literals(body)
 roots = {
-    "lib.rs": {"execute_next", "finish", "check", "create_state"},
+    "advance.rs": {"execute_next"},
+    "finish.rs": {"finish"},
+    "preparation.rs": {"check"},
+    "create.rs": {"create_state"},
     "circuit.rs": {"load_circuit"},
-    "proof.rs": {
-        "from_witness_inputs",
-        "prove_intent",
-        "prove_locally",
-        "verify_service_response",
-    },
+    "prepared.rs": {"from_witness_inputs"},
+    "proving.rs": {"prove_intent", "verify_service_response"},
+    "service.rs": {"prove_locally"},
     "witness_execution.rs": {
         "begin_contract_operation",
         "advance",
         "prepare_proof",
         "resume_typed",
     },
-    "assembly.rs": {"prepare_call_for_target", "assemble_verified"},
-    "artifacts.rs": {"load", "verify"},
+    "assembly.rs": {"prepare_call_for_target"},
+    "output.rs": {"assemble_verified"},
+    "artifacts.rs": {"load_circuit"},
+    "verification.rs": {"verify"},
 }
 for key in sorted(reached(functions, roots)):
     path, start, name = key

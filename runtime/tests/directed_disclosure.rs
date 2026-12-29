@@ -183,7 +183,7 @@ async fn run() -> Result<Json> {
     ensure!(slots.len() == 3, "unexpected public state");
     let point = |index| -> Result<EmbeddedGroupAffine> {
         let slot = slots.get(index);
-        let Some(StateValue::Cell(cell)) = slot.as_deref() else {
+        let Some(StateValue::Cell(cell)) = slot else {
             anyhow::bail!("missing disclosure state cell")
         };
         let mut fields = Vec::new();

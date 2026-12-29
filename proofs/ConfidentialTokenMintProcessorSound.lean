@@ -342,7 +342,7 @@ theorem intoCoordinates_holds_after (ctx : EvalContext) (hash : Hash)
     simp [Holds, sourceFinal, xFinal, yFinal, xNoWrap, yNoWrap, valid]
 
 theorem persistentHash_holds_after (ctx : EvalContext) (hash : Hash)
-    {s middle final : TypedState} {alignment : List Atom}
+    {s middle final : TypedState} {alignment}
     {inputs : List Operand} {dst : String}
     (accepted : stepTyped ctx s (.persistentHash alignment inputs dst) = some middle)
     (later : TypedExtends middle final) :

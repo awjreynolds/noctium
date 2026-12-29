@@ -374,7 +374,7 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
         yield from missing_record_hits(root, record)
     if any(old == WITHDRAWALS for old, _ in changed):
         previous = json.loads(output(["git", "show", f"{start}:{WITHDRAWALS}"], root, (0,)))
-        current = load_withdrawals(root) if (root / WITHDRAWALS).is_file() else {"rows": {}}
+        current = load_withdrawals(root, start) if (root / WITHDRAWALS).is_file() else {"rows": {}}
         for reason in history_problems(previous, current):
             yield Hit("relabelled-record", WITHDRAWALS, 1, reason)
     corrections = {}
@@ -389,7 +389,7 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
         if old == new == REPLAY_TABLE and TABLE not in removed and (root / WITHDRAWALS).is_file():
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
             after = json.loads((root / new).read_text())
-            manifest = load_withdrawals(root)
+            manifest = load_withdrawals(root, start)
             table_rows = json.loads((root / TABLE).read_bytes())["rows"]
             rows, findings = mask_approved_replay_withdrawals(
                 start, before["rows"], after["rows"], manifest,

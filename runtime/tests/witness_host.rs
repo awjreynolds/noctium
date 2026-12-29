@@ -1297,7 +1297,7 @@ fn generated_composite_and_zero_leaf_plans_roundtrip_and_recover_registry() {
     );
     let mut runtime = host::Runtime::new_typed(
         pair_context,
-        &[pair_signature.name.clone()],
+        std::slice::from_ref(&pair_signature.name),
         "pair".into(),
         "claim".into(),
         &pair_registry,

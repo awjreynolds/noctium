@@ -126,7 +126,7 @@ theorem run_of_canonical (valid : Canonical ctx env)
       next value typed =>
         dsimp only at eval
         split at eval <;> try contradiction
-        next canonical => simp only [typed, canonical]; rfl
+        next canonical => simp only [lookup, typed, canonical]; rfl
   · intro item mem
     obtain ⟨i, hi, same⟩ := List.mem_map.mp (valid.names item mem)
     have existsName : burnFromEntry.circuit.inputs.any (fun i => i.name == item.1) = Bool.true :=

@@ -14,7 +14,7 @@ REPORT = "54da0b91b40e07f67e8c4683e35b85deb5b8feb7c90b5122c73cace0178a15bd"
 MODULE = "proofs.SDKConstructorSource"
 PROOFS = "564f8b96d48ea36efe8a962bc7136d4a62a527254840a2840392a7bc90fb1788"
 SUPPORT = {
-    "tests/ConstructorPreflight.lean": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
+    "contracts/ConstructorPreflight.lean": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
     "scripts/proofs/SDKConstructorSource.lean": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81",
 }
 

@@ -21,16 +21,16 @@ ZKIR counts the emitted entry file. Proof, prover key (PK), verifier key (VK) an
 
 ## Time, memory and fees
 
-All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 2.53 to 4.84 at trial start.
+All times measured on a busy Mac. Each time is the best of five trials for one stage on a 16-core Apple M3 Max with macOS 26.7.3. The one-minute load average ranged from 3.84 to 5.91 at trial start.
 
 | Entry | Compile (s) | Keys (s) | Proof (s) | Peak RSS (MiB) | Estimated fee (specks) |
 |---|---|---|---|---|---|
-| Faucet.reprice | 1.349 | 0.025 | 0.027 | 38.4 | 377590000000001 |
-| Token.debit | 1.351 | 0.026 | 0.029 | 39.0 | 382720000000001 |
-| PrivateClaim.claim | 1.368 | 0.029 | 0.034 | 38.7 | 436990000000001 |
-| Vault + registry | 1.369 | 0.056 | 0.060 | 40.4 | 742010000000001 to 742060000000001 |
-| Owned (Mine.mint) | 1.382 | 0.323 | 0.331 | 144.5 | 400820000000001 |
-| ConfidentialToken.transfer | 4.792 | 3.021 | 2.818 | 1029.9 | 672310000000001 to 672360000000001 |
+| Faucet.reprice | 1.401 | 0.026 | 0.027 | 38.4 | 377540000000001 to 377590000000001 |
+| Token.debit | 1.414 | 0.026 | 0.029 | 39.0 | 382670000000001 to 382720000000001 |
+| PrivateClaim.claim | 1.401 | 0.030 | 0.034 | 38.8 | 436990000000001 |
+| Vault + registry | 1.497 | 0.058 | 0.062 | 40.9 | 742060000000001 |
+| Owned (Mine.mint) | 1.486 | 0.328 | 0.333 | 142.8 | 400820000000001 |
+| ConfidentialToken.transfer | 4.822 | 3.034 | 2.822 | 1035.4 | 672360000000001 |
 
 The pair costs more in estimated fees than the single transfer despite fewer rows. The fee column shows the lowest and highest observations, or one value when all five agree. The calculation uses the pinned default prices for one unfunded intent on the offline network label. Units are specks of DUST. The estimator prices the transaction before proof attachment. Funding, live prices and settlement fall outside this measurement. No transaction was sent.
 

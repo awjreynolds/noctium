@@ -90,8 +90,10 @@ struct Snapshot<'a> {
 
 impl<'a> Snapshot<'a> {
     fn new(plan: Vec<u8>, state: ChargedState<Db>, cpp: Option<&'a CppHost>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut state_bytes = Vec::new();
         tagged_serialize(&contract, &mut state_bytes).unwrap();
         Self {

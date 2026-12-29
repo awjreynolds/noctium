@@ -17,7 +17,7 @@ fn check_time_bundle() -> VerifiedBundle {
     let emitted =
         PathBuf::from(std::env::var_os("NOCTIUM_BLOCK_TIME_DIR").expect("NOCTIUM_BLOCK_TIME_DIR"));
     let recipe = emitted_recipe(
-        "tests/NativeBlockTime.lean",
+        "contracts/NativeBlockTime.lean",
         &emitted,
         "NativeBlockTime.checkTime",
     );

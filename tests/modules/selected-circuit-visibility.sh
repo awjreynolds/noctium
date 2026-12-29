@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 scratch=${1:?pass an empty output directory under build/experiments}
 test ! -e "$scratch"
 mkdir -p "$scratch/base" "$scratch/changed"
@@ -28,13 +29,11 @@ done
 
 sed 's/sourceName := "selected"/sourceName := "hidden"/' \
   "$scratch/base/SelectedCircuitConsumer.lean" > "$scratch/base/HiddenConsumer.lean"
-if LEAN_PATH="$scratch/base:$shared" lake env lean --run NoctiumMain.lean compile \
-    "$scratch/base/HiddenConsumer.lean" \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-    --output "$scratch/base/hidden-native" > "$scratch/base/hidden-error.txt" 2>&1; then
-  echo 'private circuit resolved through selected view' >&2
-  exit 1
-fi
+refused "$scratch/base/hidden-error.txt" "$scratch/base/hidden-error.txt" \
+  env LEAN_PATH="$scratch/base:$shared" lake env lean --run NoctiumMain.lean compile \
+  "$scratch/base/HiddenConsumer.lean" \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
+  --output "$scratch/base/hidden-native"
 grep -F "does not export 'hidden'" "$scratch/base/hidden-error.txt" >/dev/null
 test ! -e "$scratch/base/hidden-native"
 

@@ -1,11 +1,9 @@
 //! Finalize one PairWitness claim and acknowledge its private stage after finality.
+use super::guarded::impact;
 use super::*;
 use refusal::refused;
 use serde_json::Map;
 use transient_crypto::curve::Fr;
-
-#[path = "../guarded_witness/impact.rs"]
-mod impact;
 
 const ENTRYPOINT: &str = "TypedWitness.PairWitness.claim";
 const MANIFEST: &str = "026d5bca4da503a689518ca897c2e63cc007d60ffa0b71d50da2c78897d14c99";
@@ -41,7 +39,7 @@ pub(super) fn check_bundle(
             && bundle.manifest().profile == noctium_runtime::profile::NAME,
         "wrong authenticated PairWitness manifest"
     );
-    let source = artifacts::digest(bundle.source("tests/WitnessSource.lean")?);
+    let source = artifacts::digest(bundle.source("contracts/WitnessSource.lean")?);
     ensure!(source == SOURCE, "wrong PairWitness source");
     let mut evidence = Map::from_iter([
         ("entrypoint".into(), json!(ENTRYPOINT)),

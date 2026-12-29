@@ -1,4 +1,4 @@
-import tests.GuardedWitness
+import contracts.GuardedWitness
 
 namespace Noctium.GuardedWitnessSource
 

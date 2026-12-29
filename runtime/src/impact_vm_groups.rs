@@ -1,4 +1,19 @@
-use super::*;
+use crate::native_state::{empty_native_list, merkle_tree_default_state};
+use crate::preparation::ops::{
+    append_token_accumulation, list_index, path_index, push_last_key, push_native_state,
+};
+use crate::value::encoding::{aligned_bytes, aligned_fields};
+use crate::{ShieldedClaimKind, Value, field_decimal, field_value, shielded};
+use anyhow::Result;
+use base_crypto::fab::AlignedValue;
+use base_crypto::hash::HashOutput;
+use coin_structure::coin::{PublicAddress, UserAddress};
+use coin_structure::contract::ContractAddress;
+use onchain_runtime::ops::{Key, Op};
+use onchain_runtime::state::StateValue;
+use storage::arena::Sp;
+use transient_crypto::curve::Fr;
+use transient_crypto::repr::FieldRepr;
 
 #[test]
 fn lean_groups_match_the_pinned_vm_words_and_sizes() -> Result<()> {
@@ -104,6 +119,67 @@ fn lean_groups_match_the_pinned_vm_words_and_sizes() -> Result<()> {
             append_token_accumulation(&mut program, namespace, domain.into(), amount.into())?;
         program.push(last);
     }
+    program.extend([
+        push_native_state(
+            StateValue::Array(
+                vec![
+                    cell(1u32.into()),
+                    cell(8u8.into()),
+                    cell(aligned_bytes(&Value::Bytes(Vec::new()))?),
+                ]
+                .into(),
+            ),
+            false,
+        )?,
+        Op::Log,
+        Op::Dup { n: 0 },
+        path_index(&[slot(9)], false)?,
+        list_index(0),
+        Op::Root,
+        push_native_state(cell(field_value(Fr::from(11u64))), false)?,
+        Op::Eq,
+        Op::Popeq {
+            cached: true,
+            result: true.into(),
+        },
+    ]);
+    let digest = |start: u8| HashOutput(std::array::from_fn(|i| start + i as u8));
+    let caller = PublicAddress::Contract(ContractAddress(digest(0)));
+    let absent = AlignedValue::concat([
+        &false.into(),
+        &PublicAddress::User(UserAddress(HashOutput([0; 32]))).into(),
+    ]);
+    program.extend([
+        Op::Dup { n: 2 },
+        list_index(6),
+        Op::Dup { n: 0 },
+        Op::Type,
+        push_native_state(cell(1u8.into()), false)?,
+        Op::Eq,
+        Op::Branch { skip: 4 },
+        push_native_state(cell(1u8.into()), false)?,
+        Op::Swap { n: 0 },
+        Op::Concat {
+            cached: false,
+            n: 66,
+        },
+        Op::Jmp { skip: 2 },
+        Op::Pop,
+        push_native_state(cell(absent), false)?,
+        Op::Popeq {
+            cached: false,
+            result: AlignedValue::concat([&true.into(), &caller.into()]),
+        },
+    ]);
+    program.extend(
+        onchain_runtime::program_fragments::kernel_claim_contract_call!(
+            (),
+            (),
+            AlignedValue::from(ContractAddress(digest(0))),
+            AlignedValue::from(digest(32)),
+            field_value(Fr::from(13u64))
+        ),
+    );
     assert_eq!(expected.len(), program.len());
     for (index, (op, group)) in program.iter().zip(expected).enumerate() {
         let mut words = Vec::new();

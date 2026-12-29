@@ -369,18 +369,40 @@ class Order(unittest.TestCase):
         for module in ("BoundedScalarsRelation", "BoundedScalarsImpact"):
             self.assertIn("Noctium.Verification." + module, policy)
 
+    def test_rotation_fixture_belongs_only_to_the_offline_replacement_test(self):
+        inputs = importlib.import_module("live_inputs")
+        fixture = "tests/native-second-authority-rotation-state-fixture.json"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / fixture).parent.mkdir()
+            (root / fixture).touch()
+            source = root / "runtime/src/proof/maintenance_proposal/tests/replacement.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text(f'let path = "{fixture}";')
+            self.assertNotIn(fixture, inputs.program_files(root, "--lib"))
+            source.write_text(f'include_str!("../../../../../{fixture}");')
+            self.assertIn(fixture, inputs.program_files(root, "--lib"))
+            source.unlink()
+            (root / "runtime/src/lib.rs").write_text(f'let path = "{fixture}";')
+            self.assertIn(fixture, inputs.program_files(root, "--lib"))
+
     def test_the_real_graph(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         plan = RUN["overlap_of"](graph)
         plan.sandboxed = True
+        self.assertIn("cargo", plan.apart("R7-a", "R6-h"))
+        without_cargo = RUN["overlap_of"](graph | {"R7-a": graph["R7-a"] | {"overlap": []}})
+        without_cargo.sandboxed = True
+        for other in ("R9d-Ticket-pair", "R9d-Bounded", "R9d-Initializer"):
+            self.assertIn("clean tree", without_cargo.apart("R7-a", other))
         for one, two, reason in (
                 ("R9c", "R9d-Confidential", "port 29944"), ("R9b", "R9d-Layout", "clean tree"),
                 ("R9d-Bounded", "R9d-Pairs", "port 39944"), ("R6-h", "R6-k", "cargo"),
                 ("R6-i5", "R9d-Confidential", "cargo"),
                 ("R6-processor", "R6-b", "runs alone"), ("R13c", "R6-b", "runs alone"),
-                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "clean tree"),
+                ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "cargo"),
                 ("R1a", "R6-h", "cargo"), ("R9d-Outcomes", "R9a", "clean tree"),
-                ("R7-a", "R9d-Bounded", "clean tree"), ("R7-a", "R9d-Initializer", "clean tree"),
+                ("R7-a", "R9d-Bounded", "cargo"), ("R7-a", "R9d-Initializer", "cargo"),
                 ("R7-a", "R6-a4", "clean tree"), ("R9a", "R7-a", "clean tree")):
             self.assertIn(reason, plan.apart(one, two))
         self.assertIn("R9d-deployment", plan.owners("R6-h"))

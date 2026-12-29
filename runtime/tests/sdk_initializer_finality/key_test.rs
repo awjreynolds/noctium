@@ -1,7 +1,6 @@
 #[path = "../common/bundles.rs"]
 mod bundles;
-#[path = "../common/refusal.rs"]
-mod refusal;
+use super::common_refusal as refusal;
 
 use super::{SEEDS, encode, load_actions};
 use base_crypto::fab::AlignedValue;

@@ -104,6 +104,7 @@ case "$step" in
     "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
     measure 'rejectedSubstitutions' proof check-confidential-token-mint --artifacts "$work/mint" ;;
   R4)
+    bash scripts/check-clippy.sh
     measure 'Lean files checked, .* 0 wrong,' bash scripts/check-lean.sh
     for options in "--lib" "--features localnet --lib" "--features localnet --example native_client"; do
       read -ra flags <<< "$options"
@@ -113,7 +114,7 @@ case "$step" in
     bash tests/project-new.sh
     bash tests/project-test.sh
     python3 -B tests/project-native.py
-    python3 -B tests/project-authority.py
+    node --test tests/project-session*.test.mjs
     python3 -B tests/project-dishonest.py
     node tests/project-report.ts
     python3 -B tests/project-review-pack.py
@@ -168,6 +169,10 @@ case "$step" in
     mkdir "$work/escrow"
     bash "$P/build-eligibility-escrow.sh" "$work/escrow"
     test -d "$work/escrow/artifacts" ;;
+  R6-core)
+    unsandboxed=()
+    if [[ "$(uname)" == Darwin ]]; then unsandboxed=(--local); fi
+    measure '^24 targets ' proof check-core-promises "${unsandboxed[@]+"${unsandboxed[@]}"}" ;;
   R6-d2)
     measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
   R6-e)
@@ -272,7 +277,7 @@ case "$step" in
     record_pins write sdk-readbacks
     record_pins write sdk-registrations ;;
   R6-i)
-    proof check-sdk-source-pins
+    python3 -B scripts/evidence_pins.py --sdk
     traced sdk-boundaries bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
     bash "$P/replay-sdk-scalar.sh" "$work/report" --check-records ;;
@@ -285,7 +290,7 @@ case "$step" in
     pinned=pairs
     mkdir -p "$work/full"
     cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet --example sdk_pair_witness_receipt_audit
-    "$compiler" compile tests/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
+    "$compiler" compile contracts/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
     bash "$P/check-sdk-inventory.sh" "$work/full" "$work/first"
     registry="$work/full/sdk-registry.json"
     tools=(--parameters "$MIDNIGHT_PP" --zkir "$PWD/build/zkir/bin/zkir" --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle")
@@ -320,7 +325,7 @@ case "$step" in
       bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
       exit 1
     fi
-    proof check-sdk-source-pins ;;
+    python3 -B scripts/evidence_pins.py --sdk ;;
   R8-write)
     NOCTIUM_SCALAR_EDITION="$work/edition" bash "$P/replay-sdk-scalar.sh" "$work/report" > "$work/measurement" || { cat "$work/measurement"; exit 1; }
     cat "$work/measurement"

@@ -1,0 +1,5 @@
+{
+  "Noctium.Authoring": {"namespace": "Noctium.Authoring.Internal", "users": []},
+  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []},
+  "Noctium.Frontend.Core": {"namespace": "Noctium.Frontend.Core.Internal", "users": []}
+}

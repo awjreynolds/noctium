@@ -44,7 +44,7 @@ private theorem bound (ctx : EvalContext) (env : EvalEnv) (name : String) (maxim
     simp [Expr.eval, lookup, Value.as, canonical_eq, field, positive, Bind.bind, Except.bind,
       Pure.pure, Except.pure]
   have cast := eval_cast_scalar ctx env _ .native (.uint maximum) n value
-  simp [scalarCast, number, bad] at cast
+  simp [Verification.ScalarNormalization.scalarCast, number, bad] at cast
   unfold fits at passed
   simp [Expr.eval, cast, Bind.bind, Except.bind, Ty.isBytes, Ty.isJubjub, Ty.isForeign] at passed
 

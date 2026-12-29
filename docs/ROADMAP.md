@@ -15,8 +15,8 @@ Each line names its evidence and its limit.
 ## Outstanding
 
 - The comparison of source and circuit runs by script, not inside the compiler. It runs as a compiled Lean program. [Lean's kernel](trust.md#in-lean), the part that accepts or refuses proofs, does not confirm its result.
-- Most calls in our [examples](../examples/README.md) are outside this comparison. The main reasons are order comparisons (`<` and `<=`), Poseidon hashes, Merkle trees, coins, and byte strings of another length than 32. We have no counted table yet.
-- The model of the ledger lacks [two size limits](trust.md#our-models-of-midnight), gas and the stack limit.
+- Most calls in our [examples](../examples/README.md) are outside this comparison. The main reasons are Poseidon hashes, Merkle trees, coins, and byte strings of another length than 32. We have no counted table yet.
+- The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit.
 - No proof says that our model of a circuit row equals Midnight's circuit. [What the tests compare](trust.md#our-models-of-midnight)
 - The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes its ledger reads. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
 - No proof covers the first state on the ledger or the installed key. We read both back and compare them.

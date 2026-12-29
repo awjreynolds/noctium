@@ -18,17 +18,12 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
-| Ledger instructions, without two size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `a2b3012` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
-| ZKIR rows, [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
+| Ledger instructions, including equality and event size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
+| ZKIR rows, [Meaning.lean](../Noctium/Zkir/Meaning.lean) in the whole-call check and [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) in the scalar proofs | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-The two ledger commits differ. Their `onchain-vm/src` and `onchain-runtime/src` directories are identical, so the instructions that were read are the ones in the build.
+The [rc.2 comparison](compatibility/effect-machine.md) found agreement on 360,006 ledger programs, 386 boundary cases, 547 cell and record sizes and 2,200 ZKIR cases. These tests give evidence for the models. They do not prove equivalence.
 
-The ledger model is not equal to Midnight's code. In two cases it is more generous than the ledger, because it does not know two size limits:
-
-- The ledger refuses an equality test on values above a size limit. The model runs the test.
-- The ledger writes no event when the payload is above a size limit. The model writes the event.
-
-So the main theorem is about the model, and these two limits are missing in it. We have not yet shown that no accepted contract reaches the limits.
+The ledger model refuses equality when both serialized operands exceed 64 bytes. A successful log omits the event if its data exceeds 1,024 bytes. The whole-call checker bounds the count operands and declared event payloads. The proofs establish those bounds for the modeled calls.
 
 The ledger model also leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 

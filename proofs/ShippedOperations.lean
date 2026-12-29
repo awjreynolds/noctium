@@ -3,8 +3,8 @@ import examples.BoundedScalars
 import examples.PrivateStateCounter
 import examples.ScalarCellTranscript
 import examples.openzeppelin.PublicSupply
-import tests.Issue43GuardedPartialWrites
-import tests.scalars.GuardedScalarMapAdmission
+import contracts.Issue43GuardedPartialWrites
+import contracts.GuardedScalarMapAdmission
 
 /-! The shipped-artifact theorem on six ledger operations. The default
 passes shorten the first two relations and leave the next two unchanged.

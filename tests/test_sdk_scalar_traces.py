@@ -17,7 +17,7 @@ TRACES = {"scalar_staged_refusal_trace": "STAGED_TRACE", "scalar_pending_lookup_
           "scalar_compiler_agreement_trace": "AGREEMENT_TRACE", "scalar_source_trace": "SOURCE_TRACE",
           "scalar_body_trace": "BODY_TRACE", "scalar_host_inputs_trace": "HOST_INPUTS_TRACE"}
 ROW = {"operation": OPERATION, "index": 0, "kind": "entrypoint", "declaration": "TypedWitness.ScalarWitness",
-       "circuit": "TypedWitness.scalarRelation", "source": "tests/WitnessSource.lean",
+       "circuit": "TypedWitness.scalarRelation", "source": "contracts/WitnessSource.lean",
        "sourceSha256": COVERAGE["BODY_TRACE"]["FRAME_SHA256"], "binding": f"bindings/typescript/{OPERATION}.ts",
        "plan": f"{OPERATION}.impact.json", "zkir": f"{OPERATION}.zkir", "artifactSha256": RECEIPT["artifactSha256"]}
 

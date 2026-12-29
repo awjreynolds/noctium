@@ -30,9 +30,9 @@ theorem other_tree (entries : List (String × LedgerValue)) (payload : LedgerVal
 
 private theorem reset_tree (state next : LedgerState) (name query : String) (keys : List Value)
     (other : (name != query) = _root_.Bool.true)
-    (run : (mint_semantics_helper% resetMapAt) state name keys = .ok next) :
+    (run : resetMapAt state name keys = .ok next) :
     next.trees.lookup query = state.trees.lookup query := by
-  mint_unfold_semantics resetMapAt
+  unfold resetMapAt at *
   repeat' first
     | contradiction
     | (cases run; rfl)
@@ -44,9 +44,9 @@ private abbrev TreeFrame := EvalEnv × LedgerState
 set_option maxHeartbeats 1800000 in
 private theorem active_tree (ctx : EvalContext) (query : String) (frame after : TreeFrame)
     (effect : Effect) (ok : keepsTree query effect = _root_.Bool.true)
-    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+    (active : runGuardedActiveEffect ctx frame.1 frame.2 effect =
       .ok after) : after.2.trees.lookup query = frame.2.trees.lookup query := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [keepsTree, _root_.Bool.false_eq_true] at ok
   all_goals
     dsimp only at active
@@ -60,16 +60,16 @@ private theorem active_tree (ctx : EvalContext) (query : String) (frame after : 
 private theorem step_tree (ctx : EvalContext) (query : String) (frame after : TreeFrame)
     (effect : Effect) (guard : Option (Expr .bool)) (ok : keepsTree query effect = _root_.Bool.true)
     (supported : supportedGuard effect guard = _root_.Bool.true)
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+    (run : runGuardedEffectStep ctx frame.1 frame.2 effect guard =
       .ok after) : after.2.trees.lookup query = frame.2.trees.lookup query := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at run
+    rw [runGuardedEffectStep_unguarded] at run
     exact active_tree ctx query frame after effect ok run
   | some condition =>
     cases effect <;> simp [supportedGuard] at supported
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at run
       repeat' first
         | (cases run; rfl)

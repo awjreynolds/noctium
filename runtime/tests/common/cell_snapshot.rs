@@ -18,8 +18,10 @@ pub struct Snapshot {
 
 impl Snapshot {
     pub fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut tagged = Vec::new();
         tagged_serialize(&contract, &mut tagged).unwrap();
         Self {

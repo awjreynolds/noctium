@@ -1,3 +1,4 @@
+import Noctium.Zkir.Meaning
 import proofs.ConfidentialTokenMintRelation
 
 namespace OpenZeppelinPort.ConfidentialTokenMintNativeMeaning
@@ -5,37 +6,7 @@ namespace OpenZeppelinPort.ConfidentialTokenMintNativeMeaning
 open Noctium Noctium.Verification NativeRelation
 open ConfidentialTokenMintRelation ConfidentialTokenMintNativeSupply
 
-/-- Independent witness lanes. The typed SSA decoder assigns a unique kind to
-each defined wire. No lane is computed by running the source entrypoint. -/
-structure Witness where
-  native : Assignment
-  point : String → Nat × Nat
-  exponent : String → Fin Jubjub.scalarOrder
-  digest : String → List Nat
-
-/-- Little-endian byte decomposition with exactly the requested width. -/
-def littleEndian (n : Nat) : Nat → List Nat
-  | 0 => []
-  | width + 1 => n % 256 :: littleEndian (n / 256) width
-
-/-- In the pinned FAB representation a Bytes32 atom consumes the high byte
-first, then the low 31 bytes. Hash input bytes are in the opposite chunk order.
-An out-of-range chunk or any unconsumed operand rejects the preimage. -/
-def preimage : List Atom → List Scalar → Option (List Nat)
-  | [], [] => some []
-  | .field :: rest, value :: more =>
-    (preimage rest more).map (littleEndian value.val 32 ++ ·)
-  | .bytes32 :: rest, hi :: lo :: more =>
-    if hi.val < 256 ∧ lo.val < 2 ^ 248 then
-      (preimage rest more).map ((littleEndian lo.val 31 ++ [hi.val]) ++ ·)
-    else none
-  | _, _ => none
-
-def ValidPoint (ctx : EvalContext) (p : Nat × Nat) : Prop :=
-  p.1 < Field.modulus ∧ p.2 < Field.modulus ∧ ctx.jubjub.pointValid p = .ok ()
-
-def ValidDigest (bytes : List Nat) : Prop :=
-  bytes.length = 32 ∧ ∀ b ∈ bytes, b < 256
+export Noctium.Zkir (Witness ValidPoint ValidDigest littleEndian preimage)
 
 /-- Field instructions reuse the independent scalar relation. The decoder
 excludes transient hashes. For SHA-256 and curve rows, the explicit boundary

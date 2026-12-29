@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 scratch=${1:?pass an empty output directory under build/experiments}
 test ! -e "$scratch"
 mkdir -p "$scratch/base" "$scratch/changed" "$scratch/duplicate"
@@ -50,13 +51,11 @@ for library in ImportViewLeft ImportViewRight; do
   LEAN_PATH="$shared:$lean_lib" lean --root="$duplicate" \
     -o "$duplicate/$library.olean" "$duplicate/$library.lean"
 done
-if LEAN_PATH="$duplicate:$shared:$lean_lib" lean --run NoctiumMain.lean compile \
-    "$duplicate/ImportViewNameResolution.lean" \
-    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-    --output "$duplicate/native" > "$duplicate/error.txt" 2>&1; then
-  echo 'duplicate module export unexpectedly compiled' >&2
-  exit 1
-fi
+refused "$duplicate/error.txt" "$duplicate/error.txt" \
+  env LEAN_PATH="$duplicate:$shared:$lean_lib" lean --run NoctiumMain.lean compile \
+  "$duplicate/ImportViewNameResolution.lean" \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
+  --output "$duplicate/native"
 grep -F 'duplicate Noctium module export name' "$duplicate/error.txt" >/dev/null
 test ! -e "$duplicate/native"
 

@@ -12,7 +12,7 @@ PROFILES = {}
 PROFILES["constructor-agreement"] = {
     "SOURCE": "proofs/SDKConstructorElaborationAgreement.lean",
     "SOURCE_SHA256": "140e219e2ac18b759ce91c6cee347367b169df336a5571a7e00a597445474667",
-    "FRAME": "tests/ConstructorPreflight.lean",
+    "FRAME": "contracts/ConstructorPreflight.lean",
     "FRAME_SHA256": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
     "DRIVER": "scripts/proofs/SDKConstructorSource.lean",
     "SUPPORT": {
@@ -30,7 +30,7 @@ PROFILES["constructor-agreement"] = {
 PROFILES["pair-source"] = {
     "SOURCE": "proofs/SDKPairSource.lean",
     "SOURCE_SHA256": "7dd282aaa44f8efeb9e992447a04c9b1f84f52593bee852c612c6f51452eb2ea",
-    "FRAME": "tests/WitnessSource.lean",
+    "FRAME": "contracts/WitnessSource.lean",
     "FRAME_SHA256": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
     "DRIVER": "scripts/proofs/SDKPairSource.lean",
     "SUPPORT": {
@@ -47,7 +47,7 @@ PROFILES["pair-source"] = {
 PROFILES["caller-source"] = {
     "SOURCE": "proofs/SDKCallerSource.lean",
     "SOURCE_SHA256": "74e9bb68c468f8cbdd05479c3ac5603d700057a9ee0a9330e43b6b965eb11aa0",
-    "FRAME": "tests/WitnessSource.lean",
+    "FRAME": "contracts/WitnessSource.lean",
     "FRAME_SHA256": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
     "DRIVER": "scripts/proofs/SDKCallerSource.lean",
     "SUPPORT": {

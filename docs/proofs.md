@@ -21,7 +21,7 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
 
 **Assumes**: Midnight's field, one law about Jubjub coordinates, and a state that has a ledger encoding. [Terms](compiler.md#the-main-theorem)
 
-**Leaves out**: two size limits of the ledger, on equality tests and on events. We have not yet shown that no accepted contract reaches them. [The two limits](trust.md#our-models-of-midnight)
+**Leaves out**: gas and the stack limit of the ledger. The [ledger model](trust.md#our-models-of-midnight) has neither.
 
 ```sh
 bash scripts/proofs/replay-effect-calls.sh

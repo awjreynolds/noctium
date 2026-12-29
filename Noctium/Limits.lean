@@ -1,0 +1,35 @@
+import Noctium.Types.Composite
+
+namespace Noctium
+
+def maxBytesLength : Nat := Types.defaultLimits.maxBytesLength
+
+def maxPublicBytesLength : Nat := Types.maxPublicBytesLength
+
+/-- Numeric codecs, ledger values and cryptographic preimages have their own bounds. -/
+def maxByteOperationLength : Nat := 1024
+
+/-- Bound materialization by the distinct native input and instruction budgets. -/
+def nativeInputLimit : Nat := 2048
+def nativeOperandLimit : Nat := 4096
+def maxByteSequenceOperationLength : Nat := 31 * nativeOperandLimit
+
+/-- A literal materializes one node per byte, including implicit padding. -/
+def maxByteLiteralLength : Nat := Types.defaultLimits.maxExpandedNodes
+
+/-- Keep existing private bytewise bindings. Wider values use high-first FAB chunks. -/
+def maxBytewiseInputLength : Nat := 34 * 31
+
+/-- Number of canonical 31-byte Native chunks needed for a fixed byte value. -/
+def bytesChunkCount (length : Nat) : Nat := (length + 30) / 31
+
+/-- Width of one low-to-high 31-byte chunk, counting from the least significant chunk. -/
+def bytesChunkWidth (length index : Nat) : Nat := min 31 (length - index * 31)
+
+/-- Variable UTF-8 strings use the native Compress codec's byte limit, not the
+fixed-vector limit used by `Bytes`. Keep this aligned with the host scalar codec. -/
+def maxOpaqueStringBytes : Nat := 1_048_576
+
+def balanceMaximum : Nat := 2 ^ 128 - 1
+
+end Noctium

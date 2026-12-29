@@ -48,10 +48,10 @@ private theorem decoded : decodePlanOperations referencePlan = .ok schedule := b
 variable {ctx : EvalContext} {env : EvalEnv}
 
 private theorem valid (modulus : ctx.modulus = Field.modulus) {n : Nat}
-    (bound : n ≤ uint128Max) : canonical ctx.modulus (.uint uint128Max n) = Bool.true := by
+    (bound : n ≤ uint128Max) : ImpactScalarPrimitives.canonical ctx.modulus (.uint uint128Max n) = Bool.true := by
   have fits := Nat.lt_of_le_of_lt bound (by decide : uint128Max < Field.modulus)
   have maxOk : uint128Max ≤ ScalarPolicy.maxUint := by decide
-  simp [canonical, modulus, maxOk, bound, fits]
+  simp [ImpactScalarPrimitives.canonical, modulus, maxOk, bound, fits]
 
 private theorem reference_eval (modulus : ctx.modulus = Field.modulus)
     {name : String} {n : Nat} (bound : n ≤ uint128Max)

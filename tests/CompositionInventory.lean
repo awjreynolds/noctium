@@ -1,3 +1,4 @@
+import Noctium.Compile.Witness
 import Noctium.Control
 import Noctium.Verification.GenericStateConverseCompleteness
 import Noctium.Verification.GenericStateLedgerWitness
@@ -6,10 +7,9 @@ import Noctium.Verification.HelperCertificate
 import Noctium.Verification.RangeDedupAcceptedEntrypoint
 import Noctium.Verification.RangeDedupKernel
 import Noctium.Verification.ScalarCircuitWitness
-import Noctium.Witness
 
 /-!
-Derive the composition inventory from the compiler. `probes%` reads the constructors of the typed
+Derive the inventory from the compiler. `probes%` reads the constructors of the typed
 IR, ledger schemas, effects and helper syntax, applies each to a grid of argument values and runs
 the production lowering. `scripts/check-compositions.py` compares the output with
 `docs/compatibility/zkir-compositions.json`.

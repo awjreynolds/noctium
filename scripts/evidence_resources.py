@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from evidence_overlap import TOOL, commands
+from evidence_overlap import SCHEDULER, TOOL, commands
 
 
 PROGRAM = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts)\b")
@@ -14,6 +14,8 @@ TOOLS = {
     "lake": re.compile(r"\blake\b.{0,18}?\b(?:build|exe)\b|\blean\b.{0,120}?['\" ]-o\b"),
     "docker": re.compile(r"\bdocker\b.{0,48}?\b(?:run|compose|create|start|build)\b"),
 }
+TREE = re.compile(r"""\bcommitted_compiler(?:["']\])?\(|["']rev-parse["'],\s*["']HEAD|\brev-parse HEAD""")
+IDENTITY = {"scripts/compiler_identity.py", "scripts/record_pins.py"}
 LAUNCH = re.compile(r"(?:run|call|check_output|check_call|Popen|execute|spawn|command|invoke|run_path)$")
 
 
@@ -22,6 +24,7 @@ LIBRARY_READS = {
     ("scripts/proofs/review-private-claim-ledger.py", "check-private-claim-artifacts.py"),
     ("scripts/proofs/review-private-claim-ledger.py", "check-private-claim-deployment.py"),
 }
+OWN_CARGO_TARGET = {"R9a", "R9b"}
 LEDGERS = {
     29944: {"R9c", "R9c-local", "R9d-Confidential", "R6-R6d-mint"},
     39944: {"R9d-" + name for name in ("Ticket-pair", "Bounded", "Outcomes", "Layout", "Initializer", "Pairs",
@@ -56,12 +59,16 @@ def inventory(root, driver, files):
     paths = {}
     for file in files:
         path = root / file
-        if PROGRAM.fullmatch(path.name) and path.is_file() and not path.is_symlink():
+        if PROGRAM.fullmatch(path.name) and path.name not in SCHEDULER and path.is_file() and not path.is_symlink():
             paths.setdefault(path.name, []).append(path)
 
     @cache
     def scan(path):
         return tuple(executable(path.read_text(), path.suffix))
+
+    @cache
+    def reads_head(path):
+        return path.relative_to(root).as_posix() not in IDENTITY and bool(TREE.search(path.read_text()))
 
     result = {}
     for name, body in commands(driver).items():
@@ -87,7 +94,19 @@ def inventory(root, driver, files):
                         if path not in seen:
                             seen.add(path)
                             todo.append((str(path.relative_to(root)), scan(path)))
+        found.update({"tree": trees} if (trees := {str(p.relative_to(root)) for p in seen if reads_head(p)}
+                                         | ({"driver"} if TREE.search(body) else set())) else {})
     return result
+
+
+def undeclared_records(root, graph, nearest):
+    """Yield the step and the path of each kept record and each file of record digests that no step declares."""
+    owned = {path for node in graph.values() for path in node["outputs"] + node.get("prepare", [])}
+    kept = json.loads((root / "scripts/evidence-keep.json").read_bytes())["port"]
+    digests = [path.relative_to(root).as_posix() for path in (root / "scripts/record-pins").glob("*")]
+    for path in sorted({*kept, *digests}):
+        if path not in owned:
+            yield nearest(path), path
 
 
 def check(graph, found):
@@ -109,11 +128,13 @@ def check(graph, found):
         overlap = node["overlap"]
         if "lake" in tools and "lake" not in overlap:
             raise ValueError(f"{name}: declare the shared Lake build lock for {sorted(tools['lake'])}")
-        if name in {"R9a", "R9b"}:
+        if "tree" in tools and "tree" not in overlap:
+            raise ValueError(f"{name}: declare tree, HEAD is read in {sorted(tools['tree'])}")
+        if name in OWN_CARGO_TARGET:
             if "native-220" not in overlap:
                 raise ValueError(f"{name}: missing native-220 Cargo target")
         if "cargo" in tools and "cargo" not in overlap:
-            if name not in {"R9a", "R9b"} or "driver" in tools["cargo"]:
+            if name not in OWN_CARGO_TARGET or "driver" in tools["cargo"]:
                 raise ValueError(f"{name}: missing cargo overlap for {sorted(tools['cargo'])}")
 
 

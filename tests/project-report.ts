@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
+import { refused } from "./refused.mjs"
 
 import { coverage, difference, keptText, packListing, replayCounts, savedReport, stagePack, suiteCommand, validSample } from "../scripts/project-report.ts"
 
@@ -21,7 +22,7 @@ function invoke(args: string[], reason?: string) {
   const log = result.stdout + result.stderr
   assert.doesNotMatch(log, /secure|verified|audited/i)
   if (reason) {
-    assert.equal(result.status, 1, log)
+    refused(result, args.join(" "))
     assert.ok(log.includes(reason), reason + " expected in " + log)
   } else assert.equal(result.status, 0, log)
   return log
@@ -343,6 +344,7 @@ function installedPackListing() {
   cpSync(process.execPath, node)
   for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
     cpSync(join("scripts", name), join(kit, "scripts", name))
+  cpSync("sdk/node/project.mjs", join(kit, "sdk/node/project.mjs"))
   writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
   writeFileSync(join(kit, "noctium/lake-manifest.json"), "{}")
   const digest = createHash("sha256").update("test manifest").digest("hex")
@@ -426,7 +428,7 @@ try {
   for (const name of selected.length ? selected : Object.keys(known)) {
     if (!Object.hasOwn(known, name)) throw Error("unknown case " + name)
     known[name]()
-    rmSync(project, { recursive: true, force: true })
+    for (const child of readdirSync(work)) rmSync(path(child), { recursive: true, force: true })
   }
 } finally {
   rmSync(work, { recursive: true, force: true })

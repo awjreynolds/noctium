@@ -217,6 +217,10 @@ impl Network {
         self.signed(&proposal)
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn apply(
         &mut self,
         sealed: &funding::SealedTransaction,
@@ -229,12 +233,20 @@ impl Network {
     }
 
     /// Finalize one transaction in a block of its own.
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn include(&mut self, flight: &Flight) -> std::result::Result<(), Refused> {
         assert_eq!(self.include_block(&[&flight.sealed])?, [Landed::Whole]);
         Ok(())
     }
 
     /// Finalize several transactions in one block, in this order.
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn include_block(
         &mut self,
         block: &[&funding::SealedTransaction],

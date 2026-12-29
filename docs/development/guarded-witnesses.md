@@ -217,7 +217,7 @@ durable storage or Rust implementation equivalence.
 
 ### Rust journal recovery
 
-The [guarded journal test](../../runtime/src/control/completed_invocation_tests/guarded_journal.rs)
+The [guarded journal test](../../runtime/src/control/session/completed_invocation_tests/guarded_journal.rs)
 uses the default emission and the completed-invocation handoff from
 proof preparation. Each branch runs with expected values 0 and 7. The
 test independently reconstructs the typed `guarded/last` write and

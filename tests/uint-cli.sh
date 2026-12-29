@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -34,10 +35,8 @@ noctium_circuit bad where
   private unused : UInt 249
 end
 LEAN
-if "$cli" compile "$scratch/invalid.lean" --output "$scratch/invalid-output" > "$scratch/error" 2>&1; then
-  echo 'oversized unsigned type compiled' >&2
-  exit 1
-fi
+refused "$scratch/error" "$scratch/error" \
+  "$cli" compile "$scratch/invalid.lean" --output "$scratch/invalid-output"
 grep -F 'unsigned width exceeds target maximum' "$scratch/error" > /dev/null
 test ! -e "$scratch/invalid-output"
 
@@ -49,19 +48,15 @@ node tests/private-claim-smoke.mjs "$scratch/claim-first"
 # The smoke boundary must reject compiler output for another profile.
 cp -R "$scratch/claim-first" "$scratch/claim-wrong-profile"
 sed -i.bak 's/midnight-ledger-10-zkir-4.0.0-rc.2/midnight-ledger-9-zkir-3.2.1/' "$scratch/claim-wrong-profile"/*.json
-if node tests/private-claim-smoke.mjs "$scratch/claim-wrong-profile" > "$scratch/wrong-profile-error" 2>&1; then
-  echo 'PrivateClaim smoke accepted the wrong target profile' >&2
-  exit 1
-fi
+refused "$scratch/wrong-profile-error" "$scratch/wrong-profile-error" \
+  node tests/private-claim-smoke.mjs "$scratch/claim-wrong-profile"
 grep -F 'wrong target profile' "$scratch/wrong-profile-error" > /dev/null
 
 # Compile a real PrivateClaim source variant with a different entrypoint name.
 sed 's/entry claim uses/entry verify uses/' examples/PrivateClaim.lean > "$scratch/wrong-operation.lean"
 "$cli" compile "$scratch/wrong-operation.lean" --output "$scratch/claim-wrong-operation"
-if node tests/private-claim-smoke.mjs "$scratch/claim-wrong-operation" > "$scratch/wrong-operation-error" 2>&1; then
-  echo 'PrivateClaim smoke accepted the wrong entrypoint' >&2
-  exit 1
-fi
+refused "$scratch/wrong-operation-error" "$scratch/wrong-operation-error" \
+  node tests/private-claim-smoke.mjs "$scratch/claim-wrong-operation"
 grep -F 'wrong operation' "$scratch/wrong-operation-error" > /dev/null
 
 echo 'Unsigned CLI conformance passed'

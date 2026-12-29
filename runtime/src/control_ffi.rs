@@ -81,7 +81,7 @@ fn with_registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T
 /// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
 /// and refusing it would keep private bytes alive until the process ends.
 fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
+    f(&mut lock().unwrap_or_else(PoisonError::into_inner))
 }
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {
@@ -151,7 +151,7 @@ pub unsafe extern "C" fn noctium_control_begin(
     length: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [bytes, out_session] => {
         unsafe { output(out_session)? };
         let bytes = unsafe { input(bytes, length)? };
         let begin: Begin = serde_json::from_slice(bytes).map_err(|_| INVALID_ARGUMENT)?;
@@ -187,7 +187,7 @@ pub unsafe extern "C" fn noctium_control_begin_from_native_target(
     begin_length: usize,
     out_session: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [plan, begin, out_session] => {
         unsafe { output(out_session)? };
         let plan_bytes = unsafe { input(plan, plan_length)? };
         let begin: NativeTargetBegin =
@@ -232,10 +232,10 @@ impl ActionValue for crate::control::AccountedJson {
 fn action<T: ActionValue>(
     session: u64,
     out_result: *mut u64,
-    operation: impl FnOnce(&mut Session) -> Result<T, i32>,
+    operation: impl FnOnce(&mut Session) -> Result<T, i32> + Send,
     private: bool,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [out_result] => {
         unsafe { output(out_result)? };
         run_action(session, out_result, operation, private)
     })
@@ -282,6 +282,10 @@ pub(crate) fn peek_completed_invocation(
             .map_err(|_| INVALID_STATE)
     })
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Forward the complete invocation identity and input bindings to the session"
+)]
 pub(crate) fn take_completed_invocation(
     session: u64,
     context_id: u64,
@@ -331,7 +335,7 @@ pub unsafe extern "C" fn noctium_control_resume(
     length: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [bytes, out_result] => {
         unsafe { output(out_result)? };
         let response: Response = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_RESPONSE)?;
@@ -360,7 +364,7 @@ pub unsafe extern "C" fn noctium_control_resume_typed(
     length: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [bytes, out_result] => {
         unsafe { output(out_result)? };
         let response: TypedResponse = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_RESPONSE)?;
@@ -389,7 +393,7 @@ pub unsafe extern "C" fn noctium_control_stage(
     length: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [bytes, out_result] => {
         unsafe { output(out_result)? };
         let stage: host::Stage = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_ARGUMENT)?;
@@ -453,7 +457,7 @@ pub unsafe extern "C" fn noctium_control_private_completion(
     relation_length: usize,
     out_result: *mut u64,
 ) -> i32 {
-    guard(|| {
+    crate::abi_guard::ffi_guard!(guard; [relation, out_result] => {
         unsafe { output(out_result)? };
         let relation: Json = serde_json::from_slice(unsafe { input(relation, relation_length)? })
             .map_err(|_| INVALID_ARGUMENT)?;

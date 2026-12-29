@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {readFileSync} from "node:fs"
+import {readFileSync, readdirSync} from "node:fs"
 import {test} from "node:test"
 
 // Every host maps the rows of one table. This compares the table with the runtime's own lists, so an outcome
@@ -17,15 +17,17 @@ function variants(source, name) {
   return names.map(line => line.slice(0, -1)).sort()
 }
 
-const client = read("runtime/src/client.rs")
+const client = read("runtime/src/client_error.rs")
 const nativeClient = read("runtime/src/native_client.rs")
 const errors = variants(client, "Error")
 const phases = variants(read("runtime/src/lifecycle.rs"), "Phase")
 const distinct = values => [...new Set(values)].sort()
 
 test("contract recovery exports only the checkpoint-checked call entrypoint", () => {
-  for (const path of ["runtime/include/noctium_native.h", "runtime/src/native_ffi.rs"]) {
-    const source = read(path)
+  const modules = readdirSync(new URL("../../../runtime/src/native_ffi/", import.meta.url), {recursive: true})
+    .filter(name => name.endsWith(".rs")).map(name => "runtime/src/native_ffi/" + name)
+  const native = ["runtime/src/native_ffi.rs", ...modules].map(read).join("\n")
+  for (const source of [read("runtime/include/noctium_native.h"), native]) {
     assert.doesNotMatch(source, /\bnoctium_native_contract_call_recover\s*\(/)
     assert.match(source, /\bnoctium_native_contract_call_recover_checked\s*\(/)
   }

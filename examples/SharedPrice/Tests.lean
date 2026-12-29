@@ -7,7 +7,8 @@ test_interface SharedPrice
 private def update (seen next : Nat) :=
   SharedPrice.reprice (seen := seen) (next := next)
 
-private def store (before : Snapshot) (seen next : Nat) : Check Snapshot := do
+private def store (before : Snapshot SharedPrice) (seen next : Nat) :
+    Check (Snapshot SharedPrice) := do
   let after ← call before (update seen next)
   unless SharedPrice.price after == some next do throw s!"expected price {next}"
   return after

@@ -240,7 +240,7 @@ class EvidenceRefresh(unittest.TestCase):
                     args = [empty] if "bounded" in script else []
                     result = subprocess.run(["bash", ROOT / "scripts/proofs" / script, *args],
                                             env=env, text=True, capture_output=True)
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn(name, result.stderr)
 
     def test_a_replay_with_differences_never_counts_as_equal(self):
@@ -324,7 +324,7 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 77)
+        self.assertEqual(len(order), 78)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
         self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
         self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
@@ -340,9 +340,11 @@ class EvidenceRefresh(unittest.TestCase):
                                    ("R6-records", "R6-i"), ("R6-i", "R9d-Initializer"), ("R6-i", "R9d-Pairs")):
             self.assertIn(producer, graph[consumer]["after"])
         self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
+        r4 = shell.split("  R4)")[1].split("  R5)")[0]
+        self.assertIn("bash scripts/check-clippy.sh", [line.strip() for line in r4.splitlines()])
         for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
                      "tests/project-dishonest.py", "tests/test_guide_examples.py"):
-            self.assertIn(name, shell.split("  R4)")[1].split("  R5)")[0])
+            self.assertIn(name, r4)
         self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
         self.assertLess(order.index("R12-list"), order.index("R12"))
         self.assertLess(order.index("R15"), order.index("R12"))
@@ -435,7 +437,7 @@ class EvidenceRefresh(unittest.TestCase):
         groups = json.loads(gate["KEEP"].read_bytes())
         graph = json.loads(RUN["GRAPH"].read_bytes())
         owners = gate["assignments"](groups, graph)
-        self.assertEqual(len(owners), 1335)
+        self.assertEqual(len(owners), 1425)
         self.assertEqual(owners["docs/guide/limits.md"], "R16-review")
         with self.assertRaisesRegex(ValueError, "distinct KEEP entries"):
             gate["assignments"]({**groups, "page": [p for p in groups["page"] if p != "docs/guide/limits.md"]}, graph)
@@ -656,7 +658,7 @@ class EvidenceRefresh(unittest.TestCase):
                     redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(RUN["main"](), 0)
             self.assertFalse(state.exists())
-            self.assertIn("R9b\tPLAN\t5117", output.getvalue())
+            self.assertIn("R9b\tPLAN\t3577", output.getvalue())
             self.assertIn("review required", output.getvalue())
             self.assertIn("no completed check", output.getvalue())
 
@@ -761,6 +763,9 @@ class EvidenceRefresh(unittest.TestCase):
                 self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "FAILED")
                 driver.write_text("echo completed R1\n")
                 self.assertEqual(execute("R1", node(light=True), folder, "a")[0], "PASS")
+                checkpoint = json.loads((folder / "R1.json").read_text())
+                self.assertEqual(checkpoint["pass"], {"step": "R1", "result": "PASS",
+                                 "commit": checkpoint["proofHead"], "log": checkpoint["sha256"]})
                 self.assertFalse(RUN["reason"](folder/"R1.json", "a", RUN["digest"]([])))
                 (folder / "R2.pending").write_text("in progress")
                 self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")

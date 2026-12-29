@@ -23,10 +23,10 @@ theorem burnFrom_owner_input (ctx : EvalContext) (env values : EvalEnv)
   exact ⟨owner, bytes_read fetched⟩
 
 theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx
+    runGuardedEffectStep ctx
       env state burnFromWrite none =
       runEffectWithEnv ctx burnFromWrite env state := by
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
+  exact runGuardedEffectStep_unguarded _ _ _ _
 
 theorem burnFrom_effects (ctx : EvalContext) (env values outputs : EvalEnv)
     (state next : LedgerState)

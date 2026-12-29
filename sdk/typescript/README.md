@@ -4,7 +4,7 @@ This package defines the shared client boundary for [#2669](https://github.com/a
 Run `npm ci --ignore-scripts` and `npm test` here with Node 24. Both strict TypeScript projects check
 the same [consumer](test/consumer.ts). One loads Node declarations and the other
 loads browser declarations. The consumer models a binding for
-[ScalarWitness.claim](../../tests/WitnessSource.lean). Compiler generation and
+[ScalarWitness.claim](../../contracts/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests. The [replay record](../../docs/development/typescript-sdk-replay.md) lists their results and gaps.
 
 ## Sign or hash a contract value

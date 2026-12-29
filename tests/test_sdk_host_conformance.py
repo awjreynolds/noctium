@@ -34,10 +34,10 @@ def load_tests(loader, tests, pattern):
 
 
 def write_bundle(folder, compiler=COMPILER):
-    """Write the manifest of a bundle that this compiler made."""
+    """Write the compiled bundle manifest."""
     folder.mkdir(exist_ok=True)
     (folder / "manifest.json").write_text(json.dumps({
-        "entries": [{"role": "source", "name": "tests/WitnessSource.lean"}],
+        "entries": [{"role": "source", "name": "contracts/WitnessSource.lean"}],
         "compiler": {"sourceDigest": compiler}}))
     return folder
 

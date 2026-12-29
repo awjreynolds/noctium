@@ -2,20 +2,21 @@ use super::coin_exchange::CoinExchange;
 use super::node_refusals::submit_bytes;
 use super::*;
 use crate::{
-    CallCoins, CheckedCircuit, Execution, Plan, ShieldedAction, WalletCoins,
+    CallCoins, CheckedCircuit, CoinOffers, Execution, Plan, ShieldedAction, WalletCoins,
     artifacts::{self, ContractBundleSet, Role},
     assembly::NativeIntent,
     client::{self, ChainAdapter, ShieldedFunding, Submission},
     field_value,
-    funding::{DustFunding, FeePolicy, SealedTransaction},
+    funding::{DustFunding, FeePolicy, SealedTransaction, UnsealedTransaction},
     load_circuit,
-    localnet::shielded_call::{ProvedOffers, prove_offers},
+    localnet::{funding::ProvedOffers, shielded_call::prove_offers},
     prepare_with_context,
     proof::{
         CompositionMaterial, ContractStateBinding, CurrentStateCompositionCall,
         CurrentStateContext, PreparedComposition, ProvedIntent, TrustedParameters,
         WitnessContractTarget,
     },
+    value::encoding::aligned_fields,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::fab::AlignedValue;
@@ -210,8 +211,8 @@ impl Call {
             guaranteed_public_transcript: self.guaranteed.clone(),
             fallible_public_transcript: self.fallible.clone(),
             private_transcript_outputs: self.private.iter().copied().map(field_value).collect(),
-            input: crate::aligned_fields(&self.input),
-            output: crate::aligned_fields(&self.output),
+            input: aligned_fields(&self.input),
+            output: aligned_fields(&self.output),
             communication_commitment_rand: Fr::from(opening),
             key_location: KeyLocation(key.into()),
             inner_proofs: vec![],
@@ -586,9 +587,7 @@ impl Live<'_> {
         let parameters = &contract.operations[entry].parameters;
         let operation = contract.target.operation(entry, parameters, self.ttl()?)?;
         let policy = &self.funded.node.policy;
-        let approve = |_: &crate::funding::UnsealedTransaction, candidate: &NetworkPolicy| {
-            candidate == policy
-        };
+        let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
         let signer = ExplicitSeal::new(approve, rng());
         let current = contract
             .current
@@ -735,7 +734,7 @@ impl Live<'_> {
     ) -> Result<(ProvedIntent, ProvedOffers)> {
         let snapshot = self.funded.node.sync()?;
         let mut wallet = Some(wallet);
-        let mut offers = crate::CoinOffers {
+        let mut offers = CoinOffers {
             guaranteed: None,
             fallible: None,
         };
@@ -1512,13 +1511,12 @@ async fn changed_offers(test: &Fixture<'_>) -> Result<()> {
             randomness: shielded.randomness,
         });
         let offers = shielded.offers.clone();
-        let expected = crate::CoinOffers {
+        let expected = CoinOffers {
             guaranteed: offers.guaranteed.filter(|_| keep),
             fallible: offers.fallible.filter(|_| keep_later),
         };
-        let approve = |_: &crate::funding::UnsealedTransaction, candidate: &NetworkPolicy| {
-            candidate == &node.policy
-        };
+        let approve =
+            |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == &node.policy;
         let bound = BoundTransaction::prepare_shielded(
             proved.native(),
             ShieldedFunding {
@@ -1795,8 +1793,7 @@ async fn paid_contract(test: &Fixture<'_>, sender: &Contract, inbox: &Contract) 
         "offered_value":paid.value.to_string(),
     });
     let policy = &live.funded.node.policy;
-    let approve =
-        |_: &crate::funding::UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
+    let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
     let signer = ExplicitSeal::new(approve, rng());
     let bound = live
         .funding()

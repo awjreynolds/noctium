@@ -28,7 +28,7 @@ cp "$package"/web/noctium_witness* "$web/"
 # before importing the SDK or bundling the browser adapter.
 python3 -B "$sdk/test/check-replay-package.py" "$work" "${tarball[0]}"
 shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_witness_bg.wasm"
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$work/compiled"
 bash scripts/proofs/check-sdk-inventory.sh "$work" "$work/compiled"

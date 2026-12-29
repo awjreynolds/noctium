@@ -58,6 +58,12 @@ class SwiftRustRecord(unittest.TestCase):
         (self.bundle / "profile").write_bytes(target)
         entries = [{"role": role, "path": role, "sha256": sha256((self.bundle / role).read_bytes())}
                    for role in PARTS]
+        name = record["SCALAR"].source
+        source = (ROOT / name).read_bytes()
+        path = self.bundle / "source" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(source)
+        entries.append(dict(role="source", name=name, path="source/" + name, size=len(source), sha256=sha256(source)))
         (self.bundle / "manifest.json").write_text(json.dumps(
             {"profile": profile, "entries": entries, "compiler": {"sourceDigest": compiler}}))
 
@@ -83,6 +89,7 @@ class SwiftRustRecord(unittest.TestCase):
         value = json.loads(self.output.read_text())
         self.assertEqual((value["commit"], value["compilerDigest"]), (COMMIT, COMPILER))
         self.assertEqual(value["target"], {"profile": record["PROFILE"], "sha256": sha256(TARGET)})
+        self.assertEqual(value["sourceSha256"], sha256((ROOT / record["SCALAR"].source).read_bytes()))
         self.assertEqual(value["circuitSha256"], sha256(b"circuit"))
         self.assertEqual(value["verifierKeySha256"], sha256(b"key"))
         self.assertEqual(value["swiftArchiveSha256"],

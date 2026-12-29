@@ -218,7 +218,7 @@ uses a parser check which leaves both fixtures’ Noctium commands unevaluated.
 A separate elaboration step supplies the typed contracts for comparison.
 The parser check compares
 the ordered inputs, expressions, state fields and effects with two
-[handwritten programs](../../scripts/proofs/FoundationSourceSyntax.lean).
+[handwritten programs](../../proofs/FoundationSourceSyntax.lean).
 Six changes exercise reordered declarations, unsupported forms and
 trailing commands. The [typed comparison](../../proofs/FoundationSourceBridge.lean)
 interprets these two programs and proves equality with the imported typed

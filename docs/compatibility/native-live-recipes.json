@@ -200,7 +200,7 @@
    "ledger"
   ],
   "entries": {
-   "checkTime": "tests/NativeBlockTime.lean#NativeBlockTime.checkTime"
+   "checkTime": "contracts/NativeBlockTime.lean#NativeBlockTime.checkTime"
   },
   "expect": {
    "operation": "checkTime"
@@ -280,8 +280,8 @@
    "ledger"
   ],
   "entries": {
-   "inspect": "tests/NativeSet.lean#NativeSet.inspect",
-   "update": "tests/NativeSet.lean#NativeSet.update"
+   "inspect": "contracts/NativeSet.lean#NativeSet.inspect",
+   "update": "contracts/NativeSet.lean#NativeSet.update"
   },
   "expect": {
    "duplicateInsertionUnchanged": true,
@@ -317,7 +317,7 @@
    "ledger"
   ],
   "entries": {
-   "identify": "tests/NativeContractAddress.lean#NativeContractAddress.identify"
+   "identify": "contracts/NativeContractAddress.lean#NativeContractAddress.identify"
   },
   "env": {
    "NOCTIUM_KERNEL_SELF_NODE": "{node}",
@@ -905,7 +905,7 @@
    "ledger"
   ],
   "entries": {
-   "call": "tests/NativeSet.lean#NativeSet.update"
+   "call": "contracts/NativeSet.lean#NativeSet.update"
   },
   "client": {
    "inputs": {
@@ -1204,8 +1204,8 @@
    "ledger"
   ],
   "entries": {
-   "caller-bundle": "tests/IndependentComposition.lean#IndependentCaller.claim",
-   "callee-bundle": "tests/IndependentComposition.lean#IndependentCallee.advance"
+   "caller-bundle": "contracts/IndependentComposition.lean#IndependentCaller.claim",
+   "callee-bundle": "contracts/IndependentComposition.lean#IndependentCallee.advance"
   },
   "env": {
    "NOCTIUM_COMPOSITION_NODE": "{node}",
@@ -1240,8 +1240,8 @@
    "ledger"
   ],
   "entries": {
-   "caller-bundle": "tests/IndependentComposition.lean#IndependentCaller.claim",
-   "callee-bundle": "tests/IndependentComposition.lean#IndependentCallee.advance"
+   "caller-bundle": "contracts/IndependentComposition.lean#IndependentCaller.claim",
+   "callee-bundle": "contracts/IndependentComposition.lean#IndependentCallee.advance"
   },
   "env": {
    "NOCTIUM_COMPOSITION_NODE": "{node}",

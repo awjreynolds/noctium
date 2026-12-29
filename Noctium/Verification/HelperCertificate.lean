@@ -11,8 +11,6 @@ namespace Noctium.Verification.HelperCertificate
 
 open Helpers HelperSource HelperSymbolic HelperSimulation HelperTarget
 
-open_semantics canonical scalarCast
-
 /-! ### The rest of a target run -/
 
 def constraints (inputs : List (String × Ty)) : List (Expr .bool) → SymRun Unit

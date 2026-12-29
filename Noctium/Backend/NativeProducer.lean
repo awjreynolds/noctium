@@ -181,7 +181,7 @@ def outputDefinitionsInInstructions : List Json → Nat
   | instruction :: tail =>
     outputDefinitionsInInstruction instruction + outputDefinitionsInInstructions tail
 
-private theorem bind_ok {ε α β} {first : Except ε α} {next : α → Except ε β}
+theorem nBindOk {ε α β} {first : Except ε α} {next : α → Except ε β}
     {value : β} : (first >>= next) = .ok value ↔
     ∃ intermediate, first = .ok intermediate ∧ next intermediate = .ok value := by
   cases first <;> simp [Bind.bind, Except.bind]
@@ -189,11 +189,11 @@ private theorem bind_ok {ε α β} {first : Except ε α} {next : α → Except 
 private theorem define_inputCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) : next.inputCount = state.inputCount := by
   unfold define at accepted
-  rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, _, result⟩
+  rcases nBindOk.mp accepted with ⟨_, _, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, _, result⟩
   dsimp only at result
   split at result
-  · rcases bind_ok.mp result with ⟨_, _, final⟩
+  · rcases nBindOk.mp result with ⟨_, _, final⟩
     cases final
     rfl
   · cases result
@@ -231,9 +231,9 @@ theorem nativeArgument_parts {state : State} {instruction : Json}
     argument state instruction name = .ok fact ∧
       (fact.valueType == .native) = true := by
   unfold nativeArgument nativeOperand at accepted
-  rcases bind_ok.mp accepted with ⟨text, textParsed, accepted⟩
-  rcases bind_ok.mp accepted with ⟨found, operandAccepted, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, nativeAccepted, result⟩
+  rcases nBindOk.mp accepted with ⟨text, textParsed, accepted⟩
+  rcases nBindOk.mp accepted with ⟨found, operandAccepted, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, nativeAccepted, result⟩
   have sameFact : found = fact := by simpa using Except.ok.inj result
   subst fact
   constructor
@@ -260,11 +260,11 @@ theorem nativeSelectOutputFact_eq_combineFact (fact yes no : Fact)
   | mk term maximum valueType foreignValid foreignNonidentity nodes depth assertedLessThan =>
     simp_all [isForeignType]
 
-private theorem ensure_ok {condition : Bool} {message : String} :
+theorem nEnsureOk {condition : Bool} {message : String} :
     ensure condition message = .ok () ↔ condition = true := by
   cases condition <;> simp [ensure] <;> rfl
 
-private def defineByteChunks (state : State) (input : Fact) (length : Nat)
+def defineByteChunks (state : State) (input : Fact) (length : Nat)
     (outputs : Array Json) : Except String State := do
   ensure (0 < length && length ≤ Noctium.maxByteSequenceOperationLength)
     "byte encoding length is unsupported"
@@ -296,12 +296,12 @@ private theorem defineByteChunks_output_bound
     (accepted : defineByteChunks state input length outputs = .ok next) :
     outputs.size ≤ maxVectorLength := by
   unfold defineByteChunks at accepted
-  rcases bind_ok.mp accepted with ⟨_, rangeOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, countOk, _⟩
-  have range := ensure_ok.mp rangeOk
+  rcases nBindOk.mp accepted with ⟨_, rangeOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, countOk, _⟩
+  have range := nEnsureOk.mp rangeOk
   have lengthBool := (Bool.and_eq_true_iff.mp range).2
   have lengthBound := of_decide_eq_true lengthBool
-  have countBool := ensure_ok.mp countOk
+  have countBool := nEnsureOk.mp countOk
   have countEq : outputs.size = bytesChunkCount length := eq_of_beq countBool
   rw [countEq]
   exact bytesChunkCount_le_maxVectorLength lengthBound
@@ -1017,7 +1017,7 @@ private def seedRawInputFact (expected : Expected) (rawInput : Json) (index : Na
     maximum := if foreignValid then 0 else Field.modulus - 1
   })
 
-private def seedRawInput (expected : Expected) (rawInput : Json) (index : Nat)
+def seedRawInput (expected : Expected) (rawInput : Json) (index : Nat)
     (state : State) : Except String State := do
   let (name, fact) ← seedRawInputFact expected rawInput index
   define state name fact
@@ -1030,19 +1030,19 @@ theorem seedRawInput_header_name {expected : Expected} {rawInput : Json}
     ∃ required, expected.rawInputs[index]? = some required ∧
       stringField rawInput "name" = .ok required.identifier := by
   unfold seedRawInput at accepted
-  rcases bind_ok.mp accepted with ⟨_, factAccepted, _⟩
+  rcases nBindOk.mp accepted with ⟨_, factAccepted, _⟩
   unfold seedRawInputFact at factAccepted
   cases requiredLookup : expected.rawInputs[index]? with
   | none => simp [requiredLookup] at factAccepted
   | some required =>
     rw [requiredLookup] at factAccepted
-    simp only [bind_ok] at factAccepted
+    simp only [nBindOk] at factAccepted
     rcases factAccepted with ⟨_, _, rest⟩
     rcases rest with ⟨_, _, rest⟩
     rcases rest with ⟨rawName, rawNameParsed, rest⟩
     rcases rest with ⟨_, nameAccepted, _⟩
     have headerName : rawName = required.identifier :=
-      eq_of_beq (ensure_ok.mp nameAccepted)
+      eq_of_beq (nEnsureOk.mp nameAccepted)
     exact ⟨required, rfl, by rw [rawNameParsed, headerName]⟩
 
 theorem seedRawInput_native_parts {expected : Expected} {rawInput : Json}
@@ -1055,14 +1055,14 @@ theorem seedRawInput_native_parts {expected : Expected} {rawInput : Json}
         ({term := .input required.identifier,
           maximum := Field.modulus - 1} : Fact) = .ok next := by
   unfold seedRawInput at accepted
-  simp only [bind_ok] at accepted
+  simp only [nBindOk] at accepted
   rcases accepted with ⟨⟨name, fact⟩, factAccepted, defineAccepted⟩
   unfold seedRawInputFact at factAccepted
   cases requiredLookup : expected.rawInputs[index]? with
   | none => simp [requiredLookup] at factAccepted
   | some required =>
     rw [requiredLookup] at factAccepted
-    simp only [bind_ok] at factAccepted
+    simp only [nBindOk] at factAccepted
     rcases factAccepted with ⟨_, _, rest⟩
     rcases rest with ⟨_, privateAccepted, rest⟩
     rcases rest with ⟨rawName, rawNameParsed, rest⟩
@@ -1077,7 +1077,7 @@ theorem seedRawInput_native_parts {expected : Expected} {rawInput : Json}
     have requirementNative : required.ty.isForeign = false :=
       nativeOnly required requiredMember
     have inputIsPrivate : required.visibility = .«private» := by
-      have checks := ensure_ok.mp privateAccepted
+      have checks := nEnsureOk.mp privateAccepted
       have privateCheck := (Bool.and_eq_true_iff.mp checks).1
       cases visibility : required.visibility with
       | «public» =>
@@ -1086,15 +1086,15 @@ theorem seedRawInput_native_parts {expected : Expected} {rawInput : Json}
         contradiction
       | «private» => rfl
     have inputIsNotBytes : required.ty.isBytes = false := by
-      have checks := ensure_ok.mp privateAccepted
+      have checks := nEnsureOk.mp privateAccepted
       have notBytes := (Bool.and_eq_true_iff.mp checks).2
       cases isBytes : required.ty.isBytes <;> simp [isBytes] at notBytes ⊢
     have headerName : rawName = required.identifier :=
-      eq_of_beq (ensure_ok.mp nameAccepted)
+      eq_of_beq (nEnsureOk.mp nameAccepted)
     cases ty : required.ty <;> simp [Ty.isForeign, ty] at requirementNative
     all_goals
       rw [ty] at typeAccepted
-      simp only [bind_ok, Pure.pure, Except.pure, Except.ok.injEq, isForeignType] at typeAccepted
+      simp only [nBindOk, Pure.pure, Except.pure, Except.ok.injEq, isForeignType] at typeAccepted
       rcases typeAccepted with ⟨_, _, ⟨_, _, ⟨valueType, valueTypeEq, pairEq⟩⟩⟩
       cases valueTypeEq
       simp only [Prod.mk.injEq] at pairEq
@@ -1114,7 +1114,7 @@ private theorem seedRawInput_inputCount {expected : Expected} {rawInput : Json}
     (accepted : seedRawInput expected rawInput index state = .ok next) :
     next.inputCount = state.inputCount := by
   unfold seedRawInput at accepted
-  rcases bind_ok.mp accepted with ⟨_, _, defineAccepted⟩
+  rcases nBindOk.mp accepted with ⟨_, _, defineAccepted⟩
   exact define_inputCount defineAccepted
 
 /-- Validate and seed the raw private scalar input header before instructions. -/
@@ -1178,7 +1178,7 @@ theorem seedRawInputs_header_names {expected : Expected} {rawInputs : Array Json
     rawInputs.toList.mapM (fun rawInput => stringField rawInput "name") =
       .ok (expected.rawInputs.map (·.identifier)) := by
   unfold seedRawInputs at accepted
-  simp only [bind_ok] at accepted
+  simp only [nBindOk] at accepted
   rcases accepted with ⟨loopState, loopAccepted, result⟩
   cases result
   have names := seedRawInputs_header_names_loop (expected := expected)
@@ -1191,7 +1191,7 @@ theorem seedRawInputs_inputCount {expected : Expected} {rawInputs : Array Json}
     {seed : State} (accepted : seedRawInputs expected rawInputs = .ok seed) :
     seed.inputCount = 0 := by
   unfold seedRawInputs at accepted
-  simp only [bind_ok] at accepted
+  simp only [nBindOk] at accepted
   rcases accepted with ⟨loopState, loopAccepted, result⟩
   cases result
   have preserves : ∀ (item : Json × Nat) state next,
@@ -1269,18 +1269,18 @@ theorem into_coordinates_output_definitions_eq_two
     (accepted : validateInstruction expected state instruction = .ok next) :
     outputDefinitionsInInstruction instruction = 2 := by
   unfold validateInstruction at accepted
-  rcases bind_ok.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
   have parsedOpcodeEq : parsedOpcode = "into_coordinates" := by
     have h := parsedOpcodeOk.symm.trans opcode
     injection h
   subst parsedOpcode
-  rcases bind_ok.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, fieldsOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨point, pointOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨outputs, outputsOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨proofUnit, sizeOk, _⟩
+  rcases nBindOk.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, fieldsOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨point, pointOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨outputs, outputsOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨proofUnit, sizeOk, _⟩
   cases proofUnit
-  have sizeTrue := ensure_ok.mp sizeOk
+  have sizeTrue := nEnsureOk.mp sizeOk
   have outputsSize : outputs.size = 2 := eq_of_beq sizeTrue
   have count : outputDefinitionsInInstruction instruction = outputs.size := by
     simp [outputDefinitionsInInstruction, opcode, outputsOk, Except.toOption]
@@ -1300,18 +1300,18 @@ theorem bytes_into_natives_output_definitions_bound
     (accepted : validateInstruction expected state instruction = .ok next) :
     outputDefinitionsInInstruction instruction ≤ maxVectorLength := by
   unfold validateInstruction at accepted
-  rcases bind_ok.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
   have parsedOpcodeEq : parsedOpcode = "bytes_into_natives" := by
     injection (parsedOpcodeOk.symm.trans opcode)
   subst parsedOpcode
-  rcases bind_ok.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, fieldsOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨bytes, bytesOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, fieldsOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨bytes, bytesOk, accepted⟩
   cases lengthResult : byteLength? bytes.valueType with
   | none => simp [lengthResult] at accepted
   | some length =>
     simp only [lengthResult] at accepted
-    rcases bind_ok.mp accepted with ⟨outputs, outputsOk, accepted⟩
+    rcases nBindOk.mp accepted with ⟨outputs, outputsOk, accepted⟩
     have outputsBound := defineByteChunks_output_bound accepted
     have count : outputDefinitionsInInstruction instruction = outputs.size := by
       simp [outputDefinitionsInInstruction, opcode, outputsOk, Except.toOption]
@@ -1324,22 +1324,22 @@ theorem encode_output_definitions_bound
     (accepted : validateInstruction expected state instruction = .ok next) :
     outputDefinitionsInInstruction instruction ≤ maxVectorLength := by
   unfold validateInstruction at accepted
-  rcases bind_ok.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
   have parsedOpcodeEq : parsedOpcode = "encode" := by
     injection (parsedOpcodeOk.symm.trans opcode)
   subst parsedOpcode
-  rcases bind_ok.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, fieldsOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨input, inputOk, accepted⟩
-  rcases bind_ok.mp accepted with ⟨outputs, outputsOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨_, fieldsOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨input, inputOk, accepted⟩
+  rcases nBindOk.mp accepted with ⟨outputs, outputsOk, accepted⟩
   have count : outputDefinitionsInInstruction instruction = outputs.size := by
     simp [outputDefinitionsInInstruction, opcode, outputsOk, Except.toOption]
   cases valueType : input.valueType with
   | foreign kind =>
     simp [valueType] at accepted
-    rcases bind_ok.mp accepted with ⟨_, validOk, accepted⟩
-    rcases bind_ok.mp accepted with ⟨_, sizeOk, _⟩
-    have sizeEq := eq_of_beq (ensure_ok.mp sizeOk)
+    rcases nBindOk.mp accepted with ⟨_, validOk, accepted⟩
+    rcases nBindOk.mp accepted with ⟨_, sizeOk, _⟩
+    have sizeEq := eq_of_beq (nEnsureOk.mp sizeOk)
     rw [count, sizeEq]
     exact foreignEncodedFieldCount_le_maxVectorLength kind
   | bytes32 =>
@@ -1352,20 +1352,20 @@ theorem encode_output_definitions_bound
     exact defineByteChunks_output_bound accepted
   | bool =>
     simp [valueType, byteLength?] at accepted
-    rcases bind_ok.mp accepted with ⟨_, sizeOk, _⟩
-    have sizeEq : outputs.size = 1 := eq_of_beq (ensure_ok.mp sizeOk)
+    rcases nBindOk.mp accepted with ⟨_, sizeOk, _⟩
+    have sizeEq : outputs.size = 1 := eq_of_beq (nEnsureOk.mp sizeOk)
     rw [count, sizeEq]
     decide
   | jubjubScalar =>
     simp [valueType, byteLength?] at accepted
-    rcases bind_ok.mp accepted with ⟨_, sizeOk, _⟩
-    have sizeEq : outputs.size = 1 := eq_of_beq (ensure_ok.mp sizeOk)
+    rcases nBindOk.mp accepted with ⟨_, sizeOk, _⟩
+    have sizeEq : outputs.size = 1 := eq_of_beq (nEnsureOk.mp sizeOk)
     rw [count, sizeEq]
     decide
   | byte =>
     simp [valueType, byteLength?] at accepted
-    rcases bind_ok.mp accepted with ⟨_, sizeOk, _⟩
-    have sizeEq : outputs.size = 1 := eq_of_beq (ensure_ok.mp sizeOk)
+    rcases nBindOk.mp accepted with ⟨_, sizeOk, _⟩
+    have sizeEq : outputs.size = 1 := eq_of_beq (nEnsureOk.mp sizeOk)
     rw [count, sizeEq]
     decide
   | native => simp [valueType, byteLength?, Bind.bind, Except.bind] at accepted; contradiction
@@ -1534,7 +1534,7 @@ theorem validate_instruction_and_output_bounds {expected : Expected} {program : 
       instructions.size ≤ maxInstructions ∧
       outputDefinitionsInInstructions instructions.toList ≤ instructions.size * maxVectorLength := by
   unfold validate at accepted
-  simp only [bind_ok] at accepted
+  simp only [nBindOk] at accepted
   rcases accepted with ⟨initialGraph, initialGraphParsed, guardValue, guardParsed, programFields, programFieldsParsed,
     versionJson, versionParsed, versionFields, versionFieldsParsed,
     major, majorParsed, minor, minorParsed, versionCheck, versionCheckParsed,
@@ -1554,7 +1554,7 @@ theorem validate_instruction_and_output_bounds {expected : Expected} {program : 
   have instructionChecks : ∀ instruction ∈ instructions.toList,
       ∃ state next, validateInstruction expected state instruction = .ok next := by
     simpa only [zipIdx_values] using checks
-  have resourcesBool := ensure_ok.mp resourceParsed
+  have resourcesBool := nEnsureOk.mp resourceParsed
   have resources1 := (Bool.and_eq_true_iff.mp resourcesBool).1
   have resources2 := (Bool.and_eq_true_iff.mp resources1).1
   have resources3 := (Bool.and_eq_true_iff.mp resources2).1

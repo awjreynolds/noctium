@@ -22,6 +22,8 @@ end
 
 Several inputs of `reduceBytes` have the same result, so do not use its input or its result as an identity, such as the marker of a spent note.
 
+The same holds for two other forms. `degradeToNative(value)` drops the last byte of a Bytes32, so 256 inputs have the same result. `reduceToJubjubScalar(value)` takes a Native modulo the Jubjub subgroup order, so up to nine inputs have the same result.
+
 The disclosure marks the derived scalar as a public output. The decoder carries the digest's private origin until this release.
 
 ## Checked decoding

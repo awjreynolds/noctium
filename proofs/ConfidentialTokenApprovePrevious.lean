@@ -23,7 +23,7 @@ private theorem next_step {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     {tail : List (Effect × Nat)} {guard : Option (Expr .bool)}
     (guardAt : callerGuard approveEntry index = guard)
     (loop : forIn ((effect,index) :: tail) (env,state) (callerStep approveEntry ctx) = .ok finish) :
-    ∃ e s, (mint_semantics_helper% runGuardedEffectStep) ctx env state effect guard = .ok (e,s) ∧
+    ∃ e s, runGuardedEffectStep ctx env state effect guard = .ok (e,s) ∧
       forIn tail (e,s) (callerStep approveEntry ctx) = .ok finish := by
   rw [List.forIn_cons] at loop
   obtain ⟨_, step, rest⟩ := bind_ok loop
@@ -44,7 +44,7 @@ private theorem read_loop {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     obtain ⟨effect, index⟩ := head
     simp only [List.all_cons, Bool.and_eq_true, Option.isNone_iff_eq_none] at ordinary
     obtain ⟨e, s, step, rest⟩ := next_step ordinary.1.1 loop
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded), active_read _ _ _ _ ordinary.1.2]
+    rw [runGuardedEffectStep_unguarded, active_read _ _ _ _ ordinary.1.2]
       at step
     rw [List.map_cons, Verification.SourceEffects.runEffectsWithEnv_cons_step
       ctx, step]
@@ -67,8 +67,8 @@ private theorem checked_previous {ctx : EvalContext} {env : EvalEnv} {state : Le
   obtain ⟨_, _, create, loop2⟩ := next_step g20 loop1
   obtain ⟨_, _, allowanceTest, loop3⟩ := next_step g21 loop2
   obtain ⟨_, _, record, loop4⟩ := next_step g22 loop3
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded), active_read _ _ _ _ rfl] at ownerTest
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded), active_read _ _ _ _ rfl] at allowanceTest
+  rw [runGuardedEffectStep_unguarded, active_read _ _ _ _ rfl] at ownerTest
+  rw [runGuardedEffectStep_unguarded, active_read _ _ _ _ rfl] at allowanceTest
   obtain ⟨hasOwner, hasAllowance, rfl, present, missing⟩ :=
     membership_result ownerAt spenderAt ownerTest create allowanceTest
   obtain ⟨_, controls, _⟩ := cut_loop approveEntry _ assertions _ _ _ loop4

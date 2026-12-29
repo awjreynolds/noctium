@@ -24,7 +24,7 @@ def caller_sources():
 
 
 def initializer_sources():
-    files = ["tests/ConstructorPreflight.lean", "proofs/SDKConstructorInspectPolicy.lean",
+    files = ["contracts/ConstructorPreflight.lean", "proofs/SDKConstructorInspectPolicy.lean",
              "proofs/SDKConstructorInspectVerification.lean"]
     files.extend(f"proofs/SDKInitializer{suffix}.lean"
                  for suffix in ("Policy", "Verification", "Relation", "Bridge", "Operation"))
@@ -63,7 +63,7 @@ CHECKERS = {
 def artifacts(registry, operation, sources):
     name = "WitnessSource" if operation == CALLER else "ConstructorPreflight"
     source = next(row for row in registry["sources"] if row["source"] == name)
-    require(sources[f"tests/{name}.lean"] == source["sourceSha256"], "changed SDK source")
+    require(sources[f"contracts/{name}.lean"] == source["sourceSha256"], "changed SDK source")
     operations = {row["operation"]: row for row in source["operations"]}
     selected = operations[operation]
     if operation == CALLER:

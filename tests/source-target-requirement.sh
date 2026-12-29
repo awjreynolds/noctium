@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -23,13 +24,10 @@ sed "s/midnight-ledger-10-zkir-4.0.0-rc.2/midnight-ledger-9-zkir-3.2.1/" "$targe
 "$cli" compile "$source" --target "$target" --emit standalone --output "$scratch/matched"
 test -s "$scratch/matched/targetRequirement.zkir"
 
-if "$cli" check "$source" --target "$other" > "$scratch/check-error" 2>&1; then
-  exit 1
-fi
-if "$cli" compile "$source" --target "$other" --output "$scratch/mismatched" \
-    > "$scratch/compile-error" 2>&1; then
-  exit 1
-fi
+refused "$scratch/check-error" "$scratch/check-error" \
+  "$cli" check "$source" --target "$other"
+refused "$scratch/compile-error" "$scratch/compile-error" \
+  "$cli" compile "$source" --target "$other" --output "$scratch/mismatched"
 for operation in check compile; do
   grep -F "unsupported target profile name 'midnight-ledger-9-zkir-3.2.1', expected 'midnight-ledger-10-zkir-4.0.0-rc.2'" \
     "$scratch/$operation-error" > /dev/null
@@ -37,9 +35,8 @@ done
 test ! -e "$scratch/mismatched"
 
 sed 's/midnight-ledger-10-zkir-4.0.0-rc.2/unknown-profile/' "$source" > "$scratch/Unknown.lean"
-if "$cli" check "$scratch/Unknown.lean" --target "$target" > "$scratch/unknown-error" 2>&1; then
-  exit 1
-fi
+refused "$scratch/unknown-error" "$scratch/unknown-error" \
+  "$cli" check "$scratch/Unknown.lean" --target "$target"
 grep -F "unknown Noctium source target requirement 'unknown-profile'" "$scratch/unknown-error" > /dev/null
 
 # A requirement stored in an imported module must survive through its .olean
@@ -81,10 +78,7 @@ noctium_circuit unknownCommand where
   output result : Native := 7
 end
 LEAN
-if "$cli" check "$scratch/UnknownCommand.lean" --target "$target" \
-    > "$scratch/unknown-command-error" 2>&1; then
-  echo 'unknown noctium_require_target profile passed check' >&2
-  exit 1
-fi
+refused "$scratch/unknown-command-error" "$scratch/unknown-command-error" \
+  "$cli" check "$scratch/UnknownCommand.lean" --target "$target"
 grep -F "unknown Noctium source target requirement 'unknown-profile'" \
   "$scratch/unknown-command-error" > /dev/null

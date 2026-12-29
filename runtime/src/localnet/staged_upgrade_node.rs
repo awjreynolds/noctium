@@ -132,7 +132,7 @@ fn recover_in_node(
             && report["event"] == "Maintain"
             && report["transactionId"] == receipt.transaction_id
             && report["contractAddress"] == receipt.contract_address
-            && report["height"] == receipt.height.to_string()
+            && report["height"].as_str() == Some(receipt.height.to_string().as_str())
             && report["blockHash"] == receipt.block_hash
             && report["extrinsicIndex"] == receipt.extrinsic_index
             && report["extrinsicHash"] == receipt.extrinsic_hash

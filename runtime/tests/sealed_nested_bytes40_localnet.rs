@@ -217,7 +217,7 @@ async fn run() -> Result<Json> {
     let StateValue::Array(slots) = touched.data.get_ref() else {
         bail!("expected touched root state array");
     };
-    let Some(StateValue::Cell(neighbor)) = slots.get(1).map(|slot| &*slot) else {
+    let Some(StateValue::Cell(neighbor)) = slots.get(1) else {
         bail!("missing neighboring Cell");
     };
     let mut fields = Vec::new();

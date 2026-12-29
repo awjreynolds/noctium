@@ -67,7 +67,12 @@ theorem lower_field_admission (state : List StateDecl) (entry : Entrypoint)
   cases operation <;> simp only [GenericStateOps.FieldAdmitted]
   · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields])
   · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields])
-  · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups])
+  · rename_i levels
+    apply Classical.byContradiction
+    intro invalid
+    have group := Impact.Plan.groups_nonempty (Impact.Plan.validate_operands checked)
+    exact group [] (List.mem_flatMap.mpr ⟨_, present, by
+      simp [Impact.Op.fieldGroups, Impact.operandGroup, invalid]⟩) rfl
   all_goals trivial
 
 /-- The accepted Impact plan orders the exact serialized scalar fields and

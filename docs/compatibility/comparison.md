@@ -22,7 +22,7 @@ The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.
 
 The [feature register](compact-feature-matrix.json) tracks gaps by operation. The [frontend](../../Noctium/Frontend/Core.lean) accepts order comparisons, contract functions, assertion messages, local names, entrypoint loops and Counter bounds. [NumberedSet insertion](../../tests/NumberedMembers.lean) and [constructor Merkle inserts](../../tests/ConstructorMerkle.lean) have source fixtures. Syntax alone gives no proof of equivalence with Compact.
 
-[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The [inventory](compositions.md) cites a whole-call proof for 42 counter bound rows. `numberedInsert` and `ult` have no such proof. Two open groups in the inventory track them.
+[EffectCallAgree](../../proofs/EffectCallAgree.lean#L264) proves `effect.counterBound` for a successful compilation under its premises. The [inventory](compositions.md) cites a whole-call proof for 42 counter bound rows. `numberedInsert` has no such proof. An open group in the inventory tracks it. The whole-call check covers unsigned less-than in stored expressions and entrypoint returns.
 
 ### Different on purpose
 

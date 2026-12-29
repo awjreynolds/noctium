@@ -1,16 +1,30 @@
 //! Observation of one bound attempt through the loopback adapter's own RPC, metadata and scan.
 use super::{
+    ObservedSnapshot,
+    error::Error,
+    image::DEVELOPMENT_RUNTIME,
+    inclusion::applied_report,
+    journal,
+    node::Node,
     stub_node::{AFTER, Block, Chain, Outcome, serve},
-    *,
+    submission::pool_submission,
 };
-use crate::client::{
-    self, ChainAdapter, JournalStore, Submission, SubmissionAttempt,
-    tests::{merged_copy, prepared_driver_fixture, prepared_native_state_driver_fixture},
+use crate::{
+    Db,
+    client::{
+        self, BLOCK_TIME_ERROR, BoundTransaction, ChainAdapter, FinalizedReceipt, JournalStore,
+        NetworkPolicy, Observation, ObservationReport, OutcomeEvidence, Snapshot, Submission,
+        SubmissionAttempt,
+        tests::{merged_copy, prepared_driver_fixture, prepared_native_state_driver_fixture},
+    },
+    lifecycle::Phase,
 };
-use crate::lifecycle::Phase;
 use futures::executor::block_on;
 use onchain_runtime::state::ContractState;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 const TTL: u64 = 2_000_000_000;
 /// The first head time that proves expiry.
@@ -298,8 +312,8 @@ fn a_scan_reads_forty_blocks_with_their_events_in_two_requests() {
         chain.lock().unwrap().requests = 0;
         let report = node.finalized_report(&transaction).unwrap();
         assert!(matches!(report, ObservationReport::Pending));
-        let requests = chain.lock().unwrap().requests;
-        requests
+
+        chain.lock().unwrap().requests
     };
     let forty = requests(40);
     assert_eq!(requests(1), forty);

@@ -1,13 +1,28 @@
 //! Ordered native staging for the independent shielded operations. Kernel claims
 //! are sets, so they cannot recover multiplicity or the caller's chosen order.
-use super::*;
-use crate::funding::CONTRACT_SEGMENT;
+use crate::amounts::unshielded_amount;
+use crate::expression::evaluate::claim_hash_output;
+use crate::primitives::CONTRACT_SEGMENT;
+use crate::{Db, Environment, Expr, Program, ShieldedClaimKind, evaluate};
+use anyhow::{Result, anyhow, bail, ensure};
+use base_crypto::fab::AlignedValue;
+use base_crypto::hash::HashOutput;
 use coin_structure::coin::Commitment;
+use coin_structure::coin::{Info as ShieldedCoinInfo, Nonce, PublicKey, ShieldedTokenType};
+use coin_structure::contract::ContractAddress;
+use coin_structure::transfer::{Recipient, SenderEvidence};
 use ledger::structure::GUARANTEED_SEGMENT;
-use onchain_runtime::{context::Effects, ops::expect_checked};
+use onchain_runtime::context::Effects;
+use onchain_runtime::ops::expect_checked;
+use onchain_runtime::ops::{Key, Op};
+use onchain_runtime::result_mode::ResultModeVerify;
+use onchain_runtime::state::StateValue;
 use rand::{CryptoRng, Rng};
+use std::collections::BTreeMap;
 use storage::Storable;
+use storage::arena::Sp;
 use transient_crypto::encryption;
+use transient_crypto::proofs::ProofPreimage;
 use zswap::{Input as OfferInput, Offer, Output as OfferOutput, Transient};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

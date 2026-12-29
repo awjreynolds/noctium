@@ -56,7 +56,7 @@ private theorem written {src : SourceEncoding.Tree}
     (source : burnFromEntry.run ctx env state = .ok (outputs,next))
     (stored : StoredRecord next owner spender (fields.map Fin.val)) :
     ∃ changed, next.trees.lookup "escrow" = some changed ∧
-      (mint_semantics_helper% treeSet) (.map src) [.bytes 32 owner,.bytes 32 spender]
+      treeSet (.map src) [.bytes 32 owner,.bytes 32 spender]
         (.composite (.structure "OpenZeppelinPort.ConfidentialToken.EscrowEntry")
           ((fields.map Fin.val).map Value.native)) = some changed := by
   obtain ⟨e,input,e',updated,o,s,root,act,kept⟩ := locate ow sp source

@@ -72,7 +72,7 @@ parameters from `scripts/localnet10/stack.mjs params`.
 npm ci --ignore-scripts --prefix scripts/zkir
 python3 -B sdk/typescript/test/prepare-qualification.py --private-claim \
   --compiler .lake/build/bin/noctium --bundler runtime/target/debug/noctium-bundle \
-  --zkir "$ZKIR" --parameters build/experiments/l10/params build/experiments/private-claim
+  --zkir "$ZKIR" --parameters build/verified-params build/experiments/private-claim
 bash scripts/proofs/replay-android-rust-k7.sh --private-claim build/experiments/private-claim
 ```
 

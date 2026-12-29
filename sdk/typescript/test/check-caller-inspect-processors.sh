@@ -15,8 +15,8 @@ trap 'rm -rf "$scratch"' EXIT
 export NOCTIUM_CALLER_MATRIX="$scratch/caller.tsv" NOCTIUM_INSPECT_MATRIX="$scratch/inspect.tsv"
 unset LEAN_PATH LEAN_SRC_PATH
 export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
-mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
-for module in tests/WitnessSource tests/ConstructorPreflight \
+mkdir -p "$scratch/imports/contracts" "$scratch/imports/proofs"
+for module in contracts/WitnessSource contracts/ConstructorPreflight \
     proofs/SDKPairWitnessPolicy proofs/SDKPairArgumentsPolicy proofs/SDKPairWitnessRelation \
     proofs/SDKPairArgumentsRelation proofs/SDKPairWitnessImpact proofs/SDKPairArgumentsImpact \
     proofs/SDKPairArgumentsBridge proofs/SDKPairWitnessVerification proofs/SDKPairArgumentsVerification \

@@ -45,7 +45,7 @@ theorem burn_subtract (ctx : EvalContext) (env : EvalEnv) (supply value : Nat)
   all_goals
     simp [burnSupplyValue, Expr.eval, supplyInput, amount, Value.as, canonical_eq, modulus,
       supplyBound, valueBound, policy, smallSupply, smallValue, tooMuch] <;>
-      unfold_semantics_scalar_helpers
+      simp [Noctium.scalarCast]
   all_goals simp_all <;> rfl
 
 private theorem burn_suffix (ctx : EvalContext) (env env' : EvalEnv)

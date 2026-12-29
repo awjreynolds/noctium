@@ -47,13 +47,13 @@ class PrivatePairReplay(unittest.TestCase):
         self.work.mkdir()
         self.config, settings, pins = OLD["synthetic_config"](self.root)
         old_root = Path(settings[CALLEE]["bundle"])
-        settings[CALLEE], files = bundle(old_root, CALLEE, "tests/WitnessSource.lean")
+        settings[CALLEE], files = bundle(old_root, CALLEE, "contracts/WitnessSource.lean")
         pins[CALLEE] = settings[CALLEE]["manifestSha256"], files["entrypoint.verifier"]
         self.config.write_bytes(SDK["encoded"](settings))
         private, _ = bundle(self.root / "private", CALLER, "tests/PairPrivateCaller.lean")
         self.private = self.root / "private.json"
         self.private.write_bytes(SDK["encoded"]({CALLER: private}))
-        self.source = {"source": "WitnessSource", "sourceSha256": files["tests/WitnessSource.lean"],
+        self.source = {"source": "WitnessSource", "sourceSha256": files["contracts/WitnessSource.lean"],
                        "manifestSha256": files["noctium.json"], "files": files}
         self.registry = self.root / "registry.json"
         self.registry.write_bytes(SDK["encoded"]({"sources": [self.source]}))

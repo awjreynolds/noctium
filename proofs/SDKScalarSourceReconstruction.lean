@@ -1,6 +1,6 @@
 import proofs.SDKScalarElaboration
 
-/-! The witness export and single-cell contract in tests/WitnessSource.lean.
+/-! The witness export and single-cell contract in contracts/WitnessSource.lean.
 The syntax driver compares both commands with `reviewed`. The helper bodies
 start at the typed Program. This does not verify parsing or general lowering. -/
 namespace Noctium.SDKScalarSourceReconstruction

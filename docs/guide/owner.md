@@ -95,7 +95,7 @@ private def send (signer sender receiver amount : Nat) :=
   Mine.transfer (secret := key signer) (sender := account sender)
     (receiver := account receiver) (amount := amount)
 
-private def checkBooks (s : Snapshot) (alice bob : Nat) : Check Unit := do
+private def checkBooks (s : Snapshot Mine) (alice bob : Nat) : Check Unit := do
   unless Mine.balances s (account 2) == some alice do throw "wrong Alice balance"
   unless Mine.balances s (account 3) == some bob do throw "wrong Bob balance"
   unless Mine.supply s == some (alice + bob) do throw "wrong supply"
@@ -149,7 +149,7 @@ Proved for the source contract, for every accepted call after a deployment:
 
 Not proved:
 
-- That the compiled circuit follows these rules. The circuit proof is not joined yet, so only tests connect the two.
+- That the circuit you compile follows these rules. The repository [joins its own compiled Owned files](../compatibility/compositions.md#plan-file) to them, under [stated assumptions about Midnight](../trust.md#our-models-of-midnight). The commands on this page do not run that check.
 - That nobody finds a second secret with the same hash, or that the owner keeps the secret private.
 - That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
 

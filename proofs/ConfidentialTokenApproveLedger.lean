@@ -23,10 +23,10 @@ theorem last_step : approveEntry.effects.zipIdx =
   with_unfolding_all rfl
 
 theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx
+    runGuardedEffectStep ctx
       env state approveWrite none =
       runEffectWithEnv ctx approveWrite env state := by
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
+  exact runGuardedEffectStep_unguarded _ _ _ _
 
 /-- The guarded creation of an owner map and the conditional read of a past
 allowance both preserve the original pair of keys and the new ciphertexts. -/
@@ -84,7 +84,7 @@ theorem approve_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv
   obtain ⟨⟨after, updated⟩, active, yielded⟩ := bind_ok action
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) ctx
+  change runGuardedEffectStep ctx
     before input approveWrite none = _ at active
   rw [write_action] at active
   exact approve_write_escrow _ before _ input _ owner spender s1 s2 o1 o2

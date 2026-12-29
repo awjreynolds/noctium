@@ -296,18 +296,18 @@ theorem projected (modulus : ctx.modulus = Field.modulus)
     (Expr.opaqueBytesProjection (.ref "$helper2")).eval ctx (inputs id reply) = .ok x.val := by
   have valid := binding.canonical
   have value : (Value.opaqueBytes bs).as .opaqueBytes = some bs := by
-    change (if SourceEffects.canonicalValue ctx .opaqueBytes bs then some bs else none) = _
+    change (if Noctium.canonical ctx .opaqueBytes bs then some bs else none) = _
     exact ite_eq_left valid
   have found : (Expr.ref "$helper2" : Expr .opaqueBytes).eval ctx (inputs id reply) = .ok bs := by
     rw [Expr.eval.eq_65, binding.typed, show (inputs id (.opaqueBytes bs)).lookup "$helper2" =
       some (.opaqueBytes bs) by rfl]
     simp only [value, canonical_eq]
-    unfold Canonical SourceEffects.canonicalValue at valid
+    unfold Canonical Noctium.canonical at valid
     simp only [valid]
     rfl
   rw [Expr.eval.eq_8, found]
   change (do
-    unless SourceEffects.canonicalValue ctx .opaqueBytes bs do
+    unless Noctium.canonical ctx .opaqueBytes bs do
       throw "invalid opaque byte input"
     if ctx.compactBinaryKeys && (bs.length ≥ 2^19 || bs.getLast? == some 0) then
       throw "noncanonical binary key"

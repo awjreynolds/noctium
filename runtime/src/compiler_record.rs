@@ -1,5 +1,5 @@
 //! The compiler's own record of which plan and circuit it emitted together.
-use crate::{CheckedCircuit, Plan, artifacts::digest, state_layout::StateLayout};
+use crate::{CheckedCircuit, Plan, sha256::digest, state_layout::StateLayout};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -23,27 +23,8 @@ pub struct CompilerRecord {
     pub assertion_diagnostics: Vec<AssertionDiagnostic>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct AssertionDiagnostic {
-    pub message: String,
-    pub span: AssertionSpan,
-}
-
-#[derive(Clone, Debug, Deserialize, serde::Serialize)]
-pub struct AssertionSpan {
-    pub file: String,
-    pub line: u64,
-    pub column: u64,
-}
-
-impl AssertionDiagnostic {
-    pub(crate) fn describe(&self) -> String {
-        format!(
-            "{}:{}:{}: {}",
-            self.span.file, self.span.line, self.span.column, self.message
-        )
-    }
-}
+use crate::plan::diagnostics::AssertionDiagnostic;
+pub(crate) use crate::plan::diagnostics::AssertionSpan;
 
 impl CompilerRecord {
     /// Select the record of one entrypoint from the bytes of `noctium.json`.
@@ -153,11 +134,14 @@ fn only_named<'a>(items: &'a Json, name: &str) -> Result<&'a Json> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CompilerRecord, METADATA_VERSION};
-    use crate::artifacts::digest;
+    use super::{AssertionDiagnostic, AssertionSpan, CompilerRecord, METADATA_VERSION};
     use crate::refusal::refused;
+    use crate::sha256::digest;
     use crate::state_layout::{self, StateLayout};
+    use coin_structure::contract::ContractAddress;
+    use ledger::structure::INITIAL_PARAMETERS;
     use serde_json::{Value as Json, json};
+    use std::collections::BTreeMap;
 
     fn circuit(instructions: Json) -> Json {
         json!({
@@ -243,6 +227,67 @@ mod tests {
                 "this runtime does not read the recorded state layout"
             );
         }
+    }
+
+    #[test]
+    fn execution_succeeds_and_names_the_first_false_assertion() {
+        let circuit = circuit(json!([])).to_string();
+        let reference = |name: &str| json!({"tag": "reference", "name": name});
+        let input = |name: &str| json!({"name": name, "type": "Bool", "visibility": "private"});
+        let plan = json!({
+            "schemaVersion": 2, "target": crate::profile::NAME,
+            "targetProfile": crate::profile::target_json(), "entrypoint": "claim",
+            "circuit": {
+                "inputs": [input("owner"), input("open")], "outputs": [], "sharedBindings": [],
+                "constraints": [reference("owner")]
+            },
+            "state": [], "constructor": {"parameters": [], "initializers": []},
+            "guards": [reference("open")], "operations": [], "reads": []
+        })
+        .to_string();
+        let diagnostic = |line: u64, message: &str| AssertionDiagnostic {
+            message: message.into(),
+            span: AssertionSpan {
+                file: "Claim.lean".into(),
+                line,
+                column: 5,
+            },
+        };
+        let both = vec![diagnostic(3, "not the owner"), diagnostic(4, "closed")];
+        let failed = |diagnostics: &[AssertionDiagnostic], owner: bool, open: bool| {
+            let mut record = record(&plan, &circuit);
+            record.assertion_diagnostics = diagnostics.to_vec();
+            let (plan, _) = record.load(plan.as_bytes(), circuit.as_bytes()).unwrap();
+            let state = crate::create_state(&plan, &BTreeMap::new()).unwrap();
+            let inputs =
+                BTreeMap::from([("owner".into(), json!(owner)), ("open".into(), json!(open))]);
+            let execution = crate::prepare(
+                &plan,
+                &inputs,
+                &state,
+                &INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )
+            .unwrap();
+            let located = execution.failed_assertion();
+            let message = execution.failed_assertion_message();
+            assert_eq!(
+                message.as_deref(),
+                located
+                    .as_deref()
+                    .map(|value| value.split_once(": ").unwrap().1)
+            );
+            located
+        };
+        let owner = Some("Claim.lean:3:5: not the owner".into());
+        assert_eq!(failed(&both, true, true), None);
+        assert_eq!(
+            failed(&both, true, false),
+            Some("Claim.lean:4:5: closed".into())
+        );
+        assert_eq!(failed(&both, false, true), owner);
+        assert_eq!(failed(&both, false, false), owner);
+        assert_eq!(failed(&both[..1], false, false), None);
     }
 
     #[test]

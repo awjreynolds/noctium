@@ -12,9 +12,9 @@
   "sources": {
     "claim": {"source": "examples/PrivateClaim.lean", "emit": ["ledger"]},
     "escrow": {"source": "examples/EligibilityEscrowComposition.lean", "emit": ["ledger", "witness"]},
-    "constructor": {"source": "tests/ConstructorPreflight.lean", "emit": ["ledger"], "bindings": "typescript"},
+    "constructor": {"source": "contracts/ConstructorPreflight.lean", "emit": ["ledger"], "bindings": "typescript"},
     "counter": {"source": "examples/PrivateStateCounter.lean", "emit": ["ledger", "witness"]},
-    "witness": {"source": "tests/WitnessSource.lean", "emit": ["ledger", "witness", "control"], "bindings": "typescript"}
+    "witness": {"source": "contracts/WitnessSource.lean", "emit": ["ledger", "witness", "control"], "bindings": "typescript"}
   },
   "operations": [
     {

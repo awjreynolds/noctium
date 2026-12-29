@@ -23,7 +23,7 @@ source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimRetryObserver proofs.ConfidentialTokenMintRunFailure
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
-mkdir -p "$scratch/oleans/tests"
+mkdir -p "$scratch/oleans/contracts"
 isolated_lean tests/Disclosure.lean
 isolated_lean -DwarningAsError=true scripts/proofs/MintNativeReleaseAxioms.lean
 if [[ $historical == 0 ]]; then
@@ -33,9 +33,9 @@ if [[ $historical == 0 ]]; then
     isolated_lean -DElab.async=false -DwarningAsError=true -o "$scratch/oleans/proofs/$module.olean" "proofs/$module.lean"
   done
 fi
-for module in tests/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
+for module in contracts/GuardedWitness proofs/GuardedWitness{Source,Relation,Impact,Operation,Control,Disclosure} \
     proofs/JournalLifecycle proofs/GuardedWitnessJournal proofs/SDKJournal proofs/SDKRecovery proofs/SDKFinality \
-    proofs/SDKReceiptIdentity proofs/SDKPersistence{,Driver,Observer} tests/WitnessSource \
+    proofs/SDKReceiptIdentity proofs/SDKPersistence{,Driver,Observer} contracts/WitnessSource \
     proofs/SDKScalar{Policy,Relation,Impact,Bridge,Control,Finality} proofs/SDKCommitRecovery \
     proofs/SDKPairWitness{Policy,Verification,Control,Relation,Impact} \
     proofs/SDKPairArguments{Policy,Verification,Relation,Impact,Bridge,Operation} proofs/SDKPairObservers \
@@ -47,7 +47,7 @@ isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/Conf
 isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/ConfidentialTokenMintSuccessor.lean
 isolated_lean -DwarningAsError=true --run scripts/proofs/SDKPersistenceDriver.lean > "$scratch/driver.tsv"
 # Feed the observer controls one fresh production emission. No wallet or network is needed.
-isolated_lean --run Main.lean compile tests/WitnessSource.lean \
+isolated_lean --run Main.lean compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --output "$scratch/controls"
 for driver in SDKCommitRecovery SDKPairObservers SDKScalarControl SDKCallerObservers; do

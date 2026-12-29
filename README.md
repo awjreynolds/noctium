@@ -65,8 +65,8 @@ The folder `build/bounded` then holds the circuits and the ledger plan. Compile 
 
 ## Limits
 
-- The check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). Comparisons with `<` and `<=` are not in it. Most of our example calls are outside it.
-- Our ledger model lacks [two size limits](docs/trust.md#our-models-of-midnight). We have not yet shown that no accepted contract reaches them.
+- The check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). Most of our example calls are outside it.
+- Our ledger model leaves out [gas and the stack limit](docs/trust.md#our-models-of-midnight).
 - Nothing proves that the typed contract says what the text says.
 - The local node runs an older ledger than the target.
 - 0 of [220 listed requirements](docs/compatibility/native-220.md) have accepted evidence for the target. This counts evidence, not failed tests.

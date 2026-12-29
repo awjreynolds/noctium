@@ -11,7 +11,8 @@ namespace Noctium.EffectCall
 
 open Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 
 /-! ### The check -/
 
@@ -48,6 +49,19 @@ def applicable (decls : List StateDecl) (inputs : List Input) : _root_.Bool :=
   (encodeState decls (initial decls)).isSome &&
     inputs.all fun i => (encodeValue i.ty (Value.pack i.ty (defaultDenote i.ty))).isSome
 
+def checkCellLimit (name op : String) (size limit : Nat) : Except String Unit := do
+  unless size ≤ limit do
+    throw s!"{name}: {op} needs up to {size} bytes, limit {limit}"
+
+def checkSizesAt (eqBytes logBytes : Nat) (call : Entrypoint) : Except String Unit := do
+  for effect in call.effects do
+    match effect with
+    | .mapIsEmpty .. => checkCellLimit call.name "eq" (maxCellSize 8) eqBytes
+    | .emitEvent kind _ => checkCellLimit call.name "log" (maxLogSize kind.payloadSize) logBytes
+    | _ => pure ()
+
+def checkSizes : Entrypoint → Except String Unit := checkSizesAt eqLimit logLimit
+
 /-- Every requirement of `check` except that the call leaves the query context alone. -/
 def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactBytes.Bytes) :
     _root_.Bool :=
@@ -55,7 +69,7 @@ def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactByte
   | .ok steps => match compileParts steps decls call with
     | some p => accounts steps call p && observable call && validates call &&
       uniqueNames (call.circuit.inputs.map (·.name)) && (decls.map (·.name)).Nodup &&
-      applicable decls call.circuit.inputs
+      applicable decls call.circuit.inputs && (checkSizes call).toOption.isSome
     | none => Bool.false
   | .error _ => Bool.false
 
@@ -95,6 +109,28 @@ def AcceptedIn (circuit : ArtifactBytes.Bytes) (ctx : EvalContext) (hash : Hash)
       some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
     out.returned = (returnRow steps).map (·.read w.native)
 
+theorem accepted_unshared {bytes : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash}
+    {xs : List Node} {prior : List (EventKind × List Nat)} {out : Outcome} :
+    Accepted bytes ctx hash xs prior out ↔
+      ∃ steps w, unsharedRows bytes = .ok steps ∧ Satisfies ctx hash steps w out.streams ∧
+        execute (published w steps) (holding [] xs prior) =
+          some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) := by
+  unfold Accepted circuitRows
+  cases decoded : unsharedRows bytes with
+  | error _ => simp [Except.map]
+  | ok steps =>
+    simp only [Except.map, Except.ok.injEq]
+    constructor
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨original, _, pub, ret⟩ := shareGuards_exact (.inr sat)
+      rw [pub] at ran
+      rw [ret] at returned
+      exact ⟨_, w, rfl, original, ran, returned⟩
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨_, shared, pub, ret⟩ := shareGuards_exact (.inl sat)
+      exact ⟨_, w, rfl, shared, by rw [pub]; exact ran, by rw [ret]; exact returned⟩
+
 /-- The source call with the arguments `env` succeeds and has this outcome. It mentions
 neither a witness nor a decoded circuit. -/
 def CalledWith (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
@@ -116,7 +152,7 @@ def Called (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
     (state : LedgerState) (out : Outcome) : Prop :=
   ∃ env, CalledWith decls call ctx state env out
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {env : EvalEnv} {state : LedgerState} {xs : List Node} {decls : List StateDecl}
   {call : Entrypoint} {circuit : ArtifactBytes.Bytes} {out : Outcome}
   {below : List (_root_.Bool × Node)}
@@ -164,7 +200,7 @@ theorem checkIn_parts (checked : checkIn decls call circuit = Bool.true) : ∃ s
   split at checked <;> try contradiction
   rename_i p compiled
   simp only [Bool.and_eq_true, decide_eq_true_eq] at checked
-  obtain ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩ := checked
+  obtain ⟨⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩, _⟩ := checked
   exact ⟨steps, p, decoded, compiled, a, b, c, d, e, f⟩
 
 theorem check_in (checked : check decls call circuit = Bool.true) :
@@ -282,6 +318,36 @@ theorem to_accepted_in (checked : checkIn decls call circuit = Bool.true)
     ⟨modulus, both.rows, both.tested, (same ▸ both.publicTape).symm, both.privateTape.symm⟩,
     both.moved, both.answer.symm⟩
 
+/-- A run of the source entrypoint with the arguments `env` has an outcome that the circuit
+accepts. The next state has an encoding; that is a result here and not a premise. -/
+theorem run_accepted_in (checked : checkIn decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
+    (encoded : encodeState decls state = some xs) {outputs : EvalEnv} {next : LedgerState}
+    (ran : call.run ctx env state = .ok (outputs, next)) :
+    ∃ out, CalledWith decls call ctx state env out ∧ encodeState decls next = some out.state ∧
+      AcceptedIn circuit ctx hash below xs state.events out := by
+  obtain ⟨_, _, _, compiled, accounted, observed, _, _, names, _⟩ := checkIn_parts checked
+  obtain ⟨made, final, log, results, made_, seen, answered, rfl⟩ := (run_iff observed).mp ran
+  obtain ⟨_, shifted, _⟩ := observe_shift (opening call) seen
+  obtain ⟨_, _, declared, typed, constraints, produced⟩ := circuit_iff.mp made_
+  have inputs := (parts_inputs compiled accounted).1
+  have kinds := inputs_hosted inputs
+  obtain ⟨defined, supplied, carried⟩ := assign_supplies (ctx := ctx) compiled accounted
+    modulus (fun input inside => typed_offered (kinds input inside)
+      (typed input inside)) (start_known declared (input_names inputs)
+        (output_names (parts_outputs compiled) produced)) shifted
+  obtain ⟨_, _, _, _, _, ys, both⟩ := call_ran (ctx := ctx) (hash := hash)
+    (state := entering state) (xs := xs) compiled accounted modulus names defined declared
+    supplied encoded scene (.inr ⟨law, constraints, made, final, next, _, results, produced,
+      shifted, answered, carried⟩)
+  cases Except.ok.inj (produced.symm.trans both.outputs)
+  cases Except.ok.inj (shifted.symm.trans both.effects)
+  have called : CalledWith decls call ctx state env ⟨⟨_, _⟩, ys, _, _⟩ :=
+    ⟨made, final, results, next, log, ran, made_, seen, answered, rfl, both.encoded, rfl, rfl⟩
+  exact ⟨_, called, both.encoded,
+    to_accepted_in checked modulus law hash scene encoded ⟨env, called⟩⟩
+
 /-- A successful source call has an accepted native call. The witness is built from the
 call. No premise mentions it. -/
 theorem to_accepted (checked : check decls call circuit = Bool.true)
@@ -292,20 +358,35 @@ theorem to_accepted (checked : check decls call circuit = Bool.true)
   let ⟨checked, scene⟩ := check_in checked
   to_accepted_in checked modulus law hash scene encoded source
 
-/-- An accepted native call has a successful source call whose arguments follow the declared
-order. No law of the hash or curve oracles is assumed. -/
-theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
+/-- The source run behind accepted wires. The last environment binds every name to the wires
+that carry its value. -/
+structure Behind (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
+    (state : LedgerState) (w : Witness) (names : Symbols) (env final : EvalEnv) (out : Outcome) :
+    Prop where
+  order : env.map Prod.fst = call.circuit.inputs.map (·.name)
+  called : CalledWith decls call ctx state env out
+  seen : ∃ made next log, call.circuit.run ctx env = .ok made ∧
+    observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)
+  bound : Bound ctx w names final
+
+/-- An accepted native call has a source run behind its wires. No law of the hash or curve
+oracles is assumed. -/
+theorem to_behind_in (checked : checkIn decls call circuit = Bool.true)
     (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
     (encoded : encodeState decls state = some xs)
     (native : AcceptedIn circuit ctx hash below xs state.events out) :
-    ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
-      CalledWith decls call ctx state env out := by
+    ∃ steps w p env final, circuitRows circuit = .ok steps ∧
+      compileParts steps decls call = some p ∧ Satisfies ctx hash steps w out.streams ∧
+      execute (published w steps) (holding below xs state.events) =
+        some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
+      out.returned = (returnRow steps).map (·.read w.native) ∧
+      Behind decls call ctx state w p.final env final out := by
   obtain ⟨steps, p, decoded, compiled, accounted, observed, valid, unique, names, _⟩ :=
     checkIn_parts checked
   obtain ⟨streams, after, events, fields⟩ := out
   obtain ⟨_, w, decoded', sat, ran, rfl⟩ := native
   cases Except.ok.inj (decoded.symm.trans decoded')
-  obtain ⟨modulus, rows, _, publicInputs, privateInputs⟩ := sat
+  obtain ⟨modulus, rows, _, publicInputs, privateInputs⟩ := id sat
   obtain ⟨inputs, distinct⟩ := parts_inputs compiled accounted
   have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
     defines_of_holds (hash := hash) (rows step inside)
@@ -331,12 +412,25 @@ theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
     true_and, and_true] at moved
   obtain ⟨rfl, rfl⟩ := moved
   obtain ⟨log, effects, same⟩ := observe_shift 0 both.effects
-  refine ⟨env, envNames, made, final, results, next, log,
+  refine ⟨steps, w, p, env, final, decoded, compiled, sat, ran, rfl, envNames,
+    ⟨made, final, results, next, log,
     (run_iff observed).mpr ⟨made, final, log, results, source, effects, both.returns, rfl⟩,
-    source, effects, both.returns, ?_, both.encoded, rfl, both.answer⟩
+    source, effects, both.returns, ?_, both.encoded, rfl, both.answer⟩,
+    ⟨made, next, log, source, effects⟩, both.bound⟩
   obtain ⟨publicValues, privateValues⟩ := streams
   rw [show publicValues = _ from publicInputs, show privateValues = _ from privateInputs,
     both.publicTape, both.privateTape, same]
+
+/-- An accepted native call has a successful source call whose arguments follow the declared
+order. -/
+theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
+    (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
+    (encoded : encodeState decls state = some xs)
+    (native : AcceptedIn circuit ctx hash below xs state.events out) :
+    ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
+      CalledWith decls call ctx state env out :=
+  let ⟨_, _, _, env, _, _, _, _, _, _, behind⟩ := to_behind_in checked scene encoded native
+  ⟨env, behind.order, behind.called⟩
 
 theorem to_called_ordered (checked : check decls call circuit = Bool.true)
     (encoded : encodeState decls state = some xs)
@@ -379,6 +473,40 @@ theorem constraints_suffice (checked : check decls call circuit = Bool.true)
     ∀ step ∈ steps, Tested w step :=
   let ⟨checked, scene⟩ := check_in checked
   constraints_suffice_in checked scene encoded decoded modulus rows ran
+
+/-- `constraints_suffice` for the rows as they were emitted, before guards are shared. No test of
+the VM is a premise. -/
+theorem constraints_suffice_unshared (checked : check decls call circuit = Bool.true)
+    (encoded : encodeState decls state = some xs) (decoded : unsharedRows circuit = .ok steps)
+    (modulus : ctx.modulus = Field.modulus) (rows : ∀ step ∈ steps, Holds ctx hash w step)
+    {m : Machine} (ran : launch w steps [] xs state.events = some m) :
+    ∀ step ∈ steps, Tested w step := by
+  obtain ⟨⟨_, shared⟩, tests, _, pub, _⟩ := shareGuards_rows (.inl rows)
+  refine tests.mp (constraints_suffice checked encoded ?_ modulus shared (m := m) ?_)
+  · rw [circuitRows, decoded]; rfl
+  · rw [launch, pub]; exact ran
+
+/-- For a checked circuit, `Accepted` asks for the constraints of the emitted rows, a run of the
+instructions that they publish and the two transcripts. It asks for nothing else. -/
+theorem accepted_emitted (checked : check decls call circuit = Bool.true)
+    (encoded : encodeState decls state = some xs) :
+    Accepted circuit ctx hash xs state.events out ↔
+      ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
+        (∀ step ∈ steps, Holds ctx hash w step) ∧
+        out.streams.publicValues = consumed w.native (inputNames .«public» steps) ∧
+        out.streams.privateValues = consumed w.native (inputNames .«private» steps) ∧
+        execute (published w steps) (holding [] xs state.events) =
+          some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) := by
+  rw [accepted_unshared]
+  constructor
+  · rintro ⟨steps, w, decoded, sat, ran, returned⟩
+    exact ⟨sat.modulus, steps, w, decoded, sat.constraints, sat.publicInputs, sat.privateInputs,
+      ran, returned⟩
+  · rintro ⟨modulus, steps, w, decoded, rows, shown, hidden, ran, returned⟩
+    exact ⟨steps, w, decoded, ⟨modulus, rows,
+      constraints_suffice_unshared checked encoded decoded modulus rows ran, shown, hidden⟩, ran,
+      returned⟩
 
 /-- An accepted native call has a successful source call. -/
 theorem to_called (checked : check decls call circuit = Bool.true)

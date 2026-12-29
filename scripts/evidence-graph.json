@@ -344,7 +344,7 @@
       "tests/fixtures/range-dedup/deduplicated.zkir",
       "tests/fixtures/range-dedup/default.impact.json"
     ],
-    "seconds": "300",
+    "seconds": "43",
     "tools": [
       ".lake/build/bin/noctium"
     ]
@@ -356,7 +356,7 @@
     "outputs": [
       "docs/compatibility/key-bundle-digests.json"
     ],
-    "seconds": "270+240",
+    "seconds": "340",
     "overlap": [
       "tree",
       "native-220",
@@ -442,14 +442,15 @@
       "tests/fixtures/native-collection-pages/populated.state",
       "tests/fixtures/native-collection-pages/removed.state"
     ],
-    "seconds": "120"
+    "seconds": "72"
   },
   "R3": {
     "after": [
       "R1"
     ],
     "outputs": [],
-    "overlap": []
+    "overlap": [],
+    "seconds": "6"
   },
   "R4": {
     "after": [
@@ -460,7 +461,7 @@
     ],
     "outputs": [],
     "exclusive": true,
-    "seconds": "483 Lean + 98 Rust + 13 creation + 93 source + 19 native + 39 authority + 664 removals + 431 report + 139 guide"
+    "seconds": "1377"
   },
   "R5": {
     "after": [
@@ -480,7 +481,8 @@
       "build/zkir/bin/zkir",
       "runtime/target/debug/noctium-bundle"
     ],
-    "review": true
+    "review": true,
+    "seconds": "9"
   },
   "R6-a0": {
     "after": [
@@ -493,7 +495,8 @@
     ],
     "overlap": [
       "lake"
-    ]
+    ],
+    "seconds": "80"
   },
   "R6-a4": {
     "after": [
@@ -505,7 +508,8 @@
     "overlap": [
       "tree",
       "lake"
-    ]
+    ],
+    "seconds": "136"
   },
   "R6-a3": {
     "after": [
@@ -523,7 +527,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "294"
   },
   "R6-a1": {
     "after": [
@@ -541,7 +546,8 @@
     "overlap": [
       "tree",
       "lake"
-    ]
+    ],
+    "seconds": "478"
   },
   "R6-a5": {
     "after": [
@@ -561,7 +567,8 @@
     "overlap": [
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "72"
   },
   "R6-a2": {
     "after": [
@@ -575,7 +582,8 @@
       "cargo",
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "128"
   },
   "R6-b": {
     "after": [
@@ -589,7 +597,8 @@
     "overlap": [
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "271"
   },
   "R6-c1": {
     "after": [
@@ -601,14 +610,23 @@
     ],
     "overlap": [
       "lake"
-    ]
+    ],
+    "seconds": "73"
+  },
+  "R6-core": {
+    "after": [
+      "R1"
+    ],
+    "outputs": [],
+    "seconds": "46 estimate"
   },
   "R6-d2": {
     "after": [
       "R1"
     ],
     "outputs": [],
-    "exclusive": true
+    "exclusive": true,
+    "seconds": "1654"
   },
   "R6-e": {
     "after": [
@@ -622,7 +640,8 @@
     "overlap": [
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "662"
   },
   "R6-g": {
     "after": [
@@ -635,7 +654,8 @@
     ],
     "overlap": [
       "lake"
-    ]
+    ],
+    "seconds": "379"
   },
   "R6-h": {
     "after": [
@@ -645,7 +665,8 @@
     "overlap": [
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "107"
   },
   "R6-k": {
     "after": [
@@ -655,14 +676,15 @@
     "overlap": [
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "19"
   },
   "R6-processor": {
     "after": [
       "R1"
     ],
     "outputs": [],
-    "seconds": "201.40",
+    "seconds": "175",
     "exclusive": true
   },
   "R7-a": {
@@ -673,8 +695,10 @@
       "docs/compatibility/zkir-compositions.json"
     ],
     "overlap": [
+      "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "378"
   },
   "R7-b": {
     "after": [
@@ -688,7 +712,8 @@
       "cargo",
       "native-220",
       "lake"
-    ]
+    ],
+    "seconds": "6"
   },
   "R7-c": {
     "after": [
@@ -706,7 +731,8 @@
       "cargo",
       "native-220",
       "lake"
-    ]
+    ],
+    "seconds": "11"
   },
   "R7-c2": {
     "after": [
@@ -745,7 +771,7 @@
       "tests/utf8-byte-literals-evidence.json",
       "tests/zero-only-uint-codec-evidence.json"
     ],
-    "seconds": "1800 R7 group",
+    "seconds": "398",
     "overlap": [
       "tree",
       "cargo",
@@ -768,7 +794,8 @@
       "tree",
       "native-220",
       "lake"
-    ]
+    ],
+    "seconds": "216"
   },
   "R9b": {
     "after": [
@@ -846,7 +873,7 @@
       "tests/standard-helper-event-localnet-evidence.json",
       "scripts/record-pins/live-receipts.json"
     ],
-    "seconds": "5117 + 660..1380 prep",
+    "seconds": "3577",
     "port": 41944,
     "overlap": [
       "tree",
@@ -861,7 +888,7 @@
     "outputs": [
       "docs/development/coin-claims-localnet-receipt-v2.json"
     ],
-    "seconds": "977.02 coins",
+    "seconds": "1201",
     "port": 29944,
     "products": [
       "inputs.json"
@@ -877,7 +904,7 @@
       "R1"
     ],
     "outputs": [],
-    "seconds": "-",
+    "seconds": "531",
     "port": 29944,
     "products": [
       "raw-claims-localnet-receipt.json"
@@ -901,7 +928,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "557"
   },
   "R9d-Bounded": {
     "after": [
@@ -917,7 +945,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "367"
   },
   "R9d-Confidential": {
     "after": [
@@ -929,7 +958,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "349"
   },
   "R9d-Standard": {
     "after": [
@@ -941,7 +971,8 @@
     ],
     "overlap": [
       "lake"
-    ]
+    ],
+    "seconds": "3"
   },
   "R9d-Outcomes": {
     "after": [
@@ -953,7 +984,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "1308"
   },
   "R9d-Layout": {
     "after": [
@@ -968,7 +1000,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "547"
   },
   "R6-c2": {
     "after": [
@@ -985,7 +1018,8 @@
     "overlap": [
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "48"
   },
   "R6-c": {
     "after": [
@@ -999,7 +1033,8 @@
       "cargo",
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "350"
   },
   "R6-deployment": {
     "after": [
@@ -1010,7 +1045,8 @@
       "docs/development/sdk-deployment-corpus.json",
       "scripts/record-pins/sdk-deployment.json"
     ],
-    "exclusive": true
+    "exclusive": true,
+    "seconds": "51"
   },
   "R6-i0": {
     "after": [
@@ -1024,7 +1060,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "1"
   },
   "R6-records": {
     "after": [
@@ -1044,7 +1081,8 @@
       "scripts/record-pins/sdk-readbacks.json",
       "scripts/record-pins/sdk-registrations.json"
     ],
-    "exclusive": true
+    "exclusive": true,
+    "seconds": "1368"
   },
   "R6-i": {
     "after": [
@@ -1096,7 +1134,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "1793"
   },
   "R9d-Initializer": {
     "after": [
@@ -1113,7 +1152,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "518"
   },
   "R9d-Pairs": {
     "after": [
@@ -1135,7 +1175,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "608"
   },
   "R6-i5": {
     "after": [
@@ -1313,7 +1354,8 @@
       "R6-i"
     ],
     "outputs": [],
-    "light": true
+    "light": true,
+    "seconds": "683"
   },
   "R9d-deployment": {
     "after": [
@@ -1339,7 +1381,8 @@
     ],
     "products": [
       "run/records"
-    ]
+    ],
+    "seconds": "742"
   },
   "R9d-Private-claim": {
     "after": [
@@ -1423,7 +1466,8 @@
       "tree",
       "cargo",
       "lake"
-    ]
+    ],
+    "seconds": "980"
   },
   "R6-d": {
     "after": [
@@ -1434,10 +1478,12 @@
       "docs/development/mint-certified-evidence.json"
     ],
     "overlap": [
+      "tree",
       "cargo",
       "lake"
     ],
-    "compares": true
+    "compares": true,
+    "seconds": "271"
   },
   "R6-f": {
     "after": [
@@ -1561,6 +1607,7 @@
       "SDK_ARCHIVE_SHA256"
     ],
     "products": [
+      "archive/sdk.tgz",
       "archive/web",
       "archive/node_modules/@noctium/sdk/web"
     ]

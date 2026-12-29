@@ -129,92 +129,6 @@ struct Deployed {
 }
 
 impl Deployed {
-    fn new(seed: u64) -> (Self, CurrentStateContext) {
-        Self::of(versions, seed)
-    }
-
-    fn of(
-        contract: fn(VerifyingKey, &mut StdRng) -> LayoutMigration,
-        seed: u64,
-    ) -> (Self, CurrentStateContext) {
-        let mut rng = StdRng::seed_from_u64(seed);
-        let owner = SigningKey::sample(&mut rng);
-        Self::owned(contract, owner, rng)
-    }
-
-    fn owned(
-        contract: fn(VerifyingKey, &mut StdRng) -> LayoutMigration,
-        owner: SigningKey,
-        mut rng: StdRng,
-    ) -> (Self, CurrentStateContext) {
-        let migration = contract(owner.verifying_key(), &mut rng);
-        let k9 = parameters();
-        for target in [migration.prior(), migration.migration(), migration.next()] {
-            target.check_keys(&k9).unwrap();
-        }
-        let ledger = apply(
-            &LedgerState::<Db>::new("local-test"),
-            &transaction(migration.prior().deployment_intent().unwrap().clone()),
-        );
-        let deployed = Self {
-            migration,
-            ledger,
-            owner,
-            k9,
-            rng,
-        };
-        let raw = deployed.state_bytes();
-        let binding = deployed.migration.prior().deployment_binding("store");
-        let current = binding
-            .unwrap()
-            .admit_committed_state(&raw, &raw, &artifacts::digest(&raw), true)
-            .unwrap();
-        (deployed, current)
-    }
-
-    fn state_bytes(&self) -> Vec<u8> {
-        let address = parse_contract_address(self.migration.contract_address()).unwrap();
-        encode(&self.ledger.index(address).unwrap()).unwrap()
-    }
-
-    fn admitted(&self, binding: &ContractStateBinding) -> CurrentStateContext {
-        let raw = self.state_bytes();
-        binding
-            .admit_committed_state(
-                &raw,
-                binding.expected_state(),
-                &artifacts::digest(&raw),
-                false,
-            )
-            .unwrap()
-    }
-
-    fn target(&self, version: &WitnessContractTarget, name: &str) -> ContractOperationTarget {
-        version.operation(name, &self.k9, TTL).unwrap()
-    }
-
-    fn prepare(
-        &mut self,
-        target: &ContractOperationTarget,
-        current: &mut Option<CurrentStateContext>,
-        values: &[(&str, &str)],
-    ) -> Result<PreparedProof> {
-        let mut rng = StdRng::from_rng(&mut self.rng).unwrap();
-        self.migration.prepare_call(
-            target,
-            current,
-            &self.k9,
-            inputs(values),
-            &ledger::structure::INITIAL_PARAMETERS,
-            &mut rng,
-        )
-    }
-
-    fn prove(&mut self, prepared: &PreparedProof) -> ProvedIntent {
-        let prover = LocalProver::new(StdRng::from_rng(&mut self.rng).unwrap());
-        block_on(prepared.prove(&prover, &self.k9, MAX_RESPONSE, pending())).unwrap()
-    }
-
     /// Prove one call and execute it on the ledger. The private result comes back as JSON.
     fn call(
         &mut self,
@@ -235,6 +149,10 @@ impl Deployed {
         (after, serde_json::from_slice(&result).unwrap())
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn execute(&mut self, proved: &ProvedIntent) -> std::result::Result<(), Refused> {
         let now = Timestamp::from_secs(0);
         let verified = unsealed(proved)
@@ -244,6 +162,10 @@ impl Deployed {
         Ok(())
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Tests match the full typed ledger refusal by variant"
+    )]
     fn include(
         &mut self,
         verified: &VerifiedTransaction<Db>,
@@ -258,7 +180,6 @@ impl Deployed {
                 self.ledger = after;
                 Ok(Landed::Whole)
             }
-            // The guaranteed part stays on the ledger, including the replay protection.
             (after, TransactionResult::PartialSuccess(..)) => {
                 self.ledger = after;
                 Ok(Landed::InPart)
@@ -379,7 +300,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let (stored, result) = deployed.call(&old_total, &mut Some(stored), &[]);
     assert_eq!(result, serde_json::json!({"value": "300"}));
 
-    // Before the upgrade the host refuses the migration, and the ledger has no such verifier.
     let mut token = Some(copied(&stored));
     for early in [&migrate, &new_total] {
         let refused = deployed.prepare(early, &mut token, &[]);
@@ -400,7 +320,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let late_store = deployed.prepare(&store, &mut Some(copied(&stored)), &values);
     let late_store = deployed.prove(&late_store.unwrap());
 
-    // One signed update removes both old verifiers and installs the three new ones.
     let proposal = deployed.propose(&stored).unwrap();
     let summary = proposal.summary().unwrap();
     let changes = summary["verifierChanges"].as_array().unwrap();
@@ -435,7 +354,6 @@ fn stored_total_moves_to_the_new_layout_exactly_once() {
     let early = deployed.migration.propose_retirement(&upgraded, TTL);
     assert_eq!(early.err(), Some(Error::BindingMismatch));
 
-    // Version 1 is gone on the ledger, and version 2 must not read version 1 cells.
     assert!(matches!(
         deployed.execute(&late_total),
         Err(Refused::Malformed(MalformedTransaction::InvalidProof(_)))
@@ -1162,109 +1080,6 @@ fn a_contract_of_seventeen_cells_migrates_and_a_changed_root_is_refused() {
     assert_eq!(result, serde_json::json!({"first": "3", "last": "250"}));
 }
 
-struct Stored(Vec<u8>);
-
-impl client::JournalStore for Stored {
-    async fn load(
-        &self,
-        _: &str,
-    ) -> std::result::Result<client::StoredRecord, client::HostFailure> {
-        Ok(client::StoredRecord {
-            private_bytes: self.0.clone().into(),
-            revision: 2,
-        })
-    }
-
-    async fn persist(
-        &self,
-        _: &client::RecoveryRecord,
-        _: Option<u64>,
-    ) -> std::result::Result<client::StoreAcknowledgement, client::HostFailure> {
-        Err(client::HostFailure)
-    }
-
-    async fn compare_exchange(
-        &self,
-        _: &client::RecoveryRecord,
-    ) -> std::result::Result<client::CasReceipt, client::HostFailure> {
-        Err(client::HostFailure)
-    }
-}
-
-/// Reload one attempt as a new process would, in the phase its journal reached.
-fn journaled(
-    sealed: &funding::SealedTransaction,
-    state: &[u8],
-    operation: &str,
-    phase: &str,
-    commit: bool,
-) -> SubmissionAttempt {
-    let id = "a".repeat(64);
-    let policy = NetworkPolicy {
-        network_id: "local-test".into(),
-        genesis: "1".repeat(64),
-        spec_version: 3_000_000,
-        transaction_version: 4,
-        profile: crate::profile::NAME.into(),
-        max_dust: 1,
-    };
-    let bytes = encode(sealed).unwrap();
-    let bound = client::PublicTransactionReference::from_bytes(policy, &bytes, 20, state)
-        .unwrap()
-        .bound_view();
-    let context = serde_json::json!({
-        "protocolVersion": 1, "namespace": "test", "baseRevision": "r0", "attemptId": id,
-        "capabilities": [{
-            "id": "store", "namespace": "test", "keyPrefix": "cache/", "operations": [host::CAS]
-        }], "operations": [], "providers": [], "commitCapability": "store"
-    });
-    let mut runtime = host::Runtime::new(
-        serde_json::from_value(context).unwrap(),
-        &BTreeMap::new(),
-        bound.contract_address().into(),
-        operation.into(),
-    )
-    .unwrap();
-    runtime.execution_finished(true).unwrap();
-    let attempt = SubmissionAttempt::new(bound, &id, &mut runtime).unwrap();
-    let mut record: Json =
-        serde_json::from_slice(&attempt.record().private_bytes().unwrap()).unwrap();
-    record["phase"] = phase.into();
-    if commit {
-        record["cas"] = serde_json::json!({
-            "identity": record["identity"], "revision": "r1", "committed": phase != "Conflicted"
-        });
-    }
-    let store = Stored(serde_json::to_vec(&record).unwrap());
-    block_on(SubmissionAttempt::recover(&store, &id)).unwrap()
-}
-
-fn finalized(attempt: &SubmissionAttempt) -> FinalizedReceipt {
-    let transaction = attempt.transaction();
-    let policy = transaction.policy();
-    FinalizedReceipt {
-        chain: ChainIdentity {
-            network_id: policy.network_id.clone(),
-            genesis: policy.genesis.clone(),
-            spec_version: policy.spec_version,
-            transaction_version: policy.transaction_version,
-            profile: policy.profile.clone(),
-        },
-        block_hash: "2".repeat(64),
-        height: 21,
-        finalized_hash: "3".repeat(64),
-        finalized_height: 22,
-        extrinsic_hash: "4".repeat(64),
-        extrinsic_index: 2,
-        transaction_id: transaction.transaction_id().into(),
-        intent_id: transaction.intent_id().into(),
-        contract_address: transaction.contract_address().into(),
-        event: transaction.event(),
-        contract_state: transaction.expected_state().to_vec(),
-        secondary_states: BTreeMap::new(),
-    }
-}
-
 #[test]
 #[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_new_process_finishes_a_migration_interrupted_after_the_upgrade() {
@@ -1372,3 +1187,7 @@ fn a_new_process_finishes_a_migration_interrupted_after_the_upgrade() {
     let (_, result) = deployed.call(&new_total, &mut Some(migrated), &[]);
     assert_eq!(result, serde_json::json!({"value": "300"}));
 }
+
+mod deployment;
+mod journal;
+use journal::{finalized, journaled};

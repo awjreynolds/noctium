@@ -10,7 +10,7 @@ namespace OpenZeppelinPort.ConfidentialTokenMintRustDigest
 
 open Noctium Noctium.Verification NativeRelation
 open NativeRelationJson (littleEndianValue)
-open ConfidentialTokenMintRelation (Atom)
+open Noctium.Zkir (HashAtom)
 open ConfidentialTokenMintNativeMeaning (ValidDigest littleEndian preimage)
 open ConfidentialTokenMintJubjubConversion (readLimbs readLimbs_exact)
 
@@ -58,7 +58,7 @@ theorem bytesFrom_exact (v : Scalar) (width : Nat) (bound : width ≤ 32) :
     simp [h] at clean ⊢ <;> simp [clean]
 
 /-- FAB consumes the one-byte remainder first and copies it to offset 31. -/
-def hashBytes : List Atom → List Scalar → Option (List Nat)
+def hashBytes : List HashAtom → List Scalar → Option (List Nat)
   | [], [] => some []
   | .field :: rest, v :: more =>
     (hashBytes rest more).map (littleEndian v.val 32 ++ ·)
@@ -69,7 +69,7 @@ def hashBytes : List Atom → List Scalar → Option (List Nat)
     return first ++ last ++ tail
   | _, _ => none
 
-theorem hashBytes_eq (atoms : List Atom) (inputs : List Scalar) :
+theorem hashBytes_eq (atoms : List HashAtom) (inputs : List Scalar) :
     hashBytes atoms inputs = preimage atoms inputs := by
   induction atoms generalizing inputs with
   | nil => cases inputs <;> rfl
@@ -137,7 +137,7 @@ theorem outputs_injective {a b : List Nat} (ha : ValidDigest a) (hb : ValidDiges
 
 /-- Recover field operands from the un-hashed byte string, using the
 original alignment. A Bytes32 atom reverses the two output fields. -/
-def recover : List Atom → List Nat → List Scalar
+def recover : List HashAtom → List Nat → List Scalar
   | [], _ => []
   | .field :: rest, data =>
     scalar (littleEndianValue (data.take 32)) :: recover rest (data.drop 32)
@@ -148,7 +148,7 @@ def recover : List Atom → List Nat → List Scalar
 private theorem scalar_val (x : Scalar) : scalar x.val = x :=
   Fin.ext (Nat.mod_eq_of_lt x.isLt)
 
-theorem recover_exact {atoms : List Atom} {values : List Scalar} {data : List Nat}
+theorem recover_exact {atoms : List HashAtom} {values : List Scalar} {data : List Nat}
     (ok : hashBytes atoms values = some data) : recover atoms data = values := by
   rw [hashBytes_eq] at ok
   induction atoms generalizing values data with
@@ -181,7 +181,7 @@ theorem recover_exact {atoms : List Atom} {values : List Scalar} {data : List Na
 
 /-- For a fixed layout no two accepted operand sequences produce the same
 hash input. This says nothing about collisions after hashing. -/
-theorem hashBytes_injective {atoms : List Atom} {a b : List Scalar} {data : List Nat}
+theorem hashBytes_injective {atoms : List HashAtom} {a b : List Scalar} {data : List Nat}
     (left : hashBytes atoms a = some data) (right : hashBytes atoms b = some data) :
     a = b := (recover_exact left).symm.trans (recover_exact right)
 
