@@ -285,10 +285,27 @@ mod tests {
             .operations
             .insert(EntryPointBuf(b"d".to_vec()), (*op).clone());
         assert!(replacements(&wrong, &second).is_err());
-        wrong.operations = wrong
+        let mut extra = state.clone();
+        extra.operations = extra
             .operations
-            .insert(EntryPointBuf(b"a".to_vec()), (*op).clone());
-        assert_eq!(check(&wrong, &state.maintenance_authority), Err(OPERATIONS));
+            .insert(EntryPointBuf(b"d".to_vec()), (*op).clone());
+        assert_eq!(check(&extra, &state.maintenance_authority), Err(OPERATIONS));
+        for entry in [b"a", b"b", b"c"] {
+            let mut damaged = state.clone();
+            let name = EntryPointBuf(entry.to_vec());
+            damaged.operations = damaged.operations.remove(&name);
+            assert_eq!(
+                check(&damaged, &state.maintenance_authority),
+                Err(OPERATIONS)
+            );
+            let mut changed = (*state.operations.get(&name).unwrap()).clone();
+            changed.v4 = None;
+            damaged.operations = damaged.operations.insert(name, changed);
+            assert_eq!(
+                check(&damaged, &state.maintenance_authority),
+                Err(OPERATIONS)
+            );
+        }
     }
 
     #[test]
