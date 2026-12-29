@@ -95,7 +95,7 @@ CORE = [
     ("CoinRefusals", "'{key}' is not a Coin", "let some binding := state.coins.lookup key | throwErrorAt coin \"«HERE»\""),
     ("LedgerLoops", "finite range start exceeds its stop"),
     ("ConstructorLoops", "ledger iteration budget exceeded", "if state.iterations + count > limit then throwErrorAt statement \"«HERE»\""),
-    ("ConstructorLoops", "unsupported constructor operation", "| _ => throwErrorAt source \"«HERE»\""),
+    ("ConstructorLoops", "unsupported constructor operation", "| _ => throwErrorAt source \"«HERE»\"", "Frontend/Core/StatementAction"),
     ("SourceFunctions", "ledger function argument count mismatch"),
     ("NestedNominalFieldRecordSet", "nominal Field effects require a direct scalar Cell write"),
     ("RecordListHeadMaybe", "returnMaybe payload must reference a scalar binding"),

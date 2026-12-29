@@ -48,7 +48,7 @@ A circuit declares inputs and computes values. An entry selects a circuit and pe
 | [`assert known, "known must hold"`](../../contracts/EffectCallCases.lean#L48) | Function-style assertion fails. Use assert followed by a test and message. | Refused | <!-- nlstatement entryCallWithMessage -->
 | [`bump(delta)`](../../tests/ConstructorLoops.lean#L39) | Invoke a ledger function by name. Arity and parameter types must match. | After | <!-- nlstatement nlstatement_(_) -->
 | [`read total as count`](../../tests/LanguageExamples.lean#L69) | Run one ledger effect. Its state path must be valid. | After | <!-- nlstatement nlstatement_ -->
-| [`if enabled then { accumulate(second) } else { }`](../../tests/SourceFunctions.lean#L84) | Choose a block with a Boolean. Both blocks must type-check. | After | <!-- nlstatement nlstatementIf_Then{_}Else{_} -->
+| [`if enabled then { accumulate(second) } else { }`](../../tests/SourceFunctions.lean#L84) | Choose a block with a Boolean. Both blocks must type-check. The condition is always checked, also when both blocks are empty. | After | <!-- nlstatement nlstatementIf_Then{_}Else{_} -->
 
 ## Results
 

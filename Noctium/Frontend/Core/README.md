@@ -20,6 +20,9 @@ Core.lean elaborates the direct form of a contract. The expression families stan
 | `Expression/Control.lean` | Names, bindings, assertions and call commitments |
 | `Expression/ControlScope.lean` | Values bound to a name for the rest of an expression |
 | `Expression/ControlCommitment.lean` | The commitment of a call of another contract |
+| `StatementAction.lean` | A statement of an entry as a step of a constructor |
+| `Totality.lean` | The operations that cannot fail. A value with any other operation keeps its check |
+| `TotalityCases.lean` | Every constructor of an expression, sorted by whether it can fail |
 | `RuleCases.lean` | Cases for the rules of the families. Each rule must visit every operand once |
 | `Expression/Shared.lean` | Helpers that several families use |
 

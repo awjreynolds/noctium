@@ -137,7 +137,8 @@ private def checkBoolean (prepared : Prepared) (scope : Nat) (env : Environment)
   unless info.ty == .scalar .bool do throw {span, message := "helper condition requires Bool"}
 
 private def callPath (declaration : Declaration) (value : Value) : Value :=
-  mapValueOrigins s!"helper {declaration.name}" value
+  if declaration.name.startsWith "_noctium_" then value
+  else mapValueOrigins s!"helper {declaration.name}" value
 
 private structure BodyFlow where
   returns : List Value := []

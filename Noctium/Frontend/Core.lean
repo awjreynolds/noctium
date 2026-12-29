@@ -24,6 +24,8 @@ import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
 import Noctium.Frontend.Core.CallArguments
 import Noctium.Frontend.Core.LongList
+import Noctium.Frontend.Core.StatementAction
+import Noctium.Frontend.Core.Totality
 import Noctium.Frontend.Surface.Tree
 import Noctium.Wire
 import Noctium.Migration
@@ -687,18 +689,6 @@ private partial def syntaxIdentifiers : Syntax → List String
   | .node _ _ children => children.toList.flatMap syntaxIdentifiers
   | _ => []
 
-/-- A new partial scalar operation must execute even beneath a total wrapper.
-Mark every subtraction conservatively, including total native-field subtraction. -/
-private partial def hasPartialScalar (stx : Tree) : _root_.Bool :=
-  match stx.form with
-  | .number form => numberMayFail hasPartialScalar form
-  | .bytes form => bytesMayFail hasPartialScalar form
-  | .curve form => curveMayFail hasPartialScalar form
-  | .hash form => hashMayFail hasPartialScalar form
-  | .control form => controlMayFail hasPartialScalar form
-  | .aggregate form => aggregateMayFail form
-  | .unknown => Bool.false
-
 private partial def walk (scope : NameScope) (source : Tree) : CommandElabM (Reading Checked) := do
   let scope := match source.form with
     | .number (.cast ..) => scope
@@ -1314,12 +1304,15 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
-        let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar (readTree value)
         let checked ← checkedValue
           (circuitScope env nominalEnv nominalFieldEnv contractRefEnv traces)
           contractRefEnv value sourceType
         let value := checked.term
-        if retain then
+        let isUnsigned := match t with
+          | .uint _ => Bool.true
+          | _ => Bool.false
+        let earlier := env.map fun (_, _, value) => value.raw
+        if isUnsigned || !alwaysEvaluates value earlier then
           match t with
           | .bytes _ =>
             constraints := constraints.push
@@ -4187,13 +4180,13 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     nominalFieldBindings := (name, field) :: state.nominalFieldBindings
     traces := (name, trace.leaf) :: state.traces
     contractRefBindings := bindContractRef state.contractRefBindings name interface}
-  unless hasPartialScalar (readTree source) do return bound
+  if alwaysEvaluates value then return bound
+  if state.constructing then
+    throwErrorAt source "a constructor local requires a total expression"
   let guard ← match parent with
     | none => `(none)
     | some condition => `(some $condition)
-  let check ← `(Noctium.Effect.require
-    (Noctium.Expr.letE $(stringTerm name) $value (Noctium.Expr.bool Bool.true)))
-  return bound.pushEffect (← spanTerm source) guard check
+  return bound.pushEffect (← spanTerm source) guard (← evaluated value name)
 
 private def ledgerLoop? (state : EntryEffects) (statement : TSyntax `nlstatement) :
     CommandElabM (Option (Ident × Array (Nat ⊕ String) × Array (TSyntax `nlstatement))) := do
@@ -4233,39 +4226,6 @@ private def bindLedgerIteration (state : EntryEffects) (id : Ident) (item : Nat 
       nominalFieldBindings := (name, nominal) :: state.nominalFieldBindings
       contractRefBindings := bindContractRef state.contractRefBindings name (state.contractRefBindings.lookup field)
       traces := (name, trace) :: state.traces}
-
-private def constructorStatementAction (source : Syntax) (term guard : TSyntax `term) :
-    CommandElabM (TSyntax `term) := do
-  match term with
-  | `(Noctium.Effect.counterAdjust $name (([] : List Noctium.PathKey) : List Noctium.PathKey)
-      Bool.false $amount) =>
-    `(Noctium.ConstructorAction.counterIncrement
-      (Noctium.ConstructorCounterIncrement.mk $name $amount $guard))
-  | `(Noctium.Effect.writeMap $name $kt $vt $key $value) =>
-    `(Noctium.ConstructorAction.mapInsert
-      (Noctium.ConstructorOrderedMapInsert.mk $name (Noctium.PathKey.mk $kt $key) $vt $value $guard))
-  | `(Noctium.Effect.merkleTreeInsertHashIndex $name $hash $index) => do
-    let `(none) := guard |
-      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
-    `(Noctium.ConstructorAction.merkleInsert $name $hash (some $index))
-  | `(Noctium.Effect.merkleTreeInsertHash $name $hash) => do
-    let `(none) := guard |
-      throwErrorAt source "conditional constructor Merkle inserts are unsupported"
-    `(Noctium.ConstructorAction.merkleInsert $name $hash none)
-  | `(Noctium.Effect.listPushFront $_ $_ $_ $_)
-  | `(Noctium.Effect.counterAdjust $_ $_ Bool.true $_)
-  | `(Noctium.Effect.counterRead $_ $_ $_)
-  | `(Noctium.Effect.counterReset $_ $_)
-  | `(Noctium.Effect.require $_)
-  | `(Noctium.Effect.readCell $_ $_ $_)
-  | `(Noctium.Effect.readMap $_ $_ $_ $_ $_)
-  | `(Noctium.Effect.readMember $_ $_ $_ $_ $_)
-  | `(Noctium.Effect.memberPath $_ $_ $_)
-  | `(Noctium.Effect.removePath $_ $_)
-  | `(Noctium.Effect.setInsert $_ $_)
-  | `(Noctium.Effect.emptyMapPath $_ $_) =>
-    `(Noctium.ConstructorAction.step $term $guard)
-  | _ => throwErrorAt source "unsupported constructor operation"
 
 private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term))
     (statement : TSyntax `nlstatement) (destination : Option Ident) (path : Ident)
@@ -4377,8 +4337,6 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       unless word.getId == `call do throwErrorAt word "expected call"
       state ← elaborateCall state parent statement none path (.record fields.getElems)
     | `(nlstatement| let $id:ident := $value:nlexpr) =>
-      if state.constructing && hasPartialScalar (readTree value) then
-        throwErrorAt value "a constructor local requires a total expression"
       state ← bindLedgerLocal state parent id value
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions value.raw).toArray}
     | `(nlstatement| $id:ident($args:ident,*)) =>
@@ -4438,6 +4396,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       let elsePath : Option (TSyntax `term) := some (←
         `(Noctium.GuardedExpression.activityGuardWithin
           $parentExpression $negated))
+      let before := state.terms.size
       let branchEnv := state.env
       let branchNominalUIntBindings := state.nominalUIntBindings
       let branchNominalFieldBindings := state.nominalFieldBindings
@@ -4483,6 +4442,14 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         contractRefBindings := branchContractRefs
         traces := branchTraces
         optionalRecordHeads := branchOptionalRecordHeads}
+      if state.terms.size == before && !alwaysEvaluates condition then
+        let guard ← match parent with
+          | none => `(none)
+          | some expression => `(some $expression)
+        let check ← evaluated condition
+        let check ← if state.constructing then constructorStatementAction statement check guard
+          else pure check
+        state := state.pushEffect (← spanTerm statement) guard check
     | _ => throwErrorAt statement "unsupported Noctium state statement"
   pure state
 

@@ -1,0 +1,128 @@
+"""Planted compiler faults: what a wrong lowering or a wrong plan would have written."""
+
+import json
+from hashlib import sha256
+
+
+def on(op, change):
+    """Change every row of one kind. None drops the row."""
+
+    def plant(rows):
+        found = []
+        for row in rows:
+            row = change(dict(row)) if row["op"] == op else row
+            found += [row] if row is not None else []
+        return found
+
+    return plant
+
+
+def swap(left, right):
+    return lambda row: {**row, left: row[right], right: row[left]}
+
+
+def private_check_lost(rows):
+    """Forget the range check of each private input."""
+    private = {row["output"] for row in rows if row["op"] == "private_input"}
+    return [row for row in rows if not (row["op"] == "constrain_bits" and row["val"] in private)]
+
+
+def limit_raised(rows):
+    """Let each comparison with a constant accept one more value."""
+    return on(
+        "less_than",
+        lambda row: {**row, "b": f"0x{raised(row['b'])}"} if row["b"].startswith("0x") else row,
+    )(rows)
+
+
+def raised(text):
+    value = int.from_bytes(bytes.fromhex(text[2:]), "little") + 1
+    return value.to_bytes((value.bit_length() + 7) // 8, "little").hex()
+
+
+def on_step(names, change):
+    """Change plan operations, also behind a guard."""
+
+    def plant(steps):
+        found = []
+        for step in steps:
+            if step["op"] == "guarded" and step["operation"]["op"] in names:
+                found.append({**step, "operation": change(dict(step["operation"]))})
+            else:
+                found.append(change(dict(step)) if step["op"] in names else step)
+        return found
+
+    return plant
+
+
+CIRCUIT = {
+    "comparison-swapped": on("less_than", swap("a", "b")),
+    "select-swapped": on("cond_select", swap("a", "b")),
+    "sum-doubles-left": on("add", lambda row: {**row, "b": row["a"]}),
+    "product-is-sum": on("mul", lambda row: {**row, "op": "add"}),
+    "negation-lost": on(
+        "neg", lambda row: {"op": "copy", "val": row["a"], "output": row["output"]}
+    ),
+    "assert-lost": on("assert", lambda row: None),
+    "equality-lost": on("constrain_eq", lambda row: None),
+    "range-one-bit-wide": on("constrain_bits", lambda row: {**row, "bits": row["bits"] + 1}),
+    "private-range-lost": private_check_lost,
+    "boolean-check-lost": on("constrain_to_boolean", lambda row: None),
+    "limit-raised": limit_raised,
+    "and-is-or": on("and", lambda row: {**row, "op": "or"}),
+    "not-lost": on("not", lambda row: {"op": "copy", "val": row["a"], "output": row["output"]}),
+    "byte-order-kept": on(
+        "reverse", lambda row: {"op": "copy", "val": row["bytes"], "output": row["output"]}
+    ),
+    "join-swapped": on("concat", lambda row: {**row, "inputs": row["inputs"][::-1]}),
+    "byte-index-next": on("nth", lambda row: {**row, "index": max(row["index"] - 1, 0)}),
+    "guard-of-instructions-lost": on("impact", lambda row: {**row, "guard": "0x01"}),
+    "guard-of-read-lost": on("public_input", lambda row: {**row, "guard": None}),
+}
+PLAN = {
+    "add-is-subtract": on_step(("addImmediate",), lambda step: {**step, "op": "subImmediate"}),
+    "write-not-stored": on_step(("push",), lambda step: {**step, "storage": False}),
+    "insert-depth": on_step(("insert",), lambda step: {**step, "n": 1}),
+    "remove-is-emptiness-of-other-slot": on_step(("mapRemove",), lambda step: {**step, "slot": 0}),
+    "raise-is-lower": on_step(("counterRaiseTo",), lambda step: {**step, "op": "counterLowerTo"}),
+}
+FAULTS = [*CIRCUIT, *PLAN]
+
+
+def plant(name, artifacts):
+    """Write the fault into every file of a compiled contract. Return whether a file changed."""
+    metadata = artifacts / "noctium.json"
+    record = json.loads(metadata.read_text())
+    changed = False
+    for contract in record["contracts"]:
+        for entry in contract["entrypoints"]:
+            circuit, plan = (
+                artifacts / entry["nativeCircuitFile"],
+                artifacts / entry["nativePlanFile"],
+            )
+            path, key, table = (
+                (circuit, "instructions", CIRCUIT)
+                if name in CIRCUIT
+                else (plan, "operations", PLAN)
+            )
+            content = json.loads(path.read_text())
+            rows = table[name](content[key])
+            changed |= rows != content[key]
+            content[key] = rows
+            path.write_text(json.dumps(content))
+            entry["nativeCircuitSha256"] = sha256(circuit.read_bytes()).hexdigest()
+            entry["nativePlanSha256"] = sha256(plan.read_bytes()).hexdigest()
+            rebind(artifacts / f"{contract['name']}.{entry['name']}.witness.control.json", circuit)
+    metadata.write_text(json.dumps(record))
+    return changed
+
+
+def rebind(control, circuit):
+    """The control file repeats the circuit, as the compiler would have written it."""
+    if not control.exists():
+        return
+    content = json.loads(control.read_text())
+    binding = json.loads(content["binding"])
+    binding["nativeRelation"] = json.loads(circuit.read_text())
+    content["binding"] = json.dumps(binding)
+    control.write_text(json.dumps(content))

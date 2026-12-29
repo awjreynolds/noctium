@@ -1142,7 +1142,7 @@ private partial def lowerReadableStatement (programName path : String)
     let arm : Lowered := {
       type := .unit
       term := .unit
-      before := [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
+      before := conditionValue.before ++ [.branch (.at span conditionValue.term) yesBody.statements noBody.statements]
       signatures := noBody.witnesses}
     -- Keep the continuation outside the branch so subsequent effects lower once.
     let (term, lowered) ← (lowerConditionalArm statement programName body.env arm).run {
@@ -1156,7 +1156,7 @@ private partial def lowerReadableStatement (programName path : String)
       logicalAliases := body.logicalAliases
       scopeBindings := body.scopeBindings
       shapeOnlyRefs := body.shapeOnlyRefs
-      statements := body.statements ++ conditionValue.before ++ [.evaluate term]
+      statements := body.statements ++ [.evaluate term]
       helperProgram := lowered.iterationProgram}
   | `(noctium_witness_statement| for $index:ident in $start:noctium_range_bound ..<
       $stop:noctium_range_bound do $nested:noctium_witness_statement* end) => do

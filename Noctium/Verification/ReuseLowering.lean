@@ -130,7 +130,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
   case case113 =>
     simp only [lowerBytes]
     refine Keeps.bind (by assumption) fun operand => ?_
-    refine Keeps.bind (Keeps.mapTexts fun value member => (keeps_copy value).weaken ?_) fun _ =>
+    refine Keeps.bind (Keeps.mapTexts fun value member => (keeps_copyByteOperand value).weaken ?_) fun _ =>
       by keep
     held_names
   case case98 | case99 | case100 => (simp only [lowerFabHashFields, *]; keep)
