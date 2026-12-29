@@ -5,6 +5,7 @@ import runpy
 import sys
 
 VERIFIER = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
+PARTS = runpy.run_path(str(Path(__file__).with_name("divided_inputs.py")))
 MODEL = VERIFIER["MODEL"]
 SCOPE = "scalar-source-reconstruction"
 OPERATION = "TypedWitness.ScalarWitness.claim"
@@ -37,6 +38,7 @@ FRAME_SHA256 = "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad
 
 
 def check_inputs(root):
+    PARTS["check_parts"](root, SUPPORT)
     for path, digest in {SOURCE: SOURCE_SHA256, FRAME: FRAME_SHA256, RETAINED: REPORT, **SUPPORT}.items():
         VERIFIER["check"](root / path, digest)
 

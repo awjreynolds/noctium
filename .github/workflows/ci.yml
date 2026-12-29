@@ -319,7 +319,7 @@ jobs:
       - name: Check all proofs and unrun files
         run: |
           lake build Proofs
-          python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,lean_imports,impact_run}.py
+          python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,lean_imports,impact_run,divided_inputs}.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs
