@@ -10,6 +10,7 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | 1. Elaborate | `modules/`, `helpers/`, `generics/`, `composite-types/`, `composite-values/` |
 | 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
 | 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/`, `compiler-core/` |
+| [Random contracts](../docs/designs/random-contracts.md) | `RandomContracts/`, `random-contracts/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | Theorem checks | [`proof-corpus/`](proof-corpus/README.md), [`operation-policy/`](operation-policy/README.md), [`operation-sequences/`](operation-sequences/README.md) |
