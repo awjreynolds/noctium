@@ -173,16 +173,9 @@ private def authorHelp (message line : String) : Option String := do
     return "Declare the name after uses above the contract, for example 'noctium_circuit request where ... end' and 'entry claim uses request where'."
   none
 
-private def readHint (message : String) (prior : List String) : Option String := do
+private def readHint (message : String) : Option String := do
   let ["unknown Noctium value ", name, ""] := message.splitOn "'" | none
-  for line in prior.reverse do
-    let code := line.trimAscii.toString
-    if code.startsWith "noctium_" then break
-    if code.startsWith "cell " || code.startsWith "sealed cell " then
-      let some cell := ((code.splitOn ":").headD "").trimAscii.toString.splitOn " " |>.getLast?
-        | continue
-      return s!"Read a cell first, for example 'read {cell} as {name}'."
-  none
+  return s!"Check the spelling and scope of '{name}'. To read a cell, write 'read CELL as {name}'."
 
 private def explainFirstError (input source output : String) : String := Id.run do
   let lines := output.splitOn "\n"
@@ -193,7 +186,6 @@ private def explainFirstError (input source output : String) : String := Id.run 
     let [row, col] := (location.drop (input.length + 1)).toString.splitOn ":" | continue
     let some number := row.toNat? | continue
     let line := sourceLines[number - 1]?.getD ""
-    let prior := sourceLines.take (number - 1)
     if message.endsWith "expected ','" then
       for (text, n) in (sourceLines.take number).zipIdx.reverse do
         let code := text.trimAsciiStart.toString
@@ -225,7 +217,7 @@ private def explainFirstError (input source output : String) : String := Id.run 
       return first ++ s!"{location}: help: {help}\n"
     if message.startsWith "unexpected " then return first
     unless (lines[index + 1]?.getD "").startsWith "help:" do
-      if let some help := readHint message prior then
+      if let some help := readHint message then
         return first ++ s!"help: {help}\n"
     return output
   return output
@@ -239,8 +231,14 @@ private def process (install : Option Installation) (opts : Options) (compiling 
   | .ok profile => pure profile
   let profileJson := (Lean.toJson profile).compress
   let profileLiteral := (Lean.toJson profileJson).compress
-  let source ← try IO.FS.readFile opts.input catch _ =>
-    return ← error s!"cannot read source '{opts.input}'"
+  let unreadable := fun (reason : String) => error s!"cannot read source '{opts.input}': {reason}. Choose a readable UTF-8 Lean file."
+  let bytes ← try IO.FS.readBinFile opts.input catch e =>
+    return ← unreadable (match e with
+      | .noFileOrDirectory .. => "file not found"
+      | .permissionDenied .. => "permission denied"
+      | .inappropriateType .. => "expected a regular file"
+      | _ => "read failed")
+  let some source := String.fromUTF8? bytes | return ← unreadable "invalid UTF-8"
   if source.trimAscii.toString.startsWith "module" then
     return ← error "Lean module-mode files are not part of the current Noctium source surface"
   -- Lean accepts a filename with --stdin. This keeps module identity and source diagnostics,
@@ -255,7 +253,7 @@ private def process (install : Option Installation) (opts : Options) (compiling 
   (← IO.getStderr).putStr result.stderr
   if result.exitCode > 1 then
     return ← error (s!"Lean stopped with exit code {result.exitCode} in '{opts.input}'. " ++
-      "Check the macros and commands that this source defines")
+      "Check the Lean toolchain and system resource logs.")
   return result.exitCode
 
 private def newUsage := "Usage: noctium new <project>\nCreate a SharedPrice project in a new directory. Use an uppercase initial and ASCII letters or digits."
