@@ -35,6 +35,18 @@ def save(path, value):
     path.write_bytes(encode(value))
 
 
+def constructor_record(program, plan, config):
+    request = {"plan": plan, "arguments": config["state"],
+               "root": config["inputs"]["root"], "campaign": config["inputs"]["campaign"]}
+    result = subprocess.run([str(program)], input=encode(request), stdout=subprocess.PIPE, check=True)
+    return {"constructorArguments": request["arguments"], "initialization": json.loads(result.stdout)}
+
+
+def check_initialization(record, initialization):
+    if encode(record["initialization"]) != encode(initialization):
+        raise ValueError("deployment initialization differs from evaluated constructor")
+
+
 def git(checkout, *arguments):
     return subprocess.run(["git", *arguments], cwd=checkout, capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -101,17 +113,22 @@ class Run:
         subprocess.run(["node", "scripts/zkir/claim-config.mjs", str(self.root / "private/synthetic-claim.json")],
                        cwd=self.checkout, check=True)
 
-    def initialization(self, authority):
+    def constructor(self, authority):
         config = load(self.root / "private/synthetic-claim.json")
         name = "PrivateClaim.claim.impact.json"
         raw = (self.options.candidate / "artifacts" / name).read_bytes()
         if hashlib.sha256(raw).hexdigest() != authority["record"]["artifacts"][name]:
             sys.exit("claim constructor plan differs from the authority")
-        request = {"plan": json.loads(raw), "arguments": config["state"],
-                   "root": config["inputs"]["root"], "campaign": config["inputs"]["campaign"]}
-        result = subprocess.run([str(self.initializer)], input=encode(request),
-                                stdout=subprocess.PIPE, check=True)
-        return json.loads(result.stdout)
+        return constructor_record(self.initializer, json.loads(raw), config)
+
+    def check_constructor(self):
+        raw = (self.options.authority / "authority.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != self.options.authority_sha256:
+            sys.exit("unreviewed claim authority")
+        expected = self.constructor(json.loads(raw))
+        if encode(load(self.public / "constructor.json")) != encode(expected):
+            raise ValueError("claim constructor record changed")
+        check_initialization(expected, load(self.specification)["initialization"])
 
     def specify(self, endpoint):
         """Write the specification with the finalized parameters of this node."""
@@ -122,11 +139,13 @@ class Run:
         if hashlib.sha256(raw).hexdigest() != self.options.authority_sha256:
             sys.exit("unreviewed claim authority")
         authority = json.loads(raw)
+        constructor = self.constructor(authority)
+        save(self.public / "constructor.json", constructor)
         spec = {
             "schemaVersion": 1, "guaranteeVersion": "PrivateClaimDeploymentIdentity/v1",
             "authoritySha256": self.options.authority_sha256,
             "sourceCommit": authority["build"]["sourceCommit"], "sourceTree": authority["build"]["sourceTree"],
-            "entrypoint": "claim", "initialization": self.initialization(authority),
+            "entrypoint": "claim", "initialization": constructor["initialization"],
             "policy": {"networkId": "undeployed", "genesis": chain["GENESIS"], "specVersion": chain["SPEC_VERSION"],
                        "transactionVersion": chain["TRANSACTION_VERSION"], "profile": target.name,
                        "maxDust": 10 ** 22},
@@ -183,6 +202,7 @@ class Run:
     def first(self, endpoint):
         """Everything that needs the first node: it cannot be started again."""
         self.specify(endpoint)
+        self.check_constructor()
         self.controller("build", "material", "--ledger-parameters", self.public / "ledger.params")
         self.controller("execute", "execution", *self.material(), "--endpoint", endpoint,
                         "--private-config", self.root / "private/synthetic-claim.json",
@@ -246,6 +266,7 @@ class Run:
         archive = self.root / "ledger.archive"
         saved = self.ledger("first", "save", str(archive))
         self.ledger("second", "restore", str(archive), saved["archiveSha256"])
+        self.check_constructor()
         report = self.public / "database-archive.json"
         save(report, {"schemaVersion": 1, "archiveSha256": saved["archiveSha256"],
                       "archiveBytes": saved["archiveBytes"],
@@ -253,13 +274,15 @@ class Run:
         records = self.root / "records"
         save(records / "private-claim-current.json", self.current())
         save(records / "private-claim-restored.json", self.restored(saved))
-        committed = [*sorted(records.iterdir()), self.specification, self.toolchain,
+        committed = [*sorted(records.iterdir()), self.specification, self.toolchain, self.public / "constructor.json",
                      self.root / "execution/deployment.json", self.root / "audit/audit.json"]
         paths = subprocess.run([sys.executable, "-B", str(self.options.helpers / "machine-paths.py"), str(self.root),
                                 *map(str, committed)], capture_output=True, text=True, check=False)
         print(paths.stdout, end="")
         if paths.returncode:
             sys.exit("a file for Git holds a path of this machine")
+        print("DRIVER_PIN", digest(HERE))
+        print("CONSTRUCTOR_PIN", digest(self.public / "constructor.json"))
         print("SPEC_PIN", digest(self.specification))
         print("HELPER_PIN", self.helper_pin())
         print("SOURCE_PROVENANCE_PIN", digest(self.public / "helper-source-commit.json"))
