@@ -112,6 +112,25 @@ theorem run_ok {entry : Entrypoint} {inputs outputs : EvalEnv}
   cases made
   exact ⟨value, evaluated, rfl⟩
 
+theorem run_named {entry : Entrypoint} {inputs : EvalEnv} {result : EvalEnv × LedgerState}
+    (ran : entry.run ctx inputs state = .ok result) :
+    uniqueNames (inputs.map Prod.fst) = true ∧
+      ∀ item ∈ inputs, entry.circuit.inputs.any (·.name == item.1) = true := by
+  unfold Entrypoint.run at ran
+  split at ran <;> first | contradiction | skip
+  obtain ⟨_, ran, _⟩ := bind_ok.mp ran
+  unfold Circuit.run at ran
+  dsimp only at ran
+  split at ran <;> first | contradiction | skip
+  split at ran <;> first | contradiction | skip
+  rename_i unique
+  obtain ⟨_, declared, _⟩ := bind_ok.mp ran
+  refine ⟨by simpa using unique, walked (fun item result step => ?_) declared⟩
+  split at step <;> first | (cases step; done) | skip
+  rename_i known
+  cases step
+  exact ⟨by simpa using known, rfl⟩
+
 theorem run_unguarded {effects : List Effect} :
     runEffectsWithGuardsAndEnv ctx effects [] env state =
       runEffectsWithGuardsAndEnv ctx effects (effects.map fun _ => none) env state := by
@@ -162,19 +181,11 @@ private theorem folds : ∃ step : EvalEnv → LedgerState → Effect → Option
     change Except.bind (runEffectWithEnv ctx effect env state) (fun (a, b) => .ok (a, b)) = _
     cases runEffectWithEnv ctx effect env state <;> rfl
 
-theorem run_cons {effect : Effect} {effects : List Effect} {guard : Option (Expr .bool)}
-    {guards : List (Option (Expr .bool))}
-    (ran : runEffectsWithGuardsAndEnv ctx (effect :: effects) (guard :: guards) env state =
-      .ok (next, after)) :
-    ∃ middle later, runEffectsWithGuardsAndEnv ctx [effect] [guard] env state =
-        .ok (middle, later) ∧
-      runEffectsWithGuardsAndEnv ctx effects guards middle later = .ok (next, after) := by
-  have long : guards.length = effects.length := by
-    simp only [runEffectsWithGuardsAndEnv] at ran
-    by_cases long : guards.length = effects.length
-    · exact long
-    · simp [long] at ran
-      cases ran
+theorem run_step {effect : Effect} {effects : List Effect} {guard : Option (Expr .bool)}
+    {guards : List (Option (Expr .bool))} (long : guards.length = effects.length) :
+    runEffectsWithGuardsAndEnv ctx (effect :: effects) (guard :: guards) env state = (do
+      let frame ← runEffectsWithGuardsAndEnv ctx [effect] [guard] env state
+      runEffectsWithGuardsAndEnv ctx effects guards frame.1 frame.2) := by
   obtain ⟨step, plain, folds⟩ := folds (ctx := ctx)
   have same (effects : List Effect) (guards : List (Option (Expr .bool))) (env state)
       (long : guards.length = effects.length) :
@@ -183,7 +194,7 @@ theorem run_cons {effect : Effect} {effects : List Effect} {guard : Option (Expr
     rw [folds _ _ _ _ long]
     split <;> first | rfl | skip
     rename_i none
-    clear ran folds
+    clear folds
     induction effects generalizing guards env state with
     | nil => rfl
     | cons effect effects ih =>
@@ -199,14 +210,28 @@ theorem run_cons {effect : Effect} {effects : List Effect} {guard : Option (Expr
         funext frame
         rw [ih _ _ _ (Nat.succ.inj long) none]
         exact (fold_later _ _ _ 0 _).symm
-  rw [same _ _ _ _ (by simp [long]), List.zipIdx_cons, fold, List.foldlM_cons] at ran
+  rw [same _ _ _ _ (by simp [long]), same _ _ _ _ rfl, List.zipIdx_cons]
+  simp only [fold, List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil, bind_pure]
+  congr 1
+  funext frame
+  rw [same _ _ _ _ long]
+  exact fold_later guard guards effects 0 frame
+
+theorem run_cons {effect : Effect} {effects : List Effect} {guard : Option (Expr .bool)}
+    {guards : List (Option (Expr .bool))}
+    (ran : runEffectsWithGuardsAndEnv ctx (effect :: effects) (guard :: guards) env state =
+      .ok (next, after)) :
+    ∃ middle later, runEffectsWithGuardsAndEnv ctx [effect] [guard] env state =
+        .ok (middle, later) ∧
+      runEffectsWithGuardsAndEnv ctx effects guards middle later = .ok (next, after) := by
+  have long : guards.length = effects.length := by
+    simp only [runEffectsWithGuardsAndEnv] at ran
+    by_cases long : guards.length = effects.length
+    · exact long
+    · simp [long] at ran
+      cases ran
+  rw [run_step long] at ran
   obtain ⟨⟨middle, later⟩, first, rest⟩ := bind_ok.mp ran
-  refine ⟨middle, later, ?_, ?_⟩
-  · rw [same _ _ _ _ rfl]
-    simp only [fold, List.zipIdx_cons, List.zipIdx_nil, List.foldlM_cons, List.foldlM_nil,
-      bind_pure]
-    exact first
-  · rw [same _ _ _ _ long, ← fold_later guard guards effects 0]
-    exact rest
+  exact ⟨middle, later, first, rest⟩
 
 end Noctium.Verification.Entry

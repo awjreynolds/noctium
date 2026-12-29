@@ -141,10 +141,27 @@ def shape (type : Lean.Expr) : String :=
     else if right.isConstOf ``Bool.true || right.isConstOf ``Bool.false then "" else "_bound"
   | none => if type.isAppOf ``Fits then "_fits" else "_bound"
 
+def mergeResult? (fact : Name) : OpenM Bool := do
+  let some (_, call, _) := (← typeOf? fact).bind (·.eq?) | return false
+  let known ← inGoal do
+    for other in ← getLCtx do
+      if other.userName == fact || other.isImplementationDetail then continue
+      let some (_, left, right) := (← instantiateMVars other.type).eq? | continue
+      if right.isAppOf ``Except.ok && (← withReducible (isDefEq left call)) then
+        return some (← Term.exprToSyntax other.toExpr)
+    return none
+  let some known := known | return false
+  let target := mkIdent fact
+  evalTactic (← `(tactic|
+    replace $target:ident := Except.ok.inj (Eq.trans (Eq.symm $known) $target)))
+  substitute? fact (← (← read).temporary.get)
+
 def keep (fact : Name) (base : String) : OpenM Unit := do
   let some type ← typeOf? fact | return
   let ending := shape type
   let base ← if ending == "_map" then pure (← read).store else pure base
+  if ending == "_hash" then
+    if ← mergeResult? fact then return
   let name ← fresh (base ++ ending)
   let stored := ending == "_stored" || ending == "_absent" || ending == "_map"
   tidy fact stored
