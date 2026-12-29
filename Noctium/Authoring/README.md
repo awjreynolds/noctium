@@ -5,7 +5,6 @@ Authoring.lean elaborates the readable form of a contract. The expression famili
 | File | Subject |
 | --- | --- |
 | `../Authoring.lean` | Statements, declarations and the expressions that no family file holds |
-| `ScanCases.lean` | Check shape and witness scans against stored children |
 | `Expression/Number.lean` | Numbers and Booleans |
 | `Expression/NumberJoin.lean` | Equality, selection and conditionals of numbers |
 | `Expression/Bytes.lean` | Byte strings: length, joins, conversions, encoding |
