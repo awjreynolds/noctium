@@ -180,12 +180,41 @@ invariant, shortened public calls and separate counterexample replay outcome.
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
 - `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
+- `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
 - `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
 - `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: disclosure to one reader, with its proof
 - `AggregateSerialization.lean`, `ScalarSerialization.lean`, `ScalarCellTranscript.lean`: how values become bytes and ledger data
 - `openzeppelin/`, `midnight/`: contracts after OpenZeppelin and Midnight
+
+## The rules of EitherKey
+
+An emergency stop with two recovery codes.
+
+1. The contract stores only the fingerprints (hashes) of code A and code B, and whether it is stopped. It starts running. The two fingerprints never change.
+2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.
+3. A successful stop stops the contract, answers "true" and changes nothing else. A second stop is refused. A refused call changes nothing in the contract.
+4. What the contract reads and writes in public during a successful stop does not depend on which of the two codes was used.
+5. Nobody can change or replace the installed contract. There is no key for it.
+
+What carries each sentence:
+
+| Rule | Carried by |
+| --- | --- |
+| 1. Stores only these three | Proof about the contract source |
+| 1. Starts running | Proof about the constructor in the source. The first state on a network is read back, not proved |
+| 1. The fingerprints never change | Proof about the exact circuit file: no successful stop changes them |
+| 2. One action | Proof about the source. The installed operations are read back from the network |
+| 2. Allowed exactly when; either code; no matter who | Proofs about the source and about the circuit file. The sender does not occur in them |
+| 3. A successful stop; a second stop | Proofs about the source and about the circuit file |
+| 3. A refused call changes nothing | Proof about the source. The circuit proof speaks only of successful stops |
+| 4. | Proof about the circuit file |
+| 5. | Read back from the network, not proved |
+
+The proofs use our [model of Midnight](../docs/trust.md). They are in [`EitherKeyProof.lean`](../proofs/EitherKeyProof.lean). The formal rule 4 [was changed](../proofs/README.md) after the contract was written. [The network check](../scripts/proofs/replay-either-key-localnet.sh) refuses a deployment that has a maintenance key.
+
+Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. Every code with one of the two fingerprints works. A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 
 ## Read another example
 

@@ -343,6 +343,10 @@ class UnrunLeanTests(unittest.TestCase):
         graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
         compiled = {source for _, source in check.jobs_for(sorted(check.every(graph)), graph)}
         self.assertEqual(compiled & check.LOCAL.keys(), set())
+        proofs = {name for name in graph if name.startswith("proofs/")}
+        self.assertEqual(set(check.hosted_proofs(check.ROOT)), proofs - check.LOCAL.keys())
+        target = (check.ROOT / "scripts/proofs/check-lake-target.py").read_text()
+        self.assertIn('proofs = runner["hosted_proofs"](root)', target)
 
     def test_the_check_stops_when_a_prepared_file_has_no_job(self):
         lost = {"tests/EffectCallInventory.lean": ("ci:gone", None)}

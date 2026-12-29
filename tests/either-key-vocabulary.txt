@@ -1392,7 +1392,7 @@ proofs.EffectCallRows Noctium.EffectCall.unsharedRows 16670015649903785960
 proofs.EitherKeyRules EitherKeyRules.Bytes32 2833408724244004019
 proofs.EitherKeyRules EitherKeyRules.Bytes32.bytes 6578610807196725305
 proofs.EitherKeyRules EitherKeyRules.Bytes32.value 3392233869405643181
-proofs.EitherKeyRules EitherKeyRules.CircuitRules 10963127070078688654
+proofs.EitherKeyRules EitherKeyRules.CircuitRules 17150446459465362830
 proofs.EitherKeyRules EitherKeyRules.CodeHash 9012735938815932180
 proofs.EitherKeyRules EitherKeyRules.EveryOpeningCodeRuns 13217501182471818998
 proofs.EitherKeyRules EitherKeyRules.EveryRunHasOpeningCode 16075427358181340420
@@ -1419,7 +1419,7 @@ proofs.EitherKeyRules EitherKeyRules.Switch.first 8818919218887682545
 proofs.EitherKeyRules EitherKeyRules.Switch.stop 11610374040897701244
 proofs.EitherKeyRules EitherKeyRules.Switch.stopped 18210579058643869293
 proofs.EitherKeyRules EitherKeyRules.View 2212048634676001117
-proofs.EitherKeyRules EitherKeyRules.ViewDependsOnStateAlone 13610204439412205026
+proofs.EitherKeyRules EitherKeyRules.ViewDependsOnStateForEachHash 4057378251153218506
 proofs.EitherKeyRules EitherKeyRules.arguments 17474578175048505950
 proofs.EitherKeyRules EitherKeyRules.bytesCell 9056928484536167448
 proofs.EitherKeyRules EitherKeyRules.context 11281472350069808925

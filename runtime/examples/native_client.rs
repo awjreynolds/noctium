@@ -56,6 +56,7 @@ struct Configuration {
     sequence: bool,
     #[serde(default)]
     additional_bundles: Vec<BundlePath>,
+    either_key: Option<Json>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -144,8 +145,12 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
     )?;
     Ok(runtime)
 }
+#[path = "native_client/either_key.rs"]
+mod either_key;
 #[path = "../src/bin/noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "native_client/race.rs"]
+mod race;
 type Fields = BTreeMap<String, Json>;
 
 #[derive(Deserialize)]
@@ -426,7 +431,7 @@ async fn run(configuration: Configuration) -> Result<()> {
         .await
         .map(|_| ());
     }
-    let seed = match configuration.seed {
+    let seed = match &configuration.seed {
         Seed::PublicDevelopmentGenesis => {
             ensure!(
                 configuration.policy.genesis == DEVELOPMENT_GENESIS,
@@ -437,7 +442,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             value
         }
         Seed::File { path } => {
-            let value = read(&path, 32)?;
+            let value = read(path, 32)?;
             ensure!(
                 matches!(value.len(), 16 | 32),
                 "seed file must contain 16 or 32 raw bytes"
@@ -449,13 +454,18 @@ async fn run(configuration: Configuration) -> Result<()> {
     drop(seed);
     let snapshot = node.sync()?;
     let cache = ProofCache::new(
-        configuration.parameter_cache,
+        configuration.parameter_cache.clone(),
         reqwest::Url::parse(&configuration.parameter_source)?,
     )?;
     let material = cache.dust().await?;
     let dust_srs = cache.parameters(material.k()).await?;
     let bundle = artifacts::verify(&configuration.bundle, Some(&configuration.manifest_sha256))?;
 
+    let audit = configuration
+        .either_key
+        .as_ref()
+        .map(|expected| either_key::Audit::new(expected, &bundle))
+        .transpose()?;
     let private = read(&configuration.private_config, 1_048_576)?;
     let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
@@ -530,8 +540,9 @@ async fn run(configuration: Configuration) -> Result<()> {
             &base,
             writes,
         )?;
+        let observed = audit.as_ref().map(|_| bound.clone());
         let attempt = SubmissionAttempt::new(bound, &id, &mut runtime)?;
-        finish(
+        let current = finish(
             attempt,
             runtime,
             &node,
@@ -540,7 +551,11 @@ async fn run(configuration: Configuration) -> Result<()> {
             target,
             lose_reply,
         )
-        .await
+        .await?;
+        if let (Some(check), Some(transaction)) = (&audit, observed) {
+            check.observe(&node, &transaction)?;
+        }
+        Ok(current)
     };
     if !configuration.sequence {
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
@@ -592,7 +607,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     } = serde_json::from_slice(&private)?;
     ensure!(!steps.is_empty(), "empty localnet sequence");
     let mut bundles = vec![bundle];
-    for extra in configuration.additional_bundles {
+    for extra in &configuration.additional_bundles {
         bundles.push(artifacts::verify(
             &extra.bundle,
             Some(&extra.manifest_sha256),
@@ -664,6 +679,12 @@ async fn run(configuration: Configuration) -> Result<()> {
         )
         .await?;
     let mut current: Option<CurrentStateContext> = None;
+    let race = race::Race {
+        config: &configuration,
+        node: &node,
+        material: &material,
+        dust: &dust_srs,
+    };
     let mut lose_reply = true;
     for (index, step) in std::iter::once(None)
         .chain(steps.iter().map(Some))
@@ -673,6 +694,7 @@ async fn run(configuration: Configuration) -> Result<()> {
         let (plan, call_srs, rows, k, witness) = &operations[name];
         let operation = target.operation(name, call_srs, ttl)?;
         let namespace = format!("native-client-{}", &operation.contract_address()[..16]);
+        let mut competing = None;
         let mut measurement = None;
         let writes;
         let call;
@@ -698,6 +720,18 @@ async fn run(configuration: Configuration) -> Result<()> {
                 "call {index} starting ledger state mismatch"
             );
             let ledger = noctium_runtime::ledger_fields(plan, data)?;
+            if audit.is_some() && index == 1 {
+                competing = Some(
+                    race.prepare(
+                        operation.contract_address(),
+                        &snapshot,
+                        call_srs,
+                        &steps,
+                        ttl,
+                    )
+                    .await?,
+                );
+            }
             let prepared = operation.prepare_call_in_block(
                 &mut current,
                 call_srs,
@@ -755,6 +789,9 @@ async fn run(configuration: Configuration) -> Result<()> {
                 "private commit mismatch"
             );
         }
+        if let Some(proved) = competing {
+            race.submit(operation.contract_address(), proved).await?;
+        }
         if step.is_some() {
             lose_reply = false;
         }
@@ -781,6 +818,13 @@ fn main() {
         let path = args
             .next()
             .ok_or_else(|| anyhow!("usage: native_client HOST_CONFIG.json"))?;
+        if path == "--check-either-key" {
+            let work = args
+                .next()
+                .ok_or_else(|| anyhow!("missing offline directory"))?;
+            ensure!(args.next().is_none(), "unexpected audit argument");
+            return either_key::check(Path::new(&work));
+        }
         if path == "--project-record" {
             let directory = args
                 .next()

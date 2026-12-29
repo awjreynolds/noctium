@@ -184,6 +184,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
             "scripts/noctium-dev-env.sh": 'PATH="$ROOT/bin:$PATH"\nCARGO_TARGET_DIR=$ROOT\n',
             "scripts/proofs/mint-source-closure.sh": (
                 'work "$((NOCTIUM_PROOF_JOBS * LEAN_NUM_THREADS))" closure\n'
+                'base_lean_path=/library\n'
                 'isolated_lean() { work "$LEAN_NUM_THREADS" "$@"; }\n'),
         }.items():
             path = self.root / name
@@ -223,7 +224,8 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
                 order = [text.index(f"tests/EitherKeyBlind/{part}.lean")
                          for part in ("Kernel", "View", "Proof")]
                 self.assertEqual(order, sorted(order))
-            for name in [*local, "check-either-key-disjunction.py"]:
+            for name in [*local, "check-either-key-disjunction.py",
+                         "check-either-key-second-kernel.py"]:
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
 

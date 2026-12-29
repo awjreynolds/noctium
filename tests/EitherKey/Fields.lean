@@ -1,7 +1,6 @@
 import examples.EitherKey.Contract
 import tests.EitherKey.Attempt
-import tests.EitherKey.Control
-import tests.EitherKey.Leak
+import tests.EitherKey.Literals
 
 namespace EitherKeyFields
 
@@ -11,11 +10,15 @@ open Noctium.Verification.NativeRelation (Hash Scalar one)
 structure Build where
   contract : Noctium.Contract
   digest : String
+  proved : List UInt8
 
 def builds : List Build := [
-  ⟨EitherKey, "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"⟩,
-  ⟨EitherKeyLeak, "093636c7d7af6fd6870f855286fd00f66b935100277576ce6f78d31b959b2452"⟩,
-  ⟨EitherKeyControl, "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517"⟩]
+  ⟨EitherKey, "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
+    EitherKeyBytes.circuit⟩,
+  ⟨EitherKeyLeak, "093636c7d7af6fd6870f855286fd00f66b935100277576ce6f78d31b959b2452",
+    EitherKeyLiterals.leak⟩,
+  ⟨EitherKeyControl, "574f466425ee67e20bb0eaee0b91ea90126cfbf26a2a6806d9f07982b6432517",
+    EitherKeyLiterals.control⟩]
 
 def filled (byte : Nat) : Bytes32 := packed (List.replicate 32 byte)
 
@@ -50,6 +53,12 @@ def hexadecimal (fields : List Scalar) : List String :=
 def failure (reason : String) : IO α := throw (IO.userError reason)
 
 def expect (what : String) (holds : Bool) : IO Unit := unless holds do failure s!"{what}: failed"
+
+def sameBytes (proved emitted : List UInt8) : Except String Unit := do
+  unless proved == emitted do
+    let place := ((proved.zip emitted).takeWhile fun (left, right) => left == right).length
+    throw s!"the proved bytes differ from the emitted file at byte {place}, \
+      {proved.length} and {emitted.length} bytes"
 
 structure Comparison where
   fields : List Nat
@@ -97,6 +106,14 @@ def Build.refusals (b : Build) (start : Start) : IO Unit := do
     let name := b.contract.name
     let [call] := b.contract.entrypoints | failure "one export expected"
     let circuit ← IO.ofExcept (emitted b.contract call)
+    IO.ofExcept ((sameBytes b.proved circuit).mapError (s!"{name}: " ++ ·))
+    let shorter := circuit.dropLast
+    expect s!"{name}: the check without the last line feed"
+      (circuit.getLast? == some 10 && Noctium.EffectCall.check b.contract.state call shorter)
+    let .error reason := sameBytes shorter circuit | failure s!"{name}: a lost line feed passes"
+    unless reason == s!"the proved bytes differ from the emitted file at byte {shorter.length}, \
+        {shorter.length} and {circuit.length} bytes" do
+      failure s!"{name}: another difference, {reason}"
     let digest := Noctium.EntryPointHash.sha256Hex ⟨circuit.toArray⟩
     unless digest == b.digest do failure s!"{name}: the compiler writes another file, {digest}"
     expect s!"{name}: whole-call check" (Noctium.EffectCall.check b.contract.state call circuit)

@@ -137,6 +137,9 @@ def EveryOpeningCodeRuns (circuit : ArtifactBytes.Bytes) : Prop :=
 def EveryRunOnlyStops (circuit : ArtifactBytes.Bytes) : Prop :=
   ∀ H hash s run, Runs circuit H hash s run → run.final = machine s.stop ∧ run.returned = [one]
 
+def ViewDependsOnStateForEachHash (circuit : ArtifactBytes.Bytes) : Prop :=
+  ∀ H, ∃ view : Switch → View, ∀ hash s run, Runs circuit H hash s run → run.view = view s
+
 def ViewDependsOnStateAlone (circuit : ArtifactBytes.Bytes) : Prop :=
   ∃ view : Switch → View, ∀ H hash s run, Runs circuit H hash s run → run.view = view s
 
@@ -144,7 +147,7 @@ structure CircuitRules (circuit : ArtifactBytes.Bytes) : Prop where
   a : EveryRunHasOpeningCode circuit
   b : EveryOpeningCodeRuns circuit
   c : EveryRunOnlyStops circuit
-  d : ViewDependsOnStateAlone circuit
+  d : ViewDependsOnStateForEachHash circuit
 
 structure SourceRules (contract : Contract) : Prop where
   interface : Interface contract
@@ -171,21 +174,32 @@ theorem same_view (rule : ViewDependsOnStateAlone circuit) (one_ : Runs circuit 
   let ⟨_, fixed⟩ := rule
   (fixed _ _ _ _ one_).trans (fixed _ _ _ _ other).symm
 
-theorem exact (rules : CircuitRules circuit) : ∃ view : Switch → View, ∀ H hash s run,
-    Runs circuit H hash s run ↔ ∃ code, Opens H s code ∧
+theorem earlier_form_suffices (rule : ViewDependsOnStateAlone circuit) :
+    ViewDependsOnStateForEachHash circuit :=
+  let ⟨view, fixed⟩ := rule
+  fun H => ⟨view, fixed H⟩
+
+theorem exact_with (rules : CircuitRules circuit) {view : Switch → View}
+    (fixed : ∀ hash s run, Runs circuit H hash s run → run.view = view s) :
+    ∀ hash s run, Runs circuit H hash s run ↔ ∃ code, Opens H s code ∧
       run = ⟨secretTape code, machine s.stop, [one], view s⟩ := by
-  obtain ⟨view, fixed⟩ := rules.d
-  have shape {H hash s run} (ran : Runs circuit H hash s run) :
+  have shape {hash s run} (ran : Runs circuit H hash s run) :
       run = ⟨run.secrets, machine s.stop, [one], view s⟩ := by
     obtain ⟨final, returned⟩ := rules.c _ _ _ _ ran
-    rw [← final, ← returned, ← fixed _ _ _ _ ran]
-  refine ⟨view, fun H hash s run => ⟨fun ran => ?_, ?_⟩⟩
+    rw [← final, ← returned, ← fixed _ _ _ ran]
+  refine fun hash s run => ⟨fun ran => ?_, ?_⟩
   · obtain ⟨code, secrets, opens⟩ := rules.a _ _ _ _ ran
     exact ⟨code, opens, secrets ▸ shape ran⟩
   · rintro ⟨code, opens, rfl⟩
     obtain ⟨run, ran, secrets⟩ := rules.b H hash s code opens
     rw [← secrets, ← shape ran]
     exact ran
+
+theorem exact (rules : CircuitRules circuit) (H : CodeHash) : ∃ view : Switch → View,
+    ∀ hash s run, Runs circuit H hash s run ↔ ∃ code, Opens H s code ∧
+      run = ⟨secretTape code, machine s.stop, [one], view s⟩ :=
+  let ⟨view, fixed⟩ := rules.d H
+  ⟨view, exact_with rules fixed⟩
 
 theorem no_run_when_stopped (rules : CircuitRules circuit) (stopped : s.stopped = true) :
     ¬ Runs circuit H hash s run := fun ran => by

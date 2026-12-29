@@ -68,14 +68,16 @@ four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
   tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
 module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
-four_at_a_time module tests/EitherKey/SourcePairs.lean tests/EitherKey/EachHash.lean
+module tests/EitherKey/SourcePairs.lean
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then
   module proofs/EitherKeyKernel.lean
   module proofs/EitherKeyView.lean
   four_at_a_time module proofs/EitherKeyCircuit.lean proofs/EitherKeyReader.lean
-  check proofs/EitherKeyProof.lean
+  module proofs/EitherKeyProof.lean
+  LEAN_PATH="$scratch/oleans:$base_lean_path" \
+    python3 -B scripts/proofs/check-either-key-second-kernel.py
   module tests/EitherKeyBlind/Kernel.lean
   module tests/EitherKeyBlind/View.lean
   check tests/EitherKeyBlind/Proof.lean

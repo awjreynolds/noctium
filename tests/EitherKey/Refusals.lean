@@ -1,4 +1,3 @@
-import tests.EitherKey.EachHash
 import tests.EitherKey.Literals
 import proofs.EitherKeyKernel
 
@@ -31,8 +30,7 @@ theorem shown_run {tried : Except String Run} {extra : List Scalar}
   | ok run => exact ⟨run, rfl, of_decide_eq_true shown⟩
   | error _ => contradiction
 
-theorem leak_refuted_for_one_hash :
-    ¬ EitherKeyAddedAfterFreeze.ViewDependsOnStateForEachHash leak := by
+theorem leak_refuted : ¬ ViewDependsOnStateForEachHash leak := by
   intro rule
   obtain ⟨view, fixed⟩ := rule id
   obtain ⟨left, one_, reads⟩ := shown_run first_code_reads
@@ -40,8 +38,8 @@ theorem leak_refuted_for_one_hash :
   rw [fixed _ _ _ (attempt_runs one_), ← fixed _ _ _ (attempt_runs other), skips] at reads
   exact absurd reads (by decide)
 
-theorem leak_refuted : ¬ ViewDependsOnStateAlone leak :=
-  fun rule => leak_refuted_for_one_hash (EitherKeyAddedAfterFreeze.frozen_implies_each rule)
+theorem leak_refuted_in_the_earlier_form : ¬ ViewDependsOnStateAlone leak :=
+  fun rule => leak_refuted (earlier_form_suffices rule)
 
 theorem both_codes_open : Opens id start codeA ∧ Opens id start codeB :=
   ⟨⟨rfl, .inl rfl⟩, rfl, .inr rfl⟩
@@ -80,7 +78,7 @@ run_cmd do
     IO.FS.writeBinFile file ⟨both.toArray⟩
 
 run_cmd do
-  for root in [``leak_refuted_for_one_hash, ``leak_refuted, ``both_codes_open, ``conjunction_refused] do
+  for root in [``leak_refuted, ``leak_refuted_in_the_earlier_form, ``both_codes_open, ``conjunction_refused] do
     let used ← Lean.collectAxioms root
     Lean.logInfo m!"{root}: {used}"
     for assumed in used do

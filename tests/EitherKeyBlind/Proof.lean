@@ -11,8 +11,12 @@ theorem rules : Rules EmergencyStop BlindBytes.circuit := by
       BlindSource.source_rules.accepts _ (List.getElem_mem _)⟩
   exact ⟨BlindSource.source_rules, joined.run_has_code c, joined.code_has_run, c, d⟩
 
+theorem rules_with_the_earlier_form : Rules EmergencyStop BlindBytes.circuit ∧
+    ViewDependsOnStateAlone BlindBytes.circuit :=
+  ⟨rules, earlier_form⟩
+
 run_cmd do
-  for root in [``checked, ``decoded, ``rules] do
+  for root in [``checked, ``decoded, ``rules, ``rules_with_the_earlier_form] do
     let used ← Lean.collectAxioms root
     Lean.logInfo m!"{root}: {used}"
     for assumed in used do
