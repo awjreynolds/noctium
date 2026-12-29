@@ -356,26 +356,6 @@ private def hasFollowingShapeEqualityUse (name : String)
       aliases := aliasAfterBinding aliases id.getId.toString (Surface.readTree value)
   return _root_.Bool.false
 
-private def collectReportTexts (extract : Syntax → Option String) (stx : Syntax) :
-    List String := Id.run do
-  let mut texts := #[]
-  for node in stx.topDown do
-    if let some text := extract node then
-      texts := texts.push text
-  return texts.toList
-
-private def disclosedValues (stx : TSyntax `nlexpr) : List String :=
-  collectReportTexts (fun
-    | `(nlexpr| disclose($value)) => some (Surface.sourceText value)
-    | _ => none) stx.raw
-
-private def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
-  collectReportTexts (fun
-    | `(nlexpr| assert($condition, $_:str, $_))
-    | `(nlexpr| assert($condition, $_:str))
-    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (Surface.sourceText condition)
-    | _ => none) stx.raw
-
 private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEnv)
     (stx : Surface.Tree) (expected : Option ResultType := none)
     (allowShapeOnly : _root_.Bool := _root_.Bool.false) : ExprM Lowered := do
@@ -796,8 +776,8 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
 def collectExpressionMetadata (metadata : ObservationMetadata) (stx : TSyntax `nlexpr) :
     ObservationMetadata :=
   { metadata with
-    explicitReleases := (metadata.explicitReleases ++ disclosedValues stx).eraseDups,
-    authoredProves := (metadata.authoredProves ++ inlineAssertions stx).eraseDups }
+    explicitReleases := (metadata.explicitReleases ++ Surface.disclosedValues stx).eraseDups,
+    authoredProves := (metadata.authoredProves ++ Surface.inlineAssertions stx).eraseDups }
 
 private structure ReadableBody where
   env : SurfaceEnv := []

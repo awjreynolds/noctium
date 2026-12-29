@@ -50,4 +50,24 @@ def sourceText (source : Syntax) : String := Id.run do
     joined := piece.opens
   return text
 
+private def collectReportTexts (extract : Syntax → Option String) (stx : Syntax) :
+    List String := Id.run do
+  let mut texts := #[]
+  for node in stx.topDown do
+    if let some text := extract node then
+      texts := texts.push text
+  return texts.toList
+
+def disclosedValues (stx : TSyntax `nlexpr) : List String :=
+  collectReportTexts (fun
+    | `(nlexpr| disclose($value)) => some (sourceText value)
+    | _ => none) stx.raw
+
+def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
+  collectReportTexts (fun
+    | `(nlexpr| assert($condition, $_:str, $_))
+    | `(nlexpr| assert($condition, $_:str))
+    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (sourceText condition)
+    | _ => none) stx.raw
+
 end Noctium.Surface
