@@ -59,20 +59,13 @@ end Noctium
 
 open Lean Noctium in
 unsafe def main (args : List String) : IO Unit := do
-  let directory :: modules := args | throw (IO.userError "expected a module directory")
+  let directory :: name :: modules := args | throw (IO.userError "expected a module directory and name")
   let artifacts : NameMap ImportArtifacts := modules.foldl (init := {}) fun found name =>
     found.insert name.toName ⟨#[#[System.FilePath.mk directory / (name.replace "." "/" ++ ".olean")]]⟩
-  let mut facts := #[]
-  let mut proved := #[]
-  for name in modules do
-    let module := name.toName
-    let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
-    facts := facts.push ⟨module, env, ← IO.ofExcept (registrations env)⟩
-    proved := proved.push (name, Json.mkObj [("axioms", ← inModule env (theorems env module)),
-      ("imports", toJson (env.header.moduleNames.map Name.toString))])
-  IO.println (Json.mkObj proved.toList).compress
+  let module := name.toName
+  let env ← importModules #[`Noctium.Compiler, `Noctium.Verification, module] {} (arts := artifacts)
+  let facts : Facts := ⟨module, env, ← IO.ofExcept (registrations env)⟩
+  IO.println (Json.mkObj [("axioms", ← inModule env (theorems env module)),
+    ("imports", toJson (env.header.moduleNames.map Name.toString))]).compress
   (← IO.getStdout).flush
-  let mut evaluated := #[]
-  for row in facts do
-    evaluated := evaluated.push (row.module.toString, ← inModule row.env (values row))
-  IO.println (Json.mkObj evaluated.toList).compress
+  IO.println (← inModule env (values facts)).compress
