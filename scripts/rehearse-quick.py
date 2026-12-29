@@ -57,7 +57,8 @@ def environment(folder):
     tools = folder / "bin"
     tools.mkdir()
     for name, executable in (("python3", "python3.12"), ("bash", "bash"), ("uv", "uv"),
-                             ("node", "node"), ("npm", "npm"), ("zsh", "zsh")):
+                             ("node", "node"), ("npm", "npm"), ("zsh", "zsh"),
+                             ("lean", "lean"), ("lake", "lake")):
         (tools / name).symlink_to(Path(shutil.which(executable)).absolute())
     env = {key: value for key, value in os.environ.items()
            if key in {"HOME", "TMPDIR", "LANG", "CARGO_HOME", "RUSTUP_HOME", "USER"}}

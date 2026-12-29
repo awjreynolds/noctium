@@ -6236,12 +6236,6 @@
       "digest": "ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66"
     },
     {
-      "record": "pin:scripts/record-pins/compact-register.json#docs/compatibility/compact-feature-matrix.json@48ce67501f2d",
-      "step": "R11",
-      "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
-      "digest": "48ce67501f2dba074470b9521e087b2f267cca26a8222a3cb13855ebd58315ea"
-    },
-    {
       "record": "pin:tests/test_private_pair_finality.py#tests/PairPrivateCaller.lean@1a346aabe50c",
       "step": "R6-i0",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
