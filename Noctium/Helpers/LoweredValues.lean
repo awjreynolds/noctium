@@ -19,6 +19,7 @@ structure Lowered where
   scalar : Scalar
   components : List Scalar := []
   constraints : List (Expr .bool) := []
+  unitRules : List (Nat × String × SourceSpan) := []
   deriving Inhabited
 
 def Internal.scalarValue {ty : Ty} (value : Expr ty) : Lowered :=

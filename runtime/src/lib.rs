@@ -164,7 +164,8 @@ mod impact_widths;
 
 mod environment;
 
-pub use environment::{environment, input_fields};
+pub use environment::{OutputEvaluation, environment, input_fields};
+pub use value::unsigned::{CastRange, UnsignedUnderflow};
 
 mod preparation;
 

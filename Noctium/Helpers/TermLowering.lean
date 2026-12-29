@@ -1,3 +1,4 @@
+import Noctium.Helpers.WitnessArguments
 import Noctium.Helpers.NameResolution
 import Noctium.Helpers.ScalarOutputs
 import Noctium.Types.ValueExpressions
@@ -238,67 +239,7 @@ mutual
       let entryState ← get
       let callGuard := closeGuard entryState.types entryState.guard entryState.localBindings
       let arguments ← arguments.mapM (lowerTerm program scope env span)
-      let mut bindings := []
-      let mut constraints := arguments.flatMap (·.constraints)
-      for (argument, parameter) in arguments.zip signature.parameters do
-        let argument ← liftD (coerce span argument parameter.type)
-        if parameter.type != .unit then
-          let argumentComponents := components argument
-          if argumentComponents.isEmpty then
-            let binding ← freshTyped argument.scalar.ty
-            recordLocal binding argument.scalar
-            bindings := bindings ++ [(binding, argument.scalar)]
-          else
-            for component in argumentComponents do
-              let binding ← freshTyped component.ty
-              recordLocal binding component
-              bindings := bindings ++ [(binding, component)]
-      let leafTypes ← match signature.result with
-        | .unit => pure []
-        | .scalar type => pure [type]
-        | .composite type => do
-          let compiled ← liftD (checkedComposite program span type)
-          pure (List.replicate compiled.checked.expandedLeaves Ty.native)
-      let mut inputs := []
-      let mut leaves := []
-      for type in leafTypes do
-        let inputName ← freshTyped type
-        inputs := inputs ++ [inputName]
-        leaves := leaves ++ [⟨type, Expr.ref inputName⟩]
-        modify fun state => {state with
-          witnessInputs := state.witnessInputs ++ [{name := inputName, ty := type, visibility := .private, span}]
-          privateOrigins := state.privateOrigins ++ [(inputName,
-            if signature.operation == "private_state.read.v1" then .privateState else .provider)]}
-      if let .composite type := signature.result then
-        let compiled ← liftD (checkedComposite program span type)
-        let state ← get
-        let nativeLeaves ← liftD (leaves.mapM (nativeOfScalar span))
-        let checked ← liftD ((Types.checkNativeExpression compiled state.types
-          nativeLeaves).mapError fun message => {span, message})
-        -- Canonical input bounds apply even when the witness call is inactive.
-        modify fun state => {state with witnessConstraints := state.witnessConstraints ++ checked.constraints}
-      let state ← get
-      if state.guardActive then
-        for (inputName, type) in inputs.zip leafTypes do
-          if let .bytes length := type then
-            unless length ≤ maxByteLiteralLength do
-              liftD (fail span "byte default exceeds the materialization budget")
-          let zero := GuardedExpression.zeroValue type
-          let equal ← scalarEquality (.ref inputName) zero
-          modify fun state => {state with witnessConstraints := state.witnessConstraints ++
-            [Expr.select callGuard (.bool true) equal]}
-      let value ← match signature.result with
-        | .unit => pure unitValue
-        | .scalar _ => pure {ty := signature.result, scalar := leaves.headD ⟨.bool, .bool true⟩}
-        | .composite type => pure (aggregateValue type leaves)
-      modify fun state => {state with witnessCalls := state.witnessCalls ++ [{
-        ordinal := state.witnessCalls.length, site, name, path := state.callPath,
-        result := signature.result, inputs, effectCount := state.ledgerEffects.length,
-        guard := callGuard, guarded := state.guardActive}]}
-      let types := (← get).types
-      pure (bindings.foldr (fun (binding, component) body =>
-        sequence types binding {ty := .scalar component.ty, scalar := component} body)
-          {value with constraints})
+      lowerWitness program span site name signature entryState callGuard arguments
     | .poseidon2 domain left right =>
       let left ← lowerTerm program scope env span left
       let right ← lowerTerm program scope env span right
@@ -730,25 +671,20 @@ mutual
         let types := (← get).types
         pure (bindings.foldr (fun (name, component) body =>
           sequence types name {ty := .scalar component.ty, scalar := component} body) body)
-      | .assert condition _ =>
-        let condition ← lowerTerm program declaration.id.scope env declaration.span condition
+      | .assert source message =>
+        let condition ← lowerTerm program declaration.id.scope env declaration.span source
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
+        if let some rule := message then recordCheck conditionExpr rule
         if (← get).ledgerMode then do
           appendLedgerEffect declaration.span (.require conditionExpr)
           let body ← lowerBodyWith program declaration env rest continuation
           pure {body with constraints := []}
         else do
           let body ← lowerBodyWith program declaration env rest continuation
-          if let .composite _ := body.ty then
-            let state ← get
-            let direct := state.callPath == [declaration.id] && !state.scalarOutputs.isEmpty
-            let check := if direct then conditionExpr else Expr.eq conditionExpr (.bool true)
-            pure {body with constraints := condition.constraints ++ [check] ++ body.constraints}
-          else
-            pure {body with
-              scalar := ⟨body.scalar.ty, .assertE conditionExpr body.scalar.value⟩
-              constraints := condition.constraints ++ body.constraints}
+          let state ← get
+          pure (assertBody body condition conditionExpr message source
+            (state.callPath == [declaration.id] && !state.scalarOutputs.isEmpty))
       | .branch (.bool conditionValue) yes no => do
         let entryState ← get
         let resume : LowerEnv → LowerM Lowered := fun _ => do

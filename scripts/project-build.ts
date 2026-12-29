@@ -58,15 +58,19 @@ export function operationSizes(operations, costs, pins) {
   return sizes
 }
 
-export async function compile(project: string, work: string) {
-  const [pins, compilerDigest] = [await networkPins(), await compilerIdentity()]
+export function snapshotContract(project: string, work: string) {
   const snapshot = join(work, "source")
   const source = join(snapshot, "Contract.lean")
   mkdirSync(snapshot)
   copyFileSync(join(project, "Contract.lean"), source)
+  return source
+}
+
+export async function compile(project: string, work: string, source = snapshotContract(project, work)) {
+  const [pins, compilerDigest] = [await networkPins(), await compilerIdentity()]
   const artifacts = join(work, "compiled")
   execFileSync(cli, ["compile", "Contract.lean", ...(release ? [] : ["--target", join(root, target)]), "--output", artifacts],
-    { cwd: snapshot, stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
+    { cwd: dirname(source), stdio: "inherit", env: release ? process.env : { ...process.env, NOCTIUM_USE_LEAN_PATH: "1", LEAN_PATH: library() } })
   const metadata = join(artifacts, "noctium.json")
   function artifact(file: string) {
     if (basename(file) !== file) throw Error("invalid localnet artifact name")

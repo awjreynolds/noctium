@@ -26,20 +26,27 @@ pub(super) struct Change {
     refused: Option<bool>,
     #[serde(default)]
     duplicate: bool,
+    #[serde(default, rename = "refusalStart")]
+    refusal_start: bool,
 }
 
 impl Change {
     fn source_call(&self, original: &Call) -> Call {
         Call {
             operation: original.operation.clone(),
+            contract: original.contract.clone(),
             block_time_seconds: original.block_time_seconds,
             inputs: self.inputs.clone(),
             constructor: None,
             wallet: Fields::new(),
+            wallet_calls: vec![],
+            wallet_rule: None,
+            unchecked_wallet: false,
             wallet_after: Fields::new(),
             before: self.before.clone(),
             after: self.after.clone(),
             outputs: self.outputs.clone(),
+            invalid_point: false,
             refused: false,
             preparation_refusal: None,
             refusal_site: None,
@@ -238,6 +245,36 @@ fn as_proved(circuit: &CheckedCircuit) -> IrSource {
     open
 }
 
+const UNCONSUMED: &str = "Transcripts not fully consumed";
+
+pub(super) fn check_transcript_diagnostic() -> Result<()> {
+    let circuit = IrSource {
+        version: Default::default(),
+        inputs: vec![],
+        outputs: vec![],
+        do_communications_commitment: false,
+        instructions: Arc::new(vec![Instruction::Output { vals: vec![] }]),
+        inner_vks: vec![],
+    };
+    let preimage = ProofPreimage {
+        inputs: vec![],
+        private_transcript: vec![],
+        public_transcript_inputs: vec![Fr::from(0u64)],
+        public_transcript_outputs: vec![],
+        inner_proofs: vec![],
+        binding_input: Fr::from(0u64),
+        communications_commitment: None,
+        key_location: transient_crypto::proofs::KeyLocation("check".into()),
+    };
+    ensure!(
+        preimage
+            .check(&circuit)
+            .is_err_and(|error| error.to_string() == UNCONSUMED),
+        "Replay cannot identify unused circuit inputs. Check the installed circuit checker version."
+    );
+    Ok(())
+}
+
 impl Meter {
     fn new(circuit: &IrSource, reveal: Option<Vec<Operand>>) -> Result<Self> {
         let mut circuit = circuit.clone();
@@ -280,7 +317,7 @@ impl Meter {
                     return Ok(Some((fields, revealed)));
                 };
                 let text = error.to_string();
-                if text == "Transcripts not fully consumed" {
+                if text == UNCONSUMED {
                     break;
                 }
                 let Some((index, value)) = computed_field(&text)? else {
@@ -948,8 +985,9 @@ impl Trial<'_> {
         let Some(assignment) = self.with_inputs(change, &inputs)? else {
             return Ok(());
         };
-        let source = self.call.execution(plan, &change.inputs, &state).ok();
+        let mut source = None;
         if change.refused == Some(false) {
+            source = self.call.execution(plan, &change.inputs, &state).ok();
             let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
                 self.fault(&name, &format!("differs from the source call in {error}"));
@@ -973,7 +1011,9 @@ impl Trial<'_> {
             &before,
         )?;
         let Some(adapted) = adapted else {
-            let reason = if change.duplicate {
+            let reason = if change.refusal_start {
+                "refused starting state not judged"
+            } else if change.duplicate {
                 DUPLICATE_UNJUDGED
             } else {
                 NO_READS
@@ -999,6 +1039,9 @@ impl Trial<'_> {
     ) {
         let (statement, after) = match outcome {
             Outcome::CircuitRefuses => return,
+            Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.refusal_start => {
+                return self.keep("refused starting state not judged", name);
+            }
             Outcome::LedgerRefuses | Outcome::LedgerUnsupported if change.duplicate => {
                 return self.keep(DUPLICATE_UNJUDGED, name);
             }
@@ -1108,6 +1151,3 @@ pub(super) fn report<'a>(
     ensure!(faults == 0, "{faults} replay faults");
     Ok(())
 }
-
-#[path = "pair_statement.rs"]
-pub(super) mod pair_statement;

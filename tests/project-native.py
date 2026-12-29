@@ -13,9 +13,9 @@ HOST = TARGET / "debug/noctium-replay"
 SECRET = "3567190281"
 
 
-def check(*args, calls=None, refusal=None):
+def check(*args, calls=None, refusal=None, raw=None):
     result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True,
-                            input=json.dumps(calls) if calls is not None else None)
+                            input=json.dumps(calls) if calls is not None else raw)
     output = result.stdout + result.stderr
     if SECRET in output:
         raise AssertionError("private input reached the report")
@@ -77,12 +77,20 @@ end
     untested = check(HOST, "replay", bundle, calls=[refused])
     for operation in ("Quote.update", "Quote.verify"):
         assert f"{operation}: NOT CHECKED, no accepted call in the tests" in untested, untested
+    for changed, code, message in [
+            (wrong, "CircuitRefused", "Source accepted, circuit refused."),
+            (dict(call, refused=True), "CircuitAccepted", "Source refused, circuit accepted.")]:
+        output = check(HOST, "replay", bundle, calls=[call, changed],
+                       refusal=f"call 2 Quote.update: [{code}]")
+        assert message in output, output
     for changed, field in [
-            (dict(refused, refused=False), "refusal"), (wrong, "refusal"),
-            (dict(call, refused=True), "refusal"),
-            (dict(call, inputs=dict(seen="8")), "inputs"),
-            (dict(call, outputs=dict(quoted="7")), "outputs"),
-            (dict(call, after=dict(price="7")), "state after call"),
+            (dict(refused, refused=False), "[CircuitRefused]"),
+            (dict(refused, outputs=call["outputs"]), "[RefusedOutputs]"),
+            (dict(call, after={}), "[DecodeState]"),
+            (dict(wrong, wallet={"key": SECRET}, walletAfter={"key": SECRET}), "[CircuitRefused]"),
+            (dict(call, inputs=dict(seen="8")), "[Inputs]"),
+            (dict(call, outputs=dict(quoted="7")), "[WrongOutput]"),
+            (dict(call, after=dict(price="7")), "[WrongState]"),
             (dict(refused, after=dict(price="8")), "state after refusal")]:
         check(HOST, "replay", bundle, calls=[call, changed],
               refusal=f"call 2 Quote.update: {field}")
@@ -103,18 +111,52 @@ end
     lie = dict(names=["secret"], state=None, inputs=dict(seen="8", secret=SECRET),
                before=call["before"], after=call["after"], outputs=call["outputs"], refused=False)
     check(HOST, "replay", bundle, calls=[dict(call, changes=[lie])],
-          refusal="FAIL changed secret: differs from the source call in refusal")
+          refusal="FAIL changed secret: differs from the source call in [CircuitRefused]")
     print("PASS changed values, unchecked operations and a wrong source verdict")
     print("PASS private witness, refusal, retry, missing input, outputs, state and redaction")
-    for file, replacement in [("Quote.update.impact.json", b" "),
-                              ("Quote.update.zkir", b"{"), ("noctium.json", b"{")]:
+    for file, replacement, reason in [
+            ("Quote.update.impact.json", b" ", "plan differs from the compiler record"),
+            ("Quote.update.zkir", b"{", "circuit differs from the compiler record"),
+            ("noctium.json", b"{", "noctium.json: invalid JSON")]:
         path = bundle / file
         original = path.read_bytes()
         path.write_bytes(original + replacement)
-        check(CLI, "cost", bundle, refusal="malformed artifact or plan/circuit mismatch")
-        check(HOST, "replay", bundle, calls=[call], refusal="malformed artifact or plan/circuit mismatch")
+        check(CLI, "cost", bundle, refusal=reason)
+        check(HOST, "replay", bundle, calls=[call], refusal=reason)
         path.write_bytes(original)
-    print("PASS plan digest mismatch and malformed artifacts")
+    for suffix, role in [("impact.json", "plan"), ("zkir", "circuit")]:
+        path = bundle / f"Quote.update.{suffix}"
+        backup = path.rename(bundle / "saved")
+        check(HOST, "check-replay", bundle, refusal=f"Quote.update: {role}: missing. Recompile")
+        backup.rename(path)
+    for raw, reason in [("[", "incomplete JSON"), ("[!", "invalid JSON")]:
+        output = check(HOST, "replay", bundle, raw=raw, refusal=reason)
+        assert "Replay input at line 1, column " in output, output
+    check(HOST, "check-replay", work / "missing", refusal="noctium.json: missing")
+    for args in [("unknown",), ("check-replay", "bad"), ("cost", "--save"), ("replay", "--bad")]:
+        check(HOST, args[0], work / "missing", *args[1:], refusal="[Usage] Use check-replay")
+    for data in [{}, [{"operation": SECRET}], [dict(call, refused=SECRET)]]:
+        check(HOST, "replay", bundle, calls=data, refusal="wrong call fields or types")
+    print("PASS plan digest mismatch, malformed artifacts, options and replay input")
+
+
+def direct_check(work):
+    source = work / "Contract.lean"
+    source.write_text("""import Noctium.Frontend
+open scoped Noctium
+noctium_circuit narrow where
+  public n : UInt 16
+  let low : UInt 8 := cast(UInt 8, n)
+end
+noctium_contract Narrow where
+  entry inspect uses narrow where end
+end
+""")
+    bundle = work / "narrow"
+    check(CLI, "compile", source, "--output", bundle)
+    row = dict(operation="inspect", inputs={"n": "300"}, before={}, after={}, outputs={}, refused=True)
+    check(HOST, "replay", bundle, calls=[row], refusal="[DirectCheck]")
+    print("PASS failed cast is not an assertion refusal")
 
 
 def storage(work):
@@ -124,17 +166,20 @@ def storage(work):
         check(HOST, "check-replay", bundle)
         check(HOST, "replay", bundle, calls=[], refusal="empty replay")
         print(f"PASS replay support for {project}")
+    for source in ["ConstructorLoops", "CounterRaise", "CounterLower"]:
+        bundle = work / source
+        check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
+        check(CLI, "cost", bundle)
+        check(HOST, "check-replay", bundle)
+        check(HOST, "replay", bundle, calls=[], refusal="empty replay")
+        print(f"PASS replay support for {source}")
     supported = {
         "AggregateState": ["state composite", "operation pushFields"],
-        "ConstructorLoops": ["constructor mapInsert", "state map"],
     }
     for source, expected in [
             ("AggregateState", ["operation indexRecordPath", "operation merkleTreeInsertHash", "state merkleTree"]),
-            ("ConstructorLoops", ["constructor decrement"]),
             ("ConstructorMerkle", ["constructor merkleInsert", "state merkleTree"]),
-            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"]),
-            ("CounterRaise", ["operation counterRaiseTo"]),
-            ("CounterLower", ["operation counterLowerTo"])]:
+            ("NumberedMembers", ["state numberedSet", "operation numberedInsert"])]:
         bundle = work / source
         check(CLI, "compile", ROOT / "tests" / f"{source}.lean", "--output", bundle)
         check(CLI, "cost", bundle)
@@ -166,3 +211,4 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=scratch) as directory:
         exercise(Path(directory))
         storage(Path(directory))
+        direct_check(Path(directory))

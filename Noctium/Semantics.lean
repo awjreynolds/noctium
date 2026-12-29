@@ -10,7 +10,8 @@ def evaluationCapabilities (ctx : EvalContext) : Capabilities :=
     jubjub := true, foreignValues := true,
     foreignArithmetic := true, foreignByteConversions := true}
 
-def Circuit.run (ctx : EvalContext) (c : Circuit) (env : EvalEnv) : Except String EvalEnv := do
+def Circuit.run (ctx : EvalContext) (c : Circuit) (env : EvalEnv)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String EvalEnv := do
   match c.validate (evaluationCapabilities ctx) with
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
@@ -18,10 +19,10 @@ def Circuit.run (ctx : EvalContext) (c : Circuit) (env : EvalEnv) : Except Strin
   for (name, _) in env do
     if !(c.inputs.any (·.name == name)) then throw s!"undeclared input value '{name}'"
   for input in c.inputs do
-    let some raw := env.lookup input.name | throw s!"missing input '{input.name}'"
+    let some raw := env.lookup input.name | throw (report (.missingInput input.name))
     let some value := raw.as input.ty | throw s!"input type mismatch for '{input.name}'"
     if !canonical ctx input.ty value then throw s!"noncanonical input '{input.name}'"
-  runConstraints ctx env c.constraints
+  runConstraints ctx env c.constraints report
   c.outputs.mapM fun output => do
     pure (output.name, Value.pack output.ty (← output.value.eval ctx env))
 
@@ -144,17 +145,18 @@ Inactive reads bind their canonical zero without touching state or keys.
 Retain the resulting environment for returns and source-level proofs. -/
 def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
     (guards : List (Option (Expr .bool))) (env : EvalEnv)
-    (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   unless guards.isEmpty || guards.length == effects.length do
     throw "effect guard metadata length mismatch"
   if guards.all Option.isNone then
-    runEffectsWithEnv ctx effects env state
+    runEffectsWithEnv ctx effects env state report
   else do
     let mut env := env
     let mut next := state
     for (effect, index) in effects.zipIdx do
       let guard := guards[index]?.getD none
-      let (updatedEnv, updatedState) ← runGuardedEffectStep ctx env next effect guard
+      let (updatedEnv, updatedState) ← runGuardedEffectStep ctx env next effect guard report
       env := updatedEnv
       next := updatedState
     pure (env, next)
@@ -596,7 +598,8 @@ def Constructor.initialize (ctx : EvalContext) (args : EvalEnv) (state : LedgerS
   return { state with cells := updateAssoc init.state (Value.pack ty value) state.cells }
 
 def Constructor.runActions (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
-    (decls : List StateDecl) (initial : LedgerState) : Except String LedgerState := do
+    (decls : List StateDecl) (initial : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String LedgerState := do
   let mut state := initial
   let mut env := args
   let mut actions := ctor.actions
@@ -624,17 +627,18 @@ def Constructor.runActions (ctor : Constructor) (ctx : EvalContext) (args : Eval
           pure (.writeCompositePath name [key] ty fields, guard)
         | _, _ => throw "constructor record schema"
       | _ => throw "unsupported constructor action"
-    let (next, after) ← runEffectsWithGuardsAndEnv ctx [effect] [active] env state
+    let (next, after) ← runEffectsWithGuardsAndEnv ctx [effect] [active] env state report
     env := next
     state := after
   return state
 
 def Constructor.run (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
-    (fields : List StateDecl) : Except String LedgerState := do
+    (fields : List StateDecl)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String LedgerState := do
   if ctor.witness.isSome then throw "unsupported constructor witness"
   let start ← Constructor.defaults fields
   let initialized ← ctor.initializers.foldlM (Constructor.initialize ctx args) start
-  ctor.runActions ctx args fields initialized
+  ctor.runActions ctx args fields initialized report
 
 theorem Constructor.run_iff (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
     (fields : List StateDecl) (after : LedgerState) :
@@ -675,14 +679,15 @@ def LedgerState.resetCallEffects (state : LedgerState) : LedgerState :=
 
 /-- This is a specification evaluator, not a substitute for ledger proof checks. -/
 def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
-    (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   match Disclosure.entrypoint entry with
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
-  let outputs ← entry.circuit.run ctx env
+  let outputs ← entry.circuit.run ctx env report
   let state := state.resetCallEffects
   let (finalEnv, next) ←
-    runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ env) state
+    runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ env) state report
   let returned ← Entrypoint.evalReturns ctx entry finalEnv
   pure (outputs ++ returned, next)
 

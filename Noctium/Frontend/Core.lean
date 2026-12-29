@@ -1,3 +1,4 @@
+import Noctium.Frontend.RuleSites
 import Noctium.Frontend.QuoteTypes
 import Noctium.AddressRole
 import Noctium.CallContinuations
@@ -1371,13 +1372,6 @@ private def withContractAddresses (refs : List (String × Name)) (traces : List 
 private def namedTraces (env : Bindings) (traces : List (String × LeafTrace)) : NamedTraces :=
   env.map fun (name, type, _) => (name, (traces.lookup name).getD .raw, some type)
 
-initialize assertionRegistry : SimplePersistentEnvExtension
-    (Name × Option String × List Json) (Array (Name × Option String × List Json)) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
-
 private structure LedgerFunction where
   name : Name
   parameters : List (String × CircuitSourceType)
@@ -1392,24 +1386,9 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
     | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
     | _ => none
   let some message := message? | return none
-  if ["missingKey", "emptyList", "counterUnderflow"].contains message.getString then
-    throwErrorAt message "reserved refusal name '{message.getString}', choose another assertion message"
-  let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
-  let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
-    ("column", toJson (pos.column + 1))]
-  pure (some (Json.mkObj [("span", span), ("message", toJson message.getString)]))
+  assertionDiagnostic stx message
 
-private def sourceAssertions (stx : Syntax) : CommandElabM (List Json) := do
-  let mut diagnostics := #[]
-  for node in stx.topDown do
-    if let some diagnostic ← sourceAssertion? node then
-      diagnostics := diagnostics.push diagnostic
-  return diagnostics.toList
-
-private def registerAssertions (name : Name) (operation : Option String)
-    (diagnostics : List Json) : CommandElabM Unit := do
-  unless diagnostics.isEmpty do
-    modifyEnv fun env => assertionRegistry.addEntry env (name, operation, diagnostics)
+private def sourceAssertions := collectAssertions sourceAssertion?
 
 private initialize failedDeclarations : EnvExtension NameSet ←
   registerEnvExtension (pure {})
@@ -1478,6 +1457,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
     let mut nominalFieldOutputInfo := []
     let mut traces : List (String × LeafTrace) := []
     let mut outputTraces : List (String × LeafTrace) := []
+    let mut sites : Array RuleLocation := #[]
     let mut constraints : Array (TSyntax `term) := #[]
     for stmt in stmts do
       match stmt with
@@ -1611,7 +1591,8 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         nominalFieldEnv := (id.getId.toString, sourceType.nominalField) ::
           nominalFieldEnv.filter (·.1 != id.getId.toString)
         contractRefEnv := bindContractRef contractRefEnv id.getId.toString sourceType.contractRef
-      | `(nlcstmt| assert $value:nlexpr, $_:str) =>
+      | `(nlcstmt| assert $value:nlexpr, $message:str) =>
+        sites := sites.push (← ruleSite constraints.size stmt.raw message)
         let value ← resolveCircuitTupleProjections tupleInputs value
         constraints := constraints.push (← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value {type := .bool}
@@ -1652,6 +1633,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
     let fullName := (← getCurrNamespace) ++ name.getId
     elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$constraints,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
+    registerRuleSites fullName sites
     registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {
       declName := fullName
@@ -1766,6 +1748,7 @@ private structure EntryEffects where
   sequences : List CallInputView := []
   iterations : Nat := 0
   diagnostics : Array Json := #[]
+  constructorRules : Array RuleLocation := #[]
   env : Bindings
   nominalUIntBindings : CircuitNominalEnv := []
   nominalFieldBindings : List (String × Option NominalFieldType) := []
@@ -4684,6 +4667,8 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       state ← elaborateEntryEffect schema parent depth state effect
       if state.constructing then
         unless state.terms.size == before + 1 do throwErrorAt effect "unsupported constructor operation"
+        if let `(nleffect| assert $_:nlexpr, $msg:str) := effect then
+          state := {state with constructorRules := state.constructorRules.push (← ruleSite before effect.raw msg)}
         let action ← constructorStatementAction effect state.terms.back! state.guards.back!
         state := {state with terms := state.terms.pop.push action}
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions effect.raw).toArray}
@@ -5730,6 +5715,7 @@ private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nl
       remaining := rest
   let mut initializerTerms : Array (TSyntax `term) := #[]
   let mut mapInsertTerms : Array (TSyntax `term) := #[]
+  let mut sites : Array RuleLocation := #[]
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
   let mut hasOrderedActions : _root_.Bool := _root_.Bool.false
   let mut counterIncrementTerms : Array (TSyntax `term) := #[]
@@ -5760,6 +5746,8 @@ private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nl
       nominalFieldBindings := result.nominalFieldBindings
       contractRefs := result.contractRefBindings
       traces := result.traces
+      for (i, site) in result.constructorRules do
+        sites := sites.push (orderedActionTerms.size + i, site)
       if !result.terms.isEmpty then
         orderedActionTerms := orderedActionTerms ++ result.terms
         hasOrderedActions := Bool.true
@@ -6147,6 +6135,7 @@ private unsafe def elaborateConstructor (contract : Ident) (source : TSyntax `nl
   let list := longListTerm contract
   let mapInserts := if hasOrderedActions then #[] else mapInsertTerms
   let actions := if hasOrderedActions then orderedActionTerms else #[]
+  registerRuleSites ((← getCurrNamespace) ++ contract.getId) sites
   `(some (Noctium.Constructor.mk [$parameterTerms,*]
     $(← list ``ConstructorInitializer initializerTerms) $(← list ``ConstructorMapInsert mapInserts)
     $(← list ``ConstructorCounterIncrement counterIncrementTerms)

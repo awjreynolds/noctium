@@ -1,11 +1,24 @@
-import Lean.Data.Json
+import Noctium.Semantics.Storage
+import Noctium.Testing.Hash
 
 namespace Noctium.Testing
 
+abbrev DuplicateChecks := List (Nat × String × _root_.Bool)
+
 structure Record where
   json : Lean.Json
-  changes : Unit → List Lean.Json
+  changes : Option (List LedgerState) → Hash.Session → IO (DuplicateChecks × List Lean.Json)
   refusalMessage : Option String := none
+  contractName : Option String := none
+  refusalStart : Option LedgerState := none
+
+def Record.isDeployment (row : Record) : _root_.Bool :=
+  (row.json.getObjVal? "deployed").isOk
+
+def Record.replayJson (row : Record) : Lean.Json :=
+  match row.contractName with
+  | some name => row.json.setObjVal! "contract" (.str name)
+  | none => row.json
 
 def Record.localnetJson (row : Record) : Lean.Json :=
   match row.refusalMessage with
@@ -15,30 +28,22 @@ def Record.localnetJson (row : Record) : Lean.Json :=
 structure TestState where
   calls : Array Record
   seconds : Option Nat := none
+  hashes : Hash.Table := {}
 
-abbrev Check := EStateM String TestState
-
-instance : MonadLift (Except String) Check where
-  monadLift
-    | .ok value => pure value
-    | .error reason => throw reason
-
-def Record.isPair (row : Record) : _root_.Bool := (row.json.getObjVal? "pair").isOk
-
-def Check.recorded (check : Check α) (start : TestState) : Except String α × TestState :=
-  match EStateM.run check start with
-  | .ok value state => (.ok value, state)
-  | .error reason state => (.error reason, state)
+abbrev Check := StateT TestState (ExceptT String Hash.Pending)
 
 def Check.run (check : Check α) (calls : Array Record) : Except String (α × Array Record) := do
-  let (result, state) := check.recorded { calls }
-  let value ← result
-  if state.calls.any Record.isPair then
-    throw "a pair waits for its native replay. Keep callPair and refusePair in the test itself"
-  return (value, state.calls)
+  let (result, state) ← Hash.offline (StateT.run check { calls }).run
+  return (result, state.calls)
 
 def Check.run' (check : Check α) (calls : Array Record) : Except String α :=
   Prod.fst <$> check.run calls
+
+def Check.runNative (check : Check α) (calls : Array Record) (session : Hash.Session) :
+    IO (Except String (α × Array Record)) :=
+  Hash.resolve session fun hashes =>
+    (StateT.run check { calls, hashes }).run.map fun result =>
+      result.map fun (value, state) => (value, state.calls)
 
 def warp (seconds : Nat) : Check Unit := do
   unless seconds < 2 ^ 64 do throw "block time must fit UInt 64 seconds"
@@ -46,5 +51,48 @@ def warp (seconds : Nat) : Check Unit := do
     if seconds < previous then
       throw s!"block time cannot go backwards from {previous} to {seconds} seconds"
   modify fun state => { state with seconds := some seconds }
+
+def sampleSize := 4
+
+def changedCallsWithNotices (calls : Array Record) (session : Hash.Session) :
+    IO (Array Lean.Json × Array String) := do
+  let mut sampled : List (String × String) := []
+  let mut result := #[]
+  let mut checks := #[]
+  for call in calls do
+    let field := fun name => ((call.json.getObjVal? name).toOption.getD .null).compress
+    if field "refused" != "false" then
+      result := result.push call.replayJson
+      continue
+    let entryName := (call.json.getObjValAs? String "operation").toOption.getD ""
+    let operation := (call.contractName.map (· ++ ".")).getD "" ++ entryName
+    let key := field "before" ++ field "inputs" ++ field "blockTimeSeconds"
+    let known := sampled.filter (·.1 == operation)
+    let mut sample := none
+    if known.length < sampleSize && !known.any (·.2 == key) then
+      sampled := (operation, key) :: sampled
+      sample := some (calls.toList.filterMap fun row => do
+        guard (row.contractName == call.contractName &&
+          (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
+        row.refusalStart)
+    let (rules, changes) ← call.changes sample session
+    for (number, name, isolated) in rules do
+      checks := checks.push ((operation, number, name), isolated, sample.isSome)
+    result := result.push (if sample.isSome then call.replayJson.setObjVal! "changes" (.arr changes.toArray)
+      else call.replayJson)
+  let mut notices := #[]
+  for key in (checks.toList.map Prod.fst).eraseDups do
+    let isolated := checks.filter fun row => row.1 == key && row.2.1
+    unless isolated.any (·.2.2) do
+      let (op, number, field) := key
+      let advice := if isolated.isEmpty then "Add a call where this check fails first."
+        else "A call where this check fails first is outside the four sampled calls. Move it earlier."
+      notices := notices.push s!"{op}: duplicate rule not judged for {field} (check {number}). {advice}"
+  return (result, notices)
+
+def changedCalls (calls : Array Record) (session : Hash.Session) : IO (Array Lean.Json) := do
+  let (rows, notices) ← changedCallsWithNotices calls session
+  for notice in notices do IO.println notice
+  return rows
 
 end Noctium.Testing

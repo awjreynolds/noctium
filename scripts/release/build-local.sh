@@ -65,7 +65,7 @@ LEAN
 }
 modules "import Noctium
 import Noctium.Cli
-import Noctium.Testing.Pair
+import Noctium.Testing
 import Noctium.Verification.Payout" > build/install/library
 modules "import Noctium.Cli" > build/install/front
 grep -Fxq Noctium/Installation build/install/front

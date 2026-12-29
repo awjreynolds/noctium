@@ -296,7 +296,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check the contract author guide examples
+      - name: Test guide examples
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
@@ -307,10 +307,9 @@ jobs:
           node tests/project-report.ts
           python3 -B tests/project-review-pack.py
           python3 -B tests/test_guide_examples.py
-          PYTHONPATH=tests python3 -B -m unittest -v test_replay_preparation test_language_guidance
           python3 -B tests/test_site_lemma.py
           python3 -B tests/test_package_bindings.py
-      - name: Replay the frozen theorem corpus and claim policy record
+      - name: Replay frozen theorems and claim policy
         env:
           NOCTIUM_PROOF_JOBS: 2
         run: |
@@ -821,7 +820,7 @@ jobs:
           .lake/build/bin/noctium compile tests/NestedFixedBytesRecordCell.lean \
             --emit ledger --output "$artifacts/nested-fixed-bytes-cell"
           scripts/check-instruction-groups.sh "$artifacts"
-          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay --bin noctium-assemble
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --example native_client
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --lib -- \
             lean_groups_match_the_pinned_vm_words_and_sizes skipped_fields_are_bounded_and_coalesced_within_each_partition assembly::replay

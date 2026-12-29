@@ -2,10 +2,10 @@ import Noctium.Frontend
 
 open scoped Noctium
 
-/- One escrow per contract. The funder initializes eligibilityTag with the
-domain-17 commitment to a fresh secret and a beneficiary identifier, and locked
-with the grant amount. Both credited and payee start at zero. Only the secret
-is private. Release records a public credit. Settlement is external. -/
+/- One escrow per contract. Only the credential is private. The funder sets the domain-17
+tag and the grant. Release records credit for external settlement and clears locked.
+A second release fails "escrow has no funds" before "beneficiary already credited".
+The latter guard stays because the authenticated escrow proof uses the zero-credit check. -/
 noctium_circuit proveEligibility where
   public beneficiary : Native
   public tag : Native

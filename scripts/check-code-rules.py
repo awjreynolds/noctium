@@ -49,6 +49,8 @@ COUPLING = {
     "private-reach": "It opens a private name of another module. Use or state a public interface there.",
 }
 RULES = {
+    "rule-count": "Match each assertion to its source position. Equal list lengths do not identify rules.",
+    "runner-prose": "Decide the test outcome from the failure code. Render the message afterward.",
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
     "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",

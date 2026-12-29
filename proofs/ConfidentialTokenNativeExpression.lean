@@ -883,8 +883,8 @@ private theorem sound_uadd (modulus : ctx.modulus = Field.modulus)
   unfold Noctium.scalarCast at *
   exact ite_eq_left fits
 
-private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Expr .bool}
-    {body : Expr ty} : SoundAt ctx hash w steps (fuel + 1) (.assertE condition body) := by
+private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {test : Expr .bool}
+    {body : Expr ty} : SoundAt ctx hash w steps (fuel + 1) (.assertE test body) := by
   intro Γ env f found bound good
   simp only [locate] at found
   obtain ⟨c, one, found⟩ := bind_some found
@@ -895,10 +895,10 @@ private theorem sound_assertE (ih : Sound ctx hash w steps fuel) {condition : Ex
   cases eq
   have emitted : g = .immediate NativeRelation.one ∨ Constraint.assert g ∈ steps := by
     simpa [guard, Decidable.or_iff_not_imp_left] using emitted
-  have shape : (Expr.assertE condition body).eval ctx env = (condition.eval ctx env >>= fun t =>
-      if t then body.eval ctx env else .error "helper assertion failed") := by
+  have shape : (Expr.assertE test body).eval ctx env = (test.eval ctx env >>= fun t =>
+      if t then body.eval ctx env else .error (ctx.reportUnsupported .expressionAssertion)) := by
     rw [Expr.eval]
-    cases condition.eval ctx env with
+    cases test.eval ctx env with
     | error _ => rfl
     | ok t => cases t <;> rfl
   rw [shape] at good ⊢

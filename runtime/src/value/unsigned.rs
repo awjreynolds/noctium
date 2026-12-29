@@ -50,7 +50,7 @@ pub(crate) fn unsigned_arithmetic(
         UnsignedOp::Add => a + b,
         UnsignedOp::Mul => a * b,
         UnsignedOp::Sub => {
-            ensure!(a >= b, "unsigned subtraction underflow");
+            ensure!(a >= b, UnsignedUnderflow);
             a - b
         }
     };
@@ -61,3 +61,25 @@ pub(crate) fn unsigned_arithmetic(
     result.validate()?;
     Ok(result)
 }
+
+#[derive(Debug)]
+pub struct UnsignedUnderflow;
+
+impl std::fmt::Display for UnsignedUnderflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned subtraction underflow")
+    }
+}
+
+impl std::error::Error for UnsignedUnderflow {}
+
+#[derive(Debug)]
+pub struct CastRange(pub num_bigint::BigUint);
+
+impl std::fmt::Display for CastRange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unsigned value outside declared type")
+    }
+}
+
+impl std::error::Error for CastRange {}

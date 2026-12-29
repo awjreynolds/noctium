@@ -366,10 +366,13 @@ impl Value {
         let result = match target {
             ScalarType::Native => Self::Native(canonical_field(&number.to_str_radix(10))?),
             ScalarType::Bool => Self::Bool(number != BigUint::from(0u8)),
-            ScalarType::UInt(maximum) => Self::UInt {
-                number,
-                maximum: maximum.clone(),
-            },
+            ScalarType::UInt(maximum) => {
+                ensure!(number <= *maximum, unsigned::CastRange(maximum.clone()));
+                Self::UInt {
+                    number,
+                    maximum: maximum.clone(),
+                }
+            }
             ScalarType::Bytes32
             | ScalarType::Bytes(_)
             | ScalarType::OpaqueBytes

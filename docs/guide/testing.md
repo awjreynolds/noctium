@@ -1,6 +1,12 @@
 # Test a sequence of claims
 
-Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base exceeds limit 255`, followed by `claim(account=7)`. Keep real secrets out of tests.
+Generated `sequences` and the localnet test runner lack native hash evaluation, so use a `unit` with `noctium test` for `poseidon2` or `transientHash`.
+
+Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `call input 2 'base': use a UInt from 0 through 255.`, followed by `claim(account=7)`. Keep real secrets out of tests.
+
+Run `noctium test examples/PrivateClaim.lean` to test one file. For `Name.lean`, put the suite in `Name/Tests.lean` and import `Contract`.
+
+Source tests and compiled replay share Midnight’s pinned native hash implementation for `poseidon2` and `transientHash`, so agreement checks the inputs and their order without independently verifying the hash algorithm. See the [fixed digest for domain 3 and inputs 42, 9](../../runtime/tests/validation.rs#L90) and the [Compact comparison](../development/transient-hash.md).
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 
@@ -51,7 +57,7 @@ noctium test
 noctium cost build/token-guide
 ```
 
-Expect `PASS unit six claims` and `PASS compiled circuit replay (5 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 3 refused by the circuit, 1 refused before the circuit` separates the duplicate claim from the five calls the circuit checked. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+Expect `PASS unit six claims` and `PASS compiled circuit replay (5 calls)`. The first checks the source and each refusal message. Only the source identifies the failed rule. Replay checks whether the circuit refused the call. The line `Token.claim compiled replay: 2 accepted, 3 refused by the circuit, 1 refused before the circuit` separates the duplicate claim from the five calls the circuit checked. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. `noctium cost build/token-guide` reports circuit size in rows and `k`. Use the output directory from [the previous page](checks.md). Expect a line starting with `Token.claim rows=`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
 
 | Account | Base + bonus | Expected result | Reserve | Balances after the call |
 | --- | --- | --- | --- | --- |
@@ -63,6 +69,12 @@ Expect `PASS unit six claims` and `PASS compiled circuit replay (5 calls)`. The 
 | 9 | 1 + 0 | reserve too low | 0 | 9 absent |
 
 Check both balances and the reserve after a refusal. The retry for 8 catches a failed call leaving a key behind. The exact payout catches a strict less-than check.
+
+## Run one test
+
+In the starter project, `noctium test --match "after stale"` selects one of three tests, `retry after stale update`. Names must contain this text exactly, including case and spaces. Empty text and no matches fail. Use the name you wrote for a sequence, without its seed or statistics. Omit selectors for coverage, reports and saved evidence.
+
+Filtering changes which accepted calls come first, so the four-call sample per operation might reveal a failure the full run missed.
 
 ## When a build passes but tests never start
 
@@ -136,6 +148,10 @@ For `assert missing(balances[account]), "already claimed"`, use the assertion te
 These three names are reserved. Choose a different message for an assertion. For a nested `tree` or a record, check membership, assert the result and guard the read with `when known`. An earlier assertion alone leaves the read active during preparation.
 
 The ledger enforces all four rules. Only the duplicate check also constrains the absence result in the circuit. For each `assert missing` in a sampled successful call, replay adds the checked key to the starting map and leaves the other keys, inputs and time alone. Each key gets a separate trial. For example, a registration keeps its free seat, so a full room cannot hide a missing duplicate check. The other three refusals rely on the ledger alone. Without an accepted call, replay reports the missing circuit check. Add a successful case for each entry. In `sequences`, all four kinds count as refusals. An entry with no accepted call still fails the campaign.
+
+For every refused call, replay also gives each sampled acceptance of the same contract entry the refused call’s starting state. Lean evaluates the accepted inputs and time on this state. If ledger rules prevent a circuit check, the result says `not judged`.
+
+Replay checks each deployment against the native constructor, even when no call follows. Use `refuseDeploy` for a failed constructor assertion or a counter decrement below zero. The native refusal must match the source reason.
 
 In report and evidence JSON, `calls` counts calls the circuit checked. Each entry splits those calls into `accepted` and `refused`. The separate `refusedBeforeCircuit` count covers calls stopped by ledger rules.
 
@@ -394,3 +410,21 @@ The test fails with `credits without a call: parent.amount` if a changed vault c
 A pair test makes no proof, uses no verifier key, pays no fee and starts no node. It needs `claimContractCall`. A typed call, `call target.pay(...)`, does not run in a test yet. A pair has one parent and one child. A second child, a child that calls again, two calls of the same contract and coins are not covered. A refusal shows only the first rule that failed. The report counts pair tests apart from the tests of one contract.
 
 [Next, try an owner and a transfer](owner.md)
+
+## Wallet answers and point values
+
+After the constructor arguments, supply one value per wallet cell in first-use order across the contract entries. Use named arguments when two cells have the same type. For example, `ConfidentialToken.deploy "Crédit" "CRD" 6 (Wallet_accountSecret := account) (Wallet_encryptionSecret := secret)` assigns both secrets explicitly.
+
+An entry takes its inputs followed by the fixed wallet answers in compiled call order. Supply a value of the right type even for a skipped branch. Only the active branch asks the wallet. For a result with several fields, supply each leaf in declaration order. A refused call keeps the previous wallet. A read of a cell after staging a write to the same cell in one invocation is unsupported.
+
+For a witness `pick(seed : Native) : Native`, the following call supplies 5 as the input and 9 as the answer. The list describes the arguments you expect the wallet to receive, one group per active provider in order. Use an empty group for a provider with no arguments. Private cell reads are automatic.
+
+```lean
+let next ← call s (expectWallet [[("seed", .native 5)]] (Probe.go 5 9))
+```
+
+Replay compares the arguments computed by the source with the native wallet requests. Without `expectWallet`, a fixed answer says nothing about which arguments you intended. The suite reports this once. Use test values only.
+
+If a state cell and entry share a name, read the cell with the `state_` prefix. For example, `ConfidentialToken.state_totalSupply s` reads the cell and `call s ConfidentialToken.totalSupply` runs the entry.
+
+Write a `JubjubPoint` as a pair of natural numbers `(x, y)`. The identity is `(0, 1)`. Use a natural number below the scalar order for a `JubjubScalar`. The native runner checks the coordinates and evaluates jubjubMulGenerator, jubjubMul, jubjubAdd and jubjubNeg. An entry constructing a point from invalid coordinates refuses with `no such point`. Source tests, wallet control and compiled replay share the same curve library. A fault in the shared curve library is invisible to this comparison.

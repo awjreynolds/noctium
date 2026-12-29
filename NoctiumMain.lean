@@ -1,4 +1,4 @@
-import Noctium.Testing.Pair
+import Noctium.Testing
 import Noctium.Cli
 import Noctium.Compiler
 import Noctium.Frontend

@@ -23,10 +23,39 @@ structure WitnessCallBinding where
   guarded : Bool := false
   deriving Repr
 
+inductive WitnessStep where
+  | request (binding : WitnessCallBinding) (arguments : List (String × Scalar)) (key : Option String)
+  | check (condition : Expr .bool) (message : String)
+  deriving Repr
+
 structure HostedCircuit where
   circuit : Circuit
   calls : List WitnessCallBinding
+  steps : List WitnessStep := []
+  rules : List (Nat × String × SourceSpan) := []
   deriving Repr
+
+def Internal.unitConstraints : Expr .bool → List (Expr .bool)
+  | .bool true => []
+  | .assertE condition body => condition :: unitConstraints body
+  | .letE name value body =>
+    match unitConstraints body with
+    | [] => [.letE name value (.bool true)]
+    | checks => checks.map (.letE name value ·)
+  | value => [.letE "$unit" value (.bool true)]
+
+def Internal.assertBody (body condition : Lowered) (check : Expr .bool)
+    (message : Option String) (source : Term) (direct : Bool) : Lowered := Id.run do
+  if let .composite _ := body.ty then
+    let rule := if direct then check else Expr.eq check (.bool true)
+    return {body with constraints := condition.constraints ++ [rule] ++ body.constraints}
+  let mut rules := body.unitRules
+  if let (.unit, some text, .at span _, ⟨.bool, rest⟩) := (body.ty, message, source, body.scalar) then
+    rules := ((unitConstraints rest).length, text, span) :: rules
+  return {body with
+    scalar := ⟨body.scalar.ty, .assertE check body.scalar.value⟩
+    unitRules := rules
+    constraints := condition.constraints ++ body.constraints}
 
 structure Internal.LowerState where
   next : Nat := 0
@@ -35,6 +64,8 @@ structure Internal.LowerState where
   witnessInputs : List Input := []
   privateOrigins : List (String × PrivateOriginKind) := []
   witnessCalls : List WitnessCallBinding := []
+  recordSteps : Bool := false
+  reversedSteps : List WitnessStep := []
   witnessConstraints : List (Expr .bool) := []
   scalarOutputs : List String := []
   ledgerMode : Bool := false
@@ -88,6 +119,15 @@ private def closeBindings (types : TypeEnv) (bindings : List LocalBinding)
 
 def Internal.closeGuard (types : TypeEnv) (guard : Expr .bool)
     (bindings : List LocalBinding) : Expr .bool := closeBindings types bindings guard
+
+def Internal.closedScalar (state : LowerState) (value : Scalar) : Scalar :=
+  ⟨value.ty, closeBindings state.types state.localBindings value.value⟩
+
+def Internal.recordCheck (condition : Expr .bool) (message : String) : LowerM Unit := do
+  let state ← get
+  unless state.recordSteps do return
+  let checked := closeGuard state.types (.select state.guard condition (.bool true)) state.localBindings
+  modify fun s => {s with reversedSteps := .check checked message :: s.reversedSteps}
 
 private def closeExpression (types : TypeEnv) (bindings : List LocalBinding)
     (value : Expr ty) : Expr ty := closeBindings types bindings value
