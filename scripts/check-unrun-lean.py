@@ -75,6 +75,9 @@ PREPARED = {
         "ci:review-workflow", "tests/exercises/check_exercises.py"),
 }
 LOCAL = {"scripts/proofs/OwnedKernel.lean": ("scripts/proofs/replay-effect-calls.sh", "--kernel")}
+LOCAL |= {name: ("scripts/proofs/replay-either-key.sh", "--kernel") for name in (
+    "proofs/EitherKeyKernel.lean", "proofs/EitherKeyView.lean", "proofs/EitherKeyCircuit.lean",
+    "proofs/EitherKeyReader.lean", "proofs/EitherKeyProof.lean", "tests/EitherKey/Refusals.lean")}
 EVIDENCE = "scripts/evidence-steps.sh"
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
@@ -471,7 +474,7 @@ def main() -> int:
     expected = preflight(ROOT, graph)
     if refused := sorted(set(args.files) - every(graph)):
         raise SystemExit(f"cannot compile these files alone: {refused}")
-    selected = every(graph) if args.all else set(unrun(ROOT, graph))
+    selected = every(graph) if args.all else set(unrun(ROOT, graph)) - LOCAL.keys()
     sources = sorted(set(args.files) or selected | set(expected))
     if args.list:
         print("\n".join(sources))

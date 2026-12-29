@@ -17,7 +17,8 @@ theorem one_outcome_per_code : ∃ view : Switch → View, ∀ H hash s run,
 
 run_cmd do
   for root in [``EitherKeyKernel.checked, ``rules, ``one_outcome_per_code,
-      ``EitherKeyReader.final_from_fields, ``EitherKeyReader.stop_operations] do
+      ``EitherKeyReader.final_from_fields, ``EitherKeyReader.stop_operations,
+      ``EitherKeyReader.stop_run_operations] do
     let used ← Lean.collectAxioms root
     Lean.logInfo m!"{root}: {used}"
     for assumed in used do

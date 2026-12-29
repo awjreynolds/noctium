@@ -262,7 +262,9 @@ class UnrunLeanTests(unittest.TestCase):
         counter = "scripts/proofs/CounterArtifactReaders.lean"
         grammar = "scripts/LanguageKinds.lean"
         self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"}})
+                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"},
+                          "tests/EitherKey/Fields.lean": {"EITHER_KEY_FIELDS"},
+                          "tests/EitherKeyRules.lean": {"EITHER_KEY_PRINT"}})
         self.assertEqual(
             [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
             ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
@@ -335,6 +337,12 @@ class UnrunLeanTests(unittest.TestCase):
 
     def test_every_local_file_of_this_repository_stays_local(self):
         self.assertEqual(check.misplaced(check.ROOT, check.LOCAL), [])
+
+    def test_no_hosted_file_imports_a_local_one(self):
+        files = check.repository_files(check.ROOT)
+        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        compiled = {source for _, source in check.jobs_for(sorted(check.every(graph)), graph)}
+        self.assertEqual(compiled & check.LOCAL.keys(), set())
 
     def test_the_check_stops_when_a_prepared_file_has_no_job(self):
         lost = {"tests/EffectCallInventory.lean": ("ci:gone", None)}

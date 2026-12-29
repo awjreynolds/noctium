@@ -6,8 +6,8 @@ namespace EitherKeyReader
 open EitherKeyRules
 open Noctium.Verification
 open Noctium.Verification.NativeRelation (Hash Operand Scalar bit one scalar zero)
-open Noctium.EffectCall (Machine Op Padded decode execute impactRow published readFlat
-  readFlat_padded readRow run run_cons step unsharedRows)
+open Noctium.EffectCall (Machine Op Padded decode execute impactRow published readFirst
+  readFirst_groups readFlat readFlat_padded readRow run run_cons step unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
@@ -68,18 +68,40 @@ theorem final_from_fields (ran : Runs circuit H hash s call) :
   rw [found]
   exact last
 
+def operationsOf (s : Switch) : List Op :=
+  EitherKeyView.operations (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
+    (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped) one
+
 theorem stop_operations (s : Switch) (tail : List Scalar) :
-    readFlat ((EitherKeyView.view s).fields ++ tail) = (readFlat tail).map
-      (EitherKeyView.operations (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
-        (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped) one ++ ·) := by
-  let groups := EitherKeyView.fixedGroups s
-  have each : ∀ row ∈ groups.map fun fields => (fields, decode fields), Padded row.1 row.2 := by
-    intro row inside
-    obtain ⟨fields, listed, rfl⟩ := List.mem_map.mp inside
-    simp only [groups, EitherKeyView.fixedGroups, EitherKeyView.fieldsOf, List.mem_cons,
-      List.not_mem_nil, or_false] at listed
-    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      exact .active rfl
-  exact readFlat_padded each tail
+    readFirst 12 ((EitherKeyView.view s).fields ++ tail) = some (operationsOf s, tail) :=
+  readFirst_groups (EitherKeyView.decodes ..) tail
+
+theorem stop_run_operations (ran : Runs EitherKeyBytes.circuit H hash s call)
+    (tail : List Scalar) : readFirst 12 (call.view.fields ++ tail) = some (operationsOf s, tail) := by
+  obtain ⟨rows, w, found, holds, _, moved, _, seen⟩ := ran
+  rw [seen, (EitherKeyView.fixed found holds moved).2.1]
+  exact stop_operations s tail
+
+example (s : Switch) : readFirst 12 ((EitherKeyView.view s).fields ++ [zero, scalar 0x0c]) =
+    some (operationsOf s, [zero, scalar 0x0c]) := stop_operations s _
+
+example (s : Switch) : readFlat ((EitherKeyView.view s).fields ++ [scalar 0x0c]) = none ∧
+    (EitherKeyView.view s).fields.length = 40 := by
+  constructor
+  · have parts := readFlat_padded (rows := (EitherKeyView.fixedGroups s).map fun fields =>
+      (fields, decode fields)) ?_ [scalar 0x0c]
+    · rw [List.flatMap_map] at parts
+      have end_ : readFlat [scalar 0x0c] = none := by
+        rw [readFlat, ite_eq_right (by decide)]
+        rfl
+      rw [end_] at parts
+      exact parts
+    · intro row inside
+      obtain ⟨fields, listed, rfl⟩ := List.mem_map.mp inside
+      simp only [EitherKeyView.fixedGroups, EitherKeyView.fieldsOf, List.mem_cons,
+        List.not_mem_nil, or_false] at listed
+      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        exact .active rfl
+  · rfl
 
 end EitherKeyReader

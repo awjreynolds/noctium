@@ -196,6 +196,33 @@ theorem readFlat_group {fields : List Scalar} {op : Op} (found : decode fields =
     rw [List.cons_append, readFlat, ite_eq_right active, read]
     exact ite_eq_left (by simp)
 
+def readFirst : Nat → List Scalar → Option (List Op × List Scalar)
+  | 0, tail => some ([], tail)
+  | count + 1, fields => match fields.dropWhile (· = zero) with
+    | [] => none
+    | code :: rest => (readOp code rest).bind fun (op, tail) =>
+      (readFirst count tail).map fun (ops, tail) => (op :: ops, tail)
+
+theorem readFirst_groups {groups : List (List Scalar)} {ops : List Op}
+    (found : groups.mapM decode = some ops) (tail : List Scalar) :
+    readFirst groups.length (groups.flatten ++ tail) = some (ops, tail) := by
+  induction groups generalizing ops with
+  | nil => cases found; rfl
+  | cons fields groups ih =>
+    rw [List.mapM_cons] at found
+    obtain ⟨op, one_, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨others, more, found⟩ := Option.bind_eq_some_iff.mp found
+    cases found
+    cases fields with
+    | nil => cases one_
+    | cons code args =>
+      obtain ⟨active, read⟩ := readOp_decode one_ (groups.flatten ++ tail)
+      rw [List.flatten_cons, List.append_assoc, List.cons_append, List.length_cons, readFirst,
+        List.dropWhile_cons_of_neg (by simpa using active)]
+      dsimp only
+      rw [read, Option.bind_some, ih more]
+      rfl
+
 inductive Padded : List Scalar → Option Op → Prop where
   | active {fields : List Scalar} {op : Op} : decode fields = some op → Padded fields (some op)
   | skipped (n : Nat) : Padded (List.replicate n zero) none
