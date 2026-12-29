@@ -1,4 +1,6 @@
 use super::*;
+#[path = "pair_changes.rs"]
+mod changes;
 use base_crypto::{hash::HashOutput, time::Timestamp};
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::error::{EffectsCheckError, MalformedTransaction};
@@ -54,6 +56,7 @@ struct Book {
 #[serde(deny_unknown_fields)]
 struct Transaction {
     pair: bool,
+    changes: Option<Vec<changes::Variation>>,
     expected: String,
     seconds: Option<u64>,
     opening: Option<String>,
@@ -185,6 +188,17 @@ fn prepare<'a>(
     seconds: Option<u64>,
 ) -> Result<Outcome<'a>> {
     let visit = book.visit.as_ref().context("missing pair visit")?;
+    prepare_visit(ops, book, visit, state, caller, seconds)
+}
+
+fn prepare_visit<'a>(
+    ops: &'a Operations,
+    book: &Book,
+    visit: &Visit,
+    state: &State,
+    caller: Option<ContractAddress>,
+    seconds: Option<u64>,
+) -> Result<Outcome<'a>> {
     let name = format!("{}.{}", book.contract, visit.operation);
     let op = ops.get(&name).context("unknown pair operation")?;
     let plan = &op.plan;
@@ -279,6 +293,7 @@ impl Transaction {
         &self,
         ops: &Operations,
         previous: Option<(State, State)>,
+        counts: Option<&mut changes::Counts>,
     ) -> Result<(State, State, &'static str)> {
         ensure!(
             self.pair && self.left.address != self.right.address,
@@ -322,6 +337,16 @@ impl Transaction {
                         let Some(Outcome::Ready(child)) = &second else {
                             bail!("accepted without child")
                         };
+                        if let Some(counts) = counts {
+                            changes::check(
+                                self,
+                                ops,
+                                parent,
+                                child,
+                                opening.context("child opening")?,
+                                counts,
+                            )?;
+                        }
                         return Ok((
                             self.left.commit(left, Some(parent))?,
                             self.right.commit(right, Some(child))?,
@@ -349,7 +374,7 @@ impl Transaction {
     }
 }
 
-pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>) -> Result<()> {
+pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>, changed: bool) -> Result<()> {
     ensure!(
         limits
             .iter()
@@ -359,6 +384,7 @@ pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>) -> Result<()> {
     let rows: Vec<Transaction> =
         serde_json::from_reader(io::stdin().lock()).context("invalid pair input")?;
     ensure!(!rows.is_empty(), "empty pair trace");
+    let mut counts = changes::Counts::default();
     let mut previous = None;
     let mut clock = None;
     let mut labels = Vec::new();
@@ -366,10 +392,13 @@ pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>) -> Result<()> {
         ensure!(row.seconds >= clock, "pair clock moved backwards");
         clock = row.seconds;
         let (left, right, label) = row
-            .replay(ops, previous)
+            .replay(ops, previous, changed.then_some(&mut counts))
             .map_err(|error| anyhow::anyhow!("pair {}: {error}", index + 1))?;
         previous = Some((left, right));
         labels.push(label);
+    }
+    if changed {
+        counts.report()?;
     }
     println!("internal pair replay: {}", labels.join(", "));
     Ok(())

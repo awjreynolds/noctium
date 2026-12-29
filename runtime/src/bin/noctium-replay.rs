@@ -607,8 +607,8 @@ fn run() -> Result<()> {
     let mut limits = BTreeSet::new();
     let ops = operations(Path::new(dir), &mut limits)
         .context("malformed artifact or plan/circuit mismatch")?;
-    if command == "internal-pair" && rest.is_empty() {
-        return pair::run(&ops, &limits);
+    if command == "internal-pair" && (rest.is_empty() || rest == ["--changes"]) {
+        return pair::run(&ops, &limits, !rest.is_empty());
     }
     if command == "cost" {
         return cost(&ops, rest);

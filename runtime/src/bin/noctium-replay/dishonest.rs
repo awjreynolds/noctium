@@ -1100,3 +1100,6 @@ pub(super) fn report<'a>(
     ensure!(faults == 0, "{faults} replay faults");
     Ok(())
 }
+
+#[path = "pair_statement.rs"]
+pub(super) mod pair_statement;

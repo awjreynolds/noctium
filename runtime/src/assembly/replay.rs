@@ -215,3 +215,51 @@ pub fn replay_pair(
         .collect::<Vec<_>>();
     judge(&actions, &state, shared, &expected)
 }
+
+pub struct ChangedCall {
+    pub before: QueryContext<Db>,
+    pub after: QueryContext<Db>,
+    pub program: crate::Program,
+    pub commitment: transient_crypto::curve::Fr,
+    pub entry: onchain_runtime::state::EntryPointBuf,
+}
+
+pub fn replay_changed(calls: &[ChangedCall; 2]) -> Result<Verdict> {
+    let root = calls[0].before.address;
+    let shared = block(&calls[0].before.call_context);
+    ensure!(
+        calls[0].before.call_context.caller.is_none()
+            && calls[1].before.address != root
+            && calls[1].before.call_context.caller == Some(PublicAddress::Contract(root))
+            && calls[1].before.call_context.tblock == shared.tblock,
+        "changed pair context"
+    );
+    let mut state = LedgerState::<Db>::new("offline");
+    let mut offers = Vec::new();
+    for call in calls {
+        ensure!(
+            !call.program.iter().any(|op| matches!(op, Op::Ckpt)),
+            "checkpoint in changed pair"
+        );
+        install(&mut state, &call.before);
+        offers.push(super::CompositionOffer {
+            pre_transcript: super::PreTranscript {
+                context: call.before.clone(),
+                program: call.program.clone(),
+                comm_comm: Some(call.commitment),
+            },
+            entry_point: call.entry.clone(),
+            activity: vec![],
+        });
+    }
+    let actions = ordered_calls(&offers, &state.parameters)?;
+    for action in &actions {
+        check_action(action, root)?;
+    }
+    judge(
+        &actions,
+        &state,
+        shared,
+        &[&calls[0].after, &calls[1].after],
+    )
+}
