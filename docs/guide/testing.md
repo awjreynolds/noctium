@@ -4,7 +4,9 @@ Generated `sequences` and the localnet test runner lack native hash evaluation, 
 
 Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base exceeds limit 255`, followed by `claim(account=7)`. Keep real secrets out of tests.
 
-Source tests and compiled replay share Midnight’s pinned native hash implementation for `poseidon2` and `transientHash`, so agreement checks the inputs and their order without independently verifying the hash algorithm.
+Run `noctium test examples/PrivateClaim.lean` to test one file. For `Name.lean`, put the suite in `Name/Tests.lean` and import `Contract`.
+
+Source tests and compiled replay share Midnight’s pinned native hash implementation for `poseidon2` and `transientHash`, so agreement checks the inputs and their order without independently verifying the hash algorithm. See the [fixed digest for domain 3 and inputs 42, 9](../../runtime/tests/validation.rs#L90) and the [Compact comparison](../development/transient-hash.md).
 
 In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
 

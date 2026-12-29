@@ -128,3 +128,12 @@ def tests := [sequences "hash" Digest.deploy {
             self.assertIn("FAIL sequences hash", result.stdout)
             self.assertIn("sequences and localnet cannot compute poseidon2 or transientHash", result.stdout)
             self.assertNotIn("missing or incompatible", result.stdout)
+
+    def test_guide_names_independent_checks(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        self.assertIn("noctium test examples/PrivateClaim.lean", guide)
+        self.assertIn("Name/Tests.lean", guide)
+        for link, expected in [("../../runtime/tests/validation.rs", "official_poseidon_matches_qualified_public_fixture_vector"),
+                               ("../development/transient-hash.md", "Compact oracle")]:
+            self.assertIn("](" + link, guide)
+            self.assertIn(expected, (ROOT / "docs/guide" / link).read_text())
