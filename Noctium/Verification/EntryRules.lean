@@ -26,7 +26,9 @@ def ruleKey? (statement : Lean.Expr) : Option RuleKey := do
     return (.guard, ← (effects.getArg! 1).getAppFn.constName?)
   else none
 
-initialize entryRules : SimplePersistentEnvExtension (RuleKey × Name) (Std.HashMap RuleKey (List Name)) ←
+abbrev RuleTable := Std.HashMap RuleKey (List Name)
+
+initialize entryRules : SimplePersistentEnvExtension (RuleKey × Name) RuleTable ←
   registerSimplePersistentEnvExtension {
     addEntryFn := fun rules (key, rule) => rules.insert key (rule :: rules.getD key [])
     addImportedFn := fun imported => imported.foldl (init := {}) fun rules entries =>

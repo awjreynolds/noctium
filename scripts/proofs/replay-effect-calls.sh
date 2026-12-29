@@ -19,7 +19,7 @@ inventory=()
 while IFS= read -r module; do inventory+=("$module"); done \
   < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Testing \
-  Noctium.Verification.HelperShipped "${inventory[@]}" >&2
+  Noctium.Verification.HelperShipped Noctium.Verification.EntryTactic "${inventory[@]}" >&2
 emit() {
   local source_file=$1 output=$2
   lake env lean --run NoctiumMain.lean compile "$source_file" --target "$profile" \

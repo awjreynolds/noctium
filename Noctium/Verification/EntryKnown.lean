@@ -52,7 +52,8 @@ theorem known_sum {k m n x y : Nat} {left : Expr (.uint m)} {right : Expr (.uint
 macro "entry_known" : tactic => `(tactic|
   repeat first
     | assumption
-    | (apply known_here; first | rfl | assumption | (simp only [entry_fact, Nat.reduceLeDiff]; assumption))
+    | (apply known_here
+       first | rfl | assumption | (simp only [entry_fact, Nat.reduceLeDiff]; assumption))
     | (apply known_there; rfl))
 
 end Noctium.Verification.Entry

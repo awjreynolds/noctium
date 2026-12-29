@@ -108,7 +108,8 @@ def lookups (except : Name) : OpenM (Array Term) := inGoal do
   for declaration in ← getLCtx do
     if declaration.isImplementationDetail || declaration.userName == except then continue
     let some (_, left, right) := (← instantiateMVars declaration.type).eq? | continue
-    if left.isAppOf ``List.lookup && (right.isAppOf ``Option.some || right.isAppOf ``Option.none) then
+    let decided := right.isAppOf ``Option.some || right.isAppOf ``Option.none
+    if left.isAppOf ``List.lookup && decided then
       facts := facts.push (← Term.exprToSyntax declaration.toExpr)
   return facts
 
@@ -117,7 +118,8 @@ def tidy (fact : Name) (stored : Bool) : OpenM Unit := do
   let target := mkIdent fact
   evalTactic (← `(tactic| try simp only [entry_fact, Value.pack, defaultDenote, List.nil_append,
     List.cons_append, List.append_nil,
-    ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, Option.some.injEq, Nat.zero_add, Value.native.injEq, Value.bool.injEq, Value.uint.injEq,
+    ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, Option.some.injEq,
+    Nat.zero_add, Value.native.injEq, Value.bool.injEq, Value.uint.injEq,
     Value.bytes.injEq, Value.jubjubScalar.injEq, $[$known:term],*] at $target:ident))
 
 def shape (type : Lean.Expr) : String :=
@@ -128,7 +130,8 @@ def shape (type : Lean.Expr) : String :=
   match type.eq? with
   | some (_, left, right) =>
     if left.isAppOf ``SourceEffects.canonicalValue then "_fits"
-    else if left.isAppOf ``List.lookup && (left.getAppArgs.back!).isAppOf ``LedgerState.maps then "_map"
+    else if left.isAppOf ``List.lookup && left.getAppArgs.back!.isAppOf ``LedgerState.maps then
+      "_map"
     else if left.isAppOf ``List.lookup then
       if right.isAppOf ``Option.none then "_absent" else "_stored"
     else if right.isAppOf ``Except.ok then "_hash"
@@ -165,6 +168,10 @@ def advice (head : Name) : MessageData :=
 
 def tooDeep : MessageData := "an expression is nested too deeply"
 
+def replaceable : OpenM NameSet := do
+  let opening ← read
+  return (← opening.named.get).foldl (·.insert ·) (← opening.temporary.get)
+
 mutual
 
 def explode (fuel : Nat) (fact : Name) (base : String) : OpenM Unit := inGoal do
@@ -190,8 +197,7 @@ def explode (fuel : Nat) (fact : Name) (base : String) : OpenM Unit := inGoal do
     unless (← getGoals).isEmpty do explode fuel fact base
   else if let some (_, left, right) := type.eq? then
     if left.isAppOfArity ``Expr.eval 4 && right.isAppOf ``Except.ok then openValue fuel fact base
-    else if ← substitute? fact ((← (← read).named.get).foldl (·.insert ·) (← (← read).temporary.get))
-    then return
+    else if ← substitute? fact (← replaceable) then return
     else keep fact base
   else keep fact base
 
@@ -254,8 +260,8 @@ def openGiven (fact : Name) : OpenM Unit := do
     let given ← fresh s!"{name}_given"
     let fits := fact ++ `fits
     (← read).named.modify (·.insert value)
-    evalTactic (← `(tactic| obtain ⟨⟨$(mkIdent value), $(mkIdent given), $(mkIdent fits)⟩, $target⟩ :=
-      $target:ident))
+    evalTactic (← `(tactic|
+      obtain ⟨⟨$(mkIdent value), $(mkIdent given), $(mkIdent fits)⟩, $target⟩ := $target:ident))
     evalTactic (← `(tactic| dsimp only [Ty.Denote] at $(mkIdent value):ident))
     evalTactic (← `(tactic| dsimp only at $(mkIdent given):ident $(mkIdent fits):ident))
     keep fits name
@@ -315,7 +321,8 @@ macro "entry_settle" : tactic => `(tactic|
   | assumption
   | (simp only [entry_fact, Nat.reduceLeDiff]; first | done | assumption | omega))
 
-def prove? (statement : Lean.Expr) (script : TSyntax `tactic) : OpenM (Option Lean.Expr) := inGoal do
+def prove? (statement : Lean.Expr) (script : TSyntax `tactic) : OpenM (Option Lean.Expr) :=
+    inGoal do
   let saved ← (saveState : TacticM Tactic.SavedState)
   let goals ← getGoals
   let proof ← mkFreshExprMVar statement
@@ -342,7 +349,8 @@ def runEffect (one : Name) (kind : Name) (base : String) : OpenM Unit := do
     (m!"no rule opens the effect '{kind.componentsRev.head!}'.\n" ++ advice kind)
   explode depth one base
 
-def merged? (ctx effect env state : Lean.Expr) (one on off : Name) (base : String) : OpenM Bool := do
+def merged? (ctx effect env state : Lean.Expr) (one on off : Name) (base : String) :
+    OpenM Bool := do
   let kind := effect.getAppFn.constName!
   let known := one ++ `known
   let stored := one ++ `stored
@@ -367,8 +375,8 @@ def merged? (ctx effect env state : Lean.Expr) (one on off : Name) (base : Strin
     apply Exists.intro
     first
     | assumption
-    | (simp only [entry_fact, ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, $[$facts:term],*]; done)
-    | (simp only [entry_fact, ↓reduceIte, String.reduceEq, Nat.reduceLeDiff, Nat.reduceEqDiff, $[$facts:term],*]; rfl)))) | return false
+    | (simp only [entry_fact, ↓reduceIte, String.reduceEq, $[$facts:term],*]; done)
+    | (simp only [entry_fact, ↓reduceIte, String.reduceEq, $[$facts:term],*]; rfl)))) | return false
   add known place
   add stored entries
   let names := [s!"{base}_place", s!"{base}_entries"]
@@ -484,7 +492,8 @@ def listLength (items : Lean.Expr) : Nat := Id.run do
   return count
 
 def notACall : MessageData :=
-  "open_entry needs a fact about one successful call: call.run ctx inputs before = .ok (outputs, after)"
+  "open_entry needs a fact about one successful call: \
+    call.run ctx inputs before = .ok (outputs, after)"
 
 def openEntry (source : Ident) : TacticM Unit := withMainContext do
   let type ← instantiateMVars (← inferType (← Term.elabTerm source none))
@@ -503,7 +512,8 @@ def openEntry (source : Ident) : TacticM Unit := withMainContext do
   let effects ← field ``Entrypoint.effects entry
   let guards ← field ``Entrypoint.effectGuards entry
   let part := (`open_entry ++ ·)
-  let ids := #[`published, `final, `returned, `given, `held, `made, `run, `answered, `result].map part
+  let ids := #[`published, `final, `returned, `given, `held, `made, `run, `answered,
+    `result].map part
   evalTactic (← `(tactic| obtain ⟨$[$(ids.map mkIdent)],*⟩ := run_ok $source))
   (do
     context.temporary.modify fun known =>
@@ -517,11 +527,13 @@ def openEntry (source : Ident) : TacticM Unit := withMainContext do
     openYields (part `made) "output"
     restate (part `run) fun type => do
       let some (kind, run, result) := type.eq? | return type
-      return mkApp3 (mkConst ``Eq [1]) kind (withArgument (withArgument run 1 effects) 2 guards) result
-    evalTactic (← `(tactic| dsimp only [List.nil_append, List.cons_append] at $(mkIdent (part `run)):ident))
+      let run := withArgument (withArgument run 1 effects) 2 guards
+      return mkApp3 (mkConst ``Eq [1]) kind run result
+    let run := mkIdent (part `run)
+    evalTactic (← `(tactic| dsimp only [List.nil_append, List.cons_append] at $run:ident))
     if guards.isAppOf ``List.nil then
-      evalTactic (← `(tactic| rw [run_unguarded] at $(mkIdent (part `run)):ident))
-      evalTactic (← `(tactic| dsimp only [List.map_cons, List.map_nil] at $(mkIdent (part `run)):ident))
+      evalTactic (← `(tactic| rw [run_unguarded] at $run:ident))
+      evalTactic (← `(tactic| dsimp only [List.map_cons, List.map_nil] at $run:ident))
     let total := listLength effects
     openEffects (part `run) 1 total 0
     allGoals do
@@ -558,7 +570,8 @@ def openEvaluated (source : Ident) : TacticM Unit := withMainContext do
   (do
     add fact declaration.toExpr
     let expression ← literal (left.getArg! 3)
-    restate fact fun _ => return mkApp3 (mkConst ``Eq [1]) kind (withArgument left 3 expression) right
+    restate fact fun _ =>
+      return mkApp3 (mkConst ``Eq [1]) kind (withArgument left 3 expression) right
     openValue depth fact source.getId.toString : OpenM Unit).run context
 
 def checkedOpening (act : TacticM Unit) : TacticM Unit :=

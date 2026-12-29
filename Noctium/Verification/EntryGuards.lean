@@ -4,8 +4,8 @@ namespace Noctium.Verification.Entry
 
 variable {ctx : EvalContext} {env next : EvalEnv} {state after : LedgerState}
 
-private theorem decided {condition : Expr .bool} {run active : Except String (EvalEnv × LedgerState)}
-    {idle : EvalEnv × LedgerState}
+private theorem decided {condition : Expr .bool}
+    {run active : Except String (EvalEnv × LedgerState)} {idle : EvalEnv × LedgerState}
     (failed : ∀ message, condition.eval ctx env = .error message → run = .error message)
     (on : condition.eval ctx env = .ok true → run = active)
     (off : condition.eval ctx env = .ok false → run = .ok idle)

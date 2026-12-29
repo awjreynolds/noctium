@@ -73,7 +73,8 @@ private theorem circuit_ok {circuit : Circuit} {results : EvalEnv}
   obtain ⟨_, _, ran⟩ := bind_ok.mp ran
   obtain ⟨_, inputs, ran⟩ := bind_ok.mp ran
   obtain ⟨_, constraints, ran⟩ := bind_ok.mp ran
-  refine ⟨given (walked (fun input result step => ?_) inputs), held constraints, yields (fun output item made => ?_) ran⟩
+  refine ⟨given (walked (fun input result step => ?_) inputs), held constraints,
+    yields (fun output item made => ?_) ran⟩
   · split at step <;> first | (cases step; done) | skip
     rename_i raw found
     split at step <;> first | (cases step; done) | skip
@@ -113,8 +114,6 @@ theorem run_ok {entry : Entrypoint} {inputs outputs : EvalEnv}
 theorem run_unguarded {effects : List Effect} :
     runEffectsWithGuardsAndEnv ctx effects [] env state =
       runEffectsWithGuardsAndEnv ctx effects (effects.map fun _ => none) env state := by
-  have all : (effects.map fun _ => (none : Option (Expr .bool))).all Option.isNone = true := by
-    simp
   simp [runEffectsWithGuardsAndEnv]
 
 theorem run_nil (ran : runEffectsWithGuardsAndEnv ctx [] [] env state = .ok (next, after)) :
@@ -134,8 +133,9 @@ private def fold (step : EvalEnv → LedgerState → Effect → Option (Expr .bo
     Except String (EvalEnv × LedgerState) :=
   effects.foldlM (fun frame item => step frame.1 frame.2 item.1 (guards[item.2]?.getD none)) frame
 
-private theorem fold_later {step} (first : Option (Expr .bool)) (guards : List (Option (Expr .bool)))
-    (effects : List Effect) (start : Nat) (frame : EvalEnv × LedgerState) :
+private theorem fold_later {step} (first : Option (Expr .bool))
+    (guards : List (Option (Expr .bool))) (effects : List Effect) (start : Nat)
+    (frame : EvalEnv × LedgerState) :
     fold step (first :: guards) (effects.zipIdx (start + 1)) frame =
       fold step guards (effects.zipIdx start) frame := by
   induction effects generalizing start frame with
