@@ -5,6 +5,7 @@ import re
 import runpy
 import shutil
 import subprocess
+import sys
 from functools import cache
 from html import escape, unescape
 from pathlib import Path
@@ -146,6 +147,7 @@ def qualified_counts(rows, waiting):
     return {"accepted": statuses.count("accepted"), "open": len(rows) - statuses.count("accepted") - 1, "paused": 1}
 
 
+sys.path.insert(0, str(ROOT / "scripts"))
 PENDING = runpy.run_path(str(ROOT / "scripts/pending_evidence.py"))
 
 
