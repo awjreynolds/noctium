@@ -35,7 +35,7 @@ The [220-row acceptance table](native-220.json) and [proof, architecture and del
 
 The [source policy](../../proofs/BoundedScalarsVerification.lean) and [operation proofs](../../proofs/BoundedScalarsOperation.lean) cover the actual production entrypoint. The [replay instructions](../development/bounded-scalars-policy.md) connect source completeness and native soundness for arbitrary satisfying assignments to the decoded ZKIR and Impact artifacts. The [guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) handles the three unguarded effects. Its [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects shortened and active guard lists.
 
-The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) covers broader claims.
+The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. Broader claims have no evidence here. The [roadmap](../ROADMAP.md#outstanding) lists what is open.
 
 Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, Runtime path handling, register rows or parity counts. The tool pins follow the [Compact reference](#compact-reference) below. Receipts that name Compact 0.36.1 are historical evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 

@@ -38,7 +38,6 @@ The canonical, current map is [public GitHub issue #1](https://github.com/awjrey
 - [#22 Private claim on Preview](https://github.com/awjreynolds/noctium/issues/22).
 - [#23 Independent security review](https://github.com/awjreynolds/noctium/issues/23).
 - [#24 User and target-profile documentation](https://github.com/awjreynolds/noctium/issues/24).
-- [#25 Post-v1 ledger 9 capability backlog](https://github.com/awjreynolds/noctium/issues/25).
 
 ## Research reports
 

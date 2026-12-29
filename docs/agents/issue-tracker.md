@@ -2,13 +2,13 @@
 
 The canonical issue tracker is GitHub Issues in `awjreynolds/noctium`.
 
-The public map is [issue #1](https://github.com/awjreynolds/noctium/issues/1). Attach new work to its relevant roadmap issue or work package as a native GitHub sub-issue. Use issue dependencies for prerequisites. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) holds release gates and work packages.
+The [roadmap](../ROADMAP.md) states the current goal. [Issue #1](https://github.com/awjreynolds/noctium/issues/1) links to it and is the parent for new work. Attach new work there, or to a more specific parent, as a native GitHub sub-issue. Use issue dependencies for prerequisites.
 
 ## Wayfinding operations
 
 - The map is a GitHub issue labelled `wayfinder:map`.
 - Give each decision ticket one Wayfinder label. Use `wayfinder:research` for investigation, `wayfinder:prototype` for an experiment, `wayfinder:grilling` for a decision with a human, or `wayfinder:task` for a prerequisite to a decision.
-- Use GitHub's native sub-issue and issue dependency relationships. Keep the map's Decisions so far section updated when a ticket closes.
+- Use GitHub's native sub-issue and issue dependency relationships. Record a decision on its own ticket.
 - With `gh`, target `awjreynolds/noctium` for issue, label, and relationship operations, including from a fork.
 
 ## Review and claim implementation issues

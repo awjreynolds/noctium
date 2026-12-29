@@ -2,7 +2,7 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](pending-evidence.json) names each one.
 
-Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads` list with one row for each operand type that the pinned ZKIR 4.0.0-rc.2 source admits in circuit synthesis. Value-type entries hold the row for a circuit input of that type. The list belongs to [#25](https://github.com/awjreynolds/noctium/issues/25).
+Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads` list with one row for each operand type that the pinned ZKIR 4.0.0-rc.2 source admits in circuit synthesis. Value-type entries hold the row for a circuit input of that type. The list describes coverage and is no plan to cover every row. [#21](https://github.com/awjreynolds/noctium/issues/21) follows one operation.
 
 ## Statuses
 
