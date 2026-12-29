@@ -1,12 +1,14 @@
+import Noctium.Semantics.Storage
 import Noctium.Testing.Hash
 
 namespace Noctium.Testing
 
 structure Record where
   json : Lean.Json
-  changes : Hash.Fetch → IO (List Lean.Json)
+  changes : List LedgerState → Hash.Fetch → IO (List Lean.Json)
   refusalMessage : Option String := none
   contractName : Option String := none
+  refusalStart : Option LedgerState := none
 
 def Record.replayJson (row : Record) : Lean.Json :=
   match row.contractName with
@@ -51,7 +53,11 @@ def changedCalls (calls : Array Record) (fetch : Hash.Fetch) : IO (Array Lean.Js
     let known := sampled.filter (·.1 == operation)
     if field "refused" == "false" && known.length < sampleSize && !known.any (·.2 == key) then
       sampled := (operation, key) :: sampled
-      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes fetch).toArray))
+      let starts := calls.toList.filterMap fun row => do
+        guard (row.contractName == call.contractName &&
+          (row.json.getObjVal? "operation").toOption == (call.json.getObjVal? "operation").toOption)
+        row.refusalStart
+      result := result.push (call.replayJson.setObjVal! "changes" (.arr (← call.changes starts fetch).toArray))
     else
       result := result.push call.replayJson
   return result

@@ -291,7 +291,7 @@ class Artifacts(unittest.TestCase):
         ]:
             with linked_repository("faults-") as work:
                 (work / "Contract.lean").write_text(contract)
-                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", "withChanges rows"))
+                (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
                 result = shell("noctium compile Contract.lean --output out && noctium test", work)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rows = [row for line in result.stdout.splitlines() if line.startswith("TRACE ") for row in json.loads(line[6:])]
@@ -323,3 +323,55 @@ class Artifacts(unittest.TestCase):
                             continue
                         self.assertTrue(REFUSED(bad), bad.stdout)
                         self.assertIn("source mismatch" if isinstance(redirect, tuple) else "FAIL changed starting taken", bad.stdout)
+
+
+class RefusedStarts(unittest.TestCase):
+    def test_limit_before_closed(self):
+        source = """import Noctium
+open scoped Noctium
+noctium_circuit gate where
+  public ok : Bool
+end
+noctium_contract Gate where
+  counter total
+  constructor(n : UInt 64) where
+    increment total by n
+  end
+  entry enter uses gate where
+    counterLessThan total against 10 as free
+    assert free, "full"
+    assert ok, "closed"
+    increment total by 1
+  end
+end
+"""
+        tests = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Gate
+def tests := [unit "full even when closed" do
+  discard (call (← Gate.deploy 0) (Gate.enter true))
+  discard (refuse (← Gate.deploy 10) "full" (Gate.enter false))
+  discard (refuse (← Gate.deploy 0) "closed" (Gate.enter false))
+  discard (refuse (← Gate.deploy 18446744073709551615) "full" (Gate.enter false))]
+"""
+        with linked_repository("gate-") as work:
+            contract = work / "Contract.lean"
+            contract.write_text(source)
+            (work / "Tests.lean").write_text(tests + CAPTURE.replace("rows.map (·.json)", '← withChanges rows "runtime/target/debug/noctium-replay"'))
+            result = shell("noctium test", work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            trace = next(line[6:] for line in result.stdout.splitlines() if line.startswith("TRACE "))
+            accepted = next(row for row in json.loads(trace) if row.get("operation"))
+            probes = [change for change in accepted["changes"] if change.get("refusalStart")]
+            self.assertEqual([change["refused"] for change in probes], [True, False, True])
+            self.assertTrue(all(change["inputs"] == accepted["inputs"] for change in probes))
+            for index, fault in enumerate([source.replace('    assert free, "full"', ''), source.replace("against 10", "against 11")]):
+                contract.write_text(fault)
+                changed = shell(f"noctium compile Contract.lean --output changed{index}", work)
+                self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+                bad = subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / f"changed{index}"],
+                                     input=trace, text=True, capture_output=True)
+                self.assertTrue(REFUSED(bad), bad.stdout)
+                self.assertIn("FAIL changed starting total: accepted, but the source refuses it", bad.stdout)
+                self.assertIn("refused starting state not judged", bad.stdout)

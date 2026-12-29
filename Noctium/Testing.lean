@@ -1,5 +1,6 @@
 import Noctium.EntryPointHash
 import Noctium.Testing.Check
+import Noctium.Testing.Changes
 import Noctium.Compile.Witness
 import Noctium.Frontend
 
@@ -125,75 +126,6 @@ private def isRefusal (reason : String) : _root_.Bool :=
   reason == "state transition guard failed" || reason == "circuit constraint failed" ||
     (preparationRefusal reason).isSome
 
-private def otherValues : Value → List Value
-  | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
-  | .bool b => [.bool !b]
-  | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)
-  | .bytes size values =>
-    let raise := fun i => values.modify i fun b => (b + 1) % 256
-    [.bytes size (raise 0), .bytes size (raise (size - 1))]
-  | _ => []
-
-private def raised (amount : Nat) : Value → Value
-  | .native n => .native ((n + amount) % Field.modulus)
-  | .uint maximum n => .uint maximum (min (n + amount) maximum)
-  | value => value
-
-private def lowered : Value → Value
-  | .native n => .native ((n + Field.modulus - 1) % Field.modulus)
-  | .uint maximum n => .uint maximum (n - 1)
-  | value => value
-
-private def farStep (values : List Value) : Nat :=
-  values.foldl (fun step value => match value with
-    | .uint maximum _ => min step (maximum / 4)
-    | _ => step) (2 ^ 64)
-
-private def least : Value → Value
-  | .native _ => .native 0
-  | .uint maximum _ => .uint maximum 0
-  | value => value
-
-private def changedInputs (inputs : EvalEnv) : List (List String × EvalEnv) :=
-  let replace := fun (names : List String) (change : Value → Value) =>
-    inputs.map fun (name, value) => (name, if names.contains name then change value else value)
-  let single := inputs.flatMap fun (name, value) =>
-    (otherValues value).map fun other => ([name], replace [name] fun _ => other)
-  let names := inputs.map Prod.fst
-  let few := names.take 8
-  let pairs := few.flatMap fun a => (few.filter (a < ·)).map fun b => [a, b]
-  let several := (names :: pairs).flatMap fun group =>
-    let far := farStep ((inputs.filter (group.contains ·.1)).map Prod.snd)
-    [raised 1, lowered, raised far].map fun move => (group, replace group move)
-  ((single ++ several).filter fun (_, changed) => changed != inputs).eraseDups
-
-private def eachOther (change : α → List α) : List α → List (List α)
-  | [] => []
-  | first :: rest => (change first).map (· :: rest) ++ (eachOther change rest).map (first :: ·)
-
-private def otherTrees : Nat → LedgerValue → List LedgerValue
-  | _, .scalar value => (otherValues value).map .scalar
-  | _, .composite type fields => (eachOther otherValues fields).map (.composite type)
-  | _, .list (_ :: rest) => [.list rest]
-  | depth + 1, .map entries =>
-    let few := entries.take 2
-    let rest := entries.drop 2
-    let changed := eachOther (fun (key, child) => (otherTrees depth child).map (key, ·)) few
-    (changed ++ few.map (fun row => few.filter (· != row))).map fun some => .map (some ++ rest)
-  | _, _ => []
-
-private def changedStates (state : LedgerState) : List (String × LedgerState) :=
-  let one := fun {α : Type} (change : α → List α) (fields : List (String × α)) =>
-    fields.flatMap fun (name, _) =>
-      (eachOther (fun (other, value) =>
-        if other == name then (change value).map (other, ·) else []) fields).map (name, ·)
-  let maps := fun (entries : List (Value × Value)) =>
-    eachOther (fun (key, value) => (otherValues value).map (key, ·)) (entries.take 2)
-      |>.map (· ++ entries.drop 2) |>.append [entries.drop 1]
-  ((one otherValues state.cells).map fun (name, cells) => (name, { state with cells })) ++
-  ((one maps state.maps).map fun (name, maps) => (name, { state with maps })) ++
-  ((one (otherTrees 3) state.trees).map fun (name, trees) => (name, { state with trees }))
-
 private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : LedgerState)
     (fields : List StateDecl) : List (String × LedgerState) := Id.run do
   unless call.entry.effects.any (fun effect => effect matches .requireAbsent ..) do return []
@@ -221,7 +153,7 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
   return trials.reverse
 
 private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState) (fields : List StateDecl)
-    (fetch : Hash.Fetch) : IO (List Lean.Json) := do
+    (refusals : List LedgerState) (fetch : Hash.Fetch) : IO (List Lean.Json) := do
   let given := (changedInputs call.inputs).map fun (names, inputs) =>
     (names, inputs, before, (none : Option String))
   let states := (changedStates before).filter (·.2 != before)
@@ -232,7 +164,8 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     starts.map fun (names, inputs) => (names, inputs, state, some field)
   let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) =>
     ([], call.inputs, state, some field)
-  let trials ← (duplicates ++ given ++ stored).zipIdx.mapM fun ((names, inputs, start, state), i) => do
+  let starts := refusals.map fun state => ([], call.inputs, state, some (changedFields before state))
+  let trials ← (duplicates ++ starts ++ given ++ stored).zipIdx.mapM fun ((names, inputs, start, state), i) => do
     let result ← Hash.resolve fetch fun table =>
       Hash.capture (call.entry.run (Hash.supply ctx table) inputs start)
     return (names, inputs, start, state, result, i)
@@ -245,7 +178,9 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
       ("names", Lean.toJson names), ("state", Lean.toJson state), ("inputs", ← valuesJson inputs),
       ("before", ← stateJson start), ("after", ← stateJson after),
       ("outputs", ← valuesJson outputs), ("refused", refused)]
-    return if i < duplicates.length then row.setObjVal! "duplicate" (.bool Bool.true) else row)
+    return if i < duplicates.length then row.setObjVal! "duplicate" (.bool Bool.true)
+      else if i < duplicates.length + starts.length then row.setObjVal! "refusalStart" (.bool Bool.true)
+      else row)
 
 private inductive CallFailure where
   | evaluator (reason : String)
@@ -311,7 +246,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let timed := match ctx.blockTimeSeconds with
       | none => record
       | some seconds => record.setObjVal! "blockTimeSeconds" (Lean.toJson seconds)
-    updateCalls (·.push ⟨timed, call.changes ctx before fields, message, none⟩)
+    updateCalls (·.push ⟨timed, call.changes ctx before fields, message, none, if result.isOk then none else some before⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -560,7 +495,7 @@ def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEn
   | .error "state transition guard failed" =>
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
-    updateCalls (·.push ⟨record, fun _ => pure [], none, none⟩)
+    updateCalls (·.push ⟨record, fun _ _ => pure [], none, none, none⟩)
   | .error reason => throw reason
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
@@ -689,7 +624,7 @@ private def recordSequence (initial : Snapshot contract) (seconds : Option Nat)
   let mut previous : Option Lean.Json := none
   for action in calls do
     state := (← perform state action .either).1
-    let some ⟨row, _, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
+    let some ⟨row, _, _, _, _⟩ := (← get).calls.back? | throw "missing sequence call"
     if let some prior := previous then
       unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption &&
           (prior.getObjVal? "walletAfter").toOption == (row.getObjVal? "wallet").toOption &&
