@@ -23,7 +23,12 @@ class MintSequenceTest(unittest.TestCase):
         return error.exception.report
 
     def test_earliest_call_precedes_boundary_order(self):
-        self.source[-1]["supply"] = "19"
+        for field, value in (("accepted", not self.rows[-1]["accepted"]), ("supply", "19")):
+            with self.subTest(field=field):
+                self.source[-1] = {**self.rows[-1], field: value}
+                report = self.failure()
+                self.assertEqual((report["boundary"], report["step"], report["field"]),
+                                 ("source", 5, field))
         self.native[1]["accepted"] = True
         report = self.failure()
         self.assertEqual((report["boundary"], report["step"]), ("native", 2))
