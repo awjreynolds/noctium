@@ -1,16 +1,21 @@
-use super::{CheckedNativeCall, Db, checked_forest, nonzero_random, ordered_calls};
+use super::{CheckedNativeCall, Db, nonzero_random, ordered_calls};
 use anyhow::{Context, Result, ensure};
 use base_crypto::time::Timestamp;
 use coin_structure::coin::PublicAddress;
 use ledger::{
     error::{EffectsCheckError, MalformedTransaction, SequencingCheckError},
+    semantics::{TransactionContext, TransactionResult},
     structure::{
         ContractAction, ContractCall, Intent, LedgerState, Signature, StandardTransaction,
         Transaction,
     },
     verify::WellFormedStrictness,
 };
-use onchain_runtime::{context::Effects, ops::Op};
+use onchain_runtime::{
+    context::{BlockContext, CallContext, Effects, QueryContext},
+    ops::Op,
+    state::ContractState,
+};
 use rand::rngs::OsRng;
 use transient_crypto::commitment::PedersenRandomness;
 
@@ -33,8 +38,10 @@ fn strictness() -> WellFormedStrictness {
 fn judge(
     actions: &[ContractCall<(), Db>],
     state: &LedgerState<Db>,
-    time: Timestamp,
+    block: BlockContext,
+    expected: &[&QueryContext<Db>],
 ) -> Result<Verdict> {
+    let time = block.tblock;
     let ttl = Timestamp::from_secs(
         time.to_secs()
             .checked_add(1)
@@ -56,7 +63,39 @@ fn judge(
         fallible_coins: Default::default(),
     });
     match tx.well_formed(state, strictness(), time) {
-        Ok(_) => Ok(Verdict::Accepted),
+        Ok(verified) => {
+            tx.fees(&state.parameters, true)?;
+            if let [first, second] = actions {
+                ensure!(
+                    first.communication_commitment != second.communication_commitment,
+                    "native intent requires unique communication commitments"
+                );
+            }
+            let context = TransactionContext {
+                ref_state: state.clone(),
+                block_context: block,
+                whitelist: None,
+            };
+            let (after, result) = state.apply(&verified, &context);
+            ensure!(
+                matches!(result, TransactionResult::Success(_)),
+                "ledger replay failed: {result:?}"
+            );
+            ensure!(actions.len() == expected.len(), "missing replay prediction");
+            for (action, prepared) in actions.iter().zip(expected) {
+                let applied = after
+                    .contract
+                    .get(&action.address)
+                    .context("missing applied contract")?;
+                ensure!(
+                    action.address == prepared.address
+                        && applied.data == prepared.state
+                        && applied.balance == prepared.call_context.balance,
+                    "ledger state differs from preparation"
+                );
+            }
+            Ok(Verdict::Accepted)
+        }
         Err(
             error @ (MalformedTransaction::EffectsCheckFailure(
                 EffectsCheckError::RealCallsSubsetCheckFailure(_)
@@ -70,12 +109,54 @@ fn judge(
     }
 }
 
-#[doc = "Checks ordered call structure on the offline ledger without checking proofs, installed keys, fees or inclusion."]
+fn block(context: &CallContext<Db>) -> BlockContext {
+    BlockContext {
+        tblock: context.tblock,
+        tblock_err: context.tblock_err,
+        parent_block_hash: context.parent_block_hash,
+        last_block_time: context.last_block_time,
+    }
+}
+
+fn install(state: &mut LedgerState<Db>, context: &QueryContext<Db>) {
+    let contract = ContractState {
+        data: context.state.clone(),
+        balance: context.call_context.balance.clone(),
+        ..Default::default()
+    };
+    state.contract = state.contract.insert(context.address, contract);
+}
+
+fn check_shielded(actions: &[crate::ShieldedAction]) -> Result<()> {
+    ensure!(actions.is_empty(), "shielded actions in replay");
+    Ok(())
+}
+
+fn check_action(
+    action: &ContractCall<(), Db>,
+    root: coin_structure::contract::ContractAddress,
+) -> Result<()> {
+    ensure!(action.fallible_transcript.is_none(), "fallible replay");
+    let transcript = action
+        .guaranteed_transcript
+        .as_ref()
+        .context("missing guaranteed transcript")?;
+    ensure!(
+        transcript.effects.claimed_contract_calls.is_empty() == (action.address != root),
+        "expected an active parent and a leaf"
+    );
+    let mut effects = transcript.effects.clone();
+    effects.claimed_contract_calls = Default::default();
+    ensure!(effects == Effects::default(), "asset effects in replay");
+    Ok(())
+}
+
+/// Checks pair cost and applied states at initial parameters with supplied balances and block, without proofs, keys, payment or inclusion.
 pub fn replay_pair(
     first: CheckedNativeCall<'_>,
     second: Option<CheckedNativeCall<'_>>,
 ) -> Result<Verdict> {
-    let time = first.initial_context.call_context.tblock;
+    let shared = block(&first.initial_context.call_context);
     let mut calls = [Some(first), second];
     let mut roots = calls
         .iter()
@@ -87,7 +168,7 @@ pub fn replay_pair(
         .initial_context
         .address;
     ensure!(roots.next().is_none(), "multiple replay roots");
-    let state = LedgerState::<Db>::new("offline");
+    let mut state = LedgerState::<Db>::new("offline");
 
     let offers = calls
         .iter_mut()
@@ -104,13 +185,14 @@ pub fn replay_pair(
                 );
             }
             ensure!(
-                call.initial_context.call_context.tblock == time,
+                context.call_context.tblock == shared.tblock
+                    && context.call_context.tblock_err == shared.tblock_err
+                    && context.call_context.parent_block_hash == shared.parent_block_hash
+                    && context.call_context.last_block_time == shared.last_block_time,
                 "different replay clocks"
             );
-            ensure!(
-                call.execution.shielded_actions().is_empty(),
-                "shielded actions in replay"
-            );
+            check_shielded(call.execution.shielded_actions())?;
+            install(&mut state, context);
             ensure!(
                 !call
                     .execution
@@ -124,26 +206,12 @@ pub fn replay_pair(
         .collect::<Result<Vec<_>>>()?;
     let actions = ordered_calls(&offers, &state.parameters)?;
     for action in &actions {
-        ensure!(action.fallible_transcript.is_none(), "fallible replay");
-        let transcript = action
-            .guaranteed_transcript
-            .as_ref()
-            .context("missing guaranteed transcript")?;
-        ensure!(
-            transcript.effects.claimed_contract_calls.is_empty() == (action.address != root),
-            "expected an active parent and a leaf"
-        );
-        let mut effects = transcript.effects.clone();
-        effects.claimed_contract_calls = Default::default();
-        ensure!(effects == Effects::default(), "asset effects in replay");
+        check_action(action, root)?;
     }
-    let verdict = judge(&actions, &state, time)?;
-    if matches!(verdict, Verdict::Accepted) {
-        let forest = checked_forest(&offers, actions, &state.parameters)?;
-        ensure!(
-            forest.parents == [None, Some(0)],
-            "expected one active claim and one leaf"
-        );
-    }
-    Ok(verdict)
+    let expected = calls
+        .iter()
+        .flatten()
+        .map(|call| &call.execution.after)
+        .collect::<Vec<_>>();
+    judge(&actions, &state, shared, &expected)
 }
