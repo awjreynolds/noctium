@@ -42,8 +42,9 @@ private def countLimit : Nat := 2 ^ 32
 private def Aligned.sizeFits : Aligned → Bool
   | .bytes length _ => length < countLimit
   | .nativeFields values => values.length < countLimit
+  | .sized width _ => width < countLimit
   | .field _ | .foreignKey .. | .bit _ | .bitExpr _ | .bytes32 _ | .compress _ | .compressString _
-  | .counter _ | .sized .. => true
+  | .counter _ => true
 
 private def recordSizeFits (values : List LedgerFieldExpr) : Bool :=
   values.all (fun value => match value with

@@ -27,20 +27,12 @@ theorem rootPath_flat {total : Nat} (small : total ≤ rootSegmentLength) (slot 
   rw [rootPath]
   simp only [small, dite_true]
 
-/-- Most keys below the first index of one path. The longest group, a historic Merkle
-tree insertion, adds three levels, and one opcode takes fifteen. -/
-private def maxNestedKeys : Nat := 12
-
 /-- Place an operation of a plan, which names a field by its declaration, in the nested
 root. A root key pushed for a later insertion is handled in `nestOperations`. -/
 private def Op.nestRoot (total : Nat) (operation : Op) : Except String Op := do
   let place (slot : Nat) (keys : List Aligned) : Except String (Nat × List Aligned) := do
     let first :: rest := rootPath total slot | throw "a root path has no key"
-    let keys := rest.map slotKey ++ keys
-    if keys.length > maxNestedKeys then
-      throw s!"a state path in a root with {total} fields has {keys.length + 1} keys; \
-        the limit is {maxNestedKeys + 1}"
-    pure (first, keys)
+    pure (first, rest.map slotKey ++ keys)
   let depth := (rootPath total 0).length - 1
   match operation with
   | .index slot pushPath => do

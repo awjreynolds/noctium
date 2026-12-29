@@ -1,6 +1,5 @@
 import Noctium.Backend.Operations
 import Noctium.Verification.LedgerInstruction
-import Noctium.Wire
 
 namespace Noctium.Verification.LedgerInstructionMeaning
 
@@ -90,6 +89,28 @@ def cachedWrite (levels : Nat) : Meaning := .ins true levels
 
 def zero : Expr (.uint (2 ^ 64 - 1)) := .uint (2 ^ 64 - 1) 0
 
+def contractCalls : Nat := 3
+
+def shieldedMints : Nat := 4
+
+def unshieldedMints : Nat := 5
+
+def unshieldedInputs : Nat := 6
+
+def unshieldedOutputs : Nat := 7
+
+def unshieldedSpends : Nat := 8
+
+def ownAddress : Nat := 0
+
+def blockTime : Nat := 2
+
+def balances : Nat := 5
+
+def callerAddress : Nat := 6
+
+def eventVersion : Nat := 1
+
 def effectSet (effect : Nat) (digest : Expr (.bytes 32)) : List Meaning :=
   [.swap 0, .idx true true [byte effect], pushCell false [bytesAtom 32 digest],
     .push false (.array [.null]), .dup 2, .dup 2, .member, .idx true false [.stack],
@@ -110,9 +131,16 @@ def eitherBytes (isLeft : Expr .bool) (left right : Expr (.bytes 32)) : Cell Sca
 def token (color : Expr (.bytes 32)) (isUnshielded : Expr .bool) : Cell Scalar :=
   eitherBytes isUnshielded color color
 
+def spendKey (color : Expr (.bytes 32)) (isUnshielded isContract : Expr .bool)
+    (recipient : Expr (.bytes 32)) : Cell Scalar :=
+  token color isUnshielded ++ eitherBytes isContract recipient recipient
+
+def contractCaller (address : Expr (.bytes 32)) : Cell Scalar :=
+  [wordAtom 1 (.native 1), bytesAtom 32 address, ⟨.bytes 32, [.native 0, .native 0]⟩]
+
 def balance (destination : String) (token : Cell Scalar) (query : BalanceQuery) : List Meaning :=
   let load (depth : Nat) : List Meaning :=
-    [.dup depth, lookAt 5, .dup 0, pushCell false token, .member, .branch 3, .pop,
+    [.dup depth, lookAt balances, .dup 0, pushCell false token, .member, .branch 3, .pop,
       pushCell false (amountCell (.uint balanceMaximum 0)), .jmp 1, .idx false false [.value token]]
   match query with
   | .exact => load 2 ++ [.popeq false (amountCell (.ref destination))]
@@ -175,12 +203,76 @@ def callerCell (present isContract : Scalar) (words : List Scalar) : Cell Scalar
 def caller (names : CallerBindings) : List Meaning :=
   let contract : Expr (.bytes 32) := .ref names.contractAddress
   let user : Expr (.bytes 32) := .ref names.userAddress
-  [.dup 2, lookAt 6, .dup 0, .type, pushCell false (number 1 1), .eq, .branch 4,
+  [.dup 2, lookAt callerAddress, .dup 0, .type, pushCell false (number 1 1), .eq, .branch 4,
     pushCell false (number 1 1), .swap 0, .concat false 66, .jmp 2, .pop,
     pushCell false (callerCell (.native 0) (.native 0) (List.replicate 4 (.native 0))),
     .popeq false (callerCell (.select (.ref names.present) (.native 1) (.native 0))
       (.select (.ref names.isContract) (.native 1) (.native 0))
       [.bytesField contract 0, .bytesField contract 1, .bytesField user 0, .bytesField user 1])]
+
+def eventTag : EventKind → Nat
+  | .shieldedSpend => 0
+  | .shieldedReceive => 1
+  | .shieldedMint => 2
+  | .shieldedBurn => 3
+  | .unshieldedSpend => 4
+  | .unshieldedReceive => 5
+  | .unshieldedMint => 6
+  | .unshieldedBurn => 7
+  | .paused => 8
+  | .unpaused => 9
+  | .misc => 10
+
+def eventSize : EventKind → Nat
+  | .shieldedSpend => 32
+  | .shieldedReceive => 578
+  | .shieldedMint => 81
+  | .shieldedBurn => 49
+  | .unshieldedSpend | .unshieldedReceive => 145
+  | .unshieldedMint => 80
+  | .unshieldedBurn => 113
+  | .paused | .unpaused => 0
+  | .misc => 288
+
+def eventCell (kind : EventKind) (payload : Expr (.bytes kind.payloadSize)) : Cell Scalar :=
+  [⟨.bytes (eventSize kind), (List.range ((eventSize kind + 30) / 31)).map (.bytesField payload)⟩]
+
+def claimSlot : ShieldedClaimKind → Nat
+  | .nullifier => 0
+  | .receive => 1
+  | .spend => 2
+
+def actionSlot : ShieldedAction → Nat
+  | .input => 0
+  | .receive => 1
+  | .output _ => 2
+
+def commitmentDomain : Expr (.bytes 21) :=
+  .bytesLiteral 21 [109, 105, 100, 110, 105, 103, 104, 116, 58, 122, 115, 119, 97, 112, 45, 99, 99,
+    91, 118, 49, 93]
+
+def nullifierDomain : Expr (.bytes 21) :=
+  .bytesLiteral 21 [109, 105, 100, 110, 105, 103, 104, 116, 58, 122, 115, 119, 97, 112, 45, 99, 110,
+    91, 118, 49, 93]
+
+def coinHash (domain : Expr (.bytes 21)) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (recipient : Expr (.bytes 1)) (address : Expr (.bytes 32)) :
+    Expr (.bytes 32) :=
+  .persistentHashFab {} (.tuple [.bytes 21, .bytes 32, .bytes 32, .scalar (.uint (2 ^ 128 - 1)),
+    .bytes 1, .bytes 32])
+    [.mk _ domain, .mk _ nonce, .mk _ color, .mk _ amount, .mk _ recipient, .mk _ address]
+
+def contractOrUser : Expr .bool → Expr (.bytes 1)
+  | .bool true => .bytesLiteral 1 [0]
+  | .bool false => .bytesLiteral 1 [1]
+  | isContract => .sliceBytes (.toBytes32 (.select isContract (.native 0) (.native 1))) 0 1
+
+def actionHash (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  match action with
+  | .receive => coinHash commitmentDomain nonce color amount (.bytesLiteral 1 [0]) address
+  | .input => coinHash nullifierDomain nonce color amount (.bytesLiteral 1 [0]) address
+  | .output isContract => coinHash commitmentDomain nonce color amount (contractOrUser isContract) address
 
 def meaning : Op → List Meaning
   | .dup => [.dup 0]
@@ -256,35 +348,34 @@ def meaning : Op → List Meaning
   | .mapRemoveRecord slot _ keys values =>
     [enter slot keys, pushCell false (recordCell values), .rem false, write (keys.length + 1)]
   | .claimContractCall address entryPointHash commitment =>
-    [.swap 0, .idx true true [byte 3], .dup 0, .size,
+    [.swap 0, .idx true true [byte contractCalls], .dup 0, .size,
       pushCell false [bytesAtom 32 address, bytesAtom 32 entryPointHash, fieldAtom commitment],
       .concat true 160, .push false .null, .ins true 2, .swap 0]
-  | .claimShielded kind digest => effectSet kind.slot digest
+  | .claimShielded kind digest => effectSet (claimSlot kind) digest
   | .shielded action nonce color amount address =>
-    effectSet action.kind.slot (Wire.shieldedActionDigest action nonce color amount address)
-  | .mintShielded domain amount => effectSum 4 [bytesAtom 32 domain] (counter amount)
-  | .mintUnshielded domain amount => effectSum 5 [bytesAtom 32 domain] (counter amount)
+    effectSet (actionSlot action) (actionHash action nonce color amount address)
+  | .mintShielded domain amount => effectSum shieldedMints [bytesAtom 32 domain] (counter amount)
+  | .mintUnshielded domain amount => effectSum unshieldedMints [bytesAtom 32 domain] (counter amount)
   | .incUnshieldedInputs color amount isUnshielded =>
-    effectSum 6 (token color isUnshielded) (amountCell amount)
+    effectSum unshieldedInputs (token color isUnshielded) (amountCell amount)
   | .incUnshieldedOutputs color amount isUnshielded =>
-    effectSum 7 (token color isUnshielded) (amountCell amount)
+    effectSum unshieldedOutputs (token color isUnshielded) (amountCell amount)
   | .claimUnshieldedCoinSpend color amount isUnshielded isContract recipient =>
-    effectSum 8 (token color isUnshielded ++ eitherBytes isContract recipient recipient)
+    effectSum unshieldedSpends (spendKey color isUnshielded isContract recipient)
       (amountCell amount)
   | .requireContractCaller address =>
-    [.dup 2, lookAt 6, .popeq false [wordAtom 1 (.native 1), bytesAtom 32 address,
-      ⟨.bytes 32, [.native 0, .native 0]⟩]]
+    [.dup 2, lookAt callerAddress, .popeq false (contractCaller address)]
   | .readCaller destinations => caller destinations
   | .readContractAddress destination =>
-    [.dup 2, lookAt 0, .popeq false [bytesAtom 32 (.ref destination)]]
+    [.dup 2, lookAt ownAddress, .popeq false [bytesAtom 32 (.ref destination)]]
   | .readTokenBalance destination color isUnshielded query =>
     balance destination (token color isUnshielded) query
   | .blockTimeCompare destination before deadline =>
-    (if before then [.dup 2, lookAt 2, pushCell false (counter deadline)]
-      else [pushCell false (counter deadline), .dup 3, lookAt 2]) ++
+    (if before then [.dup 2, lookAt blockTime, pushCell false (counter deadline)]
+      else [pushCell false (counter deadline), .dup 3, lookAt blockTime]) ++
     [.lt, .popeq false (flag destination)]
   | .emitEvent kind payload =>
-    [.push false (.array [.cell (number 4 1), .cell (number 1 kind.tag),
-      .cell [bytesAtom kind.payloadSize payload]]), .log]
+    [.push false (.array [.cell (number 4 eventVersion), .cell (number 1 (eventTag kind)),
+      .cell (eventCell kind payload)]), .log]
 
 end Noctium.Verification.LedgerInstructionMeaning

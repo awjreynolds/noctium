@@ -40,16 +40,11 @@ private theorem placed_key {total slot : Nat} {keys : List Aligned} {found : Nat
     (reached : Reached total slot) (narrow : ∀ key ∈ keys, Narrow key)
     (same : (do
       let first :: rest := rootPath total slot | throw "a root path has no key"
-      let keys := rest.map slotKey ++ keys
-      if keys.length > 12 then
-        throw s!"a state path in a root with {total} fields has {keys.length + 1} keys; \
-          the limit is {12 + 1}"
-      pure (first, keys) : Except String (Nat × List Aligned)) = .ok found) :
+      pure (first, rest.map slotKey ++ keys) : Except String (Nat × List Aligned)) = .ok found) :
     found.1 < 256 ∧ ∀ key ∈ found.2, Narrow key := by
   have small := path_small reached
   split at same
   · next first rest path =>
-    replace same := guard_ok same
     cases Except.ok.inj same
     rw [path] at small
     exact ⟨small first (by simp), steps_narrow (fun step inside => small step (by simp [inside])) narrow⟩
