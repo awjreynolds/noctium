@@ -125,7 +125,8 @@ def Internal.appendLedgerEffect (span : SourceSpan) (effect : Effect) : LowerM U
     ledgerGuards := state.ledgerGuards ++ [guard]
     ledgerSpans := state.ledgerSpans ++ [span]}
 
-def Internal.recordAssertion (span : SourceSpan) (predicate : Expr .bool) : LowerM Unit := do
+def Internal.recordCheck (span : SourceSpan) (predicate : Expr .bool)
+    (assertion : Bool := true) : LowerM Unit := do
   let state ← get
   if state.ledgerMode then
     appendLedgerEffect span (.require predicate)
@@ -135,7 +136,7 @@ def Internal.recordAssertion (span : SourceSpan) (predicate : Expr .bool) : Lowe
       if expressionUsesName binding.name body then
         Expr.letE binding.name binding.value.value body
       else body) checked
-    modify fun s => {s with sourceChecks := {span, predicate := closed} :: s.sourceChecks}
+    modify fun s => {s with sourceChecks := {span, predicate := closed, assertion} :: s.sourceChecks}
 
 def Internal.appendLedgerConstraints (span : SourceSpan) (conditions : List (Expr .bool)) : LowerM Unit := do
   for condition in conditions do

@@ -66,6 +66,10 @@ mutual
       evaluateLedgerTerm span value
       pure {value with constraints := []}
     else
+      match term with
+      | .binary .sub .. | .cast .. | .castNominalUInt .. =>
+        recordCheck span (.letE "$arithmetic" value.scalar.value (.bool true)) false
+      | _ => pure ()
       pure value
 
   private partial def lowerTermCore (program : Program) (scope : Nat) (env : LowerEnv)
@@ -737,7 +741,7 @@ mutual
         let condition ← lowerTerm program declaration.id.scope env declaration.span condition
         if (← get).ledgerMode then appendLedgerConstraints declaration.span condition.constraints
         let conditionExpr ← liftD (boolExpr declaration.span condition)
-        recordAssertion site conditionExpr
+        recordCheck site conditionExpr
         if (← get).ledgerMode then do
           let body ← lowerBodyWith program declaration env rest continuation
           pure {body with constraints := []}
@@ -897,7 +901,7 @@ mutual
               let conditionExpr ← liftD (boolExpr declaration.span condition)
               if (← get).ledgerMode then do
                 appendLedgerConstraints declaration.span condition.constraints
-              recordAssertion site conditionExpr
+              recordCheck site conditionExpr
               unless (← get).ledgerMode do
                 for constraint in condition.constraints do
                   reversedConstraints := constraint :: reversedConstraints

@@ -1480,7 +1480,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
     let mut nominalFieldOutputInfo := []
     let mut traces : List (String × LeafTrace) := []
     let mut outputTraces : List (String × LeafTrace) := []
-    let mut constraints : Array (TSyntax `term) := #[]
+    let mut constraints : Array (TSyntax `term × TSyntax `term × TSyntax `term) := #[]
     for stmt in stmts do
       match stmt with
       | `(nlcstmt| public $id:ident : $ty:nltype)
@@ -1604,7 +1604,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
               pure (← bindExpression env "$byteRetain" t value [] fun _ =>
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
             | _ => `(Noctium.Expr.eq $value $value)
-          constraints := constraints.push (← `(Noctium.Helpers.SourceCheck.mk $(← spanTerm stmt) $check Bool.false))
+          constraints := constraints.push (check, ← spanTerm stmt, ← `(Bool.false))
         traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) source).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
@@ -1617,7 +1617,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         let check ← if hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value {type := .bool}
         else checkedSourceValue env nominalEnv contractRefEnv value {type := .bool}
-        constraints := constraints.push (← `(Noctium.Helpers.SourceCheck.mk $(← spanTerm stmt) $check Bool.true))
+        constraints := constraints.push (check, ← spanTerm stmt, ← `(Bool.true))
       | `(nlcstmt| output $id:ident : $ty:nltype := $value:nlexpr) =>
         if outputInfo.any (fun p => p.1 == id.getId.toString) ||
             inputInfo.any (fun p => p.1 == id.getId.toString) ||
@@ -1652,11 +1652,14 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
       | _ => throwErrorAt stmt "unsupported Noctium circuit statement"
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
+    let predicates := constraints.map Prod.fst
+    let locatedChecks ← constraints.mapM fun (predicate, site, authored) =>
+      `(Noctium.Helpers.SourceCheck.mk $site $predicate $authored)
     let checksName := name.getId ++ `sourceChecks
     let checks := mkIdent checksName
-    elabCommand (← `(def $checks : Noctium.CircuitChecks := { checks := [$constraints,*] }))
+    elabCommand (← `(def $checks : Noctium.CircuitChecks := { checks := [$locatedChecks,*] }))
     let located ← unsafe Evaluation.evalComplete CircuitChecks ``CircuitChecks ((← getCurrNamespace) ++ checksName)
-    elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := ($checks).checks.map (·.predicate), span := $span }))
+    elabCommand (← `(def $name : Noctium.Circuit := { name := $(stringTerm fullName.toString), inputs := [$inputs,*], outputs := [$outputs,*], constraints := [$predicates,*], span := $span }))
     unsafe checkGeneratedCircuit fullName
     registerAssertions fullName none (← sourceAssertions stx)
     modifyEnv fun e => circuitRegistry.addEntry e {
