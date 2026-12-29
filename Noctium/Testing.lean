@@ -894,6 +894,9 @@ elab "test_interface " source:ident : command => do
       ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages), $schedule⟩))
   for state in contract.state do
     let reader := if contract.entrypoints.any (·.name == state.name) then "state_" ++ state.name else state.name
+    if reader != state.name && (contract.state.any (·.name == reader) ||
+        contract.entrypoints.any (·.name == reader)) then
+      throwError "generated state reader {reader} conflicts with an existing declaration for {state.name}"
     match state.kind with
     | .opaqueString =>
       elabCommand (← `(def $(field reader):ident (s : Snapshot $source) :=
@@ -908,7 +911,7 @@ elab "test_interface " source:ident : command => do
       elabCommand (← `(def $(field reader):ident (s : Snapshot $source) (key : Noctium.Ty.Denote $k) :=
         ((s.ledger.maps.lookup $(quote state.name)).getD []).lookup (Noctium.Value.pack $k key)
           |>.bind (Noctium.Value.as $v)))
-    | .tree schema => treeReaders source field state.name schema
+    | .tree schema => treeReaders source (fun suffix => field (reader ++ (suffix.drop state.name.length).toString)) state.name schema
     | _ => throwError "unsupported test state {state.name}: {repr state.kind}"
 
 end Noctium.Testing

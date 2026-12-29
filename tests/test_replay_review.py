@@ -83,3 +83,17 @@ class Review(unittest.TestCase):
   assert eq(again, x), "stale"
   assert a < b""")
         self.check_case(source, "discard (call (← Probe.deploy 5 1 2) (Probe.go 3))", "private read after stage")
+
+    def test_reader(self):
+        source = W + """noctium_circuit c where end
+noctium_contract Probe where
+  counter go
+  entry go uses c where
+    increment go by 1
+  end
+end
+"""
+        body = 'let s ← call (← Probe.deploy) Probe.go\n  unless Probe.state_go s == some 1 do throw "counter"'
+        self.check_case(source, body)
+        self.check_case(source.replace("  counter go", "  counter go\n  cell state_go : UInt 8"), body,
+                        "generated state reader state_go conflicts")
