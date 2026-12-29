@@ -148,7 +148,8 @@ private def otherValues : Value → List Value
   | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)
   | .bytes size values =>
     let raise := fun i => values.modify i fun b => (b + 1) % 256
-    [.bytes size (raise 0), .bytes size (raise (size - 1))]
+    let chunkStarts := (List.range ((size + 30) / 31)).map (· * 31)
+    (chunkStarts ++ [size - 1]).eraseDups.map fun i => .bytes size (raise i)
   | _ => []
 
 private def raised (amount : Nat) : Value → Value
