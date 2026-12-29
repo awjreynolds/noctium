@@ -142,6 +142,10 @@ These three names are reserved. Choose a different message for an assertion. For
 
 The ledger enforces all four rules. Only the duplicate check also constrains the absence result in the circuit. For each `assert missing` in a sampled successful call, replay adds the checked key to the starting map and leaves the other keys, inputs and time alone. Each key gets a separate trial. For example, a registration keeps its free seat, so a full room cannot hide a missing duplicate check. The other three refusals rely on the ledger alone. Without an accepted call, replay reports the missing circuit check. Add a successful case for each entry. In `sequences`, all four kinds count as refusals. An entry with no accepted call still fails the campaign.
 
+For every refused call, replay also gives each sampled acceptance of the same contract entry the refused call’s starting state. Lean evaluates the accepted inputs and time on this state. If ledger rules prevent a circuit check, the result says `not judged`.
+
+Replay checks each deployment against the native constructor, even when no call follows. Use `refuseDeploy` for a failed constructor assertion or a counter decrement below zero. The native refusal must match the source reason.
+
 In report and evidence JSON, `calls` counts calls the circuit checked. Each entry splits those calls into `accepted` and `refused`. The separate `refusedBeforeCircuit` count covers calls stopped by ledger rules.
 
 Replay counts a refusal only when source and native preparation agree on the kind, ledger field and occurrence of the operation, with unchanged state and no outputs. A preparation refusal stops before the circuit check. A different reason, a source success, an unguarded unsigned subtraction or an unknown preparation fault fails the test. Find the test name and step before the global call number. Steps count recorded calls and refused deployments from one in each test.

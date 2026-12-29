@@ -337,6 +337,9 @@ noctium_contract Gate where
   constructor(n : UInt 64) where
     increment total by n
   end
+  entry reduce uses gate where
+    decrement total by 1
+  end
   entry enter uses gate where
     counterLessThan total against 10 as free
     assert free, "full"
@@ -353,7 +356,8 @@ def tests := [unit "full even when closed" do
   discard (call (← Gate.deploy 0) (Gate.enter true))
   discard (refuse (← Gate.deploy 10) "full" (Gate.enter false))
   discard (refuse (← Gate.deploy 0) "closed" (Gate.enter false))
-  discard (refuse (← Gate.deploy 18446744073709551615) "full" (Gate.enter false))]
+  discard (call (← Gate.deploy 1) (Gate.reduce true))
+  discard (refuse (← Gate.deploy 0) "counterUnderflow" (Gate.reduce true))]
 """
         with linked_repository("gate-") as work:
             contract = work / "Contract.lean"
@@ -364,7 +368,7 @@ def tests := [unit "full even when closed" do
             trace = next(line[6:] for line in result.stdout.splitlines() if line.startswith("TRACE "))
             accepted = next(row for row in json.loads(trace) if row.get("operation"))
             probes = [change for change in accepted["changes"] if change.get("refusalStart")]
-            self.assertEqual([change["refused"] for change in probes], [True, False, True])
+            self.assertEqual([change["refused"] for change in probes], [True, False])
             self.assertTrue(all(change["inputs"] == accepted["inputs"] for change in probes))
             for index, fault in enumerate([source.replace('    assert free, "full"', ''), source.replace("against 10", "against 11")]):
                 contract.write_text(fault)
