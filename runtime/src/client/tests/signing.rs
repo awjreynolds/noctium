@@ -72,9 +72,8 @@ fn rust_calls_compare_the_proof_origin_before_funding() {
     assert_eq!(signer.0.get(), 0);
 }
 
-/// Adds one fee spend of a chosen amount to the approved contract intent.
-struct FixedFee(Option<u128>);
-impl FundingAdapter for FixedFee {
+struct FixedFee<'a>(&'a [u128]);
+impl FundingAdapter for FixedFee<'_> {
     async fn fund(
         &self,
         contract: &ProvedNativeIntent,
@@ -85,24 +84,29 @@ impl FundingAdapter for FixedFee {
 
         let mut funded =
             crate::funding::one_intent(&policy.network_id, CONTRACT_SEGMENT, contract.clone());
-        let Some(v_fee) = self.0 else {
+        if self.0.is_empty() {
             return Ok(funded);
-        };
+        }
         let Transaction::Standard(standard) = &mut funded else {
             return Err(HostFailure);
         };
-        let spend = ledger::dust::DustSpend {
-            v_fee,
-            old_nullifier: ledger::dust::DustNullifier(Fr::from(1u64)),
-            new_commitment: ledger::dust::DustCommitment(Fr::from(2u64)),
-            proof: Proof::from_bytes(Vec::new()),
-        };
+        let spends = self
+            .0
+            .iter()
+            .enumerate()
+            .map(|(index, &v_fee)| ledger::dust::DustSpend {
+                v_fee,
+                old_nullifier: ledger::dust::DustNullifier(Fr::from(2 * index as u64 + 1)),
+                new_commitment: ledger::dust::DustCommitment(Fr::from(2 * index as u64 + 2)),
+                proof: Proof::from_bytes(Vec::new()),
+            })
+            .collect::<Vec<_>>();
         let fee: ProvedNativeIntent = Intent {
             actions: vec![].into(),
             guaranteed_unshielded_offer: None,
             fallible_unshielded_offer: None,
             dust_actions: Some(Sp::new(ledger::dust::DustActions {
-                spends: vec![spend].into(),
+                spends: spends.into(),
                 registrations: vec![].into(),
                 ctime: signing_time(),
             })),
@@ -136,7 +140,7 @@ fn signing_time() -> Timestamp {
 fn prepare_until_signing(
     intent: &ProvedNativeIntent,
     chain: &FakeChain,
-    fee: Option<u128>,
+    fee: &[u128],
 ) -> (Option<Error>, usize) {
     let signer = CountingSigner::default();
     let result = block_on(BoundTransaction::prepare(
@@ -168,11 +172,14 @@ fn dust_paid_reads_the_sealed_funding_intent() {
     let mut transaction = bound();
     assert_eq!(transaction.dust_paid(), Ok(0));
     let snapshot = block_on(FakeChain::new().snapshot()).unwrap();
-    let funded =
-        block_on(FixedFee(Some(129)).fund(&unbound(transaction.bytes()), &snapshot, &policy()))
-            .unwrap();
+    let funded = block_on(FixedFee(&[policy().max_dust, 1]).fund(
+        &unbound(transaction.bytes()),
+        &snapshot,
+        &policy(),
+    ))
+    .unwrap();
     transaction.data.transaction = encode(&funded.seal(StdRng::from_seed([7; 32]))).unwrap();
-    assert_eq!(transaction.dust_paid(), Ok(129));
+    assert_eq!(transaction.dust_paid(), Ok(policy().max_dust + 1));
     transaction.data.transaction.clear();
     assert_eq!(transaction.dust_paid(), Err(Error::InvalidTransaction));
 }
@@ -200,12 +207,16 @@ fn a_fee_above_the_budget_never_reaches_the_signer() {
     chain.block.tblock = signing_time();
     let budget = policy().max_dust;
     assert_eq!(
-        prepare_until_signing(&deployment, &chain, Some(budget + 1)),
+        prepare_until_signing(&deployment, &chain, &[budget + 1]),
+        (Some(Error::Funding), 0)
+    );
+    assert_eq!(
+        prepare_until_signing(&deployment, &chain, &[budget, 1]),
         (Some(Error::Funding), 0)
     );
     // The budget itself is allowed, so the signer decides.
     assert_eq!(
-        prepare_until_signing(&deployment, &chain, Some(budget)),
+        prepare_until_signing(&deployment, &chain, &[budget]),
         (Some(Error::Approval), 1)
     );
 }
@@ -215,17 +226,17 @@ fn a_transaction_that_the_ledger_refuses_never_reaches_the_signer() {
     chain.block.tblock = signing_time();
     let deployment = unbound(bound().bytes());
     assert_eq!(
-        prepare_until_signing(&deployment, &chain, None),
+        prepare_until_signing(&deployment, &chain, &[]),
         (Some(Error::Approval), 1)
     );
     let absent = unbound(&synthetic_public_call_transaction());
     assert_eq!(
-        prepare_until_signing(&absent, &chain, None),
+        prepare_until_signing(&absent, &chain, &[]),
         (Some(Error::InvalidTransaction), 0)
     );
     chain.block.tblock = Timestamp::from_secs(2_000_000_001);
     assert_eq!(
-        prepare_until_signing(&deployment, &chain, None),
+        prepare_until_signing(&deployment, &chain, &[]),
         (Some(Error::InvalidTransaction), 0)
     );
 }
