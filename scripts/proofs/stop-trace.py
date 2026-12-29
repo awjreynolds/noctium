@@ -34,9 +34,8 @@ STATE_REFUSED = "EitherKey: the first state differs from the offline expectation
 READBACK = {"height": int, "block": DIGEST, "transaction": DIGEST, "readAtHeight": int,
             "readAtBlock": DIGEST, "stateSha256": DIGEST, "verifierSha256": DIGEST}
 STOP = {"address": DIGEST, "stop": READBACK, "secondStop": "StaleState/ReadMismatch/104",
-        "deploy": READBACK | {"refused": {
-            "verifierKey": KEY_REFUSED, "stopped": STATE_REFUSED, "fingerprintA": STATE_REFUSED,
-            "fingerprintB": STATE_REFUSED}}}
+        "deploy": READBACK | {"refused": {"verifierKey": KEY_REFUSED} | dict.fromkeys(
+            ("stopped", "fingerprintA", "fingerprintB"), STATE_REFUSED)}}
 LIVE = {"commit": COMMIT, "node": ".+@sha256:" + DIGEST, "profile": re.escape(PROFILE),
         "contractSha256": DIGEST, "circuitSha256": DIGEST, "circuitBytes": int,
         "planSha256": DIGEST, "manifestSha256": DIGEST,
@@ -80,8 +79,7 @@ def readbacks(live):
     require(expected["verifierSha256"] == VERIFIER, "the expected key is not the key of the circuit")
     first, second = live["stops"]["A"], live["stops"]["B"]
     for name, stop in live["stops"].items():
-        deploy, call = stop["deploy"], stop["stop"]
-        for entry in (deploy, call):
+        for entry in (deploy := stop["deploy"], call := stop["stop"]):
             require(entry["verifierSha256"] == expected["verifierSha256"],
                     f"stop {name}: the installed key is not the expected key")
             require(entry["height"] <= entry["readAtHeight"], f"stop {name}: a read before its block")
@@ -99,9 +97,8 @@ def readbacks(live):
 def assumptions(claim):
     """Return the sentences of the signed claim that say what is trusted and not promised."""
     sections = dict(part.split("\n", 1) for part in claim.split("\n## ")[1:])
-    trusted = re.split(r"(?<=\.) ", sections["What you trust"].strip())
     limits = [line[2:] for line in sections["What is not promised"].splitlines() if line[:2] == "- "]
-    return trusted + limits
+    return re.split(r"(?<=\.) ", sections["What you trust"].strip()) + limits
 
 
 def proved(root):

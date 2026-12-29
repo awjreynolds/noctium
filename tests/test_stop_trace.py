@@ -22,22 +22,17 @@ NOT_COMPARED = re.compile(
     r"(block|transaction|readAtBlock))))")
 CLAIM = f"""# A synthetic claim
 One exact file: `EitherKey.stop.zkir`, 13,698 bytes, SHA-256 {SIGNED}, for a test.
-
-## What was tested, not proved
 - 5,329 changed values for this contract were tried.
-
 ## What you trust
 The model. The hash of Midnight.
-
 ## What is not promised
 - A lost code cannot be replaced.
 """
 
 
 def readback(height, state):
-    return {"height": height, "block": f"{height:064x}", "transaction": f"{height + 1:064x}",
-            "readAtHeight": height + 1, "readAtBlock": f"{height + 2:064x}",
-            "stateSha256": state * 64, "verifierSha256": VERIFIER}
+    return {"height": height, "block": "c" * 64, "transaction": "d" * 64, "readAtHeight": height + 1,
+            "readAtBlock": "e" * 64, "stateSha256": state * 64, "verifierSha256": VERIFIER}
 
 
 def given_live(commit, node, form=TRACE["STOP"]):
@@ -71,6 +66,11 @@ def faults(value):
         yield "changed", ("e" if value[0] != "e" else "d") + value[1:]
     else:
         yield "changed", value + 1000 if type(value) is int else f"{value}, changed"
+
+
+class KeptRecord(unittest.TestCase):
+    def test_passes(self):
+        self.assertIn("planSha256", check(ROOT, TRACE["read"](ROOT, TRACE["TRACE"]))[0])
 
 
 class StopTrace(unittest.TestCase):
@@ -135,15 +135,15 @@ class StopTrace(unittest.TestCase):
     def test_each_link_is_refused_for_its_own_reason(self):
         for reason, place, value in (
                 ("another circuit than the claim", "circuitSha256", "9" * 64),
-                ("another circuit than the claim", "circuitBytes", 13697),
                 ("another contract", "contractSha256", "9" * 64),
                 ("not the key of the circuit", "expected.verifierSha256", "9" * 64),
                 ("stop A: the installed key", "stops.A.deploy.verifierSha256", "9" * 64),
-                ("stop B: the installed key", "stops.B.stop.verifierSha256", "9" * 64),
                 ("stop A: the first state is not", "expected.stateSha256", "9" * 64),
-                ("stop B: the first state is not", "stops.B.deploy.stateSha256", "9" * 64),
                 ("live.stops.A.deploy is missing", "stops.A.deploy", None),
                 ("live.stops.B.deploy.verifierSha256 is", "stops.B.deploy.verifierSha256", None),
+                ("live.stops.A.stop.height is no positive", "stops.A.stop.height", "9"),
+                ("stop A: the stop changed nothing", "stops.A.stop.stateSha256", "a" * 64),
+                ("both codes stopped one contract", "stops.B.address", "3" * 64),
                 ("stop A: the readback is not before", "stops.A.deploy.readAtHeight", 9),
                 ("live.stops.A.secondStop is missing", "stops.A.secondStop", None),
                 ("no published version", "node", "another/node@sha256:" + "9" * 64)):
@@ -180,6 +180,9 @@ class StopTrace(unittest.TestCase):
         self.records()
         self.edit(HOSTILE_TEST, "namespace", "namespace ")
         self.refuses("another hostile test")
+        self.hostile["testFiles"][HOSTILE_TEST] = digest((self.root / HOSTILE_TEST).read_bytes())
+        self.records()
+        self.refuses("Hostile.lean is another file than", build(self.root, self.live, CLAIM))
 
     def test_files_of_another_commit_are_refused(self):
         absent = build(self.root, self.live | {"commit": "8" * 40}, CLAIM)

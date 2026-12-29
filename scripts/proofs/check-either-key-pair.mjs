@@ -13,6 +13,9 @@ const rows = ["a", "b"].map(letter => {
 checkPair(rows, fields, readback)
 for (const key of Object.keys(readback))
   assert.throws(() => checkPair(rows, fields, { ...readback, [key]: "8".repeat(64) }), /differs from the offline expectation/)
+const late = structuredClone(rows)
+late[0][0].height = late[0][1].included
+assert.throws(() => checkPair(late, fields, readback), /the first state was read after the stop/)
 const [deploy, call] = rows[0]
 const race = { race: "StaleState/ReadMismatch/104", address: call.address, state: call.state }
 const printed = [{ submitted: "x" }, deploy, { step: 0 }, { submitted: "y" }, call, race]
