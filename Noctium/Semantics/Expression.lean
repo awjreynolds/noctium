@@ -214,7 +214,7 @@ private def fabHashFieldPreimage (ctx : EvalContext) (env : EvalEnv)
       else match (atom.drop 6).toNat? with
         | some width => integerBytesLE field width
         | none => [])
-  | _, _ => throw "unsupported mixed FAB field during evaluation"
+  | _, _ => throw (ctx.reportUnsupported .unsupportedField)
 termination_by _ value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -286,7 +286,7 @@ private def fabAlignedFieldValues (ctx : EvalContext) (env : EvalEnv)
         let some width := (atom.drop 6).toNat? | throw "mixed FAB curve byte atom is malformed"
         unless field < 2 ^ (8 * width) do throw "mixed FAB curve byte atom is out of range"
     pure fields
-  | _, _ => throw "unsupported mixed FAB field during evaluation"
+  | _, _ => throw (ctx.reportUnsupported .unsupportedField)
 termination_by _ value => sizeOf value
 decreasing_by
   all_goals simp_wf

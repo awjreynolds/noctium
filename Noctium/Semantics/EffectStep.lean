@@ -206,7 +206,8 @@ private def tokenBalanceValue (ctx : EvalContext) (env : EvalEnv)
 /-- Execute one ordered source effect, preserving its environment and exact
 error behavior. The list evaluator below folds this worker from left to right. -/
 def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
-    (state : LedgerState) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   let mut env := env
   let mut next := state
   do
@@ -306,12 +307,12 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       let some root := next.trees.lookup name | throw s!"missing record Set '{name}'"
       let some selected := treeLookup root evaluatedKeys
         | throw s!"missing record Set parent '{name}'"
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       env := (destination, .bool (← treeMember selected [key])) :: env
     | .readRecordMap name destination valueTy values parentKeys => do
       let some root := next.trees.lookup name | throw s!"missing record Map '{name}'"
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       let some (.scalar raw) := treeLookup root (evaluatedKeys ++ [key])
         | throw s!"missing record Map key in '{name}'"
       let some value := raw.as valueTy | throw s!"record Map value type mismatch '{name}'"
@@ -320,7 +321,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .readRecordMapComposite name _destination valueType values destinations parentKeys => do
       let some root := next.trees.lookup name | throw s!"missing record Map '{name}'"
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       let some (.composite foundType leaves) := treeLookup root (evaluatedKeys ++ [key])
         | throw s!"missing record Map key in '{name}'"
       unless foundType == valueType do throw s!"record Map value type mismatch '{name}'"
@@ -330,7 +331,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .memberRecordMap name destination values parentKeys => do
       let some root := next.trees.lookup name | throw s!"missing record Map '{name}'"
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       env := (destination, .bool (← treeMember root (evaluatedKeys ++ [key]))) :: env
     | .mapIsEmpty name destination keys => do
       let empty ← mapIsEmptyAt next name (← evaluatePath ctx env keys)
@@ -514,15 +515,15 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next ← insertSetAt next name (← evaluatePath ctx env keys)
     | .setInsertRecord name keys values => do
       let evaluatedKeys ← evaluatePath ctx env keys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       next ← insertSetAt next name (evaluatedKeys ++ [key])
     | .removeRecordSet name keys values => do
       let evaluatedKeys ← evaluatePath ctx env keys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       next ← removeMapAt next name (evaluatedKeys ++ [key])
     | .writeRecordMap name values valueTy value parentKeys => do
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       let payload := LedgerValue.scalar (Value.pack valueTy (← value.eval ctx env))
       let some root := next.trees.lookup name | throw s!"missing record Map '{name}'"
       let some updated := treeSet root (evaluatedKeys ++ [key]) payload
@@ -530,7 +531,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next := {next with trees := updateAssoc name updated next.trees}
     | .writeRecordMapComposite name valueType keyValues valueValues parentKeys => do
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env keyValues
+      let key ← evaluateRecordKey ctx env keyValues report
       let leaves ← valueValues.mapM (evalLedgerField ctx env)
       let some root := next.trees.lookup name | throw s!"missing record Map '{name}'"
       let some updated := treeSet root (evaluatedKeys ++ [key]) (.composite valueType leaves)
@@ -538,7 +539,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next := {next with trees := updateAssoc name updated next.trees}
     | .removeRecordMap name values parentKeys => do
       let evaluatedKeys ← evaluatePath ctx env parentKeys
-      let key ← evaluateRecordKey ctx env values
+      let key ← evaluateRecordKey ctx env values report
       next ← removeMapAt next name (evaluatedKeys ++ [key])
     | .removePath name keys => do
       next ← removeMapAt next name (← evaluatePath ctx env keys)
@@ -611,7 +612,8 @@ theorem runEffectWithEnv_numberedInsert_fresh
 ordered read environment for expressions evaluated after the effects. Returning
 an error never exposes that tentative state. -/
 def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
-    (state : LedgerState) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) :=
+    (state : LedgerState)
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) :=
   effects.foldlM (fun frame effect => runEffectWithEnv ctx effect frame.1 frame.2 report)
     (env, state)
 
@@ -675,7 +677,8 @@ theorem runEffectsWithEnv_same_claim_twice (ctx : EvalContext) (after : List Eff
       secondValue (by simp)
 
 def runGuardedActiveEffect (ctx : EvalContext)
-    (env : EvalEnv) (state : LedgerState) (effect : Effect) (report : EvaluationIssue → String := EvaluationIssue.message) :
+    (env : EvalEnv) (state : LedgerState) (effect : Effect)
+    (report : EvaluationIssue → String := EvaluationIssue.message) :
     Except String (EvalEnv × LedgerState) :=
   runEffectWithEnv ctx effect env state report
 
@@ -688,7 +691,8 @@ theorem runGuardedActiveEffect_eq_runEffectsWithEnv (ctx : EvalContext) (env : E
 
 def runGuardedEffectStep (ctx : EvalContext)
     (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect)
-    (guard : Option (Expr .bool)) (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
+    (guard : Option (Expr .bool))
+    (report : EvaluationIssue → String := EvaluationIssue.message) : Except String (EvalEnv × LedgerState) := do
   let mut env := initialEnv
   let mut next := initialState
   if guard.isSome then

@@ -189,6 +189,7 @@ private def decodeIssue (raw : String) : Option EvaluationIssue := do
 private def classify (raw : String) : EvaluationFailure := Id.run do
   if let some issue := decodeIssue raw then
     let code : FailureCode := match issue with
+      | .unsupportedKey | .unsupportedField => .unsupported
       | .guardFailed => .guardFailed
       | .constraint => .constraint
       | .duplicateKey => .duplicateKey
@@ -206,7 +207,6 @@ private def classify (raw : String) : EvaluationFailure := Id.run do
   let code : FailureCode := match raw with
     | "unsigned subtraction underflow" => .subtraction
     | "scalar conversion exceeds unsigned bound" => .castRange
-    | "unsupported record Set key field" | "unsupported mixed FAB field during evaluation" => .unsupported
     | _ => (unavailableFunction raw).map FailureCode.unavailable |>.getD .evaluation
   return ⟨code, raw⟩
 
@@ -322,7 +322,9 @@ private def Call.privateFailure (call : Call) (span : SourceSpan) (code : Failur
   match code with
   | .guardFailed => return EvaluationIssue.guardFailed.message
   | .constraint => return EvaluationIssue.constraint.message
-  | .missingInput name => return s!"missing input '{name}'"
+  | .missingInput name =>
+    if call.entry.circuit.inputs.any (·.name == name) then return (EvaluationIssue.missingInput name).message
+    return "Missing private input. Supply all declared arguments."
   | .subtraction =>
     return "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
   | _ => pure ()
@@ -346,6 +348,7 @@ private def Call.privateFailure (call : Call) (span : SourceSpan) (code : Failur
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except EvaluationFailure (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
+  let ctx := { ctx with reportUnsupported := encodeIssue }
   let result := (call.entry.run ctx call.inputs before encodeIssue).mapError classify
   if let .error ⟨.missingTime, _⟩ := result then
     throw s!"missing block time: set the time in seconds with warp before {call.publicAction}"
