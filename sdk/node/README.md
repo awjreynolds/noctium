@@ -18,11 +18,17 @@ takes its services from the application.
 ## Keep a local deployment
 
 `@noctium/node/project` opens the session that `noctium deploy`, `noctium call` and `noctium read` use. It
-needs no addon. Start the node with `noctium node start` first.
+needs no addon. Start the node with `noctium node start` first. For a package installed in
+`node_modules`, pass the absolute root of the trusted Noctium CLI installation as `installation`.
+The SDK loads `scripts/project-local-node.mjs` and reads `profiles/pins.json` from this root.
+The in-tree SDK uses the checkout scripts when you omit `installation`.
 
 ```js
 import { openProject } from "@noctium/node/project"
-const project = openProject({ project: "/abs/Token", client: "/abs/native_client", parameters: "/abs/parameters" })
+const project = openProject({
+  installation: "/abs/noctium", project: "/abs/Token",
+  client: "/abs/noctium/libexec/native_client", parameters: "/abs/parameters",
+})
 const { state } = await project.call("mint", {
   inputs: { recipient: "7", amount: "100", sequence: "1" },
   approve: async quote => confirmCost(quote.dust),

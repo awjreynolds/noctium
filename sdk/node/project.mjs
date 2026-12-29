@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { realpathSync } from "node:fs"
+import { readFileSync, realpathSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
+import { pathToFileURL } from "node:url"
 
 export function sessionDirectory(project) {
   const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
@@ -26,7 +27,13 @@ function message(line) {
 
 const authorityWords = /^(locked|[1-9][0-9]*( (dev-owner|schnorr:[0-9a-f]{64}|ecdsa:0[23][0-9a-f]{64}))+)$/
 
-async function managedNode() {
+async function managedNode(installation) {
+  if (installation !== undefined) {
+    const supervisor = pathToFileURL(join(installation, "scripts/project-local-node.mjs"))
+    const { nodeIdentity } = await import(supervisor.href)
+    return nodeIdentity(JSON.parse(readFileSync(join(installation, "profiles/pins.json"), "utf8")))
+  }
+  if (!import.meta.url.endsWith("/sdk/node/project.mjs")) throw Error("Specify the Noctium installation path.")
   const [{ networkPins }, { nodeIdentity }] = await Promise.all(
     [import("../../scripts/project-build.ts"), import("../../scripts/project-local-node.mjs")])
   return nodeIdentity(await networkPins())
@@ -67,9 +74,10 @@ async function exchange(client, request, approve, identify) {
     { cause: unsent })
 }
 
-export function openProject({ project, client, parameters }, identify = managedNode) {
+export function openProject({ project, client, parameters, installation }, identify = () => managedNode(installation)) {
   for (const path of [project, client, parameters])
     if (typeof path !== "string" || !isAbsolute(path)) throw TypeError("openProject needs absolute paths")
+  if (installation !== undefined && !isAbsolute(installation)) throw TypeError("Expected an absolute installation path")
   const root = realpathSync(project)
   const session = sessionDirectory(root)
   function run(args, { bundles = [], inputs, approve } = {}) {

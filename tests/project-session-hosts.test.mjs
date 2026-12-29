@@ -246,3 +246,39 @@ test("node status names each state from its own stack, pins and chain", async ()
   assert.equal((await status(old)).state, "incompatible")
   await assert.rejects(status(resources(), { down: true }), /Docker does not answer/)
 })
+
+test("a packed project import identifies the installed managed node", async t => {
+  const { tmpdir } = await import("node:os")
+  const app = realpathSync(mkdtempSync(join(tmpdir(), "noctium-host-")))
+  t.after(() => rmSync(app, { recursive: true, force: true }))
+  const kit = installed()
+  const expected = await supervisor("nodeIdentity", resources())
+  assert.equal(expected.status, 0, expected.stderr)
+  const run = (command, args) => {
+    const result = spawnSync(command, args, { cwd: app, encoding: "utf8", timeout: 30000,
+      env: { ...process.env, HOME: join(work, "home"), PATH: join(work, "bin") + ":" + process.env.PATH } })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout.trim()
+  }
+  const archive = run("npm", ["pack", "--offline", "--ignore-scripts", "--silent", join(process.cwd(), "sdk/node")])
+  run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "./" + archive])
+  save(join(app, "client"), `#!${process.execPath}
+const lines = require("node:readline").createInterface({ input: process.stdin })
+let asked = false
+lines.on("line", line => {
+  if (asked) { console.log(JSON.stringify({ view: JSON.parse(line) })); lines.close(); process.stdin.destroy() }
+  else { asked = true; console.log('{"identify":true}') }
+})
+`, 0o755)
+  const answer = run(process.execPath, ["--input-type=module", "-e", `
+    import { openProject } from "@noctium/node/project"
+    const project = openProject({ project: process.cwd(), parameters: process.cwd(),
+      client: process.cwd() + "/client", installation: ${JSON.stringify(kit)} })
+    console.log(JSON.stringify(await project.read()))
+  `])
+  assert.deepEqual(JSON.parse(answer), { identity: JSON.parse(expected.stdout) })
+})
+
+test("the installed supervisor needs an absolute installation root", () => {
+  assert.throws(() => openProject({ project: work, parameters: work, client: work, installation: "relative" }), /absolute/)
+})
