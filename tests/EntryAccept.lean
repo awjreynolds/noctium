@@ -22,6 +22,44 @@ theorem open_gate_accepts (field : ctx.modulus = Field.modulus) (wish : Bool)
     ∃ result, openGate.run ctx [("wish", .bool wish)] state = .ok result := by
   accept_entry
 
+def simpleGate := gate [.readCell "ready" "before" .bool, .require (.ref "before")]
+
+theorem gate_without_guard_list_accepts (field : ctx.modulus = Field.modulus) (wish : Bool)
+    (ready : state.cells.lookup "ready" = some (.bool true)) :
+    ∃ result, (simpleGate []).run ctx [("wish", .bool wish)] state = .ok result := by
+  accept_entry
+
+theorem gate_with_empty_guards_accepts (field : ctx.modulus = Field.modulus) (wish : Bool)
+    (ready : state.cells.lookup "ready" = some (.bool true)) :
+    ∃ result, (simpleGate [none, none]).run ctx [("wish", .bool wish)] state = .ok result := by
+  accept_entry
+
+theorem gate_without_effects_accepts (field : ctx.modulus = Field.modulus) (wish : Bool) :
+    ∃ result, (gate [] []).run ctx [("wish", .bool wish)] state = .ok result := by
+  accept_entry
+
+/--
+error: accept_entry needs one guard for each effect, or no guard list
+ctx : EvalContext
+state : LedgerState
+field : ctx.modulus = Field.modulus
+ready : List.lookup "ready" state.cells = some (Value.bool true)
+⊢ [].length = [Effect.require (Expr.ref "before")].length
+-/
+#guard_msgs (whitespace := lax) in
+example (field : ctx.modulus = Field.modulus)
+    (ready : state.cells.lookup "ready" = some (.bool true)) :
+    ∃ result, (simpleGate [none]).run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
+/--
+error: accept_entry needs one guard for each effect, or no guard list
+-/
+#guard_msgs in
+example (field : ctx.modulus = Field.modulus) :
+    ∃ result, (gate [] [none]).run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
 theorem open_gate_takes_only_its_input {inputs : EvalEnv} {result : EvalEnv × LedgerState}
     (ran : openGate.run ctx inputs state = .ok result) :
     ∃ wish : Bool, inputs = [("wish", .bool wish)] := by
@@ -101,7 +139,9 @@ example : ∃ result, openGate.run ctx [("wish", .bool true)] state = .ok result
   accept_entry
 
 run_cmd do
-  for root in [``open_gate_accepts, ``open_gate_takes_only_its_input] do
+  for root in [``open_gate_accepts, ``gate_without_guard_list_accepts,
+      ``gate_with_empty_guards_accepts, ``gate_without_effects_accepts,
+      ``open_gate_takes_only_its_input] do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"

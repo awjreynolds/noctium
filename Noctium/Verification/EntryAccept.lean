@@ -167,6 +167,11 @@ theorem accept_step {effect : Effect} {effects : List Effect} {guard : Option (E
   rw [run_step long, first]
   exact rest
 
+theorem accept_unguarded {effects : List Effect} {result : EvalEnv × LedgerState}
+    (ran : runEffectsWithGuardsAndEnv ctx effects (effects.map fun _ => none) env state =
+      .ok result) : runEffectsWithGuardsAndEnv ctx effects [] env state = .ok result :=
+  run_unguarded.trans ran
+
 theorem accept_plain {effect : Effect} {result : EvalEnv × LedgerState}
     (ran : runEffectWithEnv ctx effect env state = .ok result) :
     runEffectsWithGuardsAndEnv ctx [effect] [none] env state = .ok result := by

@@ -107,7 +107,7 @@ Then your proof uses these names. Lean shows every fact that is left when a proo
 
 `open_entry` stops when it meets a step without a proved theorem. The message names the step, such as `step 2 of 2, 'counterRead' of 'visits' as 'seen'`, and says which theorem is missing. It covers `read`, `member`, `insert`, `write` and `assert` on cells and maps, unsigned and Native arithmetic, comparisons, 32-byte account keys and `persistentHash32`. Counters, lists, sets, trees, records, events and coins have no theorem here. The rule is about the source contract. It says nothing about the compiled circuit.
 
-A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put the stored values, their ranges and the conditions of the asserts into the context first. It covers cells, asserts and a guarded cell read, and names the fact or the rule that is missing.
+A rule that says "allowed exactly when" needs the other direction too: that a call with the right conditions succeeds. Add `import Noctium.Verification.EntryAcceptTactic`. Then `accept_entry` proves `∃ result, call.run ctx inputs before = .ok result`. Put these facts into the context first: `ctx.modulus = Field.modulus`, the stored values, their ranges and the conditions of the asserts. It covers cells, asserts and a guarded cell read, and names the fact or the rule that is missing.
 
 The idea comes from [clean](https://github.com/Verified-zkEVM/clean), a Lean library for zero-knowledge circuits by zkSecurity, under the MIT licence: prove each general step once, and let one tactic open the program and leave the facts. We copied no code from it.
 

@@ -124,12 +124,19 @@ def acceptPart (predicate : Name) : TacticM (Option (TSyntax `tactic)) := do
 
 elab_rules : tactic
   | `(tactic| accept_effects) => do
+    let guards ← withMainContext do whnf ((← goalCall).getArg! 2)
+    if guards.isAppOf ``List.nil then evalTactic (← `(tactic| apply accept_unguarded))
     repeat
       let effects ← withMainContext do whnf ((← goalCall).getArg! 1)
+      let guards ← withMainContext do whnf ((← goalCall).getArg! 2)
+      unless effects.isAppOf ``List.nil == guards.isAppOf ``List.nil do
+        throwError "accept_entry needs one guard for each effect, or no guard list"
       if effects.isAppOf ``List.nil then break
       evalTactic (← `(tactic| apply accept_step))
       evalTactic (← `(tactic| case first => accept_effect))
-      evalTactic (← `(tactic| case long => rfl))
+      evalTactic (← `(tactic| case long => first
+        | rfl
+        | fail "accept_entry needs one guard for each effect, or no guard list"))
     evalTactic (← `(tactic| exact accept_nil))
   | `(tactic| accept_parts) => do
     repeat
