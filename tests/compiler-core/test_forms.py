@@ -81,7 +81,7 @@ class Forms(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
             rows, kinds = Path(directory) / "rows", Path(directory) / "kinds"
             rows.write_text("\n".join(value for _, value in values))
-            source = (ROOT / "tests/compiler-core/FormKinds.lean").read_text()
+            source = (ROOT / "tests/compiler-core/FormKinds.lean.in").read_text()
             path = Path(directory) / "FormKinds.lean"
             path.write_text(source.replace("ROWS", str(rows)).replace("KINDS", str(kinds)))
             result = subprocess.run(["lake", "env", "lean", path], cwd=ROOT, capture_output=True, text=True)
