@@ -1,3 +1,4 @@
+import Noctium.Testing.Metadata
 import Noctium.EntryPointHash
 import Noctium.Testing.Check
 import Noctium.Testing.Wallet
@@ -81,6 +82,7 @@ private def valueJson : Value → Except String Lean.Json
   | .native n | .uint _ n => pure (Lean.toJson (toString n))
   | .bool b => pure (Lean.toJson b)
   | .bytes _ bs => pure (Lean.Json.mkObj [("kind", .str "bytes"), ("values", Lean.toJson bs)])
+  | .opaqueString text => pure (.str text)
   | value => Native.pointJson value
 
 private def valuesJson (values : EvalEnv) : Except String Lean.Json := do
@@ -532,7 +534,7 @@ def deployContract (contract : Contract) (args wallet : EvalEnv) :
   let ctx := Hash.supply context (← get).hashes
   let admission ← liftM (Hash.capture (Native.validatePoints ctx (args ++ wallet)))
   liftM admission
-  let result ← liftM (Hash.capture ((contract.constructor.getD {}).run ctx args contract.state))
+  let result ← liftM (Hash.capture (Metadata.deploy (contract.constructor.getD {}) ctx args contract.state))
   return ⟨← liftM result, some args, wallet, none⟩
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
@@ -759,6 +761,7 @@ private def scalarTerm : Ty → CommandElabM Term
   | .bool => `(Noctium.Ty.bool)
   | .uint n => `(Noctium.Ty.uint $(quote n))
   | .bytes n => `(Noctium.Ty.bytes $(quote n))
+  | .opaqueString => `(Noctium.Ty.opaqueString)
   | .jubjubPoint => `(Noctium.Ty.jubjubPoint)
   | .jubjubScalar => `(Noctium.Ty.jubjubScalar)
   | ty => throwError "unsupported test scalar: {repr ty}"
@@ -838,8 +841,10 @@ elab "test_interface " source:ident : command => do
   let messages := fun (decl : Name) (op : Option String) =>
     ((assertions.find? fun row => row.1 == decl && row.2.1 == op).map (·.2.2)).getD []
   let parameters ← (contract.constructor.toList.flatMap (·.parameters)).mapM fun p => do
-    let .scalar ty := p.type | throwError "unsupported constructor argument: {p.name}"
-    return (p.name, ty)
+    match p.type with
+    | .scalar ty => pure (p.name, ty)
+    | .opaqueString => pure (p.name, Ty.opaqueString)
+    | _ => throwError "unsupported constructor argument: {p.name}"
   let (params, args) ← arguments parameters
   let declared := fun (circuit : Circuit) => return circuitDeclaration (← getEnv) name circuit.name
   let plans ← contract.entrypoints.mapM fun op => do Wallet.hosted op.circuit (← declared op.circuit)
@@ -879,15 +884,19 @@ elab "test_interface " source:ident : command => do
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action $source :=
       ⟨⟨($source).entrypoints[$(quote index)]'(by decide), $args⟩, [$guards,*], [$constraints,*], $(quote plan.reads), $(quote plan.stages), $schedule⟩))
   for state in contract.state do
+    let reader := if contract.entrypoints.any (·.name == state.name) then "state_" ++ state.name else state.name
     match state.kind with
+    | .opaqueString =>
+      elabCommand (← `(def $(field reader):ident (s : Snapshot $source) :=
+        (s.ledger.cells.lookup $(quote state.name)).bind (Noctium.Value.as .opaqueString)))
     | .cell ty =>
       let type ← scalarTerm ty
-      elabCommand (← `(def $(field state.name):ident (s : Snapshot $source) :=
+      elabCommand (← `(def $(field reader):ident (s : Snapshot $source) :=
         (s.ledger.cells.lookup $(quote state.name)).bind (Noctium.Value.as $type)))
     | .map key value =>
       let k ← scalarTerm key
       let v ← scalarTerm value
-      elabCommand (← `(def $(field state.name):ident (s : Snapshot $source) (key : Noctium.Ty.Denote $k) :=
+      elabCommand (← `(def $(field reader):ident (s : Snapshot $source) (key : Noctium.Ty.Denote $k) :=
         ((s.ledger.maps.lookup $(quote state.name)).getD []).lookup (Noctium.Value.pack $k key)
           |>.bind (Noctium.Value.as $v)))
     | .tree schema => treeReaders source field state.name schema

@@ -65,6 +65,10 @@ impl hosted::Hosted {
     }
 }
 
+#[cfg(test)]
+#[path = "noctium-replay/metadata_tests.rs"]
+mod metadata_tests;
+
 fn replay_limits(plan: &Json) -> BTreeSet<String> {
     let mut limits = BTreeSet::new();
     fn rows(value: &Json) -> impl Iterator<Item = &Json> {
@@ -72,7 +76,10 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     }
     for state in rows(&plan["state"]) {
         let kind = &state["kind"];
-        if kind["cell"].is_string() || kind["map"].is_array() {
+        if kind["cell"].is_string()
+            || kind["map"].is_array()
+            || kind == &serde_json::json!({"opaqueString":true})
+        {
             continue;
         }
         let schema = kind.get("tree").unwrap_or(kind);
