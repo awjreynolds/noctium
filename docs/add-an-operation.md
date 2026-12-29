@@ -7,8 +7,8 @@ The read leaves 300 in storage. A disabled read binds false and skips even a fai
 
 Use the same two forms for a new read, first plain, then guarded under two keys.
 Run `python3 -B scripts/check-unrun-lean.py tests/CounterCompare.lean` after building the compiler.
-The existing guards check 301, unchanged storage, lowering and two disclosure refusals.
-Add equality and inactive execution cases for your operation. Successful lowering alone checks neither.
+The Lean fixture checks 301, unchanged storage and two disclosure refusals. Its nested case stops at lowering.
+Use the native comparison test in section 3 for equality and inactive execution.
 
 ## 1. Give the read a type and a meaning
 
@@ -21,7 +21,7 @@ A fixture exercises a path.
 | [Effect.lean](../Noctium/IR/Effect.lean) | `Effect`, `Effect.writeTarget` | Store state, destination, keys and a UInt 64 expression. Report no write target. Match and lint. |
 | [EffectValidation.lean](../Noctium/IR/EffectValidation.lean) | `Entrypoint.validateEffectBindings` | Require map support, check keys, Counter and threshold, then expose a Boolean. Match. |
 | [EntrypointValidation.lean](../Noctium/IR/EntrypointValidation.lean) | `Entrypoint.validateEffectGuard` | Admit a Boolean guard. The nested fixture catches refusal. |
-| [Semantics.lean](../Noctium/Semantics.lean) | `counterLessThanValue`, `runEffectWithEnv`, `runGuardedEffectStep` | Compare against a canonical limit in the latest state. Bind false on skip. Match on active reads. CounterCompare checks the active result only. |
+| [Semantics.lean](../Noctium/Semantics.lean) | `counterLessThanValue`, `runEffectWithEnv`, `runGuardedEffectStep` | Compare against a canonical limit in the latest state. Bind false on skip. Match on active reads. The Lean fixture checks the active result. |
 | [Disclosure.lean](../Noctium/Disclosure.lean) | `describeEffect` | Mark activity, path and threshold public. CounterCompare rejects a hidden key and a hidden limit separately. |
 | [Core.lean](../Noctium/Frontend/Core.lean) | `elaborateCounterLessThan`, `elaborateEffect` | Declare both syntax forms, check the path and limit, then bind a fresh Boolean name. CounterCompare parses both. |
 
@@ -37,7 +37,7 @@ Map the syntax to the effect for the language reference in [language_coverage.py
 | [Impact.lean](../Noctium/Backend/Impact.lean) | `sourceNames` | Reserve the destination before generating names. Match and lint. |
 | [Operations.lean](../Noctium/Backend/Operations.lean) | `Op` | Replace the state name with a slot and align keys. The next row constructs this variant. |
 | [AppendEffect.lean](../Noctium/Backend/Impact/AppendEffect.lean) | `counterLessThanOp`, `appendEffect` | Append one operation and one Boolean read in the same order. CounterCompare lowers both paths. |
-| [GuardedEffects.lean](../Noctium/Backend/Impact/GuardedEffects.lean) | `appendEffectWithActivity` | Protect keys and threshold, then attach activity to both read and operation. Nested fixture checks lowering only. |
+| [GuardedEffects.lean](../Noctium/Backend/Impact/GuardedEffects.lean) | `appendEffectWithActivity` | Protect keys and threshold, then attach activity to both read and operation. The native missing-path test catches a lost guard. |
 | [RootNesting.lean](../Noctium/Backend/Impact/RootNesting.lean) | `Op.nestRoot` | Remap slot and path together under a nested root. Match. |
 | [FieldGroups.lean](../Noctium/Backend/Impact/FieldGroups.lean) | `counterLessThanFieldGroups`, `Op.fieldGroups` | Duplicate, index, push limit, compare, bind result. Circuit replay checks the five groups. |
 | [ImpactOpcodeSchedule.lean](../Noctium/Verification/ImpactOpcodeSchedule.lean) | `instructionOpcodes` | Keep an independent opcode sequence with path length in the index. Match. |
@@ -54,8 +54,13 @@ Map the syntax to the effect for the language reference in [language_coverage.py
 | [probe.rs](../runtime/src/preparation/probe.rs) | `probe_instruction`, `validate_guarded_shape` | Request keys before the limit. Admit guarded form. Match for probing, cursor records for guards. |
 | [advance.rs](../runtime/src/preparation/cursor/advance.rs) | `dispatch` | Route the instruction to the Counter handler. Match. |
 | [counters.rs](../runtime/src/preparation/cursor/counters.rs) | `counter_less_than` | Require UInt 64, compare strictly, bind the result and advance one read. Direct and active records. |
-| [inactive.rs](../runtime/src/preparation/cursor/inactive.rs) | `skip` | Bind false without reading the Counter. Skip record. |
+| [inactive.rs](../runtime/src/preparation/cursor/inactive.rs) | `skip` | Bind false without reading the Counter. Skip record and native missing-path test. |
 | [records.rs](../runtime/src/preparation/cursor/records.rs) | `operations`, `reads`, `generated_preparation_records` | Add a plan and its read binding. Compare direct, active, skipped, invalid and bad-guard traces with [records.txt](../runtime/src/preparation/cursor/records.txt). |
+| [counter_compare.rs](../runtime/tests/counter_compare.rs) | `counter_comparison_checks_bounds_nested_guards_and_read_after_write` | With a missing nested path and limit 301, a disabled read returns false. An active read must fail. A stored 300 compared with 300 gives false. |
+
+Cargo ignores this test by default. Point NOCTIUM_COUNTER_COMPARE_DIR at a directory with fresh
+CounterCompare plans and circuits. Save the output of [counter-compare.mjs](../tests/compact/counter-compare.mjs)
+as compact.json in the same directory. Run the counter_compare integration test with the ignored tests enabled.
 
 ## 4. Extend the independent whole-call check
 

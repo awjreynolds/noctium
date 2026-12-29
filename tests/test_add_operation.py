@@ -4,6 +4,7 @@ import sys
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -14,17 +15,20 @@ from rust_test_inventory import blank_literals
 PAGE = ROOT / "docs/add-an-operation.md"
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 ROW = re.compile(r"^\| \[[^\]]+\]\(\.\./([^)]+)\) \| ([^|]+) \| (.+) \|$", re.M)
+NAME = r"[\w.']+[!?]?"
 DECL = re.compile(
-    r"^ *(?:(?:pub(?:\(\w+\))?|private|partial) +)*(?:def|inductive|theorem|fn|enum) +([\w.]+)"
+    rf"^ *(?:(?:pub(?:\(\w+\))?|private|partial) +)*(?:def|inductive|theorem|fn|enum) +({NAME})"
     r"|^(?:local macro|scoped syntax)\b", re.M
 )
 OP = re.compile("counter_?less_?than", re.I)
 RELATED = {
+    "runtime/tests/counter_compare.rs": {"counter_comparison_checks_bounds_nested_guards_and_read_after_write"},
     "proofs/EffectCallCompile.lean": {"loadLess"},
     "proofs/EffectCallEffects.lean": {"less_run", "loadLess_agrees"},
     "runtime/src/preparation/cursor/records.rs": {"generated_preparation_records"},
 }
 SUPPORT = {
+    "runtime/tests/counter_compare.rs", "tests/compact/counter-compare.mjs",
     "tests/CounterCompare.lean", "tests/SyntaxFormCoverage.lean", "tests/SourceFormCoverage.lean",
     "tests/NumberedMembers.lean", "tests/EffectCallLedger.lean", "scripts/code_rules/lean.py",
     "scripts/language_coverage.py", "scripts/proofs/replay-effect-calls.sh",
@@ -71,20 +75,25 @@ def check(text, expected):
     found = {}
     for file, names, decision in ROW.findall(text):
         entries = names.split(", ")
-        if file in found or not decision.strip() or not all(re.fullmatch(r"`[\w.]+`", n) for n in entries):
+        if file in found or not decision.strip() or not all(re.fullmatch(rf"`{NAME}`", n) for n in entries):
             raise ValueError(file)
         found[file] = Counter(n.strip("`") for n in entries)
     wanted = {file: Counter(names) for file, names in expected.items()}
     if found != wanted:
         raise ValueError({f: (found.get(f), wanted.get(f)) for f in found.keys() | wanted.keys()
                           if found.get(f) != wanted.get(f)})
+    remaining = ROW.sub(lambda row: row[0].replace(row[2], "", 1), text)
     example = "counterLessThan total against threshold as isBelow"
-    if text.count(f"`{example}`") != 1 or example not in (ROOT / "tests/CounterCompare.lean").read_text():
+    if remaining.count(f"`{example}`") != 1 or example not in (ROOT / "tests/CounterCompare.lean").read_text():
         raise ValueError(example)
+    remaining = remaining.replace(f"`{example}`", "")
     for command in ("python3 -B scripts/check-unrun-lean.py tests/CounterCompare.lean",
                     "python3 -B tests/test_add_operation.py"):
-        if text.count(f"`{command}`") != 1 or not (ROOT / command.split()[2]).is_file():
+        if remaining.count(f"`{command}`") != 1 or not (ROOT / command.split()[2]).is_file():
             raise ValueError(command)
+        remaining = remaining.replace(f"`{command}`", "")
+    if "`" in remaining:
+        raise ValueError("Link files and put declaration names in the declaration column")
 
 
 class OperationGuide(unittest.TestCase):
@@ -119,6 +128,36 @@ class OperationGuide(unittest.TestCase):
             self.refuse(example, 0, ["", example[0] * 2, example[0].replace("total", "unknown")])
         for command in re.finditer(r"`python3 [^`]+`", self.text):
             self.refuse(command, 0, ["", command[0] * 2, command[0].replace(".py", ".other")])
+
+    def test_native_references(self):
+        for reference in ("[counter_compare.rs](../runtime/tests/counter_compare.rs)",
+                          "[counter-compare.mjs](../tests/compact/counter-compare.mjs)",
+                          "`counter_comparison_checks_bounds_nested_guards_and_read_after_write`"):
+            with self.subTest(reference=reference), self.assertRaises(ValueError):
+                check(self.text.replace(reference, ""), self.expected)
+
+    def test_lean_apostrophe(self):
+        read = Path.read_text
+        old = "counterLessThanValue"
+        new = old + "'"
+
+        def renamed(path):
+            source = read(path)
+            return source.replace(old, new) if path == ROOT / "Noctium/Semantics.lean" else source
+
+        with patch.object(Path, "read_text", renamed):
+            expected = inventory()
+        with self.assertRaises(ValueError):
+            check(self.text, expected)
+        check(self.text.replace(old, new), expected)
+
+    def test_unlisted_inline_references(self):
+        row = ROW.search(self.text)
+        for name in ("missing.lean", "missingFunction", "counterLessThanValue"):
+            addition = f" See `{name}`."
+            for position in (len(self.text), row.end(3)):
+                with self.subTest(name=name, position=position), self.assertRaises(ValueError):
+                    check(self.text[:position] + addition + self.text[position:], self.expected)
 
     def test_directory_guides(self):
         for directory in (".scratch", ".github"):
