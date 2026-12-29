@@ -55,19 +55,38 @@ impl WitnessContractTarget {
         })
     }
 
-    pub fn from_saved_deployment(
+    #[cfg(any(test, feature = "localnet"))]
+    pub(crate) fn from_saved_deployment(
         bundles: ContractBundleSet,
+        original_bundle: &str,
         attempt: &SubmissionAttempt,
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
+        if bundles.identity() != original_bundle {
+            return Err(Error::BindingMismatch);
+        }
         let AuthenticatedOperations {
             contract,
             state_schema_sha256,
             operations,
-            ..
+            plan,
         } = AuthenticatedOperations::new(&bundles)?;
         let deployment = saved_deployment(attempt)?;
+        let data = &deployment.initial_state.data;
+        let slots = crate::root_layout::split_root(
+            data.get_ref(),
+            crate::ledger_schema::key_codec::root_entries(&plan),
+        )
+        .map_err(|_| Error::BindingMismatch)?;
+        crate::ledger_schema::key_codec::validate_declared_opaque_bytes_state(&plan, data)
+            .map_err(|_| Error::BindingMismatch)?;
+        for (declaration, value) in plan.state.iter().zip(&slots) {
+            if declaration.kind.get("cell").is_some() {
+                crate::ledger_schema::record_values::root_cell_value(declaration, value)
+                    .map_err(|_| Error::BindingMismatch)?;
+            }
+        }
         let mut expected = ContractState::<Db>::default().operations;
         for (name, operation) in operations {
             expected = expected.insert(EntryPointBuf(name.into_bytes()), operation);

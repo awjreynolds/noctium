@@ -668,9 +668,18 @@ impl<Host> LiveProject<Host> {
             .attempt(&deployment.last_attempt)
             .await
             .map_err(internal)?;
-        let target =
-            WitnessContractTarget::from_saved_deployment(bundles, &original, ttl, &mut rng)
-                .map_err(internal)?;
+        let target = WitnessContractTarget::from_saved_deployment(
+            bundles,
+            &deployment
+                .revisions
+                .first()
+                .ok_or(Refusal::Internal)?
+                .bundle,
+            &original,
+            ttl,
+            &mut rng,
+        )
+        .map_err(internal)?;
         let current = committed_state(&target, &latest, &deployment.latest, &snapshot)?;
         let operation = prepared.contract.operation(name).map_err(internal)?;
         let parameters = prepared.proving.circuit(operation.k)?;
