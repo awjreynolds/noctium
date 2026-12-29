@@ -66,7 +66,7 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 ## Values that a dishonest prover changes
 
-The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. For each change the runner can judge, the circuit or ledger must refuse the change or the result must match an allowed source call. Some changes get no verdict.
+The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. For each change the runner can judge, the circuit or the ledger must refuse it, or the result must be the one that `Contract.lean` gives for the changed values. Some changes get no verdict.
 
 The first line counts different changes. The number of trials can be higher, because several trials sometimes end in the same change. Each reason names only values that really changed. For example, `amount (5, with others 24)` means 5 changes to `amount` alone and 24 together with other values. A group change appears under each value involved, so don’t add those counts.
 
@@ -82,7 +82,7 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | not part of the circuit | The runner found no circuit input for this value. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
 
-In this part, `FAIL` reports a mismatch, such as a different public result or acceptance of a call the source refuses. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that a change passed which the source does not allow, or that the result differs from the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 

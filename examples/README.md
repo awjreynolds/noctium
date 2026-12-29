@@ -115,7 +115,7 @@ compares every field. Lake rechecks the compiler and imported Noctium modules
 against local build traces. Rebuild stale modules before requesting a report.
 The report includes the target, source, plan and circuit hashes, test outcomes
 and theorem axioms. The console names theorem dependencies. A failed suite or
-a dependency on `sorryAx` stops the command before it writes or confirms a report.
+a dependency on `sorryAx` stops the command with an error before it writes or confirms a report.
 
 `frontExecutableSha256` and `replayRunnerSha256` identify the executable bytes.
 A project without tests has no runner digest. Local hashes and build traces

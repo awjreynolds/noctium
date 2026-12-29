@@ -1,6 +1,6 @@
 # Noctium
 
-Noctium is a compiler, written in Lean 4, for smart contracts on Midnight. You write a contract in Lean and can prove rules about it. For each selected ledger entrypoint, the compiler writes a circuit (ZKIR) and a ledger plan (Impact).
+Noctium is a compiler, written in Lean 4, for smart contracts on Midnight. You write a contract in Lean and can prove rules about it. By default, the compiler writes a circuit (ZKIR) and a ledger plan (Impact) for each ledger entrypoint.
 
 - **No audit.** Use test data only.
 - **No main network.** Target: Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2, for local networks only.
@@ -31,7 +31,7 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-Under these assumptions, the circuit has a satisfying witness whose ledger instructions run exactly when a typed contract call succeeds with the same input streams, encoded next state, events and returned values. "Accepted" refers to our Lean model of ZKIR and the ledger, not Midnight's code. The compiler does not run this check today. The [replay](scripts/proofs/EffectCallReplay.lean) runs this check on 31 entrypoints. For two more, the theorem needs an extra assumption about the call context. [Terms and assumptions](docs/compiler.md#the-main-theorem)
+Under these assumptions, the circuit has a satisfying witness whose ledger instructions run exactly when a typed contract call succeeds with the same input streams, encoded next state, events and returned values. "Accepted" refers to our Lean model of ZKIR and the ledger, not Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints. The check refuses two more, which read the block time or the contract address. They pass a weaker check whose theorem has one more assumption. [Terms and assumptions](docs/compiler.md#the-main-theorem)
 
 ## One example
 

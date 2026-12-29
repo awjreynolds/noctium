@@ -32,7 +32,7 @@ The ledger model also leaves out gas and the stack limit. It has no Merkle tree.
 | You trust | For what | What supports it |
 | --- | --- | --- |
 | Midnight's proof system and its public parameters | Making a proof for a false statement is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work |
-| Midnight's proofs and commitments | They hide the private values. The [private claim proof](../proofs/PrivateClaimNativePrivacy.lean#L108) compares public observations, including reads, for successful calls. The [general source rule](../Noctium/Verification.lean#L98) does not compare reads. | Midnight's own work |
+| Midnight's proofs and commitments | They hide the private values. The [private claim proof](../proofs/PrivateClaimNativePrivacy.lean#L108) compares the public values, public reads and ledger instructions of two successful calls. The [general source rule](../Noctium/Verification.lean#L98) does not compare reads. | Midnight's own work |
 | Hash and curve functions | They behave as each theorem assumes. Different inputs with the same hash exist, but finding them is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
 | The ledger and its nodes | They run the rules and report the true state. | Runs on a local network. The local node uses ledger 10.1.0.0-rc.0, not the target version. |
 | The [Rust host](../runtime/README.md) | It reads the two files correctly, makes the proof and keeps private values private. | Tests |
