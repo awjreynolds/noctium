@@ -1,0 +1,65 @@
+import Noctium.PublicView
+
+open Noctium
+
+private def samples : List Effect :=
+  let n := Expr.ref (ty := .native) "secret"
+  let b := Expr.ref (ty := .bool) "secret"
+  let h := Expr.ref (ty := .bytes 32) "secret"
+  let u := Expr.ref (ty := .uint (2 ^ 64 - 1)) "secret"
+  let key := PathKey.mk .native n
+  let keys := [key]
+  let values := [LedgerFieldExpr.mk .native n]
+  let fields := [("read", Ty.native)]
+  [.readCell "s" "r" .native, .readMap "s" "r" .native .native n,
+   .readMember "s" "r" .native .native n, .readContractAddress "r", .require b,
+   .writeCell "s" .native n, .writeMap "s" .native .native n n, .requireAbsent "s" .native n,
+   .claimContractCall h h n, .claimShielded .receive h, .mintShielded h u, .mintUnshielded h u,
+   .incUnshieldedInputs h (.ref "secret") b, .incUnshieldedOutputs h (.ref "secret") b,
+   .claimUnshieldedCoinSpend h (.ref "secret") b b h, .requireContractCaller h, .checkpoint,
+   .readCaller ⟨"a", "b", "c", "d"⟩, .readTokenBalance "r" h b .exact,
+   .blockTimeCompare "r" true u, .emitEvent .paused (.ref "secret"),
+   .readPath "s" "r" keys .native, .memberPath "s" "r" keys,
+   .memberRecordSet "s" "r" keys values, .readRecordMap "s" "r" .native values keys,
+   .readRecordMapComposite "s" "r" .unit values fields keys, .memberRecordMap "s" "r" values keys,
+   .writeRecordMap "s" values .native n keys, .writeRecordMapComposite "s" .unit values values keys,
+   .removeRecordMap "s" values keys, .mapIsEmpty "s" "r" keys, .mapSize "s" "r" keys,
+   .counterRead "s" "r" keys, .counterLessThan "s" "r" keys u, .numberedInsert "s" key true,
+   .counterBound "s" keys .raiseTo u, .counterAdjust "s" keys false (.ref "secret"),
+   .counterReset "s" keys, .insertPath "s" keys .native n, .writePath "s" keys .native n,
+   .readCompositePath "s" "r" keys .unit fields, .writeCompositePath "s" keys .unit values,
+   .listLength "s" "r" keys, .listHead "s" "r" keys .unit fields, .listPushFront "s" keys .unit values,
+   .listPopFront "s" keys, .listReset "s" keys, .merkleTreeIsFull "s" "r",
+   .merkleTreeCheckRoot "s" n "r", .merkleTreeInsertHash "s" h, .merkleTreeInsertHashIndex "s" h u,
+   .merkleTreeReset "s", .merkleTreeResetHistory "s", .merkleTreeIsFullAt "s" keys "r",
+   .merkleTreeCheckRootAt "s" keys n "r", .merkleTreeInsertHashAt "s" keys h,
+   .merkleTreeInsertHashIndexAt "s" keys h u, .merkleTreeResetAt "s" keys 8 false false,
+   .merkleTreeResetHistoryAt "s" keys, .emptyMapPath "s" keys, .setInsert "s" keys,
+   .setInsertRecord "s" keys values, .removeRecordSet "s" keys values, .removePath "s" keys,
+   .shielded .receive h h (.ref "secret") h]
+
+run_cmd do
+  let .inductInfo info ← Lean.getConstInfo ``Noctium.Effect | throwError "expected Effect"
+  let mut seen := #[]
+  for effect in samples do
+    let sampleEntry : Entrypoint := {name := "sample", effects := [effect], circuit := {
+      name := "example", inputs := [⟨"secret", .native, .private, {}⟩]}}
+    let lines := (PublicView.operation `Test sampleEntry).lines
+    let expected := match Disclosure.describeEffect effect with
+      | .proofConstraint .. => "success requires"
+      | .publicEffect kind .. => kind
+    unless lines.head?.map (·.label) == some expected && lines.getLast?.map (·.label) == some "call succeeded" do
+      throwError "unlisted effect {expected}"
+    seen := seen.push expected
+  unless seen.toList.eraseDups.length == info.ctors.length do throwError "missing Effect sample"
+  Lean.logInfo m!"listed all {info.ctors.length} effect forms"
+
+run_cmd do
+  let released : Output := {name := "voteDelta", ty := .native, value := .disclose {} (.ref "choice")}
+  let ballot : Circuit := {name := "ballot", inputs := [⟨"choice", .native, .private, {}⟩], outputs := [released]}
+  let vote : Entrypoint := {
+    name := "vote", circuit := ballot, effects := [.writeCell "total" .native (.ref "voteDelta")]}
+  let view := PublicView.operation `Poll vote
+  unless view.lines.any (fun line => line.label == "  writeCell value" && line.dependencies == ["choice"]) do
+    throwError "vote total lost private choice"
+  Lean.logInfo "vote total names private choice"
