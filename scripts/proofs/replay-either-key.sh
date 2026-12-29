@@ -61,7 +61,7 @@ four_at_a_time module tests/EitherKey/Leak.lean tests/EitherKey/Control.lean \
   tests/EitherKey/Attempt.lean tests/EitherKey/OnlyA.lean tests/EitherKey/Repeat.lean
 module tests/EitherKey/Literals.lean
 export EITHER_KEY_FIELDS="$scratch/fields.json" EITHER_KEY_BOTH="$scratch/both.zkir"
-four_at_a_time module tests/EitherKey/SourcePairs.lean tests/EitherKey/EachHash.lean
+module tests/EitherKey/SourcePairs.lean
 four_at_a_time check tests/EitherKeyRules.lean tests/EitherKey/SourceRule.lean \
   tests/EitherKey/SourceCheats.lean tests/EitherKey/Fields.lean
 if [[ $kernel == 1 ]]; then

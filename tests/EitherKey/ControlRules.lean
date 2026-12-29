@@ -1,12 +1,10 @@
 import proofs.EitherKeyCircuit
 import tests.EitherKey.ControlKernel
-import tests.EitherKey.EachHash
 import tests.EitherKey.SourcePairs
 
 namespace EitherKeyControlRules
 
 open EitherKeyCircuit EitherKeyControlKernel EitherKeyRules
-open EitherKeyAddedAfterFreeze
 open EitherKeyLiterals (control controlStop)
 open EitherKeySourcePairs (phrase)
 open EitherKeyView (digest flag operations_run readSlot reads_first reads_second reads_third slots
@@ -226,7 +224,7 @@ theorem viewed {H : CodeHash} {hash : Hash} {s : Switch} {run : Run}
   obtain ⟨rows, w, found, holds, _, ran, _, seen⟩ := runs
   exact seen.trans (fixed found holds ran).1
 
-theorem d_for_each_hash : ViewDependsOnStateForEachHash control :=
+theorem d : ViewDependsOnStateForEachHash control :=
   fun H => ⟨view H, fun _ _ _ runs => viewed runs⟩
 
 def start : Switch := EitherKeyLiterals.start
@@ -243,19 +241,17 @@ theorem two_views (hash : Hash) (code : Bytes32) : ∃ left right,
   · rw [viewed one_]; decide +kernel
   · rw [viewed other]; decide +kernel
 
-theorem d_as_frozen_fails : ¬ ViewDependsOnStateAlone control := by
+theorem earlier_form_fails : ¬ ViewDependsOnStateAlone control := by
   intro rule
   obtain ⟨left, right, one_, other, _, _, six, five⟩ := two_views (fun _ => one) start.A
   rw [same_view rule one_ other, five] at six
   cases six
 
-theorem control_judged : SourceRules EitherKeyControl ∧ EveryRunHasOpeningCode control ∧
-    EveryOpeningCodeRuns control ∧ EveryRunOnlyStops control ∧ ¬ ViewDependsOnStateAlone control ∧
-    ViewDependsOnStateForEachHash control :=
-  ⟨EitherKeySourcePairs.control_meets_source_rules, a, b, c, d_as_frozen_fails, d_for_each_hash⟩
+theorem rules : Rules EitherKeyControl control :=
+  ⟨EitherKeySourcePairs.control_meets_source_rules, a, b, c, d⟩
 
 run_cmd do
-  for root in [``checked, ``a, ``b, ``c, ``d_for_each_hash, ``two_views, ``d_as_frozen_fails, ``control_judged] do
+  for root in [``checked, ``a, ``b, ``c, ``d, ``two_views, ``earlier_form_fails, ``rules] do
     let used ← Lean.collectAxioms root
     Lean.logInfo m!"{root}: {used}"
     for assumed in used do

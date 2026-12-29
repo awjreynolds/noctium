@@ -180,13 +180,27 @@ invariant, shortened public calls and separate counterexample replay outcome.
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
 - `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
-- `EitherKey/`: a stop that works once, with either of two codes. Its [rules](../proofs/EitherKeyRules.lean) were fixed before the contract was written
+- `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
 - `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
 - `PrivateStateCounter.lean`: private state in a wallet
 - `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
 - `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: disclosure to one reader, with its proof
 - `AggregateSerialization.lean`, `ScalarSerialization.lean`, `ScalarCellTranscript.lean`: how values become bytes and ledger data
 - `openzeppelin/`, `midnight/`: contracts after OpenZeppelin and Midnight
+
+## The rules of EitherKey
+
+An emergency stop with two recovery codes.
+
+1. The contract stores only the fingerprints (hashes) of code A and code B, and whether it is stopped. It starts running. The two fingerprints never change.
+2. There is one action: stop. It is allowed exactly when the contract is still running and the fingerprint of the code given equals A or B. Either code is enough. Who sends it does not matter.
+3. A successful stop stops the contract, answers "true" and changes nothing else. A second stop is refused. A refused call changes nothing in the contract.
+4. What the contract reads and writes in public during a successful stop does not depend on which of the two codes was used.
+5. Nobody can change or replace the installed contract. There is no key for it.
+
+Rules 1 to 4 are [stated in Lean](../proofs/EitherKeyRules.lean) and [proved](../proofs/EitherKeyProof.lean) for the exact circuit file, in our model of Midnight. The formal rule 4 was changed on 29 December 2026, after the contract was written, with the owner's approval. The contract also meets the stricter form that was fixed before. The first state on a network and rule 5 are not proved. [A check](../scripts/proofs/replay-either-key-localnet.sh) reads the deployed contract back and refuses it if it has a maintenance key.
+
+Codes must be 32 random bytes, because a short code can be guessed from its public fingerprint. A lost code cannot be replaced. If both codes are lost, nobody can ever stop the contract. That Midnight's proof hides the code is trust in Midnight. The sender, the time, the fee and failed attempts can be visible.
 
 ## Read another example
 

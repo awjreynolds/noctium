@@ -10,7 +10,9 @@ use noctium_runtime::{
     localnet::Node,
     replay_state,
 };
-use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
+use onchain_runtime::state::{
+    ContractMaintenanceVerifyingKey, ContractOperation, ContractState, EntryPointBuf,
+};
 use serde_json::{Value as Json, json};
 use transient_crypto::{commitment::PureGeneratorPedersen, proofs::PARAMS_VERIFIER};
 
@@ -207,7 +209,8 @@ impl Audit {
 }
 
 pub(super) fn check(work: &std::path::Path) -> Result<()> {
-    challenges::every_expectation_is_required(work)
+    challenges::every_expectation_is_required(work)?;
+    challenges::a_deployment_with_one_key_is_refused(work)
 }
 
 mod challenges {
@@ -262,14 +265,38 @@ mod challenges {
         variants
     }
 
-    pub(super) fn every_expectation_is_required(work: &std::path::Path) -> Result<()> {
+    fn offline(work: &std::path::Path) -> Result<(Json, Audit)> {
         let record: Json = serde_json::from_slice(&std::fs::read(work.join("expected.json"))?)?;
         let manifest = record["manifestSha256"]
             .as_str()
             .context("missing digest")?;
         let bundle = noctium_runtime::artifacts::verify(&work.join("bundle"), Some(manifest))?;
+        let audit = Audit::new(&record, &bundle)?;
+        Ok((record, audit))
+    }
+
+    pub(super) fn a_deployment_with_one_key_is_refused(work: &std::path::Path) -> Result<()> {
+        let (_, audit) = offline(work)?;
+        let mut deployed = audit.initial.clone();
+        audit.check_state(&deployed, false)?;
+        let key = base_crypto::schnorr::SigningKey::sample(rand::rngs::OsRng).verifying_key();
+        deployed.maintenance_authority.committee =
+            vec![ContractMaintenanceVerifyingKey::Schnorr(key)];
+        let reason = audit
+            .check_state(&deployed, false)
+            .err()
+            .context("accepted a deployment that one key can replace")?;
+        ensure!(
+            reason.to_string() == "EitherKey expectation mismatch",
+            "unexpected refusal: {reason}"
+        );
+        println!("refused a deployment with one maintenance key");
+        Ok(())
+    }
+
+    pub(super) fn every_expectation_is_required(work: &std::path::Path) -> Result<()> {
+        let (record, mut audit) = offline(work)?;
         let lean: Json = serde_json::from_slice(&std::fs::read(work.join("lean.json"))?)?;
-        let mut audit = Audit::new(&record, &bundle)?;
         audit.check_observations(Some(&lean["fields"]))?;
         let observed = audit.initial.clone();
         audit.check_state(&observed, false)?;

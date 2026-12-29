@@ -132,9 +132,11 @@ theorem c : EveryRunOnlyStops circuit := by
   rw [returned, (shape found).2.2.2]
   rfl
 
-theorem d : ViewDependsOnStateAlone circuit := by
+theorem earlier_form : ViewDependsOnStateAlone circuit := by
   refine ⟨view, ?_⟩
   rintro H hash s run ⟨rows, w, found, holds, _, ran, _, seen⟩
   exact seen.trans (fixed found holds ran).2.1
+
+theorem d : ViewDependsOnStateForEachHash circuit := earlier_form_suffices earlier_form
 
 end EitherKeyView
