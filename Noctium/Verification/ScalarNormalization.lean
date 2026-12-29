@@ -411,7 +411,7 @@ private theorem represent_with_bound (hash : Hash) (inputs : Assignment) (ty : T
     | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ => cases canonical
   · exact requirements.2
 
-private theorem selectedTerm_scalar {ty : Ty} (scalarType : ScalarType ty) (term : Term) :
+theorem selectedTerm_scalar {ty : Ty} (scalarType : ScalarType ty) (term : Term) :
     selectedTerm ty term = term := by
   cases scalarType <;> rfl
 
@@ -913,7 +913,6 @@ theorem normalize_success (ctx : EvalContext) (hash : Hash)
           subst value
           refine ⟨_, by simp only [normalize, nc, na, nb]; rfl, ?_⟩
           simp only [requireSourceType_eq, selectedTerm_scalar scalarType]
-          change Represents hash inputs ty {term := selectTerm cn.term an.term bn.term, bounds := typeBounds ty (selectTerm cn.term an.term bn.term) (cn.bounds ++ an.bounds ++ bn.bounds), assertions := cn.assertions ++ an.assertions ++ bn.assertions} (if cv then av else bv)
           apply represent_with_bound hash inputs ty (selectTerm cn.term an.term bn.term)
             (cn.bounds ++ an.bounds ++ bn.bounds) (cn.assertions ++ an.assertions ++ bn.assertions) (if cv then av else bv)
           · cases cv

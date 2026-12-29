@@ -122,6 +122,7 @@ section Helpers
 
 still_helper still_rejectLowering rejectLowering a
 still_helper still_unary unary a b c
+still_helper still_copyByteOperand copyByteOperand a
 still_helper still_binary binary a b c
 still_helper still_nativeAdd nativeAdd a b c d
 still_helper still_constrainUnsigned constrainUnsigned a b

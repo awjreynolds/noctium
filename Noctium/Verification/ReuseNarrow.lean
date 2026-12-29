@@ -1,4 +1,4 @@
-import Noctium.Verification.ReuseChunks
+import Noctium.Verification.ReuseByteCopies
 
 /-! Every byte leaf an accepted program lowers reads a value below 256, and
 every Boolean it lowers reads zero or one. The proof follows the kinds of
@@ -1028,49 +1028,36 @@ private theorem chunked_step (fab : FabLayouts layout) {size : Nat}
       exact chunks body (by omega) width some_ wide bound valid.2
         (first.scalar name _ (by simp) below (.silent (by simp)))
 
+theorem small_copyByteOperand {text : String} {state : LowerState} (traced : Traced layout state)
+    (below : Below state.next text) (small : Small state text) :
+    Small ((copyByteOperand text).run state).2 ((copyByteOperand text).run state).1 := by
+  unfold copyByteOperand
+  split
+  · exact small
+  · exact small_copy traced below small
+
 theorem small_copies : ∀ {values : List String} {state : LowerState}, Traced layout state →
     (∀ text ∈ values, Below state.next text) → (∀ text ∈ values, Small state text) →
-    ∀ text ∈ ((values.mapM fun value => unary "copy" value "val").run state).1,
-      Small ((values.mapM fun value => unary "copy" value "val").run state).2 text
+    ∀ text ∈ ((values.mapM copyByteOperand).run state).1,
+      Small ((values.mapM copyByteOperand).run state).2 text
   | [], _, _, _, _ => by
     rw [List.mapM_nil]
     intro text member
     cases member
   | value :: rest, state, traced, below, small => by
     rw [List.mapM_cons]
-    obtain ⟨first, grows, _⟩ := (keeps_copy (layout := layout) (clean := True) value).at state
+    obtain ⟨first, grows, _⟩ := (keeps_copyByteOperand (layout := layout) (clean := True) value).at state
       traced (.inr trivial) (by simpa using below value (by simp))
-    have others : ∀ text ∈ rest, Below ((unary "copy" value "val").run state).2.next text :=
+    have others : ∀ text ∈ rest, Below ((copyByteOperand value).run state).2.next text :=
       fun text member => (below text (List.mem_cons_of_mem _ member)).mono grows.next
-    have copies : Keeps True layout rest (rest.mapM fun value => unary "copy" value "val") :=
-      Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
+    have copies : Keeps True layout rest (rest.mapM copyByteOperand) :=
+      Keeps.mapTexts fun text member => (keeps_copyByteOperand text).weaken (by simpa using .inl member)
     obtain ⟨_, more, _⟩ := copies.at _ first (.inr trivial) others
     intro text member
     rcases List.mem_cons.mp member with rfl | old
-    · exact (small_copy traced (below value (by simp)) (small value (by simp))).grows more
+    · exact (small_copyByteOperand traced (below value (by simp)) (small value (by simp))).grows more
     · exact small_copies first others (fun text member =>
         (small text (List.mem_cons_of_mem _ member)).grows grows) text old
-
-theorem whole_copies {length : Nat} {value : ByteOperands} {state : LowerState}
-    (traced : Traced layout state) (below : ∀ text ∈ value.values, Below state.next text)
-    (whole : Whole state length value) :
-    let step := (value.values.mapM fun text => unary "copy" text "val").run state
-    Whole step.2 length {value with values := step.1} := by
-  have copies : Keeps True layout value.values
-      (value.values.mapM fun text => unary "copy" text "val") :=
-    Keeps.mapTexts fun text member => (keeps_copy text).weaken (by simpa using .inl member)
-  have grows := (copies.at state traced (.inr trivial) below).2.1
-  refine (whole.grows grows).imp_right fun known evaluate limit sizes => ?_
-  obtain ⟨counted, reads⟩ := known evaluate limit sizes
-  obtain ⟨long, same⟩ := known_copies sizes traced below
-  refine ⟨long.trans counted, ?_⟩
-  rcases reads with loose | reads
-  · exact .inl loose
-  rcases same with loose | same
-  · exact .inl loose
-  refine .inr fun assignment accepted => ?_
-  obtain ⟨values, held, read⟩ := reads assignment accepted
-  exact ⟨values, held, same assignment accepted values read⟩
 
 private theorem leaves_step (fab : FabLayouts layout) {size : Nat}
     (scalars : Unsigned layout size) (chunks : Chunked layout size)

@@ -89,6 +89,13 @@ theorem keeps_single {key : Zkir.ExpressionKey} {row : String → Json}
     [("val", toJson a), ("output", toJson out)]) rfl (by plain_key "copy")
     (fun _ out => copy_row layout a out) (by row_names)
 
+@[keep_rule] theorem keeps_copyByteOperand (a : String) :
+    Keeps clean layout [a] (copyByteOperand a) := by
+  unfold copyByteOperand
+  split
+  · exact Keeps.pure fun _ member => .inl member
+  · exact keeps_copy a
+
 @[keep_rule] theorem keeps_nativeAdd (leftZero rightZero : _root_.Bool) (a b : String) :
     Keeps clean layout [a, b] (nativeAdd leftZero rightZero a b) := by
   unfold nativeAdd

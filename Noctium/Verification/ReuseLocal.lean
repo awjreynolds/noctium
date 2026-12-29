@@ -37,14 +37,29 @@ theorem twin_pick (firsts seconds : List String) (index : Nat) (message : String
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
     twin
 
+theorem linked_constant {pairs : Pairs} {first second : String}
+    (linked : Linked pairs first second) :
+    first.startsWith "0x" = second.startsWith "0x" := by
+  rcases linked with ⟨rfl, _⟩ | ⟨_, _, rfl, rfl⟩
+  · rfl
+  · rw [fresh_not_constant, fresh_not_constant]
+
+theorem twin_copyByteOperand (first second : String) :
+    Twin layout Anywhere (One first second) (copyByteOperand first)
+      (ReuseFree.copyByteOperand second) := by
+  refine Twin.given (fun _ _ linked => linked_constant linked) fun same => ?_
+  unfold copyByteOperand ReuseFree.copyByteOperand
+  rw [same]
+  split
+  · exact Twin.pure fun _ _ held => held
+  · exact twin_copy
+
 theorem twin_copies (firsts seconds : List String) : Twin layout Anywhere (Many firsts seconds)
-    (firsts.mapM fun value => unary "copy" value "val")
-    (seconds.mapM fun value => ReuseFree.unary "copy" value "val") := by
+    (firsts.mapM copyByteOperand) (seconds.mapM ReuseFree.copyByteOperand) := by
   refine Twin.given (fun _ _ held => Each.length held) fun same => ?_
   have steps := Twin.mapPairs (layout := layout) (context := Many firsts seconds)
-    (step := fun value => unary "copy" value "val")
-    (other := fun value => ReuseFree.unary "copy" value "val") (firsts.zip seconds)
-    fun pair member => twin_copy.weaken fun _ _ held => linked_zip held pair member
+    (step := copyByteOperand) (other := ReuseFree.copyByteOperand) (firsts.zip seconds)
+    fun pair member => (twin_copyByteOperand _ _).weaken fun _ _ held => linked_zip held pair member
   rwa [List.map_fst_zip (by omega), List.map_snd_zip (by omega)] at steps
 
 /-- A field element read as 32 bytes: itself, then zeros. -/
