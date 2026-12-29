@@ -1,4 +1,5 @@
 import tests.EitherKey.Attempt
+import tests.EitherKey.Control
 import tests.EitherKey.Leak
 import proofs.EitherKeyBytes
 
@@ -27,6 +28,8 @@ def addBytes (name : Name) (bytes : List UInt8) : CoreM Unit :=
     mkApp (mkConst ``UInt8.ofNat) (mkRawNatLit byte.toNat)
 
 def leakStop : Noctium.Entrypoint := EitherKeyLeak.entrypoints[0]'(by decide)
+
+def controlStop : Noctium.Entrypoint := EitherKeyControl.entrypoints[0]'(by decide)
 
 def codeA : Bytes32 := ⟨List.replicate 32 1, by decide, by decide⟩
 def codeB : Bytes32 := ⟨List.replicate 32 2, by decide, by decide⟩
@@ -58,6 +61,7 @@ def swapped (text : String) : String := text.replace "\"op\": \"or\"" "\"op\": \
 run_cmd liftCoreM do
   let leak ← ofExcept (emitted EitherKeyLeak leakStop)
   addBytes `EitherKeyLiterals.leak leak
+  addBytes `EitherKeyLiterals.control (← ofExcept (emitted EitherKeyControl controlStop))
   for (name, code) in [(`EitherKeyLiterals.nativesA, codeA), (`EitherKeyLiterals.nativesB, codeB)] do
     let (table, hashed) ← ofExcept (natives code)
     unless hashed == "%v60" do throwError "the hash row writes {hashed}"
