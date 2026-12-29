@@ -7,7 +7,8 @@ open EitherKeyRules Lean
 
 def fields : List Noctium.StateDecl :=
   [{name := "A", kind := .cell (.bytes 32), sealed := true},
-    {name := "B", kind := .cell (.bytes 32), sealed := true}, {name := "stopped", kind := .cell .bool}]
+    {name := "B", kind := .cell (.bytes 32), sealed := true},
+    {name := "stopped", kind := .cell .bool}]
 
 theorem compiler_encoding {state : Noctium.LedgerState} {s : Switch} (stores : Stores state s) :
     (Noctium.EffectCall.encodeState fields state).map

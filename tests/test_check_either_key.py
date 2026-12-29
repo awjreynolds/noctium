@@ -38,6 +38,7 @@ def changes(value):
 
 
 REPORTED_ONLY = ("skipped.changed", "k.changed")
+REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the proof)"
 
 
 class CompareProofs(unittest.TestCase):
@@ -61,7 +62,7 @@ class CompareProofs(unittest.TestCase):
                         continue
                     pair = [changed if i == side else given[i] for i in range(2)]
                     with self.subTest(contract=contract, side=side, path=path):
-                        with self.assertRaises((SystemExit, KeyError, ValueError)):
+                        with self.assertRaisesRegex(SystemExit, REFUSAL):
                             compare(contract, *pair)
 
 

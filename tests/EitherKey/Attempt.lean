@@ -22,7 +22,8 @@ instance (bytes : List Nat) : Decidable (ValidDigest bytes) :=
 
 def accepts (ctx : EvalContext) (hash : Hash) (w : Witness) : Step → Bool
   | .base (.shared (.scalar i)) => decide (i.Holds hash w.native)
-  | .base (.shared (.guardedImpact guard _)) => decide (w.native guard = zero ∨ w.native guard = one)
+  | .base (.shared (.guardedImpact guard _)) =>
+    decide (w.native guard = zero ∨ w.native guard = one)
   | .base (.shared (.persistentHash alignment inputs dst)) =>
     match preimage alignment (inputs.map (·.read w.native)) with
     | some bytes => match ctx.persistentHash32 bytes with
@@ -76,7 +77,8 @@ theorem attempt_runs {circuit : ArtifactBytes.Bytes} {H : CodeHash} {hash : Hash
   split at made <;> try contradiction
   rename_i final ran
   cases made
-  exact ⟨rows, guess rows, decoded, fun row inside => accepts_holds (List.all_eq_true.mp all row inside),
+  exact ⟨rows, guess rows, decoded,
+    fun row inside => accepts_holds (List.all_eq_true.mp all row inside),
     rfl, ran, rfl, rfl⟩
 
 theorem two_views_refute {circuit : ArtifactBytes.Bytes} {H : CodeHash} {hash : Hash}

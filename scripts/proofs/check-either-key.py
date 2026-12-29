@@ -47,22 +47,27 @@ def same_file(artifacts, contract, digest):
 
 def compare(contract, expected, proved):
     lines = []
+    if len(expected) != 4 or len(proved) != 4:
+        raise SystemExit(f"{contract}: another number of calls")
     for model, proof in zip(expected, proved, strict=True):
-        if set(proof) != PROOF_KEYS:
-            raise SystemExit(f"{contract}, {model['case']}: another proof record")
+        if set(proof) != PROOF_KEYS or not {"case", "fields", "reads"} <= set(model):
+            raise SystemExit(f"{contract}: another record")
         for key in ("case", "fields", "reads"):
             if model[key] != proof[key]:
                 raise SystemExit(f"{contract}, {model['case']}: {key} differ from the proof")
         if (proof["returns"], proof["secrets"]) != ({"done": True}, 32):
             raise SystemExit(f"{contract}, {model['case']}: another result")
     for left, right in zip(proved[::2], proved[1::2], strict=True):
+        if len(left["fields"]) != len(right["fields"]):
+            raise SystemExit(f"{contract}, {left['case']}: another number of fields")
         pairs = enumerate(zip(left["fields"], right["fields"], strict=True))
         changed = [(i, *pair) for i, pair in pairs if pair[0] != pair[1]]
         if bool(changed) != (contract == "EitherKeyLeak"):
             raise SystemExit(f"{contract}, {left['case']}: the codes differ in {changed}")
         first = f"first at field {changed[0]}" if changed else "nowhere"
         skipped = [row["skipped"] for row in (left, right)]
-        lines.append(f"PASS {contract}, {left['case'].split(',')[0]}: {len(left['fields'])} fields, "
+        state = left["case"].split(",")[0]
+        lines.append(f"PASS {contract}, {state}: {len(left['fields'])} fields, "
                      f"skipped {skipped}, k={left['k']}, two verified proofs equal Lean, "
                      f"codes differ {first}")
     return lines
@@ -74,8 +79,8 @@ def main():
     for row in json.loads(fields.read_text()):
         same_file(artifacts, row["contract"], row["digest"])
         builds.setdefault(row["contract"], []).extend(row["cases"])
-    if set(builds) != set(DIRECTORIES) or any(len(cases) != 4 for cases in builds.values()):
-        raise SystemExit("expected three builds with two codes in two states")
+    if set(builds) != set(DIRECTORIES):
+        raise SystemExit("expected three builds")
     with ThreadPoolExecutor(3) as pool:
         proved = pool.map(lambda item: prove(program, artifacts, *item), builds.items())
         for (contract, cases), rows in zip(builds.items(), proved, strict=True):

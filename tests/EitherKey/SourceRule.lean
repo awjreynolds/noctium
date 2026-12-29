@@ -83,7 +83,8 @@ theorem same_outcome {call : Entrypoint} (shape : OnlyStops call) {outputs : Eva
     (ran : call.run ctx env state = .ok (outputs, next)) :
     (outputs, next) = ([("done", .bool Bool.true)], {state.resetCallEffects with
       cells := updateAssoc "stopped" (.bool Bool.true) state.cells}) := by
-  obtain ⟨made, last, _, returned, circuit, effects, answered, rfl⟩ := (run_iff shape.observed).mp ran
+  obtain ⟨made, last, _, returned, circuit, effects, answered, rfl⟩ :=
+    (run_iff shape.observed).mp ran
   obtain ⟨_, _, _, _, _, produced⟩ := circuit_iff.mp circuit
   rw [shape.outputs] at produced
   cases produced
@@ -109,7 +110,6 @@ theorem returns_true {call : Entrypoint} {span : SourceSpan}
   rw [evalReturns_eq, declared]
   simp only [returned, List.mapM_cons, List.mapM_nil, Expr.eval, Bind.bind, Except.bind, Pure.pure,
     Except.pure]
-  unfold_evaluator canonical
   rfl
 
 def original := EitherKey.entrypoints[0]'(by decide)
