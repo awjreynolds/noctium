@@ -182,6 +182,34 @@ class WholeCallEntries(unittest.TestCase):
                             encoding="utf-8")
             self.reject(self.page, r"example entries differ: missing .*extra", root)
 
+    def test_refusal_without_its_explanation(self):
+        for place in (4, 6):
+            row = cells(self.row)
+            row[place] = ""
+            with self.subTest(column=place):
+                self.reject(self.page.replace(self.row, "| " + " | ".join(row) + " |", 1),
+                            "false verdict is missing its explanation")
+
+    def test_row_without_a_source_entry(self):
+        invented = self.row.replace(cells(self.row)[2], "invented", 1)
+        self.reject(self.page.replace(self.row, self.row + "\n" + invented, 1),
+                    r"example entries differ: missing \[\]; extra .*invented")
+
+    def test_unknown_verdict(self):
+        self.reject(self.page.replace(self.row, self.row.replace("| false |", "| maybe |"), 1),
+                    "invalid verdict")
+
+    def test_interfaces_and_comments_hold_no_contract_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "examples/Two.lean"
+            path.parent.mkdir()
+            path.write_text("noctium_interface Asked where\n  entry ask accepts [] yields []\nend\n"
+                            "noctium_contract Own where\n/-\n  entry old uses inputs where\n-/\n"
+                            "  entry run uses inputs where\n  end\nend\n",
+                            encoding="utf-8")
+            self.assertEqual(source_entries(Path(folder)),
+                             Counter([("examples/Two.lean", "Own", "run")]))
+
 
 if __name__ == "__main__":
     unittest.main()

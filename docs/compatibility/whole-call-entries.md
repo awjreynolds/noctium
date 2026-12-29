@@ -23,12 +23,17 @@ same outcome, under its stated modulus, coordinate and encoding premises.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-This table is not a record of 12 kernel runs. For the emergency stop,
-[`Noctium.EffectCall.check` is confirmed directly by the kernel](../../proofs/EitherKeyKernel.lean#L14)
-in its `checked` theorem (`by decide +kernel`). Of the table results, that
-is the emergency-stop kernel confirmation; do not treat the others as kernel
-confirmations on the strength of this table. There are also separately retained
-example-specific [proofs](compositions.md#plan-file).
+This table is not a record of 12 kernel runs. Lean's kernel confirms the check
+for three of the 12 entries. These proofs are separate from the table:
+
+| Entry | Theorem | Local command |
+| --- | --- | --- |
+| `EitherKey.stop` | [`checked`](../../proofs/EitherKeyKernel.lean#L14) | `bash scripts/proofs/replay-either-key.sh --kernel` |
+| `Mine.mint` | [`mint_checked`](../../scripts/proofs/OwnedKernel.lean#L13) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
+| `Mine.transfer` | [`transfer_checked`](../../scripts/proofs/OwnedKernel.lean#L21) | `bash scripts/proofs/replay-effect-calls.sh --kernel` |
+
+Hosted CI runs none of the three. For the other nine entries, only the
+compiled Lean program gave the answer.
 
 There is a weaker check. [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
 omits the requirement `grounded call`. Its
@@ -53,6 +58,7 @@ Neither is assessed by these entry verdicts. See
 A Python consistency test independently inventories example contract entry
 declarations from the current Lean source files. It checks each entry's
 identity, duplicates and totals, then compares the retained table digest.
+An entry of a `noctium_interface` describes another contract. It does not count.
 This syntax scan uses the repository's example declaration style; it does
 not elaborate Lean or decide whether the recorded verdicts are semantically
 correct. A changed verdict is detectable as a changed record, not as an
