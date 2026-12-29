@@ -10,6 +10,9 @@ structure Record where
   contractName : Option String := none
   refusalStart : Option LedgerState := none
 
+def Record.isDeployment (row : Record) : _root_.Bool :=
+  (row.json.getObjVal? "deployed").isOk
+
 def Record.replayJson (row : Record) : Lean.Json :=
   match row.contractName with
   | some name => row.json.setObjVal! "contract" (.str name)

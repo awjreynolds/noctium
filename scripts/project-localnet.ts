@@ -20,9 +20,10 @@ function sequence(project: string, snapshot: string, work: string, artifacts: st
   IO.FS.writeFile ${JSON.stringify(path)} (Lean.Json.arr (rows.map Noctium.Testing.Record.localnetJson)).compress
 `
   execFileSync(lean, ["-D", "Elab.async=false", "--stdin", tests], { input, env, stdio: ["pipe", "inherit", "inherit"] })
-  const calls = parseReplay(readFileSync(path, "utf8"))
+  const rows = parseReplay(readFileSync(path, "utf8"))
+  const calls = rows.filter(row => !("deployed" in row))
   const config = sequenceConfig(calls, label)
-  const inputRows = JSON.stringify(calls.map(({ message, ...row }) => row))
+  const inputRows = JSON.stringify(rows.map(({ message, ...row }) => row))
   execFileSync(runnerPath, ["replay", artifacts], { input: inputRows, stdio: ["pipe", "inherit", "inherit"] })
   return { calls, config }
 }

@@ -302,7 +302,7 @@ structure Test where
 private def Test.checked (test : Test) : Check Unit := do
   let start := (← get).calls.size
   test.check
-  unless (← get).calls.size > start do throw "no typed calls recorded"
+  unless ((← get).calls.extract start).any (!·.isDeployment) do throw "no typed calls recorded"
 
 def Test.result (test : Test) : Except String Unit := test.checked.run' #[]
 
@@ -358,8 +358,10 @@ private def replayCalls (runner artifacts : String) (calls : Array Lean.Json)
   let count := (calls.filter fun row =>
     (row.getObjVal? "operation").isOk && !(row.getObjVal? "preparationRefusal").isOk).size
   let deployments := (calls.filter fun row => (row.getObjVal? "refusedDeployment").isOk).size
+  let deployed := (calls.filter fun row => (row.getObjVal? "deployed").isOk).size
+  let accepted := if deployed == 0 then "" else s!"PASS native constructor replay ({deployed} accepted)\n"
   let header := if deployments == 0 then "" else s!"PASS native constructor replay ({deployments} refused)\n"
-  if replay.exitCode == 0 && !replay.stdout.startsWith (header ++ s!"PASS compiled circuit replay ({count} calls).") then
+  if replay.exitCode == 0 && !replay.stdout.startsWith (accepted ++ header ++ s!"PASS compiled circuit replay ({count} calls).") then
     save "fail" 0 (.mkObj [])
     throw (IO.userError "missing or mismatched compiled replay result")
   save (if replay.exitCode == 0 then "pass" else "fail") count checked
@@ -418,7 +420,7 @@ def run (tests : List Test) (artifacts runner : String)
     match outcome with
     | .ok (_, next) =>
       calls := next
-      ends := ends.push (test.name, next.size)
+      ends := ends.push (test.name, (next.filter (!·.isDeployment)).size)
       IO.println s!"PASS {test.kind} {test.name}"
     | .error reason =>
       failures := failures + 1
@@ -487,16 +489,23 @@ def deployContract (contract : Contract) (args wallet : EvalEnv) :
   liftM (validateInputs wallet)
   let ctx := Hash.supply context (← get).hashes
   let result ← liftM (Hash.capture ((contract.constructor.getD {}).run ctx args contract.state))
-  return ⟨← liftM result, some args, wallet, none⟩
+  let state ← liftM result
+  let encoded ← liftM (valuesJson args)
+  let after ← liftM (stateJson state)
+  let row := Lean.Json.mkObj [("deployed", .str contract.name), ("constructor", encoded), ("after", after)]
+  updateCalls (·.push ⟨row, fun _ _ => pure [], none, none, none⟩)
+  return ⟨state, some args, wallet, none⟩
 
 def refuseDeployment (name : String) (contract : Contract) (args wallet : EvalEnv) : Check Unit := do
   match ← liftM (StateT.run (deployContract contract args wallet) (← get)).run with
   | .ok _ => throw "expected deployment refusal, actual: accepted"
-  | .error "state transition guard failed" =>
+  | .error reason =>
+    unless reason == "state transition guard failed" || reason == "Counter subtraction underflow" do throw reason
     let encoded ← liftM (valuesJson args)
     let record := Lean.Json.mkObj [("refusedDeployment", .str name), ("constructor", encoded)]
+    let record := if reason == "Counter subtraction underflow" then
+      record.setObjVal! "reason" (.str "counterUnderflow") else record
     updateCalls (·.push ⟨record, fun _ _ => pure [], none, none, none⟩)
-  | .error reason => throw reason
 
 private def Action.message (action : Action contract) (ctx : EvalContext) (before : LedgerState) (reason : String) :
     Option String := do
@@ -636,7 +645,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
     Except String (String × Check Unit × Option String × SequenceResult) := do
   unless config.runs > 0 && config.depth > 0 && config.replayRun > 0 &&
       config.replayRun <= config.runs do throw "invalid sequence bounds or replay run"
-  let (initial, { seconds, .. }) ← Hash.offline (StateT.run deploy { calls := #[] }).run
+  let (initial, { seconds, calls := setup, .. }) ← Hash.offline (StateT.run deploy { calls := #[] }).run
   let names := config.calls.map fun gen => (gen (mkStdGen config.seed)).request.entry.name
   let labels := config.invariants.map Prod.fst
   unless !names.isEmpty && uniqueNames names && !labels.isEmpty && uniqueNames labels &&
@@ -674,7 +683,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
       let lengths := if index == 0 then s!"1 sequence of length {length}"
         else s!"{index + 1} sequences (first {index} length {config.depth}, last {length})"
       let stats := s!"{lengths}, {accepted} accepted, {refused} refused"
-      return (stats, recordSequence initial seconds short,
+      return (stats, (updateCalls (· ++ setup) *> recordSequence initial seconds short),
         some s!"invariant {label} failed, shortened to {short.length} calls: {actions}",
         { evidence with failure := some label, shortSequence := short.map (·.request.publicAction) })
     if index + 1 == config.replayRun then selected := calls
@@ -686,7 +695,7 @@ private def campaign (deploy : Check (Snapshot contract)) (config : SequenceConf
   unless missing.isEmpty do
     let reason := s!"{stats}, never accepted: {String.intercalate ", " missing}"
     return ("", pure (), some reason, { evidence with failure := some reason })
-  return (stats ++ s!", replay run {config.replayRun}", recordSequence initial seconds selected, none, evidence)
+  return (stats ++ s!", replay run {config.replayRun}", (updateCalls (· ++ setup) *> recordSequence initial seconds selected), none, evidence)
 
 def sequences (name : String) (deploy : Check (Snapshot contract)) (config : SequenceConfig contract) :
     Test :=

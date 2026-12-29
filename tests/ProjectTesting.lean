@@ -121,7 +121,7 @@ private def replayOrder : Check Unit := do
 #guard match replayOrder.run #[] with
   | .error _ => false
   | .ok (_, calls) =>
-    let order := calls.toList.map (·.json) |>.map (fun call => do
+    let order := (calls.filter (!·.isDeployment)).toList.map (·.json) |>.map (fun call => do
       let inputs ← call.getObjVal? "inputs"
       let before ← call.getObjVal? "before"
       let after ← call.getObjVal? "after"
@@ -171,7 +171,7 @@ private def broken := trial { generated with invariants := generated.invariants 
   | some record => match record.run #[] with
     | .error _ => false
     | .ok (_, calls) =>
-      (calls.toList.map (·.json)).map (fun row => ((row.getObjValAs? String "operation").toOption,
+      ((calls.filter (!·.isDeployment)).toList.map (·.json)).map (fun row => ((row.getObjValAs? String "operation").toOption,
         ((row.getObjVal? "after").bind (·.getObjValAs? String "price")).toOption)) ==
         [(some "start", some "8"), (some "finish", some "9")]
 
@@ -195,7 +195,7 @@ private def broken := trial { generated with invariants := generated.invariants 
 
 private def replayTrace (test : Test) : Except String (List (String × Bool × String)) := do
   let (_, calls) ← test.check.run #[]
-  (calls.toList.map (·.json)).mapM fun row => do
+  ((calls.filter (!·.isDeployment)).toList.map (·.json)).mapM fun row => do
     let before ← row.getObjVal? "before"
     let after ← row.getObjVal? "after"
     let refused ← row.getObjValAs? Bool "refused"
@@ -258,7 +258,7 @@ private def localnetTrace : Check Unit := do
   | .error _ => Bool.false
   | .ok (_, rows) =>
     rows.all (fun row => (row.json.getObjVal? "message").isOk == Bool.false) &&
-    rows.toList.map (fun row => (row.localnetJson.getObjValAs? String "message").toOption) ==
+    (rows.filter (!·.isDeployment)).toList.map (fun row => (row.localnetJson.getObjValAs? String "message").toOption) ==
       [none, some "reserve too low", some "empty base"]
 
 #guard match (trial generated).check.run #[] with

@@ -48,7 +48,7 @@ fi
     result = run("lake", "env", "env", f"LEAN_PATH={work}:{path}", "lean", "--stdin",
                  input=f"{tests}\n{runner}\n")
     assert result.returncode == 0, result.stdout + result.stderr
-    accepted = [call for call in json.loads(calls.read_text()) if not call["refused"]]
+    accepted = [call for call in json.loads(calls.read_text()) if "operation" in call and not call["refused"]]
     for call in accepted:
         call.pop("wallet", None)
         call.pop("walletAfter", None)

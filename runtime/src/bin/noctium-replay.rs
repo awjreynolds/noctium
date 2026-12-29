@@ -12,6 +12,8 @@ use std::{
 };
 use transient_crypto::proofs::Zkir;
 
+#[path = "noctium-replay/deployment.rs"]
+mod deployment;
 #[path = "noctium-replay/dishonest.rs"]
 mod dishonest;
 #[path = "noctium-replay/hash.rs"]
@@ -410,11 +412,7 @@ struct Call {
 #[serde(untagged, deny_unknown_fields)]
 enum Record {
     Call(Call),
-    Refusal {
-        #[serde(rename = "refusedDeployment")]
-        refused_deployment: String,
-        constructor: Fields,
-    },
+    Deployment(deployment::Deployment),
 }
 
 impl Call {
@@ -662,6 +660,7 @@ fn run() -> Result<()> {
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
+    let mut deployed = 0;
     let mut deployments = 0;
     let mut early = BTreeSet::new();
     let mut accepted = BTreeSet::new();
@@ -669,32 +668,17 @@ fn run() -> Result<()> {
     for (index, record) in calls.iter().enumerate() {
         let call = match record {
             Record::Call(call) => call,
-            Record::Refusal {
-                refused_deployment,
-                constructor,
-            } => {
-                ensure!(!prove, "cannot prove a refused deployment");
-                let mut plans = ops
-                    .iter()
-                    .filter(|(name, _)| {
-                        name.rsplit_once('.')
-                            .is_some_and(|(contract, _)| contract == refused_deployment)
-                    })
-                    .peekable();
-                ensure!(plans.peek().is_some(), "unknown deployment contract");
-                for (_, operation) in plans {
-                    match construct_state(&operation.plan, constructor) {
-                        Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
-                        Err(error)
-                            if error.root_cause().to_string() == "constructor assertion failed" => {
-                        }
-                        Err(error) => return Err(error.context("constructor arguments")),
-                    }
+            Record::Deployment(row) => {
+                ensure!(!prove, "cannot prove a deployment");
+                if row.check(&ops, index + 1)? {
+                    deployed += 1;
+                } else {
+                    deployments += 1;
                 }
-                deployments += 1;
                 continue;
             }
         };
+        let index = index - deployed;
         let mut matches = ops.iter().filter(|(name, op)| {
             op.plan.entrypoint == call.operation
                 && call.contract.as_ref().is_none_or(|contract| {
@@ -749,12 +733,15 @@ fn run() -> Result<()> {
             }
         }
     }
+    if deployed > 0 {
+        println!("PASS native constructor replay ({deployed} accepted)");
+    }
     if deployments > 0 {
         println!("PASS native constructor replay ({deployments} refused)");
     }
     println!(
         "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len() - deployments - before_circuit
+        calls.len() - deployed - deployments - before_circuit
     );
     if before_circuit > 0 {
         println!("{before_circuit} calls refused before the circuit by ledger rules.");
