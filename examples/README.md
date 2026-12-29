@@ -48,7 +48,7 @@ refusal or after another entry runs. Entry returns use the same syntax.
 Use disposable inputs. An out-of-range input fails with its name and its limit.
 The runner compares the constructor result, acceptance, outputs and public
 state with the native runtime and checks each recorded call on the compiled
-circuit. Each suite needs at least one call. No proof or network is involved.
+circuit. Each test must record a call or refusal. No proof or network is involved.
 The runner then [changes values in accepted calls](../docs/guide/testing.md#values-that-a-dishonest-prover-changes),
 as a dishonest prover could. The report groups the changes that pass by value and reason.
 
@@ -115,18 +115,17 @@ compares every field. Lake rechecks the compiler and imported Noctium modules
 against local build traces. Rebuild stale modules before requesting a report.
 The report includes the target, source, plan and circuit hashes, test outcomes
 and theorem axioms. The console names theorem dependencies. A failed suite or
-a dependency on `sorryAx` gives a nonzero exit even when the report matches.
+a dependency on `sorryAx` stops the command before it writes or confirms a report.
 
 `frontExecutableSha256` and `replayRunnerSha256` identify the executable bytes.
 A project without tests has no runner digest. Local hashes and build traces
 give no independent authentication of the binaries. Each operation lists
-accepted and refused calls from successful compiled replays, including
-shortened counterexamples. Source-only sequence runs contribute no calls.
+accepted and refused calls from successful compiled replays. Source-only sequence runs contribute no calls.
 A zero means no such call passed replay.
 The separate `changedValues.checked` field lists each sampled operation with
 its accepted sample size (`calls`), changes tried (`tried`) and circuit refusals
 (`refused`). `changedValues.notChecked` names every other operation. A missing
-or failed suite earns no sample credit, even for a replayed counterexample.
+suite earns no sample credit. A failed suite produces no report.
 A sample gives no proof of full constraint coverage.
 
 Missing attachments appear as missing. The checker compares saved transaction
@@ -172,9 +171,9 @@ Counts exclude shrinking and replay. A passing campaign replays the first
 sequence by default. A failed invariant replays the shortened sequence.
 A replay pass leaves the invariant failure in place.
 
-In the report, `runs` gives the requested count and `attemptedRuns` includes
-the failing run. Look under `suite.tests` for the seed, counts, failed
-invariant, shortened public calls and separate counterexample replay outcome.
+For a passing suite, look under `suite.tests` in the report for the seed and
+sequence counts. If an invariant fails, read the failure, shortened calls
+and replay result in the test output. The report command stops without writing a file.
 
 ## What is in this directory
 
