@@ -23,7 +23,7 @@ Two proof families cover the middle, and their gaps differ.
 | Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Verification/ArtifactBytes.lean#L135). No printer theorem is needed. | Circuits up to 256 KiB and plan files up to 1 MiB in the whole-call checks | Rust reads the same tree and builds the right ledger program from the plan. |
 | Native semantics | None. See the assumptions. | | [`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) and finite runs |
 
-A `check` runs as compiled Lean, so its result for one file is not a kernel theorem. The theorems are. For the two Owned files [the kernel evaluates it](../../scripts/proofs/OwnedKernel.lean).
+A `check` runs as compiled Lean, so its result for one file is not a kernel theorem. The theorems are. For the two Owned files [the kernel evaluates it](../../scripts/proofs/OwnedKernel.lean), in the local replay only and not in hosted CI.
 
 ### Assumptions about Midnight
 

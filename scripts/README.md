@@ -6,7 +6,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 - [check-source.sh](check-source.sh): one short check of the compiler. [check-lean.sh](check-lean.sh): the long one.
 - [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
 - [query-capability.py](query-capability.py): the evidence for one capability.
-- [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs.
+- [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs. With `--kernel` it also proves the two Owned files in the kernel. Hosted CI does not do that.
 
 | Part | Content |
 | --- | --- |

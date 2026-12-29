@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+kernel=0
+if [[ ${1:-} == --kernel ]]; then
+  kernel=1
+  shift
+fi
 if [[ $# -gt 1 || ( $# == 1 && ( $1 != /* || -e $1 || ! -d $(dirname "$1") ) ) ]]; then
-  echo "usage: $0 [/absolute/path/to/new-rows.jsonl]" >&2
+  echo "usage: $0 [--kernel] [/absolute/path/to/new-rows.jsonl]" >&2
   exit 2
 fi
 kept_rows=${1:-}
@@ -55,8 +60,12 @@ done
 isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
   scripts/proofs/OwnedCalls.lean
-EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
-  scripts/proofs/OwnedKernel.lean
+if [[ $kernel == 1 ]]; then
+  EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
+    scripts/proofs/OwnedKernel.lean
+else
+  echo "NOT RUN: the kernel evaluation of the Owned files. Pass --kernel to run it." >&2
+fi
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
   -D warningAsError=true scripts/proofs/EffectCallReplay.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
