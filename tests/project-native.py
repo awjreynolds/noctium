@@ -155,3 +155,4 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=scratch) as directory:
         exercise(Path(directory))
         storage(Path(directory))
+    runpy.run_path(str(ROOT / "tests/project-pair.py"), run_name="__main__")
