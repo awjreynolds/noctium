@@ -31,9 +31,8 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
-/-- Logical OpaqueBytes payloads retain the 1 MiB budget. Their nonempty
-Compress atom adds one terminator byte. Fixed-width bytes have another limit. -/
-def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes
+/-- The most logical OpaqueBytes that fit one ledger cell together with their terminator byte. -/
+def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes - 1
 
 /-- Logical OpaqueBytes are distinct from the canonical FAB atom. The marker
 preserves trailing zero bytes and makes every nonempty atom end in nonzero. -/

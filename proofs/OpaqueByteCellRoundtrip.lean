@@ -25,33 +25,6 @@ def AtomRepresents (ctx : EvalContext) (name : String) (slot : Nat)
   nativeSlots[slot]? = some (.cell (NativeState.field projection)) ∧
   OpaqueByteWitnessNative.RawBinding ctx (.opaqueBytes bytes) atom bytes projection
 
-private theorem atomCanonical {ctx : EvalContext} {bytes atom : List Nat}
-    {projection : Projection}
-    (binding : OpaqueByteWitnessNative.RawBinding ctx
-      (.opaqueBytes bytes) atom bytes projection) :
-    OpaqueByteWitnessDisclosure.Canonical ctx atom := by
-  have sourceParts : bytes.length ≤ maxOpaqueBytesLength ∧ ∀ x ∈ bytes, x ≤ 255 := by
-    simpa [OpaqueByteWitnessDisclosure.Canonical, Noctium.canonical,
-      List.all_eq_true] using binding.canonical
-  have atomLength : atom.length ≤ maxOpaqueBytesLength := by
-    have limit : 524287 ≤ maxOpaqueBytesLength := by decide
-    exact Nat.le_trans binding.nativeLength limit
-  have atomBytes : ∀ x ∈ atom, x ≤ 255 := by
-    rw [binding.retained]
-    cases bytes with
-    | nil => simp [Noctium.encodeOpaqueBytes]
-    | cons first rest =>
-      intro x hx
-      have encodedMember : x ∈ (first :: rest) ++ [1] := by
-        simpa [Noctium.encodeOpaqueBytes] using hx
-      rcases List.mem_append.mp encodedMember with sourceMember | markerMember
-      · exact sourceParts.2 x sourceMember
-      · simp only [List.mem_singleton] at markerMember
-        subst x
-        decide
-  simpa [OpaqueByteWitnessDisclosure.Canonical, Noctium.canonical,
-    List.all_eq_true] using And.intro atomLength atomBytes
-
 /-- An ordinary Cell write and read preserve logical bytes, native projection,
 and the full suffix-01 atom together. The artifact gate fixes the raw program
 to the checked witness fixture. Each old and new byte value carries its own
@@ -115,13 +88,13 @@ theorem write_read_roundtrip
     oldBytes newBytes oldProjection newProjection reads beforeProjection
     ⟨newAtom, newBinding⟩ rfl slotBound
   rcases written with ⟨sourceWrite, nativeWrite, afterWrite⟩
-  let rawState : LedgerState := {cells := [("bytes", .opaqueBytes oldAtom)]}
+  let rawState : LedgerState := {cells := [("bytes", .opaqueBytes oldBytes)]}
   have rawBindingRun := OpaqueByteWitnessNative.checked_roundtrip
     (f := f) (d := d) (ctx := ctx) (id := id)
     checked decoded modulus caseOk newBinding
-    (state := rawState) (old := oldAtom) rfl (atomCanonical oldBinding)
+    (state := rawState) (old := oldBytes) rfl oldBinding.canonical
     (fun _ => NativeRelation.zero)
-  rcases rawBindingRun with ⟨_, _, _, _, _, rawWrite, rawRead, rawDecode⟩
+  rcases rawBindingRun with ⟨_, _, _, _, _, _, rawRead, rawDecode⟩
   have readResult := OpaqueByteCellPreservation.read_preserves
     ctx disclosedEnv (sourceWriteState source name newBytes) name "stored"
     (nativeSlots.set slot (.cell (NativeState.field newProjection))) slot
@@ -139,7 +112,7 @@ theorem write_read_roundtrip
   refine ⟨sourceWrite, ?_⟩
   refine ⟨nativeWrite, ?_⟩
   refine ⟨afterAtom, ?_⟩
-  refine ⟨rawWrite, ?_⟩
+  refine ⟨OpaqueByteWitnessNative.write_replaces checked decoded id newAtom oldAtom, ?_⟩
   refine ⟨rawRead, ?_⟩
   refine ⟨rawDecode, ?_⟩
   refine ⟨sourceRead, ?_⟩

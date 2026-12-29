@@ -276,7 +276,7 @@ structure RawBinding (ctx : EvalContext) (reply : Value) (atom bs : List Nat) (x
   typed : reply = .opaqueBytes bs
   retained : atom = encodeOpaqueBytes bs
   canonical : Canonical ctx bs
-  nativeLength : atom.length ≤ 524287
+  nativeLength : atom.length ≤ maxOpaqueStringBytes
   compressed : (if bs.isEmpty then Except.ok 0 else ctx.opaqueBytesCompress atom) = .ok x.val
 
 variable {ctx : EvalContext} {bs atom old : List Nat} {reply : Value} {id : Nat}
@@ -309,7 +309,7 @@ theorem projected (modulus : ctx.modulus = Field.modulus)
   change (do
     unless Noctium.canonical ctx .opaqueBytes bs do
       throw "invalid opaque byte input"
-    if ctx.compactBinaryKeys && (bs.length ≥ 2^19 || bs.getLast? == some 0) then
+    if ctx.compactBinaryKeys && bs.getLast? == some 0 then
       throw "noncanonical binary key"
     let atom := if ctx.compactBinaryKeys then bs else encodeOpaqueBytes bs
     let result ← if bs.isEmpty then pure 0 else ctx.opaqueBytesCompress atom
@@ -325,6 +325,12 @@ theorem projected (modulus : ctx.modulus = Field.modulus)
   · have same := Except.ok.inj compressed
     simp [valid, ← same, modulus, Bind.bind, Except.bind]
     rfl
+
+theorem write_replaces (checked : check f = Bool.true) (decoded : decode f = .ok d)
+    (id : Nat) (atom old : List Nat) :
+    execute d.writeOps (scalar id) atom old = some atom := by
+  rw [fixed checked decoded]
+  simp [execute, expected, step]
 
 /-- The decoded entrypoint programs authenticate the two ordered transcripts.
 The source and raw Cell machine both store and read back the complete reply.
@@ -352,8 +358,7 @@ theorem checked_roundtrip (checked : check f = Bool.true) (decoded : decode f = 
     refine ⟨?_, rfl, rfl, rfl⟩
     rw [scalar_no_wrap _ (Nat.lt_of_le_of_lt caseOk (by decide))]
     exact Nat.lt_succ_of_le caseOk
-  · rw [fixed checked decoded]
-    simp [execute, expected, step]
+  · exact write_replaces checked decoded id atom old
   · rw [fixed checked decoded, read_matches, ite_eq_left rfl]
   · rw [binding.retained]
     exact decodeOpaqueBytes_encode bs

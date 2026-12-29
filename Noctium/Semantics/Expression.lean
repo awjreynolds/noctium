@@ -335,7 +335,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let bytes ← value.eval ctx env
     unless canonical ctx .opaqueBytes bytes do
       throw "invalid opaque byte input"
-    if ctx.compactBinaryKeys && (bytes.length ≥ 2^19 || bytes.getLast? == some 0) then
+    if ctx.compactBinaryKeys && bytes.getLast? == some 0 then
       throw "noncanonical binary key"
     let atom := if ctx.compactBinaryKeys then bytes else encodeOpaqueBytes bytes
     let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress atom
