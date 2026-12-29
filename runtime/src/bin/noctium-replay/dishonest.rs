@@ -37,6 +37,7 @@ impl Change {
             after: self.after.clone(),
             outputs: self.outputs.clone(),
             refused: false,
+            preparation_refusal: None,
             changes: None,
         }
     }

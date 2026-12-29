@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
-    CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
-    prepare_with_context, replay_state,
+    CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
+    check, construct_state, environment, prepare_replay, replay_state,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -306,6 +306,8 @@ struct Call {
     after: Fields,
     outputs: Fields,
     refused: bool,
+    #[serde(rename = "preparationRefusal")]
+    preparation_refusal: Option<PreparationRefusal>,
     changes: Option<Vec<dishonest::Change>>,
 }
 
@@ -338,22 +340,25 @@ impl Call {
         inputs: &Fields,
         state: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
     ) -> Result<noctium_runtime::Execution> {
-        if self.block_time_seconds.is_some() {
-            prepare_with_context(
-                plan,
-                inputs,
-                self.context(state.clone()),
-                offline_parameters(),
-            )
-        } else {
-            prepare(
-                plan,
-                inputs,
-                state,
-                offline_parameters(),
-                Default::default(),
-            )
-        }
+        prepare_replay(
+            plan,
+            inputs,
+            self.context(state.clone()),
+            offline_parameters(),
+            self.block_time_seconds.is_some(),
+        )
+    }
+
+    fn check_refusal(&self) -> Result<()> {
+        ensure!(self.refused, "refusal");
+        ensure!(self.outputs.is_empty(), "outputs");
+        ensure!(self.before == self.after, "state after refusal");
+        ensure!(
+            self.wallet == self.wallet_after,
+            "private state after refusal"
+        );
+        ensure!(self.changes.is_none(), "changes after refusal");
+        Ok(())
     }
 }
 
@@ -393,6 +398,36 @@ fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -
     Ok(())
 }
 
+fn operation_name(step: &Instruction) -> &'static str {
+    use Instruction::*;
+    match step {
+        Guarded { operation, .. } => operation_name(operation),
+        Dup => "dup",
+        Index { .. } => "index",
+        Push { .. } => "push",
+        Popeq { .. } => "popeq",
+        Insert { .. } => "insert",
+        New => "new",
+        Member => "member",
+        IndexPath { .. } => "indexPath",
+        PushFields { .. } => "pushFields",
+        PopeqFields { .. } => "popeqFields",
+        MapSize { .. } => "mapSize",
+        MapIsEmpty { .. } => "mapIsEmpty",
+        MapRemove { .. } => "mapRemove",
+        AddImmediate { .. } => "addImmediate",
+        SubImmediate { .. } => "subImmediate",
+        ListLength { .. } => "listLength",
+        ListHead { .. } => "listHead",
+        ListPushFront { .. } => "listPushFront",
+        ListPopFront { .. } => "listPopFront",
+        ListReset { .. } => "listReset",
+        EmitEvent { .. } => "emitEvent",
+        BlockTimeCompare { .. } => "blockTimeCompare",
+        _ => "unsupported",
+    }
+}
+
 fn replay(
     call: &Call,
     plan: &Plan,
@@ -404,16 +439,45 @@ fn replay(
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
     let env = environment(plan, &call.inputs).context("inputs")?;
-    let execution = call.execution(plan, &call.inputs, &before)
-    .map_err(|error| {
-        if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard the write with `{}`.", guard.0)
-        } else if error.chain().any(|e| e.to_string() == "unsigned subtraction underflow") {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`.")
-        } else {
-            error.context("preparation")
+    let execution = match call.execution(plan, &call.inputs, &before) {
+        Ok(execution) => execution,
+        Err(error) => {
+            let reason = error.downcast_ref::<PreparationRefusal>().copied();
+            if call.refused && reason.is_some() && reason == call.preparation_refusal {
+                call.check_refusal()?;
+                return Ok(None);
+            }
+            let operation = match error.downcast_ref::<PreparationOperation>() {
+                Some(step @ PreparationOperation::Step(index)) => {
+                    format!("{step} {}", operation_name(&plan.operations[*index]))
+                }
+                Some(stage) => stage.to_string(),
+                None => PreparationOperation::Finalization.to_string(),
+            };
+            if let Some(reason) = reason {
+                bail!("preparation failed: {operation}: {reason} (source mismatch)");
+            }
+            if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
+                bail!(
+                    "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
+                    guard.0
+                );
+            }
+            if error
+                .chain()
+                .any(|e| e.to_string() == "unsigned subtraction underflow")
+            {
+                bail!(
+                    "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
+                );
+            }
+            bail!("preparation failed: {operation}: unknown preparation fault");
         }
-    })?;
+    };
+    ensure!(
+        call.preparation_refusal.is_none(),
+        "source preparation refusal mismatch"
+    );
     if let Err(error) = execution.preimage.check(circuit.as_ir()) {
         ensure!(
             error
@@ -421,9 +485,7 @@ fn replay(
                 .any(|e| e.to_string() == "Failed direct assertion"),
             "preimage"
         );
-        ensure!(call.refused, "refusal");
-        ensure!(call.outputs.is_empty(), "outputs");
-        ensure!(call.before == call.after, "state after refusal");
+        call.check_refusal()?;
         return Ok(None);
     }
     check(&execution, circuit).context("preimage")?;

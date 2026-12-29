@@ -15,6 +15,7 @@ impl PreparationCursor {
         let previous = self.previous_index.take();
         let (instruction, guard) = unguarded_operation(&self.plan.operations[index]);
         let mut step = Operation {
+            replay: self.replay,
             plan: &self.plan,
             env: &mut self.env,
             context: &self.context,

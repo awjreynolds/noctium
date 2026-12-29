@@ -135,22 +135,22 @@ impl Operation<'_> {
 
     pub(super) fn add_immediate(&mut self, amount: &ImmediateAmount) -> Result<NativeOp> {
         Ok(Op::Addi {
-            immediate: self.adjustment(amount)?,
+            immediate: self.adjustment(amount, false)?,
         })
     }
 
     pub(super) fn sub_immediate(&mut self, amount: &ImmediateAmount) -> Result<NativeOp> {
         Ok(Op::Subi {
-            immediate: self.adjustment(amount)?,
+            immediate: self.adjustment(amount, true)?,
         })
     }
 
-    fn adjustment(&mut self, amount: &ImmediateAmount) -> Result<u32> {
+    fn adjustment(&mut self, amount: &ImmediateAmount, subtract: bool) -> Result<u32> {
         let (slot, keys) = validate_counter_adjustment_path(self.plan, self.previous_index)?;
         let amount = evaluate_immediate_amount(amount, self.env)?;
         self.materialize()?;
         let read_context = self.read_context();
-        read_state_cell(
+        let current = read_state_cell(
             self.plan,
             read_context,
             *slot,
@@ -158,6 +158,12 @@ impl Operation<'_> {
             "UIntRange<18446744073709551616>",
             "u64",
         )?;
+        if self.replay
+            && subtract
+            && matches!(current, Value::UInt { number, .. } if number < amount.into())
+        {
+            return Err(anyhow!(crate::PreparationRefusal::CounterUnderflow));
+        }
         Ok(amount)
     }
 }
