@@ -527,7 +527,7 @@
     "runtime/tests/fixtures/skipped-reads/321/SkippedReads.inspect.impact.json": "0aec14e479c3ce6915c3727a7e66d8adfe2e90504e573cd55b985f95e6b9ac70",
     "runtime/tests/fixtures/skipped-reads/321/SkippedReads.inspect.zkir": "1a45d2a4ed198c9031dc762a69ad5590c4fd631651f7b774e5fe254ea7ffab66",
     "runtime/tests/fixtures/snapshots/Bytes33Map/compact.json": "e3d7741069f3658a3f63d1dbb1ba062f7efe0b13bb13320635b7227913e66afe",
-    "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json": "58b220c7ea11565056e06321f91e99e5661fec5b5f9194fd6c6485ad62adbf22",
+    "runtime/tests/fixtures/snapshots/Bytes33Map/plan.impact.json": "ca9b1a0df418026980ed90490913edbab9c9483a3f8f5d5be755f0a633608305",
     "runtime/tests/fixtures/snapshots/Bytes33Map/populated.state": "b38810b28fffb6e24d5910df2f9cba8ddb4b4b1e17062d5475ab0eabdb12a04e",
     "runtime/tests/fixtures/snapshots/CounterSnapshot/bump.state": "fe9d1546934cd0c37fe7f523c5cd44a35fa2d5ede8555f1c5fb03271b66f222d",
     "runtime/tests/fixtures/snapshots/CounterSnapshot/plan.impact.json": "ce6f39b4313f62b5297ed7f9e8012b39bf8a283f79977246c2d98c485e327e9b",
@@ -549,7 +549,7 @@
     "runtime/tests/fixtures/snapshots/ForeignPointMerklePath/plan.impact.json": "72dddd10ba0232b4f3e882e533850f3324ee5c5a7751ac1c85b693a00f315d4a",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/compact.json": "728f50acdb575981c802cd9cb68bbecd7f352d2470631058b7019d8889117dc1",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/malformed.state": "f8defe3b99549c5012991a1e754f4c7cdc3a38b883639e972b9397a7f01f2a9d",
-    "runtime/tests/fixtures/snapshots/GenericRecordMap/plan.impact.json": "c43cbc76ca873c8676283edeabd9e0e73c9aeaa607255a6dbf954452bc572fa0",
+    "runtime/tests/fixtures/snapshots/GenericRecordMap/plan.impact.json": "afbbc5159141f739822cb3730ca1759ea70fe91b09c578ca19eb7179a0b17092",
     "runtime/tests/fixtures/snapshots/GenericRecordMap/populated.state": "20b5d1c8bbb36a8ce97ec5505bcb35441ed2ba7aea0a589a0fc56f6da7b7b9a2",
     "runtime/tests/fixtures/snapshots/GuardedNestedHistory/after.state": "ead77556ba33d609f3f2688bd60536008acee063774fb532a04d5bbbc77397a6",
     "runtime/tests/fixtures/snapshots/GuardedNestedHistory/before.state": "6b10fd82d2ecb32bdc44165fa570d0db25271c85ed5760cc999118bb8ca2aaec",
@@ -4192,7 +4192,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built de9a96ef6d23d38765f227217793cfbd8d926f877bca53c82174cd949216a949\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built bcda730c56f1e6e78d94311c90cb135f9051912f0d309c2d608421902f11dc02\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-3SF46U7I.js]: pinned nothing, built 9555753e3b2f91d1a9af9c08de10ced60bcedca70ca9db7cc889fc31ff09694b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-LG3GBGAL.js]: pinned nothing, built c1bdeff25f087891ba85d2f9afb4705f0cc8bcccf8b434ceb5a3475aa55cb26c\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built c4bb819163508d08d68b263230e49043dd34b0cf5d98dd93f3b161c64fa8c9de\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 43d57a36d6f8419c0e6eebf83c2cfe44856c991c2c752b774717bb1a058f2c17",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built 60aaed743cd9ba04950f7c29db99a82c0669cfbd23691004d96b5f2ab8cd958d\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built ecdd88bf685d5dc2bc1e7cf172619a15290127d399394996c92d797c5cc239f4\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-CUCTSPIY.js]: pinned nothing, built 57d615a05875327970551fb8d106e1a7468926fdd3f462aef06e838e499d2290\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-JJL5VVM7.js]: pinned nothing, built dae52785aa91bada107d6d7ae6a681bdebed30e1261027b98dcb0eddd7d8a10a\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built 3789972076012ecc882a83d69016af458fb572ea7baa35f2b26e00370881da0f\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 537830ea5c9ebfa8ceea0a4bab15a3e7bfc6ab57c64fe976cb44ef9f8435607a",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {
