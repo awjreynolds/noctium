@@ -230,7 +230,8 @@ private def explainFirstError (input source output : String) : String := Id.run 
     return output
   return output
 
-private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[]) : IO UInt32 := do
+private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[])
+    (display : String := opts.input) : IO UInt32 := do
   let path := match install with
     | some i => if opts.target == manifest then i.root / manifest else System.FilePath.mk opts.target
     | none => System.FilePath.mk opts.target
@@ -251,10 +252,10 @@ private def process (install : Option Installation) (opts : Options) (compiling 
     else runFrontend install opts.input source s!"#noctium_check_target {profileLiteral}"
   catch e => return ← error e.toString
   let output := if result.exitCode == 1 then explainFirstError opts.input source result.stdout else result.stdout
-  (← IO.getStdout).putStr output
-  (← IO.getStderr).putStr result.stderr
+  (← IO.getStdout).putStr (output.replace opts.input display)
+  (← IO.getStderr).putStr (result.stderr.replace opts.input display)
   if result.exitCode > 1 then
-    return ← error (s!"Lean stopped with exit code {result.exitCode} in '{opts.input}'. " ++
+    return ← error (s!"Lean stopped with exit code {result.exitCode} in '{display}'. " ++
       "Check the macros and commands that this source defines")
   return result.exitCode
 
@@ -300,9 +301,10 @@ private def testProject (install : Option Installation) (path : System.FilePath)
       let tests := project / "Tests.lean"
       let source ← IO.FS.readFile tests
       let opts := { input, output := (dir / "artifacts").toString : Options }
-      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString]
-      if status != 0 then return ← error s!"build failed for {input}"
-      IO.println s!"PASS build {if standalone then path.toString else input}"
+      let display := if standalone then path.toString else input
+      let status ← process install opts true #[s!"--root={root}", "-o", (dir / "Contract.olean").toString] display
+      if status != 0 then return ← error s!"build failed for {display}"
+      IO.println s!"PASS build {display}"
       IO.println "Lean source tests and compiled circuit checks. No simulation, proof generation or ledger run."
       let path ← match install with
         | some i => pure i.library.toString
@@ -317,8 +319,8 @@ private def testProject (install : Option Installation) (path : System.FilePath)
         cmd := (install.map (·.lean.toString)).getD "lean", args := #["-D", "Elab.async=false", "--stdin", tests.toString]
         env := #[("LEAN_PATH", some search), ("LEAN_SYSROOT", none)]
       } (some s!"{source}\n{runner}\n")
-      (← IO.getStdout).putStr result.stdout
-      (← IO.getStderr).putStr result.stderr
+      (← IO.getStdout).putStr (result.stdout.replace input display)
+      (← IO.getStderr).putStr (result.stderr.replace input display)
       if result.exitCode != 0 then return ← error s!"tests failed in {tests} (Lean exit {result.exitCode})"
       unless ← doneFile.pathExists do return ← error s!"{tests} exited before completing the suite"
       return 0

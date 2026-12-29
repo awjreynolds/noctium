@@ -135,3 +135,30 @@ def tests := [unit "first deployment has no call" do
             bad = replay("changed", rows)
             self.assertTrue(REFUSED(bad), bad.stdout)
             self.assertIn("deployment 1: constructor state", bad.stdout)
+
+    def test_standalone_diagnostics(self):
+        with linked_repository("standalone-") as work:
+            source = """import Noctium
+open scoped Noctium
+noctium_circuit gate where
+  public enabled : Bool
+  assert enabled, "closed"
+end
+noctium_contract Probe where
+  entry enter uses gate where end
+end
+"""
+            (work / "Door").mkdir()
+            (work / "Door/Tests.lean").write_text("""import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def tests := [unit "closed" do discard (call (← Probe.deploy) (Probe.enter false))]
+""")
+            for text, location in [(source, "Door.lean:5:"), (source.replace("enabled : Bool", "entry : Bool"), "Door.lean:4:")]:
+                (work / "Door.lean").write_text(text)
+                result = shell("noctium test Door.lean", work)
+                output = result.stdout + result.stderr
+                self.assertTrue(REFUSED(result), output)
+                self.assertIn(location, output)
+                self.assertNotIn("/Contract.lean:", output)
