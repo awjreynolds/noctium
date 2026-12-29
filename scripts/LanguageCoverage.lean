@@ -3,6 +3,7 @@ import proofs.ConfidentialTokenNativeExpression
 import proofs.EffectCallValues
 
 open Noctium Noctium.EffectCall OpenZeppelinPort.ConfidentialTokenNative
+open Noctium.Zkir (Constraint)
 
 namespace LanguageCoverage
 
@@ -12,8 +13,8 @@ namespace LanguageCoverage
 #guard (shapeOf (.merkleTree 3 Bool.true)).isNone
 #guard (shapeOf (.set .native)).isSome
 
-def steps : List Step :=
-  [.base (.toBytes "x" "d"), row (.bytesIntoNatives "d" "lo" "hi")]
+def steps : List Constraint :=
+  [.toBytes "x" "d", .bytesIntoNatives "d" "lo" "hi"]
 
 #guard (locate steps 3 [("x", .native, .field (.reference "x"))]
   (.toBytes32 (.ref "x" : Expr .native))).isSome
@@ -21,9 +22,9 @@ def steps : List Step :=
 #guard (locate steps 3 [("x", .jubjubScalar, .exponent "x")]
   (.toBytes32 (.ref "x" : Expr .jubjubScalar))).isNone
 
-def hashSteps : List Step :=
-  [row (.persistentHash (List.replicate 3 .bytes32) (List.replicate 6 (.reference "x")) "digest"),
-    row (.bytesIntoNatives "digest" "lo" "hi")]
+def hashSteps : List Constraint :=
+  [.persistentHash (List.replicate 3 .bytes32) (List.replicate 6 (.reference "x")) "digest",
+    .bytesIntoNatives "digest" "lo" "hi"]
 
 #guard (locate hashSteps 3 [("a", .bytes 32, .bytes (.reference "x") (.reference "x"))]
   (.persistentHashVector32 [.ref "a", .ref "a", .ref "a"])).isSome
