@@ -7,8 +7,11 @@ private def explain (ep : Entrypoint) (state : List StateDecl) (lines : List Pub
     Except String Backend.Impact.Plan := do
   let mut labels := lines.map (·.label)
   let mut plan : Backend.Impact.Plan := {}
+  for arg in ep.callInputs do
+    unless labels.head? == some s!"argument commitment {arg}" do throw s!"missing committed argument {arg}"
+    labels := labels.drop 1
   for input in ep.circuit.inputs do
-    if input.visibility == .public || ep.callInputs.contains input.name then
+    if input.visibility == .public then
       unless labels.head? == some s!"public input {input.name}" do throw s!"missing input {input.name}"
       labels := labels.drop 1
       plan ← Backend.Impact.publicInputPlan [input] plan
@@ -32,7 +35,7 @@ private def explain (ep : Entrypoint) (state : List StateDecl) (lines : List Pub
     unless labels.take expected.length == expected do throw s!"missing effect {i}: {expected}"
     labels := labels.drop expected.length
     plan ← Backend.Impact.appendEffectWithActivity state effect guard plan
-  unless labels == ep.returns.map (fun out => s!"public return {out.name}") ++ ["call succeeded"] do
+  unless labels == ep.returns.map (fun out => s!"return commitment {out.name}") ++ ["call succeeded"] do
     throw "missing return or success"
   return plan
 

@@ -39,4 +39,10 @@ grep -F 'emitEvent' "$scratch/event" | grep -F 'depends on private: nullifier'
 "$cli" check examples/PrivateStateCounter.lean --public > "$scratch/counter"
 grep -F 'PrivateStateCounter.lean:21:3  success requires' "$scratch/counter" | grep -F 'depends on private: previous'
 if grep -F '$helper' "$scratch/counter"; then exit 1; fi
+"$cli" check examples/EligibilityEscrowComposition.lean --public authorize > "$scratch/committed"
+grep -F 'argument commitment beneficiary' "$scratch/committed"
+grep -F 'success requires  assert eq(registeredBeneficiary, beneficiary)' "$scratch/committed" | grep -F 'depends on private: beneficiary'
+if grep -F 'public input beneficiary' "$scratch/committed"; then exit 1; fi
+"$cli" check examples/AggregateSerialization.lean --public reviewPayment > "$scratch/returns"
+grep -F 'return commitment approval' "$scratch/returns"
 echo 'Public owner, claim, vote, guarded event and wallet checks passed'

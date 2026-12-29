@@ -53,7 +53,7 @@ private def fields (env : Dependencies) : Disclosure.LedgerOperand → List (Str
   | .path _ keys => keys.zipIdx.map fun (.mk _ value, index) => (s!"key[{index}]", dependencies env value)
 
 def operation (name : Name) (ep : Entrypoint) (assertions : List SourceSpan := []) : View := Id.run do
-  let exposed := fun (i : Input) => i.visibility == .«public» || ep.callInputs.contains i.name
+  let exposed := fun (i : Input) => i.visibility == .«public»
   let inputs := ep.circuit.inputs
   let hidden := (inputs.filter (!exposed ·)).map (·.name)
   let mut env := hidden.map fun n => (n, [n])
@@ -61,6 +61,8 @@ def operation (name : Name) (ep : Entrypoint) (assertions : List SourceSpan := [
   let mut ledger := #[]
   let mut conditions := #[]
   let mut success := []
+  for arg in ep.callArguments do
+    lines := lines.push ⟨s!"argument commitment {arg.name}", arg.span, [arg.name]⟩
   for input in inputs.filter exposed do
     lines := lines.push {label := s!"public input {input.name}", span := input.span}
   for (condition, i) in ep.circuit.constraints.zipIdx do
@@ -104,14 +106,16 @@ def operation (name : Name) (ep : Entrypoint) (assertions : List SourceSpan := [
         ("guard", toJson (guard.map NativeExpression.reportJson)),
         ("operands", toJson (operands.map publicOperand)), ("reads", toJson reads)])
   for out in ep.returns do
-    lines := lines.push ⟨s!"public return {out.name}", out.span, dependencies env out.value⟩
+    lines := lines.push ⟨s!"return commitment {out.name}", out.span, dependencies env out.value⟩
   lines := lines.push ⟨"call succeeded", ep.span, success.eraseDups⟩
   let report := Json.mkObj [("name", toJson s!"{name}.{ep.name}"),
     ("publicInputs", toJson ((inputs.filter exposed).map (·.name))),
-    ("privateInputs", toJson hidden),
+    ("committedArguments", toJson ep.callInputs),
+    ("privateInputs", toJson (hidden.filter (!ep.callInputs.contains ·))),
+    ("committedReturns", toJson (ep.returns.map publication)),
     ("publicValues", Json.mkObj [
       ("outputs", toJson (ep.circuit.outputs.map publication)),
-      ("returns", toJson (ep.returns.map publication)), ("ledger", toJson ledger),
+      ("ledger", toJson ledger),
       ("successRequires", toJson conditions)])]
   return ⟨lines.toList, report⟩
 

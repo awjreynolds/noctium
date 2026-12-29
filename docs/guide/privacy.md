@@ -41,6 +41,8 @@ Run `noctium check --public` in the project directory to list every entry in `Co
 
 Read the lines in call order. Each shows a source location and the statement behind the observation. The list shows source expressions, never witness or ledger values. For example, the line for `insert balances[account] := amount` names both private inputs because `amount` depends on `base` and `bonus`. A guard tells you when a read or write happens. A successful call also tells observers which assertions held under their guards.
 
+The ledger stores a commitment to the arguments selected by `arguments [...]` and to the returned fields. The application receives the return values. An observer sees the commitment. A successful comparison with a public cell might still reveal a private argument.
+
 A voting contract might publish a total after each vote. Subtracting the previous total reveals the choice even if the ballot stays private.
 
 This list does not cover what two calls together reveal, what the person making the proof sees, or time and sender.

@@ -63,3 +63,15 @@ run_cmd do
   unless view.lines.any (fun line => line.label == "  writeCell value" && line.dependencies == ["choice"]) do
     throwError "vote total lost private choice"
   Lean.logInfo "vote total names private choice"
+
+run_cmd do
+  let args : Circuit := {name := "args", inputs := [⟨"account", .native, .private, {}⟩]}
+  let getter : Entrypoint := {
+    name := "lookup", circuit := args, callInputs := ["account"]
+    returns := [{name := "key", ty := .native, value := .disclose {} (.ref "account")}]}
+  let view := PublicView.operation `Book getter
+  unless (view.report.getObjVal? "publicInputs").toOption == some (.arr #[]) &&
+      (view.report.getObjVal? "committedArguments").toOption == some (Lean.toJson ["account"]) &&
+      view.lines.map (·.label) == ["argument commitment account", "return commitment key", "call succeeded"] do
+    throwError "commitment presented as clear data"
+  Lean.logInfo "committed argument and return kept separate"
