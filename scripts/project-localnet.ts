@@ -13,7 +13,7 @@ export function recordSequence(project: string, snapshot: string, work: string, 
     { env, stdio: "inherit" })
   const tests = join(project, "Tests.lean")
   const input = readFileSync(tests, "utf8") + `
-#eval do
+#eval show IO Unit from do
   let test ← IO.ofExcept (Noctium.Testing.localnetTest tests (← IO.getEnv "NOCTIUM_LOCALNET_TEST"))
   let (_, rows) ← IO.ofExcept (test.check.run #[])
   IO.println ("Localnet test " ++ test.name)

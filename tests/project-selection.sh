@@ -38,7 +38,7 @@ test ! -e "$work/report.json"
 test ! -e "$project/localnet.txt"
 test ! -e "$project/keys"
 refused "$log" "$log" "$cli" localnet "$project" --test stale
-grep -Fq 'unknown localnet test' "$log"
+grep -Fq "unknown localnet test" "$log" || { cat "$log"; exit 1; }
 for name in "reject stale price" "store the new price" "retry after stale update"; do
   grep -Fq "$name" "$log"
 done
@@ -55,7 +55,7 @@ assert.equal(recordSequence(project, project, work).length, 3)
 JS
 cat >> "$project/Tests.lean" <<'LEAN'
 
-#eval do
+#eval show IO Unit from do
   for (suite, query, reason) in [(tests, "stale", "unknown"), (tests ++ tests, "reject stale price", "ambiguous")] do
     let .error message := localnetTest suite (some query) | throw (IO.userError "unexpected selection")
     unless message.contains reason && tests.all (fun test => message.contains test.name) do
