@@ -400,6 +400,9 @@ fn set_largest(slots: &mut [Slot], name: &str, ty: &str) -> Result<()> {
 }
 
 fn encode(value: &Json, count: usize) -> Result<Vec<Fr>> {
+    if value["kind"] == "jubjubScalar" {
+        return Ok(vec![field(&decimal(value["value"].as_str().context("scalar value")?)?)?]);
+    }
     if value["kind"] == "jubjubPoint" {
         return ["x", "y"].map(|axis| field(&decimal(value[axis].as_str().context("point coordinate")?)?))
             .into_iter().collect();

@@ -113,6 +113,21 @@ end
                                 changed=source.replace('  assert eq(who, jubjubFromCoordinates(0, 1)), "not the owner"\n', ""),
                                 reason="changed who")
 
+    def test_used_scalar(self):
+        source = W + """noctium_circuit c where
+  public who : JubjubScalar
+  public key : Native
+end
+noctium_contract Probe where
+  map used : Native => Bool
+  entry go uses c where
+    assert missing(used[key]), "already used"
+    insert used[key] := true
+  end
+end
+"""
+        self.check_case(source, 'let s ← call (← Probe.deploy) (Probe.go 3 7)\n  discard (refuse s "already used" (Probe.go 4 7))', count=1)
+
     def test_authored_reflexive_equality(self):
         for kept in ["let b : Bytes32 := toBytes32(cast(Native, sub(n, uint(1))))", "let z : UInt 32 := n"]:
             source = W + f"""noctium_circuit c where
