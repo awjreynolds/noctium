@@ -10,13 +10,6 @@ structure Line where
   dependencies : List String := []
   description : String := ""
 
-def Line.render (line : Line) (source : SourceSpan → String) : String :=
-  let site := line.span
-  let names := if line.dependencies.isEmpty then "" else
-    "  depends on private: " ++ String.intercalate ", " line.dependencies
-  let label := if line.description.isEmpty then line.label else line.description
-  s!"{site.file}:{site.line}:{site.column}  {label}  {source site}" ++ names
-
 structure View where
   lines : List Line
   report : Json
@@ -94,7 +87,7 @@ private structure Condition where
 
 private def arithmetic (env : Dependencies) (label : String) (value : Expr ty) : List Condition :=
   let names := dependencies env value
-  if names.isEmpty then [] else [⟨label, NativeExpression.reportJson value, names⟩]
+  [⟨label, NativeExpression.reportJson value, names⟩]
 
 mutual
 private def checks (env : Dependencies) : Expr ty → List Condition
@@ -155,7 +148,9 @@ private def checks (env : Dependencies) : Expr ty → List Condition
   | .disclose _ value => checks env value
   | .eq left right => checks env left ++ checks env right
   | .select condition yes no =>
-    checks env condition ++ checks env yes ++ checks env no
+    let control := dependencies env condition
+    checks env condition ++ (checks env yes ++ checks env no).map fun check =>
+      {check with names := (control ++ check.names).eraseDups}
   | .poseidon2 _ left right => checks env left ++ checks env right
 termination_by value => sizeOf value
 decreasing_by
@@ -176,6 +171,14 @@ decreasing_by
     | exact sizeOfSigmaExprHeadLt _ _
     | omega
 end
+
+private def relevant (control : List String) (items : List Condition) : List Condition :=
+  (items.filter fun item => !control.isEmpty || !item.names.isEmpty ||
+    item.label == "success requires the inline assertion").eraseDups
+
+def constraintInputs (circuit : Circuit) : List String :=
+  let used := circuit.constraints.flatMap Backend.Impact.expressionNames
+  (circuit.inputs.filter fun input => input.visibility == .private && used.contains input.name).map (·.name)
 
 private def circuitInfo (env : Lean.Environment) (name : Name) (ep : Entrypoint) : Option CircuitInfo :=
   let decl := (circuitDeclaration env name ep.circuit.name).toName
@@ -228,19 +231,20 @@ def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment
   let mut circuitChecks : List (SourceSpan × Condition) := []
   for check in located do
     let predicate := check.predicate
-    let implicitChecks := if hosted && check.assertion then [] else checks env predicate
+    let implicitChecks := relevant [] (checks env predicate)
     let explicit := if check.assertion then
       [Condition.mk "success requires" (NativeExpression.reportJson predicate) (dependencies env predicate)]
       else []
     circuitChecks := circuitChecks ++ (implicitChecks.eraseDups ++ explicit).map (check.span, ·)
   for out in ep.circuit.outputs do
     unless hosted do
-      circuitChecks := circuitChecks ++ (checks env out.value).eraseDups.map (out.span, ·)
+      circuitChecks := circuitChecks ++ (relevant [] (checks env out.value)).map (out.span, ·)
     env := (out.name, resultNames env out.value) :: env
   for (span, condition) in circuitChecks do
     lines := lines.push ⟨condition.label, span, condition.names, ""⟩
     conditions := conditions.push condition.expression
     success := success ++ condition.names
+  let unplaced := (constraintInputs ep.circuit).filter (!success.contains ·)
   for (effect, index) in ep.effects.zipIdx do
     let span := ep.effectSpans[index]?.getD ep.span
     let guard := ep.effectGuardAt index
@@ -250,7 +254,7 @@ def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment
       | .proofConstraint _ predicate => [("predicate", ⟨Ty.bool, predicate⟩)]
       | .publicEffect _ _ _ _ operands _ => operands.flatMap fields
     let implicitChecks := guard.toList.flatMap (checks env) ++ values.flatMap fun (_, v) => checks env v.2
-    for condition in implicitChecks.eraseDups do
+    for condition in relevant control implicitChecks do
       let deps := (control ++ condition.names).eraseDups
       lines := lines.push ⟨condition.label, span, deps, ""⟩
       conditions := conditions.push (Json.mkObj [("guard", toJson (guard.map NativeExpression.reportJson)),
@@ -290,11 +294,14 @@ def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment
         ("guard", toJson (guard.map NativeExpression.reportJson)),
         ("operands", toJson (operands.map publicOperand)), ("reads", toJson reads)])
   for out in ep.returns do
-    for condition in (checks env out.value).eraseDups do
+    for condition in (relevant [] (checks env out.value)) do
       lines := lines.push ⟨condition.label, out.span, condition.names, ""⟩
       conditions := conditions.push condition.expression
       success := success ++ condition.names
     lines := lines.push ⟨s!"return commitment {out.name}", out.span, resultNames env out.value, "return in call commitment"⟩
+  if !unplaced.isEmpty then
+    lines := lines.push ⟨"condition not located", ep.span, unplaced, "condition not located"⟩
+    conditions := conditions.push (Json.mkObj [("unlocatedPrivateInputs", toJson unplaced)])
   lines := lines.push ⟨"call succeeded", ep.span, success.eraseDups, "call succeeded"⟩
   let report := Json.mkObj [("name", toJson s!"{name}.{ep.name}"),
     ("publicInputs", toJson ((inputs.filter exposed).map (·.name))),

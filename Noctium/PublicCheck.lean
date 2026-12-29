@@ -23,44 +23,61 @@ private def listing (env : Environment) (file : String) (fileMap : FileMap) (com
     (name : Name) (ep : Entrypoint) : String := Id.run do
   let mut sources := []
   let mut aliases := []
-  let mut outputs := []
+  let mut returns := []
   for command in commands do
-    let circuit := site file fileMap command == ep.circuit.span ||
-      (command[1].isIdent && (ep.circuit.name.splitOn ".").getLast? == some command[1].getId.toString)
+    if command[0].getAtomVal == "noctium_function" then
+      if let some token := command.getArgs.find? (·.isToken "return") then
+        let span := site file fileMap token
+        let expression := command[command.getNumArgs - 2]
+        returns := (site file fileMap command, (span, "return " ++ snippet fileMap expression)) :: returns
     for node in command.topDown do
       if node.getNumArgs > 0 && !node.isOfKind `null then
         let span := site file fileMap node
-        if circuit && ["let", "private", "public"].contains node[0].getAtomVal && node[1].isIdent then
-          aliases := (span.line, node[1].getId.toString) :: aliases
-        if circuit && node[0].getAtomVal == "read" && node[1].getAtomVal == "private" then
-          aliases := (span.line, node[4].getId.toString) :: aliases
-        if circuit && node[0].getAtomVal == "output" then
-          outputs := (node[1].getId.toString, span) :: outputs
+        if ["let", "private", "public"].contains node[0].getAtomVal && node[1].isIdent then
+          aliases := (span, node[1].getId.toString) :: aliases
+        if node[0].getAtomVal == "read" && node[1].getAtomVal == "private" then
+          aliases := (span, node[4].getId.toString) :: aliases
         if node[0].getAtomVal != "entry" && !(node[0].getAtomVal.startsWith "noctium_") then
           sources := (span, node) :: sources
   let sites := sources.reverse
   let source := fun (span : SourceSpan) =>
     if span.file != file then "(source outside this file)"
     else if span == ep.span then s!"entry {ep.name}"
+    else if let some result := returns.find? (·.2.1 == span) then result.2.2
     else match sites.lookup span with
       | some node => snippet fileMap node
       | none => ((fileMap.source.splitOn "\n")[span.line - 1]?.getD "").trimAscii.toString
   let display := fun (n : String) =>
-    match ep.circuit.inputs.find? (·.name == n) with
-    | some input => (aliases.lookup input.span.line).getD (if n.startsWith "$helper" then "witness input" else n)
-    | none => n
-  let results := ep.circuit.outputs.map fun out =>
-    {out with span := (outputs.lookup out.name).getD out.span}
-  let view := PublicView.operation name {ep with circuit.outputs := results} (some env)
-  let written := fun (span : SourceSpan) (token : String) =>
-    match sites.lookup span with
-    | some node => (node.find? fun part => part.getAtomVal == token).isSome
-    | none => span.file != file
-  let rendered := view.lines.filterMap fun line =>
-    if line.label.startsWith "success requires a value from" && !written line.span "cast(" then none
-    else if line.label == "success requires the inline assertion" && !written line.span "assert(" then none
-    else some <| PublicView.Line.render {line with dependencies := (line.dependencies.map display).eraseDups} source
-  return String.intercalate "\n" (s!"{name}.{ep.name}" :: rendered.eraseDups)
+    if n.startsWith "noctium_opening_" then "fresh opening"
+    else if n.startsWith "noctium_result_" then "reply of the call"
+    else match ep.circuit.inputs.find? (·.name == n) with
+      | some input => (aliases.lookup input.span).getD n
+      | none => n
+  let view := PublicView.operation name ep (some env)
+  let mut groups : Array (SourceSpan × List PublicView.Line) := #[]
+  let mut fallback := []
+  for line in view.lines do
+    let deps := (line.dependencies.map display).eraseDups
+    if line.label == "condition not located" then
+      fallback := deps
+    else
+      let span := ((returns.lookup line.span).map Prod.fst).getD line.span
+      let item := {line with span, dependencies := deps}
+      match groups.findIdx? (·.1 == span) with
+      | none => groups := groups.push (span, [item])
+      | some i => groups := groups.modify i fun (key, items) => (key, items ++ [item])
+  let rendered := groups.toList.map fun (span, items) =>
+    let details := items.map fun item =>
+      let title := if item.description.isEmpty then item.label else item.description
+      let suffix := if item.dependencies.isEmpty then "" else
+        "  depends on private: " ++ String.intercalate ", " item.dependencies
+      (title, suffix)
+    let unique := details.eraseDups
+    let first := unique.headD ("", "")
+    let more := (unique.drop 1).map fun (title, suffix) => " | " ++ title ++ suffix
+    s!"{span.file}:{span.line}:{span.column}  {first.1}  {source span}" ++ first.2 ++ String.join more
+  let extra := fallback.map fun n => s!"also depends on private: {n} (condition not located)"
+  return String.intercalate "\n" (s!"{name}.{ep.name}" :: rendered ++ extra)
 
 private def showEntries (commands : Array Syntax) : CommandElabM Unit := do
   let env ← getEnv
@@ -81,7 +98,8 @@ private def showEntries (commands : Array Syntax) : CommandElabM Unit := do
     IO.println (listing env (← getFileName) (← getFileMap) declarations name ep)
   IO.println "The contract, entry name and salted call commitment are public. Small inputs to unsalted hashes are guessable."
   IO.println "Scope: successful calls only. Deployment and failed transactions on chain are excluded."
-  IO.println "Conditions cover assertions, unsigned subtraction and narrowing casts at their written sites. Generated bounds and other implicit checks are omitted."
+  IO.println "Depends on means computed from it, not readable."
+  IO.println "Not listed: success also shows that a private index was in range, an inverted value was not 0 and a decoded value was well formed."
   IO.println "Reads include possible earlier writes to the same collection, even at other keys."
   IO.println "This list does not cover what two calls together reveal, what the person making the proof sees, or time and sender."
 
