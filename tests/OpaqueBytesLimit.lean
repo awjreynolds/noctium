@@ -2,8 +2,6 @@ import Noctium.Verification.SourceEffects
 
 open Noctium
 
--- The source oracle reports the number of octets reaching Compress. Native
--- settlement has a smaller physical atom limit checked by the host.
 private def ctx : EvalContext := {
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => .error "unexpected Poseidon call"
@@ -27,5 +25,5 @@ private def checkPayload (bytes : List Nat) (admit : Bool) : Bool :=
 #guard checkPayload [1, 0] true
 #guard checkPayload [256] false
 #guard checkPayload (List.replicate 1025 1) true
-#guard checkPayload (List.replicate 1_048_576 1) true
-#guard checkPayload (List.replicate 1_048_577 1) false
+#guard checkPayload (List.replicate 32_763 1) true
+#guard checkPayload (List.replicate 32_764 1) false

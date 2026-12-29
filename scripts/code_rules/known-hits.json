@@ -1269,7 +1269,6 @@
 "tests/NominalAggregateAlias.lean": {"comment": 5},
 "tests/NominalUInt.lean": {"oversized-file": 50254},
 "tests/NumberLiterals.lean": {"comment": 6, "private-doc": 2},
-"tests/OpaqueBytesLimit.lean": {"comment": 2},
 "tests/OptionalListHead.lean": {"comment": 1},
 "tests/Passes.lean": {"comment": 5},
 "tests/PilotCertificates.lean": {"comment": 1, "private-doc": 2},
