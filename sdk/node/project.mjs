@@ -6,6 +6,8 @@ import { isAbsolute, join } from "node:path"
 import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
 
+export const previewLimits = "Not checked: proof, fee, transaction limits and acceptance by the node."
+
 export function sessionDirectory(project) {
   const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
   return join(homedir(), ".noctium", "projects", id)

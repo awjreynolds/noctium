@@ -5,6 +5,7 @@ From the project directory, use the contract in Contract.lean. For a counter wit
     noctium node start
     noctium node status
     noctium deploy --authority locked
+    noctium preview increment
     noctium call increment
     noctium read
     noctium node stop

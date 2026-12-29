@@ -39,7 +39,7 @@ noctium read
 noctium node stop
 ```
 
-Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. Each call prepares again and needs your approval.
+Use `noctium preview OPERATION` with the same descriptor 3 inputs as `call`. Preview reads the finalized ledger and your saved wallet, then prints the height and public changes or a refusal. Values made public by `disclose(...)` appear in preview output and logs even if you never send the call. Preview skips proof generation, signing, wallet updates and submission. State can change before a later call. Each call prepares again and needs your approval.
 
 The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the original transaction by observation. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
 

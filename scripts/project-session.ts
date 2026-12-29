@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { createInterface } from "node:readline/promises"
-import { openProject } from "../sdk/node/project.mjs"
+import { openProject, previewLimits } from "../sdk/node/project.mjs"
 import type { Authority, ProjectView, Quote } from "../sdk/node/project.mjs"
 import { assemble, cache, client, compile, installedParameters, networkPins } from "./project-build.ts"
 import { scratch } from "./project-host.ts"
@@ -67,10 +67,11 @@ function checkNetwork(project: string) {
 
 type Preview = Awaited<ReturnType<ReturnType<typeof openProject>["preview"]>>
 
-export function previewText({ height, changes }: Preview) {
+export function previewText({ height, changes, tokens }: Preview) {
   const lines = ["finalized height " + height]
   for (const [field, change] of Object.entries(changes))
     lines.push(field + " " + JSON.stringify(change.before) + " -> " + JSON.stringify(change.after))
+  lines.push(...tokens)
   if (lines.length === 1) lines.push("No public changes.")
   return lines.join("\n")
 }
@@ -86,6 +87,7 @@ export async function session([command, ...words]: string[]) {
   else if (command === "call") print(await open.call(words[0]!, { approve, inputs: readFileSync(INPUTS) }))
   else if (command === "preview") {
     console.log("Preview only. State can change before a later call. A call needs separate approval.")
+    console.log(previewLimits)
     console.log(previewText(await open.preview(words[0]!, { inputs: readFileSync(INPUTS) })))
   } else print(await open.read())
 }
