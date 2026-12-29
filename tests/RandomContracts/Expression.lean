@@ -1,0 +1,351 @@
+import tests.RandomContracts.Edges
+import tests.RandomContracts.Typed
+import Noctium.Wire
+
+namespace RandomContracts
+open Noctium (Ty)
+open Noctium.Surface
+open Noctium.ScalarPolicy (maxUint)
+
+structure Variable where
+  name : String
+  type : Ty
+  secret : Bool := false
+
+structure Function where
+  name : String
+  parameters : List Ty
+  result : Ty
+
+structure Scope where
+  variables : List Variable := []
+  functions : List Function := []
+  readable : Bool := false
+
+def Scope.with (scope : Scope) (name : String) (type : Ty) (secret : Bool) : Scope :=
+  {scope with variables := {name, type, secret} :: scope.variables}
+
+def Scope.typed (scope : Scope) (type : Ty) : List (Typed type) :=
+  scope.variables.filterMap fun item =>
+    if item.type == type then some (Typed.name item.name item.secret) else none
+
+def Scope.unsigned (scope : Scope) : List Unsigned :=
+  scope.variables.filterMap fun item => match item.type with
+    | .uint maximum => some ⟨maximum, Typed.name item.name item.secret⟩
+    | _ => none
+
+private def words : List String := ["", "a", "zz", "~~~~", "Noctium"]
+
+private def textOf (length : Nat) : Gen String :=
+  return ((← pick words).take length).toString
+
+private def zero : Unsigned := ⟨0, Typed.literal 0⟩
+
+instance : Inhabited Unsigned := ⟨zero⟩
+
+private def under (limit : Nat) (value : Unsigned) : Unsigned :=
+  if value.1 ≤ limit then value else ⟨limit, value.2.cast _⟩
+
+private def unsignedLeaf (scope : Scope) (limit : Nat) : Gen Unsigned := do
+  let known := scope.unsigned.filter (·.1 ≤ limit)
+  if !known.isEmpty && !(← oneIn 4) then return ← pick known
+  let value ← edge (← pick (maximaUnder limit))
+  if ← oneIn 4 then return ⟨value, Typed.annotated value⟩ else return ⟨value, Typed.literal value⟩
+
+private def squareRoot (limit : Nat) : Nat := 2 ^ ((limit + 1).log2 / 2) - 1
+
+private def risky : Gen Bool := oneIn 8
+
+private def bytesLeaf (length : Nat) : Gen (Typed (.bytes length)) := do
+  if h : length = 32 then
+    if ← oneIn 2 then return h ▸ Typed.digestText (← textOf 32)
+  return Typed.text length (← textOf length)
+
+private def constantLeaf : (type : Ty) → Gen (Typed type)
+  | .bool => return Typed.boolean (← oneIn 2)
+  | .native => return Typed.constant .native (← pick fieldEdges)
+  | .uint maximum => return Typed.constant (.uint maximum) (← edge maximum)
+  | .bytes length => bytesLeaf length
+  | _ => return default
+
+private def exactLeaf (scope : Scope) (type : Ty) : Gen (Typed type) := do
+  let known := scope.typed type
+  if !known.isEmpty && !(← oneIn 4) then pick known else constantLeaf type
+
+private def closed (value : Unsigned) : Gen Unsigned := do
+  if value.2.closed then return value else return ⟨value.1, value.2.cast _⟩
+
+private def Scope.control (scope : Scope) (condition : Typed .bool) : Typed .bool :=
+  if scope.readable then condition.published else condition
+
+private def nearby (maximum : Nat) : Gen Nat := do
+  match ← below 3 with
+  | 0 => return maxUint
+  | _ => return max maximum 1
+
+mutual
+
+partial def unsigned (scope : Scope) (limit fuel : Nat) : Gen Unsigned := do
+  let fuel + 1 := fuel | unsignedLeaf scope limit
+  match ← weighted [(4, 0), (3, 1), (3, 2), (3, 3), (2, 4), (1, 5), (1, 6), (1, 7)] with
+  | 0 => unsignedLeaf scope limit
+  | 1 => do
+    let left ← unsigned scope (limit / 2) fuel
+    let right ← unsigned scope (limit / 2) fuel
+    return ⟨_, left.2.add right.2⟩
+  | 2 => difference scope limit fuel
+  | 3 => do
+    let left ← unsigned scope (squareRoot limit) fuel
+    let right ← unsigned scope (squareRoot limit) fuel
+    return ⟨_, left.2.mul right.2⟩
+  | 4 => do
+    let maximum ← pick (maximaUnder limit)
+    return ⟨maximum, ← exact scope (.uint maximum) fuel⟩
+  | 5 => do
+    let ⟨bound, value⟩ ← unsigned scope maxUint fuel
+    let name ← fresh "n"
+    let inner := scope.with name (.uint bound) value.secret
+    let ⟨maximum, body⟩ ← unsigned inner limit fuel
+    return ⟨maximum, Typed.binding name value body⟩
+  | 6 => do
+    if limit < 255 then return ← unsignedLeaf scope limit
+    let length ← pick lengths
+    let value ← exact scope (.bytes length) fuel
+    if h : 0 < length then return ⟨255, value.byteAt ⟨(← below length) % length, Nat.mod_lt _ h⟩⟩
+    return zero
+  | _ => do
+    let ⟨maximum, value⟩ ← unsigned scope limit fuel
+    return ⟨maximum, (value.cast .native).cast _⟩
+
+partial def difference (scope : Scope) (limit fuel : Nat) : Gen Unsigned := do
+  let left ← unsigned scope limit fuel
+  let right ← unsigned scope left.1 fuel
+  match ← below 5 with
+  | 0 => return ⟨_, (Typed.literal left.1).sub right.2⟩
+  | 1 | 2 =>
+    let first ← fresh "n"
+    let second ← fresh "n"
+    let a : Unsigned := ⟨left.1, Typed.name first left.2.secret⟩
+    let b : Unsigned := ⟨right.1, Typed.name second right.2.secret⟩
+    let safe := Typed.order (← pick orders) b.2 a.2
+    let body := Typed.conditional .call (scope.control safe) (a.2.sub b.2) (b.2.sub a.2 |>.cast _)
+    return ⟨left.1, Typed.binding first left.2 (Typed.binding second right.2 body)⟩
+  | 3 =>
+    let name ← fresh "n"
+    let a : Typed (.uint left.1) := Typed.name name left.2.secret
+    return ⟨left.1, Typed.binding name left.2 (a.sub (Typed.select (← exact scope .bool 0) a
+      (Typed.constant _ 0)))⟩
+  | _ => return ⟨_, left.2.sub right.2⟩
+
+partial def exact (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
+  let fuel + 1 := fuel | exactLeaf scope type
+  match ← weighted [(3, 0), (6, 1), (3, 2), (if scope.readable then 3 else 0, 3)] with
+  | 0 => exactLeaf scope type
+  | 1 => operation scope type fuel
+  | 2 => anyType scope type fuel
+  | _ => readable scope type fuel
+
+partial def operation (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) :=
+  match type with
+  | .bool => condition scope fuel
+  | .native => fieldValue scope fuel
+  | .uint maximum => bounded scope maximum fuel
+  | .bytes length => byteString scope length fuel
+  | _ => return default
+
+partial def anyType (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
+  match ← below 5 with
+  | 0 => return (← exact scope .bool fuel).select (← exact scope type fuel) (← exact scope type fuel)
+  | 1 => do
+    let words := scope.readable && (← oneIn 2)
+    return Typed.conditional (if words then .words else .call) (scope.control (← exact scope .bool fuel))
+      (← exact scope type fuel) (← exact scope type fuel)
+  | 2 => do
+    let bound ← scalarType
+    let value ← exact scope bound fuel
+    let name ← fresh "v"
+    return Typed.binding name value (← exact (scope.with name bound value.secret) type fuel)
+  | 3 => return (← exact scope type fuel).disclose
+  | _ => do
+    let value ← exact scope type fuel
+    if scope.readable then return value else return value.copy
+
+partial def readable (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
+  let whole := if type matches .bytes 32 || !type.isBytes then 1 else 0
+  match ← weighted [(1, 0), (whole, 1), (whole, 2), (whole, 3), (whole, 4), (whole, 5), (1, 6),
+      (whole, 7)] with
+  | 0 => do
+    let matching := scope.functions.filter (·.result == type)
+    if matching.isEmpty then return ← exact scope type fuel
+    let function ← pick (matching.map some)
+    let some function := function | exact scope type fuel
+    let arguments ← function.parameters.mapM fun parameter => do
+      let value ← exact scope parameter fuel
+      return (value.secret, value.tree)
+    return Typed.application function.name arguments
+  | 1 => do
+    let values ← several (1 + (← below 3)) (exact scope type fuel)
+    return Typed.element values (Typed.literal (← below values.length))
+  | 2 => do
+    let values ← several (1 + (← below 3)) (exact scope type fuel)
+    let last := if ← risky then 255 else values.length - 1
+    return Typed.element values (← unsigned scope last fuel).2
+  | 3 => return Typed.pairElement (← exact scope (← elementType) fuel) (← exact scope type fuel)
+  | 4 => return (← exact scope type fuel).presentValue
+  | 5 => do
+    let side ← pick ["left", "right"]
+    return Typed.eitherSide (scope.control (← exact scope .bool fuel)) (← exact scope type fuel)
+      (← exact scope type fuel) side
+  | 6 => do
+    let item ← elementType
+    let initial ← exact scope type fuel
+    let values ← several (1 + (← below 3)) (exact scope item fuel)
+    let total ← fresh "total"
+    let current ← fresh "item"
+    let secret := initial.secret || values.any (·.secret)
+    let inner := (scope.with total type secret).with current item secret
+    return Typed.fold initial values total current (← exact inner type fuel)
+  | _ => do
+    let item ← elementType
+    let values ← several (1 + (← below 3)) (exact scope item fuel)
+    let current ← fresh "item"
+    let inner := scope.with current item (values.any (·.secret))
+    return Typed.mapped values current (← exact inner type fuel) (← below values.length)
+
+partial def condition (scope : Scope) (fuel : Nat) : Gen (Typed .bool) := do
+  match ← weighted [(5, 0), (3, 1), (2, 2), (2, 3), (2, 4), (1, 5), (2, 6), (1, 7), (1, 8),
+      (if scope.readable then 1 else 0, 9)] with
+  | 0 => do
+    let left ← closed (← unsigned scope maxUint fuel)
+    return Typed.order (← pick orders) left.2 (← unsigned scope (← nearby left.1) fuel).2
+  | 1 => do
+    let left ← unsigned scope maxUint fuel
+    return Typed.equalUnsigned left.2 (← unsigned scope (← nearby left.1) fuel).2
+  | 2 => return Typed.equal (← fieldValue scope fuel) (← fieldValue scope fuel)
+  | 3 => do
+    let kind ← below 3
+    let gate := if kind == 0 then .conjunction else if kind == 1 then .disjunction else .difference
+    return Typed.gate gate (← exact scope .bool fuel) (← exact scope .bool fuel)
+  | 4 => do
+    let operation := if ← oneIn 2 then .orElse else .andThen
+    return Typed.shortCircuit operation (scope.control (← exact scope .bool fuel)) (← exact scope .bool fuel)
+  | 5 => return (← exact scope .bool fuel).negation
+  | 6 => do
+    let length ← pick lengths
+    return Typed.equal (← exact scope (.bytes length) fuel) (← exact scope (.bytes length) fuel)
+  | 7 => return (← unsigned scope maxUint fuel).2.cast .bool
+  | 8 => return Typed.equal (← exact scope .bool fuel) (← exact scope .bool fuel)
+  | _ => return Typed.isPresent (scope.control (← exact scope .bool fuel)) (← exact scope (← elementType) fuel)
+
+partial def bounded (scope : Scope) (maximum fuel : Nat) : Gen (Typed (.uint maximum)) := do
+  match ← weighted [(6, 0), (1, 1), (1, 2), (2, 3)] with
+  | 0 => do
+    let limit := if ← risky then maxUint else maximum
+    return (← unsigned scope limit fuel).2.cast _
+  | 1 => do
+    if ← risky then return (← exact scope .native fuel).cast _
+    return ((← unsigned scope maximum fuel).2.cast .native).cast _
+  | 2 => do
+    if maximum == 0 && !(← risky) then return ← exactLeaf scope _
+    return (← exact scope .bool fuel).cast _
+  | _ => decoded scope (.uint maximum) fuel
+
+partial def decoded (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) := do
+  let width := (Noctium.Wire.scalarWidth type).getD 0
+  let canonical ← oneIn 2
+  let decoder := if canonical then Decoder.canonical else .wire
+  let start := if canonical then max width 1 else width + Noctium.Wire.versionWidth
+  let length := start + (← below 3)
+  if ← risky then return Typed.decode decoder _ (← exact scope (.bytes length) fuel)
+  let value ← exact scope type fuel
+  if canonical then return Typed.decode decoder _ (value.encode length)
+  return Typed.decode decoder _ (value.serialize length)
+
+partial def fieldValue (scope : Scope) (fuel : Nat) : Gen (Typed .native) := do
+  match ← weighted [(3, 0), (6, 1), (2, 2), (1, 3), (1, 4), (if scope.readable then 0 else 1, 5),
+      (1, 6)] with
+  | 0 => return (← unsigned scope maxUint fuel).2.cast _
+  | 1 => do
+    let operation := [Noctium.ScalarPolicy.Binary.add, .sub].getD (← below 3) .mul
+    let left ← exact scope .native fuel
+    if ← oneIn 3 then return Typed.fieldArithmetic operation left (← unsigned scope maxUint fuel).2.widened
+    return Typed.fieldArithmetic operation left (← exact scope .native fuel)
+  | 2 => return (← exact scope .bool fuel).cast _
+  | 3 => return (← exact scope (.bytes 32) fuel).bytesNative
+  | 4 => return Typed.decode .reducing _ (← exact scope (.bytes (← pick lengths)) fuel)
+  | 5 => return (← exact scope .native fuel).inverse
+  | _ => decoded scope .native fuel
+
+partial def byteString (scope : Scope) (length fuel : Nat) : Gen (Typed (.bytes length)) := do
+  let special ← if h : length = 32 then
+      if ← oneIn 2 then pure (some (h ▸ (← digestValue scope fuel))) else pure none
+    else pure none
+  if let some value := special then return value
+  match ← weighted [(2, 0), (2, 1), (2, 2), (3, 3), (1, 4),
+      (if scope.readable && length ≤ 4 && 0 < length then 2 else 0, 5)] with
+  | 0 => return (← exact scope (.bytes length) fuel).reverse
+  | 1 => do
+    let before ← below 3
+    let after ← below 3
+    return Typed.slice (← exact scope (.bytes (before + length + after)) fuel)
+  | 2 => do
+    let first ← below (length + 1)
+    if h : first + (length - first) = length then
+      let left ← exact scope (.bytes first) fuel
+      let right ← exact scope (.bytes (length - first)) fuel
+      return h ▸ left.concat right
+    return default
+  | 3 => do
+    let limit := if ← risky then maxUint else min maxUint (2 ^ (8 * length) - 1)
+    let value ← unsigned scope limit fuel
+    let native ← oneIn 3
+    let source : (type : Ty) × Typed type :=
+      if native then ⟨.native, value.2.cast _⟩ else ⟨.uint value.1, value.2⟩
+    if (Noctium.Wire.numericBytesTarget source.1 length).isOk &&
+        (length ≤ 31 || (Noctium.Wire.scalarWidth source.1).any (· ≤ length)) then
+      return source.2.encode length
+    exact scope (.bytes length) fuel
+  | 4 => do
+    let type ← scalarType
+    match Noctium.Wire.scalarWidth type with
+    | some width =>
+      if width + Noctium.Wire.versionWidth ≤ length then
+        return (← exact scope type fuel).serialize length
+      exact scope (.bytes length) fuel
+    | none => exact scope (.bytes length) fuel
+  | _ => do
+    let values ← several length (exact scope (.uint 255) fuel)
+    if h : values.length = length then return h ▸ Typed.packed values
+    return default
+
+partial def digestValue (scope : Scope) (fuel : Nat) : Gen (Typed (.bytes 32)) := do
+  match ← below 7 with
+  | 0 => return Typed.nativeBytes .fromScalar (← exact scope .native fuel)
+  | 1 => return Typed.nativeBytes .fromNative (← exact scope .native fuel)
+  | 2 => return (← exact scope (.bytes 32) fuel).reverseDigest
+  | 3 => return Typed.digest .persistent (← exact scope (.bytes 32) fuel)
+  | 4 => return Typed.digest .sha256 (← exact scope (.bytes (← pick lengths)) fuel)
+  | 5 => return Typed.digestNative (← exact scope .native fuel)
+  | _ => do
+    if ← oneIn 2 then
+      return Typed.digestVector .persistentBytes (← several (1 + (← below 2)) (exact scope (.bytes 32) fuel))
+    return Typed.digestVector .persistentNative (← several (1 + (← below 2)) (exact scope .native fuel))
+
+end
+
+private def assignableUnsigned (scope : Scope) (maximum fuel : Nat) :
+    Gen (Typed (.uint maximum)) := do
+  let value ← unsigned scope (if ← risky then maxUint else maximum) fuel
+  if h : value.1 ≤ maximum then return value.2.fitted h else exact scope _ fuel
+
+private def assignableField (scope : Scope) (fuel : Nat) : Gen (Typed .native) := do
+  if ← oneIn 3 then return (← unsigned scope maxUint fuel).2.widened
+  exact scope .native fuel
+
+def assignable (scope : Scope) (type : Ty) (fuel : Nat) : Gen (Typed type) :=
+  match type with
+  | .uint maximum => assignableUnsigned scope maximum fuel
+  | .native => assignableField scope fuel
+  | other => exact scope other fuel
+
+end RandomContracts
