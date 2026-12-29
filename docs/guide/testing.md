@@ -64,9 +64,13 @@ Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The 
 
 Check both balances and the reserve after a refusal. The retry for 8 catches a failed call leaving a key behind. The exact payout catches a strict less-than check.
 
-## When a build passes but tests never start
+## Run one test
 
-Run `noctium test --match "six claims"` to select names containing those words, case-sensitive. No match fails. For a disposable node, `noctium localnet . --test "six claims"` needs a unique full name. Omit selectors for coverage, reports and saved evidence.
+In the starter project, `noctium test --match "after stale"` selects one of three tests, `retry after stale update`. Names must contain this text exactly, including case and spaces. Empty text and no matches fail. Use the name you wrote for a sequence, without its seed or statistics. Omit selectors for coverage, reports and saved evidence.
+
+Filtering changes which accepted calls come first, so the four-call sample per operation might reveal a failure the full run missed.
+
+## When a build passes but tests never start
 
 `noctium test` checks replay support for the whole project before any source test runs. Even an entry outside your test sequence counts. After `PASS build`, look for `PASS unit` and the compiled replay result.
 
