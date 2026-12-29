@@ -68,8 +68,10 @@ for (const t of [b, 'Field', 'Uint<17>', ...[0, 3, 31, 33, 63].map((w) => 'Bytes
 for (const w of [0, 1, 2])
   pair(
     'loop' + w,
-    'for (const i of 3..' + (3 + w) + ') { assert(x != 0, "body"); } return x;',
-    'for i in 3 ..< ' + (3 + w) + ' do assert boolNot(eq(x, 0)), "body" end return observed : UInt 8 := x',
+    'for (const i of 3..' + (3 + w) + ') { assert(x != i, "body"); } return x;',
+    'for i in 3 ..< ' + (3 + w) + ' do assert boolNot(eq(cast(Native, x), i)), "body" end return observed : UInt 8 := x',
+    u,
+    { args: [2, 3, 4, 5] },
   );
 for (const [name, c, n, t] of [
   ['member', 'return m.member(k);', 'member m[x] as seen return observed : Bool := seen', b],
@@ -151,12 +153,12 @@ const refusals = new Map([
   ['Error: expected a cell, received null', "missing map key in 'm'"],
   ...['body', 'first', 'second', 'sub', 'cast', 'zero', 'other'].map((label) => [
     'failed assert: ' + label,
-    'state transition guard failed',
+    'assert ' + label,
   ]),
 ]);
-const [cc, rt] = execFileSync('python3', ['-B', 'scripts/compact_tools.py'], { encoding: 'utf8' })
-  .trim()
-  .split('\n');
+const [cc, rt] = process.argv.slice(2);
+assert.equal(rows.length, 44);
+execFileSync('lake', ['build', 'Noctium.Compiler'], { stdio: 'inherit' });
 mkdirSync('build/experiments', { recursive: true });
 const dir = mkdtempSync(resolve('build/experiments/compact-edges-'));
 try {
@@ -176,12 +178,33 @@ def renderValue : Value → String
   | .bool v => toString v
   | .bytes _ vs => "[" ++ String.intercalate "," (vs.map toString) ++ "]"
   | v => reprStr v
+def failedLabel (e : Entrypoint) (env : EvalEnv) (s : LedgerState) : IO String := do
+  let mut env := env
+  let mut state := s.resetCallEffects
+  for effect in e.effects, span in e.effectSpans, i in [0:e.effects.length] do
+    match runEffectsWithGuardsAndEnv edgeContext [effect] e.effectGuards[i]?.toList env state with
+    | .ok (nextEnv, nextState) =>
+      env := nextEnv
+      state := nextState
+    | .error _ =>
+      let line := (← IO.FS.lines ${JSON.stringify(dir + '/Pairs.lean')})[span.line - 1]!
+      let some label := ((String.ofList (line.toList.drop span.column)).splitOn "\\"")[1]? | break
+      return "assert " ++ label
+  throw (IO.userError "no failed assertion")
+def startEdge (c : Contract) (env : EvalEnv) : Except String LedgerState :=
+  match c.constructor with
+    | some ctor => ctor.run edgeContext env c.state
+    | none => Constructor.defaults c.state
+def refusalEdge (c : Contract) (v : Value) (reason : String) : IO String := do
+  unless reason == "state transition guard failed" do return reason
+  let [e] := c.entrypoints | throw (IO.userError "entry")
+  let env := [("x", v)]
+  let s ← IO.ofExcept (startEdge c env)
+  failedLabel e (if e.circuit.inputs.isEmpty then [] else env) s
 def sampleEdge (c : Contract) (v : Value) : Except String String := do
   let [e] := c.entrypoints | throw "entry"
   let env := [("x", v)]
-  let s ← match c.constructor with
-    | some ctor => ctor.run edgeContext env c.state
-    | none => Constructor.defaults c.state
+  let s ← startEdge c env
   let (out, next) ← e.run edgeContext (if e.circuit.inputs.isEmpty then [] else env) s
   let some result := out.lookup "observed" | throw "result"
   let mut r := renderValue result
@@ -196,9 +219,10 @@ def runSamples (c : Contract) (vs : List Value) : IO Unit := do
   match c.validate Capabilities.source with
   | .error d => IO.println ("invalid " ++ c.name ++ " " ++ d.message)
   | .ok _ => for v in vs do
-    IO.println (c.name ++ " " ++ renderValue v ++ " " ++ match sampleEdge c v with
-      | .ok x => x
-      | .error e => "!" ++ e)
+    let result ← match sampleEdge c v with
+      | .ok x => pure x
+      | .error e => ("!" ++ ·) <$> refusalEdge c v e
+    IO.println (c.name ++ " " ++ renderValue v ++ " " ++ result)
 `;
   for (const r of rows) {
     const { name, input, type, fields = '', state = '', ctor = '', init = '' } = r;
@@ -302,10 +326,11 @@ export ${state ? '' : 'pure '}circuit checkIt(${ctor ? '' : 'x: ' + input}): ${t
   );
   const output = execFileSync('lake', ['env', 'lean', dir + '/Pairs.lean'], { encoding: 'utf8' });
   const actual = output.split('\n').filter((line) => line.startsWith('C'));
+  assert.equal(actual.length, 136);
   assert.deepEqual(actual, expected);
   console.log(
     rows.length +
-      ' Compact/Noctium source pairs, ' +
+      ' Compact/Noctium pairs (2 use a typed Noctium program instead of source), ' +
       actual.length +
       ' calls matched, shadow rejected by Noctium only',
   );
