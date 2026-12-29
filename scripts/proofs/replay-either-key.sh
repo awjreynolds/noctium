@@ -57,7 +57,7 @@ emit tests/EitherKeyBlind/Contract.lean Blind
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/ConfidentialToken"
 # shellcheck source=scripts/proofs/mint-source-closure.sh
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EitherKeyBytes \
-  proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat >&2
+  proofs.EitherKeySource proofs.EffectCallDecides proofs.EffectCallFlat proofs.SlotTrace >&2
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Contract/EitherKey.stop.zkir" --check
 python3 -B scripts/proofs/write-either-key-bytes.py "$scratch/Blind/EmergencyStop.stop.zkir" --check --blind
 four_at_a_time module tests/EitherKeyBlind/Contract.lean tests/EitherKeyBlind/BytesFront.lean \

@@ -85,6 +85,16 @@ theorem stop_run_operations (ran : Runs EitherKeyBytes.circuit H hash s call)
 example (s : Switch) : readFirst 12 ((EitherKeyView.view s).fields ++ [zero, scalar 0x0c]) =
     some (operationsOf s, [zero, scalar 0x0c]) := stop_operations s _
 
+private theorem decoded_active {groups : List (List Scalar)} {ops : List Op}
+    (found : groups.mapM decode = some ops) : ∀ fields ∈ groups, Padded fields (decode fields) := by
+  induction groups generalizing ops with
+  | nil => simp
+  | cons fields rest ih =>
+    rw [List.mapM_cons] at found
+    obtain ⟨op, first, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨others, more, _⟩ := Option.bind_eq_some_iff.mp found
+    exact List.forall_mem_cons.mpr ⟨by rw [first]; exact .active first, ih more⟩
+
 example (s : Switch) : readFlat ((EitherKeyView.view s).fields ++ [scalar 0x0c]) = none ∧
     (EitherKeyView.view s).fields.length = 40 := by
   constructor
@@ -98,10 +108,8 @@ example (s : Switch) : readFlat ((EitherKeyView.view s).fields ++ [scalar 0x0c])
       exact parts
     · intro row inside
       obtain ⟨fields, listed, rfl⟩ := List.mem_map.mp inside
-      simp only [EitherKeyView.fixedGroups, EitherKeyView.fieldsOf, List.mem_cons,
-        List.not_mem_nil, or_false] at listed
-      rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        exact .active rfl
+      exact decoded_active (groups := EitherKeyView.fixedGroups s)
+        (EitherKeyView.decodes ..) fields listed
   · rfl
 
 end EitherKeyReader

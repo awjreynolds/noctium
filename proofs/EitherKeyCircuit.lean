@@ -81,9 +81,18 @@ theorem Joined.code_has_run (joined : Joined state call bytes) : EveryOpeningCod
   exact ⟨⟨_, _, _, viewOf rows w⟩, ⟨rows, w, found, holds, rfl, moved, rfl, rfl⟩,
     secrets.symm.trans (passes.1.trans (joined.secret code))⟩
 
-theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit :=
-  let joined : Joined EitherKey.state stop circuit :=
-    ⟨checked, state_encoded rfl, secret_taped rfl, accepts⟩
-  ⟨joined.run_has_code c, joined.code_has_run, c, d⟩
+theorem Joined.circuit_rules (joined : Joined state call bytes)
+    (stops : EveryRunOnlyStops bytes) (fixed : ViewDependsOnStateForEachHash bytes) :
+    CircuitRules bytes :=
+  ⟨joined.run_has_code stops, joined.code_has_run, stops, fixed⟩
+
+set_option hygiene false in
+macro "join_stop_rules " contract:ident " using " accepts:term : tactic => `(tactic| (
+  exact Joined.circuit_rules
+    (state := ($contract).state) (call := stop)
+    ⟨checked, state_encoded rfl, secret_taped rfl, $accepts⟩ c d))
+
+theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit := by
+  join_stop_rules EitherKey using accepts
 
 end EitherKeyCircuit
