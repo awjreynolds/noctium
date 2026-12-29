@@ -6255,9 +6255,24 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         | _ => throwErrorAt step "unsupported ledger function operation"
       | _ => pure ()
 
-@[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => elaborateDeclaration stx do
-  match stx with
-  | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) =>
+namespace Frontend.Core.Internal
+
+structure ContractState where
+  coinState : List String
+  schema : List (String × StateKind)
+  nominalUIntCells : List (String × NominalUIntType)
+  nominalFieldCells : List (String × NominalFieldType)
+  nominalUIntLists : List (String × NominalUIntType)
+  nominalCollections : List (String × CollectionNominals)
+  contractRefState : List (String × Name)
+  recordFieldTypes : List (String × List (String × CircuitSourceType))
+  recordKeyFieldTypes : List (String × List (String × CircuitSourceType))
+  merkleLeafTypes : List (String × MerkleLeafType)
+  concreteSchema : List StateDecl
+  constructorSyntax? : Option (TSyntax `nlstate)
+  stateList : TSyntax `term
+
+def readContractState (name : Ident) (states : TSyntaxArray `nlstate) : CommandElabM ContractState := do
     let expandedStates ← states.mapM fun state => do expandCoinState (← expandLedgerAggregate state)
     let states : TSyntaxArray `nlstate := expandedStates.map (·.1)
     let coinState := expandedStates.toList.filterMap (·.2)
@@ -6851,6 +6866,31 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
         [{name := id.getId.toString, kind, «sealed» := isSealed}]
       stateTerms := stateTerms.push (← stateDeclTerm id term isSealed state)
     let stateList ← stateListTerm name stateTerms
+    return {
+      coinState := coinState
+      schema := schema
+      nominalUIntCells := nominalUIntCells
+      nominalFieldCells := nominalFieldCells
+      nominalUIntLists := nominalUIntLists
+      nominalCollections := nominalCollections
+      contractRefState := contractRefState
+      recordFieldTypes := recordFieldTypes
+      recordKeyFieldTypes := recordKeyFieldTypes
+      merkleLeafTypes := merkleLeafTypes
+      concreteSchema := concreteSchema
+      constructorSyntax? := constructorSyntax?
+      stateList := stateList
+    }
+
+end Frontend.Core.Internal
+
+@[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => elaborateDeclaration stx do
+  match stx with
+  | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) =>
+    let ⟨coinState, schema, nominalUIntCells, nominalFieldCells,
+      nominalUIntLists, nominalCollections, contractRefState, recordFieldTypes,
+      recordKeyFieldTypes, merkleLeafTypes, concreteSchema, constructorSyntax?,
+      stateList⟩ ← readContractState name states
     let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
     let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
     let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
