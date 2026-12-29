@@ -53,8 +53,8 @@ name to the record in `callInputViews` of the authenticated callee plan.
 
 A circuit without witness calls or private state compiles with `--emit ledger`
 alone. Its bundle then holds no host witness, which a callee may not have.
-`scripts/grouped-call-fixtures.sh` writes the compiled plans that the host tests
-read, and tests/GroupedCallFixtures.lean refuses them when they differ from the compiler.
+`scripts/replay-native-220.py committed --update` writes the compiled plans that the
+host tests read, and tests/GroupedCallFixtures.lean refuses them when they differ from the compiler.
 
 ## Pending local ledger case
 

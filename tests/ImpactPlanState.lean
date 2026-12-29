@@ -24,11 +24,27 @@ private def checkSDKPlan (accept : Json → _root_.Bool) (plan : Json) : Except 
   if accept (plan.setObjVal! "constructor" (ctor.setObjVal! "initializers" (.arr #[.null]))) then
     throw "accepted invalid initializer"
 
+private def checkRecordView (accept : Json → _root_.Bool) (plan : Json) : Except String Unit := do
+  if accept (Json.obj ((← plan.getObj?).erase "callInputViews")) then throw "accepted a missing record"
+  let #[view] ← plan.getObjValAs? (Array Json) "callInputViews" | throw "expected one record"
+  let fields ← view.getObjValAs? (Array Json) "fields"
+  let refuse := fun (changed : Json) =>
+    if accept (plan.setObjVal! "callInputViews" (.arr #[changed])) then throw "accepted a changed record"
+    else pure ()
+  refuse (view.setObjVal! "name" "other")
+  for (field, index) in fields.toList.zipIdx do
+    refuse (view.setObjVal! "fields" (.arr (fields.eraseIdx! index)))
+    refuse (view.setObjVal! "fields" (.arr (fields.push field)))
+    for key in ["name", "type"] do
+      refuse (view.setObjVal! "fields" (.arr (fields.set! index (field.setObjVal! key "other"))))
+  refuse (view.setObjVal! "fields" (.arr fields.reverse))
+
 private def checkPlans : Except String Unit := do
   checkSDKPlan SDKScalarImpact.matchesPlan
     (← emitted ``TypedWitness.ScalarWitness TypedWitness.ScalarWitness "claim")
-  checkSDKPlan SDKPairArgumentsImpact.matchesPlan
-    (← emitted ``TypedWitness.PairCallArguments TypedWitness.PairCallArguments "claim")
+  let arguments ← emitted ``TypedWitness.PairCallArguments TypedWitness.PairCallArguments "claim"
+  checkSDKPlan SDKPairArgumentsImpact.matchesPlan arguments
+  checkRecordView SDKPairArgumentsImpact.matchesPlan arguments
   let pair ← emitted ``TypedWitness.PairWitness TypedWitness.PairWitness "claim"
   let bindings ← NativeRelationJson.arrayField (pair.getObjValD "circuit") "sharedBindings"
   if bindings.isEmpty then throw "expected shared bindings"

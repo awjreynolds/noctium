@@ -26,4 +26,4 @@ run_cmd do
     let (plan, circuit) ← Lean.ofExcept (emitted contract name called)
     unless (← fixture s!"{source}/{name}.{called}.impact.json") == plan &&
         (← fixture s!"{source}/{name}.{called}.zkir") == circuit do
-      throwError "run scripts/grouped-call-fixtures.sh to renew {name}.{called}"
+      throwError "run scripts/replay-native-220.py committed --update to renew {name}.{called}"

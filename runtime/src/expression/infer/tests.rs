@@ -159,8 +159,18 @@ fn inferred_types_equal_evaluated_types_and_refuse_each_wrong_operand() {
             let mut wrong = case.clone();
             wrong[*operand] = name("text");
             let expr: Expr = serde_json::from_value(wrong.clone()).unwrap();
-            assert!(evaluate(&expr, &environment).is_err(), "{wrong}");
-            assert!(infer(&expr, &types).is_err(), "{wrong}");
+            let evaluated = evaluate(&expr, &environment).map(|value| value.scalar_type());
+            let refusal = infer(&expr, &types)
+                .err()
+                .unwrap_or_else(|| panic!("accepted {wrong}"))
+                .to_string();
+            assert_eq!(evaluated.ok(), None, "{wrong}");
+            assert!(
+                ["requires", "instead of", "cast changes"]
+                    .iter()
+                    .any(|reason| refusal.contains(reason)),
+                "{wrong}: {refusal}"
+            );
         }
     }
     let unbound: Expr = serde_json::from_value(name("absent")).unwrap();
