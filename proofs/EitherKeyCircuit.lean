@@ -92,9 +92,13 @@ macro "join_stop_rules " contract:ident " against " bytes:ident " from " kernel:
   let check := Lean.mkIdent (kernel.getId ++ `checked)
   let stops := Lean.mkIdent (view.getId ++ `c)
   let fixed := Lean.mkIdent (view.getId ++ `d)
-  `(tactic| exact Joined.circuit_rules
-    (state := ($contract).state) (call := $entry) (bytes := $bytes)
-    ⟨$check, state_encoded rfl, secret_taped rfl, $accepts⟩ $stops $fixed)
+  `(tactic| (
+    first
+    | guard_target =ₛ CircuitRules $bytes
+    | fail "join_stop_rules expects the circuit bytes named in the goal"
+    exact Joined.circuit_rules
+      (state := ($contract).state) (call := $entry) (bytes := $bytes)
+      ⟨$check, state_encoded rfl, secret_taped rfl, $accepts⟩ $stops $fixed))
 
 theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit := by
   join_stop_rules EitherKey against EitherKeyBytes.circuit from EitherKeyKernel,

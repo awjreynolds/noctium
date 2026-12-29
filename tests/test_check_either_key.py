@@ -99,7 +99,7 @@ class CompareLiteral(unittest.TestCase):
             subprocess.run(command, capture_output=True, check=True)
             file.write_bytes(data + b" ")
             result = subprocess.run(command, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.returncode, 1)
             self.assertIn("counter literal differs", result.stderr)
 
     def test_blind_checker_rejects_one_whitespace_change(self):
