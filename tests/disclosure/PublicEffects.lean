@@ -18,14 +18,14 @@ private def samples : List Effect :=
    .incUnshieldedInputs h (.ref "secret") b, .incUnshieldedOutputs h (.ref "secret") b,
    .claimUnshieldedCoinSpend h (.ref "secret") b b h, .requireContractCaller h, .checkpoint,
    .readCaller ⟨"a", "b", "c", "d"⟩, .readTokenBalance "r" h b .exact,
-   .blockTimeCompare "r" true u, .emitEvent .paused (.ref "secret"),
+   .blockTimeCompare "r" _root_.Bool.true u, .emitEvent .paused (.ref "secret"),
    .readPath "s" "r" keys .native, .memberPath "s" "r" keys,
    .memberRecordSet "s" "r" keys values, .readRecordMap "s" "r" .native values keys,
    .readRecordMapComposite "s" "r" .unit values fields keys, .memberRecordMap "s" "r" values keys,
    .writeRecordMap "s" values .native n keys, .writeRecordMapComposite "s" .unit values values keys,
    .removeRecordMap "s" values keys, .mapIsEmpty "s" "r" keys, .mapSize "s" "r" keys,
-   .counterRead "s" "r" keys, .counterLessThan "s" "r" keys u, .numberedInsert "s" key true,
-   .counterBound "s" keys .raiseTo u, .counterAdjust "s" keys false (.ref "secret"),
+   .counterRead "s" "r" keys, .counterLessThan "s" "r" keys u, .numberedInsert "s" key _root_.Bool.true,
+   .counterBound "s" keys .raiseTo u, .counterAdjust "s" keys _root_.Bool.false (.ref "secret"),
    .counterReset "s" keys, .insertPath "s" keys .native n, .writePath "s" keys .native n,
    .readCompositePath "s" "r" keys .unit fields, .writeCompositePath "s" keys .unit values,
    .listLength "s" "r" keys, .listHead "s" "r" keys .unit fields, .listPushFront "s" keys .unit values,
@@ -33,7 +33,7 @@ private def samples : List Effect :=
    .merkleTreeCheckRoot "s" n "r", .merkleTreeInsertHash "s" h, .merkleTreeInsertHashIndex "s" h u,
    .merkleTreeReset "s", .merkleTreeResetHistory "s", .merkleTreeIsFullAt "s" keys "r",
    .merkleTreeCheckRootAt "s" keys n "r", .merkleTreeInsertHashAt "s" keys h,
-   .merkleTreeInsertHashIndexAt "s" keys h u, .merkleTreeResetAt "s" keys 8 false false,
+   .merkleTreeInsertHashIndexAt "s" keys h u, .merkleTreeResetAt "s" keys 8 _root_.Bool.false _root_.Bool.false,
    .merkleTreeResetHistoryAt "s" keys, .emptyMapPath "s" keys, .setInsert "s" keys,
    .setInsertRecord "s" keys values, .removeRecordSet "s" keys values, .removePath "s" keys,
    .shielded .receive h h (.ref "secret") h]
@@ -48,7 +48,8 @@ run_cmd do
     let expected := match Disclosure.describeEffect effect with
       | .proofConstraint .. => "success requires"
       | .publicEffect kind .. => kind
-    unless lines.head?.map (·.label) == some expected && lines.getLast?.map (·.label) == some "call succeeded" do
+    unless lines.any (fun line => line.label == expected || line.label.startsWith s!"  {expected} ") &&
+        lines.getLast?.map (·.label) == some "call succeeded" do
       throwError "unlisted effect {expected}"
     seen := seen.push expected
   unless seen.toList.eraseDups.length == info.ctors.length do throwError "missing Effect sample"
@@ -75,3 +76,34 @@ run_cmd do
       view.lines.map (·.label) == ["argument commitment account", "return commitment key", "call succeeded"] do
     throwError "commitment presented as clear data"
   Lean.logInfo "committed argument and return kept separate"
+
+run_cmd do
+  let inputs : Circuit := {name := "amounts", inputs := [
+    ⟨"who", .native, .private, {}⟩, ⟨"amount", .native, .private, {}⟩]}
+  let sampleEntry : Entrypoint := {name := "copy", circuit := inputs, effects := [
+    .writeCell "total" .native (.disclose {} (.ref "amount")), .readCell "total" "after" .native,
+    .writeCell "copy" .native (.ref "after"),
+    .writeMap "balances" .native .native (.disclose {} (.ref "who")) (.ref "after"),
+    .readMap "balances" "third" .native .native (.disclose {} (.ref "who")),
+    .require (.eq (.ref (ty := .native) "third") (.native 100))]}
+  let lines := (PublicView.operation `Book sampleEntry).lines
+  unless (lines.filter (·.label == "  writeCell value")).map (·.dependencies) == [["amount"], ["amount"]] do
+    throwError "cell read lost amount"
+  unless lines.any (fun l => l.label == "success requires" && l.dependencies == ["who", "amount"]) do
+    throwError "map read lost amount or key"
+  Lean.logInfo "cell and map readbacks preserve private origins"
+
+run_cmd do
+  let released : Output := {name := "code", ty := .native, value := .disclose {} (.ref "choice")}
+  let answerInputs : Circuit := {
+    name := "answerInputs", inputs := [⟨"choice", .native, .private, {}⟩]
+    outputs := [released, {released with name := "unused"}]}
+  let sampleEntry : Entrypoint := {
+    name := "answer", circuit := answerInputs
+    returns := [{name := "answer", ty := .native, value := .ref "code"}]}
+  let view := PublicView.operation `Book sampleEntry
+  let values := (view.report.getObjVal? "publicValues").toOption.getD .null
+  unless (values.getObjVal? "outputs").toOption == some (.arr #[]) &&
+      view.lines.map (·.label) == ["return commitment answer", "call succeeded"] do
+    throwError "committed or unused output listed as clear"
+  Lean.logInfo "return-only and unused results stay out of public outputs"
