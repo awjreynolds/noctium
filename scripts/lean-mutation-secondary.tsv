@@ -405,3 +405,4 @@ vmops9	#guard evaluatedGroups [.checkpoint, .listReset 1 [], .mapRemove 7 [], .d
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.dup]})	false
 zkbytes3	#guard emitted (lowerLedgerOperations {operations := [.insert 15]})	false
 frontCoreMsg56	#guard_msgs (substring := true) in noctium_contract WrongShieldedPublicAddress where	error: invalid declaration
+frontAuthorMsg44	#guard_msgs (substring := true) in noctium_witness_circuit rejectsOtherPayload using limitsWire, otherWire where	error: invalid declaration
