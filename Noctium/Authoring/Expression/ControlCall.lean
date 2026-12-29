@@ -49,8 +49,8 @@ def coerceSourceType (stx : Syntax) (value : Lowered)
     (target : CircuitSourceType) : CommandElabM Lowered := do
   unless value.nominalField == target.nominalFieldName do
     throwErrorAt stx "nominal Field values require an explicit cast and must match the target type"
-  unless value.nominalUInt == target.nominalUInt do
-    throwErrorAt stx "nominal UInt values require an explicit cast and must match the target type"
+  requireMatchingUInt stx value.nominalUInt target.nominalUInt
+    "nominal UInt values require an explicit cast and must match the target type"
   let coerced ← coerce stx {value with nominalUInt := none, nominalField := none} target.type
   pure {coerced with nominalUInt := target.nominalUInt, nominalField := target.nominalFieldName}
 
@@ -91,8 +91,8 @@ def lowerCall (context : LowerContext) (site : Source) (function : Ident)
     | .ok value => pure value.ty
     | .error diagnostic => throwErrorAt function diagnostic.message
   for (value, parameter) in values.zip signature.parameters do
-    unless value.nominalUInt == signature.nominalUIntParameters.lookup parameter.name do
-      throwErrorAt site "nominal UInt helper arguments require the declared alias or an explicit cast"
+    requireMatchingUInt site value.nominalUInt (signature.nominalUIntParameters.lookup parameter.name)
+      "nominal UInt helper arguments require the declared alias or an explicit cast"
     unless value.nominalField == signature.nominalFieldParameters.lookup parameter.name do
       throwErrorAt site "nominal Field helper arguments require the declared alias or an explicit cast"
   modify fun state => {state with iterationProgram := some program, requiresOutputViews := Bool.true}

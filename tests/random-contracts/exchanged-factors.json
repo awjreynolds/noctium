@@ -1,0 +1,74 @@
+{
+ "fault": null,
+ "cases": [
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "0",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "1"
+   },
+   "expected": {
+    "refused": false,
+    "outputs": {
+     "o0": "1"
+    },
+    "state": {
+     "f0": {
+      "leaves": [
+       "0"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "1",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "1"
+   },
+   "expected": {
+    "refused": false,
+    "outputs": {
+     "o0": "0"
+    },
+    "state": {
+     "f0": {
+      "leaves": [
+       "3"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "operation": "e0",
+   "inputs": {
+    "a0": "255",
+    "a1": "0"
+   },
+   "before": {
+    "f0": "1"
+   },
+   "expected": {
+    "refused": false,
+    "outputs": {
+     "o0": "0"
+    },
+    "state": {
+     "f0": {
+      "leaves": [
+       "765"
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

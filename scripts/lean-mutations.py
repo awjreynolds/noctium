@@ -254,7 +254,7 @@ frontend_group("frontReadable", "Authoring", "Frontend", [
     ("m ≤ n", "_root_.Bool.true", None, "Authoring/Expression/Shared"),
 ])
 frontend_group("frontOrder", "Authoring", "UIntOrder", [
-    ("left.nominalUInt == right.nominalUInt", "_root_.Bool.true", "unless «HERE» do\n    throwErrorAt site \"order comparison requires matching nominal UInt operands\"", "Authoring/Expression/Number"),
+    ("right.nominalUInt", "left.nominalUInt", "requireMatchingUInt site left.nominalUInt «HERE»\n    \"order comparison requires matching nominal UInt operands\"", "Authoring/Expression/Number"),
 ])
 frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
     ("constructorSyntax?.isSome", "_root_.Bool.false"),

@@ -78,7 +78,7 @@ noctium_circuit mixedNames where
   assert x <= y, "different units"
 end
 
-/-- error: order comparison requires matching nominal UInt operands -/
+/-- error: order comparison requires matching nominal UInt operands (UIntOrder.Amount and UIntOrder.Count) -/
 #guard_msgs in
 noctium_witness_circuit mixedWitnessNames where
   public x : Amount

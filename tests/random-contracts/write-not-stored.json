@@ -1,0 +1,69 @@
+{
+ "fault": "write-not-stored",
+ "cases": [
+  {
+   "before": {
+    "f0": "234"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "8"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "8",
+    "a1": "128"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "0"
+   },
+   "constructor": {},
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "52"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "52",
+    "a1": "37"
+   },
+   "operation": "e0"
+  },
+  {
+   "before": {
+    "f0": "67"
+   },
+   "expected": {
+    "outputs": {},
+    "refused": false,
+    "state": {
+     "f0": {
+      "leaves": [
+       "255"
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "a0": "255",
+    "a1": "7"
+   },
+   "operation": "e0"
+  }
+ ]
+}

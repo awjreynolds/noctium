@@ -11,6 +11,7 @@ Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Pytho
 | 2. Validate and disclose | `disclosure/`, `component-disclosure/` |
 | 2 to 8. The compile function | `compiler-core/` |
 | 5 to 7. Circuit | `scalars/`, `boundaries/`, `zkir321/` |
+| [Random contracts](../docs/designs/random-contracts.md) | `RandomContracts/`, `random-contracts/` |
 | Comparison with Compact | `compact/` |
 | `noctium test` projects | `ReplayCollections/`, `ReplayPrivate/`, `DishonestProver/`, `LocalnetToken/` |
 | One contract against [its rules](../examples/README.md#the-rules-of-eitherkey), with cheats that must fail | `EitherKey/`, `EitherKeyBlind/` |

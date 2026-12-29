@@ -509,12 +509,20 @@ def encodedBytesChunkTerm (length : Nat) (bytes : Term) (index : Nat) : Term :=
   if length == 32 then encodedHashChunkTerm bytes index
   else .unary s!"encode_bytes:{length}:{index}" bytes
 
+def packedChunks (length : Nat) (terms : List Term) : List Term :=
+  (List.range (bytesChunkCount length)).map fun index =>
+    packByteTerms ((terms.drop (index * 31)).take 31)
+
+def encodedChunks (length : Nat) (term : Term) : Except String (List Term) :=
+  if opaqueBytes32Value term then
+    pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
+  else .error "byte normalization lost byte identity"
+
 /-- Low-to-high canonical chunks, with legacy Bytes32 term identities retained. -/
 def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
   | .bytes terms => do
     unless terms.length == length do throw "byte source term has wrong length"
-    pure ((List.range (bytesChunkCount length)).map fun index =>
-      packByteTerms ((terms.drop (index * 31)).take 31))
+    pure (packedChunks length terms)
   | .select condition yes no => do
     let yes ← bytesChunksTerm length yes
     let no ← bytesChunksTerm length no
@@ -527,15 +535,8 @@ def bytesChunksTerm (length : Nat) : Term → Except String (List Term)
       unless chunks.length == bytesChunkCount length do
         throw "byte source chunk count does not match its length"
       pure chunks
-    else
-      let term := .unary opcode (.hash chunks)
-      if opaqueBytes32Value term then
-        pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-      else .error "byte normalization lost byte identity"
-  | term =>
-    if opaqueBytes32Value term then
-      pure ((List.range (bytesChunkCount length)).map (encodedBytesChunkTerm length term))
-    else .error "byte normalization lost byte identity"
+    else encodedChunks length (.unary opcode (.hash chunks))
+  | term => encodedChunks length term
 
 def reassembledBytes32? : List Term → Option Term
   | [.unary "encode_bytes32_low31" lowSource, .unary "encode_bytes32_highByte" highSource] =>
@@ -547,6 +548,10 @@ def bytesFromChunksTerm (length : Nat) (chunks : List Term) : Term :=
   else if length == 32 then
     (reassembledBytes32? chunks).getD (.unary "bytes32_from_chunks" (.hash chunks))
   else .unary s!"bytes_from_chunks:{length}" (.hash chunks)
+
+def selectedTerm : Ty → Term → Term
+  | .bytes length, .bytes terms => bytesFromChunksTerm length (packedChunks length terms)
+  | _, term => term
 
 def bytesFromChunksTerm32 (low31 highByte : Term) : Term :=
   bytesFromChunksTerm 32 [low31, highByte]
@@ -658,20 +663,12 @@ private def normalizeBytesAt (length index : Nat) (normalized : Normalized) :
   | .bytes terms => do
     unless terms.length == length do throw "byte source term has wrong length"
     let some term := terms[index]? | throw "byte index is out of range"
-    pure {
-      term := term
-      bounds := normalized.bounds ++ [(term, 255)]
-      assertions := normalized.assertions
-    }
+    pure {normalized with term := term, bounds := normalized.bounds ++ [(term, 255)]}
   | term => do
     let chunks ← bytesChunksTerm length term
     let reconstructed := bytesFromChunksTerm length chunks
     let byte := bytesByteAtTerm length reconstructed index
-    pure {
-      term := byte
-      bounds := normalized.bounds ++ [(byte, 255)]
-      assertions := normalized.assertions
-    }
+    pure {normalized with term := byte, bounds := normalized.bounds ++ [(byte, 255)]}
 
 private def arithmetic (ty : Ty) (opcode : String) (left right : Normalized) : Normalized :=
   {requireSourceType ty (.binary opcode left.term right.term) (left.bounds ++ right.bounds) with assertions := left.assertions ++ right.assertions}
@@ -1122,7 +1119,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let condition ← normalize env condition
     let yes ← normalize env yes
     let no ← normalize env no
-    pure {requireSourceType ty (selectTerm condition.term yes.term no.term)
+    pure {requireSourceType ty (selectedTerm ty (selectTerm condition.term yes.term no.term))
       (condition.bounds ++ yes.bounds ++ no.bounds) with
       assertions := condition.assertions ++ yes.assertions ++ no.assertions}
   | .poseidon2 domain left right => do
@@ -1182,8 +1179,7 @@ def Input.requirements (input : Input) : List InputRequirement :=
   | .jubjubScalar => [jubjubScalarInputRequirement input]
   | .jubjubPoint => input.nativeIdentifiers.map fun identifier =>
       {identifier, visibility := input.visibility, ty := .native}
-  | .opaqueBytes => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
-  | .opaqueString => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
+  | .opaqueBytes | .opaqueString => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := .native}]
   | _ => [{identifier := "%input_" ++ input.name, visibility := input.visibility, ty := input.ty}]
 
 def Input.callArgumentRequirements (input : Input) : List InputRequirement :=
