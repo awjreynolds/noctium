@@ -14,7 +14,7 @@ log="$work/output"
 grep -Eq '^PASS build .* \([0-9]+ ms\)$' "$log"
 grep -Fxq 'Selected 1 of 3 tests' "$log"
 grep -Fxq 'PASS state machine retry after stale update' "$log"
-tail -1 "$log" | grep -Fxq 'PARTIAL RUN: 1 of 3 tests'
+test "$(tail -1 "$log")" = 'PARTIAL RUN: 1 of 3 tests'
 grep -Fxq '1 passed, 0 failed, 2 not selected' "$log"
 grep -Fq 'PASS compiled circuit replay (3 calls)' "$log"
 if grep -Fq 'compiled replay:' "$log"; then exit 1; fi
@@ -22,7 +22,7 @@ if grep -Fq 'compiled replay:' "$log"; then exit 1; fi
 grep -Fxq 'Selected 2 of 3 tests' "$log"
 grep -Fxq 'PASS unit reject stale price' "$log"
 grep -Fxq 'PASS property store the new price' "$log"
-tail -1 "$log" | grep -Fxq 'PARTIAL RUN: 2 of 3 tests'
+test "$(tail -1 "$log")" = 'PARTIAL RUN: 2 of 3 tests'
 grep -Fxq '2 passed, 0 failed, 1 not selected' "$log"
 grep -Fq 'PASS compiled circuit replay (18 calls)' "$log"
 refused "$log" "$log" "$cli" test "$project" --match PRICE
