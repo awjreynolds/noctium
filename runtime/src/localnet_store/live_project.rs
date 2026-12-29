@@ -572,6 +572,7 @@ fn public_quote(quote: Quote<'_>) -> Json {
     json!({
         "account": quote.account,
         "address": quote.address,
+        "source": quote.source,
         "authority": quote.authority,
         "transaction": quote.transaction,
         "dust": quote.dust.to_string(),
@@ -936,6 +937,7 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
         |anchor: &Anchor| json!({"height": anchor.height.to_string(), "hash": anchor.hash});
     json!({
         "address": deployment.address,
+        "source": deployment.revisions.last().map(|revision| &revision.source),
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
         "latestTransaction": view.latest_transaction,

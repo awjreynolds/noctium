@@ -331,6 +331,7 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
     };
     let quote = public_quote(Quote {
         address: &"a".repeat(64),
+        source: &"c".repeat(64),
         account: "dev-genesis",
         authority: &authority,
         transaction: &"b".repeat(64),
@@ -338,5 +339,6 @@ fn approval_names_the_bound_address_separately_from_the_transaction() {
         cap: 2,
     });
     assert_eq!(quote["address"], "a".repeat(64));
+    assert_eq!(quote["source"], "c".repeat(64));
     assert_eq!(quote["transaction"], "b".repeat(64));
 }

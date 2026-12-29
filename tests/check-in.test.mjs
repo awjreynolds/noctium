@@ -1,20 +1,26 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { run } from "../examples/CheckIn/run.mjs"
 import { approveCall } from "../scripts/project-app.mjs"
 
+const source = createHash("sha256").update(readFileSync(new URL("../examples/CheckIn/Contract.lean", import.meta.url))).digest("hex")
 const address = "a".repeat(64)
 const other = "b".repeat(64)
-const view = (visitor, target = address) => ({ managed: true, address: target, state: { visitor },
+const view = (visitor, target = address) => ({ source, managed: true, address: target, state: { visitor },
   latestTransaction: "c".repeat(64), approvedTransaction: "c".repeat(64) })
 const read = { action: "read", address }
-const call = { action: "call", operation: "arrive", inputs: { number: "42" }, address }
+const call = { action: "call", inputs: { number: "42" }, address }
 
 async function trace(platform, action, exchanges, outcome) {
   const seen = []
   const host = async request => {
     const next = exchanges[seen.length]?.[1]
-    seen.push(request)
+    const { binding, source: revision, callId, ...message } = request
+    assert.equal(revision, source)
+    assert.deepEqual(binding, { contract: "CheckIn", entrypoint: "arrive", profile: "midnight-ledger-10-zkir-4.0.0-rc.2" })
+    seen.push(message)
     if (next instanceof Error) throw next
     return next
   }
@@ -39,14 +45,15 @@ for (const platform of ["node", "chrome"]) {
     await check("arrive", [full], "42")
   })
   test(platform + " before send reads empty and never retries", () =>
-    check("arrive", [empty, lost, empty], /No matching change.*Read/))
+    check("arrive", [empty, lost, empty], /No matching change.*read/))
   test(platform + " after send unresolved stops at read", () =>
-    check("arrive", [empty, lost, [read, Error("Unsettled attempt. Run read to observe the original transaction.")]], /Unsettled.*Run read/))
+    check("arrive", [empty, lost, [read, Error("Unsettled attempt. Run read to observe the original transaction.")],
+      [read, Error("Run noctium node start.")]], /node start.*Run read/))
   test(platform + " after inclusion reads original deployment", () =>
     check("arrive", [empty, lost, full], "42"))
   test(platform + " same visitor from another transaction is insufficient", async () => {
     for (const target of ["d".repeat(64), undefined, "", null])
-      await check("arrive", [empty, lost, [read, { ...view("42"), approvedTransaction: target }]], /No matching change.*Read/)
+      await check("arrive", [empty, lost, [read, { ...view("42"), approvedTransaction: target }]], /No matching change.*read/)
   })
   test(platform + " wrong address before send and on recovery", async () => {
     await check("arrive", [[read, view("0", other)]], /Wrong contract address.*Use/)
@@ -54,7 +61,7 @@ for (const platform of ["node", "chrome"]) {
     await check("arrive", [empty, lost, [read, view("42", other)]], /Wrong contract address.*Use/)
   })
   test(platform + " changed source preserves refusal", () =>
-    check("arrive", [empty, [call, Error("Locked deployment differs from source. Use deploy --new.")], empty], /differs from source.*deploy --new/))
+    check("arrive", [empty, [call, Error("Locked deployment differs from source. Use deploy --new.")], empty], /Restore Contract.lean.*read /))
   test(platform + " stopped or unmanaged network blocks sending", async () => {
     await check("arrive", [[read, Error("Run noctium node start.")]], /node start/)
     await check("arrive", [[read, { ...view("0"), managed: false }]], /node start/)

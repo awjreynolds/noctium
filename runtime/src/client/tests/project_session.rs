@@ -288,6 +288,7 @@ impl ProjectAdapter for Fixture {
         assert_eq!(quote.account, "dev-genesis");
         assert_eq!(quote.authority.counter, 0);
         assert_eq!(quote.address, self.prepared_address.take());
+        assert_eq!(quote.source, self.source().unwrap());
         assert!(canonical_hash(quote.transaction));
         self.approved_transaction.set(quote.transaction.to_owned());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));

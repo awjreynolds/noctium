@@ -58,7 +58,7 @@ async function exercise(platform, fault) {
   await assert.rejects(run(platform, host, "arrive", "0".repeat(64)), /Wrong contract address/)
   const original = readFileSync(source)
   appendFileSync(source, "\n")
-  try { await assert.rejects(arrive(host), /differs from source/) }
+  try { await assert.rejects(arrive(host), /Restore Contract.lean/) }
   finally { writeFileSync(source, original) }
   phase = "before"
   await assert.rejects(arrive(host), /Dispatch refused.*No matching change/)
@@ -75,16 +75,7 @@ async function exercise(platform, fault) {
     }
     return view
   }
-  let result
-  try { result = await arrive(transport) }
-  catch (error) {
-    if (!/Unsettled attempt/.test(error.message)) throw error
-    for (let i = 0; i < 12 && !result; ++i) {
-      await delay(5000)
-      try { result = await run(platform, host, "read", address) }
-      catch (next) { if (!/Unsettled attempt/.test(next.message)) throw next }
-    }
-  }
+  const result = await arrive(transport)
   if (fault === "sent") {
     assert.ok(watcher)
     await watcher

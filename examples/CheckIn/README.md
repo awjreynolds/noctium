@@ -20,8 +20,11 @@ a call and on every returned view. After a lost reply, read only. Rust
 checks the original attempt against finalized history and finishes pending
 work. The client compares the approved transaction with the last committed
 transaction and checks visitor 42. A fresh process reads public state
-without claiming who approved the transaction. On an unresolved
-attempt stop and request another read. Never replay the write.
+without claiming who approved the transaction. Pending reads carry the
+same random call ID. The host keeps up to 64 approvals in memory and
+consumes the matching approval on recovery. Plain reads carry none.
+The source digest identifies the same snapshot used to generate the app.
+The host checks the revision again under the writer lock before approval.
 
 ## Run from the checkout root with Node 24
 
@@ -32,7 +35,7 @@ parameters and sdk/typescript development packages. Build with
     cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
     .lake/build/bin/noctium test examples/CheckIn
     sh examples/CheckIn/build.sh
-    node --test tests/check-in.test.mjs
+    node --test tests/check-in.test.mjs tests/check-in-recovery.test.mjs
     node tests/check-in-bundle.mjs
 
 Start the managed node once. Approve each exact transaction at the terminal.

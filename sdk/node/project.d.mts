@@ -11,6 +11,7 @@ export interface Authority {
 
 export interface Quote {
   readonly address: string
+  readonly source: string
   readonly account: "dev-genesis"
   readonly authority: Authority
   readonly transaction: string
@@ -22,6 +23,7 @@ export type Scalar = string | boolean | { readonly kind: string, readonly values
 
 export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (readonly [Scalar, Scalar | null])[]>>> {
   readonly address: string
+  readonly source: string
   readonly authority: Authority
   readonly transaction: string
   readonly latestTransaction: string
