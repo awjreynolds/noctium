@@ -1,10 +1,12 @@
 import copy
+from hashlib import sha256
 from pathlib import Path
 import runpy
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-compare = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key.py"))["compare"]
+CHECK = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key.py"))
+compare, sampled = CHECK["compare"], CHECK["sampled"]
 
 
 def rows(leaks):
@@ -31,6 +33,7 @@ def changes(value):
                 yield f"{i}.{path}", value[:i] + [other] + value[i + 1:]
     elif isinstance(value, bool):
         yield "changed", not value
+        yield "as a number", int(value)
     elif isinstance(value, int):
         yield "changed", value + 1
     else:
@@ -85,14 +88,55 @@ class CompareLiteral(unittest.TestCase):
                 WRITER["compare"](text, other)
 
     def test_refuses_every_changed_line(self):
-        lines = WRITER["literal"](self.data).splitlines(keepends=True)
+        texts = WRITER["literal"](self.data)
         refusal = "^the (literal|circuit)|^a part of the literal"
-        for i, line in enumerate(lines):
-            for other in ("", line + line, "x" + line, line.rstrip("\n") + " -- x\n"):
-                text = "".join(lines[:i]) + other + "".join(lines[i + 1:])
-                with self.subTest(line=line, other=other):
-                    with self.assertRaisesRegex(SystemExit, refusal):
-                        WRITER["compare"](text, self.data)
+        for name in texts:
+            lines = texts[name].splitlines(keepends=True)
+            for i, line in enumerate(lines):
+                for other in ("", line + line, "x" + line, line.rstrip("\n") + " -- x\n"):
+                    text = "".join(lines[:i]) + other + "".join(lines[i + 1:])
+                    if text == texts[name]:
+                        continue
+                    with self.subTest(name=name, line=line, other=other):
+                        with self.assertRaisesRegex(SystemExit, refusal):
+                            WRITER["compare"](texts | {name: text}, self.data)
+
+
+def calls():
+    codes = [bytes([byte]) * 32 for byte in (3, 2, 4, 2)]
+    digests = [list(sha256(code).digest()) for code in codes]
+    return [{"case": f"state {i // 2}, code {'AB'[i % 2]}", "code": list(codes[i]),
+             "A": digests[i // 2 * 2], "B": digests[i // 2 * 2 + 1]} for i in range(4)]
+
+
+class SampledCalls(unittest.TestCase):
+    def test_accepts_two_codes_in_two_states(self):
+        sampled("EitherKey", calls())
+
+    def test_refuses_the_same_code_twice(self):
+        for pair in (0, 2):
+            given = calls()
+            given[pair + 1]["code"] = given[pair]["code"]
+            with self.assertRaisesRegex(SystemExit, "a code does not open digest B"):
+                sampled("EitherKey", given)
+
+    def test_refuses_the_first_pair_twice(self):
+        with self.assertRaisesRegex(SystemExit, "both pairs start from the same digest A"):
+            sampled("EitherKey", calls()[:2] * 2)
+
+    def test_refuses_one_digest_for_both_codes(self):
+        given = calls()
+        for case in given[:2]:
+            case["B"] = case["A"]
+            case["code"] = given[0]["code"]
+        with self.assertRaisesRegex(SystemExit, "both digests are the same"):
+            sampled("EitherKey", given)
+
+    def test_refuses_every_change(self):
+        for path, changed in changes(calls()):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(SystemExit, "^EitherKey: "):
+                    sampled("EitherKey", changed)
 
 
 if __name__ == "__main__":
