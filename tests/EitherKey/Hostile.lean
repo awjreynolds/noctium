@@ -7,9 +7,9 @@ namespace EitherKeyHostile
 open EitherKeyRules EitherKeyTest Lean
 open Noctium (EvalContext)
 open Noctium.Verification.NativeRelation (Hash Scalar one scalar zero)
-open Noctium.EffectCall (unsharedRows)
+open Noctium.EffectCall (execute published unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenNative (Holds Step)
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness littleEndian)
 
 def covered : Step → Bool
   | .base (.shared (.scalar _)) | .base (.shared (.guardedImpact ..))
@@ -57,12 +57,36 @@ def refusedRows (rows : List Step) (w : Wires) : List Nat :=
   let w := witness w
   (rows.zipIdx.filter fun (row, _) => !accepts (context sha256) transient w row).map (·.2)
 
+deriving instance BEq for Noctium.EffectCall.Node, Noctium.EffectCall.Machine
+
+def fingerprint (w : Wires) (name : String) : Except String Bytes32 := do
+  let some high := (w.get? s!"%input__noctium_bytes_{name}_0").bind (·[0]?) | throw "no high limb"
+  let some low := (w.get? s!"%input__noctium_bytes_{name}_1").bind (·[0]?) | throw "no low limb"
+  let bytes := littleEndian low 31 ++ [high]
+  unless (packed bytes).bytes == bytes do throw s!"{name} is no fingerprint"
+  return packed bytes
+
+def startState (w : Wires) : Except String Switch := do
+  match w.get? "%input_already" with
+  | some #[0] => return ⟨← fingerprint w "a", ← fingerprint w "b", false⟩
+  | some #[1] => return ⟨← fingerprint w "a", ← fingerprint w "b", true⟩
+  | _ => throw "the start state is not a flag"
+
+def ledgerStep (rows : List Step) (start : Switch) (w : Wires) : String :=
+  match execute (published (witness w) rows) (machine start) with
+  | none => "refused"
+  | some final => if final == machine start.stop then "stops" else "another end state"
+
 def scenario (rows : List Step) (json : Json) : Except String Json := do
   let base := Std.HashMap.ofList (← wires (← json.getObjVal? "wires"))
+  let start ← startState base
   let verdicts ← (← (← json.getObjVal? "cases").getArr?).mapM fun case => do
     let changed ← wires (← case.getObjVal? "changed")
     unless changed.all fun (name, _) => base.contains name do throw "an unknown wire"
-    return toJson (refusedRows rows (base.insertMany changed))
+    let w := base.insertMany changed
+    let refused := refusedRows rows w
+    let step := if refused.isEmpty then ledgerStep rows start w else "not asked"
+    return Json.mkObj [("rows", toJson refused), ("ledger", step)]
   return .arr verdicts
 
 def emission (name : String) : Except String Noctium.Verification.ArtifactBytes.Bytes := do

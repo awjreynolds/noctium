@@ -1,5 +1,8 @@
 use anyhow::{Context, Result, ensure};
-use midnight_proofs::dev::{FailureLocation, VerifyFailure};
+use midnight_proofs::{
+    dev::{FailureLocation, VerifyFailure},
+    plonk::ConstraintSystem,
+};
 use noctium_runtime::{
     check, load_files,
     zkir::{IrSource, Preprocessed},
@@ -19,9 +22,9 @@ use transient_crypto::{
 use crate::{
     cases::{Call, Case},
     layout::{Layout, Part, Place},
-    planting::judge,
+    planting::{Table, judge},
     program::{Kind, Row, Wires, evaluate, flag, rows, witness_with},
-    recording::{constraint_system, with_instructions},
+    recording::{constraint_system, record_whole, with_instructions},
     repair::Repair,
     scenarios::{FALSE_HASH, Scenario, scenarios},
 };
@@ -40,55 +43,76 @@ fn encoded(value: &[Scalar]) -> Vec<String> {
     value.iter().copied().map(hexadecimal).collect()
 }
 
-fn part(layout: &Layout, location: &FailureLocation) -> String {
-    let FailureLocation::InRegion { region, .. } = location else {
-        return "the public statement or a constant".into();
-    };
-    let text = region.to_string();
-    let index = text.split_whitespace().nth(1).and_then(|n| n.parse().ok());
-    let name = text.split('\'').nth(1).unwrap_or_default();
-    let place = match index.map(|index| layout.part_of_region(index)) {
-        Some(Part::Row(row)) => format!("row {row} {}", layout.rows[row].op),
-        Some(Part::Head) => "head".into(),
-        Some(Part::Tail) => "end".into(),
-        None => "unknown region".into(),
-    };
-    format!("{place}, {name}")
-}
+type Refusals = BTreeSet<(Option<usize>, String)>;
 
-fn refusal(layout: &Layout, failure: &VerifyFailure) -> String {
-    match failure {
-        VerifyFailure::ConstraintNotSatisfied {
-            constraint,
-            location,
-            ..
-        } => format!("{}: {constraint}", part(layout, location)),
-        VerifyFailure::Lookup { name, location, .. } => {
-            format!("{}: lookup '{name}'", part(layout, location))
-        }
-        VerifyFailure::Permutation { location, .. } => {
-            format!("{}: equal cells", part(layout, location))
-        }
-        VerifyFailure::CellNotAssigned { .. }
-        | VerifyFailure::InstanceCellNotAssigned { .. }
-        | VerifyFailure::ConstraintPoisoned { .. } => format!("harness: {failure}"),
-    }
+fn written(refusals: &Refusals) -> Json {
+    let texts = refusals.iter();
+    texts
+        .map(|(row, text)| json!({"row": row, "text": text}))
+        .collect()
 }
 
 struct Bench<'a> {
     layout: &'a Layout<'a>,
     honest: &'a Preprocessed,
-    table: &'a crate::planting::Table,
+    table: &'a Table,
+    system: ConstraintSystem<Scalar>,
 }
 
 impl Bench<'_> {
-    fn judge(
-        &self,
-        table: crate::planting::Table,
-        statement: &[Scalar],
-    ) -> Result<BTreeSet<String>> {
+    fn part(&self, table: &Table, location: &FailureLocation) -> Result<(Option<usize>, String)> {
+        let FailureLocation::InRegion { region, offset } = location else {
+            return Ok((None, "the public statement or a constant".into()));
+        };
+        let text = region.to_string();
+        let index = text.split_whitespace().nth(1).context("a region number")?;
+        let index: usize = index.parse()?;
+        let recorded = &self.layout.recording.regions[index];
+        let name = &recorded.name;
+        Ok(match self.layout.part_of_region(index) {
+            Part::Row(row) => (
+                Some(row),
+                format!("row {row} {}, {name}", self.layout.rows[row].op),
+            ),
+            Part::Head => (None, format!("head, {name}")),
+            Part::Tail if name == "range checks" => {
+                let start = recorded.cells.iter().map(|((_, row), _)| *row).min();
+                let at = start.context("an empty region")? + offset;
+                let row = Repair::new(self.layout, &self.system).range_row(table, at);
+                match row {
+                    Some(row) => (
+                        Some(row),
+                        format!("row {row} {}, {name}", self.layout.rows[row].op),
+                    ),
+                    None => (None, format!("end, {name}, padding")),
+                }
+            }
+            Part::Tail => (None, format!("end, {name}")),
+        })
+    }
+
+    fn refusal(&self, table: &Table, failure: &VerifyFailure) -> Result<(Option<usize>, String)> {
+        let (location, reason) = match failure {
+            VerifyFailure::ConstraintNotSatisfied {
+                constraint,
+                location,
+                ..
+            } => (location, constraint.to_string()),
+            VerifyFailure::Lookup { name, location, .. } => (location, format!("lookup '{name}'")),
+            VerifyFailure::Permutation { location, .. } => (location, "equal cells".into()),
+            VerifyFailure::CellNotAssigned { .. }
+            | VerifyFailure::InstanceCellNotAssigned { .. }
+            | VerifyFailure::ConstraintPoisoned { .. } => {
+                anyhow::bail!("the harness leaves a cell open: {failure}")
+            }
+        };
+        let (row, place) = self.part(table, location)?;
+        Ok((row, format!("{place}: {reason}")))
+    }
+
+    fn judge(&self, table: &Table, statement: &[Scalar]) -> Result<Refusals> {
         let layout = self.layout;
-        let verdict = judge(layout.ir, layout.k, self.honest, table, statement)
+        let verdict = judge(layout.ir, layout.k, self.honest, table.clone(), statement)
             .map_err(|error| anyhow::anyhow!("{error:?}"))?;
         ensure!(
             verdict.lost.is_empty(),
@@ -96,12 +120,7 @@ impl Bench<'_> {
             verdict.lost
         );
         let refusals = verdict.failures.iter();
-        let refusals: BTreeSet<String> = refusals.map(|f| refusal(layout, f)).collect();
-        ensure!(
-            !refusals.iter().any(|text| text.starts_with("harness")),
-            "the harness leaves a cell open: {refusals:?}"
-        );
-        Ok(refusals)
+        refusals.map(|f| self.refusal(table, f)).collect()
     }
 
     fn run(&self, case: &Case) -> Result<Json> {
@@ -113,29 +132,29 @@ impl Bench<'_> {
             ensure!(landed || constant, "the value of {name} reaches no cell");
             planted &= landed;
         }
-        let refusals = self.judge(table.clone(), &case.statement)?;
+        let refusals = self.judge(&table, &case.statement)?;
         let changed = case.changed.iter();
         let changed: serde_json::Map<String, Json> = changed
             .map(|name| (name.clone(), json!(encoded(&case.wires[name]))))
             .collect();
         let mut result = json!({"name": case.name, "way": case.way, "changed": changed,
             "statement": encoded(&case.statement), "accepted": refusals.is_empty(),
-            "planted": planted, "refusals": refusals});
+            "planted": planted, "false row": case.false_row, "refusals": written(&refusals)});
         if !refusals.is_empty() && case.way != "statement" {
-            let system = constraint_system(self.layout.ir, self.layout.k);
-            let search = Repair::new(self.layout, &system);
+            let search = Repair::new(self.layout, &self.system);
             let search = if case.name == FALSE_HASH {
                 search.within_the_hash()
             } else {
                 search
             };
-            let (steps, tables) = search.tables(&table);
+            let (steps, end, tables) = search.tables(&table);
             let mut judged = vec![];
             for other in tables.into_iter().filter(|other| *other != table) {
-                judged.push(json!(self.judge(other, &case.statement)?));
+                judged.push(written(&self.judge(&other, &case.statement)?));
             }
             let accepted = judged.iter().any(|refusals| refusals == &json!([]));
-            result["repair"] = json!({"steps": steps, "judged": judged, "accepted": accepted});
+            result["repair"] =
+                json!({"steps": steps, "search": end, "judged": judged, "accepted": accepted});
         }
         Ok(result)
     }
@@ -143,14 +162,13 @@ impl Bench<'_> {
 
 impl Bench<'_> {
     fn damaged_helpers(&self, statement: &[Scalar]) -> Result<Vec<Json>> {
-        let system = constraint_system(self.layout.ir, self.layout.k);
         let mut found = vec![];
         let mut seen = BTreeSet::new();
         for (index, region) in self.layout.recording.regions.iter().enumerate() {
             let Part::Row(row) = self.layout.part_of_region(index) else {
                 continue;
             };
-            let search = Repair::new(self.layout, &system);
+            let search = Repair::new(self.layout, &self.system);
             let mut classes = region
                 .cells
                 .iter()
@@ -166,17 +184,17 @@ impl Bench<'_> {
             for cell in class {
                 *table.entry(cell).or_default() += Scalar::from(1);
             }
-            let refusals = self.judge(table.clone(), statement)?;
+            let refusals = self.judge(&table, statement)?;
             if refusals.is_empty() {
                 continue;
             }
             seen.insert(op);
-            let (_, tables) = search.tables(&table);
+            let (_, _, tables) = search.tables(&table);
             let mut repaired = false;
             for table in tables {
-                repaired |= self.judge(table, statement)?.is_empty();
+                repaired |= self.judge(&table, statement)?.is_empty();
             }
-            found.push(json!({"row": row, "op": op, "refusals": refusals,
+            found.push(json!({"row": row, "op": op, "refusals": written(&refusals),
                 "repaired": repaired}));
         }
         Ok(found)
@@ -279,6 +297,7 @@ impl Contract<'_> {
         let mut cases = vec![honest];
         cases.extend(scenario.named(&call)?);
         cases.extend(call.each_public_field()?);
+        cases.extend(call.each_range_row()?);
         cases.extend(call.each_wire()?);
         Ok(Prepared {
             witness: self.witness(&call, &wires),
@@ -301,6 +320,7 @@ impl Contract<'_> {
             layout: &layout,
             honest: witness,
             table: &same,
+            system: constraint_system(self.ir, self.k),
         };
         let helpers = bench.damaged_helpers(&cases[0].statement)?;
         let results = run_all(&bench, cases)?;
@@ -334,12 +354,54 @@ impl Contract<'_> {
             layout: &layout,
             honest: &prepared.witness,
             table: &layout.table(&prepared.wires)?,
+            system: constraint_system(&ir, self.k),
         };
-        let refusals = bench.judge(layout.table(&case.wires)?, &case.statement)?;
+        let refusals = bench.judge(&layout.table(&case.wires)?, &case.statement)?;
         Ok(
             json!({"case": case.name, "wire": wide, "accepted": refusals.is_empty(),
-            "refusals": refusals}),
+            "refusals": written(&refusals)}),
         )
+    }
+
+    fn free_values(&self, prepared: &Prepared) -> Result<Vec<Json>> {
+        let old = &prepared.cases[0].statement;
+        let (binding, (_, opening)) = (
+            prepared.witness.binding_input + Scalar::from(1),
+            prepared.witness.comm_comm.context("no commitment")?,
+        );
+        let opening = opening + Scalar::from(1);
+        let commitment = Call {
+            rows: self.rows,
+            wires: &prepared.wires,
+            binding,
+            opening,
+        }
+        .commitment(flag(true));
+        let mut changed = [prepared.witness.clone(), prepared.witness.clone()];
+        changed[0].binding_input = binding;
+        changed[1].comm_comm = Some((commitment, opening));
+        let own = [(0, binding), (1, commitment)].map(|(index, value)| {
+            let mut statement = old.clone();
+            statement[index] = value;
+            statement
+        });
+        let mut found = vec![];
+        for ((name, witness), own) in ["binding input", "opening"].iter().zip(&changed).zip(&own) {
+            let recording = record_whole(self.ir, self.k, witness)?;
+            let table: Table = recording
+                .regions
+                .into_iter()
+                .flat_map(|r| r.cells)
+                .collect();
+            for (statement, values) in [("own", own), ("old", old)] {
+                let verdict = judge(self.ir, self.k, witness, table.clone(), values)
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                ensure!(verdict.lost.is_empty(), "a free value was lost");
+                found.push(json!({"value": name, "statement": statement,
+                    "accepted": verdict.failures.is_empty()}));
+            }
+        }
+        Ok(found)
     }
 
     fn witness(&self, call: &Call, wires: &Wires) -> Preprocessed {
@@ -378,6 +440,7 @@ pub fn contract(
     let scenarios = scenarios(name);
     let example = scenarios[0].execution(&plan)?;
     let (mut reports, mut controls, mut found) = (vec![], vec![], Json::Null);
+    let mut free = vec![];
     let (scenario, case) = (wanted.first(), wanted.get(1));
     for scenario in scenarios
         .iter()
@@ -403,14 +466,15 @@ pub fn contract(
             if let Some(alias) = alias {
                 controls.push(contract.without_its_range_row(alias, &prepared)?);
             }
+            free = contract.free_values(&prepared)?;
         }
     }
     let written = rows.iter().map(|row| {
-        json!({"op": row.op,
+        json!({"op": row.op, "reads": row.reads, "guard": row.json["guard"],
         "writes": row.writes.iter().map(|(name, _)| name).collect::<Vec<_>>()})
     });
     Ok(
-        json!({"contract": name, "digest": digest, "k": contract.k, "places": found, "without the range row": controls,
+        json!({"contract": name, "digest": digest, "k": contract.k, "places": found, "without the range row": controls, "free values": free,
         "rows": written.collect::<Vec<_>>(), "scenarios": reports}),
     )
 }

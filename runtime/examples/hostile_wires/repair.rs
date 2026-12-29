@@ -24,6 +24,7 @@ pub struct Repair<'a> {
     columns: HashMap<usize, Column<Any>>,
     rows: BTreeSet<usize>,
     within_the_hash: bool,
+    end: &'static str,
     steps: usize,
     found: Vec<Table>,
 }
@@ -50,6 +51,7 @@ impl<'a> Repair<'a> {
             columns: columns.collect(),
             rows: rows.collect(),
             within_the_hash: false,
+            end: "searched",
             steps: 0,
             found: vec![],
         }
@@ -60,13 +62,97 @@ impl<'a> Repair<'a> {
         self
     }
 
-    pub fn tables(mut self, table: &Table) -> (usize, Vec<Table>) {
+    pub fn tables(mut self, table: &Table) -> (usize, &'static str, Vec<Table>) {
         let mut broken = Broken::new();
         for row in self.rows.clone() {
             self.check(table, row, &mut broken);
         }
+        if let Some((row, gate, index)) = broken.first().copied() {
+            self.end = self.first_obstacle(table, row, gate, index);
+        } else {
+            self.end = "equal cells alone refuse";
+        }
         self.search(table.clone(), broken, &mut HashSet::new());
-        (self.steps, self.found)
+        if self.steps == MOST_STEPS {
+            self.end = "searched, step limit";
+        }
+        (self.steps, self.end, self.found)
+    }
+
+    fn first_obstacle(
+        &mut self,
+        table: &Table,
+        row: usize,
+        gate: usize,
+        index: usize,
+    ) -> &'static str {
+        let polynomial = &self.system.gates()[gate].polynomials()[index];
+        let movable = |search: &Self| {
+            let cells = search.cells(polynomial, row).into_iter();
+            let mut classes = cells.filter_map(|cell| search.free_class(cell));
+            classes.any(|class| search.solve(table, polynomial, row, &class).is_some())
+        };
+        if movable(self) {
+            return "searched";
+        }
+        let closed = std::mem::replace(&mut self.within_the_hash, true);
+        let inside = movable(self);
+        self.within_the_hash = closed;
+        if inside {
+            "helper cells inside the hash, not searched"
+        } else {
+            "no helper cell can mend one broken gate"
+        }
+    }
+
+    pub fn range_row(&self, table: &Table, mut row: usize) -> Option<usize> {
+        let mut gates = self.system.gates().iter();
+        let gate = gates.find(|gate| gate.name() == "range-check groups")?;
+        let [polynomial] = gate.polynomials() else {
+            return None;
+        };
+        let next = self
+            .cells(polynomial, row)
+            .into_iter()
+            .find(|(_, at)| *at == row + 1);
+        let (outs, _) = next?;
+        let linked = |row: usize| {
+            let mut other = table.clone();
+            *other.entry((outs, row + 1)).or_default() += Scalar::from(1);
+            self.value(table, polynomial, row) != self.value(&other, polynomial, row)
+        };
+        while row > 0 && linked(row - 1) {
+            row -= 1;
+        }
+        self.reader_of((outs, row))
+    }
+
+    fn reader_of(&self, head: Cell) -> Option<usize> {
+        let near = self.layout.neighbours.get(&head).into_iter().flatten();
+        let near: Vec<Cell> = [head].into_iter().chain(near.copied()).collect();
+        let places = self.layout.places.iter();
+        let mut wires = places.filter(|(_, place)| {
+            let cells = place.cells().unwrap_or_default();
+            cells.iter().any(|cell| near.contains(cell))
+        });
+        let mut wire = wires.next().map(|(name, _)| name);
+        let row = near
+            .iter()
+            .find_map(|cell| match self.layout.parts.get(cell) {
+                Some(Part::Row(row)) => Some(*row),
+                _ => None,
+            });
+        if wire.is_none() && row.is_none() {
+            let mut late = self.layout.places.iter().filter(|(_, p)| **p == Place::End);
+            wire = late.next().map(|(name, _)| name);
+        }
+        let reads = |op: &str| {
+            let mut rows = self.layout.rows.iter();
+            rows.position(|row| row.op == op && wire.is_some_and(|wire| row.reads.contains(wire)))
+        };
+        reads("constrain_bits")
+            .or_else(|| reads("persistent_hash"))
+            .or(row)
     }
 
     fn check(&self, table: &Table, row: usize, broken: &mut Broken) {

@@ -11,23 +11,86 @@ import json
 from pathlib import Path
 import sys
 
+UNEQUAL = ["A is marked unequal in the high limb", "A is marked unequal in the low limb",
+           "A is marked unequal in the joined bit"]
+SCENARIOS = {
+    "code A": (True, UNEQUAL),
+    "code B": (True, ["stopped is 2", "a code byte above 255 with the same packed code",
+                      "a code byte of 256"]),
+    "wrong code": (False, ["OR is 1 while both comparisons are 0",
+                           "A is marked equal in both limbs",
+                           "A is marked equal in the joined bit",
+                           "the hash output is the fingerprint A",
+                           "the hash reads the packed code A", "the final assertion reads 1"]),
+    "stopped, code B": (False, ["a stopped contract reads as running",
+                                "stopped is 2 and reads as running"]),
+    "equal fingerprints": (True, UNEQUAL),
+}
+EXTRA_READ = {"extra read, code A": (True, []), "extra read, code B": (True, [])}
+EXPECTED = {"EitherKey": SCENARIOS, "EitherKeyControl": SCENARIOS | EXTRA_READ}
+FREE_VALUES = [{"value": value, "statement": statement, "accepted": statement == "own"}
+               for value in ("binding input", "opening") for statement in ("own", "old")]
+SEARCH_ENDS = {"searched", "searched, step limit", "equal cells alone refuse",
+               "no helper cell can mend one broken gate",
+               "helper cells inside the hash, not searched"}
+STATEMENT = "the public statement or a constant"
+
 
 def verdicts(case, refused):
     """Return what the constraint system and the row model say about one case."""
     if case["accepted"] != (not case["refusals"]):
         raise SystemExit(f"{case['name']}: a verdict without its reason")
-    if case["accepted"] and not case["planted"]:
-        raise SystemExit(f"{case['name']}: accepted, but the value reached no cell")
     searched = case["way"] != "statement" and not case["accepted"]
     if searched != ("repair" in case):
         raise SystemExit(f"{case['name']}: no search for other helper values")
-    if case["changed"] and case["way"] in ("honest", "statement"):
-        raise SystemExit(f"{case['name']}: a wire changed")
-    repair = case.get("repair", {"judged": [], "accepted": False})
-    repaired = repair["accepted"]
-    if repaired != ([] in repair["judged"]):
+    if bool(case["changed"]) != (case["way"] in ("alone", "followed")):
+        raise SystemExit(f"{case['name']}: another set of changed wires")
+    if not searched:
+        return case["accepted"], not refused
+    repair = case["repair"]
+    if repair["search"] not in SEARCH_ENDS:
+        raise SystemExit(f"{case['name']}: the search ends without a known reason")
+    if repair["accepted"] != ([] in repair["judged"]):
         raise SystemExit(f"{case['name']}: a repaired table without its verdict")
-    return case["accepted"] or repaired, not refused
+    return repair["accepted"], not refused
+
+
+def ledger_step(case, verdict):
+    """Refuse a changed assignment that the ledger model runs from the unchanged state."""
+    expected = "not asked" if verdict["rows"] else "refused" if case["changed"] else "stops"
+    if verdict["ledger"] != expected:
+        raise SystemExit(f"{case['name']}: the ledger step says {verdict['ledger']}, "
+                         f"expected {expected}")
+    return expected
+
+
+def false_row(report, case, refused):
+    """Require both sides to refuse a case at the row that it makes false."""
+    row = case["false row"]
+    if (row is None) == (case["name"].startswith("row ") and "_input " not in case["name"]):
+        raise SystemExit(f"{case['name']}: another false row")
+    if row is None:
+        return
+    if not case["name"].startswith(f"row {row} {report['rows'][row]['op']} "):
+        raise SystemExit(f"{case['name']}: the name shows another row")
+    if row not in refused:
+        raise SystemExit(f"{case['name']}: the model does not refuse row {row}")
+    writes = report["rows"][row]["writes"]
+    places = [report["places"][wire] for wire in writes if wire in case["changed"]]
+    allowed = {row}
+    if any(place == "constant" or "cells of another wire" in place for place in places):
+        allowed |= {i for i, other in enumerate(report["rows"]) if set(writes) & set(other["reads"])}
+    constant = "constant" in places
+    found = [refusal for refusal in case["refusals"] if refusal["row"] in allowed
+             or (constant and refusal["text"].startswith(STATEMENT))]
+    if not found:
+        raise SystemExit(f"{case['name']}: Midnight does not refuse at row {row}")
+
+
+def planted(report, case):
+    constants = [wire for wire in case["changed"] if report["places"][wire] == "constant"]
+    if not case["planted"] and (case["accepted"] or not constants):
+        raise SystemExit(f"{case['name']}: the value reached no cell")
 
 
 def kind(case, real, model):
@@ -48,11 +111,41 @@ def every_wire(rows, scenario):
         raise SystemExit(f"{scenario['scenario']}: a wire is missing")
 
 
+def can_refuse(row):
+    fixed_guard = row["op"] == "impact" and str(row["guard"]).startswith("0x")
+    return not (row["op"].endswith("_input") or row["op"] == "output" or fixed_guard)
+
+
+def every_row(report, judged):
+    """Refuse a report in which some row of the file is never false."""
+    seen = {row for scenario in judged["refused"] for verdict in scenario for row in verdict["rows"]}
+    missed = [i for i, row in enumerate(report["rows"]) if can_refuse(row) and i not in seen]
+    if missed:
+        raise SystemExit(f"{report['contract']}: no case makes rows {missed} false")
+
+
+def expected_cases(report, expected):
+    """Refuse a report without the agreed situations, honest verdicts and named cases."""
+    if [scenario["scenario"] for scenario in report["scenarios"]] != list(expected):
+        raise SystemExit(f"{report['contract']}: another list of situations")
+    for scenario in report["scenarios"]:
+        accepted, names = expected[scenario["scenario"]]
+        first, *others = scenario["cases"]
+        if (first["way"], first["accepted"]) != ("honest", accepted):
+            raise SystemExit(f"{scenario['scenario']}: another verdict on the unchanged values")
+        found = [case["name"] for case in others if case["way"] == "followed"
+                 and not case["name"].startswith("row ")]
+        if found != names:
+            raise SystemExit(f"{scenario['scenario']}: another list of named cases")
+
+
 def controls(report):
     """Refuse a report whose harness cannot accept what it must accept."""
     freed = report["without the range row"]
     if len(freed) != 1 or not freed[0]["accepted"] or freed[0]["refusals"]:
         raise SystemExit("the wide code byte is refused without its range row")
+    if report["free values"] != FREE_VALUES:
+        raise SystemExit("another verdict on the binding input or the opening")
     for scenario in report["scenarios"]:
         helpers = scenario["damaged helpers"]
         runs = scenario["cases"][0]["accepted"]
@@ -63,39 +156,61 @@ def controls(report):
             raise SystemExit(f"{scenario['scenario']}: no damaged helper")
 
 
-def compare(report, judged):
+def compare(report, judged, expected):
     """Return the table rows of one contract and the cases that only one side allows."""
     if (report["contract"], report["digest"]) != (judged["contract"], judged["digest"]):
         raise SystemExit("the two sides read other files")
+    expected_cases(report, expected)
     controls(report)
+    every_row(report, judged)
     table, single = [], []
     for scenario, refused in zip(report["scenarios"], judged["refused"], strict=True):
         every_wire(report["rows"], scenario)
-        for case, rows in zip(scenario["cases"], refused, strict=True):
+        for case, verdict in zip(scenario["cases"], refused, strict=True):
+            rows, step = verdict["rows"], ledger_step(case, verdict)
+            false_row(report, case, rows)
+            planted(report, case)
             real, model = verdicts(case, rows)
             found = kind(case, real, model)
-            if case["way"] in ("honest", "statement") and real != (case["way"] == "honest" and model):
-                raise SystemExit(f"{scenario['scenario']}, {case['name']}: {found}")
+            if case["way"] == "statement" and real:
+                raise SystemExit(f"{scenario['scenario']}, {case['name']}: accepted")
+            search = case.get("repair", {}).get("search")
             table.append((scenario["scenario"], case["name"], case["way"], found, case["refusals"],
-                          rows, case["planted"]))
+                          rows, case["planted"], search, step))
             if real != model and case["way"] != "statement":
                 single.append((scenario["scenario"], case["name"], case["way"], found))
     return table, single
+
+
+def summary(tables):
+    rows = [row for table in tables for row in table]
+    wires = [row for row in rows if row[2] != "statement"]
+    unplanted = sum(not row[6] for row in wires)
+    lines = [f"{len(wires)} assignments compared, {unplanted} of them not plantable; "
+             f"{len(rows) - len(wires)} more test the statement alone"]
+    lines += [f"{count} {found}, ledger step {step}" for (found, step), count
+              in Counter((row[3], row[8]) for row in wires).items()]
+    lines += [f"search: {count} {end}" for end, count
+              in Counter(row[7] for row in wires if row[7]).items()]
+    return lines
 
 
 def main():
     path = Path(sys.argv[1])
     reports = json.loads(path.read_text())
     judged = json.loads(Path(f"{path}.lean").read_text())
-    differences = 0
+    if [report["contract"] for report in reports] != list(EXPECTED):
+        raise SystemExit("another list of contracts")
+    tables, differences = [], 0
     for report, lean in zip(reports, judged, strict=True):
-        table, single = compare(report, lean)
-        counts = Counter((scenario, way, found) for scenario, _, way, found, *_ in table)
-        for (scenario, way, found), count in counts.items():
+        table, single = compare(report, lean, EXPECTED[report["contract"]])
+        tables.append(table)
+        for (scenario, way, found), count in Counter((s, w, f) for s, _, w, f, *_ in table).items():
             print(f"{report['contract']}, {scenario}, {way}: {count} {found}")
         for scenario, name, way, found in single:
             print(f"  {found}: {scenario}, {name}, {way}")
         differences += len(single)
+    print("\n".join(summary(tables)))
     if differences:
         raise SystemExit(f"Midnight's constraints and the row model differ on {differences} cases")
 

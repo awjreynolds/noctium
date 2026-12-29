@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use transient_crypto::{
     curve::{Fr, outer::Scalar},
@@ -11,6 +11,7 @@ pub struct Case {
     pub name: String,
     pub way: &'static str,
     pub changed: Vec<String>,
+    pub false_row: Option<usize>,
     pub wires: Wires,
     pub statement: Vec<Scalar>,
 }
@@ -38,6 +39,7 @@ impl Call<'_> {
         Ok(Case {
             name,
             way,
+            false_row: None,
             changed: changed.map(|(name, _)| name.clone()).collect(),
             statement: self.statement(&wires)?,
             wires,
@@ -75,13 +77,50 @@ impl Call<'_> {
                 for (label, value) in false_values(*kind, &self.wires[wire]) {
                     let name = format!("row {index} {} {wire} {label}", row.op);
                     let planted = Wires::from([(wire.clone(), value)]);
-                    let alone = self.alone(&name, &planted)?;
-                    let followed = self.followed(&name, &planted)?;
+                    let false_row = (!row.is_input()).then_some(index);
+                    let mut alone = self.alone(&name, &planted)?;
+                    let mut followed = self.followed(&name, &planted)?;
+                    alone.false_row = false_row;
+                    followed.false_row = false_row;
                     if followed.wires != alone.wires {
                         cases.push(followed);
                     }
                     cases.push(alone);
                 }
+            }
+        }
+        Ok(cases)
+    }
+
+    pub fn each_range_row(&self) -> Result<Vec<Case>> {
+        let mut cases = vec![];
+        for (index, row) in self.rows.iter().enumerate() {
+            if row.op != "constrain_bits" {
+                continue;
+            }
+            let wire = &row.reads[0];
+            let bits = row.json["bits"].as_u64().context("a width")?;
+            let wide = (0..bits).fold(Scalar::from(1), |value, _| value + value);
+            let mut add = |label: String, planted: Wires| -> Result<()> {
+                let name = format!("row {index} {} {wire} {label}", row.op);
+                let mut case = self.followed(&name, &planted)?;
+                case.false_row = Some(index);
+                cases.push(case);
+                Ok(())
+            };
+            let wide = Wires::from([(wire.clone(), vec![wide])]);
+            add(format!("two to the {bits}"), wide)?;
+            let byte = wire.strip_prefix("%input_code_byte_");
+            let Some(byte) = byte.and_then(|byte| byte.parse::<usize>().ok()) else {
+                continue;
+            };
+            let next = format!("%input_code_byte_{}", byte + 1);
+            if byte < 30 && self.wires[&next][0] != flag(false) {
+                let moved = Wires::from([
+                    (wire.clone(), vec![self.wires[wire][0] + Scalar::from(256)]),
+                    (next.clone(), vec![self.wires[&next][0] - Scalar::from(1)]),
+                ]);
+                add("plus 256 with the same packed code".into(), moved)?;
             }
         }
         Ok(cases)
