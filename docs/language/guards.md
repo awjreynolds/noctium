@@ -2,7 +2,7 @@
 
 [Language reference and check labels](../language.md#whole-call-check)
 
-Prefix an action with when and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The check refuses a guard which reduces to a Boolean literal.
+Prefix an action with when and a Boolean expression. A false guard skips the action. A skipped read binds a default. Use the same guard before relying on its result. The whole-call check refuses an effect guard that is or reduces to a Boolean literal.
 
 ## Reads and tests
 
