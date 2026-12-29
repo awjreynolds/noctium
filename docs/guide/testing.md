@@ -79,10 +79,9 @@ An accepted change is not a fault by itself. There are four ordinary causes. The
 | accepted by the circuit, refused by the ledger | The circuit accepts the change, but the ledger refuses it because it holds a different value. The replay makes no proof. |
 | no statement that the ledger can read | The number does not fit the stored type. |
 | skipped ledger read with no public effect | The call skips this read. |
-| not part of the circuit | The compiler removed an unused value. |
 | NOT CHECKED, NOT CHANGED or NOT JUDGED | No evidence for this operation or value. |
 
-In this part, `FAIL` means that the circuit accepts something that the source refuses. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
+In this part, `FAIL` means that the circuit accepts something that the source refuses. It also means that the replay could not test a value: no wire of the circuit carries it, no trial gave its wires another valid value, or a private wire belongs to no value of the source. The command then exits with an error. A source test also prints `FAIL` when its expectation is wrong. A pass is a sample. It does not prove that a circuit is fully constrained.
 
 ## Add a second test and watch one failure
 

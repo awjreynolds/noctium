@@ -120,8 +120,10 @@ const NO_EFFECT: &str = "accepted by the source with the same public result";
 const INACTIVE: &str = "skipped ledger read with no public effect";
 const LEDGER: &str = "accepted by the circuit, refused by the ledger";
 const UNJUDGED: &str = "accepted by the circuit, NOT JUDGED";
-const UNUSED: &str = "not part of the circuit";
 const NO_READS: &str = "no statement that the ledger can read";
+const NO_WIRE: &str = "no wire of the circuit carries it";
+const UNVARIED: &str = "no trial gave its wires another valid value";
+const NO_SOURCE: &str = "no value of the source owns this wire";
 const STATEMENT: &str = "public statement";
 
 #[derive(Default, Serialize)]
@@ -293,13 +295,17 @@ fn computed_field(text: &str) -> Result<Option<(usize, Fr)>> {
     Ok(Some((index.parse()?, value)))
 }
 
-fn owns(source: &str, slot: &str) -> bool {
+fn owns(source: &str, slot: &str, tape: Tape) -> bool {
     let index = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     let part = |prefix: &str| {
         slot.strip_prefix(prefix)
             .and_then(|rest| rest.strip_prefix(source))
             .and_then(|rest| rest.strip_prefix('_'))
     };
+    if tape == Tape::Argument {
+        return slot == source
+            || part("").is_some_and(|rest| rest.strip_prefix("call_chunk_").is_some_and(index));
+    }
     slot == source
         || part("").is_some_and(|rest| rest.strip_prefix("byte_").is_some_and(index))
         || part("_noctium_bytes_").is_some_and(index)
@@ -316,8 +322,12 @@ fn slots(plan: &Plan, circuit: &CheckedCircuit) -> Result<Vec<Slot>> {
             .circuit
             .inputs
             .iter()
-            .find(|input| owns(&input.name, name));
-        let read = plan.reads.iter().find(|read| owns(&read.name, name));
+            .find(|input| input.name == name)
+            .or_else(|| {
+                let mut inputs = plan.circuit.inputs.iter();
+                inputs.find(|input| owns(&input.name, name, tape))
+            });
+        let read = plan.reads.iter().find(|read| owns(&read.name, name, tape));
         let source = owner
             .map(|input| &input.name)
             .or(read.map(|read| &read.name));
@@ -569,6 +579,7 @@ struct Trial<'a> {
     before: QueryContext<Db>,
     tally: &'a mut Tally,
     fresh: bool,
+    varied: BTreeSet<usize>,
 }
 
 impl Trial<'_> {
@@ -700,10 +711,37 @@ impl Trial<'_> {
         Ok(())
     }
 
+    fn wires(&mut self) {
+        let subject = self.subject;
+        for input in &subject.plan.circuit.inputs {
+            let slots = subject.slots.iter().enumerate();
+            let wires: Vec<_> = slots
+                .filter(|(_, slot)| slot.owner.as_ref() == Some(&input.name))
+                .collect();
+            let varied = |(index, slot): &(usize, &Slot)| {
+                self.varied.contains(index) || slot.largest == Some(0u8.into())
+            };
+            let reason = if wires.is_empty() {
+                NO_WIRE
+            } else if wires.iter().any(varied) {
+                continue;
+            } else {
+                UNVARIED
+            };
+            self.fault(std::slice::from_ref(&input.name), reason);
+        }
+        for slot in &subject.slots {
+            if slot.owner.is_none() && slot.tape != Tape::Public {
+                self.fault(std::slice::from_ref(&slot.name), NO_SOURCE);
+            }
+        }
+    }
+
     fn reads(&mut self) -> Result<()> {
         let subject = self.subject;
-        for slot in subject.slots.iter().filter(|slot| slot.owner.is_none()) {
-            if slot.tape != Tape::Public || slot.width != 1 {
+        let reads = subject.slots.iter().filter(|slot| slot.owner.is_none());
+        for slot in reads.filter(|slot| slot.tape == Tape::Public) {
+            if slot.width != 1 {
                 self.untried("NOT CHANGED", std::slice::from_ref(&slot.name), &slot.name)?;
                 continue;
             }
@@ -826,7 +864,7 @@ impl Trial<'_> {
         Ok(())
     }
 
-    fn with_inputs(&mut self, change: &Change, names: &[String]) -> Result<Assignment> {
+    fn with_inputs(&self, change: &Change, names: &[String]) -> Result<Option<Assignment>> {
         let mut assignment = self.assignment.clone();
         for name in names {
             let slots: Vec<_> = self
@@ -836,9 +874,7 @@ impl Trial<'_> {
                 .filter(|slot| slot.owner.as_ref() == Some(name))
                 .collect();
             if slots.is_empty() {
-                let value = (name, &change.inputs[name]);
-                self.untried(UNUSED, std::slice::from_ref(name), &value)?;
-                continue;
+                return Ok(None);
             }
             let values = encode(&change.inputs[name], slots.len())?;
             ensure!(values.len() == slots.len(), "changed input width");
@@ -847,7 +883,7 @@ impl Trial<'_> {
                 assignment = assignment.with(slot, value);
             }
         }
-        Ok(assignment)
+        Ok(Some(assignment))
     }
 
     fn change(&mut self, change: &Change) -> Result<()> {
@@ -860,7 +896,9 @@ impl Trial<'_> {
         let name: Vec<_> = state.chain(inputs.iter().cloned()).collect();
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
-        let assignment = self.with_inputs(change, &inputs)?;
+        let Some(assignment) = self.with_inputs(change, &inputs)? else {
+            return Ok(());
+        };
         let source = prepare(
             plan,
             &change.inputs,
@@ -879,6 +917,11 @@ impl Trial<'_> {
         let before = QueryContext::new(state, Default::default());
         if change.state.is_none() {
             let outcome = self.attempt_from(&assignment, &before, &change.before)?;
+            for (index, slot) in self.subject.slots.iter().enumerate() {
+                if self.assignment.get(slot) != assignment.get(slot) {
+                    self.varied.insert(index);
+                }
+            }
             self.judge(&name, change, outcome, source.as_ref());
         }
         let adapted = self.subject.with_ledger_reads(
@@ -964,6 +1007,7 @@ pub(super) fn check(
         before: QueryContext::new(state, Default::default()),
         tally,
         fresh: true,
+        varied: BTreeSet::new(),
     };
     let original = trial.assignment.clone();
     let outcome = subject.attempt(&original, &trial.honest.preimage, &trial.before)?;
@@ -982,6 +1026,7 @@ pub(super) fn check(
     for change in changes {
         trial.change(change)?;
     }
+    trial.wires();
     Ok(())
 }
 

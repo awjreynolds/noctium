@@ -14,7 +14,7 @@ TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_tar
 HOST = TARGET / "debug/noctium-replay"
 CONSTRAINTS = {"assert", "constrain_bits", "constrain_eq", "constrain_to_boolean"}
 SUITES = ["examples/SharedPrice", "examples/Token", "tests/DishonestProver",
-          "tests/ReplayCollections", "tests/ReplayPrivate"]
+          "tests/ReplayArguments", "tests/ReplayCollections", "tests/ReplayPrivate"]
 IMPLIED = ROOT / "tests/project-dishonest.json"
 
 
@@ -150,6 +150,58 @@ def owned(directory):
     print("PASS an unpublished membership flag is caught together with its value")
 
 
+def planted(bundle, calls, change):
+    metadata = json.loads((bundle / "noctium.json").read_text())
+    [entry] = metadata["contracts"][0]["entrypoints"]
+    path = bundle / entry["nativeCircuitFile"]
+    original = path.read_text()
+    circuit = json.loads(original)
+    record(bundle, metadata, entry, change(circuit) or circuit)
+    code, report = replay(bundle, calls)
+    record(bundle, metadata, entry, json.loads(original))
+    return code, [line.strip() for line in report.splitlines() if line.startswith("    FAIL ")], report
+
+
+def untie(chunk):
+    def change(circuit):
+        wire = f"%input_sender_call_chunk_{chunk}"
+        rows = [step for step in circuit["instructions"]
+                if step["op"] == "test_eq" and wire in (step["a"], step["b"])]
+        assert len(rows) == 1, rows
+        rows[0]["a"] = rows[0]["b"] = wire
+    return change
+
+
+def arguments(directory):
+    work = Path(directory) / "Arguments"
+    work.mkdir()
+    bundle, calls = capture("tests/ReplayArguments", work)
+    code, faults, report = planted(bundle, calls, lambda circuit: None)
+    assert code == 0 and not faults and "NOT CHANGED" not in report, report
+    [call] = json.loads(calls)
+    kept = summary(bundle, [call])["notRefused"]["another call that the source accepts"]
+    shared = {name for name in call["inputs"] if name not in ("secret", "sender")}
+    assert {name for name in shared if kept.get(name, {}).get("alone")} == shared, kept
+    assert "sender" not in kept and "secret" not in kept, kept
+    print("PASS each shared private argument reaches the wires of the circuit")
+    fault = "FAIL changed sender: accepted, but the source refuses it"
+    for chunk in (0, 1):
+        code, faults, report = planted(bundle, calls, untie(chunk))
+        assert code == 1 and fault in faults, report
+    print("PASS a sender chunk without its tie to the hash is caught")
+    rename = lambda circuit: json.loads(json.dumps(circuit).replace("%input_secret_byte_", "%input_lost_byte_"))
+    code, faults, report = planted(bundle, calls, rename)
+    wires = {f"FAIL changed lost_byte_{index}: no value of the source owns this wire" for index in range(32)}
+    assert code == 1, report
+    assert set(faults) == wires | {"FAIL changed secret: no wire of the circuit carries it"}, report
+    print("PASS a private value without a wire is a fault and is never reported as accepted")
+    for name in call["inputs"]:
+        fewer = dict(call, changes=[change for change in call["changes"] if name not in change["names"]])
+        _, faults, _ = planted(bundle, json.dumps([fewer]), lambda circuit: None)
+        assert faults == [f"FAIL changed {name}: no trial gave its wires another valid value"], (name, faults)
+    print("PASS a private value that no trial changes is a fault")
+
+
 def main():
     implied = json.loads(IMPLIED.read_text())
     scratch = ROOT / "build/experiments"
@@ -159,15 +211,17 @@ def main():
     with TemporaryDirectory(dir=scratch) as directory:
         if selected is None or "examples/Owned" in selected:
             owned(directory)
+        if selected is None or "tests/ReplayArguments" in selected:
+            arguments(directory)
         for suite in SUITES if selected is None else selected - {"examples/Owned"}:
             rows = sweep(suite, directory)
             caught = [name for name, faults in rows if faults]
             print(f"{suite}: {len(caught)} of {len(rows)} removed constraints caught")
             for name, faults in rows:
-                reason = faults[0] if faults else implied[suite].get(name, "NOT CAUGHT")
+                reason = faults[0] if faults else implied.get(suite, {}).get(name, "NOT CAUGHT")
                 print(f"  {name}: {reason}")
             missed = {name for name, faults in rows if not faults}
-            wrong += [(suite, name) for name in missed ^ implied[suite].keys()]
+            wrong += [(suite, name) for name in missed ^ implied.get(suite, {}).keys()]
     assert not wrong, wrong
 
 

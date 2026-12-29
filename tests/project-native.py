@@ -86,7 +86,11 @@ end
             (dict(refused, after=dict(price="8")), "state after refusal")]:
         check(HOST, "replay", bundle, calls=[call, changed],
               refusal=f"call 2 Quote.update: {field}")
-    report = check(HOST, "replay", bundle, calls=[dict(call, changes=[])])
+    check(HOST, "replay", bundle, calls=[dict(call, changes=[])],
+          refusal="FAIL changed secret: no trial gave its wires another valid value")
+    other = dict(names=["seen", "secret"], state=None, inputs=dict(seen="9", secret="9"),
+                 before=call["before"], after=dict(price="9"), outputs=dict(quoted="9"), refused=False)
+    report = check(HOST, "replay", bundle, calls=[dict(call, changes=[other])])
     assert "Quote.update: " in report and "refused by the circuit" in report, report
     assert "Quote.verify: NOT CHECKED, no accepted call in the tests" in report, report
     lie = dict(names=["secret"], state=None, inputs=dict(seen="8", secret=SECRET),
