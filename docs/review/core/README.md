@@ -20,10 +20,11 @@ The [comparison test](../../../tests/LedgerInstructionChanges.lean) covers the i
 
 ## Coverage in inventory order
 
-The middle column quotes the [24 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
+The middle column quotes the [25 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
 
 | Function | Promise | Check and limit |
 | --- | --- | --- |
+| entryCircuit | Source checks and the emitted entry use the same resolved circuit. | No check. The comparator and the text pins select nothing from this function. Only its source hash is pinned. |
 | elaborateCompositePathWrite | Append a typed record write or reject a path outside a named record. | elaborateCompositePathWriteText selects record checks and term construction. |
 | Op.fields | Encode the transcript fields of one operation in ledger order. | fieldsBody flattens the groups. Order depends on fieldGroups. |
 | Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers checkpoint 0xff. instructionOrder proves one group per scheduled opcode in order after successful lowerLedger. Only group heads are compared. |
@@ -44,7 +45,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | nativeOperationsJson | Encode operations in plan order with the guard at each matching index. | nativeOperationsBody copies indexed guard selection. |
 | nativePlanJsonChecked | Return the plan JSON only after checking constructor, state and return schemas. | nativePlanJsonCheckedText selects schema checks. |
 | compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, source evaluation, resolution, first directory creation and first file write. |
-| execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index and two increments. The inactive branch return is absent. |
+| execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index and the one increment that the active and inactive branches share. The inactive branch return is absent. |
 | finish | Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds. | finishText selects poison, completion, query and return. Activity count, read count and sealed-state checks are absent. |
 | advance | Resume pending ledger calls until the session yields a private result or an error. | advanceText selects pending, return, resume and failure cleanup. |
 | verify_service_response | Return a size-bounded V4 proof only if the supplied key verifies the statement. | verify_service_responseText selects size, V4, verifier and verification call. |
