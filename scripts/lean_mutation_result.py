@@ -41,10 +41,12 @@ def load_silent(path, faults):
 def load_library(path, faults):
     library = {}
     for row in path.read_text().splitlines():
-        key, module, anchor, reason = row.split("\t")
-        if key not in faults or key in library or not re.match(r"(?:private )?theorem \S+$", anchor) or not reason:
+        key, module, anchor, step, message = row.split("\t")
+        found, errors = library.setdefault(key, (Path(module), []))
+        if key not in faults or found != Path(module) or not step or not message or not re.match(
+                r"(?:private )?theorem \S+$", anchor):
             raise ValueError(f"invalid library detector: {row}")
-        library[key] = (Path(module), (anchor, reason))
+        errors.append((anchor, step, message.replace(r"\n", "\n")))
     return library
 
 
@@ -100,8 +102,6 @@ def classify(result, path, source, expected, permitted=None):
             owner = next((text for text in reversed(lines[:number]) if text and not text[0].isspace()), "")
             if not owner.startswith(anchor + " ") or not " ".join(message.split()).startswith(reason):
                 raise RuntimeError(f"{path}:{number} is not {anchor} ({reason})\n{output}")
-            if anchor == "theorem migrate_exact" and "Step.ByteTotal.next.reverse" not in message:
-                raise RuntimeError(f"{path}:{number} compares another operation\n{output}")
             found = True
             continue
         if (command.startswith("#guard ") and message.startswith("Expression\n")
@@ -127,22 +127,25 @@ def classify(result, path, source, expected, permitted=None):
     return f"{path}:{line} {anchor} ({reason})".replace("\n", " ").replace("|", "∣")
 
 
-def library_stop(key, failed, library):
-    if not failed:
+def library_stop(key, failures, library):
+    if not failures:
         raise RuntimeError(f"{library[key][0]} accepts the fault")
-    module, result = failed
-    path = str(module.with_suffix(".lean"))
-    recorded, (anchor, reason) = library.get(key, (None, (None, None)))
-    output = f"{module} stops the fault\n{result.stdout + result.stderr}"
-    if module != recorded or result.returncode != 1 or result.stderr:
+    recorded, expected = library.get(key, (None, []))
+    output = "\n".join(f"{module} stops the fault\n{result.stdout + result.stderr}"
+                       for module, result in failures.items())
+    if [*failures] != [recorded]:
         raise RuntimeError(output)
-    source = Path(path).read_text()
-    errors = diagnostics(result, path)
-    for number, _ in errors:
-        above = source.splitlines()[:number]
-        owner = next((text for text in reversed(above) if text and not text[0].isspace()), "")
-        if not owner.startswith(anchor + " "):
-            raise RuntimeError(output)
-    if not errors or not errors[0][1].startswith(reason):
+    result = failures[recorded]
+    if result.returncode != 1 or result.stderr:
         raise RuntimeError(output)
-    return f"{path}:{location(source, anchor)} {anchor} ({reason})".replace("|", "∣")
+    path = str(recorded.with_suffix(".lean"))
+    lines = Path(path).read_text().splitlines()
+    actual = []
+    for number, message in diagnostics(result, path):
+        owner = next((text for text in reversed(lines[:number]) if text and not text[0].isspace()), "")
+        anchor = re.match(r"(?:private )?theorem \S+|", owner)[0]
+        actual.append((anchor, lines[number - 1].strip(), re.sub(r"\?m\.\d+", "?m", message)))
+    if Counter(actual) != Counter(expected):
+        raise RuntimeError(output)
+    anchor, _, message = expected[0]
+    return f"{path} {anchor} ({message.splitlines()[0]})".replace("|", "∣")

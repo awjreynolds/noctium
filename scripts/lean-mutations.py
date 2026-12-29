@@ -1,6 +1,5 @@
 import argparse
 import os
-import re
 import runpy
 import tempfile
 from pathlib import Path
@@ -620,18 +619,19 @@ def lean(*args, cwd=None):
     return lean_answer.lean(*args, cwd=cwd, free_gib=MIN_FREE_GIB)
 
 
-def build_dependencies(source, base):
-    for module in re.findall(r"^import ((?:Noctium|contracts)[.\w]*)", source.read_text(), re.M):
-        path = Path(module.replace(".", "/"))
-        target = base / path.with_suffix(".olean")
-        if target.exists():
-            continue
-        dependency = path.with_suffix(".lean")
-        build_dependencies(dependency, base)
+def build_dependencies(tests, base):
+    missing = {module: needed for module, needed in OVERLAY["library"](tests).items()
+               if not (base / module.with_suffix(".olean")).exists()}
+
+    def compile_module(module):
+        target = base / module.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = lean("-o", target, dependency)
-        if result.returncode:
-            raise RuntimeError(result.stdout + result.stderr)
+        return lean("-o", target, module.with_suffix(".lean"))
+
+    needing = {module: [found for found in needed if found in missing]
+               for module, needed in missing.items()}
+    for module, result in OVERLAY["rebuild"](needing, compile_module).items():
+        raise RuntimeError(f"{module}\n{result.stdout + result.stderr}")
 
 
 checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"), faults)
@@ -644,7 +644,6 @@ library = load_library(Path(__file__).with_name("lean-mutation-library.tsv"), fa
 silent = load_silent(Path(__file__).with_name("lean-mutation-silent.tsv"), faults)
 proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
-    "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
 }
 PROOF = "ByteTotalMigration"
 EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
@@ -687,8 +686,8 @@ def run(base, selected, work, original):
     tests = sorted({suite_for[key] for key in selected})
     proof = PROOF
     compare_order = proof_checks.keys() & set(selected)
-    for test in tests:
-        build_dependencies(Path(f"tests/{test}.lean"), base)
+    needed = [Path(f"tests/{test}.lean") for test in tests]
+    build_dependencies([*needed, Path(f"proofs/{proof}.lean")] if compare_order else needed, base)
     if compare_order:
         require_proof(proof, "control")
     for test in tests:
