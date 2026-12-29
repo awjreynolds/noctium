@@ -533,7 +533,7 @@ async function main([project, action, file, ...rest]: string[]) {
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
-      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Key derivation, deployment identity and finality are unchecked.",
+      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Optional key files and historical transactions are unchecked. A deployed report requires a separate finalized comparison during --check.",
       maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
     console.log(summary)

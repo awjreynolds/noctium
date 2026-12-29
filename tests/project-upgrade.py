@@ -49,12 +49,13 @@ def exercise(work):
     run(ROOT, "report", project, "--pack", pack, "--public", "Contract.lean", "Tests.lean", expect=["pack files:"])
     check = ["report", pack, "--check", pack / "report.json"]
     run(ROOT, *check, expect=["Operations, authority and counter match finalized local block"])
-    changed = original.replace("    read cap as maximum", '    assert amount >= uint(1), "positive mint"\n    read cap as maximum')
-    changed = changed.replace("    member balances[sender]", '    assert amount >= uint(1), "positive transfer"\n    member balances[sender]')
+    changed = original.replace("    read cap as maximum", '    assert boolNot(eq(amount, uint(0))), "positive mint"\n    read cap as maximum')
+    changed = changed.replace("    member balances[sender]", '    assert boolNot(eq(amount, uint(0))), "positive transfer"\n    member balances[sender]')
     source.write_text(changed)
     run(project, "upgrade", *OWNER, expect=["mint ", "transfer ", "at counter 1", 'balances [["7","100"]]'])
     run(ROOT, *check, expect=["Operations changed outside this revision"], refusal=True)
     move = {"sender": "7", "recipient": "8", "amount": "35", "sequence": "2"}
+    run(project, "call", "transfer", inputs={**move, "amount": "0"}, expect=["positive transfer"], refusal=True)
     run(project, "call", "transfer", inputs=move, expect=['balances [["7","65"],["8","35"]]'])
     source.write_text(original)
     run(project, "upgrade", *OWNER, expect=["at counter 2", 'balances [["7","65"],["8","35"]]'])
