@@ -922,8 +922,9 @@ impl Trial<'_> {
         ensure!(!name.is_empty(), "change without a changed value");
         let state = replay_state(plan, &change.before)?;
         let assignment = self.with_inputs(change, &inputs)?;
-        let source = self.call.execution(plan, &change.inputs, &state).ok();
+        let mut source = None;
         if change.refused == Some(false) {
+            source = self.call.execution(plan, &change.inputs, &state).ok();
             let call = change.source_call(self.call);
             if let Err(error) = replay(&call, plan, self.circuit) {
                 self.fault(&name, &format!("differs from the source call in {error}"));
