@@ -32,10 +32,21 @@ def kept_jobs():
     """Read each contract that once failed, with its calls."""
     jobs = []
     for path in sorted(KEPT.glob("*.lean")):
-        calls = json.loads(path.with_suffix(".json").read_text())
+        kept = json.loads(path.with_suffix(".json").read_text())
         text = path.read_text().split(HEADER, 1)[1]
-        jobs.append({"name": path.stem, "source": text, "calls": calls})
+        jobs.append({"name": path.stem, "source": text, "calls": kept["calls"]})
     return jobs
+
+
+def kept_faults(results):
+    """Return each kept contract whose own planted fault is no longer found."""
+    missed = []
+    for result in results:
+        path = KEPT / f"{result['name']}.json"
+        fault = json.loads(path.read_text())["fault"] if path.exists() else None
+        if fault and random.found_after(fault, [result])[0] is None:
+            missed.append(f"{result['name']} no longer shows the planted fault {fault}")
+    return missed
 
 
 def total(results, key):
@@ -106,13 +117,14 @@ def summary(results, forms):
     return report
 
 
-def save_short(env, result, folder, workers):
+def save_short(env, result, folder, args):
     """Shrink one failure and write its text and calls."""
-    choices = random.shrink(env, result, workers)
+    choices = random.shrink(env, result, args.jobs, fault=args.fault)
     [short] = random.run_jobs(
         env,
         [{"name": "short", "choices": choices, "seed": result.get("seed", 0)}],
         keep=("differ", "backend", "frontend", "crash", "harness"),
+        fault=args.fault,
     )
     if "folder" not in short:
         raise SystemExit(f"{result['name']} does not fail again: {short}")
@@ -138,7 +150,9 @@ def save_short(env, result, folder, workers):
                     ),
                 ]
     kept = [{key: call[key] for key in ("operation", "inputs", "before")} for call in calls]
-    (folder / f"{result['name']}.json").write_text(json.dumps(kept, indent=1) + "\n")
+    (folder / f"{result['name']}.json").write_text(
+        json.dumps({"fault": args.fault, "calls": kept}, indent=1) + "\n"
+    )
     print(f"{result['name']}: {random.failure(result)}\n  {len(choices)} choices\n{text}")
     print("\n".join(short.get("messages", [])))
 
@@ -217,6 +231,7 @@ def options():
     parser.add_argument(
         "--ignore", action="append", default=[], help="a failure kind that is known"
     )
+    parser.add_argument("--fault", choices=random_faults.FAULTS, help="plant one fault")
     parser.add_argument("--faults", action="store_true", help="also plant each known fault")
     parser.add_argument("--shrink", type=Path, help="folder for the short form of each failure")
     parser.add_argument("--report", type=Path, help="write the counts and each failure")
@@ -239,7 +254,9 @@ def main():
         jobs = [{"name": f"r{seed}", "seed": seed} for seed in range(1, expected["seeds"] + 1)]
         jobs += kept_jobs()
     planting = args.faults or not args.count
-    results = random.run_jobs(env, jobs, args.jobs, keep=("agree",) if planting else ())
+    results = random.run_jobs(
+        env, jobs, args.jobs, keep=("agree",) if planting else (), fault=args.fault
+    )
     report = summary(results, random.inventory(env))
     failed = [result for result in results if random.failure(result)]
     if args.report:
@@ -249,13 +266,14 @@ def main():
         for result in failed:
             if random.failure(result) not in seen and "choices" in result:
                 seen.add(random.failure(result))
-                save_short(env, result, args.shrink, args.jobs)
+                save_short(env, result, args.shrink, args)
     wrong = verdict(report, expected) if not args.count else list(report["failures"])
     if planting:
         wrong += [
             f"the planted fault {fault} was never found"
             for fault in plant_faults(results, args.jobs)
         ]
+        wrong += kept_faults(results)
         random.clear(results)
     for line in wrong:
         print(f"FAIL {line}")

@@ -79,7 +79,7 @@ Changed values, as a dishonest prover could send them:
 
 class Shrinking(unittest.TestCase):
     def test_finds_the_smallest_choices_that_still_fail(self):
-        def run_jobs(env, jobs, workers, size):
+        def run_jobs(env, jobs, workers, size, fault):
             return [
                 {
                     "stage": "judge",
@@ -102,7 +102,7 @@ class Shrinking(unittest.TestCase):
             self.assertEqual(random.shrink({}, start), [3, 7])
 
     def test_other_failures_are_no_progress(self):
-        def run_jobs(env, jobs, workers, size):
+        def run_jobs(env, jobs, workers, size, fault):
             return [
                 {"stage": "judge", "choices": job["choices"], "kind": "state", "verdict": "differ"}
                 for job in jobs

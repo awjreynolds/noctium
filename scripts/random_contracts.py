@@ -315,8 +315,11 @@ def products(artifacts):
     return dict(instructions), dict(operations)
 
 
-def run_jobs(env, jobs, workers=4, size=25, keep=()):
-    """Compile and judge the jobs in order. Folders of verdicts outside keep are removed."""
+def run_jobs(env, jobs, workers=4, size=25, keep=(), fault=None):
+    """Compile and judge the jobs in order, with a planted fault when one is named.
+
+    Folders of verdicts outside keep are removed.
+    """
     WORK.mkdir(parents=True, exist_ok=True)
     scratch = Path(mkdtemp(prefix="run-", dir=WORK))
 
@@ -326,6 +329,8 @@ def run_jobs(env, jobs, workers=4, size=25, keep=()):
         for result in results:
             place = directory / result["name"]
             if result["stage"] == "judge":
+                if fault:
+                    random_faults.plant(fault, place / "artifacts")
                 judge(result, place)
             if result.get("verdict", result["stage"]) not in keep:
                 shutil.rmtree(place, ignore_errors=True)
@@ -380,7 +385,7 @@ def shorter(choices, width):
     return found
 
 
-def shrink(env, result, workers=4, seconds=60):
+def shrink(env, result, workers=4, seconds=60, fault=None):
     """Return the shortest choices found in this time that still fail in the same way."""
     wanted = failure(result)
     best = list(result["choices"])
@@ -399,7 +404,7 @@ def shrink(env, result, workers=4, seconds=60):
             {"name": f"s{index}", "choices": one, "seed": result.get("seed", 0)}
             for index, one in enumerate(candidates)
         ]
-        answers = run_jobs(env, jobs, workers, size=max(len(jobs) // workers, 1))
+        answers = run_jobs(env, jobs, workers, size=max(len(jobs) // workers, 1), fault=fault)
         good = [answer["choices"] for answer in answers if failure(answer) == wanted]
         if good:
             best = min(good, key=lambda one: (len(one), one))
