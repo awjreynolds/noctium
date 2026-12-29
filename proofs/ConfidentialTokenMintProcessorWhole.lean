@@ -309,8 +309,10 @@ def runProjectionControls (zkirPath : System.FilePath) : IO Unit := do
   unless offAfter.groups == [[zero, zero]] && offAfter.skips == [some 2] &&
       offAfter.activeTape == [scalar 7] do
     throw (IO.userError "inactive scalar Impact padding or skip changed")
-  if offAfter.skips == [none] then
-    throw (IO.userError "changed inactive scalar skip accepted")
+  let .some onAfter := step offBefore (.scalar (.impact (.immediate one) [.immediate (scalar 7)]))
+    | throw (IO.userError "active scalar Impact rejected its own field")
+  unless onAfter.groups == [[scalar 7]] && onAfter.skips == [none] && onAfter.activeTape.isEmpty do
+    throw (IO.userError "active scalar Impact kept the inactive skip")
   if (step offBefore (.scalar (.impact (.immediate (scalar 2))
       [.immediate one]))).isSome then
     throw (IO.userError "non-Boolean scalar Impact guard accepted")

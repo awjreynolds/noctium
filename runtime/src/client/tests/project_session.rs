@@ -10,11 +10,18 @@ use std::{
     thread, time::Duration,
 };
 
+mod writer;
+
+mod upgrade;
+use upgrade::maintenance;
+
 const INVALID_NETWORK: &str =
     "Invalid noctium.networks.json. Expected only the pinned local network.";
 const BAD_JOURNAL: &str = "Project journal unavailable or inconsistent.";
 const USAGE: &str = "Expected node start|stop|status, deploy [--new] --authority ..., preview <operation>, call <operation> or read.";
 const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
+const OWNED: &[&str] = &["deploy", "--authority", "1", "dev-owner"];
+const UPGRADE: &[&str] = &["upgrade", "--authority", "1", "dev-owner"];
 const CALL: &[&str] = &["call", "claim"];
 const READ: &[&str] = &["read"];
 const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
@@ -28,13 +35,13 @@ impl Project {
             std::env::temp_dir().join(format!("noctium-session-{:032x}", rand::random::<u128>()));
         fs::create_dir(&path).unwrap();
         fs::write(path.join("Contract.lean"), "first").unwrap();
-        Self(path)
+        Self(fs::canonicalize(path).unwrap())
     }
     fn run<'a>(&self, args: &[&str], chain: &'a Fixture) -> std::result::Result<View, &'a str> {
         block_on(session::run(
             &self.0,
             &self.0.join("journal"),
-            &"d".repeat(64),
+            &chain.bundle(),
             args,
             chain,
         ))
@@ -86,12 +93,36 @@ impl Drop for Project {
     }
 }
 
+struct Retention {
+    directory: PathBuf,
+    source: PathBuf,
+    bundles: crate::artifacts::ContractBundleSet,
+}
+
+impl Retention {
+    fn new(root: &std::path::Path, source: PathBuf) -> Self {
+        let pin = crate::artifacts::digest(&fs::read(source.join("manifest.json")).unwrap());
+        let bundle = crate::artifacts::verify(&source, Some(&pin)).unwrap();
+        let bundles = crate::artifacts::ContractBundleSet::new(vec![bundle]).unwrap();
+        Self {
+            directory: root.join("journal"),
+            source,
+            bundles,
+        }
+    }
+}
+
 struct Fixture {
+    retention: Option<Retention>,
     inner: FakeChain,
     network: Network,
     initial_value: &'static str,
     submissions: Cell<usize>,
+    prepared_id: RefCell<String>,
     approvals: Cell<usize>,
+    counter: Cell<u32>,
+    prepared_address: Cell<String>,
+    approved_transaction: Cell<String>,
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
@@ -106,16 +137,27 @@ struct Fixture {
     while_open: Option<Box<dyn Fn()>>,
 }
 impl Fixture {
+    fn bundle(&self) -> String {
+        self.retention
+            .as_ref()
+            .map(|saved| saved.bundles.identity().to_owned())
+            .unwrap_or_else(|| "d".repeat(64))
+    }
     fn new() -> Self {
         let inner = FakeChain::new();
         let network = Network::default();
         inner.identity.borrow_mut().genesis = network.genesis.clone();
         Self {
+            retention: None,
             inner,
             network,
             initial_value: "11",
             submissions: Cell::new(0),
+            prepared_id: RefCell::default(),
             approvals: Cell::new(0),
+            counter: Cell::new(0),
+            prepared_address: Cell::default(),
+            approved_transaction: Cell::default(),
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
@@ -147,6 +189,18 @@ impl ChainAdapter for Fixture {
             self.approvals.get() > self.inner.sent.borrow().len(),
             "submission without fresh approval"
         );
+        if let Some(saved) = &self.retention {
+            crate::localnet::live_project::load_retained(
+                &saved.directory,
+                saved.bundles.identity(),
+            )
+            .unwrap();
+            fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(saved.directory.join(saved.bundles.identity()))
+                .unwrap();
+        }
         let result = self.inner.submit(tx).await;
         if self.lose_reply {
             unsafe { libc::raise(libc::SIGKILL) };
@@ -215,10 +269,27 @@ impl ProjectAdapter for Fixture {
         Ok(crate::artifacts::digest(self.source.get().as_bytes()))
     }
     fn retain(&self, directory: &std::path::Path) -> session::Result<()> {
+        if let Some(saved) = &self.retention {
+            crate::localnet::live_project::save_retained(
+                directory,
+                &saved.bundles,
+                &[("call".into(), saved.source.clone())],
+            )?;
+            if std::env::var("NOCTIUM_SESSION_TEST").as_deref() == Ok("retention:published") {
+                unsafe { libc::raise(libc::SIGKILL) };
+            }
+            return Ok(());
+        }
         fs::write(directory.join("retained"), self.source.get())
             .map_err(|_| "Cannot save the contract bundle. Nothing sent.")
     }
-    fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
+    fn public_state(&self, deployment: &Deployment) -> session::Result<Vec<u8>> {
+        if let Some(saved) = &self.retention {
+            crate::localnet::live_project::load_retained(
+                &saved.directory,
+                &deployment.revisions.last().unwrap().bundle,
+            )?;
+        }
         Ok(vec![self.height.get() as u8])
     }
     async fn prepare(
@@ -241,7 +312,16 @@ impl ProjectAdapter for Fixture {
         if self.advance {
             self.height.set(self.height.get() + 1);
         }
-        let (mut tx, name, value) = if let Command::Call(_) = command {
+        let (mut tx, name, value) = if command == &Command::Upgrade {
+            let deployment = deployment.unwrap();
+            let prior = &deployment.revisions.last().unwrap().authority;
+            self.counter.set(prior.counter + 1);
+            (
+                maintenance(deployment, self.height.get()),
+                if prior.counter == 0 { 'e' } else { 'f' },
+                "12",
+            )
+        } else if let Command::Call(_) = command {
             let address = if self.wrong_address {
                 Default::default()
             } else {
@@ -295,20 +375,32 @@ impl ProjectAdapter for Fixture {
         };
         tx.data.policy.genesis = self.network.genesis.clone();
         tx.data.after_height = self.height.get();
-        let mut runtime = runtime_at(
+        self.prepared_address.set(tx.contract_address().to_owned());
+        let mut runtime = runtime_for_entrypoint(
             name,
             tx.contract_address(),
+            if command == &Command::Upgrade {
+                "__noctium_maintenance"
+            } else {
+                "claim"
+            },
             value,
             &journal.revision("test").unwrap(),
         );
+        assert_ne!(tx.transaction_id(), tx.intent_id());
+        self.prepared_id.replace(tx.transaction_id().to_owned());
         let attempt =
             SubmissionAttempt::new(tx, &name.to_string().repeat(64), &mut runtime).unwrap();
         Ok((attempt, runtime))
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
         assert_eq!(quote.account, "dev-genesis");
-        assert_eq!(quote.authority.counter, 0);
+        assert_eq!(quote.authority.counter, self.counter.get());
+        assert_eq!(quote.address, self.prepared_address.take());
+        assert_eq!(quote.source, self.source().unwrap());
         assert!(canonical_hash(quote.transaction));
+        assert_eq!(quote.transaction, self.prepared_id.borrow().as_str());
+        self.approved_transaction.set(quote.transaction.to_owned());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
         if let Some(action) = &self.while_open {
@@ -504,8 +596,11 @@ fn unanswered_call_blocks_writers_until_read_settles_once() {
     chain.inner.unaccepted.set(None);
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    let approved = chain.approved_transaction.take();
     for _ in 0..2 {
-        p.run(READ, &chain).unwrap();
+        let view = p.run(READ, &chain).unwrap();
+        assert_eq!(view.latest_transaction, approved);
+        assert_ne!(view.latest_transaction, view.deployment.transaction);
     }
     assert_eq!(chain.inner.sent.borrow().len(), 2);
     assert_eq!(p.journal().revision("test").unwrap(), "r2");
@@ -523,6 +618,16 @@ fn child_process() {
         chain.preparations.set(1);
         session::STOP_AFTER_RENAME.set(n.parse().unwrap());
         NEW
+    } else if kind == "retention" {
+        chain.retention = Some(Retention::new(
+            &std::env::current_dir().unwrap(),
+            std::env::var_os("NOCTIUM_TEST_BUNDLE").unwrap().into(),
+        ));
+        chain.height.set(22);
+        UPGRADE
+    } else if kind == "upgrade" {
+        chain.height.set(22);
+        UPGRADE
     } else if kind == "call" {
         chain.height.set(22);
         CALL
@@ -531,16 +636,18 @@ fn child_process() {
     };
     chain.wait = kind == "hold";
     chain.lose_reply = n == "lost";
-    session::KILL_AFTER.set(if chain.lose_reply || kind == "replace" {
-        0
-    } else {
-        n.parse().unwrap()
-    });
+    session::KILL_AFTER.set(
+        if chain.lose_reply || kind == "replace" || matches!(n, "copy" | "published") {
+            0
+        } else {
+            n.parse().unwrap()
+        },
+    );
     let root = std::env::current_dir().unwrap();
     block_on(session::run(
         &root,
         &root.join("journal"),
-        &"d".repeat(64),
+        &chain.bundle(),
         args,
         &chain,
     ))
@@ -548,117 +655,14 @@ fn child_process() {
 }
 
 #[test]
-fn two_processes_share_one_project_writer() {
-    let p = Project::new();
-    let mut writer = p.held_by_another_process();
-    let chain = Fixture::new();
-    fs::write(p.0.join("release"), []).unwrap();
-    assert!(writer.wait().unwrap().success());
-    chain.height.set(22);
-    p.run(READ, &chain).unwrap();
-}
-
-#[test]
-fn a_killed_project_writer_leaves_the_project_free() {
-    let p = Project::new();
-    let mut writer = p.held_by_another_process();
-    writer.kill().unwrap();
-    assert_eq!(writer.wait().unwrap().signal(), Some(libc::SIGKILL));
-    p.run(DEPLOY, &Fixture::new()).unwrap();
-}
-
-#[test]
-fn one_process_has_one_writer_per_project() {
-    let p = Project::new();
-    let other = Project::new();
-    let (root, free) = (p.0.clone(), other.0.clone());
-    let refusals = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&refusals);
-    let mut chain = Fixture::new();
-    chain.while_open = Some(Box::new(move || {
-        let second = |project: PathBuf| {
-            thread::spawn(move || {
-                let session = project.join("journal");
-                block_on(session::audit_record(&session)).err()
-            })
-            .join()
-            .unwrap()
-        };
-        seen.borrow_mut()
-            .extend([second(root.clone()), second(free.clone())]);
-    }));
-    p.run(DEPLOY, &chain).unwrap();
-    assert_eq!(*refusals.borrow(), [Some(BUSY), None]);
-    assert!(block_on(session::audit_record(&p.0.join("journal"))).is_ok());
-}
-
-#[test]
-fn a_project_stays_busy_while_its_session_directory_is_replaced() {
-    let p = Project::new();
-    let root = p.0.clone();
-    let refusal = Rc::new(Cell::new(None));
-    let seen = Rc::clone(&refusal);
-    let mut chain = Fixture::new();
-    chain.while_open = Some(Box::new(move || {
-        let (session, moved) = (root.join("journal"), root.join("moved"));
-        fs::rename(&session, &moved).unwrap();
-        let second = session.clone();
-        let refused = thread::spawn(move || block_on(session::audit_record(&second)).err());
-        seen.set(refused.join().unwrap());
-        fs::rename(&moved, &session).unwrap();
-    }));
-    p.run(DEPLOY, &chain).unwrap();
-    assert_eq!(refusal.get(), Some(BUSY));
-}
-
-#[test]
-fn an_open_project_refuses_a_journal_without_the_project_lock() {
-    let p = Project::new();
-    let journal = p.0.join("journal");
-    let refusals = Rc::new(Cell::new(0));
-    let seen = Rc::clone(&refusals);
-    let mut chain = Fixture::new();
-    chain.while_open = Some(Box::new(move || {
-        let journal = journal.clone();
-        let refused = thread::spawn(move || {
-            let store = DirectoryJournal::new(&journal, Duration::from_secs(1)).unwrap();
-            let tx = bound();
-            let mut host = runtime('c', tx.contract_address(), "14");
-            let attempt = SubmissionAttempt::new(tx, &"c".repeat(64), &mut host).unwrap();
-            matches!(
-                block_on(store.persist(attempt.record(), None)),
-                Err(HostFailure)
-            )
-        });
-        assert!(refused.join().unwrap());
-        seen.set(seen.get() + 1);
-    }));
-    p.run(DEPLOY, &chain).unwrap();
-    assert_eq!(refusals.get(), 1);
-}
-
-#[test]
-fn a_child_forked_while_a_project_is_open_does_not_keep_it_busy() {
-    let p = Project::new();
-    let child = Rc::new(RefCell::new(None));
-    let forked = Rc::clone(&child);
-    let mut chain = Fixture::new();
-    chain.while_open = Some(Box::new(move || {
-        *forked.borrow_mut() = Some(ForkedChild::before_exec());
-    }));
-    p.run(DEPLOY, &chain).unwrap();
-    chain.height.set(22);
-    assert_eq!(p.run(READ, &chain).err(), None);
-    child.take().unwrap().finish();
-}
-
-#[test]
 fn kill_after_each_sync_then_recover_without_dispatch() {
-    for kind in ["deploy", "call"] {
+    for kind in ["deploy", "call", "upgrade"] {
         for n in 1..=9 {
             let p = Project::new();
             let chain = Fixture::new();
-            if kind == "call" {
+            if kind == "upgrade" {
+                p.run(OWNED, &chain).unwrap();
+            } else if kind == "call" {
                 p.run(DEPLOY, &chain).unwrap();
             }
             let status = p.child(&format!("{kind}:{n}")).output().unwrap().status;
@@ -667,8 +671,8 @@ fn kill_after_each_sync_then_recover_without_dispatch() {
             } else {
                 assert_eq!(status.signal(), Some(libc::SIGKILL), "{kind} {n}");
             }
-            let prior = usize::from(kind == "call");
-            chain.height.set(if kind == "call" { 24 } else { 22 });
+            let prior = usize::from(kind != "deploy");
+            chain.height.set(if kind != "deploy" { 24 } else { 22 });
             if n == 1 {
                 assert_eq!(
                     p.run(READ, &chain).err(),
@@ -688,6 +692,10 @@ fn kill_after_each_sync_then_recover_without_dispatch() {
                 p.journal().revision("test").unwrap(),
                 format!("r{}", prior + usize::from(n > 2))
             );
+            if kind == "upgrade" {
+                let view = p.run(READ, &chain).unwrap();
+                assert_eq!(view.deployment.revisions.len(), 1 + usize::from(n > 2));
+            }
             assert_eq!(chain.inner.sent.borrow().len(), prior);
         }
     }
@@ -884,7 +892,7 @@ fn rejected_deployment_does_not_pin_a_build_forever() {
 fn full_journal_still_reads_but_never_prepares() {
     let p = Project::new();
     let chain = Fixture::new();
-    p.run(DEPLOY, &chain).unwrap();
+    p.run(OWNED, &chain).unwrap();
     let path = p.0.join("journal/state.json");
     let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let entry = saved["attempts"]["a".repeat(64)].clone();
@@ -892,10 +900,12 @@ fn full_journal_still_reads_but_never_prepares() {
         saved["attempts"][format!("{i:064x}")] = entry.clone();
     }
     fs::write(path, saved.to_string()).unwrap();
-    assert_eq!(
-        p.run(CALL, &chain).err(),
-        Some("Journal full. No transaction prepared. Preserve this session.")
-    );
+    for command in [CALL, UPGRADE] {
+        assert_eq!(
+            p.run(command, &chain).err(),
+            Some("Journal full. No transaction prepared. Preserve this session.")
+        );
+    }
     assert_eq!(chain.preparations.get(), 1);
     p.run(READ, &chain).unwrap();
 }

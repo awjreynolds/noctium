@@ -10,6 +10,9 @@ export interface Authority {
 }
 
 export interface Quote {
+  readonly address: string
+  readonly source: string
+  readonly changes: readonly { operation: string, priorVerifierSha256: string, nextVerifierSha256: string }[] | null
   readonly account: "dev-genesis"
   readonly authority: Authority
   readonly transaction: string
@@ -21,8 +24,10 @@ export type Scalar = string | boolean | { readonly kind: string, readonly values
 
 export interface ProjectView<State = Readonly<Record<string, Scalar | readonly (readonly [Scalar, Scalar | null])[]>>> {
   readonly address: string
+  readonly source: string
   readonly authority: Authority
   readonly transaction: string
+  readonly latestTransaction: string
   readonly deployed: Anchor
   readonly latest: Anchor
   readonly finalized: Anchor
@@ -43,6 +48,8 @@ export interface DeployOptions extends CallOptions {
 
 export interface Project<State> {
   deploy(options: DeployOptions): Promise<ProjectView<State>>
+  upgrade(options: Pick<DeployOptions, "authority" | "bundles" | "approve">): Promise<ProjectView<State>>
+  verifyReport(address: string, authority: Authority, bundles: DeployOptions["bundles"]): Promise<Anchor>
   call(operation: string, options: CallOptions): Promise<ProjectView<State>>
   preview(operation: string, options?: Pick<CallOptions, "inputs">): Promise<{
     readonly height: string

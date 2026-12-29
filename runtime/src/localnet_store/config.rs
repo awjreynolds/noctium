@@ -121,8 +121,29 @@ impl Authority {
         })
     }
 
-    fn parse(words: &[&str]) -> Result<Self> {
+    pub(super) fn owner() -> base_crypto::schnorr::SigningKey {
         use rand::SeedableRng;
+        base_crypto::schnorr::SigningKey::sample(&mut rand::rngs::StdRng::seed_from_u64(191))
+    }
+
+    pub(super) fn successor(&self) -> Result<Self> {
+        if self.committee.is_empty() {
+            return Err("Locked. Nobody can change this contract. Use deploy --new.");
+        }
+        let mut next = Self::parse(&["1", "dev-owner"])?;
+        if self.threshold != next.threshold || self.committee != next.committee {
+            return Err(
+                "The development key is not the owner. Use the recorded owner or deploy --new.",
+            );
+        }
+        next.counter = self
+            .counter
+            .checked_add(1)
+            .ok_or("Counter exhausted. Use deploy --new.")?;
+        Ok(next)
+    }
+
+    fn parse(words: &[&str]) -> Result<Self> {
         let [first, keys @ ..] = words else {
             return Err(INVALID_AUTHORITY);
         };
@@ -140,8 +161,7 @@ impl Authority {
         let mut committee = Vec::new();
         for key in keys {
             if *key == "dev-owner" {
-                let mut rng = rand::rngs::StdRng::seed_from_u64(191);
-                let public = base_crypto::schnorr::SigningKey::sample(&mut rng).verifying_key();
+                let public = Self::owner().verifying_key();
                 let mut bytes = Vec::new();
                 serialize::Serializable::serialize(&public, &mut bytes)
                     .map_err(|_| INVALID_AUTHORITY)?;
@@ -166,6 +186,7 @@ pub enum Command {
     Stop,
     Status,
     Deploy { authority: Authority, new: bool },
+    Upgrade,
     Call(String),
     Preview(String),
     Read,
@@ -188,6 +209,10 @@ impl Command {
                     new,
                 })
             }
+            ["upgrade", "--authority", "1", "dev-owner"] => Ok(Self::Upgrade),
+            ["upgrade", ..] => Err(
+                "Use upgrade --authority 1 dev-owner. Handovers and locking require a new deployment.",
+            ),
             ["read"] => Ok(Self::Read),
             ["preview", op] if valid_operation(op) => Ok(Self::Preview((*op).into())),
             ["call", op] if valid_operation(op) => Ok(Self::Call((*op).into())),

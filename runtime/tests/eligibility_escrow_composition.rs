@@ -198,34 +198,47 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         vault_error.to_string(),
         "native circuit assertion or preimage check failed"
     );
-    let second_pair = assemble_checked_calls(
-        &[
-            CheckedNativeCall {
-                execution: &vault_replay,
-                circuit: &vault_circuit,
-                initial_context: QueryContext::new(vault_post.clone(), vault),
-                entry_point: EntryPointBuf(b"release".to_vec()),
-                communication_commitment_rand: Fr::from(53u64),
-            },
-            CheckedNativeCall {
-                execution: &registry_replay,
-                circuit: &registry_circuit,
-                initial_context: QueryContext::new(registry_post.clone(), registry),
-                entry_point: EntryPointBuf(b"authorize".to_vec()),
-                communication_commitment_rand: Fr::from(11u64),
-            },
-        ],
-        &INITIAL_PARAMETERS,
-        1_800_000_000,
-        &mut OsRng,
-    );
-    let second_error = match second_pair {
-        Err(error) => error,
-        Ok(_) => panic!("second checked registry/vault intent accepted"),
-    };
-    // Assembly checks the vault's bound relation before constructing its offer.
-    // Require the same rejection as the standalone vault replay above.
-    assert_eq!(second_error.to_string(), vault_error.to_string());
+    for (replay_vault, replay_registry, selector, expected) in [
+        (true, true, "authorize", &vault_error),
+        (true, false, "wrong", &vault_error),
+        (true, false, "authorize", &vault_error),
+        (false, true, "authorize", &registry_error),
+    ] {
+        let (parent, parent_state) = if replay_vault {
+            (&vault_replay, &vault_post)
+        } else {
+            (&vault_execution, &vault_initial)
+        };
+        let (child, child_state) = if replay_registry {
+            (&registry_replay, &registry_post)
+        } else {
+            (&registry_execution, &registry_initial)
+        };
+        let error = assemble_checked_calls(
+            &[
+                CheckedNativeCall {
+                    execution: parent,
+                    circuit: &vault_circuit,
+                    initial_context: QueryContext::new(parent_state.clone(), vault),
+                    entry_point: EntryPointBuf(b"release".to_vec()),
+                    communication_commitment_rand: Fr::from(53u64),
+                },
+                CheckedNativeCall {
+                    execution: child,
+                    circuit: &registry_circuit,
+                    initial_context: QueryContext::new(child_state.clone(), registry),
+                    entry_point: EntryPointBuf(selector.as_bytes().to_vec()),
+                    communication_commitment_rand: Fr::from(11u64),
+                },
+            ],
+            &INITIAL_PARAMETERS,
+            1_800_000_000,
+            &mut OsRng,
+        )
+        .err()
+        .expect("replayed pair accepted");
+        assert_eq!(error.to_string(), expected.to_string());
+    }
 
     // Compile the same source with only its credited write removed. Both
     // changed native artifacts have their own fixed digests.

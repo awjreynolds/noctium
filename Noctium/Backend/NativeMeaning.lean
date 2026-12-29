@@ -234,29 +234,6 @@ def conditionalSwapHash? : List Term → Option Term
     else none
   | _ => none
 
-theorem conditionalSwapHash_shape (terms : List Term) (result : Term)
-    (recognized : conditionalSwapHash? terms = some result) :
-    ∃ condition left right,
-      terms = [.select condition left right, .select condition right left] ∧
-        result = .unary "transient_hash_conditional_swap" (.select condition left right) := by
-  unfold conditionalSwapHash? at recognized
-  split at recognized
-  next condition left right otherCondition otherLeft otherRight =>
-    split at recognized
-    next mirrored =>
-      have comparisons : ((condition == otherCondition) = true ∧ (left == otherRight) = true) ∧
-          (right == otherLeft) = true := by simpa only [Bool.and_eq_true] using mirrored
-      have conditionEq : condition = otherCondition := eq_of_beq comparisons.1.1
-      have leftEq : left = otherRight := eq_of_beq comparisons.1.2
-      have rightEq : right = otherLeft := eq_of_beq comparisons.2
-      cases conditionEq
-      cases leftEq
-      cases rightEq
-      cases recognized
-      exact ⟨condition, left, right, rfl, rfl⟩
-    next => contradiction
-  next => contradiction
-
 abbrev AliasEnvironment := List (String × Term)
 
 structure Normalized where

@@ -571,9 +571,13 @@ fn preview_reports_only_changed_public_fields_or_the_assertion() {
 
 #[test]
 fn preview_self_mint_changes_only_the_token_balance() {
+    use super::coins::{balance_changes, project_coins};
     use base_crypto::hash::HashOutput;
-    use coin_structure::contract::ContractAddress;
-    use onchain_runtime::context::Effects;
+    use coin_structure::{
+        coin::{PublicAddress, TokenType},
+        contract::ContractAddress,
+    };
+    use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, Effects};
     let address = ContractAddress(HashOutput([2; 32]));
     let domain = HashOutput([1; 32]);
     let color = address.custom_unshielded_token_type(domain);
@@ -611,12 +615,13 @@ fn preview_self_mint_changes_only_the_token_balance() {
 
 #[test]
 fn project_coins_require_external_funding_only_for_uncovered_effects() {
+    use super::coins::project_coins;
     use base_crypto::hash::HashOutput;
     use coin_structure::{
-        coin::{Commitment, Nullifier},
+        coin::{Commitment, Nullifier, PublicAddress, TokenType},
         contract::ContractAddress,
     };
-    use onchain_runtime::context::Effects;
+    use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, Effects};
     let address = ContractAddress(HashOutput([2; 32]));
     let domain = HashOutput([1; 32]);
     let token = TokenType::Unshielded(address.custom_unshielded_token_type(domain));
@@ -653,7 +658,7 @@ fn project_coins_require_external_funding_only_for_uncovered_effects() {
             check(Some(effects), Some(&debit)),
             check(Some(&debit), Some(effects)),
         ] {
-            let Err(Refusal::Coins(reason)) = result else {
+            let Err(reason) = result else {
                 panic!("missing coin refusal")
             };
             assert!(reason.contains("cannot supply"));
@@ -681,4 +686,58 @@ fn preview_waits_for_current_time_without_attaching_a_seed() {
         assert_eq!(result, Err("old block".into()));
         assert_eq!(attached, matches!(command, Command::Call(_)));
     }
+}
+
+#[test]
+fn approval_names_the_bound_address_separately_from_the_transaction() {
+    let authority = project_session::Authority {
+        threshold: 1,
+        committee: Vec::new(),
+        counter: 0,
+    };
+    let quote = public_quote(
+        Quote {
+            address: &"a".repeat(64),
+            source: &"c".repeat(64),
+            account: "dev-genesis",
+            authority: &authority,
+            transaction: &"b".repeat(64),
+            dust: 1,
+            cap: 2,
+        },
+        None,
+    );
+    assert_eq!(quote["address"], "a".repeat(64));
+    assert_eq!(quote["source"], "c".repeat(64));
+    assert_eq!(quote["transaction"], "b".repeat(64));
+}
+
+#[test]
+fn project_upgrade_refuses_added_removed_or_private_fields() {
+    let make = |names: &[(&str, usize)]| {
+        let fixture = Fixture::new();
+        fixture.assemble_with_conditions(names);
+        Contract::new(
+            ContractBundleSet::new(names.iter().map(|(n, _)| fixture.verified(n)).collect())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    let one = make(&[("a", 1)]);
+    let two = make(&[("a", 1), ("b", 1)]);
+    assert!(compatible(&one, &two).unwrap_err().contains("b added"));
+    assert!(compatible(&two, &one).unwrap_err().contains("b removed"));
+    let mut changed = make(&[("a", 2)]);
+    compatible(&one, &changed).unwrap();
+    changed.operations.get_mut("a").unwrap().control = Some(
+        json!({"witnesses":[],"functions":[{"body":[{"tag":"stage","capability":"Test",
+            "key":"noctium/Test/x","type":"UInt"}]}]}),
+    );
+    assert_eq!(
+        compatible(&one, &changed),
+        Err(
+            "Private names or types changed. Restore the private declarations or use deploy --new."
+                .into()
+        )
+    );
 }

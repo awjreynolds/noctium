@@ -52,7 +52,7 @@ jobs:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules,divided_folders,families}.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,operation_defaults,source_size,lean_coupling,internal_modules,divided_folders,families}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi
@@ -68,11 +68,11 @@ jobs:
           python3 -B tests/test_proving_parameters.py
       - name: Check cross-script references
         run: python3 -B tests/test_script_borrowed_names.py
-      - name: Check that every Lean refusal test names its message
+      - name: Check Lean refusal tests
         run: |
           python3 -B tests/test_refusal_guards.py
           python3 -B scripts/check-refusal-guards.py
-      - name: Check that no new Rust refusal test accepts any error
+      - name: Check Rust refusal tests
         run: |
           python3 -B tests/test_bare_refusals.py
           python3 -B tests/test_foundation_record_refusals.py
@@ -90,7 +90,7 @@ jobs:
           python3 -B scripts/check-review-page.py
           python3 -B tests/test_operation_sequences.py
           python3 -B tests/test_sdk_host_conformance.py
-          python3 -B -m unittest tests/test_{compositions,check_either_key,check_either_key_hostile,second_kernel,zkir_overloads,confidential_token_fixtures}.py
+          python3 -B -m unittest tests/test_{compositions,check_either_key,check_either_key_hostile,entry_verdicts,project_upgrade,second_kernel,zkir_overloads,confidential_token_fixtures}.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check the frozen native 220 matrix
         run: |
@@ -945,10 +945,10 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --test record_constructor \
               nested_fixed_bytes_record_cell_matches_compact -- --exact --ignored
-      - name: Check circuit loading, ledger names and deployment keys
+      - name: Check circuits, names and keys
         run: |
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-            --test circuit_loading --test ledger_names --test deployment_keys
+            --test circuit_loading --test ledger_names --test deployment_keys --test standalone_rows
       - name: Check browser approvals and disabled record refusals
         run: |
           cargo +1.100.0 test --manifest-path runtime/web/Cargo.toml --locked --lib

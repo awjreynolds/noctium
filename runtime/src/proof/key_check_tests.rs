@@ -270,7 +270,11 @@ fn a_proposal_refuses_updates_that_do_not_give_the_state_it_shows() {
     }
 }
 
-fn byte_total(cells: &Value, prior: Option<&Value>, constructor: Option<Value>) -> Fixture {
+pub(super) fn byte_total(
+    cells: &Value,
+    prior: Option<&Value>,
+    constructor: Option<Value>,
+) -> Fixture {
     let fixture = Fixture::of("ByteTotal");
     let mut plan = fixture.json("entry.impact.json");
     let mut metadata = fixture.json("noctium.json");

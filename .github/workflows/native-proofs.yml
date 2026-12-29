@@ -107,6 +107,8 @@ jobs:
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           tests/typescript-bindings.sh --native-constructor
+          sh examples/CheckIn/build.sh
+          CHROME=$(command -v google-chrome) node --test tests/check-in*.test.mjs
       - name: Check SDK clients, recovery and retained cross-host evidence
         run: |
           set -euo pipefail
@@ -414,6 +416,7 @@ jobs:
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet \
             --bin noctium-replay --bin noctium-bundle --example native_client
           python3 -B tests/project-localnet.py
+          python3 -B tests/project-upgrade.py
       - name: Run the program and require its last line
         env:
           PROGRAM: ${{ matrix.program }}

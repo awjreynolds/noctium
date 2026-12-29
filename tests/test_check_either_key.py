@@ -52,6 +52,17 @@ REPORTED_ONLY = ("skipped.changed", "k.changed")
 REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the proof)"
 
 
+class AcceptedClaim(unittest.TestCase):
+    ACCEPTED = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+
+    def test_the_accepted_text_stands_unchanged_above_the_note(self):
+        text = (ROOT / "examples/EitherKey/CLAIM.md").read_text()
+        accepted, line, note = text.partition("\n---\n")
+        self.assertEqual(sha256(accepted.encode()).hexdigest(), self.ACCEPTED)
+        self.assertIn(WRITER["SIGNED"], accepted)
+        self.assertTrue(line and note.strip().startswith("Note of "))
+
+
 class CompareProofs(unittest.TestCase):
     def test_accepts_equal_fields_and_the_expected_leak(self):
         for contract, leaks in (("EitherKey", False), ("EitherKeyControl", False),

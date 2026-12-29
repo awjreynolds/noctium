@@ -397,7 +397,6 @@ Noctium.IR.Effect Noctium.CounterBound.name 8688834900645517883
 Noctium.IR.Effect Noctium.CounterBound.select 15439801123471812268
 Noctium.IR.Effect Noctium.Effect 9116990305734701267
 Noctium.IR.Effect Noctium.Effect.casesOn 9312236839940669628
-Noctium.IR.Effect Noctium.Effect.ctorIdx 8994603724489420057
 Noctium.IR.Effect Noctium.EventFieldType 13155928652452826048
 Noctium.IR.Effect Noctium.EventFieldType.casesOn 4053002802724776047
 Noctium.IR.Effect Noctium.EventFieldType.width 4846997260297716921
@@ -685,13 +684,11 @@ Noctium.Semantics.EffectStep Noctium.runEffectWithEnv.match_7 138881696154906722
 Noctium.Semantics.EffectStep Noctium.runEffectWithEnv.match_9 7622257657345006309
 Noctium.Semantics.EffectStep Noctium.runEffectsWithEnv 382663840186944818
 Noctium.Semantics.EffectStep Noctium.runGuardedActiveEffect 7922679776501435655
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep 6593876625165631088
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep._sparseCasesOn_1 17007748639151701368
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep._sparseCasesOn_8 17447348795255629985
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_1 14345727982483509281
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_4 13065374753250878103
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_6 4500675090415484642
-Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_8 1047857515252499099
+Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep 18004280717708430491
+Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_1 15810427898074373927
+Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_3 6909890075731935140
+Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_5 4500675090415484642
+Noctium.Semantics.EffectStep Noctium.runGuardedEffectStep.match_7 12837431399314316899
 Noctium.Semantics.EffectStep Noctium.tokenBalanceValue 18034860226196593778
 Noctium.Semantics.EffectStep Noctium.tokenBalanceValue.match_1 8576461827316754393
 Noctium.Semantics.EffectStep Noctium.writeMerkleTreeAt 721465016812273768

@@ -1,6 +1,7 @@
 import runpy
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 language = runpy.run_path(str(root / "scripts/check-language.py"))
@@ -62,6 +63,25 @@ class LanguageReferenceTests(unittest.TestCase):
             if "KeepingNumber" in key[1] or key[1] in {"nlexprToBytes32(_)", "nlupdateEmitEvent(_,_)"}:
                 with self.assertRaisesRegex(ValueError, "missing numbering behaviour|Missing toBytes32 operand restriction|Missing ledger event limit"):
                     language["check_row"](key, row._replace(meaning="Keep the number."))
+
+    def test_token_helper_expansions(self):
+        status = language["rules"]["expression_status"]
+        env = status.__globals__
+        for form, name in (("NativeToken()", "nativeToken"), ("TokenType(_,_)", "tokenType")):
+            self.assertEqual(status(form), "After")
+            for key in ("READ_HASHES", "LOWER_HASH"):
+                branch = next(line for line in env[key].splitlines() if "." + name in line)
+                for replacement in ("", branch + " changed", branch.replace(name, "other"), branch + "\n" + branch):
+                    with self.subTest(form=form, key=key, replacement=replacement), patch.dict(
+                        env, {key: env[key].replace(branch, replacement)}
+                    ), self.assertRaisesRegex(ValueError, "Review whole-call coverage"):
+                        status(form)
+            source = env["definition"](env["HASHES"], name + "Source")
+            for replacement in ("", source + " changed", source.replace("bytes32", "other")):
+                with self.subTest(form=form, replacement=replacement), patch.dict(
+                    env, definition=lambda *_: replacement
+                ), self.assertRaisesRegex(ValueError, "Review whole-call coverage"):
+                    status(form)
 
     def test_changed_checker_rules(self):
         rules = language["rules"]
