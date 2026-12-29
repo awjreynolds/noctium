@@ -91,10 +91,10 @@ open scoped Noctium
 noctium_circuit emptyArgs where end
 noctium_contract Probe where
   counter total
-  constructor(n : UInt 64, extra : Bool) where
+  constructor(n : UInt 16, extra : Bool) where
     increment total by n
-    decrement total by 1
     when extra increment total by 7
+    decrement total by 1
   end
   entry inspect uses emptyArgs where end
 end
@@ -155,7 +155,7 @@ open Noctium.Testing
 test_interface Probe
 def tests := [unit "closed" do discard (call (← Probe.deploy) (Probe.enter false))]
 """)
-            for text, location in [(source, "Door.lean:5:"), (source.replace("enabled : Bool", "entry : Bool"), "Door.lean:4:")]:
+            for text, location in [(source, "Door.lean:3:1"), (source.replace("enabled : Bool", "entry : Bool"), "Door.lean:4:")]:
                 (work / "Door.lean").write_text(text)
                 result = shell("noctium test Door.lean", work)
                 output = result.stdout + result.stderr

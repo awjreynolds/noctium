@@ -334,7 +334,7 @@ noctium_circuit gate where
 end
 noctium_contract Gate where
   counter total
-  constructor(n : UInt 64) where
+  constructor(n : UInt 16) where
     increment total by n
   end
   entry reduce uses gate where
