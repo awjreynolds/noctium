@@ -270,7 +270,7 @@ class Outcome(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(reader, "COMMANDS", (*reader.COMMANDS, "echo .*", "false", "grep .*", "curl .*")))
 
-    def rehearse(self, steps, *, base=None, full=True, dropped=(), staged=None, hook=False, head=JOB, move=None):
+    def rehearse(self, steps, *, base=None, full=True, dropped=(), staged=None, hook=False, head=JOB, move=None, lean="a"):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         root = folder / "source"
         place = root / reader.WORKFLOWS / "a.yml"
@@ -288,6 +288,7 @@ class Outcome(unittest.TestCase):
             if move and (root / ".git/logs/HEAD").exists():
                 git("mv", *move)
             place.write_text(head + "".join(f"      - run: {step}\n" for step in text))
+            (root / "a.lean").write_text("a" if text is not steps else lean)
             git("add", ".")
             git("commit", "-q", "--allow-empty", "-m", "a")
         if staged:
@@ -367,6 +368,29 @@ class Outcome(unittest.TestCase):
     def test_the_shell_is_the_one_of_the_step(self):
         self.assertEqual(self.rehearse(["false | echo a"])[0], 0)
         self.assertEqual(self.rehearse(["false | echo a\n        shell: bash"])[0], 1)
+
+    def test_a_changed_lean_file_needs_the_comparison_of_the_theorems(self):
+        def compared(command, lean="b", full=True):
+            step = QUICK["THEOREMS"]._replace(blocks=(command,))
+            with patch.dict(QUICK["main"].__globals__, THEOREMS=step):
+                return self.rehearse(["echo a"], base=["echo b", "echo a"], dropped=["echo b"], lean=lean, full=full)
+
+        code, output = compared("grep -qx b a.lean")
+        self.assertEqual((code, "2 PASS, 0 FAIL" in output, "SHORT CHECKS GREEN" in output), (0, True, True), output)
+        code, output = compared("echo a changed theorem && false")
+        self.assertEqual((code, "    a changed theorem" in output, "SHORT CHECKS NOT GREEN" in output), (1, True, True), output)
+        code, output = compared("false", full=False)
+        self.assertEqual((code, "LATER Compare the published theorems waits for --full" in output), (0, True), output)
+        code, output = compared("false", lean="a")
+        self.assertEqual((code, "theorems" in output), (0, False), output)
+
+    def test_each_file_of_the_comparison_wakes_it(self):
+        for name in ("Noctium/IR.lean", "proofs/HelperCalls.lean", "lakefile.lean", "lean-toolchain", "lake-manifest.json",
+                     "docs/proofs.md", "docs/compiler.md", "docs/trust.md", "docs/review/published-statements.json",
+                     "scripts/proofs/published-statements.py", "scripts/check-reader-pages.py", "scripts/check-unrun-lean.py"):
+            self.assertTrue(QUICK["theorems_reached"]([name], ROOT), name)
+            self.assertTrue((ROOT / name).is_file(), name)
+        self.assertFalse(QUICK["theorems_reached"](["runtime/src/lib.rs", "docs/guide/first.md"], ROOT))
 
     def test_the_staged_content_is_checked(self):
         code, output = self.rehearse(["grep -qx good a.txt"], staged="good")

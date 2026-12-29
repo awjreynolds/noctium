@@ -3,6 +3,7 @@
 Without an option it runs the short commands, and a slow one when it reads a staged file. With
 nothing staged, every file of the branch counts. It tests what the next commit would hold. `--full` runs
 every step of every pull request job. Only that run can end with "SHORT CHECKS GREEN".
+When a Lean file changed, it also compares the published theorems. No job on GitHub does that.
 SLOW names the commands that took more than ten seconds on 29 December 2026.
 What pull_request_steps.py cannot read is NOT RUN, and then nothing else runs either.
 """
@@ -19,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from code_rules.withdrawn_rows import main_base
-from pull_request_steps import HOSTED_ONLY, PROBES, WORKFLOWS, commands, dropped, read
+from pull_request_steps import HOSTED_ONLY, PROBES, SHELLS, WORKFLOWS, Step, commands, dropped, read
 
 ROOT = Path(__file__).resolve().parents[1]
 SLOW = {
@@ -31,6 +32,8 @@ SLOW = {
     "tests/test_internal_modules.py", "tests/test_evidence_refresh.py", "tests/test_localnet10_runtime.py",
     "tests/test_proof_source_closure.py", "tests/test_list_source_pin_consumers.py", "tests/test_replay_live_receipts.py",
 }
+THEOREMS = Step("local", "Compare the published theorems", ("python3 -B scripts/proofs/published-statements.py",),
+                ".", SHELLS["bash"], {}, ())
 WORKERS = 6
 DEAD_PROXY = dict.fromkeys(("http_proxy", "https_proxy", "all_proxy", "HTTPS_PROXY", "ALL_PROXY"), "http://127.0.0.1:9")
 
@@ -57,7 +60,7 @@ def environment(folder):
     if uv := shutil.which("uv", path=search):
         (tools / "uv").write_text(f'#!/bin/bash\nexec {shlex.quote(uv)} tool run --offline --from uv==0.14.0 uv "$@"\n')
         (tools / "uv").chmod(0o755)
-    kept = {key: os.environ[key] for key in ("HOME", "TMPDIR", "LANG", "RUSTUP_HOME", "USER") if key in os.environ}
+    kept = {key: os.environ[key] for key in ("HOME", "TMPDIR", "LANG", "LEAN_NUM_THREADS", "RUSTUP_HOME", "USER") if key in os.environ}
     missing = sorted({names[name] for name, place in places.items() if not place} - {"pandoc"})
     return dict(kept, **DEAD_PROXY, no_proxy="localhost,127.0.0.1,::1", CARGO_HOME=str(cargo), PATH=f"{tools}:{cargo}/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                 GITHUB_EVENT_NAME="pull_request", UV_OFFLINE="1", UV_LOCKED="true", UV_PYTHON="3.12",
@@ -131,9 +134,12 @@ def files_named(text, root, changed):
 
 def reached(command, changed, root):
     """Whether the fast part runs a command. A slow one needs a changed file that it or its scripts name."""
-    if not any(name in command.text for name in SLOW):
-        return True
-    known = files_named(command.text, root, changed)
+    return not any(name in command.text for name in SLOW) or names_changed(command.text, changed, root)
+
+
+def names_changed(text, changed, root):
+    """Whether a command or the scripts behind it name a changed file."""
+    known = files_named(text, root, changed)
     for _ in range(2):
         known |= {name for file in known if file.endswith((".py", ".mjs", ".sh")) and (root / file).is_file()
                   for name in files_named((root / file).read_text(errors="replace"), root, changed)}
@@ -170,6 +176,22 @@ def fast(runner, chosen, changed):
 def full(runner, steps):
     for number, step in enumerate(steps, 1):
         runner.report(runner.run(number, f"{step.job} {step.name}", step, "\n".join(step.blocks)))
+
+
+def theorems_reached(changed, root):
+    """Whether a change can reach the published theorems, their list or its check."""
+    return any(name.endswith(".lean") or name in {"lean-toolchain", "lake-manifest.json"} for name in changed) or (
+        names_changed(THEOREMS.blocks[0], changed, root))
+
+
+def compare_theorems(runner, number):
+    """Compare the theorems in the copy. The compiled library is copied, and Lake compiles what differs."""
+    built, copy = ROOT / ".lake/build", runner.root / ".lake/build"
+    if built.is_dir() and not copy.exists():
+        copy.parent.mkdir(exist_ok=True)
+        clone = ["-c"] if sys.platform == "darwin" else []
+        subprocess.run(["cp", *clone, "-R", built, copy], check=True)
+    runner.report(runner.run(number, f"{THEOREMS.job} {THEOREMS.name}", THEOREMS, THEOREMS.blocks[0]))
 
 
 def changed_files(root, *revisions):
@@ -211,9 +233,14 @@ def rehearse(args):
         accepted = {*args.dropped, *os.environ.get("NOCTIUM_DROPPED", "").splitlines()}
         lost = [name for name in dropped(base_reading(folder, root, base), reading, root) if name not in accepted]
         runner = Runner(folder, root, logs)
+        theorems = theorems_reached(changed, root)
         if args.full:
             full(runner, reading.steps)
+            if theorems:
+                compare_theorems(runner, len(reading.steps) + 1)
         else:
+            if theorems:
+                print(f"LATER {THEOREMS.name} waits for --full")
             fast(runner, commands(reading.steps, root), changed if commit else changed_files(root, "HEAD^2^", "HEAD"))
     return verdict(runner, lost, changed, commit, args.full)
 

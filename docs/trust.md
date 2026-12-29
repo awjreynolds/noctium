@@ -4,7 +4,7 @@ Lean checks one exact statement under its assumptions. This page lists the assum
 
 The last column names theorems from [the generated list](review/published-statements.json). The kernel row lists uses of Lean’s logical assumptions. The hash and curve row lists coordinate laws and hash agreement. “None” means no explicit premise about the item. The models occur in definitions. Agreement with Midnight stays outside the proofs.
 
-Run `python3 scripts/proofs/published-statements.py` to check the list and these tables. `lake build Proofs` runs the same comparison. After an intended change, run `python3 scripts/proofs/published-statements.py --write` and review the diff. The list includes [the five main results](proofs.md), [the context variant](compiler.md#run-the-check) and [the result about written circuits](compiler.md#the-stages).
+Run `python3 scripts/proofs/published-statements.py` to check the list and these tables. `lake build Proofs` runs the same comparison, and so does `scripts/rehearse-quick.py --full` when a Lean file changed. No check of a pull request on GitHub does. After an intended change, run `python3 scripts/proofs/published-statements.py --write` and review the diff. The list includes [the five main results](proofs.md), [the context variant](compiler.md#run-the-check) and [the result about written circuits](compiler.md#the-stages).
 
 Lean prints each signature and names the premises, including nested implications. Each SHA-256 fingerprint covers the statement and the local declarations reached through types, definitions and constructors. The shared index names changed definitions. Proof terms, source positions and file paths stay out of the fingerprint. Lean reports the logical assumptions separately.
 

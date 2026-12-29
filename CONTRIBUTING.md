@@ -44,6 +44,8 @@ python3 -B scripts/rehearse-quick.py         # staged changes, about one minute,
 python3 -B scripts/rehearse-quick.py --full  # every step of every pull request job, about ten minutes
 ```
 
+When a Lean file changed, `--full` also compares the [published theorems](docs/trust.md) with their list, about five minutes more. No job on GitHub does that for a pull request. If you change a theorem on purpose, run `python3 scripts/proofs/published-statements.py --write` and read the difference.
+
 `prek install --scope worktree` runs the first one at each commit of this worktree. A step that lacks a tool here says `NOT RUN`, and then the result is not green. `scripts/pull_request_steps.py` lists every workflow key, action and command that the script knows. Add a new one there, otherwise nothing runs. If you take a command out of a workflow on purpose, accept it with `--dropped COMMAND`, or for the hook with a line in `NOCTIUM_DROPPED`. Report a change as ready only with the line `SHORT CHECKS GREEN <commit>` of the full run.
 
 Before you hand off a change, run `python3 -B scripts/refresh-evidence.py --touched main`. Commit first. It names the evidence steps and pins that your change reaches and runs the short ones, five minutes at most.
