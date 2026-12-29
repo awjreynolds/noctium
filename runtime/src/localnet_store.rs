@@ -163,6 +163,24 @@ pub(super) fn byte_limit() -> usize {
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
+fn temporary_write(name: &str) -> bool {
+    let Some(suffix) = name.strip_prefix(TEMPORARY_PREFIX) else {
+        return false;
+    };
+    if let Some((pid, sequence)) = suffix.split_once('-') {
+        return pid
+            .parse::<u32>()
+            .is_ok_and(|n| n != 0 && n.to_string() == pid)
+            && sequence
+                .parse::<u64>()
+                .is_ok_and(|n| n.to_string() == sequence);
+    }
+    suffix.len() == 32
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
@@ -329,10 +347,7 @@ impl DirectoryJournal {
     fn remove_stale_writes(&self) -> Result<(), HostFailure> {
         for entry in fs::read_dir(&self.root).map_err(|_| HostFailure)? {
             let entry = entry.map_err(|_| HostFailure)?;
-            let stale = entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.starts_with(TEMPORARY_PREFIX));
+            let stale = entry.file_name().to_str().is_some_and(temporary_write);
             if stale && entry.file_type().map_err(|_| HostFailure)?.is_file() {
                 fs::remove_file(entry.path()).map_err(|_| HostFailure)?;
             }
