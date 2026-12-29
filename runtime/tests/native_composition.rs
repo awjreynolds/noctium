@@ -20,10 +20,12 @@ mod wire_frames;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned};
+#[cfg(feature = "localnet")]
+use noctium_runtime::client::FinalizedReceipt;
 use noctium_runtime::{
     CheckedCircuit, Db, Execution, Plan,
     artifacts::{Role, VerifiedBundle, verify},
-    assembly::{CheckedNativeCall, assemble_checked_calls},
+    assembly::{CheckedNativeCall, CompositionOffer, assemble_checked_calls},
     check, create_state, load_circuit, prepare,
     proof::{CompositionMaterial, PreparedComposition, TrustedParameters},
 };
@@ -372,24 +374,18 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     )]
     .into_iter()
     .collect();
-    let offer_bytes = with_balance
-        .composition_offer(&INITIAL_PARAMETERS)
-        .unwrap()
-        .public_bytes()
-        .unwrap();
-    let offer =
-        noctium_runtime::assembly::CompositionOffer::from_public_bytes(&offer_bytes).unwrap();
+    let public = |call: &CheckedNativeCall<'_>| {
+        let offer = call.composition_offer(&INITIAL_PARAMETERS).unwrap();
+        offer.public_bytes().unwrap()
+    };
+    let offer_bytes = public(&with_balance);
+    let offer = CompositionOffer::from_public_bytes(&offer_bytes).unwrap();
     assert_eq!(offer.public_bytes().unwrap(), offer_bytes);
-    let empty_balance = callee()
-        .composition_offer(&INITIAL_PARAMETERS)
-        .unwrap()
-        .public_bytes()
-        .unwrap();
-    assert_ne!(offer_bytes, empty_balance);
+    assert_ne!(offer_bytes, public(&callee()));
     let mut extra = offer_bytes;
     extra.push(0);
     exact::refused(
-        noctium_runtime::assembly::CompositionOffer::from_public_bytes(&extra),
+        CompositionOffer::from_public_bytes(&extra),
         "Not all bytes read deserializing 'midnight:noctium-composition-offer[v1]:'; 1 bytes remaining",
     );
 
@@ -1265,10 +1261,8 @@ fn development_policy() -> noctium_runtime::client::NetworkPolicy {
 #[cfg(feature = "localnet")]
 async fn qualify_caller(
     node: &noctium_runtime::localnet::Node,
-    deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
-    submit: impl AsyncFn(
-        noctium_runtime::client::TransactionSource<'_>,
-    ) -> noctium_runtime::client::FinalizedReceipt,
+    deploy: impl AsyncFn(&ContractDeploy<Db>) -> FinalizedReceipt,
+    submit: impl AsyncFn(noctium_runtime::client::TransactionSource<'_>) -> FinalizedReceipt,
 ) {
     use noctium_runtime::assembly::continuation::{Material, prepare_and_prove};
 
@@ -1348,10 +1342,8 @@ async fn qualify_caller(
 #[cfg(feature = "localnet")]
 async fn qualify_typed_caller(
     node: &noctium_runtime::localnet::Node,
-    deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
-    submit: impl AsyncFn(
-        noctium_runtime::client::TransactionSource<'_>,
-    ) -> noctium_runtime::client::FinalizedReceipt,
+    deploy: impl AsyncFn(&ContractDeploy<Db>) -> FinalizedReceipt,
+    submit: impl AsyncFn(noctium_runtime::client::TransactionSource<'_>) -> FinalizedReceipt,
 ) {
     use coin_structure::coin::PublicAddress;
     use futures::future::pending;
@@ -1542,10 +1534,8 @@ async fn qualify_typed_caller(
 #[cfg(feature = "localnet")]
 async fn qualify_stored_typed_reference(
     node: &noctium_runtime::localnet::Node,
-    deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
-    submit: impl AsyncFn(
-        noctium_runtime::client::TransactionSource<'_>,
-    ) -> noctium_runtime::client::FinalizedReceipt,
+    deploy: impl AsyncFn(&ContractDeploy<Db>) -> FinalizedReceipt,
+    submit: impl AsyncFn(noctium_runtime::client::TransactionSource<'_>) -> FinalizedReceipt,
 ) {
     let callee = Operation::load(
         "callee",
@@ -1807,10 +1797,8 @@ async fn qualify_stored_typed_reference(
 #[cfg(feature = "localnet")]
 async fn qualify_registry(
     node: &noctium_runtime::localnet::Node,
-    deploy: impl AsyncFn(&ContractDeploy<Db>) -> noctium_runtime::client::FinalizedReceipt,
-    submit: impl AsyncFn(
-        noctium_runtime::client::TransactionSource<'_>,
-    ) -> noctium_runtime::client::FinalizedReceipt,
+    deploy: impl AsyncFn(&ContractDeploy<Db>) -> FinalizedReceipt,
+    submit: impl AsyncFn(noctium_runtime::client::TransactionSource<'_>) -> FinalizedReceipt,
 ) {
     use futures::future::pending;
     use noctium_runtime::field_decimal;
@@ -2025,7 +2013,7 @@ async fn qualify_registry(
     let intent = call(&live.state, ttl, second, &claimed, 103).unwrap();
     let second_call = prove(intent, &live.state, &selected).await;
 
-    let verify = |receipt: &noctium_runtime::client::FinalizedReceipt, address: ContractAddress| {
+    let verify = |receipt: &FinalizedReceipt, address: ContractAddress| {
         let key = hex::encode(address.0.0);
         assert_eq!(receipt.contract_address, hex::encode(caller_address.0.0));
         assert_eq!(receipt.secondary_states.len(), 1);
