@@ -826,8 +826,7 @@ jobs:
             --emit ledger --output "$artifacts/nested-record-cell"
           .lake/build/bin/noctium compile tests/NestedFixedBytesRecordCell.lean \
             --emit ledger --output "$artifacts/nested-fixed-bytes-cell"
-          lake env lean --run tests/ImpactVmGroups.lean > "$artifacts/impact-vm-groups.json"
-          cmp runtime/tests/fixtures/impact-vm-groups.json "$artifacts/impact-vm-groups.json"
+          scripts/check-instruction-groups.sh "$artifacts"
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --example native_client
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --lib -- \

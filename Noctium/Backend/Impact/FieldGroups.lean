@@ -21,7 +21,7 @@ private def alignmentTag : Option Nat → Scalar
 private def nativeFieldSequence (values : List Scalar) : List Scalar :=
   [.native values.length] ++ List.replicate values.length (.native (Field.modulus - 2)) ++ values
 
-private def ledgerFieldAtomCount : LedgerFieldExpr → Nat
+def ledgerFieldAtomCount : LedgerFieldExpr → Nat
   | .mk .jubjubPoint _ => 2
   | .mk (.foreign kind) _ => kind.encodedFieldCount
   | _ => 1

@@ -1,4 +1,4 @@
-import Noctium.Backend.Impact.FieldGroups
+import Noctium.Backend.Impact.StoredSizes
 
 namespace Noctium.Backend.Impact
 
@@ -91,16 +91,32 @@ def Plan.fieldGroups (plan : Plan) : List (List Scalar) :=
 abbrev Plan.Aligned (plan : Plan) : Prop :=
   plan.activityGuards.isEmpty = Bool.true ∨ plan.activityGuards.length = plan.operations.length
 
-def Plan.checkOperands (plan : Plan) : Except String Unit :=
+def Plan.checkSizes (plan : Plan) : Except String Unit :=
+  if plan.operations.all Op.sizesFit then .ok ()
+  else .error s!"operation {plan.operations.findIdx (!·.sizesFit)} stores a value of 2^32 or more bytes or fields"
+
+def Plan.checkOperands (plan : Plan) : Except String Unit := do
+  plan.checkSizes
   if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
   else .error s!"storage path at instruction {plan.fieldGroups.findIdx List.isEmpty} exceeds the native operand limit of 15"
 
-theorem Plan.groups_nonempty {plan : Plan} (valid : plan.checkOperands = .ok ()) :
-    ∀ group ∈ plan.fieldGroups, group ≠ [] := by
-  unfold Plan.checkOperands at valid
+theorem Plan.sizes_fit {plan : Plan} (valid : plan.checkOperands = .ok ()) :
+    ∀ op ∈ plan.operations, op.sizesFit = true := by
+  unfold Plan.checkOperands Plan.checkSizes at valid
   split at valid
   · rename_i all
-    simpa using List.all_eq_true.mp all
+    exact List.all_eq_true.mp all
+  · cases valid
+
+theorem Plan.groups_nonempty {plan : Plan} (valid : plan.checkOperands = .ok ()) :
+    ∀ group ∈ plan.fieldGroups, group ≠ [] := by
+  unfold Plan.checkOperands Plan.checkSizes at valid
+  split at valid
+  · change (if plan.fieldGroups.all (fun group => !group.isEmpty) then _ else _) = _ at valid
+    split at valid
+    · rename_i all
+      simpa using List.all_eq_true.mp all
+    · cases valid
   · cases valid
 
 def jubjubScalarProjectionName (input : String) : String :=

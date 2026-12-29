@@ -16,7 +16,8 @@ Each part imports only parts above it. `Impact.lean` lowers a whole entry and im
 | Part in `Impact/` | Subject | Imports |
 | --- | --- | --- |
 | FieldGroups | The fields of each ledger operation, one group per native opcode | |
-| Plan | Reads, the plan and the types of its names | FieldGroups |
+| StoredSizes | Refuses a stored value of 2^32 or more bytes or fields | FieldGroups |
+| Plan | Reads, the plan and the types of its names | StoredSizes |
 | Validation | Every check of a plan, and what success proves | Plan |
 | RootNesting | The paths of a state with more than 15 fields | Plan |
 | PublicInputs | Public inputs as reads | Plan |
