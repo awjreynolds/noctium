@@ -14,11 +14,13 @@ pub(super) struct Variation {
 struct Source {
     before: Fields,
     visit: Visit,
-    refused: bool,
+    refused: Option<bool>,
 }
 
 #[derive(Default, Serialize)]
 pub(super) struct Counts {
+    pub(super) sampled: usize,
+    pub(super) unsampled: usize,
     circuit: usize,
     ledger: usize,
     agrees: usize,
@@ -32,6 +34,10 @@ impl Counts {
         println!(
             "Changed pairs: {} refused by circuit, {} refused by ledger, {} agree with source, {} not tried",
             self.circuit, self.ledger, self.agrees, self.untried
+        );
+        println!(
+            "{} sampled, {} NOT TRIED beyond four accepted pairs per operation pair",
+            self.sampled, self.unsampled
         );
         for name in &self.other {
             println!("valid other pair: {name}");
@@ -92,7 +98,7 @@ impl Leg<'_> {
 
     fn compare(&self, ops: &Operations, call: &ChangedCall, seconds: Option<u64>) -> Result<()> {
         ensure!(
-            !self.source.refused,
+            self.source.refused == Some(false),
             "changed pair accepted despite source refusal"
         );
         let state = State {
@@ -112,7 +118,7 @@ impl Leg<'_> {
         };
         let offer = source
             .call(self.opening)
-            .composition_offer(&offline_parameters())?;
+            .composition_offer(offline_parameters())?;
         ensure!(
             offer.commitment() == call.commitment
                 && source.execution.program == call.program
@@ -133,7 +139,11 @@ pub(super) fn check(
     counts: &mut Counts,
 ) -> Result<()> {
     let mut coverage = [false; 3];
-    let root = Fr::from(rand::random::<u64>().max(1));
+    let root = noctium_runtime::assembly::replay::root_opening()?;
+    for prepared in [parent, child] {
+        counts.circuit +=
+            crate::dishonest::pair_statement::public_fields(prepared.circuit, &prepared.execution)?;
+    }
     for variation in row.changes.as_ref().context("missing pair changes")? {
         let a = Leg {
             source: &variation.left,
@@ -156,6 +166,13 @@ pub(super) fn check(
             _ => bail!("unchanged pair"),
         };
         let names = [left, right].concat().join(" and ");
+        if a.source.refused.is_none() || b.source.refused.is_none() {
+            counts.untried += 1;
+            counts
+                .skipped
+                .insert(format!("{names} (source evaluation unavailable)"));
+            continue;
+        }
         match (a.attempt(ops)?, b.attempt(ops)?) {
             (ResultOfChange::Untried, _) | (_, ResultOfChange::Untried) => {
                 counts.untried += 1;

@@ -35,7 +35,7 @@ private def trial (message : String) (first : Action Vault) (second : Option (Le
   let b ← refusePair a message first second
   books b 20 80 20
   unless b.left.lastCall.isNone && b.right.lastCall.isNone do throw "stale outputs"
-  let c ← callPair b (withdraw 5 15) (leg 15 (move 3 1 5))
+  let c ← callPair b (withdraw 5 319837251) (leg 319837251 (move 3 1 5))
   books c 15 85 15
 
 private def cases : List (Check Unit) :=
@@ -67,4 +67,4 @@ def main : IO Unit := do
   for check in cases do
     match check.run #[] with
     | .error message => throw (IO.userError message)
-    | .ok (_, rows) => IO.println (Lean.Json.arr (rows.map (·.json))).compress
+    | .ok (_, rows) => IO.println (Lean.Json.arr (rows.map fun r => if (r.json.getObjValAs? String "expected").toOption == some "accepted" then r.json.setObjVal! "changes" (.arr (r.changes ()).toArray) else r.json)).compress

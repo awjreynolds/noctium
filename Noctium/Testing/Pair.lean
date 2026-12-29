@@ -84,6 +84,52 @@ private def book (address : List Nat) (before committed : Snapshot contract)
   if let some t := trial then row := row.setObjVal! "visit" t.visit
   return row
 
+private structure Variant (contract : Contract) where
+  before : Snapshot contract
+  action : Action contract
+
+private def variants (v : Variant contract) : List (Variant contract) :=
+  let inputs := v.action.request.inputs
+  let changed := inputs.flatMap fun (name, value) =>
+    ((otherValues value).filter (· != value)).eraseDups.map fun other =>
+      let request := { v.action.request with inputs := updateAssoc name other inputs }
+      { v with action := { v.action with request } }
+  changed ++ ((changedStates v.before.ledger).filter (·.2 != v.before.ledger)).map fun (_, ledger) =>
+    { v with before := { v.before with ledger } }
+
+private def rerun (v : Variant contract) (ctx : EvalContext) : Except String Json := do
+  let .ok t := visit v.before v.action ctx | do
+    let inputs ← valuesJson v.action.request.inputs
+    let before ← stateJson v.before.ledger
+    let row := Json.mkObj [("operation", .str v.action.request.entry.name), ("inputs", inputs),
+      ("outputs", .mkObj []), ("after", before), ("walletAfter", ← valuesJson v.before.wallet),
+      ("claims", .arr #[])]
+    return Json.mkObj [("before", before), ("visit", row), ("refused", .null)]
+  return Json.mkObj [("before", ← stateJson v.before.ledger), ("visit", t.visit),
+    ("refused", toJson t.failure.isSome)]
+
+private def replaceInput (v : Variant c) (name : String) (other : Value) : Variant c :=
+  let request := { v.action.request with inputs := updateAssoc name other v.action.request.inputs }
+  { v with action := { v.action with request } }
+
+private def pairChanges (p : PairState parent child) (first : Action parent) (second : Leg child)
+    (ctx : EvalContext) : List Json := Id.run do
+  let a : Variant parent := ⟨p.left, first⟩
+  let b : Variant child := ⟨p.right, second.action⟩
+  let right := { ctx with ownContractAddress := some p.target, caller := some (.contract p.root) }
+  let encode := fun x y =>
+    match rerun x ctx, rerun y right with
+    | .ok l, .ok r => Json.mkObj [("left", l), ("right", r)]
+    | _, _ => Json.null
+  let xs := variants a
+  let ys := variants b
+  let mut rows := (xs.map (encode · b)) ++ (ys.map (encode a ·))
+  for (name, value) in first.request.inputs do
+    if second.action.request.inputs.lookup name != some value then continue
+    for other in ((otherValues value).filter (· != value)).eraseDups do
+      rows := encode (replaceInput a name other) (replaceInput b name other) :: rows
+  return rows
+
 private def transact (p : PairState parent child) (first : Action parent)
     (second : Option (Leg child)) (expected : Option String) : Check (PairState parent child) := do
   let seconds := (← get).seconds
@@ -114,7 +160,10 @@ private def transact (p : PairState parent child) (first : Action parent)
     ("right", ← liftM (book p.target p.right right b))]
   let record := seconds.elim record fun n => record.setObjVal! "seconds" (toJson n)
   let record := opening.elim record fun n => record.setObjVal! "opening" (.str n)
-  modify fun state => { state with calls := state.calls.push ⟨record, fun _ => [], none⟩ }
+  let changes := fun (_ : Unit) => match second with
+    | some next => pairChanges p first next ctx
+    | none => []
+  modify fun state => { state with calls := state.calls.push ⟨record, changes, none⟩ }
   return { p with left, right }
 
 def callPair (p : PairState parent child) (first : Action parent) (second : Leg child) :=

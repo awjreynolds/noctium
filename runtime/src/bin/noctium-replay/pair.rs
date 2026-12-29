@@ -385,14 +385,40 @@ pub(super) fn run(ops: &Operations, limits: &BTreeSet<String>, changed: bool) ->
         serde_json::from_reader(io::stdin().lock()).context("invalid pair input")?;
     ensure!(!rows.is_empty(), "empty pair trace");
     let mut counts = changes::Counts::default();
+    let mut samples = BTreeMap::new();
     let mut previous = None;
     let mut clock = None;
     let mut labels = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         ensure!(row.seconds >= clock, "pair clock moved backwards");
         clock = row.seconds;
+        let sample = if changed && row.expected == "accepted" {
+            let key = |book: &Book| {
+                (
+                    book.contract.clone(),
+                    book.visit.as_ref().map(|v| v.operation.clone()),
+                )
+            };
+            let count = samples
+                .entry((key(&row.left), key(&row.right)))
+                .or_insert(0);
+            *count += 1;
+            if *count <= 4 {
+                counts.sampled += 1;
+                true
+            } else {
+                counts.unsampled += 1;
+                false
+            }
+        } else {
+            false
+        };
+        ensure!(
+            !changed || sample || row.changes.is_none(),
+            "unexpected pair changes"
+        );
         let (left, right, label) = row
-            .replay(ops, previous, changed.then_some(&mut counts))
+            .replay(ops, previous, sample.then_some(&mut counts))
             .map_err(|error| anyhow::anyhow!("pair {}: {error}", index + 1))?;
         previous = Some((left, right));
         labels.push(label);

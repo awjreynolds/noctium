@@ -142,7 +142,7 @@ private def isRefusal (reason : String) : _root_.Bool :=
   reason == "state transition guard failed" || reason == "circuit constraint failed" ||
     (preparationRefusal reason).isSome
 
-private def otherValues : Value → List Value
+def otherValues : Value → List Value
   | .native n => [n + 1, n + Field.modulus - 1, 0].map fun m => .native (m % Field.modulus)
   | .bool b => [.bool !b]
   | .uint maximum n => ([n + 1, n - 1, 0, maximum].filter (· ≤ maximum)).map (.uint maximum)
@@ -200,7 +200,7 @@ private def otherTrees : Nat → LedgerValue → List LedgerValue
     (changed ++ few.map (fun row => few.filter (· != row))).map fun some => .map (some ++ rest)
   | _, _ => []
 
-private def changedStates (state : LedgerState) : List (String × LedgerState) :=
+def changedStates (state : LedgerState) : List (String × LedgerState) :=
   let one := fun {α : Type} (change : α → List α) (fields : List (String × α)) =>
     fields.flatMap fun (name, _) =>
       (eachOther (fun (other, value) =>

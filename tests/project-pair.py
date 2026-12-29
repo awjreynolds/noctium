@@ -8,8 +8,25 @@ from pathlib import Path
 from refused import refused
 
 
-def run(*args, trace=None, reject=None, env=None):
+def redacted(text, rows):
+    for row in rows:
+        for side, names in (("left", ["opening", "secret"]), ("right", ["secret", "sender", "receiver", "amount"])):
+            inputs = row[side].get("visit", {}).get("inputs", {})
+            for name in names:
+                value = inputs.get(name)
+                if isinstance(value, dict):
+                    raw = bytes(map(int, value["values"]))
+                    markers = (raw.hex(), json.dumps(list(raw)), json.dumps(list(raw), separators=(",", ":")))
+                else:
+                    markers = [value] if value and len(value) >= 8 else []
+                if any(marker in text for marker in markers):
+                    raise AssertionError("private pair input reached output")
+
+
+def run(*args, trace=None, reject=None, env=None, private=None):
     result = subprocess.run(args, env=env, input=trace, capture_output=True, text=True)
+    if private:
+        redacted(result.stdout + result.stderr, private)
     if reject is None:
         if result.returncode:
             raise AssertionError(result.stderr + result.stdout[:300])
@@ -38,7 +55,8 @@ def main():
         errors = ["RealCallsSubsetCheckFailure"] * 6 + [
             "ClaimedCallsUniquenessFailure", "circuit assertion", "circuit assertion"]
         for label, trace, error in zip(labels, traces, errors, strict=True):
-            output = run(runner, "internal-pair", directory, trace=trace)
+            original = json.loads(trace)
+            output = run(runner, "internal-pair", directory, trace=trace, private=original)
             assert output.strip() == f"internal pair replay: accepted, {error}, accepted", output
             print(label, output.strip())
             rows = json.loads(trace)
@@ -66,6 +84,16 @@ def main():
         corrupt(7, [1, "right", "visit", "inputs", "amount"], "invalid", "pair 2")
         corrupt(6, [1, "left", "visit", "claims", 1, "sequence"], 0, "source and query claims differ")
         corrupt(6, [1, "left", "visit", "claims", 1, "fields", 0], "13", "source and query claims differ")
+        rows = json.loads(traces[7])
+        rows[1]["right"]["visit"]["inputs"]["amount"] = "3751827031"
+        rows[1]["opening"] = "619473285"
+        output = run(runner, "internal-pair", directory, "--changes",
+                     trace=json.dumps(rows), private=rows)
+        assert "409 refused by circuit, 27 refused by ledger, 16 agree with source, 3 not tried" in output, output
+        assert "valid other pair: parent.amount and child.amount" in output, output
+        assert "child.starting balances (source evaluation unavailable)" in output, output
+        assert "NOT TRIED: child.amount" in output, output
+        print(output.strip())
         print("pair trace checks passed")
 
 

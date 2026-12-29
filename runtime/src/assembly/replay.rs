@@ -216,6 +216,10 @@ pub fn replay_pair(
     judge(&actions, &state, shared, &expected)
 }
 
+pub fn root_opening() -> Result<transient_crypto::curve::Fr> {
+    nonzero_random(&mut OsRng)
+}
+
 pub struct ChangedCall {
     pub before: QueryContext<Db>,
     pub after: QueryContext<Db>,

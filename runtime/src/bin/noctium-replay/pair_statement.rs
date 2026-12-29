@@ -55,3 +55,33 @@ pub(crate) fn change(
         }),
     })
 }
+
+pub(crate) fn public_fields(circuit: &CheckedCircuit, execution: &Execution) -> Result<usize> {
+    let seed = &execution.preimage;
+    let length = seed.public_transcript_inputs.len();
+    for index in 0..=length {
+        let mut changed = seed.clone();
+        if index == length {
+            let (commitment, opening) =
+                seed.communications_commitment.context("pair commitment")?;
+            changed.communications_commitment = Some((commitment + 1.into(), opening));
+        } else {
+            changed.public_transcript_inputs[index] =
+                seed.public_transcript_inputs[index] + 1.into();
+        }
+        let error = changed
+            .check(circuit.as_ir())
+            .err()
+            .context("changed pair public statement accepted")?;
+        let text = error.to_string();
+        ensure!(
+            if index == length {
+                text == "Communications commitment mismatch"
+            } else {
+                computed_field(&text)?.is_some_and(|(i, _)| i == index)
+            },
+            "unexpected changed statement error"
+        );
+    }
+    Ok(length + 1)
+}
