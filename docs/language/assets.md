@@ -2,7 +2,7 @@
 
 [Language reference and check labels](../language.md#whole-call-check)
 
-Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance operations use UInt 128. A shielded coin binding tracks ownership. After spending a coin, use the returned change for another payment.
+Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance operations use UInt 128. A shielded coin binding tracks ownership. After spending a coin, use the change for another payment only when it is present and before the next checkpoint.
 
 ## Identifiers
 
