@@ -6,8 +6,12 @@ import { scratch } from "./project-host.ts"
 
 export function projectHost(project, approve) {
   const session = openProject({ project, client, parameters: cache })
+  let approvedTransaction
   return async request => {
-    if (request.action === "read") return session.read()
+    if (request.action === "read") {
+      const view = await session.read()
+      return { ...view, approvedTransaction }
+    }
     if (request.action === "deploy") {
       mkdirSync(scratch, { recursive: true })
       const work = mkdtempSync(join(scratch, "project-app-"))
@@ -17,9 +21,14 @@ export function projectHost(project, approve) {
       } finally { rmSync(work, { recursive: true, force: true }) }
     }
     if (request.action !== "call") throw Error("Choose a generated operation or read.")
+    approvedTransaction = undefined
     return session.call(request.operation, {
       inputs: request.inputs,
-      approve: quote => approveCall(request.address, quote, approve)
+      approve: async quote => {
+        if (await approveCall(request.address, quote, approve) !== true) return false
+        approvedTransaction = quote.transaction
+        return true
+      }
     })
   }
 }

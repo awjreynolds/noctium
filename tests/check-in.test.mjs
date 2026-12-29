@@ -5,7 +5,8 @@ import { approveCall } from "../scripts/project-app.mjs"
 
 const address = "a".repeat(64)
 const other = "b".repeat(64)
-const view = (visitor, target = address) => ({ managed: true, address: target, state: { visitor } })
+const view = (visitor, target = address) => ({ managed: true, address: target, state: { visitor },
+  latestTransaction: "c".repeat(64), approvedTransaction: "c".repeat(64) })
 const read = { action: "read", address }
 const call = { action: "call", operation: "arrive", inputs: { number: "42" }, address }
 
@@ -40,6 +41,10 @@ for (const platform of ["node", "chrome"]) {
     check("arrive", [empty, lost, [read, Error("Unsettled attempt. Run read to observe the original transaction.")]], /Unsettled.*Run read/))
   test(platform + " after inclusion reads original deployment", () =>
     check("arrive", [empty, lost, full], "42"))
+  test(platform + " same visitor from another transaction is insufficient", async () => {
+    for (const target of ["d".repeat(64), undefined, "", null])
+      await check("arrive", [empty, lost, [read, { ...view("42"), approvedTransaction: target }]], /No matching change.*Read/)
+  })
   test(platform + " wrong address before send and on recovery", async () => {
     await check("arrive", [[read, view("0", other)]], /Wrong contract address.*Use/)
     await check("arrive", [empty, [call, view("42", other)]], /Wrong contract address.*Use/)

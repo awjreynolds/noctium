@@ -564,16 +564,19 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
         })
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
-        let quote = json!({
-            "account": quote.account,
-            "address": quote.address,
-            "authority": quote.authority,
-            "transaction": quote.transaction,
-            "dust": quote.dust.to_string(),
-            "cap": quote.cap.to_string(),
-        });
-        approved_for(&self.host, self.managed.as_ref(), &quote)
+        approved_for(&self.host, self.managed.as_ref(), &public_quote(quote))
     }
+}
+
+fn public_quote(quote: Quote<'_>) -> Json {
+    json!({
+        "account": quote.account,
+        "address": quote.address,
+        "authority": quote.authority,
+        "transaction": quote.transaction,
+        "dust": quote.dust.to_string(),
+        "cap": quote.cap.to_string(),
+    })
 }
 
 impl<Host> LiveProject<Host> {
@@ -935,6 +938,7 @@ fn report(view: &View, state: &Fields, managed: bool) -> Json {
         "address": deployment.address,
         "authority": deployment.revisions.last().map(|revision| &revision.authority),
         "transaction": deployment.transaction,
+        "latestTransaction": view.latest_transaction,
         "deployed": anchor(&deployment.origin),
         "latest": anchor(&deployment.latest),
         "finalized": anchor(&deployment.finalized),

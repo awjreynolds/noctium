@@ -18,7 +18,9 @@ second journal, framework or new package.
 Keep the public address from deployment. Check the project address before
 a call and on every returned view. After a lost reply, read only. Rust
 checks the original attempt against finalized history and finishes pending
-work. Report the resulting visitor or an empty cell. On an unresolved
+work. The client compares the approved transaction with the last committed
+transaction and checks visitor 42. A fresh process reads public state
+without claiming who approved the transaction. On an unresolved
 attempt stop and request another read. Never replay the write.
 
 ## Run from the checkout root with Node 24

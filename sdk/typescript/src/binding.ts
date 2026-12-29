@@ -215,7 +215,13 @@ function decode<T>(codec: Codec<unknown>, raw: unknown): T {
 // A later read must never replace an earlier result's guard.
 const readGuards = new WeakMap<object, () => void>()
 
-type ProjectView = { readonly address: string, readonly state: unknown, readonly managed: boolean }
+type ProjectView = {
+  readonly address: string
+  readonly state: unknown
+  readonly managed: boolean
+  readonly latestTransaction: string
+  readonly approvedTransaction?: string
+}
 
 export type ProjectRequest =
   | { action: "deploy", inputs: unknown }
@@ -230,21 +236,27 @@ function projectClient<S extends Schema>(binding: Binding, schema: S, host: Proj
     throw Error("Choose a public project operation without witnesses or return values.")
 
   type State = ValueOf<S["state"]>
-  async function request(message: ProjectRequest, applied?: (state: State) => boolean): Promise<{ address: string, state: State }> {
-    let view: ProjectView
-    try { view = await host(message) }
-    catch (failure) {
-      if (message.action !== "call" || !applied) throw failure
-      const recovered = await request({ action: "read", address: message.address })
-      if (applied(recovered.state)) return recovered
-      const reason = failure instanceof Error ? failure.message : "Reply lost."
-      throw Error(reason + " No matching change. Read the original deployment before deciding what to do.")
-    }
+  function checked(message: ProjectRequest, view: ProjectView) {
     if (view.managed !== true) throw Error("Run noctium node start and read the original project.")
     if (typeof view.address !== "string" || !/^[0-9a-f]{64}$/.test(view.address) ||
         (message.action !== "deploy" && view.address !== message.address))
       throw Error("Wrong contract address. Use the address from deployment and read again.")
     return { address: view.address, state: decode<State>(schema.state, view.state) }
+  }
+
+  async function request(message: ProjectRequest, applied?: (state: State) => boolean) {
+    let view: ProjectView
+    try { view = await host(message) }
+    catch (failure) {
+      if (message.action !== "call" || !applied) throw failure
+      const observed = await host({ action: "read", address: message.address })
+      const recovered = checked(message, observed)
+      if (typeof observed.approvedTransaction === "string" && /^[0-9a-f]{64}$/.test(observed.approvedTransaction) &&
+          observed.latestTransaction === observed.approvedTransaction && applied(recovered.state)) return recovered
+      const reason = failure instanceof Error ? failure.message : "Reply lost."
+      throw Error(reason + " No matching change. Read the original deployment before deciding what to do.")
+    }
+    return checked(message, view)
   }
 
   return Object.freeze({

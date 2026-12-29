@@ -102,6 +102,7 @@ pub trait ProjectAdapter: ChainAdapter {
 }
 
 pub struct View {
+    pub latest_transaction: String,
     pub deployment: Deployment,
     pub public_state: Vec<u8>,
 }
@@ -698,7 +699,11 @@ pub async fn run<'a>(
         record.save(&store)?;
     }
     let deployment = record.deployment.ok_or(EMPTY)?;
+    let latest = SubmissionAttempt::recover(&store, &deployment.last_attempt)
+        .await
+        .map_err(|_| STORE)?;
     Ok(View {
+        latest_transaction: latest.transaction().transaction_id().to_owned(),
         deployment,
         public_state,
     })

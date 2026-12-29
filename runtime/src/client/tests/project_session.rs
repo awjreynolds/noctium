@@ -75,6 +75,7 @@ struct Fixture {
     network: Network,
     approvals: Cell<usize>,
     prepared_address: Cell<String>,
+    approved_transaction: Cell<String>,
     preparations: Cell<usize>,
     approve: bool,
     altered: Cell<Option<u64>>,
@@ -97,6 +98,7 @@ impl Fixture {
             network,
             approvals: Cell::new(0),
             prepared_address: Cell::default(),
+            approved_transaction: Cell::default(),
             preparations: Cell::new(0),
             approve: true,
             altered: Cell::new(None),
@@ -287,6 +289,7 @@ impl ProjectAdapter for Fixture {
         assert_eq!(quote.authority.counter, 0);
         assert_eq!(quote.address, self.prepared_address.take());
         assert!(canonical_hash(quote.transaction));
+        self.approved_transaction.set(quote.transaction.to_owned());
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
         if self.wait {
@@ -476,8 +479,11 @@ fn unanswered_call_blocks_writers_until_read_settles_once() {
     chain.inner.unaccepted.set(None);
     assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    let approved = chain.approved_transaction.take();
     for _ in 0..2 {
-        p.run(READ, &chain).unwrap();
+        let view = p.run(READ, &chain).unwrap();
+        assert_eq!(view.latest_transaction, approved);
+        assert_ne!(view.latest_transaction, view.deployment.transaction);
     }
     assert_eq!(chain.inner.sent.borrow().len(), 2);
     assert_eq!(p.journal().revision("test").unwrap(), "r2");
