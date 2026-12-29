@@ -296,7 +296,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check author guide examples
+      - name: Check project author guide examples
         run: |
           cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
           bash tests/project-new.sh
