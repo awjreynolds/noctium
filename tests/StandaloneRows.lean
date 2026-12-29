@@ -50,3 +50,16 @@ noctium_migration Widened where
 
   next last : UInt 16 := last
 end
+
+noctium_circuit difference where
+  public left : UInt 8
+  public right : UInt 8
+  output rest : UInt 8 := assert(boolNot(eq(left, right)), "nothing is left", sub(left, right))
+end
+
+noctium_contract Subtract where
+  cell saved : UInt 8
+  entry take uses difference where
+    write saved := rest
+  end
+end

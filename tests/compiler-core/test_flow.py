@@ -387,7 +387,7 @@ end''')
                  for path in output.glob("*.impact.json")}
         circuits = json.loads((output / "noctium.json").read_text())["circuits"]
         self.assertIsNone(named.pop("Widened.migrate"))
-        self.assertEqual(sorted(named), ["Range.move", "Stored.keep"])
+        self.assertEqual(sorted(named), ["Range.move", "Stored.keep", "Subtract.take"])
         self.assertEqual(sorted(named.values()), sorted(row["file"] for row in circuits))
 
     def test_two_contracts_from_one_module(self):

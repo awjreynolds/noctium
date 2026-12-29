@@ -2,15 +2,12 @@ use super::{Result, require};
 use serde_json::{Map, Value};
 
 const MESSAGES: &str = "assertionDiagnostics";
+const ASSERTION: &str = "assertThen";
 
 pub(super) fn check(circuits: &[Value], plan: &Value, entrypoint: &Value) -> Result<()> {
     let circuit = &plan["circuit"];
     let Some(file) = circuit.get("file") else {
-        return require(
-            !circuits.iter().any(|row| names_circuit_of(plan, row)),
-            "plan_mismatch",
-            "the metadata has a standalone circuit that the plan does not name",
-        );
+        return check_migration(circuits, plan);
     };
     let mut named = circuits.iter().filter(|row| row.get("file") == Some(file));
     let (Some(row), None) = (named.next(), named.next()) else {
@@ -37,6 +34,26 @@ pub(super) fn check(circuits: &[Value], plan: &Value, entrypoint: &Value) -> Res
     )
 }
 
+fn check_migration(circuits: &[Value], plan: &Value) -> Result<()> {
+    let contract = plan["contractName"].as_str().unwrap_or_default();
+    let circuit = format!("{contract}.migrate");
+    require(
+        plan["priorState"].is_array()
+            && plan["entrypoint"] == "migrate"
+            && plan["circuit"]["name"] == *circuit,
+        "plan_mismatch",
+        "only the plan of a migration names no standalone file",
+    )?;
+    let file = format!("{circuit}.zkir");
+    require(
+        circuits
+            .iter()
+            .all(|row| row["name"] != *circuit && row["file"] != *file),
+        "plan_mismatch",
+        "a migration has no standalone circuit in the metadata",
+    )
+}
+
 fn without(value: &Value, names: &[&str]) -> Option<Map<String, Value>> {
     let mut fields = value.as_object()?.clone();
     for name in names {
@@ -45,23 +62,12 @@ fn without(value: &Value, names: &[&str]) -> Option<Map<String, Value>> {
     Some(fields)
 }
 
-fn declarations(plan: &Value) -> Option<[String; 2]> {
+fn declaration(plan: &Value) -> Option<&str> {
     let circuit = plan["circuit"]["name"].as_str()?;
+    let declaration = plan["circuit"]["file"].as_str()?.strip_suffix(".zkir")?;
     let contract = plan["contractName"].as_str()?;
     let in_module = format!("{contract}.__moduleCircuit.{circuit}");
-    Some([circuit.to_owned(), in_module])
-}
-
-fn names_circuit_of(plan: &Value, row: &Value) -> bool {
-    declarations(plan).is_none_or(|names| names.iter().any(|name| row["name"] == **name))
-}
-
-fn declaration(plan: &Value) -> Option<&str> {
-    let declaration = plan["circuit"]["file"].as_str()?.strip_suffix(".zkir")?;
-    declarations(plan)?
-        .iter()
-        .any(|name| name == declaration)
-        .then_some(declaration)
+    (declaration == circuit || declaration == in_module).then_some(declaration)
 }
 
 fn messages(value: &Value) -> Option<&[Value]> {
@@ -75,7 +81,24 @@ fn has_own_messages(row: &Value, plan: &Value, entrypoint: &Value) -> bool {
         return false;
     };
     let length = |value: &Value| value.as_array().map_or(0, Vec::len);
-    let constraints = length(&plan["circuit"]["constraints"]);
-    let one_for_each_check = all.len() == constraints + length(&plan["guards"]);
-    all.starts_with(own) && (!one_for_each_check || own.len() == constraints)
+    let in_circuit = assertions_in_expressions(&plan["circuit"]);
+    let elsewhere = assertions_in_expressions(plan) - in_circuit;
+    all.starts_with(own)
+        && own.len() <= length(&plan["circuit"]["constraints"]) + in_circuit
+        && all.len() - own.len() <= length(&plan["guards"]) + elsewhere
+}
+
+fn assertions_in_expressions(value: &Value) -> usize {
+    match value {
+        Value::Object(fields) => {
+            let own = fields.contains_key(ASSERTION) || value["tag"] == ASSERTION;
+            usize::from(own)
+                + fields
+                    .values()
+                    .map(assertions_in_expressions)
+                    .sum::<usize>()
+        }
+        Value::Array(items) => items.iter().map(assertions_in_expressions).sum(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
+    }
 }

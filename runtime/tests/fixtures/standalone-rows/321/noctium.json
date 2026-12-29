@@ -71,6 +71,24 @@
       {"span": {"line": 43, "file": "tests/StandaloneRows.lean", "column": 5},
        "message": "low is not the last value"}]}],
    "constructor": {"parameters": [], "initializers": []}},
+  {"state": [{"name": "saved", "kind": {"cell": "UIntRange<256>"}}],
+   "name": "Subtract",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "754bfae5f8759d6623048ab23900ef974df244357e2a8a24d4bf233b50aed2d5",
+     "nativePlanFile": "Subtract.take.impact.json",
+     "nativeCircuitSha256":
+     "96a669fdd3423b0c3e1119e55a97ab06439c34d997f49d6f4d8e93f598c88344",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "Subtract.take.zkir",
+     "name": "take",
+     "effects":
+     [{"value": {"ref": "rest"}, "state": "saved", "op": "writeCell"}],
+     "circuit": "difference",
+     "assertionDiagnostics":
+     [{"span": {"line": 57, "file": "tests/StandaloneRows.lean", "column": 27},
+       "message": "nothing is left"}]}],
+   "constructor": {"parameters": [], "initializers": []}},
   {"state": [{"name": "last", "kind": {"cell": "UIntRange<65536>"}}],
    "priorState": [{"name": "last", "kind": {"cell": "UIntRange<256>"}}],
    "name": "Widened",
@@ -124,11 +142,40 @@
       "left": {"tag": "reference", "name": "low"}}}],
    "assertionDiagnostics":
    [{"span": {"line": 36, "file": "tests/StandaloneRows.lean", "column": 3},
-     "message": "low equals high"}]}],
+     "message": "low equals high"}]},
+  {"sharedBindings": [],
+   "outputs":
+   [{"visibility": "public",
+     "type": "UIntRange<256>",
+     "name": "rest",
+     "expression":
+     {"tag": "assertThen",
+      "condition":
+      {"tag": "boolXor",
+       "right": {"value": true, "tag": "bool"},
+       "left":
+       {"tag": "eq",
+        "right": {"tag": "reference", "name": "right"},
+        "left": {"tag": "reference", "name": "left"}}},
+      "body":
+      {"tag": "usub",
+       "right": {"tag": "reference", "name": "right"},
+       "maximum": "255",
+       "left": {"tag": "reference", "name": "left"}}}}],
+   "name": "difference",
+   "inputs":
+   [{"visibility": "public", "type": "UIntRange<256>", "name": "left"},
+    {"visibility": "public", "type": "UIntRange<256>", "name": "right"}],
+   "file": "difference.zkir",
+   "constraints": [],
+   "assertionDiagnostics":
+   [{"span": {"line": 57, "file": "tests/StandaloneRows.lean", "column": 27},
+     "message": "nothing is left"}]}],
  "artifacts":
  [{"role": "standalone",
    "file": "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1.zkir"},
   {"role": "standalone", "file": "bounded.zkir"},
+  {"role": "standalone", "file": "difference.zkir"},
   {"role": "specialization",
    "file":
    "Stored.__moduleCircuit.nlm_418065163353707323_circuit_1.specialization.json"},
@@ -136,5 +183,7 @@
   {"role": "ledger", "file": "Stored.keep.impact.json"},
   {"role": "ledger", "file": "Range.move.zkir"},
   {"role": "ledger", "file": "Range.move.impact.json"},
+  {"role": "ledger", "file": "Subtract.take.zkir"},
+  {"role": "ledger", "file": "Subtract.take.impact.json"},
   {"role": "ledger", "file": "Widened.migrate.zkir"},
   {"role": "ledger", "file": "Widened.migrate.impact.json"}]}
