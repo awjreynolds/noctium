@@ -227,6 +227,13 @@ case "$step" in
     done ;;
   R9d-Ticket-pair)
     capture ticket-live.json proof replay-ticket-pair --live "$work/ticket.json"
+    python3 -B - "$P/replay-ticket-pair.py" "$work/ticket.json" "$work/ticket-live.json" <<'PY'
+import json, runpy, sys
+from pathlib import Path
+replay = runpy.run_path(sys.argv[1])
+summary = json.loads(Path(sys.argv[3]).read_bytes(), object_pairs_hook=replay["unique"])
+replay["check_live_summary"](Path(sys.argv[2]), summary)
+PY
     cp "$work/ticket.json" "$1"
     record_pins write ticket-pair
     proof replay-ticket-pair --check
