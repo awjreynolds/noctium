@@ -81,6 +81,12 @@ export function openProject({ project, client, parameters }, identify = managedN
         throw TypeError("Choose authority locked or a positive threshold and public keys. Ask for a new session with archive.")
       return run(["deploy", ...(archive === true ? ["--new"] : []), "--authority", ...authority.split(" ")], options)
     },
+    upgrade: async ({ authority, bundles, approve }) => {
+      if (authority !== "1 dev-owner") throw TypeError("Use upgrade --authority 1 dev-owner.")
+      return run(["upgrade", "--authority", "1", "dev-owner"], { bundles, approve })
+    },
+    verifyReport: async (address, authority, bundles) =>
+      run(["verify-report", address, JSON.stringify(authority)], { bundles, approve: () => false }),
     call: async (operation, options) => run(["call", operation], options),
     read: async () => run(["read"]),
   })

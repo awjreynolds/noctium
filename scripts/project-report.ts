@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSy
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
 import { finalizedRows } from "./project-receipts.mjs"
-import { sessionDirectory } from "../sdk/node/project.mjs"
+import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
 const notPacked = "not a pack, other files in the directory are unchecked"
@@ -493,7 +493,7 @@ export function recordedDeployment(project: string, checking: boolean, local = l
   return local ?? null
 }
 
-function main([project, action, file, ...rest]: string[]) {
+async function main([project, action, file, ...rest]: string[]) {
   const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean Tests.lean [other.lean ...])"
   if (project === "--help" || project === "-h") return console.log(usage)
   const packing = action === "--pack"
@@ -582,6 +582,17 @@ function main([project, action, file, ...rest]: string[]) {
     } else {
       const changed = difference(report, checked.saved)
       if (changed) fail("mismatch: " + changed)
+      if (deployment) {
+        const { assemble, client, compile, installedParameters } = await import("./project-build.ts")
+        const stage = mkdtempSync(join(work, "revision-"))
+        const compiled = await compile(project, stage)
+        if (sha256(readFileSync(compiled.source)) !== evidence.source["Contract.lean"])
+          fail("Source changed during recheck. Restore the reported source and retry.")
+        const bundles = assemble(stage, compiled)
+        const session = openProject({ project, client, parameters: await installedParameters() })
+        const head = await session.verifyReport(deployment.address, deployment.revisions.at(-1).authority, bundles)
+        console.log("Operations, authority and counter match finalized local block", head.height, head.hash)
+      }
       console.log("Verification report matches local evidence.")
     }
     if (pack) {
@@ -599,11 +610,11 @@ if (import.meta.main) try {
   if (command === "localnet") {
     const { localnet } = await import("./project-localnet.ts")
     await localnet(project, args)
-  } else if (command === "report") main([project, ...args])
-  else if (["node", "deploy", "call", "read"].includes(command)) {
+  } else if (command === "report") await main([project, ...args])
+  else if (["node", "deploy", "upgrade", "call", "read"].includes(command)) {
     const { session } = await import("./project-session.ts")
     await session(process.argv.slice(2))
-  } else fail("expected localnet, report, node, deploy, call or read")
+  } else fail("expected localnet, report, node, deploy, upgrade, call or read")
 } catch (error) {
   console.error(error instanceof Error ? error.message : "report failed")
   process.exitCode = 1

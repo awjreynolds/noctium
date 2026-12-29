@@ -14,7 +14,7 @@ test("only deployment chooses replacement authority", () => {
   }
   const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /expected localnet, report, node, deploy, call or read/)
+  assert.match(result.stderr, /expected localnet, report, node, deploy, upgrade, call or read/)
 })
 
 test("smoke inputs go through a pipe with an independent prompt", () => {
@@ -182,5 +182,23 @@ test("the SDK answers an identity question from its supervisor", async () => {
   try {
     await assert.rejects(project(async () => ({ node: "one" })).read(), /^Error: {"identity":{"node":"one"}}$/)
     await assert.rejects(project(async () => { throw Error("absent") }).read(), /^Error: {"unmanaged":"absent"}$/)
+  } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("upgrade requires one explicit development owner and never forwards deployment options", async () => {
+  const { folder, open } = scriptedClient("const request=JSON.parse(await next());say({view:request})")
+  try {
+    const bundles = [{bundle:"public",manifestSha256:"1".repeat(64)}]
+    const options = { bundles, approve: () => true, archive: true, inputs: {unexpected:1} }
+    for (const authority of [undefined, "", "locked", "1 dev-owner --new", "2 dev-owner", "1 dev-owner dev-owner"])
+      await assert.rejects(open().upgrade({ ...options, authority }), /upgrade --authority 1 dev-owner/)
+    const request = await open().upgrade({ ...options, authority:"1 dev-owner" })
+    assert.deepEqual(request.arguments, ["upgrade","--authority","1","dev-owner"])
+    assert.deepEqual(request.bundles, bundles)
+    assert.equal(request.inputs, "")
+    const authority = {counter:2,threshold:1,committee:[]}
+    const check = await open().verifyReport("a".repeat(64), authority, bundles)
+    assert.deepEqual(check.arguments, ["verify-report","a".repeat(64), JSON.stringify(authority)])
+    assert.deepEqual(check.bundles, bundles)
   } finally { rmSync(folder, { recursive: true }) }
 })
