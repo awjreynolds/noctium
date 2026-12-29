@@ -126,6 +126,18 @@ def tests := [unit "wallet positions" do
             self.assertEqual(result.returncode, 0, output)
             self.assertNotIn("duplicate rule not judged", output)
 
+    def test_wallet_expression_assertion(self):
+        with linked_repository("expression-") as work:
+            suite = ROOT / "tests/ReplayPrivate"
+            (work / "Contract.lean").write_text((suite / "Contract.lean").read_text())
+            tests = (suite / "Tests.lean").read_text().replace("update 1 true", "update 2 true")
+            (work / "Tests.lean").write_text(tests)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertTrue(REFUSED(result), output)
+            self.assertIn("An assertion inside an expression refused this call.", output)
+            self.assertNotIn("Check the declared argument types", output)
+
     def test_private_diagnostics(self):
         marker = "3567190281"
         with linked_repository("witness-") as work:
