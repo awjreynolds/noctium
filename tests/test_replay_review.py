@@ -1,0 +1,75 @@
+import unittest
+
+from test_guide_examples import REFUSED, linked_repository, shell
+
+HEAD = """import Contract
+import Noctium.Testing
+open Noctium.Testing
+test_interface Probe
+def tests := [unit "review regression" do
+"""
+W = "import Noctium\nopen scoped Noctium\n"
+PICK = W + """noctium_witness pick(seed : Native) : Native
+noctium_witness_circuit c where
+  public amount : Native
+  let answer : Native := witness pick(amount)
+  assert eq(answer, amount), "wrong answer"
+  output released : Native := disclose(answer)
+end
+noctium_contract Probe where
+  entry go uses c where end
+end
+"""
+CELLS = W + """noctium_private_state Wallet where
+  cell first : UInt 8
+  cell second : UInt 8
+end
+noctium_witness_circuit c where
+  public x : UInt 8
+  read private Wallet.first as a
+  read private Wallet.second as b
+  assert a < b, "order"
+  output o : UInt 8 := x
+end
+noctium_contract Probe where
+  cell stored : UInt 8
+  constructor(initial : UInt 8) where
+    initialize stored := initial
+  end
+  entry go uses c where end
+end
+"""
+
+
+class Review(unittest.TestCase):
+    def check_case(self, source, body, failure=None, changed=None, reason=None, count=1):
+        with linked_repository("review-replay-") as work:
+            (work / "Contract.lean").write_text(source)
+            suite = work / "Tests.lean"
+            suite.write_text(HEAD + "  " + body + "]\n")
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            if failure:
+                self.assertTrue(REFUSED(result), output)
+                self.assertIn(failure, output)
+                self.assertNotIn("PASS compiled circuit replay", output)
+                return
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn(f"PASS compiled circuit replay ({count} calls)", output)
+            if changed:
+                self.assertNotEqual(source, changed)
+                (work / "Changed.lean").write_text(changed)
+                result = shell("noctium compile Changed.lean --output changed", work)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                suite.write_text(suite.read_text() + '\n#eval Noctium.Testing.run tests "changed" "runtime/target/debug/noctium-replay"\n')
+                result = shell("noctium test", work)
+                self.assertTrue(REFUSED(result), result.stdout)
+                self.assertIn(reason, result.stdout + result.stderr)
+            return output
+
+    def test_same_name(self):
+        self.check_case(PICK.replace("pick(", "amount("), "discard (call (← Probe.deploy) (Probe.go 5 9))",
+                        "input amount and wallet answer amount")
+        self.check_case(CELLS.replace("initial :", "Wallet_first :").replace(":= initial", ":= Wallet_first"),
+                        "discard (call (← Probe.deploy 5 1 2) (Probe.go 1))",
+                        "constructor argument Wallet_first and wallet cell Wallet_first")

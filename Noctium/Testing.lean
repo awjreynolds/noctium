@@ -771,7 +771,12 @@ private def arguments (fields : List (String × Ty)) (labels : List (String × S
   let mut binders := #[]
   let mut values := #[]
   for (name, ty) in fields do
-    let id := mkIdent (Name.mkSimple ((labels.lookup name).getD name))
+    let label := (labels.lookup name).getD name
+    if label != name && fields.any (·.1 == label) then
+      throwError "generated parameter {label}: input {label} and wallet answer {label} conflict"
+    if (labels.filter (·.2 == label)).length > 1 then
+      throwError "generated parameter {label}: multiple wallet slots {labels.filter (·.2 == label) |>.map Prod.fst}"
+    let id := mkIdent (Name.mkSimple label)
     let type ← scalarTerm ty
     binders := binders.push (← `(bracketedBinder| ($id : Noctium.Ty.Denote $type)))
     values := values.push (← `(($(quote name), Noctium.Value.pack $type $id)))
@@ -849,6 +854,10 @@ elab "test_interface " source:ident : command => do
   let declared := fun (circuit : Circuit) => return circuitDeclaration (← getEnv) name circuit.name
   let plans ← contract.entrypoints.mapM fun op => do Wallet.hosted op.circuit (← declared op.circuit)
   let cells := (plans.flatMap (·.cells)).eraseDups
+  for (key, _) in cells do
+    let label := privateName key
+    if parameters.any (·.1 == label) then
+      throwError "generated parameter {label}: constructor argument {label} and wallet cell {label} conflict"
   let (walletParams, wallet) ← arguments cells (cells.map fun (key, _) => (key, privateName key))
   let deployParams := params ++ walletParams
   elabCommand (← `(def $(field "deploy"):ident $deployParams:bracketedBinder* :=
