@@ -10,7 +10,7 @@
 | Set the initial supply | `initialize reserve := 100` | Inside the constructor |
 | Read a cell | `read reserve as left` | Use the name for the rest of the entry |
 | Test for absence | `missing(balances[account])` | A zero balance still counts as present |
-| Guard a write | `assert amount <= left, "reserve too low"` | Refuse if false |
+| Check the reserve | `assert amount <= left, "reserve too low"` | Refuse if false |
 | Credit an account | `insert balances[account] := amount` | Replaces an existing balance |
 | Spend | `write reserve := sub(left, amount)` | Refuse underflow |
 | Name a public result | `output amount : UInt 16 := disclose(add(base, bonus))` | Publish the total |

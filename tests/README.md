@@ -1,6 +1,6 @@
 # Tests
 
-Run one Lean test with `lake env lean tests/StructuredCells.lean`, and one Python test with `python3 -B tests/test_reader_pages.py`. Build the compiler first with `lake build`. A Lean test passes when Lean reports no error. Tests may import anything in the repository.
+Run one Lean test with `python3 scripts/check-unrun-lean.py tests/StructuredCells.lean`, and one Python test with `python3 -B tests/test_reader_pages.py`. Build the compiler first with `lake build`. The runner checks the expected errors and warnings for each Lean test. Tests may import anything in the repository.
 
 | Subject | Files |
 | --- | --- |
