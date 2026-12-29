@@ -1,0 +1,85 @@
+import proofs.EffectCallFlat
+import proofs.EitherKeyView
+
+namespace EitherKeyReader
+
+open EitherKeyRules
+open Noctium.Verification
+open Noctium.Verification.NativeRelation (Hash Operand Scalar bit one scalar zero)
+open Noctium.EffectCall (Machine Op Padded decode execute impactRow published readFlat
+  readFlat_padded readRow run run_cons step unsharedRows)
+open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
+
+def labelled (w : Witness) (row : Operand × List Operand) : List Scalar × Option Op :=
+  (padded w row, (readRow w row).bind decode)
+
+theorem labels {w : Witness} {rows : List (Operand × List Operand)} {m final : Machine}
+    (ran : execute (rows.filterMap (readRow w)) m = some final) :
+    (∀ row ∈ rows.map (labelled w), Padded row.1 row.2) ∧
+      run (rows.filterMap fun row => (labelled w row).2) m = some final := by
+  induction rows generalizing m with
+  | nil => exact ⟨nofun, ran⟩
+  | cons row rows ih =>
+    by_cases active : row.1.read w.native = one
+    · have here : readRow w row = some (row.2.map (·.read w.native)) := ite_eq_left active
+      have shown : padded w row = row.2.map (·.read w.native) := ite_eq_left active
+      rw [List.filterMap_cons_some here, execute, List.foldlM_cons] at ran
+      obtain ⟨next, moved, ran⟩ := Option.bind_eq_some_iff.mp ran
+      obtain ⟨op, found, moved⟩ := Option.bind_eq_some_iff.mp moved
+      have label : labelled w row = (row.2.map (·.read w.native), some op) := by
+        rw [labelled, shown, here, Option.bind_some, found]
+      obtain ⟨others, rest⟩ := ih ran
+      refine ⟨List.forall_mem_cons.mpr ⟨label ▸ .active found, others⟩, ?_⟩
+      rw [List.filterMap_cons_some (f := fun row => (labelled w row).2)
+        (congrArg Prod.snd label), run_cons, moved]
+      exact rest
+    · have here : readRow w row = none := ite_eq_right active
+      have shown : padded w row = List.replicate row.2.length zero := ite_eq_right active
+      have label : labelled w row = (List.replicate row.2.length zero, none) := by
+        rw [labelled, shown, here, Option.bind_none]
+      rw [List.filterMap_cons_none here] at ran
+      obtain ⟨others, rest⟩ := ih ran
+      refine ⟨List.forall_mem_cons.mpr ⟨label ▸ .skipped _, others⟩, ?_⟩
+      rw [List.filterMap_cons_none (f := fun row => (labelled w row).2)
+        (congrArg Prod.snd label)]
+      exact rest
+
+variable {circuit : ArtifactBytes.Bytes} {H : CodeHash} {hash : Hash} {s : Switch} {call : Run}
+
+theorem fields_alone (ran : Runs circuit H hash s call) : ∃ ops,
+    (∀ tail, readFlat (call.view.fields ++ tail) = (readFlat tail).map (ops ++ ·)) ∧
+      readFlat call.view.fields = some ops ∧ run ops (machine s) = some call.final := by
+  obtain ⟨rows, w, _, _, _, moved, _, seen⟩ := ran
+  obtain ⟨each, last⟩ := labels moved
+  have fields : call.view.fields = ((rows.filterMap impactRow).map (labelled w)).flatMap (·.1) := by
+    rw [seen, List.flatMap_map]
+    rfl
+  have front (tail : List Scalar) := readFlat_padded each tail
+  rw [← fields, List.filterMap_map] at front
+  refine ⟨_, front, ?_, last⟩
+  have whole := front []
+  rw [List.append_nil] at whole
+  rw [whole, readFlat, Option.map_some, List.append_nil]
+
+theorem final_from_fields (ran : Runs circuit H hash s call) :
+    (readFlat call.view.fields).bind (run · (machine s)) = some call.final := by
+  obtain ⟨_, _, found, last⟩ := fields_alone ran
+  rw [found]
+  exact last
+
+theorem stop_operations (s : Switch) (tail : List Scalar) :
+    readFlat ((EitherKeyView.view s).fields ++ tail) = (readFlat tail).map
+      (EitherKeyView.operations (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
+        (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped) one ++ ·) := by
+  let groups := EitherKeyView.fixedGroups s
+  have each : ∀ row ∈ groups.map fun fields => (fields, decode fields), Padded row.1 row.2 := by
+    intro row inside
+    obtain ⟨fields, listed, rfl⟩ := List.mem_map.mp inside
+    simp only [groups, EitherKeyView.fixedGroups, EitherKeyView.fieldsOf, List.mem_cons,
+      List.not_mem_nil, or_false] at listed
+    rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      exact .active rfl
+  exact readFlat_padded each tail
+
+end EitherKeyReader
