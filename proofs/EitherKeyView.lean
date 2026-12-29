@@ -61,25 +61,36 @@ theorem read_switch {plan : List SlotTrace.Read} {a b c : Cell} {cells : Nat →
     | 1 => exact reads_second ..
     | 2 => exact reads_third ..
     | _ + 3 => omega
-  obtain ⟨seen, last⟩ := SlotTrace.read_then_run (actual := three a b c)
+  obtain ⟨seen, last⟩ := SlotTrace.reads_agree_and_tail_runs (actual := three a b c)
     (fun r h => lookup r.index (bounded _ (List.mem_map_of_mem h))) ran
   rw [writes] at last
   exact ⟨seen, (Option.some.inj last).symm⟩
 
 set_option hygiene false in
-macro "derive_stop_view" : command => do
+macro "derive_stop_view " contract:ident " against " circuit:ident " from " kernel:ident :
+    command => do
+  let field := fun name => Lean.mkIdent (kernel.getId ++ name)
+  let entry := field `stop
+  let planned := field `every_read_planned
+  let plan := field `plan
+  let impacts := field `impacts
+  let reads := field `reads
+  let decoded := field `decoded
   let declarations : Array Lean.Syntax := #[
     (← `(command|
-      theorem shape {rows : List Step} (found : unsharedRows circuit = .ok rows) :
-          rows.filterMap impactRow = impacts ∧ inputNames .public rows = reads ∧
-            constantWrite ∈ rows ∧ returnRow rows = [.immediate one] := by
-        extract_row_facts decoded using found)).raw,
+      example : SlotTrace.cellReads ($contract).state $entry = .ok $plan := $planned)).raw,
+    (← `(command|
+      theorem shape {rows : List Step} (found : unsharedRows $circuit = .ok rows) :
+          rows.filterMap impactRow = $impacts ∧ inputNames .public rows = $reads ∧
+            EitherKeyKernel.constantWrite ∈ rows ∧ returnRow rows = [.immediate one] := by
+        extract_row_facts $decoded using found)).raw,
     (← `(command|
       def operations (a₀ a₁ b₀ b₁ already written : Scalar) : List Op :=
-        SlotTrace.readThen plan (switchCells a₀ a₁ b₀ b₁ already) (writeSlot written))).raw,
+        SlotTrace.readThen $plan (switchCells a₀ a₁ b₀ b₁ already)
+          (writeSlot written))).raw,
     (← `(command|
       def fieldsOf (a₀ a₁ b₀ b₁ already written : Scalar) : List (List Scalar) :=
-        SlotTrace.readFields plan (switchCells a₀ a₁ b₀ b₁ already) ++
+        SlotTrace.readFields $plan (switchCells a₀ a₁ b₀ b₁ already) ++
           SlotTrace.writeFields 2 (flag written))).raw,
     (← `(command|
       theorem decodes (a₀ a₁ b₀ b₁ already written : Scalar) :
@@ -88,39 +99,45 @@ macro "derive_stop_view" : command => do
     (← `(command|
       theorem operations_run {a b c : Cell} {a₀ a₁ b₀ b₁ already written : Scalar} {m : Machine}
           (ran : run (operations a₀ a₁ b₀ b₁ already written) (slots a b c) = some m) :
-          a = digest a₀ a₁ ∧ b = digest b₀ b₁ ∧ c = flag already ∧ m = slots a b (flag written) := by
-        obtain ⟨seen, last⟩ := read_switch (plan := plan) (cells := switchCells a₀ a₁ b₀ b₁ already)
+          a = digest a₀ a₁ ∧ b = digest b₀ b₁ ∧ c = flag already ∧
+            m = slots a b (flag written) := by
+        obtain ⟨seen, last⟩ := read_switch (plan := $plan)
+          (cells := switchCells a₀ a₁ b₀ b₁ already)
           (by decide +kernel) ran
-        exact ⟨seen 0 (by decide +kernel), seen 1 (by decide +kernel), seen 2 (by decide +kernel), last⟩)).raw,
+        exact ⟨seen 0 (by decide +kernel), seen 1 (by decide +kernel),
+          seen 2 (by decide +kernel), last⟩)).raw,
     (← `(command|
       def fixedGroups (s : Switch) : List (List Scalar) :=
         fieldsOf (scalar (high s.A.bytes)) (scalar (low s.A.bytes)) (scalar (high s.B.bytes))
           (scalar (low s.B.bytes)) (bit s.stopped) one)).raw,
     (← `(command|
       def view (s : Switch) : View where
-        reads := SlotTrace.values plan (switchCells (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
+        reads := SlotTrace.values $plan
+          (switchCells (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
           (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped))
         fields := (fixedGroups s).flatten)).raw,
     (← `(command|
       theorem fixed {ctx : Noctium.EvalContext} {hash : Hash} {s : Switch} {rows : List Step}
-          {w : Witness} {m : Machine} (found : unsharedRows circuit = .ok rows)
+          {w : Witness} {m : Machine} (found : unsharedRows $circuit = .ok rows)
           (holds : ∀ row ∈ rows, Holds ctx hash w row)
           (ran : execute (published w rows) (machine s) = some m) :
           published w rows = fixedGroups s ∧ viewOf rows w = view s ∧ m = machine s.stop := by
         obtain ⟨impacts_, reads_, constant_, _⟩ := shape found
-        have written : w.native writeWire = one := (holds _ constant_).2
-        have groups : published w rows = fieldsOf (w.native (SlotTrace.wire plan 0 0))
-            (w.native (SlotTrace.wire plan 0 1)) (w.native (SlotTrace.wire plan 1 0))
-            (w.native (SlotTrace.wire plan 1 1)) (w.native (SlotTrace.wire plan 2 0)) (w.native writeWire) := by
+        have written : w.native EitherKeyKernel.writeWire = one :=
+          (holds _ constant_).2
+        have groups : published w rows = fieldsOf (w.native (SlotTrace.wire $plan 0 0))
+            (w.native (SlotTrace.wire $plan 0 1)) (w.native (SlotTrace.wire $plan 1 0))
+            (w.native (SlotTrace.wire $plan 1 1)) (w.native (SlotTrace.wire $plan 2 0))
+            (w.native EitherKeyKernel.writeWire) := by
           rw [published, impacts_]
           rfl
         have flat : (rows.filterMap impactRow).flatMap (padded w) = (published w rows).flatten := by
           rw [published, impacts_]
           rfl
         have seen : consumed w.native (inputNames .public rows) =
-            SlotTrace.values plan (switchCells (w.native (SlotTrace.wire plan 0 0))
-              (w.native (SlotTrace.wire plan 0 1)) (w.native (SlotTrace.wire plan 1 0))
-              (w.native (SlotTrace.wire plan 1 1)) (w.native (SlotTrace.wire plan 2 0))) := by
+            SlotTrace.values $plan (switchCells (w.native (SlotTrace.wire $plan 0 0))
+              (w.native (SlotTrace.wire $plan 0 1)) (w.native (SlotTrace.wire $plan 1 0))
+              (w.native (SlotTrace.wire $plan 1 1)) (w.native (SlotTrace.wire $plan 2 0))) := by
           rw [reads_]
           rfl
         have first := ran
@@ -132,21 +149,21 @@ macro "derive_stop_view" : command => do
         rw [← a.1, ← a.2, ← b.1, ← b.2, ← c] at groups seen
         exact ⟨groups, by rw [viewOf, flat, groups, seen]; rfl, last⟩)).raw,
     (← `(command|
-      theorem c : EveryRunOnlyStops circuit := by
+      theorem c : EveryRunOnlyStops $circuit := by
         rintro H hash s run ⟨rows, w, found, holds, _, ran, returned, _⟩
         refine ⟨(fixed found holds ran).2.2, ?_⟩
         rw [returned, (shape found).2.2.2]
         rfl)).raw,
     (← `(command|
-      theorem earlier_form : ViewDependsOnStateAlone circuit := by
+      theorem earlier_form : ViewDependsOnStateAlone $circuit := by
         refine ⟨view, ?_⟩
         rintro H hash s run ⟨rows, w, found, holds, _, ran, _, seen⟩
         exact seen.trans (fixed found holds ran).2.1)).raw,
     (← `(command|
-      theorem d : ViewDependsOnStateForEachHash circuit := earlier_form_suffices earlier_form)).raw]
+      theorem d : ViewDependsOnStateForEachHash $circuit := earlier_form_suffices earlier_form)).raw]
   return ⟨Lean.mkNullNode declarations⟩
 
-derive_stop_view
+derive_stop_view EitherKey against EitherKeyBytes.circuit from EitherKeyKernel
 
 theorem every_impact_active {rows : List Step} (found : unsharedRows circuit = .ok rows)
     (w : Witness) : ∀ row ∈ rows.filterMap impactRow, row.1.read w.native = one := by

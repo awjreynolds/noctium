@@ -7,7 +7,8 @@ open EitherKeyRules EitherKeyCircuit BlindKernel BlindView
 
 theorem rules : Rules EmergencyStop BlindBytes.circuit := by
   refine ⟨BlindSource.source_rules, ?_⟩
-  join_stop_rules EmergencyStop using BlindSource.source_rules.accepts _ (List.getElem_mem _)
+  join_stop_rules EmergencyStop against BlindBytes.circuit from BlindKernel, BlindView
+    using BlindSource.source_rules.accepts _ (List.getElem_mem _)
 
 theorem rules_with_the_earlier_form : Rules EmergencyStop BlindBytes.circuit ∧
     ViewDependsOnStateAlone BlindBytes.circuit :=

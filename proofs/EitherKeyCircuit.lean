@@ -86,13 +86,18 @@ theorem Joined.circuit_rules (joined : Joined state call bytes)
     CircuitRules bytes :=
   ⟨joined.run_has_code stops, joined.code_has_run, stops, fixed⟩
 
-set_option hygiene false in
-macro "join_stop_rules " contract:ident " using " accepts:term : tactic => `(tactic| (
-  exact Joined.circuit_rules
-    (state := ($contract).state) (call := stop)
-    ⟨checked, state_encoded rfl, secret_taped rfl, $accepts⟩ c d))
+macro "join_stop_rules " contract:ident " against " bytes:ident " from " kernel:ident
+    " , " view:ident " using " accepts:term : tactic => do
+  let entry := Lean.mkIdent (kernel.getId ++ `stop)
+  let check := Lean.mkIdent (kernel.getId ++ `checked)
+  let stops := Lean.mkIdent (view.getId ++ `c)
+  let fixed := Lean.mkIdent (view.getId ++ `d)
+  `(tactic| exact Joined.circuit_rules
+    (state := ($contract).state) (call := $entry) (bytes := $bytes)
+    ⟨$check, state_encoded rfl, secret_taped rfl, $accepts⟩ $stops $fixed)
 
 theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit := by
-  join_stop_rules EitherKey using accepts
+  join_stop_rules EitherKey against EitherKeyBytes.circuit from EitherKeyKernel,
+    EitherKeyView using accepts
 
 end EitherKeyCircuit

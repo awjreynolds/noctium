@@ -11,34 +11,45 @@ structure Read where
   width : Nat
   wires : List String
 
-def cellReads (state : List StateDecl) (entry : Entrypoint) : List Read :=
-  entry.effects.filterMap fun
-    | .readCell name dst ty => do
-      let index ← state.findIdx? (·.name == name)
-      let width ← match ty with
-        | .bytes 32 => some 32
-        | .bool => some 1
-        | .uint n => some (Noctium.EffectCall.wordTag n).val
-        | .native => some Noctium.EffectCall.fieldTag.val
-        | _ => none
-      return ⟨index, width, readWires dst ty⟩
+def planRead (state : List StateDecl) (name dst : String) (ty : Noctium.Ty) : Option Read := do
+  let index ← state.findIdx? (·.name == name)
+  let width ← match ty with
+    | .bytes 32 => some 32
+    | .bool => some 1
     | _ => none
+  return ⟨index, width, readWires dst ty⟩
 
-def inputs (plan : List Read) : List (Option String × String) :=
+def cellReads (state : List StateDecl) (entry : Entrypoint) : Except String (List Read) :=
+  entry.effects.filterMapM fun
+    | .readCell name dst ty => match planRead state name dst ty with
+      | some read => .ok (some read)
+      | none => .error name
+    | _ => .ok none
+
+open Lean Elab Tactic in
+elab "require_cell_reads" : tactic => do
+  let some (_, lhs, _) := (← getMainTarget).eq? | throwError "expected a read plan equality"
+  let result ← Meta.whnf lhs
+  if result.isAppOf ``Except.error then
+    throwError "cannot plan read of cell {result.appArg!}"
+  evalTactic (← `(tactic| rfl))
+
+def publicReadNames (plan : List Read) : List (Option String × String) :=
   (plan.flatMap (·.wires)).map (none, ·)
 
 def wire (plan : List Read) (slot limb : Nat) : String :=
   (((plan.find? (·.index == slot)).map (·.wires)).getD [])[limb]?.getD ""
 
-def active (codes : List Nat) (wires : List String := []) : Operand × List Operand :=
+def unguardedRow (codes : List Nat) (wires : List String := []) : Operand × List Operand :=
   (.immediate one, codes.map (fun n => .immediate (scalar n)) ++ wires.map .reference)
 
 def readImpacts (plan : List Read) : List (Operand × List Operand) :=
   plan.flatMap fun r =>
-    [active [0x30], active [0x50, 1, 1, r.index], active [0x0c, 1, r.width] r.wires]
+    [unguardedRow [0x30], unguardedRow [0x50, 1, 1, r.index],
+      unguardedRow [0x0c, 1, r.width] r.wires]
 
 def writeImpacts (index width : Nat) (wires : List String) : List (Operand × List Operand) :=
-  [active [0x10, 1, 1, 1, index], active [0x11, 1, 1, width] wires, active [0x91]]
+  [unguardedRow [0x10, 1, 1, 1, index], unguardedRow [0x11, 1, 1, width] wires, unguardedRow [0x91]]
 
 def values (plan : List Read) (cells : Nat → Cell) : List Scalar :=
   plan.flatMap fun r => (cells r.index).limbs
@@ -57,7 +68,7 @@ def readSlot (i : Nat) (c : Cell) : List Op :=
 def readThen (plan : List Read) (cells : Nat → Cell) (tail : List Op) : List Op :=
   plan.foldr (fun r rest => readSlot r.index (cells r.index) ++ rest) tail
 
-theorem read_then_run {plan : List Read} {cells actual : Nat → Cell} {tail : List Op}
+theorem reads_agree_and_tail_runs {plan : List Read} {cells actual : Nat → Cell} {tail : List Op}
     {start finish : Machine}
     (lookup : ∀ r ∈ plan, run (readSlot r.index (cells r.index)) start =
       if actual r.index = cells r.index then some start else none)

@@ -14,7 +14,8 @@ def unload := ParcelTally.entrypoints[0]'(by decide)
 check_emitted checked for ParcelTally unload against ParcelBytes.circuit
 
 def impacts : List (Operand × List Operand) :=
-  [SlotTrace.active [0x70, 1, 1, 0], SlotTrace.active [0x0e, 2], SlotTrace.active [0x91]]
+  [SlotTrace.unguardedRow [0x70, 1, 1, 0], SlotTrace.unguardedRow [0x0e, 2],
+    SlotTrace.unguardedRow [0x91]]
 
 def steps : List Step :=
   impacts.map (fun row => instr (.impact row.1 row.2)) ++ [instr (.output [])]
@@ -25,7 +26,7 @@ theorem decoded : unsharedRows ParcelBytes.circuit = .ok steps := by
   · contradiction
   · exact congrArg Except.ok (Option.some.inj found)
 
-theorem fixed (w : Witness) :
+theorem every_public_field (w : Witness) :
     published w steps = [[scalar 0x70, scalar 1, scalar 1, scalar 0], [scalar 0x0e, scalar 2],
       [scalar 0x91]] ∧ inputNames .public steps = [] ∧ returnRow steps = [] := ⟨rfl, rfl, rfl⟩
 
@@ -43,7 +44,7 @@ theorem counted (w : Witness) (n : Nat) (fits : (countCell n).number (2 ^ 64) = 
     rfl
   have ops : (published w steps).mapM decode =
       some (enter [slotCell 0] ++ [.bump false 2, .insert [slotCell 0].length]) := by
-    rw [(fixed w).1]
+    rw [(every_public_field w).1]
     simp only [List.mapM_cons, addTwo]
     rfl
   rw [execute_run ops]
@@ -54,11 +55,17 @@ theorem counted (w : Witness) (n : Nat) (fits : (countCell n).number (2 ^ 64) = 
   rw [child_at, Option.bind_some, nodeChange, bumpCount, fits, Option.bind_some]
   cases adjusted false n 2 <;> rfl
 
+theorem any_count (w : Witness) (n : Nat) (fits : (countCell n).number (2 ^ 64) = some n) :
+    execute (published w steps) (holding [] [.cell (countCell n)] []) =
+      if n + 2 < 2 ^ 64 then some (holding [] [.cell (countCell (n + 2))] []) else none := by
+  rw [counted w n fits, adjusted]
+  simp only [Bool.false_eq_true, ite_false]
+  split <;> rfl
+
 theorem seven (w : Witness) :
     execute (published w steps) (holding [] [.cell (countCell 5)] []) =
       some (holding [] [.cell (countCell 7)] []) := by
-  rw [counted w 5 (by decide +kernel), show adjusted false 5 2 = some 7 by decide +kernel]
-  rfl
+  rw [any_count w 5 (by decide +kernel), ite_eq_left (by decide +kernel)]
 
 theorem unload_pair (ctx : Noctium.EvalContext) (modulus : ctx.modulus = Noctium.Field.modulus)
     (hash : Hash) (out : Outcome) :
@@ -91,6 +98,12 @@ theorem unload_pair (ctx : Noctium.EvalContext) (modulus : ctx.modulus = Noctium
     · exact Or.inr rfl
     · trivial
 
+theorem source_unload (ctx : Noctium.EvalContext)
+    (modulus : ctx.modulus = Noctium.Field.modulus) (hash : Hash) :
+    Called ParcelTally.state unload ctx (tally 5) (result 7) :=
+  to_called (state := tally 5) (xs := [.cell (countCell 5)]) checked rfl
+    ((unload_pair ctx modulus hash _).mpr rfl)
+
 theorem overflow (ctx : Noctium.EvalContext) (hash : Hash) (out : Outcome) :
     ¬ Accepted ParcelBytes.circuit ctx hash [.cell (countCell (2 ^ 64 - 2))] [] out := by
   intro accepted
@@ -98,11 +111,10 @@ theorem overflow (ctx : Noctium.EvalContext) (hash : Hash) (out : Outcome) :
     (state := tally (2 ^ 64 - 2)) (xs := [.cell (countCell (2 ^ 64 - 2))]) checked rfl).mp accepted
   cases Except.ok.inj (decoded.symm.trans found)
   rw [show (tally (2 ^ 64 - 2)).events = [] from rfl,
-    counted w (2 ^ 64 - 2) (by decide +kernel),
-    show adjusted false (2 ^ 64 - 2) 2 = none by decide +kernel] at ran
-  rw [Option.map_none] at ran
+    any_count w (2 ^ 64 - 2) (by decide +kernel), ite_eq_right (by decide +kernel)] at ran
   cases ran
 
-run_cmd SlotTrace.checkAxioms [``checked, ``decoded, ``fixed, ``unload_pair, ``overflow]
+run_cmd SlotTrace.checkAxioms [``checked, ``decoded, ``every_public_field, ``any_count,
+  ``unload_pair, ``source_unload, ``overflow]
 
 end ParcelProof

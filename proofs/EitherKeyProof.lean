@@ -20,7 +20,8 @@ theorem one_outcome_per_code : ∃ view : Switch → View, ∀ H hash s run,
   let ⟨view, fixed⟩ := EitherKeyView.earlier_form
   ⟨view, fun H => exact_with rules.circuit (fixed H)⟩
 
-run_cmd SlotTrace.checkAxioms [``EitherKeyKernel.checked, ``rules, ``rules_with_the_earlier_form, ``one_outcome_per_code,
+run_cmd SlotTrace.checkAxioms [``EitherKeyKernel.checked, ``rules, ``rules_with_the_earlier_form,
+  ``one_outcome_per_code,
       ``EitherKeyReader.final_from_fields, ``EitherKeyReader.stop_operations,
       ``EitherKeyReader.stop_run_operations]
 

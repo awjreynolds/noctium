@@ -72,12 +72,22 @@ def operationsOf (s : Switch) : List Op :=
   EitherKeyView.operations (scalar (high s.A.bytes)) (scalar (low s.A.bytes))
     (scalar (high s.B.bytes)) (scalar (low s.B.bytes)) (bit s.stopped) one
 
+example (s : Switch) : operationsOf s =
+    [.dup, .index false [⟨[scalar 1], [scalar 0]⟩],
+      .popeq ⟨[scalar 32], [scalar (high s.A.bytes), scalar (low s.A.bytes)]⟩,
+      .dup, .index false [⟨[scalar 1], [scalar 1]⟩],
+      .popeq ⟨[scalar 32], [scalar (high s.B.bytes), scalar (low s.B.bytes)]⟩,
+      .dup, .index false [⟨[scalar 1], [scalar 2]⟩], .popeq ⟨[scalar 1], [bit s.stopped]⟩,
+      .push false (.cell ⟨[scalar 1], [scalar 2]⟩), .push true (.cell ⟨[scalar 1], [one]⟩),
+      .insert 1] := rfl
+
 theorem stop_operations (s : Switch) (tail : List Scalar) :
     readFirst 12 ((EitherKeyView.view s).fields ++ tail) = some (operationsOf s, tail) :=
   readFirst_groups (EitherKeyView.decodes ..) tail
 
 theorem stop_run_operations (ran : Runs EitherKeyBytes.circuit H hash s call)
-    (tail : List Scalar) : readFirst 12 (call.view.fields ++ tail) = some (operationsOf s, tail) := by
+    (tail : List Scalar) : readFirst 12 (call.view.fields ++ tail) =
+      some (operationsOf s, tail) := by
   obtain ⟨rows, w, found, holds, _, moved, _, seen⟩ := ran
   rw [seen, (EitherKeyView.fixed found holds moved).2.1]
   exact stop_operations s tail
