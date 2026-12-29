@@ -117,7 +117,7 @@ private def stateJson (state : LedgerState) : Except String Lean.Json := do
 
 
 private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : LedgerState)
-    (fields : List StateDecl) : List (String × LedgerState) := Id.run do
+    (fields : List StateDecl) : List (Nat × String × LedgerState) := Id.run do
   unless call.entry.effects.any (fun effect => effect matches .requireAbsent ..) do return []
   let .ok outputs := call.entry.circuit.run ctx call.inputs | return []
   let mut env := outputs ++ call.inputs
@@ -135,7 +135,7 @@ private def Call.duplicateStates (call : Call) (ctx : EvalContext) (before : Led
         let maps := updateAssoc name ((k, value) :: entries) before.maps
         let start := { before with maps }
         if (call.failureSite ctx start).2 == some i then
-          trials := (name, start) :: trials
+          trials := (i, name, start) :: trials
     let guards := call.entry.effectGuards[i]?.toList
     let .ok (nextEnv, nextState) := runEffectsWithGuardsAndEnv ctx [effect] guards env current | break
     env := nextEnv
@@ -154,7 +154,14 @@ private def Call.changes (call : Call) (ctx : EvalContext) (before : LedgerState
     starts.map fun (names, inputs) => (names, inputs, state, some field)
   let probe := fun (field : String) (state : LedgerState) =>
     (([] : List String), call.inputs, state, some field)
-  let duplicates := (call.duplicateStates ctx before fields).map fun (field, state) => probe field state
+  let isolated := call.duplicateStates ctx before fields
+  let mut number := 0
+  for (effect, i) in call.entry.effects.zipIdx do
+    if let .requireAbsent field .. := effect then
+      number := number + 1
+      unless isolated.any (·.1 == i) do
+        IO.println s!"{call.entry.name}: duplicate rule not judged for {field} (check {number}). Add a call where this check fails first."
+  let duplicates := isolated.map fun (_, field, state) => probe field state
   let refusedStarts := refusals.map fun state => probe (changedFields before state) state
   let trials := duplicates ++ refusedStarts ++ given ++ stored
   trials.zipIdx.mapM fun (trial, i) => do

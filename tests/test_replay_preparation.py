@@ -201,6 +201,18 @@ end
             self.assertRegex(result.stdout, r"call 1 Registry.register: preparation failed: operation \d+ popeq: map key already present")
             self.assertTrue(REFUSED(replay(dict(rows[-1], preparationRefusal="missingKey"))))
 
+    def test_shadowed_duplicate(self):
+        with linked_repository("shadowed-") as work:
+            first = '    assert missing(taken[id]), "duplicate"'
+            contract = CONTRACT.replace(first, first + '\n    assert missing(taken[id]), "again"')
+            (work / "Contract.lean").write_text(contract)
+            (work / "Tests.lean").write_text(REGISTER)
+            result = shell("noctium test", work)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("register: duplicate rule not judged for taken (check 2)", output)
+            self.assertNotIn("not judged for taken (check 1)", output)
+
     def test_prior_assertion_does_not_match_missing_key(self):
         contract = CONTRACT.replace("  public id : UInt 8", "  private id : UInt 8").replace(
             "taken[id]", "taken[disclose(id)]").replace(
