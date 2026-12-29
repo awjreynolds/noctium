@@ -191,3 +191,21 @@ def tests : List Test := [
 Expect two passing tests. `Deadline.refuseDeploy` takes the same arguments as `Deadline.deploy` and returns no snapshot. Any failed constructor assertion passes this check. The runner does not compare messages or identify which assertion failed. Choose inputs breaking one rule at a time, then deploy with the nearest allowed value, here 1. Wrong types, out-of-range arguments and other errors fail the test.
 
 [Next, try an owner and a transfer](owner.md)
+
+## Wallet answers and point values
+
+After the constructor arguments, supply one value per wallet cell in first-use order across the contract entries. Use named arguments when two cells have the same type. For example, `ConfidentialToken.deploy "Crédit" "CRD" 6 (Wallet_accountSecret := account) (Wallet_encryptionSecret := secret)` assigns both secrets explicitly.
+
+An entry takes its inputs followed by the fixed wallet answers in compiled call order. Supply a value of the right type even for a skipped branch. Only the active branch asks the wallet. For a result with several fields, supply each leaf in declaration order. A refused call keeps the previous wallet. A read of a cell after staging a write to the same cell in one invocation is unsupported.
+
+For a witness `pick(seed : Native) : Native`, the following call supplies 5 as the input and 9 as the answer. The list describes the arguments you expect the wallet to receive, one group per active provider in order. Use an empty group for a provider with no arguments. Private cell reads are automatic.
+
+```lean
+let next ← call s (expectWallet [[("seed", .native 5)]] (Probe.go 5 9))
+```
+
+Replay compares the arguments computed by the source with the native wallet requests. Without `expectWallet`, a fixed answer says nothing about which arguments you intended. The suite reports this once. Use test values only.
+
+If a state cell and entry share a name, read the cell with the `state_` prefix. For example, `ConfidentialToken.state_totalSupply s` reads the cell and `call s ConfidentialToken.totalSupply` runs the entry.
+
+Write a `JubjubPoint` as a pair of natural numbers `(x, y)`. The identity is `(0, 1)`. Use a natural number below the scalar order for a `JubjubScalar`. The native runner checks the coordinates and evaluates jubjubMulGenerator, jubjubMul, jubjubAdd and jubjubNeg. An entry constructing a point from invalid coordinates refuses with `no such point`. Source tests, wallet control and compiled replay share the same curve library. A fault in the shared curve library is invisible to this comparison.
