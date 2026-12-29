@@ -5,7 +5,7 @@ namespace EitherKeyCircuit
 
 open EitherKeyBytes (circuit)
 open EitherKeyKernel EitherKeyRules
-open EitherKeyView (c d fixed)
+open EitherKeyView (c d)
 open Noctium.Verification.NativeRelation (scalar)
 
 def ledger (s : Switch) : Noctium.LedgerState where
@@ -13,8 +13,12 @@ def ledger (s : Switch) : Noctium.LedgerState where
 
 theorem ledger_stores (s : Switch) : Stores (ledger s) s := ⟨rfl, rfl, rfl⟩
 
-theorem encoded (s : Switch) : Noctium.EffectCall.encodeState EitherKey.state (ledger s) =
-    some [bytesCell s.A, bytesCell s.B, flagCell s.stopped] := by
+theorem state_encoded {state : List Noctium.StateDecl} {x y z : Noctium.SourceSpan}
+    (declared : state = [⟨"A", .cell (.bytes 32), true, x⟩, ⟨"B", .cell (.bytes 32), true, y⟩,
+      ⟨"stopped", .cell .bool, false, z⟩]) (s : Switch) :
+    Noctium.EffectCall.encodeState state (ledger s) =
+      some [bytesCell s.A, bytesCell s.B, flagCell s.stopped] := by
+  subst declared
   have encodes (b : Bytes32) : Noctium.EffectCall.encodeTree (.scalar (.bytes 32))
       (.scalar b.value) = some (bytesCell b) := by
     simp only [Bytes32.value, Noctium.EffectCall.encodeTree, Noctium.EffectCall.encodeValue,
@@ -28,41 +32,58 @@ theorem encoded (s : Switch) : Noctium.EffectCall.encodeState EitherKey.state (l
   rw [encodes, encodes]
   rfl
 
-theorem secret (code : Bytes32) : Noctium.EffectCall.argumentTape .private stop.circuit.inputs
-    (arguments code) = secretTape code := by
+theorem secret_taped {inputs : List Noctium.Input} {span : Noctium.SourceSpan}
+    (declared : inputs = [⟨"code", .bytes 32, .private, span⟩]) (code : Bytes32) :
+    Noctium.EffectCall.argumentTape .private inputs (arguments code) = secretTape code := by
   have small : ∀ byte ∈ code.bytes, byte ≤ 255 := fun byte inside =>
     Nat.le_of_lt_succ (code.small byte inside)
   have typed : code.value.as (.bytes 32) = some code.bytes := by
     simpa [Bytes32.value, Noctium.Value.as] using And.intro code.length small
-  obtain ⟨span, declared⟩ : ∃ span, stop.circuit.inputs = [⟨"code", .bytes 32, .private, span⟩] :=
-    ⟨_, rfl⟩
   rw [declared]
   simp [Noctium.EffectCall.argumentTape, arguments, typed,
     OpenZeppelinPort.ConfidentialTokenNative.encode, secretTape]
 
-theorem a (accepts : SourceAccepts stop) : EveryRunHasOpeningCode circuit := by
-  rintro H hash s run ⟨rows, w, found, holds, secrets, ran, _, _⟩
-  have final := (fixed found holds ran).2.2
-  have native := (Noctium.EffectCall.accepted_emitted (hash := hash) (ctx := context H)
-    (out := ⟨⟨_, run.secrets⟩, [bytesCell s.A, bytesCell s.B, flagCell true], [], _⟩) checked
-    (encoded s)).mpr ⟨rfl, rows, w, found, holds, rfl, secrets, ran.trans (congrArg some final), rfl⟩
-  obtain ⟨env, _, _, _, _, _, called, _, _, _, streams, _⟩ :=
-    Noctium.EffectCall.to_called checked (encoded s) native
-  obtain ⟨code, rfl, opens⟩ := (accepts H s (ledger s) env (ledger_stores s)).mp ⟨_, called⟩
-  exact ⟨code, (congrArg (·.privateValues) streams).trans (secret code), opens⟩
+structure Joined (state : List Noctium.StateDecl) (call : Noctium.Entrypoint)
+    (circuit : Noctium.Verification.ArtifactBytes.Bytes) : Prop where
+  checked : Noctium.EffectCall.check state call circuit = true
+  encoded : ∀ s, Noctium.EffectCall.encodeState state (ledger s) =
+    some [bytesCell s.A, bytesCell s.B, flagCell s.stopped]
+  secret : ∀ code, Noctium.EffectCall.argumentTape .private call.circuit.inputs (arguments code) =
+    secretTape code
+  accepts : SourceAccepts call
 
-theorem b (accepts : SourceAccepts stop) : EveryOpeningCodeRuns circuit := by
+variable {state : List Noctium.StateDecl} {call : Noctium.Entrypoint}
+  {bytes : Noctium.Verification.ArtifactBytes.Bytes}
+
+theorem Joined.run_has_code (joined : Joined state call bytes) (stops : EveryRunOnlyStops bytes) :
+    EveryRunHasOpeningCode bytes := by
+  intro H hash s run runs
+  have final := (stops H hash s run runs).1
+  obtain ⟨rows, w, found, holds, secrets, ran, _, _⟩ := runs
+  have native := (Noctium.EffectCall.accepted_emitted (hash := hash) (ctx := context H)
+    (out := ⟨⟨_, run.secrets⟩, [bytesCell s.A, bytesCell s.B, flagCell true], [], _⟩)
+    joined.checked (joined.encoded s)).mpr
+      ⟨rfl, rows, w, found, holds, rfl, secrets, ran.trans (congrArg some final), rfl⟩
+  obtain ⟨env, _, _, _, _, _, called, _, _, _, streams, _⟩ :=
+    Noctium.EffectCall.to_called joined.checked (joined.encoded s) native
+  obtain ⟨code, rfl, opens⟩ :=
+    (joined.accepts H s (ledger s) env (ledger_stores s)).mp ⟨_, called⟩
+  exact ⟨code, (congrArg (·.privateValues) streams).trans (joined.secret code), opens⟩
+
+theorem Joined.code_has_run (joined : Joined state call bytes) : EveryOpeningCodeRuns bytes := by
   intro H hash s code opens
-  obtain ⟨⟨_, _⟩, ran⟩ := (accepts H s (ledger s) (arguments code) (ledger_stores s)).mpr
-    ⟨code, rfl, opens⟩
-  obtain ⟨out, _, _, passes, native⟩ := Noctium.EffectCall.run_accepted checked rfl
-    (fun {_ _ _} failed => by cases failed) hash (encoded s) ran
+  obtain ⟨⟨_, _⟩, ran⟩ :=
+    (joined.accepts H s (ledger s) (arguments code) (ledger_stores s)).mpr ⟨code, rfl, opens⟩
+  obtain ⟨out, _, _, passes, native⟩ := Noctium.EffectCall.run_accepted joined.checked rfl
+    (fun {_ _ _} failed => by cases failed) hash (joined.encoded s) ran
   obtain ⟨_, rows, w, found, holds, _, secrets, moved, _⟩ :=
-    (Noctium.EffectCall.accepted_emitted checked (encoded s)).mp native
+    (Noctium.EffectCall.accepted_emitted joined.checked (joined.encoded s)).mp native
   exact ⟨⟨_, _, _, viewOf rows w⟩, ⟨rows, w, found, holds, rfl, moved, rfl, rfl⟩,
-    secrets.symm.trans (passes.1.trans (secret code))⟩
+    secrets.symm.trans (passes.1.trans (joined.secret code))⟩
 
 theorem circuit_rules (accepts : SourceAccepts stop) : CircuitRules circuit :=
-  ⟨a accepts, b accepts, c, d⟩
+  let joined : Joined EitherKey.state stop circuit :=
+    ⟨checked, state_encoded rfl, secret_taped rfl, accepts⟩
+  ⟨joined.run_has_code c, joined.code_has_run, c, d⟩
 
 end EitherKeyCircuit
