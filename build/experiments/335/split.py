@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 ROOT = Path("Noctium/Frontend/Core.lean")
 DIR = ROOT.with_suffix("")
@@ -522,6 +523,7 @@ def readers(files):
 
 def inventory(files):
     sys.path.insert(0, str(Path("scripts").resolve()))
+    from code_rules.families import walk_hits
     from code_rules.lean import lean_hits
     path = Path("scripts/code_rules/known-hits.json")
     known = json.loads(path.read_text())
@@ -531,16 +533,23 @@ def inventory(files):
         if not known["scripts/lean-mutations.py"]:
             del known["scripts/lean-mutations.py"]
     totals = Counter()
+    with tempfile.TemporaryDirectory() as temp:
+        for file, text in files.items():
+            copy = Path(temp) / file
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(text)
+        walks = list(walk_hits(Path(temp), list(map(str, files))))
     for file, text in files.items():
         counts = Counter()
-        for hit in lean_hits(str(file), text):
+        for hit in [*lean_hits(str(file), text), *(hit for hit in walks if hit.path == str(file))]:
             counts[hit.rule] += hit.count
         if counts:
             known[str(file)] = dict(sorted(counts.items()))
             totals.update(counts)
-    for rule, n in totals.items():
-        if n > old.get(rule, 0):
-            raise SystemExit(f"review increased {rule}: {old.get(rule, 0)} to {n}")
+    for rule in sorted((old.keys() | totals.keys()) - {"oversized-file"}):
+        exported = rule == "private-doc" and totals[rule] < old.get(rule, 0)
+        if totals[rule] != old.get(rule, 0) and not exported:
+            raise SystemExit(f"review changed {rule}: {old.get(rule, 0)} to {totals[rule]}")
     rows = [f"{json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(known.items())]
     return path, "{\n" + ",\n".join(rows) + "\n}\n"
 
