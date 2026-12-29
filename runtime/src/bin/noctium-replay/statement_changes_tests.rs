@@ -1,5 +1,20 @@
 use super::*;
 use base_crypto::fab::{Value, ValueAtom};
+use base_crypto::{hash::HashOutput, time::Timestamp};
+use coin_structure::{
+    coin::{
+        Commitment, Info, Nonce, Nullifier, PublicAddress, PublicKey, ShieldedTokenType, TokenType,
+        UnshieldedTokenType, UserAddress,
+    },
+    contract::ContractAddress,
+    transfer::{Recipient, SenderEvidence},
+};
+use onchain_runtime::{
+    context::{ClaimedContractCallsValue, ClaimedUnshieldedSpendsKey, Effects},
+    ops::LogEventType,
+    state::ChargedState,
+    vm_value::VmValue,
+};
 use serde::Deserialize;
 use std::collections::HashSet;
 
@@ -13,7 +28,19 @@ struct Verdicts {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Constants {
+    event_version: u64,
+    events: Vec<(u64, u64)>,
+    effects: Vec<usize>,
+    context: Vec<usize>,
+    cells: Vec<String>,
+    digests: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Fixture {
+    meaning: Constants,
     ledger: Vec<Vec<String>>,
     refused: Vec<Vec<String>>,
     verdicts: Vec<Verdicts>,
@@ -442,5 +469,123 @@ fn every_change_gets_the_verdict_of_the_lean_decoder() {
                 "{words:?}"
             );
         }
+    }
+}
+
+fn entries(value: VmValue<Db>) -> Vec<StateValue<Db>> {
+    let StateValue::Array(ref entries) = value.value else {
+        panic!("the ledger changed the layout");
+    };
+    entries.iter_deref().cloned().collect()
+}
+
+fn changed_slots(empty: VmValue<Db>, filled: VmValue<Db>) -> Vec<usize> {
+    let (empty, filled) = (entries(empty), entries(filled));
+    assert_eq!(empty.len(), filled.len());
+    (0..empty.len())
+        .filter(|slot| empty[*slot] != filled[*slot])
+        .collect()
+}
+
+#[test]
+fn the_meaning_table_names_the_slots_of_the_ledger() {
+    let constants = fixture().meaning;
+    let digest = HashOutput([1; 32]);
+    let address = ContractAddress(digest);
+    let token = TokenType::Unshielded(UnshieldedTokenType(digest));
+    let spend = ClaimedUnshieldedSpendsKey(token, PublicAddress::Contract(address));
+    let call = ClaimedContractCallsValue(0, address, digest, Fr::from(1u64));
+    let mut effects: [Effects<Db>; 9] = Default::default();
+    effects[0].claimed_nullifiers = [Nullifier(digest)].into_iter().collect();
+    effects[1].claimed_shielded_receives = [Commitment(digest)].into_iter().collect();
+    effects[2].claimed_shielded_spends = [Commitment(digest)].into_iter().collect();
+    effects[3].claimed_contract_calls = [call].into_iter().collect();
+    effects[4].shielded_mints = [(digest, 1)].into_iter().collect();
+    effects[5].unshielded_mints = [(digest, 1)].into_iter().collect();
+    effects[6].unshielded_inputs = [(token, 1)].into_iter().collect();
+    effects[7].unshielded_outputs = [(token, 1)].into_iter().collect();
+    effects[8].claimed_unshielded_spends = [(spend, 1)].into_iter().collect();
+    let slots: Vec<_> = effects
+        .iter()
+        .flat_map(|filled| changed_slots((&Effects::default()).into(), filled.into()))
+        .collect();
+    assert_eq!(constants.effects, slots);
+    let empty = QueryContext::<Db>::new(ChargedState::new(StateValue::Null), Default::default());
+    let mut contexts = [empty.clone(), empty.clone(), empty.clone(), empty.clone()];
+    contexts[0].address = address;
+    contexts[1].call_context.tblock = Timestamp::from_secs(7);
+    contexts[2].call_context.balance = [(token, 1)].into_iter().collect();
+    contexts[3].call_context.caller = Some(PublicAddress::Contract(address));
+    let slots: Vec<_> = contexts
+        .iter()
+        .flat_map(|filled| changed_slots((&empty).into(), filled.into()))
+        .collect();
+    assert_eq!(constants.context, slots);
+}
+
+#[test]
+fn the_meaning_table_writes_the_cells_and_digests_of_the_ledger() {
+    let constants = fixture().meaning;
+    let filled = |byte| HashOutput([byte; 32]);
+    let unshielded = TokenType::Unshielded(UnshieldedTokenType(filled(1)));
+    let shielded = TokenType::Shielded(ShieldedTokenType(filled(1)));
+    let contract = PublicAddress::Contract(ContractAddress(filled(2)));
+    let user = PublicAddress::User(UserAddress(filled(2)));
+    let cells: [AlignedValue; 5] = [
+        unshielded.into(),
+        shielded.into(),
+        ClaimedUnshieldedSpendsKey(unshielded, contract).into(),
+        ClaimedUnshieldedSpendsKey(unshielded, user).into(),
+        contract.into(),
+    ];
+    assert_eq!(constants.cells, cells.each_ref().map(cell_text));
+    let coin = Info {
+        nonce: Nonce(filled(3)),
+        type_: ShieldedTokenType(filled(4)),
+        value: (1 << 127) + 5,
+    };
+    let own = ContractAddress(filled(5));
+    let to_contract = coin.commitment(&Recipient::Contract(own)).0;
+    let to_user = coin.commitment(&Recipient::User(PublicKey(filled(5)))).0;
+    let spent = coin.nullifier(&SenderEvidence::Contract(own)).0;
+    let digests = [
+        to_contract,
+        spent,
+        to_contract,
+        to_user,
+        to_contract,
+        to_user,
+    ]
+    .map(|digest| joined(digest.0.iter().map(u8::to_string)));
+    assert_eq!(constants.digests, digests);
+}
+
+#[test]
+fn the_meaning_table_lists_the_events_of_the_ledger_and_compact() {
+    let constants = fixture().meaning;
+    let compact: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tests/standard-event-catalog-compact.json"
+    ))
+    .unwrap();
+    let recorded = compact["events"].as_array().unwrap();
+    assert_eq!(constants.events.len(), recorded.len());
+    let ledger = [
+        LogEventType::ShieldedSpend,
+        LogEventType::ShieldedReceive,
+        LogEventType::ShieldedMint,
+        LogEventType::ShieldedBurn,
+        LogEventType::UnshieldedSpend,
+        LogEventType::UnshieldedReceive,
+        LogEventType::UnshieldedMint,
+        LogEventType::UnshieldedBurn,
+        LogEventType::Paused,
+        LogEventType::Unpaused,
+        LogEventType::Misc,
+    ];
+    for (((tag, size), kind), event) in constants.events.iter().zip(ledger).zip(recorded) {
+        assert_eq!(*tag, kind as u64);
+        assert_eq!(event["tag"], *tag);
+        assert_eq!(event["payloadLength"], *size);
+        assert_eq!(event["version"], constants.event_version);
     }
 }

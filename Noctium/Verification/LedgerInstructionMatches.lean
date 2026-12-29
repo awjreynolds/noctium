@@ -361,10 +361,10 @@ abbrev Pairs (ctx : EvalContext) (env : EvalEnv) (op : Op) : Prop :=
 
 private theorem noKeys : FittingKeys [] := List.forall_mem_nil _
 
-macro "literal_cell" : tactic => `(tactic| exact cell_good rfl (by simp [token, eitherBytes, callerCell]) (by
+macro "literal_cell" : tactic => `(tactic| exact cell_good rfl (by simp [token, eitherBytes, callerCell, contractCaller]) (by
   first
     | (ready; done)
-    | (simp only [token, eitherBytes, callerCell, List.take, List.drop]
+    | (simp only [token, eitherBytes, callerCell, contractCaller, List.take, List.drop]
        ready)))
 
 private theorem token_good (color : Expr (.bytes 32)) (isUnshielded : Expr .bool) :

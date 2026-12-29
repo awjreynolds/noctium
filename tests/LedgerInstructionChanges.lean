@@ -1,5 +1,7 @@
 import Lean
-import Noctium.Verification.LedgerInstruction
+import Noctium.EntryPointHash
+import Noctium.Semantics
+import Noctium.Verification.LedgerInstructionMeaning
 
 open Lean Noctium.Verification.LedgerInstruction
 
@@ -107,7 +109,61 @@ private def judged (words : Words) : Verdicts :=
   let (projected, complete) := read.partition (·.2)
   ⟨(group words).map Instruction.text, complete.map (·.1), projected.map (·.1)⟩
 
+private structure Constants where
+  eventVersion : Nat
+  events : List (Nat × Nat)
+  effects : List Nat
+  context : List Nat
+  cells : List String
+  digests : List String
+  deriving ToJson, FromJson
+
+namespace Table
+
+open Noctium Noctium.Verification.LedgerInstructionMeaning
+
+private def ctx : EvalContext := {
+  modulus
+  poseidon2 := fun _ _ _ => .error "poseidon2"
+  persistentHash32 := fun bytes =>
+    .ok ((EntryPointHash.sha256Bytes ⟨(bytes.map (·.toUInt8)).toArray⟩).map (·.toNat)) }
+
+private def text (cell : Cell (Expr .native)) : Except String String := do
+  let read ← cell.mapM fun atom => do
+    pure (⟨atom.alignment, ← atom.words.mapM (·.eval ctx [])⟩ : Atom Nat)
+  pure (Cell.text read)
+
+private def kinds : List EventKind :=
+  [.shieldedSpend, .shieldedReceive, .shieldedMint, .shieldedBurn, .unshieldedSpend,
+    .unshieldedReceive, .unshieldedMint, .unshieldedBurn, .paused, .unpaused, .misc]
+
+private def filled (byte : Nat) : Expr (.bytes 32) := .bytesLiteral 32 (List.replicate 32 byte)
+
+private def actions : List ShieldedAction :=
+  [.receive, .input, .output (.bool .true), .output (.bool .false),
+    .output (.eq (.native 1) (.native 1)), .output (.eq (.native 1) (.native 2))]
+
+private def read : Except String Constants := do
+  let choices : List (Expr .bool) := [.bool .true, .bool .false]
+  let tokens ← choices.mapM fun flag => text (token (filled 1) flag)
+  let spends ← choices.mapM fun flag => text (spendKey (filled 1) (.bool .true) flag (filled 2))
+  let digests ← actions.mapM fun action => do
+    let digest ← (actionHash action (filled 3) (filled 4) (.uint (2 ^ 128 - 1) (2 ^ 127 + 5))
+      (filled 5)).eval ctx []
+    pure (",".intercalate (digest.map toString))
+  pure {
+    eventVersion := eventVersion
+    events := kinds.map fun kind => (eventTag kind, eventSize kind)
+    effects := [claimSlot .nullifier, claimSlot .receive, claimSlot .spend, contractCalls, shieldedMints,
+      unshieldedMints, unshieldedInputs, unshieldedOutputs, unshieldedSpends]
+    context := [ownAddress, blockTime, balances, callerAddress]
+    cells := tokens ++ spends ++ [← text (contractCaller (filled 2))]
+    digests }
+
+end Table
+
 private structure Fixture where
+  meaning : Option Constants := none
   ledger : List (List String)
   refused : List (List String)
   verdicts : List Verdicts
@@ -122,7 +178,7 @@ private def numbers (groups : List (List String)) : Except String (List Words) :
 private def Fixture.withVerdicts (fixture : Fixture) (encoder : List (List String)) :
     Except String Fixture := do
   let groups := (encoder ++ fixture.ledger ++ fixture.refused).eraseDups
-  pure {fixture with verdicts := (← numbers groups).map judged}
+  pure {fixture with meaning := some (← Table.read), verdicts := (← numbers groups).map judged}
 
 private def parsed [FromJson α] (text : String) : Except String α := do
   fromJson? (← Json.parse text)
