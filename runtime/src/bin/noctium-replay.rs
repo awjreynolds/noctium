@@ -16,6 +16,8 @@ use transient_crypto::proofs::Zkir;
 mod dishonest;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
+#[path = "noctium-replay/pair.rs"]
+mod pair;
 struct Operation {
     plan: Plan,
     circuit: CheckedCircuit,
@@ -605,6 +607,9 @@ fn run() -> Result<()> {
     let mut limits = BTreeSet::new();
     let ops = operations(Path::new(dir), &mut limits)
         .context("malformed artifact or plan/circuit mismatch")?;
+    if command == "internal-pair" && rest.is_empty() {
+        return pair::run(&ops, &limits);
+    }
     if command == "cost" {
         return cost(&ops, rest);
     }
