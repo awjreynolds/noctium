@@ -42,7 +42,7 @@ private unsafe def values (facts : Facts) : CoreM Json := do
   for name in entriesOf contractRegistry facts.env do
     let contract ← Evaluation.evalComplete Contract ``Contract name
     if facts.env.getModuleIdxFor? name == facts.env.getModuleIdx? facts.module then
-      operations := operations ++ (contract.entrypoints.map (fun ep => (PublicView.operation name ep).report)).toArray
+      operations := operations ++ (contract.entrypoints.map (fun ep => (PublicView.operation name ep (some facts.env)).report)).toArray
     for (subject, r) in facts.registered do
       if subject == name then
         let policy ← Evaluation.evalComplete AuditPolicy ``AuditPolicy r.policy

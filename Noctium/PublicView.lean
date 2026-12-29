@@ -1,4 +1,5 @@
 import Noctium.Compile
+import Noctium.Frontend.Core
 
 namespace Noctium.PublicView
 open Lean (Name Json toJson)
@@ -7,18 +8,67 @@ structure Line where
   label : String
   span : SourceSpan
   dependencies : List String := []
+  description : String := ""
 
 def Line.render (line : Line) (source : SourceSpan → String) : String :=
   let site := line.span
-  let names := line.dependencies.map fun name => s!"  depends on private: {name}"
-  s!"{site.file}:{site.line}:{site.column}  {line.label}  {source site}" ++ String.join names
+  let names := if line.dependencies.isEmpty then "" else
+    "  depends on private: " ++ String.intercalate ", " line.dependencies
+  let label := if line.description.isEmpty then line.label else line.description
+  s!"{site.file}:{site.line}:{site.column}  {label}  {source site}" ++ names
 
 structure View where
   lines : List Line
   report : Json
 
+private def readDescription : Effect → String
+  | .readMember .. | .memberPath .. | .memberRecordMap .. | .memberRecordSet .. => "whether the key exists"
+  | .mapIsEmpty .. => "whether the collection is empty"
+  | .mapSize .. => "collection size"
+  | .listLength .. => "list length"
+  | .listHead .. => "first item"
+  | .counterLessThan .. => "counter comparison result"
+  | .blockTimeCompare .. => "time comparison result"
+  | .merkleTreeIsFull .. | .merkleTreeIsFullAt .. => "whether the tree is full"
+  | .merkleTreeCheckRoot .. | .merkleTreeCheckRootAt .. => "whether the root matches"
+  | .readTokenBalance .. => "balance query result"
+  | _ => "value read"
+
+private def fieldDescription (role : String) : String :=
+  match role with
+  | "key" | "key[0]" => "map key"
+  | "value" => "value written"
+  | "payload" => "event data"
+  | "expected" => "root compared"
+  | "entryPointHash" => "called entry hash"
+  | "commitment" => "other call’s commitment"
+  | "isContract" => "whether the recipient is a contract"
+  | "isUnshielded" => "whether the token is unshielded"
+  | "color" => "token type"
+  | other => if other.startsWith "key[" then "nested map " ++ other else other
+
+private def actionDescription : Effect → String
+  | .requireAbsent .. => "key is absent"
+  | .checkpoint => "ledger checkpoint"
+  | .listPopFront .. => "first item removed"
+  | .listReset .. => "list cleared"
+  | .counterReset .. => "counter reset"
+  | .merkleTreeReset .. | .merkleTreeResetAt .. => "tree reset"
+  | .merkleTreeResetHistory .. | .merkleTreeResetHistoryAt .. => "tree history cleared"
+  | _ => "state change"
+
 private def publication (out : Output) : Json :=
   Json.mkObj [("name", toJson out.name), ("expression", NativeExpression.reportJson out.value)]
+
+private partial def conditionShape : Json → Json
+  | .arr values => .arr (values.map conditionShape)
+  | .obj fields =>
+    let literal := ["constant", "uint", "bool", "bytesLiteral", "bytes32Literal", "foreignConstant"].any fun tag =>
+      fields.get? "tag" == some (.str tag)
+    Json.mkObj (fields.toList.filterMap fun (key, value) =>
+      if literal && ["value", "values", "encoding"].contains key then none
+      else some (key, conditionShape value))
+  | other => other
 
 private def publicOperand : Disclosure.LedgerOperand → Json
   | .selector name sink value | .payload name sink value =>
@@ -32,91 +82,205 @@ private def dependencies (env : Dependencies) (value : Expr ty) : List String :=
   let used := Backend.Impact.expressionNames value
   (env.flatMap fun (name, names) => if used.contains name then names else []).eraseDups
 
-private structure Result where
+private structure Condition where
+  label : String
+  expression : Json
   names : List String
-  checks : List (Json × List String) := []
-  deriving Inhabited
+  deriving BEq, Inhabited
 
-private def traceResult (env : Dependencies) : Expr ty → Result
-  | .letE name value body =>
-    let bound := traceResult env value
-    let result := traceResult ((name, bound.names) :: env) body
-    {result with checks := bound.checks ++ result.checks}
-  | .assertE condition body =>
-    let result := traceResult env body
-    {result with checks := (NativeExpression.reportJson condition, dependencies env condition) :: result.checks}
-  | .disclose _ value | .copyValue value => traceResult env value
-  | value => {names := dependencies env value}
+private def arithmetic (env : Dependencies) (label : String) (value : Expr ty) : List Condition :=
+  let names := dependencies env value
+  if names.isEmpty then [] else [⟨label, NativeExpression.reportJson value, names⟩]
 
-private def fields (env : Dependencies) : Disclosure.LedgerOperand → List (String × List String)
-  | .selector role _ value | .payload role _ value => [(role, dependencies env value)]
-  | .path _ keys => keys.zipIdx.map fun (.mk _ value, index) => (s!"key[{index}]", dependencies env value)
+private partial def checks (env : Dependencies) : Expr ty → List Condition
+  | .native _ | .bool _ | .uint _ _ | .opaqueBytesEmpty | .opaqueStringEmpty
+  | .foreignBase _ _ | .foreignScalar _ _ | .foreignPoint _ _ => []
+  | .opaqueBytesProjection value => checks env value
+  | .opaqueStringProjection value => checks env value
+  | .foreignEncodedField value _ | .foreignUnary _ value | .foreignToBytes value
+  | .foreignFromBytes _ value => checks env value
+  | .foreignBinary _ left right => checks env left ++ checks env right
+  | .bytesField value _ | .bytesAt value _ => checks env value
+  | .sha256 value | .sha512 value | .keccak256 value
+  | .keccak256Secp256k1Point value | .persistentHash32 value => checks env value
+  | .bytes32Literal _ | .bytesLiteral _ _ => []
+  | .persistentHashVector32 values => values.flatMap (checks env)
+  | .persistentHashNative value => checks env value
+  | .persistentHashFab _ _ values => values.flatMap fun v => checks env v.2
+  | .transientHashFab _ _ values => values.flatMap fun v => checks env v.2
+  | .hashToCurveFab _ _ values => values.flatMap fun v => checks env v.2
+  | .sha512Fab _ _ values | .keccak256Fab _ _ values => values.flatMap fun v => checks env v.2
+  | .persistentCommitFab _ _ opening values | .transientCommitFab _ _ opening values =>
+    checks env opening ++ values.flatMap fun v => checks env v.2
+  | .hashToCurve values | .persistentHashNativeVector values | .transientHash values => values.flatMap (checks env)
+  | .toBytes32 value | .fromBytes32 value | .fromBytes value => checks env value
+  | .reverseBytes32 value | .reverseBytes value | .sliceBytes value _ _ => checks env value
+  | .concatBytes left right => checks env left ++ checks env right
+  | .jubjubScalarFromNative value | .jubjubScalarToNative value
+  | .jubjubMulGenerator value | .jubjubNeg value
+  | .jubjubCoordinate value _ => checks env value
+  | .jubjubMul point scalar | .jubjubAdd point scalar =>
+    checks env point ++ checks env scalar
+  | .jubjubFromCoordinates x y => checks env x ++ checks env y
+  | .ref _ => []
+  | .boolAnd left right | .boolOr left right | .boolXor left right
+  | .add left right => checks env left ++ checks env right
+  | .mul left right => checks env left ++ checks env right
+  | .sub left right => checks env left ++ checks env right
+  | .uadd left right => checks env left ++ checks env right
+  | .ult left right => checks env left ++ checks env right
+  | .usub left right => checks env left ++ checks env right ++
+    arithmetic env "success requires the first amount to cover the second" (Expr.usub left right)
+  | .umul left right => checks env left ++ checks env right
+  | .inv value => checks env value
+  | .copyValue value => checks env value
+  | .cast (source := source) target value =>
+    let narrowed := match target, source with
+      | .uint n, .uint m => decide (m > n)
+      | .uint _, .native | .bool, .native | .bool, .uint _ => _root_.Bool.true
+      | _, _ => _root_.Bool.false
+    checks env value ++ if narrowed then
+      let bound := match target with | .uint n => n | _ => 1
+      arithmetic env s!"success requires a value from 0 to {bound}" (Expr.cast target value)
+    else []
+  | .letE name value body => checks env value ++ checks ((name, dependencies env value) :: env) body
+  | .assertE condition body => checks env condition ++
+    [⟨"success requires the inline assertion", NativeExpression.reportJson condition, dependencies env condition⟩] ++
+    checks env body
+  | .disclose _ value => checks env value
+  | .eq left right => checks env left ++ checks env right
+  | .select condition yes no =>
+    checks env condition ++ checks env yes ++ checks env no
+  | .poseidon2 _ left right => checks env left ++ checks env right
 
-def operation (name : Name) (ep : Entrypoint) (assertions : List SourceSpan := []) : View := Id.run do
+private def circuitInfo (env : Lean.Environment) (name : Name) (ep : Entrypoint) : Option CircuitInfo :=
+  let decl := (circuitDeclaration env name ep.circuit.name).toName
+  (circuitRegistry.getState env).find? (·.declName == decl)
+
+private def readTarget : Effect → Option String
+  | .readCell s .. | .readMap s .. | .readMember s .. | .readPath s .. | .memberPath s ..
+  | .memberRecordSet s .. | .readRecordMap s .. | .readRecordMapComposite s ..
+  | .memberRecordMap s .. | .readCompositePath s .. | .mapIsEmpty s .. | .mapSize s ..
+  | .counterRead s .. | .counterLessThan s .. | .listLength s .. | .listHead s ..
+  | .merkleTreeIsFull s .. | .merkleTreeCheckRoot s .. | .merkleTreeIsFullAt s ..
+  | .merkleTreeCheckRootAt s .. | .requireAbsent s .. => some s
+  | _ => none
+
+private def directOutput : Expr ty → Option String
+  | .ref n => some n
+  | .disclose _ v | .copyValue v => directOutput v
+  | _ => none
+
+private def fields : Disclosure.LedgerOperand → List (String × Sigma Expr)
+  | .selector role _ value | .payload role _ value => [(role, ⟨_, value⟩)]
+  | .path _ keys => keys.zipIdx.map fun (.mk ty value, index) => (s!"key[{index}]", ⟨ty, value⟩)
+
+private def resultNames (env : Dependencies) : Expr ty → List String
+  | .letE name value body => resultNames ((name, resultNames env value) :: env) body
+  | .assertE _ body => resultNames env body
+  | .disclose _ value | .copyValue value => resultNames env value
+  | value => dependencies env value
+
+def operation (name : Name) (ep : Entrypoint) (context : Option Lean.Environment := none) : View := Id.run do
   let exposed := fun (i : Input) => i.visibility == .«public»
   let inputs := ep.circuit.inputs
   let hidden := (inputs.filter (!exposed ·)).map (·.name)
   let mut env := hidden.map fun n => (n, [n])
+  let mut writes : Dependencies := []
   let mut lines : Array Line := #[]
   let mut ledger := #[]
   let mut conditions := #[]
+  let mut published := []
   let mut success := []
   for arg in ep.callArguments do
-    lines := lines.push ⟨s!"argument commitment {arg.name}", arg.span, [arg.name]⟩
+    lines := lines.push ⟨s!"argument commitment {arg.name}", arg.span, [arg.name], "argument in call commitment"⟩
   for input in inputs.filter exposed do
-    lines := lines.push {label := s!"public input {input.name}", span := input.span}
-  for (condition, i) in ep.circuit.constraints.zipIdx do
-    let deps := dependencies env condition
-    success := success ++ deps
-    lines := lines.push ⟨"success requires", assertions[i]?.getD ep.circuit.span, deps⟩
-    conditions := conditions.push (NativeExpression.reportJson condition)
+    lines := lines.push {label := s!"public input {input.name}", span := input.span, description := "public input"}
+  let info := context.bind fun ctx => circuitInfo ctx name ep
+  let registered := info.bind (·.sourceChecks)
+  let hosted := registered.isSome && (info.bind (·.sourceProgram?)).isSome
+  let located := registered.getD
+    (ep.circuit.constraints.map fun predicate => {span := ep.circuit.span, predicate})
+  let mut circuitChecks : List (SourceSpan × Condition) := []
+  for check in located do
+    let predicate := check.predicate
+    let implicitChecks := if hosted && check.assertion then [] else checks env predicate
+    let explicit := if check.assertion then
+      [Condition.mk "success requires" (NativeExpression.reportJson predicate) (dependencies env predicate)]
+      else []
+    circuitChecks := circuitChecks ++ (implicitChecks.eraseDups ++ explicit).map (check.span, ·)
   for out in ep.circuit.outputs do
-    let result := traceResult env out.value
-    for (predicate, names) in result.checks do
-      let span := assertions[conditions.size]?.getD out.span
-      lines := lines.push ⟨"success requires", span, names⟩
-      conditions := conditions.push predicate
-      success := success ++ names
-    let deps := result.names
-    lines := lines.push ⟨s!"public output {out.name}", out.span, deps⟩
-    env := (out.name, deps) :: env
+    unless hosted do
+      circuitChecks := circuitChecks ++ (checks env out.value).eraseDups.map (out.span, ·)
+    env := (out.name, resultNames env out.value) :: env
+  for (span, condition) in circuitChecks do
+    lines := lines.push ⟨condition.label, span, condition.names, ""⟩
+    conditions := conditions.push condition.expression
+    success := success ++ condition.names
   for (effect, index) in ep.effects.zipIdx do
     let span := ep.effectSpans[index]?.getD ep.span
     let guard := ep.effectGuardAt index
     let control := guard.toList.flatMap (dependencies env)
-    match Disclosure.describeEffect effect with
+    let descriptor := Disclosure.describeEffect effect
+    let values : List (String × Sigma Expr) := match descriptor with
+      | .proofConstraint _ predicate => [("predicate", ⟨Ty.bool, predicate⟩)]
+      | .publicEffect _ _ _ _ operands _ => operands.flatMap fields
+    let implicitChecks := guard.toList.flatMap (checks env) ++ values.flatMap fun (_, v) => checks env v.2
+    for condition in implicitChecks.eraseDups do
+      let deps := (control ++ condition.names).eraseDups
+      lines := lines.push ⟨condition.label, span, deps, ""⟩
+      conditions := conditions.push (Json.mkObj [("guard", toJson (guard.map NativeExpression.reportJson)),
+        ("requires", toJson condition.label), ("expression", condition.expression)])
+      success := success ++ deps
+    match descriptor with
     | .proofConstraint _ predicate =>
       let deps := (control ++ dependencies env predicate).eraseDups
       success := success ++ deps
-      lines := lines.push ⟨"success requires", span, deps⟩
+      lines := lines.push ⟨"success requires", span, deps, ""⟩
       conditions := conditions.push (Json.mkObj [
         ("guard", toJson (guard.map NativeExpression.reportJson)),
         ("predicate", NativeExpression.reportJson predicate)])
     | .publicEffect kind _ _ sink operands reads =>
-      if guard.isSome then lines := lines.push ⟨s!"guard {kind}", span, control⟩
-      let parts := operands.flatMap (fields env)
-      let deps := (control ++ parts.flatMap Prod.snd).eraseDups
-      lines := lines.push ⟨kind, span, deps⟩
-      for (role, origins) in parts do
-        lines := lines.push ⟨s!"  {kind} {role}", span, origins⟩
-      for read in reads do
-        lines := lines.push ⟨s!"  {kind} read {read}", span, deps⟩
+      if guard.isSome then
+        let action := if effect.writeTarget.isSome then "write" else if !reads.isEmpty then "read"
+          else if kind == "emitEvent" then "event" else "operation"
+        lines := lines.push ⟨s!"guard {kind}", span, control, s!"whether the {action} happened"⟩
+      let prior := ((readTarget effect).bind fun key => writes.lookup key).getD []
+      let origins := values.flatMap fun pair => resultNames env pair.2.2
+      let deps := (control ++ prior ++ origins).eraseDups
+      if (values.isEmpty && reads.isEmpty) || kind == "requireAbsent" then
+        lines := lines.push ⟨kind, span, deps, actionDescription effect⟩
+      for ((role, v), i) in values.zipIdx do
+        if let some released := directOutput v.2 then published := released :: published
+        let description := if role == "field" then s!"value field {i + 1}" else fieldDescription role
+        lines := lines.push ⟨s!"  {kind} {role}", span, (control ++ resultNames env v.2).eraseDups, description⟩
+      for (destination, i) in reads.zipIdx do
+        let label := readDescription effect
+        let description := if reads.length > 1 then s!"{label}, field {i + 1}" else label
+        lines := lines.push ⟨s!"  {kind} read {destination}", span, deps, description⟩
+      if let some target := effect.writeTarget then
+        let previous := if guard.isNone && kind == "writeCell" then [] else (writes.lookup target).getD []
+        writes := (target, (deps ++ previous).eraseDups) :: writes
       env := reads.map (fun r => (r, deps)) ++ env
       ledger := ledger.push (Json.mkObj [("effect", toJson kind), ("sink", toJson sink),
         ("guard", toJson (guard.map NativeExpression.reportJson)),
         ("operands", toJson (operands.map publicOperand)), ("reads", toJson reads)])
   for out in ep.returns do
-    lines := lines.push ⟨s!"return commitment {out.name}", out.span, dependencies env out.value⟩
-  lines := lines.push ⟨"call succeeded", ep.span, success.eraseDups⟩
+    for condition in (checks env out.value).eraseDups do
+      lines := lines.push ⟨condition.label, out.span, condition.names, ""⟩
+      conditions := conditions.push condition.expression
+      success := success ++ condition.names
+    lines := lines.push ⟨s!"return commitment {out.name}", out.span, resultNames env out.value, "return in call commitment"⟩
+  lines := lines.push ⟨"call succeeded", ep.span, success.eraseDups, "call succeeded"⟩
   let report := Json.mkObj [("name", toJson s!"{name}.{ep.name}"),
     ("publicInputs", toJson ((inputs.filter exposed).map (·.name))),
     ("committedArguments", toJson ep.callInputs),
     ("privateInputs", toJson (hidden.filter (!ep.callInputs.contains ·))),
     ("committedReturns", toJson (ep.returns.map publication)),
     ("publicValues", Json.mkObj [
-      ("outputs", toJson (ep.circuit.outputs.map publication)),
+      ("outputs", toJson ((ep.circuit.outputs.filter fun o => published.contains o.name).map publication)),
       ("ledger", toJson ledger),
-      ("successRequires", toJson conditions)])]
+      ("successRequires", toJson (conditions.map conditionShape))])]
   return ⟨lines.toList, report⟩
 
 end Noctium.PublicView
