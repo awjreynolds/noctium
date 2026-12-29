@@ -215,12 +215,54 @@ function decode<T>(codec: Codec<unknown>, raw: unknown): T {
 // A later read must never replace an earlier result's guard.
 const readGuards = new WeakMap<object, () => void>()
 
+type ProjectView = { readonly address: string, readonly state: unknown, readonly managed: boolean }
+
+export type ProjectRequest =
+  | { action: "deploy", inputs: unknown }
+  | { action: "call", address: string, operation: string, inputs: unknown }
+  | { action: "read", address: string }
+
+export type ProjectHost = (request: ProjectRequest) => Promise<ProjectView>
+
+function projectClient<S extends Schema>(binding: Binding, schema: S, host: ProjectHost) {
+  if (Object.keys(schema.witnesses).length || !("names" in schema.private) ||
+      !Array.isArray(schema.private.names) || schema.private.names.length || schema.result !== noResult)
+    throw Error("Choose a public project operation without witnesses or return values.")
+
+  type State = ValueOf<S["state"]>
+  async function request(message: ProjectRequest, applied?: (state: State) => boolean): Promise<{ address: string, state: State }> {
+    let view: ProjectView
+    try { view = await host(message) }
+    catch (failure) {
+      if (message.action !== "call" || !applied) throw failure
+      const recovered = await request({ action: "read", address: message.address })
+      if (applied(recovered.state)) return recovered
+      const reason = failure instanceof Error ? failure.message : "Reply lost."
+      throw Error(reason + " No matching change. Read the original deployment before deciding what to do.")
+    }
+    if (view.managed !== true) throw Error("Run noctium node start and read the original project.")
+    if (typeof view.address !== "string" || !/^[0-9a-f]{64}$/.test(view.address) ||
+        (message.action !== "deploy" && view.address !== message.address))
+      throw Error("Wrong contract address. Use the address from deployment and read again.")
+    return { address: view.address, state: decode<State>(schema.state, view.state) }
+  }
+
+  return Object.freeze({
+    deploy: (input: ValueOf<S["constructor"]>) => request({ action: "deploy", inputs: schema.constructor.encode(input) }),
+    read: (address: string) => request({ action: "read", address }),
+    async call(address: string, input: ValueOf<S["public"]>, applied: (state: State) => boolean) {
+      const inputs = schema.public.encode(input)
+      return request({ action: "call", address, operation: binding.entrypoint, inputs }, applied)
+    }
+  })
+}
+
 export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
   type I = InputOf<S>
   type R = ValueOf<S["result"]>
   type State = ValueOf<S["state"]>
   type D = ValueOf<S["constructor"]>
-  return function client<const C extends readonly Capability[]>(
+  function client<const C extends readonly Capability[]>(
     host: HostInfo, capabilities: C, transport: Transport<NoInfer<C[number]>>
   ): Connected<I, R, State, D, C> {
     const selected = connect<EncodedCall, unknown, unknown, unknown, C>(host, binding, capabilities, transport)
@@ -250,6 +292,7 @@ export function entrypoint<S extends Schema>(binding: Binding, schema: S) {
     }
     return connect<I, R, State, D, C>(host, binding, capabilities, operations)
   }
+  return Object.assign(client, { project: (host: ProjectHost) => projectClient(binding, schema, host) })
 }
 
 export interface RecoverySource {
