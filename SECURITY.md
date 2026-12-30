@@ -1,6 +1,6 @@
 # Security
 
-Noctium is research-stage software. Published proofs have explicit scopes and assumptions. The project makes no production-readiness or end-to-end verified-contract claim. The [architecture and assurance overview](docs/designs/architecture.md#assurance-boundaries) records the current boundaries.
+Noctium is research-stage software. No independent audit covers this build. Published proofs have explicit scopes and assumptions. The project makes no production-readiness or end-to-end verified-contract claim. The [architecture and assurance overview](docs/designs/architecture.md#assurance-boundaries) records the current boundaries.
 
 ## Report a vulnerability
 
