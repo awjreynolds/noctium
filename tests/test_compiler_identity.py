@@ -316,6 +316,12 @@ FIXED = re.compile(r"""\b(?:compiler(?!Manifest)\w*|digest|commit)["']?\s*[=:]\s
 ASSEMBLES = re.compile(r"""["'\s]assemble["'\s,](?!\s*:)""")
 
 
+def with_checkout(text, checkout):
+    """Add the shared program that names the compiler, for a file that loads it and calls it."""
+    loaded = re.search(r"""(?:from |import\()["'][./]*project-checkout\.ts["']""", text)
+    return f"{text}\n{checkout}" if loaded and "checkoutCompiler(target)" in text else text
+
+
 def recipe_faults(text):
     recipes = RECIPE.findall(text)
     if not recipes:
@@ -324,7 +330,7 @@ def recipe_faults(text):
     faults = []
     if any((version, field) != ("2", "compilerDigest") for version, field, _ in recipes):
         faults.append("old recipe")
-    if any(value.strip() not in ("", "compiler.digest", "compiler_digest")
+    if any(value.strip() not in ("", "compiler.digest", "compiler_digest", "checkoutCompiler(target)")
            for _, _, value in recipes) or FIXED.search(text):
         faults.append("fixed compiler")
     if re.search(r'"(?:certificate|certificates|leanVerifiedStatements)"', text) and not re.search(
@@ -400,6 +406,14 @@ class RecipeWriterTests(unittest.TestCase):
         self.assertEqual(recipe_faults(guarded), [])
         self.assertIn("narrow proof identity", recipe_faults(guarded.replace(", proof=True", "")))
 
+    def test_the_shared_program_counts_only_when_it_is_loaded(self):
+        checkout = (ROOT / "scripts/project-checkout.ts").read_text()
+        good = (ROOT / "scripts/proofs/either-key-localnet.mjs").read_text()
+        self.assertEqual(recipe_faults(with_checkout(good, checkout)), [])
+        for old, new in (("project-checkout.ts", "own-checkout.ts"), ("compilerDigest: checkoutCompiler(target)", 'compilerDigest: "' + "a" * 64 + '"')):
+            self.assertIn(old, good)
+            self.assertNotEqual(recipe_faults(with_checkout(good.replace(old, new), checkout)), [])
+
     def test_every_recipe_takes_its_compiler_from_the_checkout(self):
         listing = subprocess.run(["git", "ls-files", "-z", "--", "scripts", "sdk"], cwd=ROOT,
                                  check=True, capture_output=True, text=True).stdout
@@ -412,10 +426,9 @@ class RecipeWriterTests(unittest.TestCase):
                               "sdk/typescript/test/prepare-qualification.py"}, writers)
         inventory = "scripts/localnet10/coin_readiness.py"
         sources[inventory] = without_build_inventory(sources[inventory])
-        project = "scripts/project-build.ts"
-        self.assertIn('(await import("./project-checkout.ts")).checkoutCompiler(target)', sources[project])
-        sources[project] += "\n" + sources["scripts/project-checkout.ts"]
-        faults = {name: recipe_faults(text) for name, text in sources.items()}
+        checkout = sources["scripts/project-checkout.ts"]
+        self.assertEqual(recipe_faults(sources["scripts/project-build.ts"]), ["own compiler identity"])
+        faults = {name: recipe_faults(with_checkout(text, checkout)) for name, text in sources.items()}
         self.assertEqual({name: found for name, found in faults.items() if found}, {})
 
     def test_no_stored_recipe_for_a_present_profile_names_a_compiler(self):

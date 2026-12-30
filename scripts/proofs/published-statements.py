@@ -1,5 +1,6 @@
 import argparse
 import difflib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,9 +15,12 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "proofs/PublishedStatements.lean"
 RECORD = ROOT / "docs/review/published-statements.json"
+SOURCES = ROOT / "docs/review/published-sources.txt"
 PAGE = ROOT / "docs/proofs.md"
 FULL = ROOT / "build/published-definitions.json"
 READER = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
+IMPORTS = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))
+SETTINGS = ("lakefile.lean", "lake-manifest.json", "lean-toolchain")
 
 
 def published(root=ROOT):
@@ -104,12 +108,46 @@ def listed(rows):
     return json.dumps({"theorems": kept}, ensure_ascii=False, indent=2) + "\n"
 
 
-def changed_modules(modules, root=ROOT):
-    """Name the Lean files of these modules that changed since the list was written last."""
+def files_below(root=ROOT):
+    """Name every Lean file that the published theorems import, directly or through others."""
+    found, waiting = set(), [SOURCE]
+    while waiting:
+        name = waiting.pop()
+        if name in found or not (root / name).is_file():
+            continue
+        found.add(name)
+        waiting += [module.replace(".", "/") + ".lean" for module in IMPORTS["header"]((root / name).read_text())]
+    return sorted(found)
+
+
+def sources(root=ROOT):
+    """Return one digest of every file that can change the statement of a published theorem."""
+    total = hashlib.sha256()
+    for name in [*files_below(root), *SETTINGS]:
+        total.update(f"{name} {hashlib.sha256((root / name).read_bytes()).hexdigest()}\n".encode())
+    return total.hexdigest() + "\n"
+
+
+def stale_sources(root=ROOT):
+    """Say what to do when a file below the published theorems changed after their last comparison."""
+    path = SOURCES.relative_to(ROOT)
+    if (root / path).is_file() and (root / path).read_text() == sources(root):
+        return None
+    modules = [name.removesuffix(".lean").replace("/", ".") for name in files_below(root)]
+    return ("A file below the published theorems changed, and nobody compared their statements after that. "
+            f"{changed_modules(modules, root, path)}. "
+            f"Run python3 -B {Path(__file__).relative_to(ROOT)} --write and commit what it writes. "
+            "If a fingerprint changes, say in the pull request what the theorem means now")
+
+
+def changed_modules(modules, root=ROOT, since=RECORD.relative_to(ROOT)):
+    """Name the Lean files of these modules that changed since this file was written last."""
     def git(*arguments):
         return subprocess.run(["git", *arguments], cwd=root, capture_output=True, text=True, check=True).stdout.split()
 
-    written = git("log", "-1", "--format=%H", "--", str(RECORD.relative_to(ROOT)))
+    if git("rev-parse", "--is-shallow-repository") == ["true"]:
+        return "This checkout has no history, so it cannot name the changed files"
+    written = git("log", "-1", "--format=%H", "--", str(since))
     if not written:
         return "The list is in no commit yet"
     files = {module.replace(".", "/") + ".lean" for module in modules}
@@ -139,6 +177,7 @@ def verify(generated, write=False):
     page = with_table(text, rows)
     if write:
         RECORD.write_text(listed(rows))
+        SOURCES.write_text(sources())
         PAGE.write_text(page)
     else:
         changes = [*differences(RECORD.read_text() if RECORD.exists() else "", rows),
