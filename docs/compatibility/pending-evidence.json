@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "97c44b50a73331e6443728460c03b2839b97ae8059642101cf81a791f81f8253",
-    "docs/ROADMAP.md": "9b7d3a4832b9c69d1d8958955ed742d7795d2faa6a391959c3b8127f68ce298f",
+    "docs/ROADMAP.md": "8d3b0952b992e48e57c0696385ad59fb23689a1a264a9d92bf498e4014ef316e",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -167,7 +167,7 @@
     "docs/guide/README.md": "a05a2160d09f56715b332d71a59a7ae55d747ee5d2cf7fa64811e26678b8e728",
     "docs/guide/allowance.md": "3bb1f8df541b0f44835aed0553a3801498471351b32d7d5766ea513d3bb19872",
     "docs/guide/audit.md": "cd7c592a42eb1f3e2134550cb5abb9155313363a9af21e8f25321fb13c7eaf6b",
-    "docs/guide/ballot.md": "57245ae696b2b3ce17b08a587713e5c28398b24e3ed3db9a1af6cd1436d40ebb",
+    "docs/guide/ballot.md": "49ede5d94a11c2defda29bd719acc4edaeb641f6534200a153344cf2d411e3e9",
     "docs/guide/calls.md": "b98a3242c2aacc9bd0f5b9b2248ef8cd739a7cd8918178b1284c3baeecd70061",
     "docs/guide/cheat-sheet.md": "e44f0ce0e451122a3f81492349f4a796ddac30103d83de54ae06f9609bbae532",
     "docs/guide/checks.md": "fd387e25d4ea38afbf052d75c24e76c17fbec4f073453ac75b883588a83b4959",
