@@ -81,8 +81,9 @@ class ReplayBuild(unittest.TestCase):
             shutil.copyfile(source / "docs/development/sdk-boundaries.json", work / "sdk-boundaries.json")
             page, controller = work / "web/witness-smoke.html", work / "sdk/web/tests/run-localnet.py"
             controller.parent.mkdir(parents=True)
-            shutil.copyfile(source / "sdk/web/tests/witness-smoke.html", page)
             original = runpy.run_path(str(source / "tests/pending_inputs.py"))["test_input"]
+            page.write_bytes(original("sdk/typescript/test/replay_corpus.py", "sdk/web/tests/witness-smoke.html",
+                                      replay_corpus.REPLAY_BOOTSTRAP["browserBootstrap"]))
             controller.write_bytes(original("sdk/typescript/test/replay_corpus.py", "sdk/web/tests/run-localnet.py",
                                             replay_corpus.REPLAY_BOOTSTRAP["browserController"]))
             with (

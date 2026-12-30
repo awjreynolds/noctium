@@ -243,13 +243,14 @@ impl Host<'_> {
         attempt: &str,
         descriptor: &[u8],
         context: &[u8],
-    ) -> Result<()> {
+    ) -> Result<usize> {
         let store = open_journal()?;
         let private = (self.private_value()?, self.private_revision()?);
         let mut client = target
             .recover_client(&store, attempt, descriptor, context)
             .await?;
-        let mut commands = [Command::Observe, Command::Commit].into_iter();
+        let mut commands = [(Command::Observe, 0), (Command::Commit, 1)].into_iter();
+        let mut retries = 0;
         let mut revision = None;
         for _ in 0..16 {
             let status = client.poll()?;
@@ -260,8 +261,9 @@ impl Host<'_> {
                         && status["phase"] == "Committed",
                     "second recovery failed: {status}"
                 );
-                if let Some(command) = commands.next() {
+                if let Some((command, add)) = commands.next() {
                     client.command(command)?;
+                    retries += add;
                     continue;
                 }
                 ensure!(
@@ -272,7 +274,7 @@ impl Host<'_> {
                     (self.private_value()?, self.private_revision()?) == private,
                     "second commit changed private state"
                 );
-                return Ok(());
+                return Ok(retries);
             };
             let payload = || request.private_payload().context("request has no payload");
             let reply = match request.metadata["operation"].as_str().unwrap_or_default() {
@@ -1121,7 +1123,8 @@ async fn run(scenario: Scenario) -> Result<Json> {
             Some((&target, &attempt, &descriptor)),
         )
         .await?;
-    host.commit_again(&target, &attempt, &descriptor, &context)
+    let retries = host
+        .commit_again(&target, &attempt, &descriptor, &context)
         .await?;
     let private_commits = host.private_commits.get() - deployment_commits;
     check_private_outcome(approval_denied, private_commits)?;
@@ -1133,20 +1136,13 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let finalized = node.finalized_contract_state(target.contract_address())?;
     let state_sha256 = artifacts::digest(&finalized.bytes);
     ensure!(
-        state_sha256 == STATES.call_sha256,
+        state_sha256 == STATES.call_sha256 && finalized.bytes.len() == STATES.state_bytes,
         "finalized state differs from browser and Swift receipts"
     );
     ensure!(
-        finalized.bytes.len() == STATES.state_bytes,
-        "unexpected finalized state length"
-    );
-    ensure!(
-        receipt["contractStateSha256"] == state_sha256,
-        "receipt state hash differs from finalized bytes"
-    );
-    ensure!(
-        receipt["contractStateBytes"] == finalized.bytes.len(),
-        "receipt state length differs from finalized bytes"
+        receipt["contractStateSha256"] == state_sha256
+            && receipt["contractStateBytes"] == finalized.bytes.len(),
+        "receipt state differs from finalized bytes"
     );
     let value = host.private_value()?.context("private commit missing")?;
     ensure!(value["value"] == result, "wrong private value");
@@ -1192,6 +1188,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "approvalRequest": approval,
         "approval": decisions,
         "privateCommits": private_commits,
+        "storeRetries": retries,
         "privateRevision": private_revision,
         "deployment": deployment_receipt,
         "receipt": receipt,

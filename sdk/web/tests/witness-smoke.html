@@ -54,7 +54,12 @@
             && casCreated === 1 && (a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt)
             && a.rejectionChecks && !b.rejectionChecks
             && Number(a.mismatchedReceiptRejected) + Number(b.mismatchedReceiptRejected) === 1
-        finish({ ...a, passed, workerId: undefined, casCreated, casCached,
+        const workerCounts = Object.fromEntries([...results].map(([id, worker]) => [id, {
+            broadcasts: worker.cachedBroadcasts, privateCommits: worker.cachedPrivateCommits,
+            storeRetries: worker.storeRetries,
+        }]))
+        finish({ ...a, passed, workerId: undefined, casCreated, casCached, workerCounts,
+            cachedBroadcasts: undefined, cachedPrivateCommits: undefined, storeRetries: undefined,
             mismatchedReceiptRejected: true, localnet: {
             deployment: a.deployment, receipt: a.receipt, broadcasts: 1, privateCommits: casCreated,
             exactState: true, recoveredWithoutReproof: true,

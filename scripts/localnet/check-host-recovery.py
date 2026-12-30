@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
 PROFILE = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))["CURRENT"].name
 STATES = ROOT / "tests/fixtures/scalar-witness/states.json"
+INPUTS = ROOT / "tests/fixtures/k7-rust-swift-corpus.json"
 RECORD = ROOT / "docs/development/k7-host-recovery-receipt.json"
 KEY_TAG = b"midnight:verifier-key[v8]:"
 MAX_DUST = str(10 ** 22)
@@ -71,6 +72,7 @@ def check_subject(record, rust, browser, states):
     same("plan", rust["impactSha256"], record["bundleImpactSha256"])
     same("bundle", rust["manifestSha256"], browser["manifestSha256"],
          record["bundleManifestSha256"])
+    same("compiler", rust["compilerDigest"], record["compilerDigest"])
     same("parameters", rust["parametersSha256"], browser["parametersSha256"],
          record["proofParametersSha256"])
     digests("measured files", *(record[name] for name in (
@@ -239,7 +241,8 @@ def compare(record, states):
     check_approval(rust)
     check_rust(rust, states)
     check_browser(browser, localnet)
-    same("private result", rust["sourceResult"], rust["privateValue"], str(browser["result"]))
+    same("private result", rust["sourceResult"], rust["privateValue"], str(browser["result"]),
+         json.loads(INPUTS.read_bytes())["inputs"]["expected"])
     for host, report in (("Rust", rust), ("browser", localnet)):
         for name, expected in (("brokerDecision", "approve"), ("declinedDecision", "deny"),
                                ("declinedBroadcasts", 0), ("privateCommitsBeforeFinality", 0)):

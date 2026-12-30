@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 import importlib.util
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -28,16 +29,14 @@ INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
 }
-GROUP = (
-    "${{ contains(fromJSON('[\"random-contracts\", \"planted-faults\", \"lean-files\"]'), inputs.suite)"
-    " && 'long-checks' || 'long-checks-small' }}"
-)
+LANED = re.compile(r"long-checks-\$\{\{ fromJSON\('(\{.*\})'\)\[inputs\.suite\] \}\}")
+BEFORE_MAIN = ("published-theorems", "stop-proof", "call-replays", "all-tests")
 SETTINGS = {
     "permissions": {"contents": "read"},
     "cache-mode": "none",
-    "concurrency": {"group": GROUP, "cancel-in-progress": False, "queue": "max"},
     "defaults": {"run": {"shell": "bash"}},
 }
+QUEUE = {"cancel-in-progress": False, "queue": "max"}
 JOBS = {
     "plan": {
         "timeout-minutes": 10,
@@ -85,7 +84,8 @@ ACTIONS = {
             "${{ runner.temp }}/result/details.json\n"
             "${{ runner.temp }}/result/faults.json\n"
             "${{ runner.temp }}/result/lean-files.json\n"
-            "${{ runner.temp }}/result/release-live.json\n",
+            "${{ runner.temp }}/result/release-live.json\n"
+            "${{ runner.temp }}/result/host-run.json\n",
             "if-no-files-found": "error",
             "retention-days": 3,
             "overwrite": True,
@@ -119,12 +119,37 @@ def step_problems(steps):
     return found if used == ACTIONS else [*found, "other actions or settings of actions"]
 
 
+def lanes_of(workflow):
+    """Return the lane of each suite from the concurrency group, or no lane for another group."""
+    table = LANED.fullmatch(str(workflow.get("concurrency", {}).get("group")))
+    return json.loads(table[1]) if table else {}
+
+
+def lane_problems(lanes):
+    """Refuse a suite without a lane, a wrong wide lane, a shared lane and more than 16 machines."""
+    found = [f"no lane for {suite}" for suite in checks.SUITES if suite not in lanes]
+    if {suite for suite, lane in lanes.items() if lane == "wide"} != checks.DIVIDED:
+        found.append("the wide lane does not hold the divided suites")
+    if len({lanes.get(suite) for suite in BEFORE_MAIN}) != len(BEFORE_MAIN):
+        found.append("two checks before a step to main share a lane")
+    widest = {}
+    for suite, lane in lanes.items():
+        widest[lane] = max(widest.get(lane, 0), checks.machines_of(suite))
+    if sum(widest.values()) > 16:
+        found.append(f"{sum(widest.values())} machines can work at once")
+    return found
+
+
 def workflow_problems(workflow):
     """Refuse every trigger, permission, machine, limit and setting that was not approved."""
     found = []
-    if set(workflow) != {"name", "run-name", "on", "jobs", *SETTINGS}:
+    if set(workflow) != {"name", "run-name", "on", "jobs", "concurrency", *SETTINGS}:
         found.append("other top settings")
     found += [name for name, value in SETTINGS.items() if workflow.get(name) != value]
+    concurrency = workflow.get("concurrency", {})
+    if {key: value for key, value in concurrency.items() if key != "group"} != QUEUE:
+        found.append("concurrency")
+    found += lane_problems(lanes_of(workflow))
     inputs = deepcopy(workflow.get("on"))
     for row in ((inputs or {}).get("workflow_dispatch") or {}).get("inputs", {}).values():
         row.pop("description", None)
@@ -159,11 +184,35 @@ def unchecked(path):
 class Workflow(unittest.TestCase):
     def test_the_workflow_stays_inside_what_was_approved(self):
         self.assertEqual(workflow_problems(loaded()), [])
-        wide = set(json.loads(re.search(r"fromJSON\('(.*?)'\)", GROUP)[1]))
-        self.assertEqual(wide, checks.DIVIDED)
-        machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
-        small = max(count for suite, count in machines.items() if suite not in wide)
-        self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
+
+    def test_the_checks_before_a_step_to_main_run_side_by_side(self):
+        lanes = lanes_of(loaded())
+        for first, second in itertools.combinations(BEFORE_MAIN, 2):
+            with self.subTest(first=first, second=second):
+                shared = lanes | {second: lanes[first]}
+                self.assertIn("two checks before a step to main share a lane", lane_problems(shared))
+
+    def test_a_suite_without_a_lane_is_refused(self):
+        lanes = lanes_of(loaded())
+        for suite in checks.SUITES:
+            with self.subTest(suite=suite):
+                rest = {name: lane for name, lane in lanes.items() if name != suite}
+                self.assertIn(f"no lane for {suite}", lane_problems(rest))
+
+    def test_no_more_than_16_machines_work_at_once(self):
+        lanes = lanes_of(loaded())
+        self.assertIn("17 machines can work at once", lane_problems(lanes | {"build": 5}))
+        with mock.patch.object(checks, "MACHINES", 13):
+            self.assertIn("17 machines can work at once", lane_problems(lanes))
+
+    def test_the_plan_gives_only_a_divided_suite_more_than_one_machine(self):
+        for suite in checks.SUITES:
+            said = io.StringIO()
+            with self.subTest(suite=suite), redirect_stdout(said), mock.patch.object(
+                    checks, "request_problem", return_value=None):
+                checks.plan(mock.Mock(commit=COMMIT, suite=suite))
+                count = checks.MACHINES if suite in checks.DIVIDED else 1
+                self.assertEqual(said.getvalue().splitlines()[-1], f"machines={count}")
 
     def test_all_tests_gets_the_history_that_its_tests_read(self):
         checkout = next(step["with"] for step in loaded()["jobs"]["part"]["steps"]
@@ -222,11 +271,12 @@ class Workflow(unittest.TestCase):
     def test_the_network_run_takes_the_pinned_images_first_and_keeps_its_record(self):
         pins = json.loads(subprocess.check_output(
             [sys.executable, "-B", ROOT / "scripts/project_pins.py"], text=True))
-        commands = checks.SUITES["release-network"]
-        self.assertEqual(commands[0], "bash scripts/proofs/pull-localnet-images.sh "
-                                      f"{pins['node']} {pins['relay']}")
-        self.assertIn(f"/result/{checks.RELEASE_RECORD}\n", WORKFLOW.read_text())
-        self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{checks.RELEASE_RECORD}"))
+        for suite in ("release-network", "host-recovery"):
+            commands, record = checks.SUITES[suite], checks.EVIDENCE[suite]
+            self.assertEqual(commands[:2], ["bash scripts/proofs/pull-localnet-images.sh "
+                                            f"{pins['node']} {pins['relay']}", checks.FETCH_PARAMETERS])
+            self.assertIn(f"/result/{record}\n", WORKFLOW.read_text())
+            self.assertTrue(commands[-1].endswith(f"{checks.RESULT_LINK}/{record}"))
 
     def test_the_workflow_names_no_secret(self):
         text = WORKFLOW.read_text()
@@ -504,11 +554,14 @@ class Join(unittest.TestCase):
                     self.assertEqual(self.problems(suite), [f"part {last}: no {own}"])
 
     def test_the_record_of_another_commit_is_refused(self):
-        self.fill("release-network")
-        for text in ('{"commit": "foreign"}', json.dumps({"commit": "b" * 40}), '{"node": 1}'):
-            (self.results / checks.RELEASE_RECORD).write_text(text)
-            self.assertEqual(self.problems("release-network"),
-                             [f"part 1: {checks.RELEASE_RECORD} is the record of another commit"])
+        for suite in ("release-network", "host-recovery"):
+            with self.subTest(suite=suite), TemporaryDirectory() as name:
+                self.results = Path(name) / "results"
+                self.fill(suite)
+                record = checks.EVIDENCE[suite]
+                for text in ('{"commit": "foreign"}', json.dumps({"commit": "b" * 40}), '{"node": 1}'):
+                    (self.results / record).write_text(text)
+                    self.assertEqual(self.problems(suite), [f"part 1: {record} is the record of another commit"])
 
     def test_the_record_of_the_release_is_read_by_the_check_of_the_tested_commit(self):
         live = json.loads((ROOT / "docs/development/release-trace.json").read_text())["live"]

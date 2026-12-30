@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
@@ -34,7 +34,7 @@ async function loadProbe() {
       if (url !== worker.href) return loaded;
       // Expose the intact replay helper only in this test. The Worker stub keeps startup offline.
       const source = Buffer.from(loaded.source).toString('utf8');
-      return {...loaded, source: source + '\nexport {retryCrossedTerminal, holdAcceptedWriter, parentPort}\n'};
+      return {...loaded, source: source + '\nexport {retryCrossedTerminal, holdAcceptedWriter, parentPort, journalPhase}\n'};
     }
   });
   try { return await import(worker.href); } finally { hooks.deregister(); }
@@ -175,4 +175,20 @@ test('accepted writer stays blocked after reporting the checkpoint until process
   });
   assert.throws(() => holdAcceptedWriter(result), error => error === stopped);
   assert.equal(wait.mock.callCount(), 1);
+});
+
+test('Node reports the phase of its journal at the restart, not that of the copy saved before the send', async t => {
+  const {journalPhase} = await loadProbe();
+  const directory = await scratch(t);
+  const [journal, copy] = [join(directory, 'journal'), join(directory, 'delayed-journal')];
+  const save = (folder, phase, revision, receipts) => writeFile(join(folder, 'state.json'), json({
+    ...terminalWritten, receipts, attempts: {attempt: {...terminalWritten.attempts.attempt, phase, revision}},
+  }));
+  await Promise.all([mkdir(journal), mkdir(copy)]);
+  await save(copy, 'Submitted', 2, {});
+  await save(journal, 'Committed', 5, terminalWritten.receipts);
+  assert.equal(journalPhase(join(journal, 'state.json'), 'attempt'), 'Committed');
+  await save(journal, 'Uncertain', 3, {});
+  assert.equal(journalPhase(join(journal, 'state.json'), 'attempt'), 'Uncertain');
+  assert.equal(journalPhase(join(journal, 'state.json'), 'another attempt'), undefined);
 });

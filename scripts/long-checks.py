@@ -35,12 +35,15 @@ GENERATOR = (
 )
 RESULT_LINK = "build/experiments/long-checks"
 RELEASE_RECORD = "release-live.json"
+HOST_RECORD = "host-run.json"
 RESULT_FILES = ("result.json", "details.json")
 EVIDENCE = {
     "planted-faults": "faults.json",
     "lean-files": "lean-files.json",
     "release-network": RELEASE_RECORD,
+    "host-recovery": HOST_RECORD,
 }
+NAMES_COMMIT = {"release-network", "host-recovery"}
 IMAGES = (
     "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
     "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf",
@@ -51,7 +54,15 @@ WHOLE_LIBRARY = "python3 -B scripts/check-unrun-lean.py --library"
 LEAN_FILES = "python3 -B scripts/check-unrun-lean.py --all"
 DIVIDED = {"random-contracts", "planted-faults", "lean-files"}
 RELEASE_CHECK = "python3 -B scripts/proofs/release-trace.py try"
-RECORDS = {"planted-faults": FAULTS, "lean-files": LEAN_FILES, "release-network": RELEASE_CHECK}
+HOST_CHECK = "python3 -B scripts/localnet/check-host-run.py try"
+PULL_IMAGES = f"bash scripts/proofs/pull-localnet-images.sh {' '.join(IMAGES)}"
+FETCH_PARAMETERS = "python3 -B scripts/proving_parameters.py --fetch build/verified-params"
+RECORDS = {
+    "planted-faults": FAULTS,
+    "lean-files": LEAN_FILES,
+    "release-network": RELEASE_CHECK,
+    "host-recovery": HOST_CHECK,
+}
 SUITES = {
     "build": [
         "lake build",
@@ -81,11 +92,17 @@ SUITES = {
         "bash scripts/proofs/replay-effect-calls.sh --kernel",
     ],
     "release-network": [
-        f"bash scripts/proofs/pull-localnet-images.sh {' '.join(IMAGES)}",
-        "python3 -B scripts/proving_parameters.py --fetch build/verified-params",
+        PULL_IMAGES,
+        FETCH_PARAMETERS,
         "cargo fetch --locked --manifest-path runtime/Cargo.toml",
         "bash scripts/proofs/replay-either-key-localnet.sh --release",
         f"cp build/experiments/{RELEASE_RECORD} {RESULT_LINK}/{RELEASE_RECORD}",
+    ],
+    "host-recovery": [
+        PULL_IMAGES,
+        FETCH_PARAMETERS,
+        "bash scripts/localnet/install-host-tools.sh",
+        f"bash scripts/localnet/run-hosts.sh {RESULT_LINK}/{HOST_RECORD}",
     ],
     "published-theorems": [
         "lake build noctium",
@@ -128,10 +145,15 @@ COUNTS = (
 )
 
 
+def machines_of(suite):
+    """Return the number of machines that one run of this suite takes at once."""
+    return MACHINES if suite in DIVIDED else 1
+
+
 def parts_of(suite):
     if suite == "call-replays":
         return len(SUITES[suite])
-    return MACHINES if suite in DIVIDED else 1
+    return machines_of(suite)
 
 
 def seeds_of(part):
@@ -184,7 +206,7 @@ def plan(args):
     parts = parts_of(args.suite)
     print(f"parts={json.dumps(list(range(1, parts + 1)))}")
     print(f"count={parts}")
-    print(f"machines={MACHINES}")
+    print(f"machines={machines_of(args.suite)}")
 
 
 def used_memory():
@@ -452,7 +474,7 @@ def evidence_problems(folder, suite, commit):
         return [f"{name} is no JSON"]
     if not isinstance(evidence, dict) or not evidence:
         return [f"{name} is empty"]
-    if suite == "release-network" and evidence.get("commit") != commit:
+    if suite in NAMES_COMMIT and evidence.get("commit") != commit:
         return [f"{name} is the record of another commit"]
     return []
 

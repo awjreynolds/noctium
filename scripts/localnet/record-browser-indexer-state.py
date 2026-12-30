@@ -24,7 +24,7 @@ ENTRYPOINT = "TypedWitness.ScalarWitness.claim"
 FIXTURE, RECEIPT = "indexer-sdk-state-fixture.json", "indexer-sdk-state-receipt.json"
 EVENTS = {"event": ("Deploy", "Call")}
 NUMBERS = {"k", "bytes", "contractStateBytes", "extrinsicIndex", "height", "finalizedHeight",
-           "acknowledgedHead", "observedHead", "privateCommits", "broadcasts", "callbacks",
+           "acknowledgedHead", "observedHead", "privateCommits", "storeRetries", "broadcasts", "callbacks",
            "proofMs", "publicIntentBytes"}
 IDENTITIES = re.compile(r"\w+(?:Sha256|Hash|Id)|sha256|contractAddress|genesis|digest|compilerDigest")
 PAGES = [ROOT / "sdk/web/tests" / name for name in

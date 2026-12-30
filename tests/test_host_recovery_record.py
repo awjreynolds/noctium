@@ -138,7 +138,8 @@ class HostRecovery(unittest.TestCase):
                      "cachedBroadcasts": 0, "cachedPrivateCommits": 0,
                      "staleWriter": {"status": "refused", "reason": "stale-revision",
                                      "expectedRevision": "2", "actualRevision": "3"}}
-        report = shared | self.race | {"casCreated": 1, "transactionDigest": "7" * 64,
+        counts = {"broadcasts": 0, "privateCommits": 0, "storeRetries": 1}
+        report = shared | self.race | {"workerCounts": {"a": counts, "b": dict(counts)}, "casCreated": 1, "transactionDigest": "7" * 64,
                                        "receipt": {"transactionId": "6" * 64}}
         self.raced, self.races = subprocess.CompletedProcess([], 0, json.dumps(report)), []
         self.node, self.states = Node(), self.root / "states.json"
@@ -316,6 +317,35 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex(recovery["RecoveryError"], "reused the submitting worker"):
             self.record()
 
+    def test_both_race_workers_must_report_and_their_writes_are_added(self):
+        page = json.loads(self.raced.stdout)
+        self.assertEqual(record["both_workers"](page, "storeRetries"), 2)
+        for worker, field in (("a", "broadcasts"), ("b", "broadcasts"), ("a", "privateCommits"),
+                              ("b", "privateCommits")):
+            for value in (1, None, False):
+                report = copy.deepcopy(page)
+                report["workerCounts"][worker][field] = value
+                name = {"broadcasts": "cachedBroadcasts", "privateCommits": "cachedPrivateCommits"}[field]
+                with self.subTest(worker=worker, field=field, value=value), \
+                        self.assertRaisesRegex(recovery["RecoveryError"], f"browser race {name}"):
+                    record["race_record"](report)
+        for worker in ("a", "b"):
+            report = copy.deepcopy(page)
+            del report["workerCounts"][worker]
+            with self.assertRaisesRegex(recovery["RecoveryError"], "browser race cachedBroadcasts"):
+                record["race_record"](report)
+
+    def test_the_real_page_counts_its_second_attempt_to_store_by_itself(self):
+        localnet = self.browser["localnet"]
+        self.assertEqual((localnet["storeRetries"], localnet["privateCommits"]), (1, 1))
+
+    def test_hosts_that_agree_on_another_value_than_the_fixture_are_refused(self):
+        value = self.record()
+        value["rust"] |= {"sourceResult": "15", "privateValue": "15"}
+        value["browserResult"]["result"] = 15
+        with self.assertRaisesRegex(recovery["RecoveryError"], "another private result"):
+            recovery["check"](value, RECORDED)
+
     def test_a_failed_race_of_two_workers_leaves_no_record(self):
         self.record()
         [command] = self.races
@@ -400,9 +430,9 @@ class HostRecovery(unittest.TestCase):
     def test_every_field_of_the_record_is_required(self):
         value = self.record()
         recovery["check"](value, RECORDED)
-        unread = {"qualification", "compilerDigest", "revision", "browser", "limits",
+        unread = {"qualification", "revision", "browser", "limits",
                   "proofMs", "publicIntentBytes", "height", "extrinsicHash", "extrinsicIndex",
-                  "contractStateBytes", "witnessControlSha256"}
+                  "contractStateBytes", "witnessControlSha256", "storeRetries"}
 
         def paths(item, path=()):
             for name, inner in item.items():
@@ -417,6 +447,7 @@ class HostRecovery(unittest.TestCase):
             "bundleVerifierKeySha256": "verifier key", "proofParametersSha256": "parameters",
             "browserClientGenesis": "ledger", "profile": "profile", "manifestSha256": "bundle",
             "parametersSha256": "parameters", "privateRevision": "Rust private revision",
+            "compilerDigest": "compiler",
             "privateCommitAfterFinality": "Rust commit order", "providerCalls": "Rust callbacks",
             "boundary": "Rust recovery", "journalReloaded": "Rust journal reload",
             "recoveredSha256": "recovered Rust transaction", "genesis": "ledger", "circuitSha256": "circuit",

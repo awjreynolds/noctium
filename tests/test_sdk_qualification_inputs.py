@@ -160,6 +160,41 @@ class Preparation(unittest.TestCase):
                 HELPER["stage_scalar"](ROOT, work, tools)
             self.assertEqual(calls, [tools.compiler, tools.zkir, tools.bundler])
 
+    def test_a_measured_manifest_is_verified_and_returned_and_the_circuit_keeps_its_pin(self):
+        manifest = json.dumps({"entries": []}).encode()
+        measured = sha256(manifest).hexdigest()
+        files, scalar = self.emitted()
+        for changed in (False, True):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as directory:
+                work, tools, pins = self.setup_work(directory)
+                verified = []
+
+                def command(args, **kwargs):
+                    if args[0] == tools.compiler:
+                        args[-1].mkdir()
+                        for name, data in files.items():
+                            (args[-1] / name).write_bytes(b"changed" if changed else data)
+                    elif args[0] == tools.zkir:
+                        for key in args[-2:]:
+                            key.write_bytes(key.name.encode())
+                    elif args[:2] == (tools.bundler, "assemble"):
+                        (args[-1] / "keys").mkdir(parents=True)
+                        (args[-1] / "manifest.json").write_bytes(manifest)
+                        for name in ("entrypoint.prover", "entrypoint.verifier"):
+                            (args[-1] / "keys" / name).write_bytes(name.encode())
+                    elif args[:2] == (tools.bundler, "verify"):
+                        verified.append(args[-1])
+                    return SimpleNamespace(stdout=b"")
+
+                with self.mock_pins(pins), patch.object(HELPER["subprocess"], "run", side_effect=command):
+                    operation = scalar._replace(manifest_sha=None)
+                    if changed:
+                        with self.assertRaisesRegex(ValueError, "changed compiled .* circuit: pinned"):
+                            HELPER["stage_scalar"](ROOT, work, tools, operation)
+                        continue
+                    _, identities = HELPER["stage_scalar"](ROOT, work, tools, operation)
+                self.assertEqual((identities["bundleManifestSha256"], verified), (measured, [measured]))
+
     def test_a_changed_descriptor_is_refused_with_both_digests(self):
         with tempfile.TemporaryDirectory() as directory:
             work, tools, pins = self.setup_work(directory)

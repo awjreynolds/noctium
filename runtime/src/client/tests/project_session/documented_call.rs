@@ -162,6 +162,9 @@ fn a_report_accepts_only_a_known_or_equal_text_and_writes_nothing() {
     let bundles = crate::bundles::Fixture::new();
     let assembled = |folder: &str| -> BuiltBundle {
         let mut recipe = bundles.recipe();
+        if folder == "other compiler" {
+            recipe.compiler_digest = "d".repeat(64);
+        }
         for file in &mut recipe.files {
             if file.role == crate::artifacts::Role::Source {
                 file.name = "Contract.lean".into();
@@ -176,7 +179,7 @@ fn a_report_accepts_only_a_known_or_equal_text_and_writes_nothing() {
     };
     let p = Project::new();
     let session = p.0.join("journal");
-    let compare = |built| compared_source(&session, &p.0, built);
+    let compare = |built| compared_source(&session, &p.0, built).unwrap();
     assert_eq!(compare(Vec::new()), None);
     assembled("recorded");
     let mut chain = Fixture::new();
@@ -191,6 +194,8 @@ fn a_report_accepts_only_a_known_or_equal_text_and_writes_nothing() {
     }
     assert_eq!(compare(Vec::new()), None);
     assert_eq!(compare(vec![assembled("documented")]), Some(text.clone()));
+    let other = compared_source(&session, &p.0, vec![assembled("other compiler")]);
+    assert!(other.unwrap_err().contains("comes from another compiler"));
     fs::write(bundles.path("Contract.lean"), "another text").unwrap();
     assert_eq!(compare(vec![assembled("stale")]), None);
     assert_eq!(p.listing(), before);

@@ -17,8 +17,12 @@ export function projectHost(project, approve, session = openProject({ project, c
   const approvals = new Map()
   return async request => {
     const { callId, binding, source } = request
-    const read = () => inScratch(work => session.read({ build: async () =>
-      digest(join(project, "Contract.lean")) === source ? buildForComparison(() => bundles(project, work)) : [] }))
+    const read = async () => {
+      const view = await inScratch(work => session.read({ build: async () =>
+        digest(join(project, "Contract.lean")) === source ? buildForComparison(() => bundles(project, work)) : [] }))
+      if (view.otherCompiler) throw Error(view.otherCompiler)
+      return view
+    }
     if (request.action === "read") {
       if (!callId) return read()
       try {

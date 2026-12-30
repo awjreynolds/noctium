@@ -1,4 +1,6 @@
 from contextlib import redirect_stdout
+import gzip
+import hashlib
 import io
 import json
 import os
@@ -324,7 +326,7 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 78)
+        self.assertEqual(len(order), 76)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
         self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
         self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
@@ -404,15 +406,31 @@ class EvidenceRefresh(unittest.TestCase):
         shell = RUN["DRIVER"].read_text()
         check, = (block for block in shell.split('case "$step" in')
                   if "require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256" in block)
-        consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
-                     "R9d-All", "R13a", "R13c", "R14"}
+        consumers = {"R8", "R9d-Staged-upgrade", "R9d-Counters",
+                     "R9d-All", "R13c", "R14"}
         self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
         for name in consumers:
             self.assertTrue({"SDK_ARCHIVE", "SDK_ARCHIVE_SHA256"} <= set(graph[name]["requires"]))
         self.assertIn('"$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check', check)
         self.assertIn('proof replay-sdk-hosts --host rust --host node --archive "$SDK_ARCHIVE"', shell)
-        self.assertIn("archive/node_modules/@noctium/sdk/web", graph["R13a"]["products"])
-        self.assertIn('cmp "$SDK_ARCHIVE" "$work/../R13a.current/archive/sdk.tgz"', shell)
+        step = shell.split("  R14)")[1].split(";;")[0]
+        build = step.index('bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE"')
+        self.assertLess(build, step.index("record-host-recovery.py"))
+        self.assertEqual(step.count('"$work/archive/'), 4)
+        same, = (line for line in step.splitlines() if "shasum -a 256 --check" in line)
+        self.assertLess(build, step.index(same))
+        self.assertLess(step.index(same), step.index("record-host-recovery.py"))
+        archive = gzip.compress(b"package", mtime=0)
+        changed = archive[:4] + b"\1" + archive[5:]
+        self.assertEqual(gzip.decompress(changed), gzip.decompress(archive))
+        with tempfile.TemporaryDirectory() as work:
+            copy = Path(work) / "archive/sdk.tgz"
+            copy.parent.mkdir()
+            for content, passes in ((archive, True), (changed, False)):
+                copy.write_bytes(content)
+                result = subprocess.run(["bash", "-c", same.strip()], capture_output=True, env=os.environ | {
+                    "work": work, "SDK_ARCHIVE_SHA256": hashlib.sha256(archive).hexdigest()})
+                self.assertEqual(result.returncode == 0, passes)
 
     def test_r13c_refreshes_both_helper_proofs_with_another_verifier(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())

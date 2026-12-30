@@ -8,6 +8,7 @@ needs the packages of scripts/zkir.
 """
 import argparse
 from collections import namedtuple
+from functools import partial
 import hashlib
 import json
 import os
@@ -117,12 +118,14 @@ def assemble(root, work, tools, operation, parameters, bundle):
     }))
     run(root, tools.bundler, "assemble", recipe, bundle, env=parameters_env)
     manifest = (bundle / "manifest.json").read_bytes()
-    checked(manifest, operation.manifest_sha, "bundle manifest",
+    digest = operation.manifest_sha or hashlib.sha256(manifest).hexdigest()
+    checked(manifest, digest, "bundle manifest",
             f"The circuit has its pinned digest, so another part changed: {bundle_parts(manifest)}.")
-    run(root, tools.bundler, "verify", bundle, operation.manifest_sha, env=parameters_env)
+    run(root, tools.bundler, "verify", bundle, digest, env=parameters_env)
     for key in (prover, verifier):
         if (bundle / "keys" / key.name).read_bytes() != key.read_bytes():
             raise ValueError(f"the bundler and the ZKIR tool made another {key.name}")
+    return digest
 
 
 def bundle_parts(manifest):
@@ -131,14 +134,14 @@ def bundle_parts(manifest):
     return ", ".join(f"{entry['role']} {entry['sha256']}" for entry in entries)
 
 
-def stage_scalar(root, work, tools):
+def stage_scalar(root, work, tools, operation=None):
     output = work / "output"
     web = output / "fixture/web"
     web.mkdir(parents=True)
     parameters = output / "parameters"
     stage_parameters(tools.parameters, parameters)
     (web / "srs").write_bytes((parameters / CIRCUIT_SRS).read_bytes())
-    assemble(root, work, tools, SCALAR, parameters, output / "fixture/bundle")
+    digest = assemble(root, work, tools, operation or SCALAR, parameters, output / "fixture/bundle")
     descriptor = {
         "abiVersion": 1,
         "policy": {
@@ -151,7 +154,7 @@ def stage_scalar(root, work, tools):
     (web / "client.json").write_bytes(checked(
         json.dumps(descriptor).encode(), DESCRIPTOR_SHA, "browser descriptor",
         "The descriptor comes from the genesis, the profile and the policy in this script."))
-    return output, {"clientDescriptorSha256": DESCRIPTOR_SHA}
+    return output, {"bundleManifestSha256": digest, "clientDescriptorSha256": DESCRIPTOR_SHA}
 
 
 def stage_claim(root, work, tools):
@@ -159,14 +162,14 @@ def stage_claim(root, work, tools):
     output.mkdir()
     parameters = work / "parameters"
     stage_parameters(tools.parameters, parameters)
-    assemble(root, work, tools, CLAIM, parameters, output / "bundle")
+    digest = assemble(root, work, tools, CLAIM, parameters, output / "bundle")
     (output / "srs").write_bytes((parameters / CIRCUIT_SRS).read_bytes())
     (output / "target.json").write_text(json.dumps({
         "abiVersion": 1, "profile": PROFILE, "trustedManifestSha256": CLAIM.manifest_sha,
         "proofParametersSha256": PARAMETERS[CIRCUIT_SRS], "k": 9, "ttl": 2000000000,
     }))
     run(root, "node", "scripts/zkir/claim-config.mjs", output / "synthetic-claim.json")
-    return output, {}
+    return output, {"bundleManifestSha256": digest}
 
 
 def main():
@@ -174,9 +177,15 @@ def main():
     for name in ("compiler", "zkir", "bundler", "parameters"):
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--private-claim", action="store_true")
+    parser.add_argument("--measure-manifest", action="store_true",
+                        help="print the manifest digest of this ScalarWitness build, compare no pin")
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
-    operation, stage = (CLAIM, stage_claim) if args.private_claim else (SCALAR, stage_scalar)
+    if args.private_claim and args.measure_manifest:
+        parser.error("only the ScalarWitness fixture has a measured manifest")
+    stage = stage_claim if args.private_claim else stage_scalar
+    if args.measure_manifest:
+        stage = partial(stage_scalar, operation=SCALAR._replace(manifest_sha=None))
     try:
         for name in ("compiler", "zkir", "bundler", "parameters"):
             setattr(args, name, getattr(args, name).resolve(strict=True))
@@ -192,8 +201,7 @@ def main():
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"SDK qualification inputs refused: {error}", file=sys.stderr)
         return 2
-    print(json.dumps({"bundleManifestSha256": operation.manifest_sha, **identities,
-                      "releaseApproved": False}, sort_keys=True))
+    print(json.dumps({**identities, "releaseApproved": False}, sort_keys=True))
     return 0
 
 

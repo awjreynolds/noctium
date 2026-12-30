@@ -127,8 +127,17 @@ def web_directory(arguments, identity, k, web):
                    "maxDust": MAX_DUST}})
 
 
-def worker_race(arguments, endpoint, identity):
-    """Let two Chrome workers finish one call. Only one of them may commit the private value."""
+def both_workers(report, name):
+    """Add one number of both workers, or return None when one of them did not report it."""
+    counts = report.get("workerCounts")
+    if type(counts) is not dict or counts.keys() != {"a", "b"}:
+        return None
+    numbers = [row.get(name) for row in counts.values()]
+    return sum(numbers) if all(type(number) is int for number in numbers) else None
+
+
+def race_report(arguments, endpoint, identity):
+    """Let two Chrome workers finish one call, and return the report of their page."""
     result = subprocess.run(
         [sys.executable, PAGE / "run-localnet.py", "--web", arguments.web,
          "--provider", arguments.provider, "--parameters", arguments.parameters,
@@ -140,12 +149,24 @@ def worker_race(arguments, endpoint, identity):
     report = json.loads(result.stdout)
     compare("race", report, {name: identity[name] for name in
                              ("k", "profile", "manifestSha256", "circuitSha256", "verifierKeySha256")})
+    return report
+
+
+def race_record(report):
+    """Return the checked record of a race in which only one worker stored the private value."""
     race = {name: report.get(name) for name in ("workerIds", "broadcasts", "staleWriter",
-            "sealedAfterSha256", "submittedSha256", "cachedSha256", "cachedBroadcasts", "cachedPrivateCommits")}
+            "sealedAfterSha256", "submittedSha256", "cachedSha256")}
+    race.update(cachedBroadcasts=both_workers(report, "broadcasts"),
+                cachedPrivateCommits=both_workers(report, "privateCommits"))
     race.update(privateCommits=report["casCreated"], sealedBeforeSha256=report["transactionDigest"],
                 receiptId=report["receipt"]["transactionId"])
     recovery["check_race"](race)
     return race
+
+
+def worker_race(arguments, endpoint, identity):
+    """Run the race of two Chrome workers and return its checked record."""
+    return race_record(race_report(arguments, endpoint, identity))
 
 
 def confirm(endpoint, host, transactions):
@@ -205,6 +226,29 @@ def join(arguments, identity, rust, browser, measured):
             "limits": LIMITS}
 
 
+def chrome_call(arguments, endpoint, identity, scratch):
+    """Run the Chrome host and name the worker before and after its restart."""
+    arguments.web = scratch / "web"
+    web_directory(arguments, identity, identity["k"], arguments.web)
+    browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
+    browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
+    browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
+    return browser
+
+
+def combined(arguments, endpoint, identity, reports, measured):
+    """Join both reports with the states and rows that the node holds for them."""
+    rust, browser = reports
+    finality = browser["localnet"]
+    receipts = {"rust": {"deployment": rust["deployment"], "call": rust["receipt"]},
+                "browser": {"deployment": finality["deployment"], "call": finality["receipt"]}}
+    names = {"rust": "Rust", "browser": "browser"}
+    states = {host: confirm(endpoint, names[host], rows) for host, rows in receipts.items()}
+    observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
+    return join(arguments, identity, rust, browser, measured | {
+        "nodeStates": states, "nodeTransactions": observed})
+
+
 def measure(arguments, revision):
     """Identify the browser, its WebAssembly module and the provider that this run starts."""
     environment = indexed["browser_environment"](arguments.chrome)
@@ -255,19 +299,8 @@ def main():
             live["disposable_ledger"](arguments.port) as (endpoint, _):
         scratch = Path(folder)
         rust = rust_call(arguments, endpoint, identity, scratch)
-        receipts = {"rust": {"deployment": rust["deployment"], "call": rust["receipt"]}}
-        states = {"rust": confirm(endpoint, "Rust", receipts["rust"])}
-        arguments.web = scratch / "web"
-        web_directory(arguments, identity, identity["k"], arguments.web)
-        browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
-        browser["workerBeforeRestart"] = browser.pop("submittedWorkerId")
-        browser["workerAfterRestart"] = browser.pop("recoveredWorkerId")
-        finality = browser["localnet"]
-        receipts["browser"] = {"deployment": finality["deployment"], "call": finality["receipt"]}
-        states["browser"] = confirm(endpoint, "browser", receipts["browser"])
-        observed = {host: read_back(endpoint, rows) for host, rows in receipts.items()}
-        record = join(arguments, identity, rust, browser, measured | {
-            "nodeStates": states, "nodeTransactions": observed})
+        browser = chrome_call(arguments, endpoint, identity, scratch)
+        record = combined(arguments, endpoint, identity, (rust, browser), measured)
         browser["twoWorkers"] = worker_race(arguments, endpoint, identity)
     if arguments.fresh_web:
         fresh_call(arguments, identity)
