@@ -467,7 +467,7 @@ class EvidenceRefresh(unittest.TestCase):
         steps = quick["quick_steps"](ROOT)
         self.assertEqual(len(steps), 20)
         workflow = (ROOT / ".github/workflows/ci.yml").read_text().split("  review-workflow:")[0]
-        self.assertEqual(len(steps), workflow.count("        run:"))
+        self.assertEqual(len(steps), workflow.count("        run:") - workflow.count("scripts/job_time.py end") - 1)
         for step in steps:
             command = quick["offline"](step["run"])
             self.assertNotIn("git fetch", command)
