@@ -4,8 +4,9 @@
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
-that fails here and not there is a fault of this change. The rest is named as RED BEFORE. A file that builds
-the whole library itself is NOT RUN, because the limit is too short for that.
+that fails here and not there is a fault of this change. The rest is named as RED BEFORE. When a file lacks
+its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
+library itself is NOT RUN, because the limit is too short for that.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -148,14 +149,14 @@ def each(root, names):
 
 
 def on_base(root, base, names):
-    """Return what fails in these files on the base. A file that the base lacks has no failures there."""
+    """Return what fails in these files on the base, with its output. A file that the base lacks is not there."""
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "base"
         subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(copy), base], cwd=root, check=True)
         try:
             present = [name for name in names if (copy / name).is_file()]
             prepare(copy)
-            return {name: failed for name, (failed, _) in each(copy, present).items()}
+            return each(copy, present)
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
 
@@ -163,6 +164,14 @@ def on_base(root, base, names):
 def new_failures(here, there):
     """Return the failures that the base does not have. A red file that ended at the limit cannot be compared."""
     return set() if here and there and UNFINISHED in here | there else here - there
+
+
+def not_judged(root, base, name, tests):
+    """Return the tests that this change adds. A name that the file does not spell out may be on the base too."""
+    here, there = ((root / name).read_text(), subprocess.check_output(["git", "show", f"{base}:{name}"], cwd=root, text=True))
+    written = {test: test.partition(" (")[0] if name.endswith(".py") else test for test in tests}
+    return {test for test, word in written.items()
+            if (word.startswith("test") or not name.endswith(".py")) and word in here and word not in there}
 
 
 def run(root, names, base):
@@ -174,14 +183,20 @@ def run(root, names, base):
     here = each(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}
-    broken = {name: new_failures(here[name][0], there.get(name, set())) for name in red}
+    broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
+    unbuilt = {name for name, (_, output) in there.items() if UNBUILT.search(output) and UNBUILT.search(here[name][1])}
+    unjudged = {name: not_judged(root, base, name, broken[name]) for name in unbuilt if broken[name]}
+    broken |= {name: broken[name] - tests for name, tests in unjudged.items()}
     for name in names:
         if name not in red:
             print(f"PASS {name}")
         elif not broken[name]:
-            limit = UNFINISHED in here[name][0] | there[name]
+            limit = UNFINISHED in here[name][0] | there[name][0]
             reason = f", needs a build, {other_jobs(root, name)}" if UNBUILT.search(here[name][1]) else ""
-            print(f"RED BEFORE {name}: {UNFINISHED if limit else f'{len(here[name][0])} failures, none is new'}{reason}")
+            print(f"RED BEFORE {name}: {UNFINISHED if limit else f'{len(here[name][0] - unjudged.get(name, set()))} failures, none is new'}{reason}")
+    for name, tests in unjudged.items():
+        print("".join(f"NOT JUDGED {name}: {test} is new and the file needs a build, {other_jobs(root, name)}\n"
+                      for test in sorted(tests)), end="")
     for name, tests in broken.items():
         if tests:
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
