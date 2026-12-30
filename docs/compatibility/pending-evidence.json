@@ -5207,6 +5207,12 @@
       "digest": "200b6afbfd798988c914f4b74518911b1991472ac37f59737f4d949135500384"
     },
     {
+      "record": "pin:docs/review/core/sources.json#Noctium/Frontend/ReservedNames.lean@000000000000",
+      "step": "R6-core",
+      "reason": "The replay takes a block time and names a refusal of the ledger, and three front end messages changed. Run the step on this source.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "record": "pin:docs/review/core/sources.json#Noctium/Frontend/Surface/Number.lean@ce83195613e9",
       "step": "R6-core",
       "reason": "Batch 24 changed the named inputs. Repeat the listed evidence steps.",
