@@ -1,3 +1,16 @@
+id: function-doc-rust
+language: rust
+severity: error
+rule:
+  any:
+    - kind: line_comment
+      regex: '^///([^/]|$)'
+    - kind: block_comment
+      regex: '^/\*\*[^*/]'
+  precedes:
+    stopBy: {not: {any: [{kind: line_comment}, {kind: block_comment}, {kind: attribute_item}]}}
+    any: [{kind: function_item}, {kind: function_signature_item}]
+---
 id: private-doc-rust
 language: rust
 severity: error

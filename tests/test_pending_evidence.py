@@ -130,7 +130,7 @@ class Reconciliation(unittest.TestCase):
         self.writer = reconcile_pending
         self.hashes = {"a": "a" * 64, "b": "b" * 64, "c": "c" * 64, "d": "d" * 64}
         self.owners = {"a": "R5", "b": "R5", "c": "R6", "d": "R7"}
-        self.doc = {"sources": "0" * 64, "reviewed": {"d": "4" * 64}, "pending": [
+        self.doc = {"reviewed": {"d": "4" * 64}, "pending": [
             {"record": path, "step": owner, "digest": "1" * 64,
              "reason": "held source awaits reading" if path == "b" else
              f"No completed run of {owner} on the current compiler and runtime. Retained for comparison only."}

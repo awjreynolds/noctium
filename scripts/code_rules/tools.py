@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 
-from code_rules.hits import TEST_PATH, Hit, comment_hits, excuses
+from code_rules.hits import TEST_PATH, Hit, comment_hits, excuses, valid_statement
 from code_rules.lean import lean_hits
 from code_rules.paused_workflow_gaps import load as load_paused_gaps
 from code_rules.sources import PARSED, ToolError, generated_binding
@@ -129,6 +129,9 @@ def syntax_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     parsed = [name for name in files if name.endswith(PARSED)]
     matches = ast_grep(root, parsed) if parsed else []
     tests = rust_test_files(matches)
+    documents = {}
+    private = {(m["file"], m["range"]["start"]["line"]) for m in matches
+               if m["ruleId"] == "private-doc-rust"}
     for match in matches:
         if match["ruleId"] == "module-rust" and "PATH" in match["metaVariables"]["single"]:
             target, = module_paths(match)
@@ -138,6 +141,15 @@ def syntax_hits(root: Path, files: list[str]) -> Iterator[Hit]:
                 raise ToolError(f"cannot read Rust module {target}: {error}") from error
             if generated:
                 yield Hit("formatted-output", match["file"], match["range"]["start"]["line"] + 1, target)
+        elif match["ruleId"] in ("private-doc-rust", "function-doc-rust"):
+            path, index = match["file"], match["range"]["start"]["line"]
+            if path not in documents:
+                documents[path] = (root / path).read_text().splitlines()
+            if valid_statement(documents[path], index + 1, False):
+                continue
+            if match["ruleId"] == "function-doc-rust" and (path, index) in private:
+                continue
+            yield from match_hits(match, tests)
         elif match["ruleId"] not in (*MODULES, *TEST_MODULES):
             yield from match_hits(match, tests)
 

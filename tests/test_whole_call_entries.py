@@ -162,11 +162,11 @@ class WholeCallEntries(unittest.TestCase):
     def test_changed_verdict_with_consistent_totals(self):
         changed = "| " + " | ".join([*cells(self.row)[:3], "true", "", "0", ""]) + " |"
         page = self.page.replace(self.row, changed, 1)
-        page = page.replace("12 true, 38 false", "13 true, 37 false", 1)
+        page = page.replace("14 true, 38 false", "15 true, 37 false", 1)
         self.reject(page, "retained orchestrator table digest changed")
 
     def test_changed_total(self):
-        self.reject(self.page.replace("50 entries:", "51 entries:", 1),
+        self.reject(self.page.replace("52 entries:", "53 entries:", 1),
                     "reported totals disagree")
 
     def test_added_source_entry(self):
