@@ -285,7 +285,7 @@ class Running(unittest.TestCase):
                 return "pass"
             key = next(key for key in selected if catalog["checks"][key] is expected)
             if key == stop:
-                raise KeyboardInterrupt
+                raise KeyboardInterrupt("the machine stopped")
             if key in missed:
                 return "pass"
             return f"caught by {test}"
@@ -324,7 +324,7 @@ class Running(unittest.TestCase):
         selected = catalog["selection"](["field"])
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(KeyboardInterrupt, "the machine stopped"):
                 self.run_part(folder, "part", selected, 1, 1, stop=selected[3])
             record = split.read_record(folder / "part.json")
             self.assertEqual([*record["faults"]], selected[:3])
