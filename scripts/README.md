@@ -7,8 +7,8 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 - [check-code-rules.py](check-code-rules.py): the rules for code. [check-markdown-links.py](check-markdown-links.py): the links in the pages.
 - [query-capability.py](query-capability.py): the evidence for one capability.
 - [replay-effect-calls.sh](proofs/replay-effect-calls.sh): the whole-call check and its proofs. With `--kernel` it also proves the two Owned files in the kernel. Hosted CI does not do that.
-- [replay-either-key.sh](proofs/replay-either-key.sh): the source proofs of EitherKey, cheats and twelve real proofs, four for each of three contracts. With `--kernel` it also proves the circuit rules for the exact file. Hosted CI does not do that. [replay-either-key-hostile.sh](proofs/replay-either-key-hostile.sh): false values for EitherKey and its control, put before the constraints of the pinned circuit and the Lean model. The report says whether the constraints accept or refuse them, and the model must agree. It makes no proof and asks no ledger. Hosted CI does not run it.
-- [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only the local [replay-either-key.sh](proofs/replay-either-key.sh) with `--kernel` runs it. Hosted CI does not.
+- [replay-either-key.sh](proofs/replay-either-key.sh): the source proofs of EitherKey, cheats and twelve real proofs, four for each of three contracts. With `--kernel` it also proves the circuit rules for the exact file. On a hosted machine only [long-checks.yml](../docs/development/long-checks.md) does that, by hand. [replay-either-key-hostile.sh](proofs/replay-either-key-hostile.sh): false values for EitherKey and its control, put before the constraints of the pinned circuit and the Lean model. The report says whether the constraints accept or refuse them, and the model must agree. It makes no proof and asks no ledger. Hosted CI does not run it.
+- [check-either-key-second-kernel.py](proofs/check-either-key-second-kernel.py): the final EitherKey theorem in nanoda, a kernel that is not Lean's own. Only [replay-either-key.sh](proofs/replay-either-key.sh) with `--kernel` runs it. Of the workflows only [long-checks.yml](../docs/development/long-checks.md) starts that, by hand.
 
 | Part | Content |
 | --- | --- |
@@ -18,7 +18,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | [`preview/`](preview/README.md) | Wallet checks |
 | `release/` | The archive for users |
 | `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
-| `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*` | Checks and reports |
+| `impact.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
 | `project*`, `Project*.lean`, `Brief.json`, `rehearse-*` | Parts of the `noctium` command and its trial |
