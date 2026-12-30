@@ -8,9 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/whole-call"
 RECORD = ROOT / "docs/development/whole-call-second-evaluator.json"
-P = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
-STOP_PLAN_SHA = "456c3bde5732db88b134a4ae0ccb33d7e3ddf75841513963f8869d3cc637f28a"
-STOP_SHA = "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+P = 0xd201000000010000**4 - 0xd201000000010000**2 + 1
 NATIVE = "Scalar<BLS12-381>"
 
 
@@ -429,7 +427,9 @@ def plan_words(plan, case):
 
 def load_operation(name, hashes, stop_plan=None):
     if name == "EitherKey.stop":
-        return verify_bytes(stop_bytes(), STOP_SHA), (verify_bytes(stop_plan, STOP_PLAN_SHA) if stop_plan is not None else None)
+        record = json.loads(RECORD.read_text())
+        return (verify_bytes(stop_bytes(), record["stopCircuitSha256"]),
+                None if stop_plan is None else verify_bytes(stop_plan, record["stopPlanSha256"]))
     circuit = verify_bytes((FIXTURES / (name+".zkir")).read_bytes(), hashes[name+".zkir"])
     plan = verify_bytes((FIXTURES / (name+".impact.json")).read_bytes(), hashes[name+".impact.json"])
     return circuit, plan

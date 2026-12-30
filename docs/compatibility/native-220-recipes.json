@@ -5765,6 +5765,102 @@
       "reason": "RangeDedupArtifactPilot.echo before range deduplication. Apply Backend.Zkir.lowerPrunedEntrypoint with .disabled to the pruned entrypoint in tests/RangeDedupKernelArtifacts.lean and write the pretty-printed relation with a final newline. Ordinary compilation removes duplicate bounds.",
       "sha256": "434345d3d0dcd99723ae20d9eb1eea31fbc3327eba0d18dd43f16d1fc9ebcdfa"
     },
+    "tests/fixtures/whole-call/CheckIn.arrive.impact.json": {
+      "source": "examples/CheckIn/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/CheckIn.arrive.zkir": {
+      "source": "examples/CheckIn/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Counter.increment.impact.json": {
+      "source": "examples/midnight/Counter.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Counter.increment.zkir": {
+      "source": "examples/midnight/Counter.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.mint.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.mint.zkir": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.transfer.impact.json": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Mine.transfer.zkir": {
+      "source": "examples/Owned/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.addSupply.impact.json": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.addSupply.zkir": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.subSupply.impact.json": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/OpenZeppelinPort.PublicSupply.subSupply.zkir": {
+      "source": "examples/openzeppelin/PublicSupply.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/SharedPrice.reprice.impact.json": {
+      "source": "examples/SharedPrice/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/SharedPrice.reprice.zkir": {
+      "source": "examples/SharedPrice/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Token.debit.impact.json": {
+      "source": "examples/Token/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
+    "tests/fixtures/whole-call/Token.debit.zkir": {
+      "source": "examples/Token/Contract.lean",
+      "roles": [
+        "ledger"
+      ]
+    },
     "tests/zkir321/boolean-deserialization-contract.zkir": {
       "reason": "Hand-written ZKIR that qualifies the native backend without the compiler.",
       "sha256": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56"
