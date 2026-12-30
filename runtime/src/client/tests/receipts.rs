@@ -113,59 +113,97 @@ fn archived_single_call_reference_checks_receipt_before_accepting_observation() 
     assert_eq!(reference.check_receipt(&observation), Err(Error::Receipt));
 }
 
-#[test]
-fn partial_checkpoint_restores_receipt_and_staged_writes_without_resubmission_or_cas() {
+fn checkpoint_fixture() -> (BoundTransaction, PartialReceipt) {
     use ledger::structure::{ContractCall, ProofVersioned};
     use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
     use transient_crypto::{curve::Fr, proofs::Proof};
 
+    let mut rng = StdRng::from_seed([7; 32]);
+    let transcript = |program: Vec<_>| {
+        Sp::new(Transcript {
+            gas: Default::default(),
+            effects: Default::default(),
+            program: program.into(),
+            version: None,
+        })
+    };
+    let call = ContractCall {
+        address: Default::default(),
+        entry_point: EntryPointBuf(b"claim".to_vec()),
+        guaranteed_transcript: Some(transcript(vec![Op::Ckpt])),
+        fallible_transcript: Some(transcript(vec![Op::Ckpt])),
+        communication_commitment: Fr::from(0u64),
+        proof: ProofVersioned::V4(Proof::from_bytes(Vec::new())),
+    };
+    let contract = Intent {
+        actions: vec![ContractAction::Call(Sp::new(call))].into(),
+        guaranteed_unshielded_offer: None,
+        fallible_unshielded_offer: None,
+        dust_actions: None,
+        binding_commitment: rng.r#gen(),
+        ttl: Timestamp::from_secs(2_000_000_000),
+    };
+    let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, contract).seal(rng);
+    let mut tx =
+        PublicTransactionReference::from_bytes(policy(), &encode(&sealed).unwrap(), 20, &[1, 2, 3])
+            .unwrap()
+            .bound_view();
+    let (_, entrypoint, segments) = checkpoint_call(&sealed).unwrap();
+    let mut partial = PartialReceipt {
+        receipt: receipt(&tx),
+        entrypoint,
+        segments,
+    };
+    partial.receipt.contract_state = vec![1, 2];
+    tx.data.checkpoint = Some(CheckpointPrefix {
+        entrypoint: partial.entrypoint.clone(),
+        segments: partial.segments.clone(),
+        state: partial.receipt.contract_state.clone(),
+    });
+    (tx, partial)
+}
+
+#[test]
+fn recovery_refuses_a_checkpoint_with_other_segments() {
     block_on(async {
-        let mut rng = StdRng::from_seed([7; 32]);
-        let transcript = |program: Vec<_>| {
-            Sp::new(Transcript {
-                gas: Default::default(),
-                effects: Default::default(),
-                program: program.into(),
-                version: None,
-            })
-        };
-        let call = ContractCall {
-            address: Default::default(),
-            entry_point: EntryPointBuf(b"claim".to_vec()),
-            guaranteed_transcript: Some(transcript(vec![Op::Ckpt])),
-            fallible_transcript: Some(transcript(vec![Op::Ckpt])),
-            communication_commitment: Fr::from(0u64),
-            proof: ProofVersioned::V4(Proof::from_bytes(Vec::new())),
-        };
-        let contract = Intent {
-            actions: vec![ContractAction::Call(Sp::new(call))].into(),
-            guaranteed_unshielded_offer: None,
-            fallible_unshielded_offer: None,
-            dust_actions: None,
-            binding_commitment: rng.r#gen(),
-            ttl: Timestamp::from_secs(2_000_000_000),
-        };
-        let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, contract).seal(rng);
-        let mut tx = PublicTransactionReference::from_bytes(
-            policy(),
-            &encode(&sealed).unwrap(),
-            20,
-            &[1, 2, 3],
-        )
-        .unwrap()
-        .bound_view();
-        let (_, entrypoint, segments) = checkpoint_call(&sealed).unwrap();
-        let mut partial = PartialReceipt {
-            receipt: receipt(&tx),
-            entrypoint,
-            segments,
-        };
-        partial.receipt.contract_state = vec![1, 2];
-        tx.data.checkpoint = Some(CheckpointPrefix {
-            entrypoint: partial.entrypoint.clone(),
-            segments: partial.segments.clone(),
-            state: partial.receipt.contract_state.clone(),
-        });
+        let (tx, _) = checkpoint_fixture();
+        let id = "a".repeat(64);
+        let mut staged = runtime('a', tx.contract_address(), "42");
+        let mut attempt = SubmissionAttempt::new(tx, &id, &mut staged).unwrap();
+        let store = MemoryStore::default();
+        attempt
+            .submit_once(&mut staged, &FakeChain::new(), &store)
+            .await
+            .unwrap();
+        let saved = store.saved.borrow()[&id].clone();
+        let recover =
+            |bytes: &[u8]| SubmissionAttempt::decode_record(bytes, 2, RecoveryKind::Single);
+        recover(&saved).unwrap();
+        let contract = CONTRACT_SEGMENT.to_string();
+        for (removed, added, value) in [
+            (&contract, contract.clone(), true),
+            (&contract, (CONTRACT_SEGMENT + 1).to_string(), false),
+        ] {
+            let mut record: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+            let segments = record["bound"]["checkpoint"]["segments"]
+                .as_object_mut()
+                .unwrap();
+            let count = segments.len();
+            assert_eq!(segments.remove(removed), Some(serde_json::json!(false)));
+            segments.insert(added, serde_json::json!(value));
+            assert_eq!(segments.len(), count);
+            assert_eq!(
+                recover(&serde_json::to_vec(&record).unwrap()).err(),
+                Some(Error::Identity)
+            );
+        }
+    });
+}
+
+#[test]
+fn partial_checkpoint_restores_receipt_and_staged_writes_without_resubmission_or_cas() {
+    block_on(async {
+        let (tx, partial) = checkpoint_fixture();
         assert_eq!(tx.check_receipt(&partial.receipt), Err(Error::Receipt));
         tx.check_partial_receipt(&partial).unwrap();
         let mut extra = partial.clone();

@@ -48,6 +48,44 @@ fn deployment_conversion_is_ready_inside_an_executor() {
     assert_eq!(converted.binding_commitment, intent.binding_commitment);
 }
 
+#[test]
+fn a_second_action_is_refused_before_it_can_be_dropped() {
+    use ledger::structure::{ContractAction, ContractDeploy, Intent, MaintenanceUpdate};
+    let deploy = |byte| {
+        ContractAction::Deploy(Sp::new(ContractDeploy {
+            initial_state: onchain_runtime::state::ContractState::<crate::Db>::default(),
+            nonce: HashOutput([byte; 32]),
+        }))
+    };
+    let maintain = |byte| {
+        ContractAction::Maintain(MaintenanceUpdate::<crate::Db> {
+            address: test_address(byte),
+            updates: vec![].into(),
+            counter: 0,
+            signatures: vec![].into(),
+        })
+    };
+    let intent = |actions: Vec<_>| -> NativeIntent {
+        Intent {
+            actions: actions.into(),
+            guaranteed_unshielded_offer: None,
+            fallible_unshielded_offer: None,
+            dust_actions: None,
+            binding_commitment: StdRng::from_seed([23; 32]).r#gen(),
+            ttl: Timestamp::from_secs(2_000_000_000),
+        }
+    };
+    proofless_deployment(&intent(vec![deploy(4)])).unwrap();
+    proofless_maintenance(&intent(vec![maintain(4)])).unwrap();
+    for converted in [
+        proofless_deployment(&intent(vec![deploy(4), deploy(5)])),
+        proofless_deployment(&intent(vec![deploy(4), maintain(5)])),
+        proofless_maintenance(&intent(vec![maintain(4), maintain(5)])),
+    ] {
+        assert_eq!(converted.err(), Some(client::Error::InvalidTransaction));
+    }
+}
+
 fn witness_test_contract() -> (Contract, String) {
     use ledger::structure::{ContractAction, ContractDeploy, Intent};
     let mut rng = StdRng::from_seed([19; 32]);

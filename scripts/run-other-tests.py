@@ -4,12 +4,13 @@
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
-that fails here and not there is a fault of this change. The rest is named as RED BEFORE. When a file lacks
+that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
 After a build, --built runs all of them without a base. tests/known-red-tests.json names the files that may still
 be red, with the reason. The list can only shrink: a file that is green must leave it, and a new entry is refused.
+An entry names the evidence step that it waits for. Once that step is no longer open, the entry excuses nothing.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -41,6 +42,7 @@ WHOLE = "the whole file"
 SECONDS = 120
 BUILT_SECONDS = 1500
 KNOWN = "tests/known-red-tests.json"
+OPEN = "docs/compatibility/pending-evidence.json"
 UNFINISHED = "not finished in time"
 SLOWEST = 10
 BUILDS_ALL = re.compile(r'"lake", "build", "noctium"(?!.*cwd=self\.root)')
@@ -163,6 +165,15 @@ def each(root, names):
     return {name: outcome for name, (outcome, _) in found.items()}
 
 
+def each_again_alone(root, names):
+    """Run the files side by side, and one that ended at the limit once more with nothing beside it."""
+    found = each(root, names)
+    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed]:
+        print(f"{name} ended at the limit and runs again alone")
+        found |= each(root, [name])
+    return found
+
+
 def on_base(root, base, names):
     """Return what fails in these files on the base, with its output. A file that the base lacks is not there."""
     with tempfile.TemporaryDirectory() as folder:
@@ -195,7 +206,7 @@ def run(root, names, base):
     left_out = {name: reason for name in names if (reason := not_run(root, name))}
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
     names = [name for name in names if name not in left_out]
-    here = each(root, names)
+    here = each_again_alone(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}
     broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
@@ -228,7 +239,17 @@ def grown(root, base):
     return sorted(known.keys() - json.loads(shown.stdout).keys()) if shown.returncode == 0 else []
 
 
-def run_built(root, names, known):
+def excused(root, platform=sys.platform):
+    """Return the entries of the red list that count on this platform, and those whose step is closed."""
+    waiting = {item["step"] for item in json.loads((root / OPEN).read_text())["pending"]}
+    known = {name: entry for name, entry in json.loads((root / KNOWN).read_text()).items()
+             if entry.get("platform", platform) == platform}
+    closed = {name for name, entry in known.items() if "step" in entry and entry["step"] not in waiting}
+    return {name: " ".join(filter(None, (entry.get("step"), entry["reason"]))) for name, entry in known.items()
+            if name not in closed}, closed
+
+
+def run_built(root, names, known, closed=frozenset()):
     """Run every file after a build. Only a file of the list may be red, and only while it is red."""
     prepare(root)
     programs = {name: reason for name in names if (reason := program(root, name))}
@@ -238,6 +259,8 @@ def run_built(root, names, known):
     for name, (failed, output) in here.items():
         if failed and name in known:
             print(f"KNOWN RED {name}: {known[name]}")
+        elif name in closed:
+            wrong.append(f"FAIL {name}: its step is closed. " + ("Repair it" if failed else f"Take it off {KNOWN}"))
         elif failed:
             wrong.append("\n  ".join([f"FAIL {name}", *sorted(failed)]) + f"\n{output[-4000:]}")
         elif name in known:
@@ -263,7 +286,7 @@ def main():
         SECONDS = BUILT_SECONDS
         if chrome := shutil.which("google-chrome"):
             os.environ.setdefault("CHROME", chrome)
-        return 0 if run_built(ROOT, names, json.loads((ROOT / KNOWN).read_text())) else 1
+        return 0 if run_built(ROOT, names, *excused(ROOT)) else 1
     if added := grown(ROOT, arguments.base) if arguments.base else []:
         print(f"FAIL {KNOWN} may only shrink. New: {', '.join(added)}")
         return 1

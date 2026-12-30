@@ -73,3 +73,5 @@ python3 scripts/random-contracts.py --seed 17 --count 1 --shrink build/short
 ```
 
 The first command is the short run with fixed seeds. `scripts/check-random-contracts.sh` builds the judge and starts it. No pull request and no schedule runs it: it is a required local step before a batch is joined, and a person can start it in `conformance.yml`.
+
+The [hosted run](../development/long-checks.md) 52702140667 at commit fc9cd706f judged the 2,400 seeds from 1001 to 3400 on Linux with zero failures: 2,223 contracts compiled, 177 were refused by the compiler, 6,095 calls were accepted and 5,908 refused. Limit: 775 of the 3,305 entries never reached the circuit, because all their calls were refused before it.

@@ -97,6 +97,17 @@ class OtherTests(unittest.TestCase):
         found, output = self.outcome(".py")
         self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
 
+    def test_a_file_that_ended_at_the_limit_runs_again_alone(self):
+        slow, second = self.slow(), self.root.parent / "second"
+        first = f"1 if __import__('os').path.exists({str(second)!r}) else [open({str(second)!r}, 'w').close(), {slow}]"
+        self.write(".py", 1, 1)
+        for one, passed, text in ((first, True, "PASS tests/test_a.py"), (slow, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, 1)
+            found, output = self.outcome(".py", "HEAD~" + ("1" if passed else "2"))
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual(output.count("tests/test_a.py ended at the limit and runs again alone"), 1)
+            self.assertEqual(output.count("1 files in"), 2 if passed else 3, output)
+
     def test_the_limit_is_in_seconds(self):
         with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
             self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
@@ -227,6 +238,20 @@ class OtherTests(unittest.TestCase):
                 found = CHECK["run_built"](self.root, ["tests/test_a.py"], known)
             self.assertEqual((found, text in output.getvalue()), (passed, True), output.getvalue())
 
+    def test_an_entry_excuses_only_while_its_step_is_open_and_on_its_platform(self):
+        (self.root / "docs/compatibility").mkdir(parents=True)
+        (self.root / CHECK["OPEN"]).write_text(json.dumps({"pending": [{"step": "R1"}]}))
+        (self.root / CHECK["KNOWN"]).write_text(json.dumps({
+            "a": {"step": "R1", "reason": "old"}, "tests/test_a.py": {"step": "R2", "reason": "old"},
+            "c": {"platform": "linux", "reason": "Mac"}, "d": {"reason": "none"}}))
+        self.assertEqual(CHECK["excused"](self.root, "linux"), ({"a": "R1 old", "c": "Mac", "d": "none"}, {"tests/test_a.py"}))
+        self.assertEqual(CHECK["excused"](self.root, "darwin")[0], {"a": "R1 old", "d": "none"})
+        for one, text in ((2, "its step is closed. Repair it"), (1, "its step is closed. Take it off")):
+            self.write(".py", one, 1)
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                found = CHECK["run_built"](self.root, ["tests/test_a.py"], {}, {"tests/test_a.py"})
+            self.assertEqual((found, text in output.getvalue()), (False, True), output.getvalue())
+
     def test_the_red_list_can_only_shrink(self):
         known = self.root / CHECK["KNOWN"]
         self.write(".py", 1, 1)
@@ -236,6 +261,10 @@ class OtherTests(unittest.TestCase):
             self.git("commit", "-qm", "list")
             self.assertEqual(CHECK["grown"](self.root, "HEAD^"), added)
         listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
+        for name, entry in listed.items():
+            self.assertLessEqual({"reason"}, entry.keys(), name)
+            self.assertLessEqual(entry.keys(), {"reason", "step", "platform"}, name)
+        self.assertEqual(CHECK["excused"](ROOT)[1], set(), "the step of these files is closed: they must be green and leave the list")
         self.assertLessEqual(listed.keys(), {*CHECK["chosen"]()})
         self.assertEqual(runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]["all-tests"][-1],
                          "python3 -B scripts/run-other-tests.py --built")
