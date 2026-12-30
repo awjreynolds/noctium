@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = Path(os.environ.get('STOP_CHECK_SCRIPT', str(ROOT / 'scripts/check-emergency-stop.py')))
 CLAIM = 'examples/EitherKey/CLAIM.md'
