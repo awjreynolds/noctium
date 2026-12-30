@@ -1,0 +1,177 @@
+"""Check the source, editor, compiler and report views of the same contract."""
+
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from test_editor import CLI, ROOT, LanguageServer
+
+
+SUBJECTS = [
+    ("submitInputs", "Inputs"), ("sender", "Sender"), ("amount", "Amount"),
+    ("assert", "Validity"), ("paid", "Published"), ("Receipts", "Contract"),
+    ("count", "Count"), ("owner", "Owner"), ("credits", "Credit"), ("claims", "Tree"),
+    ("constructor", "Setup"), ("beneficiary", "Beneficiary"), ("assert", "Setup guard"),
+    ("submit", "Record the public amount"), ("assert", "Sender guard"),
+]
+SOURCE = """\
+import Noctium
+open scoped Noctium
+
+/-- Inputs. -/
+noctium_circuit submitInputs where
+  /-- Sender. -/
+  public sender : Native
+  /-- Amount. -/
+  private amount : UInt 8
+  /-- Validity. -/
+  assert amount > 0, "empty"
+  /-- Published. -/
+  output paid : UInt 8 := disclose(amount)
+end
+
+/-- Contract. -/
+noctium_contract Receipts where
+  /-- Count. -/
+  cell count : UInt 8
+  /-- Owner. -/
+  sealed cell owner : Native
+  /-- Credit. -/
+  map credits : Native => UInt 8
+  /-- Tree. -/
+  tree claims : Bytes32 => OpaqueString
+  /-- Setup. -/
+  constructor(
+    /-- Beneficiary. -/
+    beneficiary : Native) where
+    /-- Setup guard. -/
+    assert eq(beneficiary, 1), "unknown owner"
+    initialize count := 0
+    initialize owner := beneficiary
+  end
+  /-- Record the public amount. -/
+  entry submit uses submitInputs where
+    /-- Sender guard. -/
+    assert eq(sender, 1), "unknown sender"
+    write count := paid
+  end
+  entry repeatCall uses submitInputs where
+    write count := paid
+  end
+end
+"""
+EXAMPLE = ROOT / "examples/DoubleBooking"
+THEOREMS = """
+theorem twoEntries : CONTRACT.entrypoints.length = 2 := by decide
+theorem firstName : (CONTRACT.entrypoints[0]'(by decide)).name = "FIRST" := by decide
+
+run_cmd
+  let mut rows := #[]
+  for (name, info) in (← Lean.getEnv).constants.map₂.toList do
+    if let .thmInfo thm := info then
+      rows := rows.push (reprStr (name, thm.levelParams, thm.type, thm.value))
+  IO.FS.writeFile OUTPUT (reprStr rows)
+"""
+
+
+class Documentation(unittest.TestCase):
+    def setUp(self):
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        folder = tempfile.TemporaryDirectory(dir=scratch)
+        self.addCleanup(folder.cleanup)
+        self.project = Path(folder.name)
+        self.contract = self.project / "Contract.lean"
+        shutil.copy(EXAMPLE / "Brief.json", self.project)
+
+    def command(self, *args, status=0):
+        result = subprocess.run([CLI, *args], cwd=ROOT, text=True, capture_output=True)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_hover_at_each_subject(self):
+        self.contract.write_text(SOURCE)
+        lines = SOURCE.splitlines()
+        places = [i + 1 for i, line in enumerate(lines) if "/--" in line]
+        with LanguageServer() as server:
+            self.assertEqual(server.diagnostics(self.contract), [])
+            for line, (word, sentence) in zip(places, SUBJECTS, strict=True):
+                with self.subTest(subject=sentence):
+                    position = {"line": line, "character": lines[line].index(word) + 1}
+                    server.send(id=line, method="textDocument/hover", params={
+                        "textDocument": {"uri": self.contract.as_uri()}, "position": position})
+                    while True:
+                        reply = server.receive()
+                        if reply.get("id") == line:
+                            break
+                    self.assertTrue(reply.get("result"), reply)
+                    self.assertEqual(reply["result"]["contents"]["value"].strip().splitlines()[-1], sentence + ".")
+
+    def test_misplaced(self):
+        for target in ["initialize count", "write count", "end\n\n/-- Contract", "/-- Beneficiary"]:
+            with self.subTest(target=target):
+                self.assertIn(target, SOURCE)
+                self.contract.write_text(SOURCE.replace(target, "/-- Misplaced. -/\n    " + target, 1))
+                log = self.command("check", self.contract, status=1)
+                self.assertIn("Put one /-- ... -/ directly before", log)
+
+    def test_report(self):
+        for label, text in [("absent", SOURCE), ("blank", SOURCE.replace(
+                "  entry repeatCall", "  /--   -/\n  entry repeatCall"))]:
+            with self.subTest(label=label):
+                self.contract.write_text(text)
+                report = self.project / (label + ".json")
+                log = self.command("report", self.project, "--output", report)
+                operations = json.loads(report.read_text())["operations"]
+                self.assertEqual(operations["Receipts.submit"]["documentation"], "Record the public amount.")
+                self.assertFalse(operations["Receipts.repeatCall"]["documentation"])
+                self.assertIn("Receipts.submit entry documentation: Record the public amount.\n", log)
+                self.assertIn("Entries without documentation: Receipts.repeatCall\n", log)
+                self.assertNotIn("Receipts.repeatCall entry documentation:", log)
+
+    def artifacts(self, text, name):
+        self.contract.write_text(text)
+        output = self.project / name
+        self.command("compile", self.contract, "--output", output)
+        files = {p.name: p.read_bytes() for p in output.iterdir()}
+        self.assertTrue(any(key.endswith(".impact.json") for key in files))
+        self.assertTrue(any(key.endswith(".zkir") for key in files))
+        self.assertIn("noctium.json", files)
+        proofs = (self.project / "proofs").read_bytes()
+        self.assertIn(b"twoEntries", proofs)
+        self.assertIn(b"firstName", proofs)
+        (self.project / "proofs").unlink()
+        return files, proofs
+
+    def test_compiled_files_and_theorems(self):
+        for contract, first, source in [("Receipts", "submit", SOURCE),
+                                        ("DoubleBooking", "bookAlice", (EXAMPLE / "Contract.lean").read_text())]:
+            with self.subTest(contract=contract):
+                proofs = THEOREMS.replace("CONTRACT", contract).replace("FIRST", first)
+                text = source + proofs.replace("OUTPUT", json.dumps(str(self.project / "proofs")))
+                plain = re.sub(r"/--.*?-/", "", text)
+                self.assertNotEqual(text, plain)
+                before = self.artifacts(plain, contract + "Plain")
+                after = self.artifacts(text, contract + "Docs")
+                self.assertEqual(before, after)
+                removed = re.sub(r"(?m)^ *?/--.*?-/\n", "", text)
+                files, terms = self.artifacts(removed, contract + "Removed")
+                expected, original = before
+                self.assertEqual(terms, original)
+                manifest = json.loads(files.pop("noctium.json"))
+                baseline = json.loads(expected.pop("noctium.json"))
+                self.assertEqual(files, expected)
+                for result, body in [(manifest, removed), (baseline, plain)]:
+                    for item in result["circuits"] + [e for c in result["contracts"] for e in c["entrypoints"]]:
+                        for diagnostic in item.get("assertionDiagnostics", []):
+                            line = diagnostic["span"].pop("line")
+                            self.assertIn(diagnostic["message"], body.splitlines()[line - 1])
+                self.assertEqual(manifest, baseline)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
