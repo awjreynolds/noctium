@@ -11,6 +11,7 @@ private def usesTime (name : String) (item : Conditional) : _root_.Bool :=
   item.2.any (fun e => (expressionNames e).contains name) ||
     match item.1 with
     | .require e => (expressionNames e).contains name
+    | .requireAbsent _ _ key => (expressionNames key).contains name
     | effect => (operands effect).any fun e => (expressionNames e.2).contains name
 
 /-- Requires a later use of every block comparison result. -/

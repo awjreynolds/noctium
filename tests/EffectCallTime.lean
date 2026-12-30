@@ -1,4 +1,5 @@
 import tests.EntryVerdicts
+import tests.DeadlineUses
 import examples.Escrow.Contract
 import examples.Ballot.Contract
 import contracts.NativeContractAddress
@@ -27,6 +28,9 @@ private def verdict (contract : Contract) (name : String) (expected : List Strin
 #guard verdict Ballot "vote" ["expression concatBytes", "expression sliceBytes", "expression bytesLiteral"]
 #guard verdict Ballot "tally" ["expression concatBytes", "expression sliceBytes", "expression bytesLiteral"]
 #guard verdict NativeBlockTime "checkTime" []
+#guard verdict Door "conditionOnly" []
+#guard verdict Door "operandOnly" []
+#guard verdict Door "absentKeyOnly" []
 
 /-- Compares the new check with the contextual check for a matching circuit. -/
 private def onlyContext (decls : List StateDecl) (call : Entrypoint) : _root_.Bool :=
