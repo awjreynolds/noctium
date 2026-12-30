@@ -1,5 +1,6 @@
 """Check the messages that authors from Solidity and new authors get."""
 
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -308,6 +309,12 @@ class NewcomerMessages(unittest.TestCase):
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
             self.assertEqual(failures, ["FAIL unit six claims: call input 2 'base': use a UInt from 0 through 255."], output)
             self.assertIn("claim(account=7)", output)
+
+    def test_compiler_messages(self):
+        result = subprocess.run(["lake", "env", "lean", "--run", "tests/CompilerMessages.lean"],
+                                cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS own function named sub", result.stdout)
 
 
 if __name__ == "__main__":
