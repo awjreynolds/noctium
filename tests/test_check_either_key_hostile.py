@@ -1,4 +1,5 @@
 import copy
+import json
 from pathlib import Path
 import re
 import runpy
@@ -6,7 +7,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-either-key-hostile.py"))
-compare = CHECKER["compare"]
+compare, check_record = CHECKER["compare"], CHECKER["check_record"]
+BYTES = runpy.run_path(str(ROOT / "scripts/proofs/write-either-key-bytes.py"))
+CIRCUIT = BYTES["read_literal"]({name: (ROOT / "proofs" / name).read_text()
+                                 for name in BYTES["IMPORTED"]})
+KEPT = json.loads(CHECKER["RECORD"].read_text())
 EXPECTED = {"code A": (True, ["both"]), "wrong code": (False, [])}
 
 
@@ -170,6 +175,87 @@ class CompareHostileValues(unittest.TestCase):
                     except REFUSED:
                         continue
                     self.assertNotEqual(found, expected)
+
+
+RECORD_ONLY = re.compile(
+    r"commit|statementCases|controlContract\.circuitSha256|testFiles\..+\.rs"
+    r"|wires\.%\w+\.values|named\.\d+\.(changed\.\d+( missing| twice)?|changed\.added|refusedBy)"
+    r"|situations\.wrong code\.publicTestCode"
+    r"|situations\.(wrong code|stopped, code B)\.publicInputs\.(%input__noctium_bytes_[ab]_[01])"
+    r"|situations\.(code A|equal fingerprints)\.publicInputs\.%input__noctium_bytes_b_[01]"
+    r"|situations\.(code B|equal fingerprints)\.publicInputs\.%input__noctium_bytes_a_[01]")
+
+
+class Record(unittest.TestCase):
+    def refuses(self, reason, record, circuit=CIRCUIT):
+        with self.assertRaisesRegex(SystemExit, "hostile record: " + reason):
+            check_record(record, circuit)
+
+    def test_the_kept_record_fits_the_proved_circuit(self):
+        check_record(KEPT, CIRCUIT)
+
+    def test_every_other_change_is_refused(self):
+        accepted = set()
+        for place, changed in changes(KEPT):
+            try:
+                check_record(changed, CIRCUIT)
+            except REFUSED:
+                continue
+            accepted.add(place.removesuffix(".changed"))
+        self.assertEqual([place for place in accepted if not RECORD_ONLY.fullmatch(place)], [])
+
+    def test_each_fault_has_its_reason(self):
+        self.refuses("another circuit", KEPT, CIRCUIT + b" ")
+        wires = KEPT["wires"]
+        first = wires["%v0"]
+        for reason, change in (
+                ("another list of entries", {"note": 1}),
+                ("another circuit", {"circuitSha256": "9" * 64}),
+                ("another list of wires", {"wires": wires | {"%v0": first | {"row": 1}}}),
+                ("another list of wires", {"wires": {"%v0": first}}),
+                ("%v0: the refused and", {"wires": wires | {"%v0": first | {"cases": 900}}}),
+                ("%v0 has no false value", {"wires": wires | {"%v0": first | {"values": 0}}}),
+                ("the circuit has no row 1 add", {"wires": wires | {"%v0": first | {
+                    "refusedBy": {"row 1 add, gate": first["cases"] - first["accepted"]}}}}),
+                ("%v0 has another entry", {"wires": wires | {"%v0": first | {"note": 1}}}),
+                ("another named case", {"named": [KEPT["named"][0] | {"note": 1}, *KEPT["named"][1:]]}),
+                ("the wires do not add up", {"changedCases": 5328}),
+                ("the two contracts do not add up", {"casesWithControlContract": 5334}),
+                ("no control contract", {"casesWithControlContract": 5334, "controlContract": {
+                    "circuitSha256": KEPT["circuitSha256"], "cases": 0}}),
+                ("Midnight and the model differ", {"differences": 1}),
+                ("another list of situations", {"situations": {}}),
+                ("code A: another honest verdict", {"situations": KEPT["situations"] | {
+                    "code A": KEPT["situations"]["wrong code"]}}),
+                ("wrong code: another start state", {"situations": KEPT["situations"] | {
+                    "wrong code": KEPT["situations"]["wrong code"] | {
+                        "publicInputs": KEPT["situations"]["stopped, code B"]["publicInputs"]}}}),
+                ("code A: another list of named", {"named": KEPT["named"][1:]})):
+            with self.subTest(reason=reason):
+                self.refuses(reason, KEPT | change)
+
+    def test_counts_the_cases_of_both_contracts(self):
+        code = {f"%input_code_byte_{i}": ["3"] for i in range(32)}
+        reports = [given()[0], given()[0] | {"contract": "EitherKeyControl", "digest": "cd"}]
+        for scenario in reports[0]["scenarios"]:
+            scenario["wires"] |= code
+        tables = [compare(*given(), EXPECTED)[0] for _ in reports]
+        found = CHECKER["recorded"](reports, tables, 0)
+        self.assertEqual((found["casesWithControlContract"], found["controlContract"]),
+                         (14, {"circuitSha256": "cd", "cases": 7}))
+
+    def test_counts_each_case_once(self):
+        report, _ = given()
+        found = CHECKER["wire_counts"](report)
+        self.assertEqual(found["%b"], {
+            "row": 1, "role": "add", "values": 1, "cases": 2, "accepted": 0,
+            "refusedBy": {"row 1 add": 2}})
+        self.assertEqual(CHECKER["refused_by"]({"false row": 2, "refusals": [refusal(1), refusal(2)]}),
+                         "row 2 add")
+        self.assertEqual(CHECKER["refused_by"]({"false row": None, "refusals": [refusal(3), refusal(1)]}),
+                         "row 1 add")
+        self.assertEqual(CHECKER["refused_by"]({"false row": 5, "refusals": [refusal(None)]}),
+                         CHECKER["STATEMENT"])
 
 
 if __name__ == "__main__":
