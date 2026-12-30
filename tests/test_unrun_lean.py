@@ -245,6 +245,19 @@ class UnrunLeanTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, job[1]):
                     check.check_selected(list(files))
 
+    def required_variables(self, text):
+        """Return the variables that a Lean file reads in another form than as an option."""
+        option = r'if let some \w+ (?:← |:= ← )IO\.getEnv "\w+"|\(← IO\.getEnv "\w+"\)'
+        return set(re.findall(r'IO\.getEnv "(\w+)"', re.sub(option, "", text)))
+
+    def test_a_required_variable_is_found_in_every_form(self):
+        for line in ('if let some a ← IO.getEnv "A" then', 'if let some a := ← IO.getEnv "A" then',
+                     'let a := (← IO.getEnv "A").getD "x"', 'if (← IO.getEnv "A").isSome then'):
+            self.assertEqual(self.required_variables(line), set(), line)
+        for line in ('let some a ← IO.getEnv "A" | throw (IO.userError "no")', 'let a ← IO.getEnv "A"',
+                     'let some a ← IO.getEnv "A"\n    | return', 'if let some b ← IO.getEnv "B" then\nlet some a ← IO.getEnv "A"'):
+            self.assertEqual(self.required_variables(line), {"A"}, line)
+
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
                     "sdk/web/tests/E.lean", "runtime/tests/G.lean", "site/H.lean", "docs/I.lean"}
@@ -254,25 +267,9 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertTrue(all((check.ROOT / name).is_file() for name in check.PREPARED))
         files = check.repository_files(check.ROOT)
         graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
-        needs = {
-            name: set(re.findall(r'IO\.getEnv "(\w+)"', (check.ROOT / name).read_text()))
-            for name in check.every(graph)
-        }
-        unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
-        counter = "scripts/proofs/CounterArtifactReaders.lean"
-        grammar = "scripts/LanguageKinds.lean"
-        self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"},
-                          "tests/EitherKey/Fields.lean": {"EITHER_KEY_FIELDS"},
-                          "tests/EitherKeyRules.lean": {"EITHER_KEY_PRINT"}})
-        self.assertEqual(
-            [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
-            ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
-        )
-        self.assertEqual(
-            [line.strip() for line in (check.ROOT / counter).read_text().splitlines() if "IO.getEnv" in line],
-            ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],
-        )
+        for name in sorted(check.every(graph)):
+            self.assertEqual(self.required_variables((check.ROOT / name).read_text()) - {check.TOKEN_FIXTURE}, set(),
+                             f"{name} cannot compile alone. Read the variable as an option, or add the file to PREPARED")
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
 
     def test_every_lean_file_of_this_repository_is_compiled(self):

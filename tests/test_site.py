@@ -157,6 +157,18 @@ class Site(unittest.TestCase):
     def test_unmapped_prose(self):
         self.check_page_fault("Noctium supports every ledger operation.", "claim without reviewed row")
 
+    def test_every_changed_page_names_its_source_and_its_digest(self):
+        pages, commands = SITE["sources"]()
+        for name in ("first", "how-it-works"):
+            pages[name] += "\n\nOne more sentence.\n"
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
+            with self.assertRaisesRegex(ValueError, "claim without reviewed row on first/index.html") as caught:
+                BUILD()
+        text = str(caught.exception)
+        self.assertRegex(text, r'how-it-works/index.html. Read the change of docs/compiler.md, then write '
+                               r'"how-it-works/index.html": "[0-9a-f]{64}" in site/reviewed.json')
+        self.assertEqual(len(text.splitlines()), 4)
+
     def test_claim_without_row(self):
         rows = SITE["register"]()
         del rows["C-ADT-MAP-INSERT"]
