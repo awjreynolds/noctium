@@ -2005,56 +2005,32 @@
     {
       "record": "run:R1",
       "step": "R1",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R1a",
       "step": "R1a",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R2",
       "step": "R2",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-b",
       "step": "R7-b",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c",
       "step": "R7-c",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "run:R7-c2",
       "step": "R7-c2",
-<<<<<<< HEAD
-      "reason": "The accept rules of four Entry files changed, and no step ran on them. They change proofs only, no compiler output. Repeat the step."
-=======
-      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
->>>>>>> origin/next
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it. The accept rules of four Entry files changed too, which are proofs only."
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",
