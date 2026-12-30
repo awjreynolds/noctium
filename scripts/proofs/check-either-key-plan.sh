@@ -31,7 +31,7 @@ sys.exit(result.returncode)
 PY
 }
 
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend >&2
+lake build noctium >&2
 emit() {
   lake env lean --run NoctiumMain.lean compile "$1" --target "$profile" \
     --emit ledger --emit witness --output "$2" >&2

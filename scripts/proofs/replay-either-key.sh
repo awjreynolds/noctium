@@ -17,7 +17,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/either-key.XXXXXXXX")
 trap 'rm -rf -- "${scratch:?}"' EXIT
 profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.HelperShipped \
+lake build noctium Noctium.Verification.HelperShipped \
   Noctium.Verification.EntryTactic Noctium.Verification.EntryAcceptTactic >&2
 export LEAN_NUM_THREADS=1 RAYON_NUM_THREADS=1 NOCTIUM_PROOF_JOBS=4 CARGO_BUILD_JOBS=4
 
