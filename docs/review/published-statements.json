@@ -58,6 +58,46 @@
     },
     {
       "statement": [
+        "Noctium.EffectCall.iff_source_at {decls : List Noctium.StateDecl} {call : Noctium.Entrypoint}",
+        "  {circuit : Noctium.Verification.ArtifactBytes.Bytes} {ctx : Noctium.EvalContext}",
+        "  {state : Noctium.LedgerState} {xs : List Noctium.EffectCall.Node}",
+        "  {out : Noctium.EffectCall.Outcome}",
+        "  (checked : Noctium.EffectCall.checkAt decls call circuit = true)",
+        "  (modulus : ctx.modulus = Noctium.Field.modulus)",
+        "  (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx)",
+        "  (hash : Noctium.Verification.NativeRelation.Hash)",
+        "  (encoded : Noctium.EffectCall.encodeState decls state = some xs) (second : Fin (2 ^ 64))",
+        "  (effects indices : Noctium.EffectCall.Node) (rest : List Noctium.EffectCall.Node) :",
+        "  have atBlock :=",
+        "    { modulus := ctx.modulus, poseidon2 := ctx.poseidon2, transientHash := ctx.transientHash,",
+        "      persistentHash32 := ctx.persistentHash32, compactBinaryKeys := ctx.compactBinaryKeys,",
+        "      opaqueBytesCompress := ctx.opaqueBytesCompress, sha512 := ctx.sha512,",
+        "      keccak256 := ctx.keccak256, jubjub := ctx.jubjub, foreign := ctx.foreign,",
+        "      jubjubToBytes32 := ctx.jubjubToBytes32, jubjubFromBytes32 := ctx.jubjubFromBytes32,",
+        "      caller := ctx.caller, contractCaller := ctx.contractCaller,",
+        "      ownContractAddress := ctx.ownContractAddress, unshieldedBalances := ctx.unshieldedBalances,",
+        "      shieldedBalances := ctx.shieldedBalances, blockTimeSeconds := some ↑second,",
+        "      reportUnsupported := ctx.reportUnsupported };",
+        "  Noctium.EffectCall.AcceptedIn circuit atBlock hash",
+        "      (Noctium.EffectCall.queryAt ctx second effects indices rest) xs state.events out ↔",
+        "    Noctium.EffectCall.Called decls call atBlock state out"
+      ],
+      "premises": [
+        "checked : Eq",
+        "modulus : Eq",
+        "law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates",
+        "encoded : Eq"
+      ],
+      "name": "Noctium.EffectCall.iff_source_at",
+      "fingerprint": "6c4597c799f84c00adc0da8c35fb2129630c503f84e029998e8177dce66ade1f",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ]
+    },
+    {
+      "statement": [
         "Noctium.EffectCall.iff_source_in {ctx : Noctium.EvalContext} {state : Noctium.LedgerState}",
         "  {xs : List Noctium.EffectCall.Node} {decls : List Noctium.StateDecl} {call : Noctium.Entrypoint}",
         "  {circuit : Noctium.Verification.ArtifactBytes.Bytes} {out : Noctium.EffectCall.Outcome}",
