@@ -22,6 +22,8 @@ LOCAL = {
     'midnight-zswap': '7e2db7a617d5652ffb916914318f773fff4a7ebd',
     'midnight-zkir': '3ec876c0a311e4979536ae432d2c810e324ace64',
 }
+FIELDS = {'crate', 'path', 'nodeVersion', 'targetVersion', 'nodeCommit', 'targetCommit', 'nodeTree', 'targetTree',
+          'changedFiles', 'verdict', 'reason'}
 VERDICTS = {'no change', 'cannot reach', 'same result', 'another result', 'cannot tell'}
 
 
@@ -35,6 +37,10 @@ def check(table, releases, lock):
     if node['ledgerCommit'] != LOCAL['midnight-ledger-v10']:
         raise ValueError('node ledger commit mismatch')
     rows = table['crates']
+    if set(table) != {'nodeCommit', 'nodeLedgerVersion', 'targetLedgerVersion', 'crates'} or any(
+        set(row) != FIELDS for row in rows
+    ):
+        raise ValueError('missing or unknown field')
     by_name = {r['crate']: r for r in rows}
     if len(by_name) != len(rows):
         raise ValueError('duplicate crate')

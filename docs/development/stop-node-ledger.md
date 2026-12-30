@@ -86,7 +86,7 @@ No claim is made that every storage operation ran during the stop.
 | db/paritydb.rs:418–451,460,463–464,470–471 | same result | Key-only/full scan share resume logic; clean key enumeration unchanged, deep object decode may differ. |
 | db/sql.rs:76,476 | cannot reach | SQLite-specific change; workspace selects parity DB. |
 | gc.rs:92–131 | cannot tell | Debug assertions compare child lists; depends on profile and GC. |
-| gc.rs:210,228–239 | another result | Batches child references and marks missing requested keys, avoiding grey nodes; consistent DB reachable set unchanged. |
+| gc.rs:210,228–240 | another result | Batches child references and marks missing requested keys, avoiding grey nodes; consistent DB reachable set unchanged. |
 | gc.rs:260–265 | same result | Key-only scan deletes same unmarked keys under scan contract. |
 | storage.rs:295–304,366–385 | same result | Wrapper delegates batches and scans to backend. |
 
@@ -108,7 +108,7 @@ source. proofs.rs changes 89 inserted and 16 removed lines.
 | --- | --- | --- |
 | proofs.rs:634–638 | same result | Documentation on lazy parse and unwind/abort. |
 | proofs.rs:731–783 | another result | parse_verifier_key catches read panic when unwinding, reports bad encoding and retains error detail. Old also rejected unread bytes, but did not catch panic. |
-| proofs.rs:892–901 | another result | Recovers poisoned mutex instead of panic. |
+| proofs.rs:892–903 | another result | Recovers poisoned mutex instead of panic. |
 | proofs.rs:904–936 | another result | Parses outside lock and caches invalid or valid result; malformed key returns error/known invalid rather than panic/poison/retry. Well-formed key uses same parser and bytes. |
 | proofs.rs:939,946 | same result | Serialization/original bytes preserved, poisoned lock handling differs. |
 
@@ -133,7 +133,7 @@ the node verifies the supplied proof, but can affect proving.
 | ZKIR file / target lines | Classification | Reason |
 | --- | --- | --- |
 | ir.rs:496,1318–1322,1346–1364 | cannot reach | Documents accumulator selection and inactive inner-proof witness consumption. |
-| ir_instructions/accumulate.rs:111,130–133,214–222 | cannot reach | Selection may consume two accumulators, produce one. |
+| ir_instructions/accumulate.rs:111–112,130–133,214–222 | cannot reach | Selection may consume two accumulators, produce one. |
 | ir_instructions/prepare_verification.rs:40,138–156 | cannot reach | Prover-side off-circuit inner proof verification/pairing. |
 | ir_instructions/select.rs:14–25,44,78,132–135,144–170 | cannot reach | Accumulator support and selected encoding constraints. |
 | ir_vm.rs:926–941,963,1781–1784 | cannot reach | Guarded-off witness not consumed, expected count and index advancement change. |
