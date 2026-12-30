@@ -97,6 +97,17 @@ class OtherTests(unittest.TestCase):
         found, output = self.outcome(".py")
         self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
 
+    def test_a_file_that_ended_at_the_limit_runs_again_alone(self):
+        slow, second = self.slow(), self.root.parent / "second"
+        first = f"1 if __import__('os').path.exists({str(second)!r}) else [open({str(second)!r}, 'w').close(), {slow}]"
+        self.write(".py", 1, 1)
+        for one, passed, text in ((first, True, "PASS tests/test_a.py"), (slow, False, "FAIL tests/test_a.py")):
+            self.write(".py", one, 1)
+            found, output = self.outcome(".py", "HEAD~" + ("1" if passed else "2"))
+            self.assertEqual((found, text in output), (passed, True), output)
+            self.assertEqual(output.count("tests/test_a.py ended at the limit and runs again alone"), 1)
+            self.assertEqual(output.count("1 files in"), 2 if passed else 3, output)
+
     def test_the_limit_is_in_seconds(self):
         with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
             self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
