@@ -2,6 +2,7 @@
 /.github/ @awjreynolds
 /CONTRIBUTING.md @awjreynolds
 /docs/agents/ @awjreynolds
+/scripts/required-checks.py @awjreynolds
 AGENTS.md @awjreynolds
 AGENTS.override.md @awjreynolds
 CLAUDE.md @awjreynolds

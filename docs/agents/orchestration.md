@@ -121,6 +121,7 @@ The [security review](security-review.md) holds the rules for grants, identity a
 - A pull request said that a check was green while it was red. Now a claim names the commit and the result, and the merge reads the state from GitHub.
 - Too many builds at once used all the memory of the machine. Now one queue with a memory limit starts them.
 - Nobody had started a live script since a rename, and it could not start. Now we start such a script on the frozen commit before the live run.
+- A tool had put a pull request into a GitHub stack, and it could not be merged. Now each one goes straight into its base, and the merge program names such a refusal at once.
 
 ## What works today
 
@@ -128,5 +129,4 @@ State on 30 December 2026. Update this part when something changes.
 
 - **In use:** the shared branch `next`, the ticket and handoff rules, outside patches, the short checks of pull requests, and the hosted [long checks](../development/long-checks.md) with the limits above. They use no cache at all. The older long workflows also still run, and the limits above do not cover them.
 - **In use, but only on the maintainer's machine:** the build queue, the program that receives outside patches, and the program that merges an approved commit. A lead without them does the same checks by hand.
-- **Being built:** planted-fault tests in parts on the hosted machines. The first hosted run of the proof of the emergency stop failed, because a clean checkout lacked one module. No proof was refused, and the repair is in progress.
 - **Enforced by GitHub:** `main` and `next` take changes only through a pull request, and both need the checks "Relative links and anchors" and "Pinned files and open evidence" to be green. The other checks are not enforced, because they do not run on every change. The lead or the merge program checks those.
