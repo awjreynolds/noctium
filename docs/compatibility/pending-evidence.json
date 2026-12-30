@@ -893,7 +893,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "fa05416edba981109054bb72927cef243df97239ad268da5e7a31e7b8dd9303e"
+      "digest": "374712b07850b7a1d9a347bb06872fb71275e1e151c44b969d1c3c6461141dd1"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "aa958bde3ebb340d41ed5f71a11ceddb88b1d77abd89bf1db2f8925dc5545ff5"
+      "digest": "71a16f3e90d11af9fd148e4a152bab3101ad935a88deba4d0fa1422a95595596"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6334,8 +6334,8 @@
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
-      "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
+      "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
+      "digest": "3445bd9c745cd60ce3d49451b0768786eb69917870e27b827fa819950d4f23f7"
     },
     {
       "record": "docs/designs/code-map.md",
