@@ -1074,6 +1074,12 @@ class Commands(unittest.TestCase):
             digests.append(replay["row_inputs"](inventory, key, "shared"))
         self.assertNotEqual(*digests)
 
+    def test_two_variables_in_one_name_stand_for_any_text(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as script:
+            script.write('lean "proofs/$stem$part.lean" "tests/$stem$part"\n')
+            script.flush()
+            self.assertIn(ROOT / "proofs/EitherKeyRules.lean", replay["shell_reads"](Path(script.name)))
+
     def test_a_script_is_bound_to_the_files_it_names(self):
         reads = replay["command_reads"]
         pages = "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json"

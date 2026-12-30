@@ -258,6 +258,7 @@ def shell_reads(script):
     text = script.read_text()
     values = dict(re.findall(r"^\s*(\w+)=([\w./-]+)$", text, re.M))
     text = re.sub(r"\$\{?(\w+)\}?", lambda name: values.get(name[1], "*"), text)
+    text = re.sub(r"(?<=[\w.-])\*{2,}|\*{2,}(?=[\w.-])", "*", text)
     words = {re.sub(r"^(?:\.{1,2}/|\*/|/)+", "", w) for w in re.split(r"[\s\"'=()<>;|&,:]+", text)}
     return frozenset(p for w in words if "/" in w and not w.startswith((".", "*"))
                      for p in ROOT.glob(w) if p.is_file())
