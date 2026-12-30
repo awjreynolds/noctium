@@ -23,7 +23,7 @@ If one of these assumptions is wrong, a proved result can still be false in prac
 
 ## Our models of Midnight
 
-We compared Lean models with Midnight's code by reading both. No theorem proves agreement. Three AI agents performed the comparison for [nine ZKIR instructions](development/private-claim-lowering-proofs.md) without human review.
+No theorem proves agreement. We compared Lean models with Midnight's code by inspection. For [nine ZKIR instructions](development/private-claim-lowering-proofs.md), three AI agents did this, not persons.
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
