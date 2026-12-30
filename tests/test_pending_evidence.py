@@ -5,6 +5,7 @@ import re
 import sys
 import unittest
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -52,6 +53,23 @@ class Pending(unittest.TestCase):
                 self.inventory([self.record | change])
         with self.assertRaisesRegex(ValueError, "reviewed digest changed"):
             self.inventory([], {"report": "b" * 64})
+
+    def test_a_shared_list_is_open_without_a_digest_and_never_reviewed(self):
+        name = "scripts/code_rules/known-hits.json"
+        record = self.record | {"record": name}
+        row = {key: value for key, value in record.items() if key != "digest"}
+
+        def partition(entries, reviewed, listed):
+            return evidence.partition({listed: "R5"}, {"R5", "R9b"}, {listed: "a" * 64}, reviewed, entries)
+
+        self.assertEqual(partition([row], {}, name), {name: row})
+        for entries, reviewed, listed, reason in (
+                ([], {}, name, "missing from pending"), ([], {name: "a" * 64}, name, "never reviewed"),
+                ([record], {}, name, "has no digest"), ([row | {"record": "report"}], {}, "report", "pending record changed"),
+                ([row | {"step": "R9b"}], {}, name, "wrong renewal"),
+                ([row | {"reason": " "}], {}, name, "invalid pending")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                partition(entries, reviewed, listed)
 
     def test_growth_requires_changed_sources(self):
         waiting = self.inventory([self.record])
@@ -121,6 +139,13 @@ class Reconciliation(unittest.TestCase):
 
     def reconcile(self, writers):
         return self.writer.reconcile(self.doc, self.owners, self.hashes, writers)
+
+    def test_a_passing_owner_leaves_a_shared_list_open(self):
+        row = {key: value for key, value in self.doc["pending"][0].items() if key != "digest"}
+        doc = self.doc | {"pending": [row, *self.doc["pending"][1:]]}
+        with patch.object(evidence, "SHARED", {"a"}):
+            table = self.writer.reconcile(doc, self.owners, self.hashes, {"R5": self.result})
+        self.assertEqual((table["pending"][0], "a" in table["reviewed"]), (row, False))
 
     def test_only_a_passing_owner_renews_a_record(self):
         self.assertEqual(self.reconcile({}), self.doc)

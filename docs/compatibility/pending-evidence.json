@@ -892,14 +892,12 @@
     {
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
-      "reason": "held source awaits reading",
-      "digest": "fa05416edba981109054bb72927cef243df97239ad268da5e7a31e7b8dd9303e"
+      "reason": "held source awaits reading"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
-      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
+      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs."
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -3244,8 +3242,7 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "d2c4bdd43d3bea446be7d11e5d9847566dbb7e9744846dd77d17ca6283b39ed4"
+      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks."
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6347,7 +6344,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
+      "digest": "6723c946978b5d7e890bfc6f504f6bef04ab79e8a02ad8023746bd99b00d890f"
     },
     {
       "record": "docs/development/committed-returns.md",

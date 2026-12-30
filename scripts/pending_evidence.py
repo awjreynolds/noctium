@@ -20,6 +20,8 @@ BUILD = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lake-m
          "lean-toolchain", "runtime/src", "runtime/Cargo.toml", "runtime/Cargo.lock", "profiles")
 SOURCES = (*BUILD, "sdk/typescript/src", "sdk/node/src")
 SINGLE = ("pin:", "run:")
+SHARED = frozenset(("docs/compatibility/proof-export-pins.json", "docs/compatibility/runtime-suites.json",
+                    "scripts/code_rules/known-hits.json"))
 OPEN = "needs evidence"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 NOTICE = "> Some results on this page are not confirmed for the current target,"
@@ -70,7 +72,7 @@ def records(root):
 def pending(entries):
     result = {}
     for item in entries:
-        if set(item) != {"record", "step", "reason", "digest"} or not item["reason"].strip():
+        if set(item) | {"digest"} != {"record", "step", "reason", "digest"} or not item["reason"].strip():
             raise ValueError("invalid pending record")
         name = item["record"]
         if name in result:
@@ -80,7 +82,10 @@ def pending(entries):
 
 
 def partition(owners, steps, hashes, reviewed, entries):
+    """Compare every owned record with the list. A shared list, which many changes edit, is always open without a digest."""
     waiting = pending(entries)
+    if wrong := sorted(SHARED & reviewed.keys()):
+        raise ValueError(f"a shared list is always open and never reviewed: {wrong}")
     if unknown := (waiting.keys() | reviewed.keys()) - owners.keys():
         raise ValueError(f"unknown records: {sorted(unknown)}")
     for name, owner in owners.items():
@@ -93,7 +98,9 @@ def partition(owners, steps, hashes, reviewed, entries):
         if name not in waiting:
             raise ValueError(f"unreviewed record missing from pending list: {name}")
         item = waiting[name]
-        if item["digest"] != hashes[name]:
+        if name in SHARED and "digest" in item:
+            raise ValueError(f"a shared list has no digest: {name}")
+        if name not in SHARED and item.get("digest") != hashes[name]:
             raise ValueError(f"pending record changed: {name}")
         if item["step"] not in steps or owner not in ("R16-review", item["step"]):
             raise ValueError(f"wrong renewal step: {name}")
@@ -117,6 +124,8 @@ def check_pins(pins, waiting):
     for name, item in listed.items():
         holder, path, _ = evidence_pins.named(name)
         step = found[name].step if name in found else pins.steps.owner(holder, path)
+        if "digest" not in item:
+            raise ValueError(f"pending record changed: {name}")
         if name not in found and (item["digest"] not in pins.bound.get((holder, path), ()) or pins.verified(step)):
             raise ValueError(f"{name} does not name an open pin of this checkout, remove it from {LIST} with --hold")
         if not item["digest"].startswith(name.rpartition("@")[2]) or name in found and (
@@ -151,7 +160,7 @@ def uncertain(reviewed, owners, waiting):
 
 
 def open_steps(pins, doc, owners, base=None):
-    """Return an entry for each step that changed since its reviewed records were made and has no run since."""
+    """Return each step that changed since its reviewed records were made and has no run since, with their number."""
     revision = base or "HEAD"
     listed = {item["record"] for item in [*listing(pins.root, revision)["pending"], *doc["pending"]]}
     found = {}
@@ -160,17 +169,19 @@ def open_steps(pins, doc, owners, base=None):
             continue
         if pins.verified(step) and unchanged(pins, step, read(pins.root / evidence_pins.RUNS)[step]["commit"]):
             continue
-        reason = (f"{len(rows)} records of {step} are listed as reviewed, but not shown for the present compiler, "
-                  "runtime and programs.")
-        found[f"run:{step}"] = {"record": f"run:{step}", "step": step, "reason": reason,
-                                "digest": digest(json.dumps(rows, sort_keys=True).encode())}
+        found[f"run:{step}"] = len(rows)
     return found
 
 
+def not_shown(name, count):
+    return (f"{name}: {count} records of {name.removeprefix('run:')} are listed as reviewed, but not shown for the "
+            "present compiler, runtime and programs")
+
+
 def check_steps(steps, waiting):
-    """Each step that needs a run is open once, with the number and the digest of the records behind it."""
+    """Each step that needs a run is open once."""
     listed = {name: item for name, item in waiting.items() if name.startswith("run:")}
-    if missing := [f"{name}: {item['reason']}" for name, item in steps.items() if name not in listed]:
+    if missing := [not_shown(name, count) for name, count in steps.items() if name not in listed]:
         raise ValueError("\n".join([*missing, f"{len(missing)} steps need a run and are not open in {LIST}. "
                                     "Run each one with python3 -B scripts/refresh-evidence.py --touched HEAD --step STEP "
                                     "and record it with python3 -B scripts/pending_evidence.py --renew STEP, or list "
@@ -179,9 +190,8 @@ def check_steps(steps, waiting):
     for name, item in listed.items():
         if name not in steps:
             raise ValueError(f"{name} does not name an open step of this checkout, remove it from {LIST} with --hold")
-        right = steps[name]
-        if {**item, "reason": right["reason"]} != right or not item["reason"].startswith(right["reason"]):
-            raise ValueError(f"pending record changed: {name}. Write it again with --hold")
+        if name != f"run:{item['step']}" or "digest" in item:
+            raise ValueError(f"wrong entry {name}. Remove it and write it again with --hold")
 
 
 def listing(root, revision):
@@ -197,6 +207,15 @@ def scan(root, base, entries=()):
     return evidence_pins.scan(root, revision, {*opened(listing(root, revision)["pending"]), *opened(entries)})
 
 
+def inserted(kept, added):
+    """Put each new entry behind the nearest smaller name, so that two branches seldom write at one place."""
+    entries = list(kept)
+    for item in added:
+        smaller = [(other["record"], i + 1) for i, other in enumerate(entries) if other["record"] < item["record"]]
+        entries.insert(max(smaller, default=("", 0))[1], item)
+    return entries
+
+
 def hold(root, reason, base=None):
     """List each pin and each step that needs work as open. An entry leaves the list only when it needs nothing."""
     if not reason.strip():
@@ -206,22 +225,16 @@ def hold(root, reason, base=None):
     pins = scan(root, base, doc["pending"])
     wrong = {pin.record: pin for pin in pins.wrong.values() if pin.state != "broken"}
     steps = open_steps(pins, doc, records(root)[1], base)
-    kept = []
-    for item in doc["pending"]:
-        if item["record"] in steps:
-            right = steps[item["record"]]
-            why = item["reason"].partition(". ")[2]
-            kept.append({**right, "reason": f"{right['reason']} {why}".strip()})
-        elif not item["record"].startswith(SINGLE) or item["record"] in wrong:
-            kept.append(item)
+    kept = [item for item in doc["pending"]
+            if not item["record"].startswith(SINGLE) or item["record"] in wrong or item["record"] in steps]
     known = {item["record"] for item in kept}
     added = [{"record": name, "step": pin.step, "reason": reason, "digest": pin.pinned}
              for name, pin in sorted(wrong.items()) if name not in known]
-    added += [{**item, "reason": f"{item['reason']} {reason}"} for name, item in steps.items()
+    added += [{"record": name, "step": name.removeprefix("run:"), "reason": reason} for name in steps
               if name not in known]
     print(*(item["record"] for item in added), sep="\n")
     print(f"{len(added)} entries added, {len(doc['pending']) - len(kept)} removed")
-    path.write_text(json.dumps({**doc, "pending": kept + added}, ensure_ascii=False, indent=2) + "\n")
+    path.write_text(json.dumps({**doc, "pending": inserted(kept, added)}, ensure_ascii=False, indent=2) + "\n")
 
 
 def passed_run(pins, step):
@@ -411,10 +424,11 @@ def main():
         if args.hold is not None:
             hold(ROOT, args.hold, args.base)
         waiting = check(ROOT, args.base)
+        counts = {step: len(rows) for step, rows in behind(read(ROOT / LIST)["reviewed"], records(ROOT)[1]).items()}
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
     for path, item in sorted(waiting.items()):
-        print(f"{path}: {OPEN} ({item['step']})" + (f". {item['reason']}" if path.startswith("run:") else ""))
+        print(not_shown(path, counts[item["step"]]) if path.startswith("run:") else f"{path}: {OPEN} ({item['step']})")
 
 
 if __name__ == "__main__":

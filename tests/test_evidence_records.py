@@ -20,7 +20,7 @@ class Records(Repository):
 
     def setUp(self):
         super().setUp()
-        self.write("docs/open.json", "{}")
+        self.write("docs/open.json", '{"run": 0}')
         self.write(self.REPLAY, "{}")
         self.graph = GRAPH | {"R1": GRAPH["R1"] | {"outputs": ["out/fixture.json", "docs/open.json"]}}
         self.write(pins.GRAPH, json.dumps(self.graph))
@@ -138,8 +138,8 @@ class Records(Repository):
         rest = [item for item in doc["pending"] if item is not entry]
         self.write(pending_evidence.LIST, json.dumps(doc | {"pending": rest}))
         self.assertIn("run:R1", self.refusal())
-        for change in ({"step": "R2"}, {"digest": "f" * 64}, {"reason": entry["reason"].replace("1 records", "0 records")},
-                       {"record": "run:R2"}):
+        self.assertEqual(entry, {"record": "run:R1", "step": "R1", "reason": "no run yet"})
+        for change in ({"step": "R2"}, {"digest": "f" * 64}, {"record": "run:R2"}):
             with self.subTest(change=change):
                 self.write(pending_evidence.LIST, json.dumps(doc | {"pending": [*rest, entry | change]}))
                 self.assertIn("run:R", self.refusal())
@@ -159,6 +159,48 @@ class Records(Repository):
         self.commit()
         self.edit_and_hold("Noctium/Later.lean", "later")
         self.assertIn("run:R1", (self.root / pending_evidence.LIST).read_text())
+
+    def test_two_branches_that_each_add_an_entry_merge_and_are_green_together(self):
+        shared = "scripts/code_rules/known-hits.json"
+        rows = {f"row {letter}": 1 for letter in "abcdefgh"}
+        self.write(shared, json.dumps(rows, indent=1))
+        self.keep["input"].append(shared)
+        self.write("scripts/evidence-keep.json", json.dumps(self.keep))
+        self.table["pending"].append({"record": shared, "step": "R1", "reason": "open"})
+        self.inventory()
+        self.commit()
+        self.base = self.head()
+        self.assertEqual(self.refusal(), "")
+        for branch, row in (("one", "row b2"), ("two", "row g2")):
+            self.git("checkout", "-q", "-b", branch, self.base)
+            self.write(shared, json.dumps(dict(sorted((rows | {row: 1}).items())), indent=1))
+            self.commit()
+            self.assertEqual(self.refusal(), "")
+        self.git("merge", "-q", "-m", "both", "one")
+        self.assertEqual({"row b2", "row g2"} - json.loads((self.root / shared).read_text()).keys(), set())
+        self.assertEqual(self.refusal(), "")
+        self.credit(shared)
+        self.assertIn(f"row credits {shared}, which needs evidence", self.refusal())
+
+    def test_two_branches_that_each_open_a_pin_merge(self):
+        entries = [{"record": f"pin:{name}", "step": "R1", "reason": "old", "digest": "0" * 64} for name in "bdfh"]
+        self.write("list.json", json.dumps(entries, indent=2))
+        self.commit()
+        start = self.head()
+        for branch, name in (("one", "c"), ("two", "g")):
+            self.git("checkout", "-q", "-b", branch, start)
+            added = [{"record": f"pin:{name}", "step": "R1", "reason": "new", "digest": "1" * 64}]
+            self.write("list.json", json.dumps(pending_evidence.inserted(entries, added), indent=2))
+            self.commit()
+        self.git("merge", "-q", "-m", "both", "one")
+        self.assertEqual([row["record"][4:] for row in json.loads((self.root / "list.json").read_text())], list("bcdfgh"))
+
+    def test_a_changed_open_record_without_a_run_stays_open(self):
+        self.write("docs/open.json", '{"changed": true}')
+        self.assertIn("pending record changed: docs/open.json", self.refusal())
+        self.inventory(pending=[self.table["pending"][0] | {"digest": self.sha("docs/open.json")}])
+        self.credit("docs/open.json")
+        self.assertIn("row credits docs/open.json, which needs evidence from R1", self.refusal())
 
     def test_an_owner_names_each_path_in_one_form(self):
         for name in ("./docs/open.json", "docs/../docs/open.json", "docs//open.json"):
