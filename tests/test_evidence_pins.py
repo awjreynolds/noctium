@@ -329,9 +329,14 @@ class Tables(Repository):
                 self.found()
             self.write(name, before)
         tool = "scripts/proofs/compare.py"
-        self.write(tool, (self.root / tool).read_text().replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
+        before = (self.root / tool).read_text()
+        self.write(tool, before.replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
         self.assertIn("proofs/A.lean: scripts/proofs/compare.py is broken here, the table has this key more than once",
                       self.gate())
+        self.write(tool, before)
+        self.write("scripts/other.py", f'''P = {{"proofs/A.lean": "{self.sha('proofs/A.lean')}", "proofs/A.lean": "none"}}''')
+        self.commit()
+        self.assertIn("proofs/A.lean: scripts/other.py is broken here, the table has this key more than once", self.gate())
 
     def test_a_malformed_driver_pin(self):
         holder, driver = "scripts/proofs/run-native-assurance.py", "runtime/tests/driver.rs"

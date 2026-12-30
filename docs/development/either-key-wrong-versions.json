@@ -1,17 +1,17 @@
 {
   "claimFile": "examples/EitherKey/CLAIM.md",
-  "claimSha256": "e637ed662abf14170b98ad0c2488c8fe301d7766e9f420e7c39bf12622623208",
+  "claimSha256": "d619714e67cc7cb3f0bccd860d4d40652de3ea5420605f33d52dc1ef53c8d1b5",
   "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
   "writtenAfterContract": true,
   "provenance": "This comparison record was written after the contract. It does not name an author of the accepted rules. Expected output was supplied by the orchestrator and checked against replay source; Dot did not run Lean.",
   "run": {
-    "by": "the orchestrator",
+    "by": "Night 380, for the orchestrator",
     "command": "bash scripts/proofs/replay-either-key.sh --kernel",
-    "commit": "77191826a673a860c8ebd38560d1d2a208fd5bb4",
+    "commit": "121175bb4b06e5490420bf76ac8cfd8ccf137231",
     "date": "2026-12-30",
     "system": "macOS arm64",
-    "seconds": 640,
-    "largestProcessBytes": 8193736704,
+    "seconds": 641,
+    "largestProcessBytes": 8224358400,
     "result": "exit 0; 4 versions; 4 matching reasons",
     "rowNumbering": "row 148 counts from 0"
   },

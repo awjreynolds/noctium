@@ -19,12 +19,12 @@ read, repository, build, compare = (
 KEPT, HOSTILE = read(ROOT / TRACE["TRACE"]), read(ROOT / TRACE["HOSTILE"])
 FACTS = repository(ROOT)
 OTHER = "9" * 64
-COPIED = (*TRACE["FILES"], *HOSTILE["testFiles"],
+COPIED = (*TRACE["FILES"], *TRACE["PLAN_FILES"], *HOSTILE["testFiles"],
           *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE",
-                                       "FINGERPRINTS")),
+                                       "FINGERPRINTS", "PLAN_FILE")),
           "midnight-releases.json", f"profiles/{TRACE['PROFILE']}-target.json")
 FREE_VALUES = {
-    "only a new build gives it": r"live\.(planSha256|manifestSha256)",
+    "only a new build gives it": r"live\.manifestSha256",
     "only the node of the run gives it, no value may stand for two things":
         r"live\.stops\.[AB]\.(address|(deploy|stop)\.(block|transaction|readAtBlock))",
     "only the node of the run gives it, the order is checked":
@@ -165,6 +165,7 @@ class WrongRecords(unittest.TestCase):
                 ("another circuit", "circuitSha256", OTHER),
                 ("another circuit", "circuitBytes", 13697),
                 ("another contract", "contractSha256", OTHER),
+                ("another plan", "planSha256", OTHER),
                 ("not the key of the circuit", "expected.verifierSha256", OTHER),
                 ("stop A: the installed key", "stops.A.deploy.verifierSha256", OTHER),
                 ("stop B: the first state", "stops.B.deploy.stateSha256", OTHER),
@@ -214,6 +215,37 @@ class Repository(unittest.TestCase):
         (self.root / TRACE["VERIFIER_FILE"]).write_bytes(b"another key")
         self.refuses("verifier-key.bin is not the key of the circuit")
 
+    def test_a_version_that_contradicts_the_claim_is_refused(self):
+        profile = f"profiles/{TRACE['PROFILE']}-target.json"
+        for ledger in ("9.9.9", "10.1.0.0-rc.0", "10.1.0.0-rc.22", "10.1.0.0"):
+            with self.subTest(ledger=ledger):
+                (self.root / profile).write_text(json.dumps(read(ROOT / profile) | {"ledger": ledger}))
+                self.refuses("the target has another ledger than the claim")
+        shutil.copyfile(ROOT / profile, self.root / profile)
+        releases = read(ROOT / "midnight-releases.json")
+        row, = [row for row in releases["releases"] if KEPT["live"]["node"].partition("@")[2]
+                == row.get("images", {}).get(TRACE["NODE"])]
+        row["ledger"] = "10.1.0.0-rc.2"
+        (self.root / "midnight-releases.json").write_text(json.dumps(releases))
+        self.assertEqual(refusal(build, repository(self.root), KEPT["live"]),
+                         "stop trace: the node has another ledger than the claim")
+
+    def test_a_module_of_the_test_and_its_digest_cannot_leave_together(self):
+        for name in HOSTILE["testFiles"]:
+            if name.endswith(".rs") and not name.endswith("main.rs"):
+                with self.subTest(name=name):
+                    hostile = copy.deepcopy(HOSTILE)
+                    del hostile["testFiles"][name]
+                    (self.root / TRACE["HOSTILE"]).write_text(json.dumps(hostile))
+                    (self.root / name).unlink()
+                    self.refuses(f"the module {Path(name).name} of the test is gone")
+                    shutil.copyfile(ROOT / name, self.root / name)
+
+    def test_another_kept_plan_does_not_fit_the_run(self):
+        (self.root / TRACE["PLAN_FILE"]).write_text("{}")
+        self.assertEqual(refusal(build, repository(self.root), KEPT["live"]),
+                         "stop trace: the run used another plan")
+
     def test_other_fingerprints_with_their_own_digests_do_not_fit_the_run(self):
         known = read(ROOT / TRACE["FINGERPRINTS"])
         for name in "AB":
@@ -237,8 +269,8 @@ class Repository(unittest.TestCase):
         kernel = read(ROOT / TRACE["KERNEL"])
         fit, form = TRACE["fit"], TRACE["SECOND_KERNEL"]
         found = accepted_changes(kernel, lambda record: fit(record, form, "second checker"))
-        only_the_second_checker_counts_them = {("changed", ("declarations",))}
-        self.assertEqual(found, only_the_second_checker_counts_them)
+        a_count_edited_by_hand_is_not_found = {("changed", ("declarations",))}
+        self.assertEqual(found, a_count_edited_by_hand_is_not_found)
         for key, value, reason in (("exportSha256", "no digest", "exportSha256 has another text"),
                                    ("declarations", -1, "declarations is no whole number from 1"),
                                    ("axioms", "propext sorryAx", "axioms has another text"),
@@ -273,12 +305,26 @@ class Repository(unittest.TestCase):
         self.assertEqual(TRACE["check"](self.root, trace), [*TRACE["UNCHECKED"], absent])
         self.assertEqual(refusal(TRACE["new_trace"], self.root, trace["live"]),
                          "stop trace: a named commit is missing")
+
+    def test_the_run_binds_the_contract_and_the_second_checker_binds_the_proofs(self):
+        self.edit(TRACE["HOSTILE"], HOSTILE["commit"], "8" * 40)
+        run = self.commit()
         self.edit("proofs/EitherKeyView.lean", "namespace", "namespace ")
-        self.assertRegex(refusal(TRACE["check"], self.root, trace),
-                         "files.proofs/EitherKeyView.lean")
-        trace = build(repository(self.root), KEPT["live"] | {"commit": first})
-        self.assertIn(f"another file than in commit {first[:9]}",
-                      refusal(TRACE["check"], self.root, trace))
+        checked = self.commit()
+
+        def answer(live, kernel):
+            self.edit(TRACE["KERNEL"], read(self.root / TRACE["KERNEL"])["commit"], kernel)
+            trace = build(repository(self.root), KEPT["live"] | {"commit": live})
+            return refusal(TRACE["check"], self.root, trace)
+
+        self.assertIsNone(answer(run, checked))
+        self.assertIn(f"proofs/EitherKeyView.lean is another file than in commit {run[:9]}",
+                      answer(run, run))
+        self.edit(TRACE["CONTRACT"], "already stopped", "stopped already")
+        changed = self.commit()
+        self.edit(TRACE["CONTRACT"], "stopped already", "already stopped")
+        self.assertIn(f"{TRACE['CONTRACT']} is another file than in commit {changed[:9]}",
+                      answer(changed, checked))
 
 
 if __name__ == "__main__":

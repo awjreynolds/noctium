@@ -67,18 +67,24 @@ class Reads:
         self.rust = [f for f in self.files if f.endswith(".rs")]
         self.calls, self.uses = {}, {}
 
-    def called(self, text):
+    def names(self, text):
         names = set(CALLED.findall(text))
         for line in IMPORTED.findall(text):
             names |= {f"{word}.py" for word in WORDS.findall(line.replace(".", " "))}
-        names |= {f"{name}.lean" for name in MODULE.findall(text)}
+        return names | {f"{name}.lean" for name in MODULE.findall(text)}
+
+    def called(self, text):
+        names = self.names(text)
         return set().union(*(self.named[name] for name in names & self.named.keys()))
 
-    def commanded(self, name):
+    def command_text(self, name):
         text = self.commands.get(name, "")
         for tool, called in TOOL.findall(text):
             text += "\nreplay-native-220.py" if tool == "replay" else f"\n{called}.py"
-        return self.called(text)
+        return text
+
+    def commanded(self, name):
+        return self.called(self.command_text(name))
 
     def depths(self, name):
         """Return each file that a step names, directly or through another file, with its distance."""
