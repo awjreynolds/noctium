@@ -95,6 +95,61 @@ class ClaimMap(unittest.TestCase):
         self.save_map()
         self.refuses("wrong replay mode: proofs/EitherKeySource.lean")
 
+    def test_missing_network_check(self):
+        path = self.root / self.map["rows"][1]["network"]["test"]
+        source = path.read_text()
+        named = {name for row in self.map["rows"] for name in row.get("network", {}).get("checks", [])}
+        self.assertEqual(len(named), 6)
+        for name in sorted(named):
+            function = name.rpartition("::")[2]
+            for replacement in (f"fn other_{function}(", f"// fn {function}("):
+                changed, count = re.subn(rf"\bfn {function}\(", replacement, source)
+                self.assertEqual(count, 1)
+                path.write_text(changed)
+                with self.subTest(check=name, replacement=replacement):
+                    with self.assertRaisesRegex(ValueError, f"network check not declared: {name}"):
+                        CHECK["verify"](self.root)
+
+    def test_missing_network_file(self):
+        for key in ("script", "readback", "test"):
+            path = self.root / self.map["rows"][1]["network"][key]
+            path.rename(path.with_suffix(".away"))
+            with self.subTest(file=key):
+                with self.assertRaisesRegex(ValueError, f"missing network {key}"):
+                    CHECK["verify"](self.root)
+            path.with_suffix(".away").rename(path)
+
+    def test_changed_carrier_and_empty_reason(self):
+        self.map["rows"][0]["carrier"] = "circuit"
+        self.save_map()
+        self.refuses("wrong carrier: 1. Stores only these three")
+        self.map["rows"][0]["carrier"] = "source"
+        self.map["rows"][0]["reason"] = " "
+        self.save_map()
+        self.refuses("missing verdict or reason: 1. Stores only these three")
+
+    def test_network_row_without_its_citation(self):
+        del self.map["rows"][1]["network"]
+        self.save_map()
+        self.refuses("missing network citation: 1. Starts running")
+
+    def test_row_without_evidence(self):
+        self.map["rows"][0]["lean"] = []
+        self.save_map()
+        self.refuses("no cited evidence or finding: 1. Stores only these three")
+
+    def test_same_name_in_another_namespace(self):
+        path = self.source()
+        path.write_text(path.read_text().replace("namespace EitherKeySource\n", "namespace Other\n", 1))
+        self.refuses("theorem not declared: EitherKeySource.interface")
+
+    def test_replay_no_longer_compiles_a_file(self):
+        path = self.root / CHECK["REPLAY"]
+        line = "  module proofs/EitherKeyView.lean\n"
+        self.assertEqual(path.read_text().count(line), 1)
+        path.write_text(path.read_text().replace(line, "  # module proofs/EitherKeyView.lean\n"))
+        self.refuses("file not compiled by replay: proofs/EitherKeyView.lean")
+
 
 if __name__ == "__main__":
     unittest.main()

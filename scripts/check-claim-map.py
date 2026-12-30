@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CLAIM = "examples/EitherKey/CLAIM.md"
 MAP = "docs/development/either-key-claim-map.json"
 REPLAY = "scripts/proofs/replay-either-key.sh"
-CLAIM_SHA256 = "e637ed662abf14170b98ad0c2488c8fe301d7766e9f420e7c39bf12622623208"
 
 def require(condition, message):
     if not condition:
@@ -99,10 +98,9 @@ def replay_files(root):
 
 def verify(root=ROOT):
     claim = (root / CLAIM).read_bytes()
-    require(hashlib.sha256(claim).hexdigest() == CLAIM_SHA256, "claim SHA-256 changed")
     mapping = json.loads((root / MAP).read_text())
-    require(mapping["claim"] == CLAIM and mapping["claimSha256"] == CLAIM_SHA256
-            and mapping["replay"] == REPLAY, "map claim or replay pin changed")
+    require(mapping["claim"] == CLAIM and mapping["replay"] == REPLAY, "map names other files")
+    require(hashlib.sha256(claim).hexdigest() == mapping["claimSha256"], "claim SHA-256 changed")
     table = claim.decode().split("## What carries each sentence\n", 1)[1].split("\n## ", 1)[0]
     expected = dict(re.findall(r"^\| (\d+\..+?) \| (.+?) \|$", table, re.M))
     rows = mapping["rows"]
@@ -132,6 +130,11 @@ def verify(root=ROOT):
                 require(path.is_file() and path.resolve().is_relative_to(root.resolve()),
                         f"missing network {key}: {network[key]}")
             require(bool(network["checks"]), f"missing network checks: {sentence}")
+            source = (root / network["test"]).read_text()
+            for name in network["checks"]:
+                function = re.escape(name.rpartition("::")[2])
+                require(re.search(rf"^\s*(?:pub(?:\(super\))? )?fn {function}\(", source, re.M),
+                        f"network check not declared: {name}")
         require("network" not in row["carrier"] or network or row.get("finding") == "nothing found",
                 f"missing network citation: {sentence}")
     return len(rows)
