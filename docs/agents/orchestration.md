@@ -126,7 +126,7 @@ The [security review](security-review.md) holds the rules for grants, identity a
 
 State on 30 December 2026. Update this part when something changes.
 
-- **In use:** the shared branch `next`, the ticket and handoff rules, outside patches, the short checks of pull requests, and the older long workflows. Most of these start by hand, and the limits above do not cover them.
-- **In use, but only on the maintainer's machine:** the build queue, the program that receives outside patches, and the program that merges an approved commit. That last one runs, but has not merged anything yet. A lead without them does the same checks by hand.
-- **Being built:** the hosted workflow with the limits above and its cache rule, the program that asks for runs and records their minutes, and planted-fault tests in parts. Until they are merged, long checks run locally or in the older workflows.
+- **In use:** the shared branch `next`, the ticket and handoff rules, outside patches, the short checks of pull requests, and the hosted [long checks](../development/long-checks.md) with the limits above. They use no cache at all. The older long workflows also still run, and the limits above do not cover them.
+- **In use, but only on the maintainer's machine:** the build queue, the program that receives outside patches, and the program that merges an approved commit. A lead without them does the same checks by hand.
+- **Being built:** planted-fault tests in parts on the hosted machines. The first hosted run of the proof of the emergency stop failed, because a clean checkout lacked one module. No proof was refused, and the repair is in progress.
 - **Enforced by GitHub:** `main` and `next` take changes only through a pull request, and both need the checks "Relative links and anchors" and "Pinned files and open evidence" to be green. The other checks are not enforced, because they do not run on every change. The lead or the merge program checks those.

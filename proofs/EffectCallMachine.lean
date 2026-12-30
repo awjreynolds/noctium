@@ -413,6 +413,58 @@ def run (ops : List Op) (m : Machine) : Option Machine := ops.foldlM step m
 def execute (groups : List (List Scalar)) (m : Machine) : Option Machine :=
   groups.foldlM (fun m fields => (decode fields).bind (step m)) m
 
+def shortForm (n : Nat) : Option Scalar :=
+  if small : n < Field.modulus then some ⟨n, small⟩ else none
+
+def shortForms (row : List Nat) : Option (List Scalar) := row.mapM shortForm
+
+def executeWritten (groups : List (List Nat)) (m : Machine) : Option Machine :=
+  (groups.mapM shortForms).bind (execute · m)
+
+theorem mapM_written {α β : Type} {read : α → Option β} {write : β → α}
+    (back : ∀ b, read (write b) = some b) (bs : List β) :
+    (bs.map write).mapM read = some bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.map_cons, List.mapM_cons, back, ih]
+    rfl
+
+theorem mapM_read {α β : Type} {read : α → Option β} {write : β → α}
+    (only : ∀ a b, read a = some b → a = write b) {as : List α} {bs : List β}
+    (found : as.mapM read = some bs) : as = bs.map write := by
+  induction as generalizing bs with
+  | nil => cases found; rfl
+  | cons a as ih =>
+    rw [List.mapM_cons] at found
+    obtain ⟨b, one, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨rest, more, found⟩ := Option.bind_eq_some_iff.mp found
+    cases found
+    rw [List.map_cons, ← only a b one, ← ih more]
+
+theorem shortForm_val (x : Scalar) : shortForm x.val = some x := by
+  simp [shortForm, x.isLt]
+
+theorem shortForm_only (n : Nat) (x : Scalar) (read : shortForm n = some x) : n = x.val := by
+  unfold shortForm at read
+  split at read
+  · cases read; rfl
+  · contradiction
+
+theorem executeWritten_short (groups : List (List Scalar)) (m : Machine) :
+    executeWritten (groups.map (List.map Fin.val)) m = execute groups m := by
+  unfold executeWritten
+  rw [mapM_written (read := shortForms) (mapM_written shortForm_val) groups]
+  rfl
+
+theorem executeWritten_reads {groups : List (List Nat)} {m out : Machine}
+    (ran : executeWritten groups m = some out) :
+    ∃ words : List (List Scalar), groups = words.map (List.map Fin.val) ∧
+      execute words m = some out := by
+  unfold executeWritten at ran
+  obtain ⟨words, read, ran⟩ := Option.bind_eq_some_iff.mp ran
+  exact ⟨words, mapM_read (fun _ _ => mapM_read shortForm_only) read, ran⟩
+
 theorem run_append (a b : List Op) (m : Machine) : run (a ++ b) m = (run a m).bind (run b) :=
   List.foldlM_append ..
 

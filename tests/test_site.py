@@ -17,7 +17,8 @@ class Site(unittest.TestCase):
         inventory = json.loads((root / "docs/compatibility/pending-evidence.json").read_text())
         reviewed = inventory["reviewed"]
         evidence = runpy.run_path(str(root / "scripts/pending_evidence.py"))
-        evidence["check_pages"](root, SITE["guide"]()[0], evidence["pending"](inventory["pending"]))
+        waiting = evidence["uncertain"](reviewed, evidence["records"](root)[1], evidence["pending"](inventory["pending"]))
+        evidence["check_pages"](root, SITE["guide"]()[0], waiting)
         for name in SITE["guide"]()[0]:
             with self.subTest(name):
                 self.assertEqual(reviewed[name], SITE["fingerprint"]((root / name).read_bytes()))
@@ -41,13 +42,17 @@ class Site(unittest.TestCase):
         rows = [{"id": str(i), "status": "needs evidence"} for i in range(220)]
         rows[0]["status"] = "paused"
         rows[1].update(status="accepted", evidence=["citation"], result={"record": "receipt"})
-        self.assertEqual(SITE["qualified_counts"](rows, {}), {"accepted": 1, "paused": 1, "open": 218})
+        reviewed = dict.fromkeys(("citation", "receipt", "docs/compatibility/native-220-replay.json"), "a" * 64)
+        self.assertEqual(SITE["qualified_counts"](rows, reviewed, {}), {"accepted": 1, "paused": 1, "open": 218})
         for path in ("citation", "receipt", "docs/compatibility/native-220.json", "docs/compatibility/native-220-replay.json"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "needs evidence from R12"):
-                SITE["qualified_counts"](rows, {path: {"step": "R12"}})
+                SITE["qualified_counts"](rows, reviewed, {path: {"step": "R12"}})
+        for path in reviewed:
+            with self.subTest(unlisted=path), self.assertRaisesRegex(ValueError, "does not list as reviewed"):
+                SITE["qualified_counts"](rows, {k: v for k, v in reviewed.items() if k != path}, {})
         rows[1]["id"] = rows[0]["id"]
         with self.assertRaisesRegex(ValueError, "review native evidence counts"):
-            SITE["qualified_counts"](rows, {})
+            SITE["qualified_counts"](rows, reviewed, {})
 
     def test_recorded_counts_must_match_the_register(self):
         with tempfile.TemporaryDirectory() as folder:
