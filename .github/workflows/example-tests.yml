@@ -28,7 +28,7 @@ jobs:
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - run: lake build noctium Noctium.Testing
-      - run: cargo build --locked --bin noctium-replay
+      - run: cargo +1.100.0 build --locked --bin noctium-replay
         working-directory: runtime
       - name: Replay both stop codes and refusals
         shell: bash
