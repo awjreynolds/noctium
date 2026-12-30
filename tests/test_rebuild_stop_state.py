@@ -1,10 +1,14 @@
 """Check small-state reconstruction against the independent fixtures and recorded state hashes."""
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/proofs"))
 import rebuild_stop_state as model
@@ -104,6 +108,10 @@ class StopStateTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "state digest differs"):
                     model.require_digest(model.stop(key, **kwargs), model.BEFORE)
         self.assertEqual(len(cases), 10)
+        record = json.loads((ROOT / "docs/development/either-key-state-digests.json").read_text())
+        self.assertEqual(record["refusalsAgainstFirstDigest"], {
+            label: {"sha256": hashlib.sha256(model.stop(key, **kwargs)).hexdigest(), "exit": 1}
+            for label, (key, kwargs) in cases.items()})
 
     def test_reader_refuses_trailing_and_truncated_wire(self):
         raw = model.stop(self.key)
@@ -127,6 +135,42 @@ class StopStateTest(unittest.TestCase):
                 "chargedPathNibbles": len(model.nibbles(state.arena_key())),
                 "nodeCount": len(model.Reader(model.stop(self.key, stopped=stopped)).node_list())
             })
+
+    def printed(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            code = model.main()
+        return code, json.loads(output.getvalue())
+
+    def test_command_is_red_when_a_state_differs(self):
+        self.assertEqual(self.printed()[0], 0)
+        for name in ("BEFORE", "AFTER"):
+            with self.subTest(digest=name), patch.object(model, name, "0" * 64):
+                code, record = self.printed()
+                self.assertEqual(code, 1)
+                self.assertIs(record["stop"][name.lower()]["matches"], False)
+        with patch.object(model, "flag", lambda n, flags=0: bytes([flags | n | 128])):
+            code, record = self.printed()
+        self.assertEqual(code, 1)
+        self.assertEqual({row["matches"] for group in record.values() for row in group.values()}, {False})
+
+    def test_another_key_file_is_refused(self):
+        with patch.object(model, "KEY_SHA", "0" * 64), self.assertRaisesRegex(ValueError, "wrong stop verifier"):
+            model.results()
+
+    def test_what_the_program_cannot_encode_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "by-reference descendants"):
+            model.charged(model.Node(b"\1", (model.Node(b"x" * 1023),)))
+        with self.assertRaisesRegex(ValueError, "duplicate trie path"):
+            model.trie([((1,), model.Node(b"a")), ((1,), model.Node(b"b"))])
+        with self.assertRaisesRegex(ValueError, "value exceeds alignment"):
+            model.cell(b"\1\1", 1)
+
+    def test_node_hash_and_size_limit_as_in_the_source(self):
+        child = model.Node(b"c")
+        expected = hashlib.sha256(b"\2\0\0\0ab" + hashlib.sha256(b"\1\0\0\0c").digest()).digest()
+        self.assertEqual(model.Node(b"ab", (child,)).digest(), expected)
+        self.assertTrue(model.Node(b"x" * 1022).direct())
+        self.assertFalse(model.Node(b"x" * 1023).direct())
 
     def test_scale_integer_boundaries(self):
         for number in (0, 63, 64, 16383, 16384, 2**30 - 1, 2**30, 2**128 - 1):
