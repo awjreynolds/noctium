@@ -21,9 +21,7 @@ def addReferences (env : Bindings) (items : List (String × Ty)) : CommandElabM 
 
 end Frontend.Core.Internal
 
-/-- Check and quote a source expression against an explicit typed alias
-environment. Authoring uses this to retain logical expressions across aggregate
-output expansion without adding physical circuit outputs. -/
+/-- Returns the checked quotation of a source expression under the given typed aliases. -/
 def quoteSourceExpression (env : List (String × Ty × TSyntax `term))
     (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) :=
   checkedExpression env stx ty

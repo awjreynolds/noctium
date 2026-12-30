@@ -139,6 +139,7 @@
   "Noctium/Frontend/QuoteCircuit.lean": "bf56e65b1ef9333dc7cfd5ac0ad2d5c00503c81806eb4046c6c052cfdc79499a",
   "Noctium/Frontend/QuoteModule.lean": "378930c6cea0d6eddf5940cb49c14e6ffb257707d0767c93151023dc110c9f8d",
   "Noctium/Frontend/QuoteTypes.lean": "200b6afbfd798988c914f4b74518911b1991472ac37f59737f4d949135500384",
+  "Noctium/Frontend/ReservedNames.lean": "5318f47112b2b4d0ba0b7ca689a6afadf7b34599d0605c850f11633a00cf2be6",
   "Noctium/Frontend/Surface/Aggregates.lean": "34e5e23d73263fc4c97af652b733f3b4e7a1e39858236ad5074bca909f95c607",
   "Noctium/Frontend/Surface/Bytes.lean": "1abd813886b96e42c184ff2f9a35a253f7ba7208c1ac53100d0da3e5512878a4",
   "Noctium/Frontend/Surface/Control.lean": "1c38ac75b8231fd2c1c043f85253aa1a463b1099cebae24de0640cbd19e8f7e5",

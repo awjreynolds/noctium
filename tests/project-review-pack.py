@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
         (project / "Leak.lean").symlink_to(project / "wallet")
         run(*args, "Leak.lean", refusal="expected regular public file")
     log = run(*args)
-    assert "Token.claim compiled replay: 4 accepted, 4 refused" in log, log
+    assert "Token.claim compiled replay: 4 accepted, 3 refused by the circuit, 1 refused before the circuit" in log, log
     assert not any(p.is_symlink() or (p.is_file() and secret.encode() in p.read_bytes()) for p in pack.rglob("*"))
     assert (pack / "localnet.txt").read_text() == rows
     assert list((pack / "keys").iterdir()) == [pack / "keys" / key.name]
@@ -71,13 +71,13 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     report = pack / "report.json"
     data = json.loads(report.read_text())
     assert data["contractBrief"] == brief
-    assert data["suite"]["calls"] == 8
+    assert data["suite"]["calls"] == 7 and data["suite"]["refusedBeforeCircuit"] == 1
     op = data["operations"]["Token.claim"]
-    assert "coverage" not in op and op["compiled"] == {"accepted": 4, "refused": 4}
+    assert "coverage" not in op and op["compiled"] == {"accepted": 4, "refused": 3, "refusedBeforeCircuit": 1}
     rule = "functional payout for Token.claim.policy"
     assert op["policyDescriptions"][rule] == "Accepted payout postcondition. Progress for the sample claim only."
     assert "Contract.allClaims" in data["theoremAxioms"]
-    print("PASS Faucet payout, 4 accepted, 4 refused, planted secrets excluded, receipt and key fixtures only", flush=True)
+    print("PASS Faucet payout, 4 accepted, 3 refused by the circuit, 1 refused before the circuit, planted secrets excluded, receipt and key fixtures only", flush=True)
     shutil.rmtree(project)
     check = ["report", pack, "--check", report]
     assert "Verification report matches local evidence." in run(*check)

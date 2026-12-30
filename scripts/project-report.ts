@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
-import { finalizedRows } from "./project-receipts.mjs"
+import { finalizedRows, parseReplay } from "./project-receipts.mjs"
 import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
 import { bin, cli, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
@@ -85,8 +85,9 @@ function checkCompiler(imports: Set<string>) {
 }
 
 type Files = Map<string, Buffer | string>
-type Counts = { accepted: number, refused: number }
-type Call = { operation: string, refused: boolean }
+type Counts = { accepted: number, refused: number, refusedBeforeCircuit: number }
+type Call = { operation: string, refused: boolean, preparationRefusal?: string }
+type ReplayRecord = Call | { refusedDeployment: string, constructor: object }
 type Span = { file: string, line: number, column: number }
 type Assertion = { message: string, span: Span }
 type AssertionRefusal = { operation: string, message: string, preparation?: string | null }
@@ -158,11 +159,11 @@ import Noctium.Testing
     ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
 `
 
-function sourceTests(work: string, search: string): { tests: object[], calls: Call[], refusals: AssertionRefusal[] } {
+function sourceTests(work: string, search: string): { tests: object[], calls: ReplayRecord[], refusals: AssertionRefusal[] } {
   const output = join(work, "calls.json")
   run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
     { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
-  return JSON.parse(readFileSync(output, "utf8"))
+  return parseReplay(readFileSync(output, "utf8"))
 }
 
 function moduleFacts(project: string, modules: string[], work: string, search: string) {
@@ -178,10 +179,11 @@ function moduleFacts(project: string, modules: string[], work: string, search: s
 export function replayCounts(calls: Call[], operation: string): Counts {
   const selected = calls.filter(call => call.operation === operation)
   const refused = selected.filter(call => call.refused).length
-  return { accepted: selected.length - refused, refused }
+  const refusedBeforeCircuit = selected.filter(call => call.preparationRefusal).length
+  return { accepted: selected.length - refused, refused: refused - refusedBeforeCircuit, refusedBeforeCircuit }
 }
 
-function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<string, Sample> {
+function replay(artifacts: Files, records: ReplayRecord[], callCount: number, runnerSha256: string): Record<string, Sample> {
   const directory = mkdtempSync(join(scratch, "replay-"))
   try {
     const runner = join(directory, "noctium-replay")
@@ -190,8 +192,11 @@ function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<s
     const compiled = join(directory, "compiled")
     writePack(compiled, artifacts)
     run(runner, ["check-replay", compiled])
-    const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(calls))
-    if (!stdout.startsWith("PASS compiled circuit replay (" + calls.length + " calls)."))
+    const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(records))
+    const deployments = records.length - callCount
+    const early = records.filter(row => "operation" in row && row.preparationRefusal).length
+    const prefix = deployments ? `PASS native constructor replay (${deployments} refused)\n` : ""
+    if (!stdout.startsWith(prefix + "PASS compiled circuit replay (" + (callCount - early) + " calls)."))
       fail("replay call total differs from the suite")
     return exact(stderr, "replay summary")
   } finally {
@@ -211,18 +216,20 @@ function inspect(project: string, work: string) {
   const replayRunnerSha256 = tested ? digest(runnerPath) : missing
   const search = library()
   const { source, artifacts } = compileModules(project, work, deps, search)
-  const { tests, calls, refusals } = tested ? sourceTests(work, search) : { tests: [], calls: [], refusals: [] }
+  const { tests, calls: records, refusals } = tested ? sourceTests(work, search) : { tests: [], calls: [], refusals: [] }
   const facts = moduleFacts(project, Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
   for (const [file, sha256] of Object.entries(source))
     if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
   if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
-  const checked = tested ? replay(artifacts, calls, replayRunnerSha256) : {}
+  const calls = records.filter((record): record is Call => "operation" in record)
+  const checked = tested ? replay(artifacts, records, calls.length, replayRunnerSha256) : {}
   const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
   const axioms: Record<string, string[]> = Object.create(null)
   for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
   const { target, operations, gaps } = operationRows(project, artifacts, facts, calls, refusals)
-  const suite = tested ? { tests, replay: "pass", calls: calls.length } : missing
+  const refusedBeforeCircuit = calls.filter(call => call.preparationRefusal).length
+  const suite = tested ? { tests, replay: "pass", calls: calls.length - refusedBeforeCircuit, refusedBeforeCircuit, refusedDeployments: records.length - calls.length } : missing
   return { artifacts, gaps, source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
     target, operations: Object.keys(operations).length ? operations : missing,
     suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
@@ -250,7 +257,7 @@ const missed = "Rules without a test"
 const unavailable = "Rules the test tool cannot check"
 const ambiguous = "Same message, several rules: at least one was tested, the report cannot tell which"
 const callGaps = "Operations without an accepted test call"
-const scope = "The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. Compiled replay checks only the outcome. A rule can also be listed because an earlier rule stops every input first."
+const scope = "The report counts all unit, property and scenario calls and one run of each sequence. The source test gives the reason. For a refusal by the circuit, compiled replay checks only the outcome. A rule can also be listed because an earlier rule stops every input first."
 
 function location(project: string, span: Span) {
   const path = relative(project, resolve(project, span.file))
@@ -389,7 +396,7 @@ export function keptText(values: Record<string, Kept>) {
 }
 
 function changedValues(operations: Operations, checked: Record<string, Sample>, calls: number) {
-  const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused, 0)
+  const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused + compiled.refusedBeforeCircuit, 0)
   if (total !== calls) fail("operation counts differ from replay call total")
   const notChecked = Object.keys(operations).filter(name => !Object.hasOwn(checked, name))
   for (const [name, sample] of Object.entries(checked)) {
@@ -662,12 +669,17 @@ async function main([project, action, file, ...rest]: string[]) {
     console.log("Recorded replacement authority", maintenanceAuthority.choice)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
+    if (report.suite !== missing) {
+      console.log("Refused deployments: " + report.suite.refusedDeployments)
+      console.log("Calls checked by the circuit: " + report.suite.calls + ", refused before the circuit: " + report.suite.refusedBeforeCircuit)
+    }
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
         console.log(name + " policy description " + rule + ": " + sentence)
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
-      console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused + " refused")
+      console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused +
+        " refused by the circuit, " + row.compiled.refusedBeforeCircuit + " refused before the circuit")
     }
     for (const name of report.changedValues.notChecked) console.log(name + " changed values: NOT CHECKED")
     for (const name of Object.keys(report.changedValues.checked)) {

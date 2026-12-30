@@ -82,10 +82,14 @@ pub(crate) fn in_field<T>(field: &str, result: Result<T>) -> Result<T> {
     })
 }
 
-pub fn refusal_reason(error: &anyhow::Error) -> String {
+pub fn size_or(error: &anyhow::Error, other: &str) -> String {
     error
         .downcast_ref::<OversizedCell>()
-        .map_or_else(|| error.to_string(), ToString::to_string)
+        .map_or_else(|| other.into(), ToString::to_string)
+}
+
+pub fn refusal_reason(error: &anyhow::Error) -> String {
+    size_or(error, &error.to_string())
 }
 
 #[cfg(test)]
@@ -152,6 +156,19 @@ mod tests {
                     "value":{"kind":"opaqueStringParameter","name":"title"}}]}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_size_is_named_and_another_fault_keeps_its_text() {
+        let long = in_field("note", fit_text(LONGEST_TEXT + 1))
+            .unwrap_err()
+            .context("outer");
+        let named = "note has 32765 bytes, the limit is 32764 bytes";
+        assert_eq!(size_or(&long, "unknown"), named);
+        assert_eq!(refusal_reason(&long), named);
+        let other = anyhow::anyhow!("other");
+        assert_eq!(size_or(&other, "unknown"), "unknown");
+        assert_eq!(refusal_reason(&other), "other");
     }
 
     #[test]

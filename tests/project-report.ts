@@ -169,8 +169,8 @@ function selectedReplay() {
   const data = read("selected.json")
   assert.equal(data.suite.tests[0].sequence.accepted, 5)
   assert.equal(data.suite.calls, 1)
-  assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0 })
-  assert.deepEqual(data.operations["DoubleBooking.bookBob"].compiled, { accepted: 0, refused: 1 })
+  assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0, refusedBeforeCircuit: 0 })
+  assert.deepEqual(data.operations["DoubleBooking.bookBob"].compiled, { accepted: 0, refused: 1, refusedBeforeCircuit: 0 })
   assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: 0 accepted, 0 refused"))
   assert.match(log, /DoubleBooking.bookAlice has no accepted call among the calls selected/)
   assert.equal(data["Operations without an accepted test call"].length, 2)
@@ -216,7 +216,7 @@ function native() {
   for (const key of ["localnetReceipt", "verifierKey"]) assert.ok(absent.includes(key + ": missing"))
   const data = priceReport()
   assert.equal(data.replayRunnerSha256, createHash("sha256").update(readFileSync("runtime/target/debug/noctium-replay")).digest("hex"))
-  assert.deepEqual(data.operations[op].compiled, { accepted: 19, refused: 2 })
+  assert.deepEqual(data.operations[op].compiled, { accepted: 19, refused: 2, refusedBeforeCircuit: 0 })
   assert.deepEqual(data.changedValues.notChecked, [])
   assert.deepEqual(Object.keys(data.changedValues.checked), [op])
   const sample = data.changedValues.checked[op]
@@ -306,8 +306,8 @@ function failedSuites() {
 
 function separation() {
   const calls = [{ operation: "pay", refused: false }, { operation: "pay", refused: true }, { operation: "mint", refused: true }]
-  assert.deepEqual(replayCounts(calls, "pay"), { accepted: 1, refused: 1 })
-  assert.deepEqual(replayCounts(calls, "burn"), { accepted: 0, refused: 0 })
+  assert.deepEqual(replayCounts(calls, "pay"), { accepted: 1, refused: 1, refusedBeforeCircuit: 0 })
+  assert.deepEqual(replayCounts(calls, "burn"), { accepted: 0, refused: 0, refusedBeforeCircuit: 0 })
   assert.doesNotMatch(suiteCommand("calls.json"), /noctium-replay|Testing\.run/)
   cpSync("examples/SharedPrice", project, { recursive: true })
   const tests = readFileSync(file("Tests.lean"), "utf8")
@@ -521,7 +521,7 @@ def tests : List Test := [
   assert.match(report[missed].join("\n"), /hard cap/)
   assert.match(report[missed].join("\n"), /hash limit.*stop at transientHash.*before that point/)
   assert.match(report.scope, /all unit, property and scenario calls and one run of each sequence/)
-  assert.match(report.scope, /source test gives the reason.*Compiled replay checks only the outcome/)
+  assert.match(report.scope, /source test gives the reason.*For a refusal by the circuit, compiled replay checks only the outcome/)
   for (const row of Object.values(report.operations)) assert.ok(!Object.hasOwn(row, "coverage"))
   assert.match(report.scope, /earlier rule/)
   assert.match(report["Same message, several rules: at least one was tested, the report cannot tell which"][0], /denied.*Contract.lean:67:5, Contract.lean:68:5/)
@@ -687,6 +687,8 @@ function reviewInputs() {
   assert.deepEqual(JSON.parse(String(files.get("Brief.json"))), brief)
   assert.equal(files.get("localnet.txt"), receipt)
   assert.throws(() => stagePack(project, work, ["../Price/Private.lean"]), /invalid public Lean source/)
+  const early = replayCounts([{ operation: "pay", refused: true, preparationRefusal: "missingKey" }], "pay")
+  assert.deepEqual(early, { accepted: 0, refused: 0, refusedBeforeCircuit: 1 })
   assert.equal(difference({ compiled: { accepted: 0 } }, { compiled: { accepted: 1 } }), "report.compiled.accepted")
   console.log("PASS public file selection, receipt filtering, brief fields and changed count")
 }

@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use noctium_runtime::{
-    CheckedCircuit, CompilerRecord, Plan, check, construct_state, environment, prepare,
-    replay_state, zkir::Instruction,
+    CheckedCircuit, CompilerRecord, Instruction, Plan, PreparationOperation, PreparationRefusal,
+    check, construct_state, environment, prepare_replay, refusal_reason, replay_state, size_or, zkir,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -118,6 +118,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "counterRaiseTo"
                 | "counterLowerTo"
                 | "emitEvent"
+                | "blockTimeCompare"
         ) {
             limits.insert(format!("operation {op}"));
         }
@@ -126,7 +127,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
-        if kind == "step" && matches!(name, "pushFront" | "insert") {
+        if kind == "step" && matches!(name, "pushFront" | "insert" | "require") {
             continue;
         }
         if !matches!(
@@ -151,6 +152,8 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
 fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
     let plan = serde_json::json!({"operations":[
         {"op":"emitEvent"},
+        {"op":"blockTimeCompare"},
+        {"op":"guarded","operation":{"op":"blockTimeCompare"}},
         {"op":"guarded","operation":{"op":"emitEvent"}},
         {"op":"guarded","operation":{"op":"unknown"}}
     ]});
@@ -165,6 +168,7 @@ fn replay_accepts_ordered_scalar_pushes_and_inserts_but_reports_unknown_steps() 
     let plan = serde_json::json!({"constructor":{"actions":[
         {"kind":"step","effect":{"op":"pushFront"}},
         {"kind":"step","effect":{"op":"insert"}},
+        {"kind":"step","effect":{"op":"require"}},
         {"kind":"step","effect":{"op":"unknown"}}
     ]}});
     assert_eq!(
@@ -368,9 +372,75 @@ fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct RefusalSite {
+    field: String,
+    number: usize,
+}
+
+fn bare(step: &Instruction) -> &Instruction {
+    match step {
+        Instruction::Guarded { operation, .. } => operation,
+        _ => step,
+    }
+}
+
+fn refusal_slot(steps: &[Instruction], kind: PreparationRefusal) -> Option<u32> {
+    use Instruction::*;
+    let (last, prefix) = steps.split_last()?;
+    let prior = |distance| prefix.get(prefix.len().checked_sub(distance)?).map(bare);
+    match (kind, bare(last)) {
+        (
+            PreparationRefusal::DuplicateKey,
+            Popeq {
+                expression: noctium_runtime::Expr::Bool { value: false },
+                ..
+            },
+        ) if matches!(prior(1), Some(Member)) => match prior(3)? {
+            Index {
+                slot, key: None, ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::MissingKey, Popeq { .. }) => match prior(1)? {
+            Index {
+                slot, key: Some(_), ..
+            } => Some(*slot),
+            _ => None,
+        },
+        (PreparationRefusal::EmptyList, ListHead { slot, .. }) => Some(*slot),
+        (PreparationRefusal::CounterUnderflow, SubImmediate { .. }) => match prior(1)? {
+            IndexPath { slot, .. } => Some(*slot),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn refusal_site(
+    plan: &Plan,
+    step: &PreparationOperation,
+    kind: PreparationRefusal,
+) -> Option<RefusalSite> {
+    let PreparationOperation::Step(index) = *step else {
+        return None;
+    };
+    let slot = refusal_slot(&plan.operations[..=index], kind)?;
+    let number = (0..=index)
+        .filter(|i| refusal_slot(&plan.operations[..=(*i)], kind).is_some())
+        .count();
+    Some(RefusalSite {
+        field: plan.state.get(slot as usize)?.name.clone(),
+        number,
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Call {
+    #[serde(rename = "blockTimeSeconds")]
+    block_time_seconds: Option<u64>,
     operation: String,
     inputs: Fields,
     constructor: Option<Fields>,
@@ -382,7 +452,62 @@ struct Call {
     after: Fields,
     outputs: Fields,
     refused: bool,
+    #[serde(rename = "preparationRefusal")]
+    preparation_refusal: Option<PreparationRefusal>,
+    #[serde(rename = "refusalSite")]
+    refusal_site: Option<RefusalSite>,
     changes: Option<Vec<dishonest::Change>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Record {
+    Call(Box<Call>),
+    Refusal {
+        #[serde(rename = "refusedDeployment")]
+        refused_deployment: String,
+        constructor: Fields,
+    },
+}
+
+impl Call {
+    fn context(
+        &self,
+        state: onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> onchain_runtime::context::QueryContext<noctium_runtime::Db> {
+        let mut context = onchain_runtime::context::QueryContext::new(state, Default::default());
+        if let Some(seconds) = self.block_time_seconds {
+            context.call_context.tblock = base_crypto::time::Timestamp::from_secs(seconds);
+        }
+        context
+    }
+
+    fn execution(
+        &self,
+        plan: &Plan,
+        inputs: &Fields,
+        state: &onchain_runtime::state::ChargedState<noctium_runtime::Db>,
+    ) -> Result<noctium_runtime::Execution> {
+        prepare_replay(
+            plan,
+            inputs,
+            self.context(state.clone()),
+            offline_parameters(),
+            self.block_time_seconds.is_some(),
+        )
+    }
+
+    fn check_refusal(&self) -> Result<()> {
+        ensure!(self.refused, "refusal");
+        ensure!(self.outputs.is_empty(), "outputs");
+        ensure!(self.before == self.after, "state after refusal");
+        ensure!(
+            self.wallet == self.wallet_after,
+            "private state after refusal"
+        );
+        ensure!(self.changes.is_none(), "changes after refusal");
+        Ok(())
+    }
 }
 
 fn offline_parameters() -> &'static ledger::structure::LedgerParameters {
@@ -428,10 +553,10 @@ fn enough_values(
     let (mut public, mut private) = (0, 0);
     for instruction in circuit.instructions.iter() {
         match instruction {
-            Instruction::PublicInput {
+            zkir::Instruction::PublicInput {
                 guard: None, val_t, ..
             } => public += val_t.encoded_len(),
-            Instruction::PrivateInput {
+            zkir::Instruction::PrivateInput {
                 guard: None, val_t, ..
             } => private += val_t.encoded_len(),
             _ => (),
@@ -463,6 +588,39 @@ fn constraint_failed(error: &anyhow::Error, refused: bool) -> bool {
     })
 }
 
+fn operation_name(step: &Instruction) -> &'static str {
+    use Instruction::*;
+    match step {
+        Guarded { operation, .. } => operation_name(operation),
+        Dup => "dup",
+        Index { .. } => "index",
+        Push { .. } => "push",
+        Popeq { .. } => "popeq",
+        Insert { .. } => "insert",
+        New => "new",
+        Member => "member",
+        IndexPath { .. } => "indexPath",
+        PushFields { .. } => "pushFields",
+        PopeqFields { .. } => "popeqFields",
+        MapSize { .. } => "mapSize",
+        MapIsEmpty { .. } => "mapIsEmpty",
+        MapRemove { .. } => "mapRemove",
+        AddImmediate { .. } => "addImmediate",
+        SubImmediate { .. } => "subImmediate",
+        CounterRaiseTo { .. } => "counterRaiseTo",
+        CounterLowerTo { .. } => "counterLowerTo",
+        CounterLessThan { .. } => "counterLessThan",
+        ListLength { .. } => "listLength",
+        ListHead { .. } => "listHead",
+        ListPushFront { .. } => "listPushFront",
+        ListPopFront { .. } => "listPopFront",
+        ListReset { .. } => "listReset",
+        EmitEvent { .. } => "emitEvent",
+        BlockTimeCompare { .. } => "blockTimeCompare",
+        _ => "unsupported",
+    }
+}
+
 fn replay(
     call: &Call,
     plan: &Plan,
@@ -474,28 +632,77 @@ fn replay(
         ensure!(before.get_ref() == deployed.get_ref(), "constructor state");
     }
     let env = environment(plan, &call.inputs).context("inputs")?;
-    let execution = prepare(
-        plan,
-        &call.inputs,
-        &before,
-        offline_parameters(),
-        Default::default(),
-    )
-    .map_err(|error| {
-        if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard the write with `{}`.", guard.0)
-        } else if error.chain().any(|e| e.to_string() == "unsigned subtraction underflow") {
-            anyhow::anyhow!("preparation failed: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`.")
-        } else {
-            error.context("preparation")
+    let execution = match call.execution(plan, &call.inputs, &before) {
+        Ok(execution) => execution,
+        Err(error) => {
+            let reason = error.downcast_ref::<PreparationRefusal>().copied();
+            let site = reason.and_then(|kind| refusal_site(plan, error.downcast_ref()?, kind));
+            if call.refused
+                && reason.is_some()
+                && reason == call.preparation_refusal
+                && site.is_some()
+                && site == call.refusal_site
+            {
+                call.check_refusal()?;
+                return Ok(None);
+            }
+            let operation = match error.downcast_ref::<PreparationOperation>() {
+                Some(step @ PreparationOperation::Step(index)) => {
+                    format!("{step} {}", operation_name(&plan.operations[*index]))
+                }
+                Some(stage) => stage.to_string(),
+                None => PreparationOperation::Finalization.to_string(),
+            };
+            if let Some(reason) = reason {
+                if call.refused && call.preparation_refusal.is_none() {
+                    let help = match reason {
+                        PreparationRefusal::MissingKey => {
+                            "Guard the read with `when known` after checking membership."
+                        }
+                        PreparationRefusal::DuplicateKey => {
+                            "Check membership and guard the insert with `when boolNot(known)`."
+                        }
+                        PreparationRefusal::EmptyList => {
+                            "Guard the head read with a nonempty list check."
+                        }
+                        PreparationRefusal::CounterUnderflow => {
+                            "Guard the decrement with a sufficient balance check."
+                        }
+                    };
+                    bail!(
+                        "preparation failed: {operation}: {reason} (source mismatch). The source stopped at an earlier assertion. {help}"
+                    );
+                }
+                bail!("preparation failed: {operation}: {reason} (source mismatch)");
+            }
+            if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
+                bail!(
+                    "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
+                    guard.0
+                );
+            }
+            if error
+                .chain()
+                .any(|e| e.to_string() == "unsigned subtraction underflow")
+            {
+                bail!(
+                    "preparation failed: {operation}: unsigned subtraction underflow. Guard sub(a, b) with `when b <= a`."
+                );
+            }
+            bail!(
+                "preparation failed: {operation}: {}",
+                size_or(&error, "unknown preparation fault")
+            );
         }
-    })?;
+    };
+    ensure!(
+        call.preparation_refusal.is_none() && call.refusal_site.is_none(),
+        "source preparation refusal mismatch"
+    );
     enough_values(circuit, &execution.preimage)?;
     if let Err(error) = execution.preimage.check(circuit.as_ir()) {
         ensure!(constraint_failed(&error, call.refused), "preimage");
-        ensure!(call.refused, "refusal");
-        ensure!(call.outputs.is_empty(), "outputs");
-        ensure!(call.before == call.after, "state after refusal");
+        call.check_refusal()?;
         return Ok(None);
     }
     check(&execution, circuit).context("preimage")?;
@@ -514,6 +721,76 @@ fn replay(
         "state after call"
     );
     Ok(Some(execution))
+}
+
+fn refuse_deployment(
+    ops: &Operations,
+    contract: &str,
+    constructor: &Fields,
+    number: usize,
+) -> Result<()> {
+    let mut plans = ops
+        .iter()
+        .filter(|(name, _)| {
+            name.rsplit_once('.')
+                .is_some_and(|(owner, _)| owner == contract)
+        })
+        .peekable();
+    ensure!(plans.peek().is_some(), "unknown deployment contract");
+    for (_, operation) in plans {
+        match construct_state(&operation.plan, constructor) {
+            Ok(_) => bail!("deployment {number} unexpectedly accepted"),
+            Err(error) if error.root_cause().to_string() == "constructor assertion failed" => {}
+            Err(error) => return Err(error.context("constructor arguments")),
+        }
+    }
+    Ok(())
+}
+
+fn replay_call<'a>(
+    ops: &'a Operations,
+    call: &Call,
+    number: usize,
+) -> Result<(
+    &'a String,
+    &'a Operation,
+    Option<noctium_runtime::Execution>,
+)> {
+    let mut matches = ops
+        .iter()
+        .filter(|(_, op)| op.plan.entrypoint == call.operation);
+    let Some((name, operation)) = matches.next() else {
+        bail!("call {number} unknown operation")
+    };
+    ensure!(
+        matches.next().is_none(),
+        "call {number} ambiguous operation"
+    );
+    if let Some(host) = &operation.witness {
+        host.check(call, number, &"0".repeat(64))
+            .with_context(|| format!("call {number} {name}: private state"))?;
+    } else {
+        ensure!(
+            call.wallet == call.wallet_after,
+            "unexpected private state change"
+        );
+    }
+    let execution = replay(call, &operation.plan, &operation.circuit)
+        .map_err(|error| anyhow::anyhow!("call {number} {name}: {}", refusal_reason(&error)))?;
+    Ok((name, operation, execution))
+}
+
+fn print_counts(records: usize, deployments: usize, before_circuit: usize) {
+    if deployments > 0 {
+        println!("PASS native constructor replay ({deployments} refused)");
+    }
+    println!(
+        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
+        records - deployments - before_circuit
+    );
+    if before_circuit > 0 {
+        println!("{before_circuit} calls refused before the circuit by ledger rules.");
+    }
 }
 
 fn run() -> Result<()> {
@@ -541,42 +818,35 @@ fn run() -> Result<()> {
         prove || (command == "replay" && (rest.is_empty() || summary)),
         "expected replay, prove-one or cost"
     );
-    let calls: Vec<Call> =
+    let calls: Vec<Record> =
         serde_json::from_reader(io::stdin().lock()).context("invalid replay input")?;
     ensure!(!calls.is_empty(), "empty replay");
     ensure!(!prove || calls.len() == 1, "expected one call");
     let mut tallies = BTreeMap::new();
-    for (index, call) in calls.iter().enumerate() {
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
-        let Some((name, operation)) = matches.next() else {
-            bail!("call {} unknown operation", index + 1)
+    let mut deployments = 0;
+    let mut early = BTreeSet::new();
+    let mut accepted = BTreeSet::new();
+    let mut before_circuit = 0;
+    for (index, record) in calls.iter().enumerate() {
+        let call = match record {
+            Record::Call(call) => call,
+            Record::Refusal {
+                refused_deployment,
+                constructor,
+            } => {
+                ensure!(!prove, "cannot prove a refused deployment");
+                refuse_deployment(&ops, refused_deployment, constructor, index + 1)?;
+                deployments += 1;
+                continue;
+            }
         };
-        ensure!(
-            matches.next().is_none(),
-            "call {} ambiguous operation",
-            index + 1
-        );
+        let (name, operation, execution) = replay_call(&ops, call, index + 1)?;
         let Operation {
             plan,
             circuit,
             circuit_sha256,
-            witness,
+            ..
         } = operation;
-        if let Some(host) = witness {
-            host.check(call, index + 1, &"0".repeat(64))
-                .with_context(|| format!("call {} {name}: private state", index + 1))?;
-        } else {
-            ensure!(
-                call.wallet == call.wallet_after,
-                "unexpected private state change"
-            );
-        }
-        let execution = replay(call, plan, circuit).map_err(|error| {
-            let reason = noctium_runtime::refusal_reason(&error);
-            anyhow::anyhow!("call {} {name}: {reason}", index + 1)
-        })?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
@@ -586,6 +856,12 @@ fn run() -> Result<()> {
             );
             return Ok(());
         }
+        if call.preparation_refusal.is_some() {
+            early.insert(name);
+            before_circuit += 1;
+        } else if !call.refused {
+            accepted.insert(name);
+        }
         if let Some(changes) = &call.changes {
             let tally = tallies.entry(name.clone()).or_default();
             if let Err(error) = dishonest::check(call, changes, plan, circuit, tally) {
@@ -593,11 +869,16 @@ fn run() -> Result<()> {
             }
         }
     }
-    println!(
-        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len()
-    );
-    if !tallies.is_empty() || summary || calls.iter().all(|call| call.refused) {
+    print_counts(calls.len(), deployments, before_circuit);
+    for name in early.difference(&accepted) {
+        println!("{name}: no accepted call, circuit not checked for these refusals.");
+    }
+    if !tallies.is_empty()
+        || summary
+        || calls
+            .iter()
+            .all(|row| !matches!(row, Record::Call(call) if !call.refused))
+    {
         dishonest::report(ops.keys(), &tallies)?;
         if summary {
             eprintln!("{}", serde_json::to_string(&tallies)?);

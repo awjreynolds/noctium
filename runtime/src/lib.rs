@@ -30,7 +30,7 @@ mod refusal;
 
 mod jubjub;
 mod ledger_cell;
-pub use ledger_cell::{OversizedCell, refusal_reason};
+pub use ledger_cell::{OversizedCell, refusal_reason, size_or};
 mod scalars;
 mod sha256;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
@@ -169,11 +169,14 @@ mod environment;
 pub use environment::{environment, input_fields};
 
 mod preparation;
+mod preparation_refusal;
+pub use preparation_refusal::{PreparationOperation, PreparationRefusal};
 
 pub use preparation::reads::PreparationRead;
 
 pub use preparation::{
-    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_with_context,
+    Execution, PreparationCursor, PreparationStep, check, prepare, prepare_replay,
+    prepare_with_context,
 };
 
 mod wipe;

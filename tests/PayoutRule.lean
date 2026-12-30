@@ -25,8 +25,7 @@ local macro "payout_contract " name:ident " where " other:nlstatement* " done" :
       read reserve as left
       assert amount > 0, "empty claim"
       assert amount <= left, "reserve too low"
-      member balances[account] as claimed
-      assert eq(claimed, false), "already claimed"
+      assert missing(balances[account]), "already claimed"
       insert balances[account] := amount
       when amount <= left write reserve := sub(left, amount)
     end

@@ -24,8 +24,4 @@ def checkAsciiCircuit (circuit : Circuit) (documents : List Json := []) : Comman
   let names := circuit.inputs.map (·.name) ++ circuit.outputs.map (·.name)
   refuseNonAscii (← getRef) (nonAsciiWritten? names documents)
 
-def checkRefusalName (message : TSyntax `str) : CommandElabM Unit := do
-  if ["missingKey", "emptyList", "counterUnderflow"].contains message.getString then
-    throwErrorAt message "reserved refusal name '{message.getString}', choose another assertion message"
-
 end Noctium

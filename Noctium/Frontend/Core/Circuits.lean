@@ -1,4 +1,5 @@
 import Noctium.Frontend.Core.Expressions
+import Noctium.Frontend.ReservedNames
 
 namespace Noctium
 open Lean Elab Command
@@ -198,7 +199,7 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
     | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
     | _ => none
   let some message := message? | return none
-  checkRefusalName message
+  Frontend.refuseReservedName message
   let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
   let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
     ("column", toJson (pos.column + 1))]
