@@ -1,5 +1,6 @@
 import Noctium.Frontend.Core.Returns
 import Noctium.Frontend.Core.Constructor
+import Noctium.Frontend.Core.Covers
 import Noctium.Frontend.Core.EntryChecks
 import Noctium.Frontend.Core.StateDeclarations
 
@@ -135,6 +136,7 @@ open scoped Noctium
         let lowered ← elaborateStatements schema none 0 statements initial functions
         let lowered ← elaborateReturns ((← getCurrNamespace) ++ name.getId).toString returns info lowered
           _root_.Bool.true
+        let lowered ← coverSubtractions info lowered
         registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
           lowered.diagnostics.toList
         unusedCoinError lowered.unusedCoins
@@ -190,6 +192,7 @@ open scoped Noctium
         let lowered ← elaborateStatements schema none 0 statements initial functions
         let lowered ← elaborateReturns ((← getCurrNamespace) ++ name.getId).toString returns info lowered
           _root_.Bool.true
+        let lowered ← coverSubtractions info lowered
         registerAssertions ((← getCurrNamespace) ++ name.getId) (some id.getId.toString)
           lowered.diagnostics.toList
         unusedCoinError lowered.unusedCoins

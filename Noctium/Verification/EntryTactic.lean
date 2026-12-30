@@ -191,6 +191,38 @@ def replaceable : OpenM NameSet := do
   let opening ← read
   return (← opening.named.get).foldl (·.insert ·) (← opening.temporary.get)
 
+macro "entry_settle" : tactic => `(tactic|
+  first
+  | assumption
+  | (simp only [entry_fact, Nat.reduceLeDiff]; first | done | assumption | omega))
+
+def prove? (statement : Lean.Expr) (script : TSyntax `tactic) : OpenM (Option Lean.Expr) :=
+    inGoal do
+  let saved ← (saveState : TacticM Tactic.SavedState)
+  let goals ← getGoals
+  let proof ← mkFreshExprMVar statement
+  try
+    setGoals [proof.mvarId!]
+    evalTactic script
+    unless (← getUnsolvedGoals).isEmpty do throwError "unsolved"
+    setGoals goals
+    let proof ← instantiateMVars proof
+    if proof.hasSorry || proof.hasExprMVar then throwError "unsolved"
+    return some proof
+  catch _ =>
+    saved.restore
+    return none
+
+/-- Returns whether the fact chooses by a condition that the context settles, and applies it. -/
+def settleChoice? (fact : Name) : OpenM Bool := do
+  let some (_, left, _) := (← typeOf? fact).bind (·.eq?) | return false
+  unless left.isAppOfArity ``ite 5 do return false
+  let some proof ← prove? (left.getArg! 1) (← `(tactic| entry_settle)) | return false
+  let target := mkIdent fact
+  let holds ← inGoal <| Term.exprToSyntax proof
+  evalTactic (← `(tactic| rw [ite_eq_left $holds] at $target:ident))
+  return true
+
 mutual
 
 def explode (fuel : Nat) (fact : Name) (base : String) : OpenM Unit := inGoal do
@@ -216,6 +248,7 @@ def explode (fuel : Nat) (fact : Name) (base : String) : OpenM Unit := inGoal do
     unless (← getGoals).isEmpty do explode fuel fact base
   else if let some (_, left, right) := type.eq? then
     if left.isAppOfArity ``Expr.eval 4 && right.isAppOf ``Except.ok then openValue fuel fact base
+    else if ← settleChoice? fact then explode fuel fact base
     else if ← substitute? fact (← replaceable) then return
     else keep fact base
   else keep fact base
@@ -334,28 +367,6 @@ def bases (effect : Lean.Expr) (checks : Nat) : String × String :=
   | _, [state, destination] => (destination, s!"'{kind}' of '{state}' as '{destination}'")
   | _, [state] => (state, s!"'{kind}' of '{state}'")
   | _, _ => (kind, s!"'{kind}'")
-
-macro "entry_settle" : tactic => `(tactic|
-  first
-  | assumption
-  | (simp only [entry_fact, Nat.reduceLeDiff]; first | done | assumption | omega))
-
-def prove? (statement : Lean.Expr) (script : TSyntax `tactic) : OpenM (Option Lean.Expr) :=
-    inGoal do
-  let saved ← (saveState : TacticM Tactic.SavedState)
-  let goals ← getGoals
-  let proof ← mkFreshExprMVar statement
-  try
-    setGoals [proof.mvarId!]
-    evalTactic script
-    unless (← getUnsolvedGoals).isEmpty do throwError "unsolved"
-    setGoals goals
-    let proof ← instantiateMVars proof
-    if proof.hasSorry || proof.hasExprMVar then throwError "unsolved"
-    return some proof
-  catch _ =>
-    saved.restore
-    return none
 
 def decide? (branch : Name) : OpenM (Option Lean.Expr) := inGoal do
   let some declaration := (← getLCtx).findFromUserName? branch | return none

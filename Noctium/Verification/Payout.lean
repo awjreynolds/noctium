@@ -65,16 +65,17 @@ abbrev amount : Expr (.uint 65535) := .ref "amount"
 abbrev left : Expr (.uint 65535) := .ref "left"
 abbrev key : Expr (.uint 255) := .ref "account"
 abbrev covered : Expr .bool := .eq (.ult left amount) (.bool false)
+abbrev source : Expr (.uint 65535) := .select covered left amount
 abbrev positive : Expr .bool := .ult (.uint 0 0) amount
 
 def effects : List Effect :=
   [.readCell "reserve" "left" (.uint 65535), .require positive, .require covered,
    .requireAbsent "balances" (.uint 255) key,
    .writeMap "balances" (.uint 255) (.uint 65535) key amount,
-   .writeCell "reserve" (.uint 65535) (.usub left amount)]
+   .writeCell "reserve" (.uint 65535) (.usub source amount)]
 
 def guards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, some covered]
+  [none, none, none, none, none, none]
 
 private theorem readReserve {ctx : EvalContext} {env : EvalEnv} {s : LedgerState}
     {result : EvalEnv × LedgerState}
@@ -105,10 +106,8 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
       (inputs.lookup "account").bind (Value.as (.uint 255)) = some account ∧
       0 < paid ∧ paid ≤ old ∧ reserve after = some (old - paid) ∧
       balances s account = none ∧ balances after account = some paid := by
-  simp [runEffectsWithGuardsAndEnv, effects, guards, List.zipIdx,
-    runGuardedEffectStep_unguarded_readCell, runGuardedEffectStep_unguarded_require,
-    runGuardedEffectStep_unguarded_requireAbsent, runGuardedEffectStep_unguarded_writeMap,
-    runEffectsWithEnv_singleton] at h
+  simp [runEffectsWithGuardsAndEnv, effects, guards] at h
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure] at h
   obtain ⟨_, hr, h⟩ := acceptedBind h
   obtain ⟨old, hreserve, rfl⟩ := readReserve hr
   obtain ⟨_, hp, h⟩ := acceptedBind h
@@ -170,9 +169,6 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   rw [entriesAt] at hw
   obtain ⟨_, _, hw⟩ := acceptedBind hw
   cases hw
-  dsimp only at h
-  have guardEq : covered.eval ctx env = .ok true := active
-  erw [runGuardedEffectStep_writeCell_of_true _ _ _ _ _ _ _ guardEq] at h
   have keyOk : key.eval ctx env = .ok account := hk
   change key.eval ctx env = .ok k at hk'
   change amount.eval ctx env = .ok v at hv
@@ -186,8 +182,13 @@ private theorem extract {ctx : EvalContext} {inputs finalEnv : EvalEnv}
   obtain ⟨next, hn, h⟩ := acceptedBind h
   simp only [Pure.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
   obtain ⟨_, rfl⟩ := h
-  change Expr.eval ctx env (.usub left amount) = .ok next at hn
-  simp only [Expr.eval, refs.1, refs.2, Bind.bind, Except.bind] at hn
+  have active : covered.eval ctx env = .ok true := active
+  have whole : source.eval ctx env = .ok old := by
+    rw [Expr.eval.eq_def]
+    simp only [active, refs.1, refs.2, Bind.bind, Except.bind]
+    rfl
+  change Expr.eval ctx env (.usub source amount) = .ok next at hn
+  simp only [Expr.eval.eq_def ctx env (.usub source amount), refs.2, whole, Bind.bind, Except.bind] at hn
   rw [ite_eq_right (Nat.not_lt_of_ge cov)] at hn
   change (if 65535 ≤ ScalarPolicy.maxUint && old - paid ≤ 65535 && old - paid < ctx.modulus
     then Except.ok (old - paid) else Except.error "scalar conversion exceeds unsigned bound") =
@@ -342,7 +343,7 @@ elab "payout_rule " source:ident operation:ident " := " predicate:term : command
     · refine derive ?_ ?_ ?_ sufficient
       · first | rfl | fail "expected one UInt 16 output named amount"
       · first | rfl | fail "expected positive and covered amount, fresh balances[account], credit amount and subtract amount from reserve"
-      · first | rfl | fail "expected only the reserve write guarded by amount <= left"
+      · first | rfl | fail "expected no write under when or if"
     · first | decide +kernel | fail "source must accept account 7, base 9, bonus 3 from reserve 100"))
   elabCommand (← `(abbrev $(field "history"):ident := History $entryId))
   elabCommand (← `(theorem $(field "total"):ident (proof : $obligation)

@@ -290,24 +290,23 @@ class NewcomerMessages(unittest.TestCase):
             self.assertIn("PASS native constructor replay (1 refused)", output)
             self.assertIn("Deadline.claim compiled replay: 1 accepted, 1 refused", output)
 
-    def test_unguarded_subtraction(self):
+    def test_subtraction_above_its_check(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
         with linked_repository("underflow-") as work:
-            (work / "Contract.lean").write_text(self.contract.replace("when amount <= left write", "write"))
+            rule = '    assert amount <= left, "reserve too low"\n'
+            write = "    write reserve := left - amount\n"
+            self.assertIn(rule, self.contract)
+            self.assertIn(write, self.contract)
+            moved = self.contract.replace(rule, "").replace(write, write + rule)
+            (work / "Contract.lean").write_text(moved)
             (work / "Tests.lean").write_text(tests)
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertTrue(REFUSED(result), output)
-            self.assertIn("PASS unit six claims", result.stdout + result.stderr)
-            message = "test six claims, step 4: call 4 Token.claim: preparation failed: operation 16 push: unsigned subtraction underflow. Guard the write with `when amount <= left`."
+            self.assertIn("FAIL unit six claims", output)
+            message = "Subtraction below zero. Write 'assert b <= a' above a - b."
             self.assertIn(message, output)
             self.assertIn(message, (ROOT / "docs/guide/checks.md").read_text())
-            prior = '  unit "earlier" do\n    discard (call (← Token.deploy) (claim 7 9 3)),\n'
-            (work / "Tests.lean").write_text(tests.replace('  unit "six claims"', prior + '  unit "six claims"'))
-            result = shell("noctium test", work)
-            output = result.stdout + result.stderr
-            self.assertTrue(REFUSED(result), output)
-            self.assertIn(message.replace("call 4", "call 5"), output)
 
     def test_oversized_private_input(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]

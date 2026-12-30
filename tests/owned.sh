@@ -137,7 +137,7 @@ fault recipient-mint \
 faults+=($!)
 fault reversed-transfer \
   's/:= held - amount/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= into - amount/' \
-  's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.ref (ty := coin) "into") amount)/' \
+  's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.select covered (.ref (ty := coin) "into") amount) amount)/' \
   'transferAllowed transferConserves transferMoves transferRun' 'mint and transfer: ' &
 faults+=($!)
 fault whole-balance \

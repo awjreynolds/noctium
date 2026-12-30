@@ -36,13 +36,14 @@ After a refused step of an entry, `noctium test` finds the text by its place in 
 | [`CoinState.lean`](CoinState.lean) | Read and update stored coins and dispatch entry effects. Imports Effects. |
 | [`Statements.lean`](Statements.lean) | Thread entry state through local bindings, loops, calls and statement recursion. Imports CoinState NominalPositions. |
 | [`Returns.lean`](Returns.lean) | Build Maybe, Either, coin and ordinary entry returns. Imports Coins. |
+| [`Covers.lean`](Covers.lean) | Give a subtraction 0 to take away when the `assert` above it that covers it is false. Imports Entry. |
 | [`Fields.lean`](Fields.lean) | Decode ledger records and composite Merkle fields. Imports Operations. |
 | [`ConstructorInputs.lean`](ConstructorInputs.lean) | Read constructor patterns, scalar list declarations, witnesses and initializer operands. Imports Fields. |
 | [`Constructor.lean`](Constructor.lean) | Check constructor inputs and elaborate state initialization. Imports Statements ConstructorInputs. |
 | [`Storage.lean`](Storage.lean) | Expand Merkle, aggregate and coin state schemas and imported map types. Imports ConstructorInputs. |
 | [`EntryChecks.lean`](EntryChecks.lean) | Check names, resolve entry circuits and restrict ledger function bodies. Imports Grammar. |
 | [`StateDeclarations.lean`](StateDeclarations.lean) | Resolve state declarations into schema, field types and constructor syntax. Imports Storage. |
-| [`Contract.lean`](Contract.lean) | Bind helpers, entries and constructor and register the checked contract. Imports Returns Constructor EntryChecks StateDeclarations. |
+| [`Contract.lean`](Contract.lean) | Bind helpers, entries and constructor and register the checked contract. Imports Returns Constructor Covers EntryChecks StateDeclarations. |
 | [`Commands.lean`](Commands.lean) | Register migration, interface, helper, control and witness commands. Imports Operations. |
 | [`ModuleCommands.lean`](ModuleCommands.lean) | Rebuild module sources and emit specialized declarations. Imports Circuits. |
 | `Expression/Number.lean` | Numbers and Booleans |

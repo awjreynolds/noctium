@@ -717,13 +717,13 @@ fn refused_early(
     }
     if let Some(guard) = error.downcast_ref::<noctium_runtime::SubtractionGuard>() {
         bail!(
-            "preparation failed: {operation}: unsigned subtraction underflow. Guard the write with `{}`.",
+            "preparation failed: {operation}: unsigned subtraction underflow. Write `{}` above the subtraction.",
             guard.0
         );
     }
     if error.is::<noctium_runtime::UnsignedUnderflow>() {
         bail!(
-            "preparation failed: {operation}: unsigned subtraction underflow. Guard a - b with `when b <= a`."
+            "preparation failed: {operation}: unsigned subtraction underflow. Write `assert b <= a` above a - b."
         );
     }
     if let Some(size) = error.downcast_ref::<noctium_runtime::OversizedCell>() {

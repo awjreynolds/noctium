@@ -1,6 +1,6 @@
 # Prove a rule about Token.claim
 
-`payout_rule` needs a `claim` entry with the shape of the [page 4 contract](checks.md). Keep the names, types, checks, guarded write and starting reserve of 100. The duplicate check must be `assert missing(...)`. A `member` read with an `assert` is not recognised. `allClaims` covers sequences of `claim` calls only. Another entry such as `refill` writing to `reserve` falls outside the proof.
+`payout_rule` needs a `claim` entry with the shape of the [page 4 contract](checks.md). Keep the names, types, checks, writes and starting reserve of 100. The duplicate check must be `assert missing(...)`. A `member` read with an `assert` is not recognised. `allClaims` covers sequences of `claim` calls only. Another entry such as `refill` writing to `reserve` falls outside the proof.
 
 Put this line at the top of `Contract.lean`. It loads the payout rule. Keep the copy from page 4 unchanged.
 

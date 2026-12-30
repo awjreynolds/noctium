@@ -34,7 +34,7 @@ grep -Fq 'protectedAction: operation merkleTreeCheckRoot' "$report"
 suite=examples/openzeppelin/ConfidentialToken/Tests.lean
 "$cli" test "${suite%/Tests.lean}.lean" >"$scratch/token" 2>&1 &
 token=$!
-PYTHONPATH=tests python3 -B -m unittest -v tests/test_replay_preparation.py tests/test_replay_steps.py \
+PYTHONPATH=tests python3 -B -m unittest -v tests/test_assert_covers.py tests/test_replay_preparation.py tests/test_replay_steps.py \
   tests/test_replay_hash.py tests/test_replay_arguments.py tests/test_replay_wallet.py tests/test_replay_points.py tests/test_replay_metadata.py tests/test_replay_review.py tests/test_replay_identity.py
 bash tests/owned.sh
 node tests/project-compile.ts
@@ -115,6 +115,9 @@ grep -Fq 'PASS native constructor replay (5 refused)' "$report"
 grep -Fq 'PASS compiled circuit replay (18 calls)' "$report"
 grep -Fq 'Escrow.release compiled replay: 4 accepted, 5 refused by the circuit, 1 refused before the circuit' "$report"
 grep -Fq 'Escrow.refund compiled replay: 4 accepted, 5 refused by the circuit, 1 refused before the circuit' "$report"
+"$cli" test examples/Vault | tee "$report"
+grep -Fq '6 passed, 0 failed' "$report"
+grep -Fq 'Vault.withdraw compiled replay: 3 accepted, 3 refused by the circuit, 3 refused before the circuit' "$report"
 "$cli" test examples/Ballot | tee "$report"
 grep -Fq '11 passed, 0 failed' "$report"
 grep -Fq 'PASS native constructor replay (3 refused)' "$report"

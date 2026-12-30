@@ -149,7 +149,7 @@ def FailureCode.changed : FailureCode → Lean.Json
 def FailureCode.advice : FailureCode → Option String
   | .expressionAssertion => some "An assertion inside an expression refused this call. Move the assertion to its own line to test it by name."
   | .castRange => some "A cast exceeds the target type’s range. Assert the limit before the cast."
-  | .subtraction => some "Subtraction below zero. Assert b <= a before a - b."
+  | .subtraction => some "Subtraction below zero. Write 'assert b <= a' above a - b."
   | .counterUnderflow => some "Counter subtraction below zero. Check the balance before decrementing."
   | .emptyList => some "Cannot read the head of an empty list. Check the length before reading."
   | _ => none
@@ -161,8 +161,6 @@ def Call.privateFailure (call : Call) (span : SourceSpan) (code : FailureCode) :
   | .missingInput name =>
     if call.entry.circuit.inputs.any (·.name == name) then return (EvaluationIssue.missingInput name).message
     return "Missing private input. Supply all declared arguments."
-  | .subtraction =>
-    return "Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for a - b."
   | .castRange =>
     if let some (_, .writeMap name ..) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span) then
       return s!"private call failed writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."

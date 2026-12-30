@@ -2,9 +2,9 @@
 
 On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
 ran on macOS arm64 at commit `bff9ef1b5a6109d9b7c60ced18bdc31ef4f5fd5f`.
-It accepted 22 of 56 entries. All 34 refusals have a recorded reason.
+It accepted 24 of 58 entries. All 34 refusals have a recorded reason.
 The SHA-256 of the retained table, including the final newline, is
-`a661b6cf1afaad23279d0f76425fa1eb4bc183631ef5ad71e540692bca771c54`.
+`6e4e395d60b529e023bb5654985a14c57a49b38ff61cc4462059531d3fc098e6`.
 
 ## What a pass means
 
@@ -22,7 +22,7 @@ the deadline and `Escrow.refund` from the deadline onward.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 
-Lean's kernel confirms five of the 22 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
+Lean's kernel confirms five of the 24 accepted entries with the original [`check`](../../proofs/EffectCallExact.lean#L81-L83):
 
 | Entry | Theorem | Local command |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Lean's kernel confirms five of the 22 accepted entries with the original [`check
 Pull requests run the kernel check for `Lamp.inspect`. The hosted
 [long checks](../development/long-checks.md) run `EitherKey.stop` in
 `stop-proof` and the two Mine operations and `TwoCodeRelease.approve` in
-`call-replays`. For the other 17 accepted entries, the verdict comes from
+`call-replays`. For the other 19 accepted entries, the verdict comes from
 the compiled Lean program.
 
 Contract-address reads still need [`checkIn`](../../proofs/EffectCallExact.lean#L67-L83)
@@ -103,6 +103,8 @@ independently proved false verdict.
 | examples/StandardEvents.lean | StandardEvents.Token | logHelperSpend | true |  | 0 |  |
 | examples/Token/Contract.lean | Token | debit | true |  | 0 |  |
 | examples/TwoPersonBlind/Contract.lean | TwoCodeRelease | approve | true |  | 0 |  |
+| examples/Vault/Contract.lean | Vault | deposit | true |  | 0 |  |
+| examples/Vault/Contract.lean | Vault | withdraw | true |  | 0 |  |
 | examples/midnight/Counter.lean | Counter | increment | true |  | 0 |  |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | registerWithKey | false | state is an opaque string | 2 | inputs |
 | examples/openzeppelin/ConfidentialToken.lean | OpenZeppelinPort.ConfidentialToken | mint | false | header declares call arguments | 3 | rows: native root input declarations are unsupported |
@@ -125,7 +127,7 @@ independently proved false verdict.
 | examples/openzeppelin/PublicSupply.lean | OpenZeppelinPort.PublicSupply | subSupply | true |  | 0 |  |
 | examples/openzeppelin/ShieldedRoleGate.lean | OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate | protectedAction | false | state is a Merkle tree | 9 | rows: expected a 32-byte hash atom |
 
-56 entries: 22 true, 34 false, 0 of them unexplained.
+58 entries: 24 true, 34 false, 0 of them unexplained.
 
 | Reason | Entries that have it | First detected reason | Sole detected reason |
 | --- | --- | --- | --- |

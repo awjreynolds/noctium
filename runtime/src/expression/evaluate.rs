@@ -429,14 +429,36 @@ fn eval_usub(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Res
         evaluate(right, env)?,
         maximum,
     )
-    .map_err(|error| match (left, right) {
-        (Expr::Reference { name: a }, Expr::Reference { name: b })
-            if error.is::<crate::preparation_refusal::UnsignedUnderflow>() =>
-        {
-            error.context(SubtractionGuard(format!("when {b} <= {a}")))
-        }
-        _ => error,
-    })
+    .map_err(
+        |error| match (bare(uncovered(left, right)), bare(uncovered(right, left))) {
+            (Expr::Reference { name: a }, Expr::Reference { name: b })
+                if error.is::<crate::preparation_refusal::UnsignedUnderflow>() =>
+            {
+                error.context(SubtractionGuard(format!("assert {b} <= {a}")))
+            }
+            _ => error,
+        },
+    )
+}
+
+/// Returns an operand without the casts around it.
+fn bare(operand: &Expr) -> &Expr {
+    match operand {
+        Expr::Cast { value, .. } => bare(value),
+        _ => operand,
+    }
+}
+
+/// Returns the operand as the contract wrote it, without the choice of an earlier assert.
+fn uncovered<'a>(operand: &'a Expr, other: &Expr) -> &'a Expr {
+    let Expr::Select { yes, no, .. } = operand else {
+        return operand;
+    };
+    match (bare(no), bare(other)) {
+        (Expr::Reference { name: a }, Expr::Reference { name: b }) if a == b => yes,
+        (Expr::Uint { .. }, _) => yes,
+        _ => operand,
+    }
 }
 
 fn eval_umul(left: &Expr, right: &Expr, maximum: &str, env: &Environment) -> Result<Value> {
