@@ -2066,7 +2066,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "97c3d50bed785cd8891e6bd85d7be6b3f9b02be3fb94d44e58e0fbeb32241baf"
+      "digest": "f9cea2d89545a662a4b3313ccb3a61eb8f7e81657e9965b788662c83fddd8cec"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -2138,7 +2138,7 @@
       "record": "runtime/src/control/native/ledger_boundaries.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "65c0d097b4cc73c1ab2f28f81e2c3fa068211ce53c625902d4ca094a99032213"
+      "digest": "6d3b08a9aa9872867c68991b45e94fdcf3131797a841c18a89c47ca13c291a63"
     },
     {
       "record": "runtime/src/control/native/ledger_calls.rs",
@@ -2234,7 +2234,7 @@
       "record": "runtime/src/control/plan.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "7b0936b5c94f33eea5c3a192bb12947579b605097dd93b22e6f7a60c734e9aaf"
+      "digest": "0b5d9721fe62abcab7323b3194f839d96030b6f73cb8d659302a21f88a869315"
     },
     {
       "record": "runtime/src/control/response.rs",
@@ -2294,7 +2294,7 @@
       "record": "runtime/src/control/session/step.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "95c7686052a368d762160d83ba753cb3f259f40e75753bbd6fe1f57b6aeea18f"
+      "digest": "cb82c2eb09c2340f3f8270ed1a41ec881706300591d5e157c92c69a5dc002f89"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2816,7 +2816,7 @@
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "9d1183175fe00a8fb81acd0a7d73c82f20557613785a6f0246763a10d719b555"
+      "digest": "e65e00b76815a1fe7c95fa5326b03c58362a5ca26d30c7392af9a5a584d34ac1"
     },
     {
       "record": "runtime/tests/eligibility_escrow_funded.rs",
@@ -6379,7 +6379,7 @@
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
       "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "e54a725426e5c84b7f66ac2f1521eed7c5c41d26004c24f9c3d1395fdddbed95"
+      "digest": "59514e77243da1d92579c9befed5068c4c6c5fd563c61795d712d414e6833e6b"
     },
     {
       "record": "docs/development/committed-returns.md",
