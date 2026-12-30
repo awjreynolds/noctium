@@ -13,7 +13,17 @@ import lean_answer
 import lean_mutation_parts as parts
 from lean_mutation_result import classify, library_stop, load_checks, load_library, load_secondary, load_silent
 
-faults = {}
+
+class Catalogue(dict):
+    """The faults by name. A name that exists already is refused, because the first fault would be lost."""
+
+    def __setitem__(self, key, value):
+        if key in self:
+            raise ValueError(f"two planted faults have the name {key}")
+        super().__setitem__(key, value)
+
+
+faults = Catalogue()
 suites = {}
 
 
@@ -24,8 +34,8 @@ def fault(module, old, new, context=None, source=None):
 def group(prefix, module, cases, suite=None):
     for i, case in enumerate(cases, 1):
         key = f"{prefix}{i}"
-        suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
         faults[key] = fault(module, *case)
+        suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
 
 
 def divided(parts):
