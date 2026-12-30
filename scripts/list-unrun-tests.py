@@ -19,7 +19,7 @@ OTHERS = "scripts/run-other-tests.py"
 KINDS = {
     "project": r"^(?:tests/(?:project-[^/]+|installed-paths)\.(?:sh|ts|mjs|py)|scripts/release/check-local\.sh)$",
     "python": r"(?:^|/)test_[^/]+\.py$",
-    "node": r"\.test\.(?:mjs|js|ts)$",
+    "node": r"\.test\.(?:mjs|cjs|js|ts)$",
     "swift": r"^sdk/swift/.*Tests\.swift$|^tests/device/ios/Tests/.*\.swift$",
     "kotlin": r"^sdk/(?:android/tests|bridge)/.*\.kt$",
 }
@@ -27,8 +27,8 @@ SHELL_LIST = re.compile(r"(\S*)\{([^{}\s]+)\}(\S*)")
 
 
 def tracked_files(root=ROOT):
-    return subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
-                          check=True).stdout.splitlines()
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
+    return [name for name in listed.split("\0") if name]
 
 
 def reached_texts(root=ROOT):

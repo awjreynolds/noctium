@@ -36,7 +36,7 @@ TOOLCHAIN = "scripts/noctium-dev-env.sh"
 GUIDE = "scripts/build-site.py"
 JOIN = "scripts/join-next.py"
 OTHERS = "scripts/run-other-tests.py"
-OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN")
+OWN_BUILD = ("LAKE_", "NOCTIUM_", "CARGO_TARGET_DIR", "ELAN_TOOLCHAIN", "PYTHONPATH", "NODE_PATH")
 UNSETTLED = ("NOT ", "RED BEFORE")
 BROKEN = ("FAIL ", "NO JOB ")
 WORKERS = 6
@@ -148,6 +148,19 @@ def lost_in_joins(root, base):
     return run_script(root, JOIN, "--lost", "HEAD", "--since", base)
 
 
+def clean_environment(root):
+    """Return the environment without shared caches and without paths into this checkout, except its toolchain."""
+    tools = tuple(f"{os.environ[name]}/" for name in ("CARGO_HOME", "RUSTUP_HOME") if os.environ.get(name))
+
+    def outside(part):
+        real = f"{Path(part).resolve()}/" if part.startswith("/") else ""
+        return f"{part}/".startswith(tools) or not any(f"{root}/" in text for text in (f"{part}/", real))
+
+    kept = {name: ":".join(filter(outside, value.split(":"))) for name, value in os.environ.items()
+            if not name.startswith(OWN_BUILD)}
+    return {name: value for name, value in kept.items() if value or not os.environ[name]}
+
+
 def in_clean_clone(root, base):
     """Run the changed test files without a step of their own where no build output is, as a hosted job does."""
     command = [sys.executable, "-B", OTHERS, "--base", git(root, "rev-parse", base).stdout.strip(), "--changed"]
@@ -162,8 +175,7 @@ def in_clean_clone(root, base):
                       ) if not cloned.returncode else cloned
         if checked.returncode:
             return "FAIL", label, checked.stderr
-        clean = {key: value for key, value in os.environ.items() if not key.startswith(OWN_BUILD)}
-        done = subprocess.run(command, cwd=copy, env=clean, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        done = subprocess.run(command, cwd=copy, env=clean_environment(root), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, check=False)
     lines = done.stdout.splitlines(keepends=True)
     if done.returncode:

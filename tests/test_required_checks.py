@@ -366,6 +366,17 @@ else:
         self.commit()
         self.expect(1, "--changed\nFAIL a\n", base=head)
 
+    def test_the_clean_clone_gets_no_path_into_this_checkout(self):
+        link = self.root.parent / f"{self.root.name}-link"
+        link.symlink_to(self.root)
+        self.addCleanup(link.unlink)
+        given = {"PYTHONPATH": "/elsewhere", "NODE_PATH": "/elsewhere", "OWN": f"{self.root}/build", "HERE": str(self.root),
+                 "LINKED": f"{link}/build", "FLAG": f"-L{self.root}/build", "PATH": f"{self.root}/build:/usr/bin:{self.root}/cargo/bin",
+                 "CARGO_HOME": f"{self.root}/cargo", "PLAIN": "https://example.invalid:1/x", "EMPTY": "", "NEAR": f"{self.root}-2"}
+        with patch.dict(os.environ, given, clear=True):
+            self.assertEqual(CHECKS["clean_environment"](self.root), {
+                "PATH": f"/usr/bin:{self.root}/cargo/bin", **{name: given[name] for name in ("CARGO_HOME", "PLAIN", "EMPTY", "NEAR")}})
+
     def test_a_tool_that_is_here_and_a_part_without_it(self):
         with patch.object(QUICK, "NEEDS", {"tests/test_tool.py": "git"}):
             self.assertIn("PASS tests/test_tool.py: 1 passed", self.outcome(jobs=["quick"])[1])

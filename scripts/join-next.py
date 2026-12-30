@@ -10,7 +10,9 @@ conflicts, or when the join lost a test of one side or the workflow step of a te
 
 This looks for lost tests only, for a join by hand: in REV when it is a join, and in each join between BASE and
 REV. A test that the other side removed is not lost. A join that drops a test on purpose has the line
-`Removes-test: FILE TEST` in its message or in the message of a later commit.
+`Removes-test: FILE TEST` in its message or in the message of a later commit, one line for each test. It does not
+compare the content of shell scripts, does not see a step that runs Rust tests, and takes a step that only
+mentions a test file for one that runs it.
 """
 import argparse
 import difflib
@@ -78,7 +80,7 @@ def touched(old, new):
 
 def same_blocks(root, base, sides):
     """Name each paragraph of a page, or of a file that shapes the site, that the sides changed in two ways."""
-    changed = [set(git(root, "diff", "--name-only", "--no-renames", base, side).splitlines()) for side in sides]
+    changed = [set(git(root, "diff", "--name-only", "--no-renames", "-z", base, side).split("\0")) - {""} for side in sides]
     for name in sorted(changed[0] & changed[1] - {LIST, SITE}):
         if name.endswith(".md") or name.startswith(SHOWN):
             old, *new = (re.split(r"\n\s*\n", git(root, "show", f"{side}:{name}", check=False))
@@ -132,7 +134,7 @@ def join(root, revision):
         raise Refused("\n".join([*faults, "Read these pages and join by hand"]))
     git(root, "merge", "--no-ff", "--no-commit", sides[1], check=False)
     try:
-        conflicts = set(git(root, "diff", "--name-only", "--diff-filter=U").splitlines())
+        conflicts = set(git(root, "diff", "--name-only", "--diff-filter=U", "-z").split("\0")) - {""}
         if other := sorted(conflicts - {LIST, SITE}):
             raise Refused(f"these files conflict: {', '.join(other)}")
         write_list(root, base, sides)

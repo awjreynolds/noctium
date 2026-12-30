@@ -14,13 +14,14 @@ import rust_test_inventory
 ROOT = Path(__file__).resolve().parents[1]
 PLACE = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*\.py$)|\.test\.")
 SHELL = re.compile(r"(?:^|/)tests?/.*\.sh$|test[^/]*\.sh$")
-TITLE = re.compile(r"""(?<![\w.$"'`])(?:t\.)?(?:test|it)(?:\.\w+)?\(\s*"""
+TITLE = re.compile(r"""(?:(?<![\w.$"'`])(?:t\.)?(?:test|it)|\brequire\(\s*["']node:test["']\s*\))(?:\.\w+)?\s*\(\s*"""
                    r"""((?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[^,"'`()])+?)\s*,""")
-RUST = re.compile(r"#\[(?:\w+::)*test\b[^\]]*\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
+RUST = re.compile(r"\bmod\s+(?P<module>\w+)\s*\{|(?P<bracket>[{}])|#\[(?:\w+::)*test\b[^\]]*\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(?P<test>\w+)")
+NODE = (".mjs", ".cjs", ".js", ".ts")
 STEP = "the workflow step that runs it"
 STEPS = {}
 READ = ("/.github/", "*.sh", "*.py", "package.json")
-ON_PURPOSE = re.compile(r"^Removes-test: (\S+) (.+?)\s*$", re.M)
+ON_PURPOSE = re.compile(r"^Removes-test: (.+?)\s*$", re.M)
 WORKFLOWS = ".github/workflows"
 
 
@@ -47,10 +48,28 @@ def python_tests(node, inside=""):
             yield from python_tests(child, inside)
 
 
+def rust_tests(code):
+    """Return each test function of a Rust file, with the modules around it in this file."""
+    around = []
+    for found in RUST.finditer(code):
+        if found["test"]:
+            yield "::".join([*filter(None, around), found["test"]])
+        elif found["bracket"] == "}":
+            del around[-1:]
+        else:
+            around.append(found["module"])
+
+
+def node_title(written):
+    """Return a title without its quotes and on one line."""
+    title = re.sub(r"\\(['\"`])", r"\1", written[1:-1]) if written[0] in "'\"`" else written
+    return " ".join(title.split())
+
+
 def tests_of(name, text):
     """Return the tests that one file holds."""
     if name.endswith(".rs"):
-        return RUST.findall(rust_test_inventory.blank_literals(text))
+        return list(rust_tests(rust_test_inventory.blank_literals(text)))
     if SHELL.search(name):
         return [Path(name).name]
     if not PLACE.search(name):
@@ -60,8 +79,8 @@ def tests_of(name, text):
             return list(python_tests(ast.parse(text)))
         except SyntaxError as error:
             raise Unreadable(f"{name} is no Python file: {error}") from error
-    if name.endswith((".mjs", ".js", ".ts")):
-        return TITLE.findall(re.sub(r"(?m)^\s*//.*$", "", text))
+    if name.endswith(NODE):
+        return [node_title(title) for title in TITLE.findall(re.sub(r"(?m)^\s*//.*$", "", text))]
     return []
 
 
@@ -85,7 +104,7 @@ def contents(root, blobs):
 def listed(root, revisions):
     """Return the tests of each revision, only from the files that are not the same in all of them."""
     trees = [tree(root, revision) for revision in revisions]
-    names = [name for name in sorted(set().union(*trees)) if name.endswith((".py", ".mjs", ".js", ".ts", ".rs", ".sh"))
+    names = [name for name in sorted(set().union(*trees)) if name.endswith((*NODE, ".py", ".rs", ".sh"))
              and len({one.get(name) for one in trees}) > 1]
     read = contents(root, sorted({one[name] for one in trees for name in names if name in one}))
     known = {}
@@ -133,38 +152,52 @@ def wanted(base, ours, theirs):
                     else min(ours[key], theirs[key]) for key in ours | theirs})
 
 
-def last_name(test):
-    return re.split(r"\.(?=\w+$)", test)[-1]
+def alike(name, test):
+    """Return what stays the same when a test moves to another file, class or module."""
+    if test == STEP:
+        return f"{STEP} {Path(name).name}"
+    return re.split(r"(?:\.|::)(?=\w+$)", test)[-1] if name.endswith((".py", ".rs")) else test
 
 
-def missing(keep, joined, end):
-    """Return what is neither in the join nor put back later. The same test at a new place is a move."""
-    moved = Counter()
-    for new, old in ((joined, keep), (end, joined)):
-        for (_, test), count in (new - old).items():
-            moved[last_name(test)] += count
+def take(pool, wanted_test):
+    """Remove one test that is like the wanted one from the pool and return it, or None."""
+    found = min((one for one in pool if pool[one] and alike(*one) == alike(*wanted_test)), default=None)
+    if found:
+        pool[found] -= 1
+    return found
+
+
+def missing(keep, known, joined, end, removed, spent):
+    """Return what is neither in the join, nor put back later, nor removed on purpose, nor moved to a new place."""
+    absent = keep - joined - (end - joined)
+    absent -= Counter({one: removed[" ".join(one)] for one in absent})
+    if not absent:
+        return []
+    later = end - joined - known - spent
+    for gone in (joined - end).elements():
+        take(later, gone)
+    pool = (joined - known - spent) + later
     lost = []
-    for name, test in sorted((keep - joined).elements()):
-        if moved[last_name(test)]:
-            moved[last_name(test)] -= 1
+    for one in sorted(absent.elements()):
+        if moved := take(pool, one):
+            spent[moved] += 1
         else:
-            lost.append((name, test))
+            lost.append(one)
     return lost
 
 
-def lost(root, merge, end=None):
-    """Name each test, and each step of a test file, that a merge commit lost and that the end still lacks."""
+def lost(root, merge, end=None, spent=None):
+    """Name each test and step that a merge commit lost and the end still lacks. Tests in spent account for no loss."""
     sides = git(root, "rev-list", "--parents", "-n", "1", merge).decode().split()[1:]
     if len(sides) != 2:
         raise Unreadable(f"{merge} joins {len(sides)} commits, not two")
     base = git(root, "merge-base", *sides).decode().strip()
     revisions = [base, *sides, merge, end or merge]
-    removed = ON_PURPOSE.findall(git(root, "log", "--format=%B", revisions[-1], "--not", *sides).decode())
+    spent = Counter() if spent is None else spent
+    removed = Counter(ON_PURPOSE.findall(git(root, "log", "--format=%B", revisions[-1], "--not", *sides).decode()))
     for read in (listed, stepped):
         old, ours, theirs, joined, last = read(root, revisions)
-        for name, test in missing(wanted(old, ours, theirs), joined, last):
-            if (name, test) in removed:
-                continue
+        for name, test in missing(wanted(old, ours, theirs), old | ours | theirs, joined, last, removed, spent):
             having = " and ".join(side[:9] for side, tests in zip(sides, (ours, theirs), strict=True) if tests[name, test])
             yield f"{name}: {test} is in {having} and the join {merge[:9]} lost it"
 
@@ -175,4 +208,5 @@ def lost_since(root, revision, base):
     merges = git(root, "rev-list", "--merges", "--reverse", f"{base}..{end}").decode().split()
     if len(sides) > 1 and end not in merges:
         merges.append(end)
-    return merges, list(dict.fromkeys(fault for merge in merges for fault in lost(root, merge, end)))
+    spent = Counter()
+    return merges, [fault for merge in merges for fault in lost(root, merge, end, spent)]

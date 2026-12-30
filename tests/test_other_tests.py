@@ -76,6 +76,33 @@ class OtherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "git cannot compare with gone"):
             CHECK["changed"](self.root, names, "gone")
 
+    def test_a_file_name_with_an_accent_is_read_as_it_is(self):
+        name = "tests/test_café.py"
+        (self.root / name).write_text(CASE.format(one=1, two=1))
+        self.write(".py", 1, 1)
+        self.assertIn(name, CHECK["LISTER"]["tracked_files"](self.root))
+        self.assertEqual(CHECK["changed"](self.root, [name], "4b825dc642cb6eb9a060e54bf8d69288fbee4904"), [name])
+
+    def test_a_file_without_a_passed_test_is_named(self):
+        self.write(".mjs", 1, 1)
+        path, runner = self.root / "tests/a.test.mjs", self.root / "scripts/run-python-tests.py"
+        head = "import test from 'node:test';\n"
+        for text, word in ((f"{head}test.skip('x', () => {{}});\n", "NOT RUN"), ("console.log('# pass 7');\n", "NOT RUN"),
+                           (f"{head}test.skip('x', () => {{}});\ntest('y', () => {{}});\n", "PASS")):
+            with self.subTest(text):
+                path.write_text(text)
+                printed = self.outcome(".mjs", None)[1]
+                self.assertIn(f"\n{word} tests/a.test.mjs", printed)
+                self.assertIn(f"1 files: {int(word == 'PASS')} passed, ", printed)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    CHECK["run_built"](self.root, ["tests/a.test.mjs"], {})
+                self.assertIn(f"\n{word} tests/a.test.mjs", output.getvalue())
+        runner.write_text(runner.read_text().replace("NOT_RUN = {", 'NOT_RUN = {"tests/test_a.py": {"*": "no input"},'))
+        self.write(".py", 1, 1)
+        skipped = CASE.format(one=1, two=1).replace("class A", '@unittest.skip("no input")\nclass A')
+        (self.root / "tests/test_a.py").write_text(skipped)
+        self.assertIn("\nNOT RUN tests/test_a.py: no test passed", self.outcome(".py", None)[1])
+
     def test_a_new_file_has_no_excuse(self):
         self.git("commit", "-qm", "empty", "--allow-empty")
         self.write(".py", 1, 2)
