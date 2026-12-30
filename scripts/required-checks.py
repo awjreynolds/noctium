@@ -135,6 +135,12 @@ def guide(root):
     return outcome
 
 
+def sdk_packages(root, base):
+    """Return whether the npm packages of the SDK are here and the change since the base touches sdk/."""
+    return bool(base) and (root / quick_commands.PACKAGES).is_dir() and git(
+        root, "diff", "--quiet", base, "HEAD", "--", "sdk").returncode == 1
+
+
 def quick(root, base):
     """Return the work of the jobs quick* that this computer can do and no other job here does."""
     commands, other = quick_commands.read(root, base)
@@ -146,10 +152,11 @@ def quick(root, base):
         work.append(lambda: run_git(root, "diff", "--check", base, "HEAD"))
     if (root / GUIDE).is_file():
         work.append(lambda: guide(root))
+    packages = sdk_packages(root, base)
     for command in commands:
         if quick_commands.file_of(command) in marked:
             continue
-        chosen, left = quick_commands.choose(command)
+        chosen, left = quick_commands.choose(command, packages)
         if left:
             work.append(lambda left=left: ("LEFT OUT", left, ""))
         if chosen:
