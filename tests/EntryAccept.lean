@@ -96,35 +96,52 @@ example (field : ctx.modulus = Field.modulus) :
 
 def mapGate := gate [.readMap "rows" "row" .bool .bool (.ref "wish")] [none]
 
-/--
-error: accept_entry has no rule for the effect 'readMap':
-  Effect.readMap "rows" "row" Ty.bool Ty.bool (Expr.ref "wish")
--/
-#guard_msgs (whitespace := lax) in
-example (field : ctx.modulus = Field.modulus) :
+example (field : ctx.modulus = Field.modulus)
+    (stored : state.maps.lookup "rows" = some [(.bool true, .bool false)]) :
     ∃ result, mapGate.run ctx [("wish", .bool true)] state = .ok result := by
   accept_entry
 
 def writeWhen := gate [.writeCell "ready" .bool (.ref "wish")] [some (.ref "wish")]
 
-/--
-error: accept_entry has no rule for the effect 'writeCell' under a 'when' condition:
-  Effect.writeCell "ready" Ty.bool (Expr.ref "wish")
--/
-#guard_msgs (whitespace := lax) in
-example (field : ctx.modulus = Field.modulus) :
+example (field : ctx.modulus = Field.modulus)
+    (ready : state.cells.lookup "ready" = some (.bool false)) :
     ∃ result, writeWhen.run ctx [("wish", .bool true)] state = .ok result := by
   accept_entry
 
-def compares := gate [.require (.ult (.uint 5 1) (.uint 5 2))] [none]
+def compares := gate [.require (.boolAnd (.ult (.uint 5 1) (.uint 5 2))
+  (.eq (.uint 5 3) (.uint 5 3)))] [none]
 
-/--
-error: accept_entry has no rule for the expression 'ult' in
-  (Expr.uint 5 1).ult (Expr.uint 5 2)
--/
-#guard_msgs (whitespace := lax) in
 example (field : ctx.modulus = Field.modulus) :
     ∃ result, compares.run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
+def computed := gate [
+  .require (.eq (.cast .native (.cast (.uint 7) (.usub (.uadd (.uint 2 1) (.uint 3 2))
+    (.umul (.uint 1 1) (.uint 1 1))))) (.native 2)),
+  .require (.letE "test" (.eq (.bool true) (.bool true))
+    (.assertE (.ref "test") (.copyValue (.select (.ref "test") (.bool true) (.bool false))))),
+  .require (.eq (.cast (.uint 5) (.sub (.mul (.add (.native 1) (.native 1)) (.native 2))
+    (.native 1))) (.uint 5 3))] []
+
+example (field : ctx.modulus = Field.modulus) :
+    ∃ result, computed.run ctx [("wish", .bool true)] state = .ok result := by
+  have nonzero : (ctx.modulus == 0) = false := by rw [field]; decide
+  accept_entry
+
+def mapWrites := gate [.readMember "rows" "seen" .bool .bool (.ref "wish"),
+  .requireAbsent "rows" .bool (.ref "wish"),
+  .writeMap "rows" .bool .bool (.ref "wish") (.bool true)] [none, none, some (.bool true)]
+
+example (field : ctx.modulus = Field.modulus) (empty : state.maps.lookup "rows" = some []) :
+    ∃ result, mapWrites.run ctx [("wish", .bool true)] state = .ok result := by
+  accept_entry
+
+def conditionalMap := gate [.readMap "rows" "seen" .bool .bool (.ref "wish"),
+  .require (.ref "seen")] [some (.bool true), some (.bool true)]
+
+example (field : ctx.modulus = Field.modulus)
+    (stored : state.maps.lookup "rows" = some [(.bool true, .bool true)]) :
+    ∃ result, conditionalMap.run ctx [("wish", .bool true)] state = .ok result := by
   accept_entry
 
 /--
