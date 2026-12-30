@@ -16,8 +16,8 @@ REFRESH = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 
 def assignments(groups, graph):
     paths = [path for names in groups.values() for path in names]
-    if len(paths) != 1426 or len(set(paths)) != len(paths):
-        raise ValueError("expected 1426 distinct KEEP entries")
+    if len(paths) != 1420 or len(set(paths)) != len(paths):
+        raise ValueError("expected 1420 distinct KEEP entries")
     owners = {path: name for name, step in graph.items() for path in step["outputs"] if name != "R16-pending"}
     owners.update(dict.fromkeys(graph.get("R12", {}).get("prepare", []), "R12"))
     for path in groups["port"]:
