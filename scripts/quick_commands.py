@@ -42,6 +42,7 @@ NEEDS = {
     "tests/test_partial_observer.py": "node",
     "tests/test_proof_source_closure.py": "lean",
     "tests/test_run_c_programs.py": "cc",
+    "tests/test_run_compact_comparisons.py": "node",
     "tests/test_runtime_suites.py": "cargo",
 }
 PART = {"tests/test_replay_native_220.py": "CommittedArtifacts"}
