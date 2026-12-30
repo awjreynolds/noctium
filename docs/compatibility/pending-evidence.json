@@ -7,9 +7,9 @@
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
     "docs/agents/human-decisions.md": "627931d04be8a0fdfc6c8faedefd3d2dcb138712b28e956a0bcf41a7e0f40463",
-    "docs/agents/implementer.md": "579739fea8d3d2de09663caa0889edc1b4656c34f2adeba1a86e734e2346aecc",
-    "docs/agents/issue-tracker.md": "51b855ed5031209f0b13a93db0b038c5b45c046eb0b685e9159d4aaa066326e3",
-    "docs/agents/orchestrator.md": "f8f6f29b9cef10c2556c7aad8ae58995f5eabe7a5244ee575fb73689022e84b0",
+    "docs/agents/implementer.md": "8c7cd3128ac54f4997fe8b47659a5afae2925d63e01b5ee0e6cd5cfa60c47306",
+    "docs/agents/issue-tracker.md": "0b060aec0c1cef88a36daa36d6a10d18b69b6f7d661cee6b5f5d3343ab18ba55",
+    "docs/agents/orchestrator.md": "42128316a7f1506ce6484dd69b3556dfdbcd4a6196dd355d67f732daa1605c94",
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
@@ -893,7 +893,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "dcf1b8116863c325ebb095eeb2e41fdc680bed79306c32354c0bad4e098a3545"
+      "digest": "fa05416edba981109054bb72927cef243df97239ad268da5e7a31e7b8dd9303e"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -3245,7 +3245,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "2011123f9aa0e3d81ea35d7e866540aca43946243565baea3baa3de21aa54d62"
+      "digest": "d2c4bdd43d3bea446be7d11e5d9847566dbb7e9744846dd77d17ca6283b39ed4"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
