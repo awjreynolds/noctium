@@ -4,12 +4,14 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = Path(os.environ.get('STOP_CHECK_SCRIPT', str(ROOT / 'scripts/check-emergency-stop.py')))
 CLAIM = 'examples/EitherKey/CLAIM.md'
 SOURCE = 'proofs/EitherKeySource.lean'
+RULES = 'proofs/EitherKeyRules.lean'
 SOURCE_LINE = hashlib.sha256((ROOT / SOURCE).read_bytes()).hexdigest() + '  ' + SOURCE
 ONLY = 'EitherKeySourceCheats.only_a_breaks_accepts: [propext, Classical.choice, Quot.sound]'
 REPEAT = 'EitherKeySourceCheats.repeat_breaks_accepts: [propext, Classical.choice, Quot.sound]'
@@ -24,7 +26,7 @@ class EmergencyStop(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        for name in (CLAIM, SOURCE, 'proofs/EitherKeyBytesFront.lean', 'proofs/EitherKeyBytesBack.lean'):
+        for name in (CLAIM, SOURCE, RULES, 'proofs/EitherKeyBytesFront.lean', 'proofs/EitherKeyBytesBack.lean'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
@@ -83,6 +85,29 @@ class EmergencyStop(unittest.TestCase):
         path = self.root / CLAIM
         path.write_text(path.read_text().replace('Either code is enough.', 'Only one code is enough.'))
         self.expect(self.run_check(), 1, 'accepted rule file changed')
+
+    def test_weaker_formal_rule(self):
+        path = self.root / RULES
+        text = path.read_text()
+        weaker = text.replace("s.stopped = false ∧ (H code = s.A ∨ H code = s.B)", "True", 1)
+        self.assertNotEqual(text, weaker)
+        path.write_text(weaker)
+        self.expect(self.run_check(), 1, 'accepted rule file changed from reviewed base: ' + RULES)
+
+    def test_lines_that_a_real_run_adds(self):
+        proof = 'PASS EitherKeyLeak, published digest: 49 fields, skipped [0, 9], k=13, two verified proofs equal Lean, codes differ first at field (29, \'30\', \'0\')'
+        nanoda = 'nanoda accepts EitherKeyProof.rules: 13709 declarations, 176891876 bytes, 40 s, peak 5.86 GB'
+        self.expect(self.run_check(LINES + (nanoda, proof)), 0, 'public-read leak refusal: passed')
+        self.expect(self.run_check((*LINES[:3], *LINES[4:], proof)), 1, 'public-read leak refusal: did not run')
+
+    def test_source_theorem_of_other_bytes(self):
+        self.expect(self.run_check(('0' * 64 + '  ' + SOURCE, *LINES[1:])), 1, 'source theorem: did not run')
+
+    def test_timeout_stops_the_children(self):
+        late = self.root / 'late'
+        self.expect(self.run_check(script=f'(sleep 1; touch {late}) & wait\n', timeout=.2), 1, 'replay timed out')
+        time.sleep(1.2)
+        self.assertFalse(late.exists())
 
     def test_swapped_reason(self):
         self.expect(self.run_check((SOURCE_LINE, REPEAT, ONLY, LEAK, CIRCUIT, KERNEL)), 1, 'source refusal reasons exchanged')

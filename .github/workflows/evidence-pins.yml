@@ -24,3 +24,5 @@ jobs:
         run: |
           [ "$GITHUB_EVENT_NAME" != pull_request ] || set -- --base HEAD^1
           python3 -B scripts/pending_evidence.py "$@"
+      - name: Compare the rules of the emergency stop with the reviewed commit
+        run: python3 -B tests/test_emergency_stop.py

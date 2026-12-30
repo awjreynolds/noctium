@@ -13,6 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BASE = '5198e1145ab1786c31904602eef34ce241aa79db'
 CLAIM = 'examples/EitherKey/CLAIM.md'
+RULES = 'proofs/EitherKeyRules.lean'
 SOURCE = 'proofs/EitherKeySource.lean'
 PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem')
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
@@ -23,11 +24,11 @@ def digest(contents):
 
 
 def accepted(root):
-    raw = (root / CLAIM).read_bytes()
-    original = subprocess.check_output(['git', '-C', str(root), 'show', f'{BASE}:{CLAIM}'], stderr=subprocess.STDOUT)
-    if raw != original:
-        raise ValueError('accepted rule file changed from reviewed base')
-    match = re.search(r'SHA-256 ([0-9a-f]{64})', raw.decode())
+    for name in (CLAIM, RULES):
+        original = subprocess.check_output(['git', '-C', str(root), 'show', f'{BASE}:{name}'], stderr=subprocess.STDOUT)
+        if (root / name).read_bytes() != original:
+            raise ValueError(f'accepted rule file changed from reviewed base: {name}')
+    match = re.search(r'SHA-256 ([0-9a-f]{64})', (root / CLAIM).read_text())
     if not match:
         raise ValueError('accepted circuit digest missing from claim')
     return match[1]
@@ -83,10 +84,10 @@ def axiom_marker(text, name):
 
 
 def exact_reason(log, key, reason):
-    lines = [line.strip() for line in log.splitlines() if key in line]
+    lines = [line.strip() for line in log.splitlines() if line.strip().startswith(key)]
     if not lines:
         return 'did not run'
-    if len(lines) != 1 or not lines[0].endswith(reason):
+    if lines != [reason]:
         return 'failed: ' + lines[0]
     return 'passed'
 
