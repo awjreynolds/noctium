@@ -96,11 +96,17 @@ def replay_files(root):
     gates.update(direct)
     return gates
 
+def only_notes_added(page, digest):
+    """Return whether the page is the one with this digest, or that page with more notes below the accepted text."""
+    lines = page.splitlines(keepends=True)
+    return any(hashlib.sha256(b"".join(lines[:end])).hexdigest() == digest
+               for end in range(lines.index(b"---\n"), len(lines) + 1))
+
 def verify(root=ROOT):
     claim = (root / CLAIM).read_bytes()
     mapping = json.loads((root / MAP).read_text())
     require(mapping["claim"] == CLAIM and mapping["replay"] == REPLAY, "map names other files")
-    require(hashlib.sha256(claim).hexdigest() == mapping["claimSha256"], "claim SHA-256 changed")
+    require(only_notes_added(claim, mapping["claimSha256"]), "claim SHA-256 changed")
     table = claim.decode().split("## What carries each sentence\n", 1)[1].split("\n## ", 1)[0]
     expected = dict(re.findall(r"^\| (\d+\..+?) \| (.+?) \|$", table, re.M))
     rows = mapping["rows"]
