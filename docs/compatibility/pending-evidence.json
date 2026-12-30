@@ -1,5 +1,4 @@
 {
-  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -86,7 +85,7 @@
     "docs/development/historical-composition-artifact-rebuild.md": "485362ab469a4165ffe69d66bb52751c043bea24ec6a7ef80e034f9a9adf2805",
     "docs/development/host-conformance.md": "6c3bfa78e51ec4628e598600099517b827c482f783b6baca02320963a1c6ecb1",
     "docs/development/iteration.md": "7878015dade1c9d5ecc46f58cb4339e6b19ae1a5d82c479e61108c89d6b49add",
-    "docs/development/jubjub-scalar-boundary.md": "e5b660756d6ab17a2859d20c4141ff84b2fe1acda18d480d9b37d8255260ef22",
+    "docs/development/jubjub-scalar-boundary.md": "8cdb12348580c888173253e152a3eb0efec04895b0a6dca945c75fe1486cefc1",
     "docs/development/jubjub-scalar-serialize-probe.md": "b6d95496ad3e82de3004968d5c52e2e549724263d00239664568b9a48287d459",
     "docs/development/jubjub-storage.md": "3f85118a3c7557fe26f0fcbcd1694c7507bdbefcd96dd40fd5b42cd43d04b089",
     "docs/development/layout-migration.md": "9bffd0d8391d5b6dda6a8e8be9a84299202fddd0313998df271754fdd93826b3",
@@ -105,7 +104,7 @@
     "docs/development/named-helpers.md": "9373113f254877265648142c6305d462b3e1afc2524ed6c9b0d9576c85cb2c60",
     "docs/development/namespaces.md": "3e7099d8e0c9a811b8770b9a0c7fa1296115f54d92c0898c805c06be784488f0",
     "docs/development/native-assembler.md": "532dd3f5ab883d504559905df08da7edef913c77140cf75086197e932a8728fa",
-    "docs/development/native-client-abi.md": "0c431576dc0ee43f7771081cf6b1078d10fab11d7a28329a1b9ca85ef03f5cba",
+    "docs/development/native-client-abi.md": "07028ff6e0d37f8949746384528c56faaba8f4d00836f864dd78e5765e8f0e9d",
     "docs/development/native-client.md": "ff5278ff7bf7e9ec5c4c07db54fcc591cc7b856c7a9fff509135a412b755f0d9",
     "docs/development/native-copy.md": "8d0ce4e92e40e4dd59c30756ad466bf940742099a65924e584f31f341088deda",
     "docs/development/native-counter.md": "2678c01d85a4ceccefbf22c319a05ed5017ea83e670ec61c82568c873f5d5d02",
@@ -129,7 +128,7 @@
     "docs/development/packed-composite-returns.md": "4975c40fff6b7a70a4e73afb5a724a919c55b444a89c1892f2bae4b4a1971c6e",
     "docs/development/paused-hosts.md": "4c78222c622ae3272910d1cee9cb085299b41203e34e2d67a4cfa394e83345d8",
     "docs/development/pilot-operation-coverage.md": "aa09ee119b26ef81ee2cc5c01f3be96139afd76bb60febc4d63bb0d253793fd5",
-    "docs/development/portable-artifacts.md": "d561cec59bc59dcc176fc3d5f438ee2a87eee19793fdcdddd231a2c74404ef48",
+    "docs/development/portable-artifacts.md": "6884306a2b85e9e0a180d12ed79236dd939594402eaa7e117f7d1cb76764cb9a",
     "docs/development/preview-preflight-2026-11-16.json": "0f69ba5bdb9e663cedfe4f25e1ee32bb7d74a5cece45a862892a6eb6cc714ed8",
     "docs/development/private-claim-deployment-audit.md": "370913c3544d8c4daead5bed3fbfe2ee3c3d09ca1697b8199de2f82d8237f0ec",
     "docs/development/private-claim-hosts.md": "6e5d904108804fd53c7a40ce36350338056faeaeff8184007038220a7a0a584c",
@@ -146,7 +145,7 @@
     "docs/development/release-manifest.md": "765e20a1aa2d21ef019636ad765d0c939d59eb863f22d3bb95118c22b01096e8",
     "docs/development/scalar-cell-transcript.md": "fbe50b43fdbd69da3694aeaa741eb846143648181f11e57f12faaf354c7117c3",
     "docs/development/scalar-from-bytes.md": "eca3afce510345e9078f8a06505db3c741ca01a88d0a97b5d545c871ac90ed2b",
-    "docs/development/scalar-serialization.md": "3d6f5a6b20fa1851caeea34fc31b90a4fefd661c7f3879ec38471cb6c308cc74",
+    "docs/development/scalar-serialization.md": "cccee034e1b234342cffc38fd8a0f51e78e9e5533929f3a62c3920e92056232e",
     "docs/development/sdk-clean-build.md": "fbf42928a4ed77fbf587ee27ef168cc62df5b985adbdcfbd57d17d9c94222719",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
     "docs/development/sdk-linux-key.md": "f35ca878c8ff65193846f6997d80a67cdc78c63cb4e642558e584cb60d383c13",
@@ -176,7 +175,7 @@
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
-    "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
+    "docs/guide/first.md": "bdb159baaaeb5da44db2ee1a031eb8127dc7725eaa28d9b8ad26ba87081f3298",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
@@ -185,7 +184,7 @@
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
     "docs/guide/proof.md": "4c2898dd92569c7cbc81cd30491c0661411a953abf094c84a5e876d9b24e69cf",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
-    "docs/guide/testing.md": "a5723a4096d71a8c3e99131697e8269a086c269924745653684062f6bceadbe4",
+    "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
@@ -789,7 +788,7 @@
     "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
-    "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
+    "tests/project-dishonest.json": "9b307bf43193c95f591da943740b04ac20a3c7ff73be6502d643622ccef9fef2",
     "tests/scalars/constraint-cases.json": "8689fd97abe317a5edffcea6782b496f633f9662b5e33fd1579fae36f35419eb",
     "tests/scalars/cse-cases.json": "e71562df129089a4b36955d6e1caac850db183e82ef809ca3aa85046f6548731",
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
@@ -2002,6 +2001,36 @@
       "step": "R6-i",
       "reason": "held source awaits reading",
       "digest": "3973fcc4c935380a25ebc77ff8ade673bbe14d803c71f9217bac1a1c4e7f86e7"
+    },
+    {
+      "record": "run:R1",
+      "step": "R1",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+    },
+    {
+      "record": "run:R1a",
+      "step": "R1a",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+    },
+    {
+      "record": "run:R2",
+      "step": "R2",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+    },
+    {
+      "record": "run:R7-b",
+      "step": "R7-b",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+    },
+    {
+      "record": "run:R7-c",
+      "step": "R7-c",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
+    },
+    {
+      "record": "run:R7-c2",
+      "step": "R7-c2",
+      "reason": "This delivery changes how the runtime encodes a call argument for the replay. The step did not run on it."
     },
     {
       "record": "runtime/examples/claim_deployment/mod.rs",
@@ -6343,8 +6372,8 @@
     {
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
-      "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "6723c946978b5d7e890bfc6f504f6bef04ab79e8a02ad8023746bd99b00d890f"
+      "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
+      "digest": "e54a725426e5c84b7f66ac2f1521eed7c5c41d26004c24f9c3d1395fdddbed95"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -7437,6 +7466,18 @@
       "step": "R6-e",
       "reason": "This delivery adds or changes the file. The step did not run on it.",
       "digest": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#docs/development/swift-private-witness-visibility-receipt.json@222e38df51ab",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "222e38df51ab00b48e3b7e094530040ef20898ceb22144d1f940e8d43a59a705"
+    },
+    {
+      "record": "pin:tests/test_list_source_pin_consumers.py#tests/compact/composed-receive-u64-endpoint.mjs@dcd145923c82",
+      "step": "R16-quick",
+      "reason": "The program of R16-quick is new and has not run as an evidence step. Run it before renewing this pin.",
+      "digest": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf"
     }
   ]
 }

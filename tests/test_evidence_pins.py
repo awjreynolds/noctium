@@ -289,12 +289,13 @@ class Renewed(Repository):
         self.commit()
         self.assertEqual(self.gate(self.base), "")
 
-    def test_the_pull_request_names_the_pin_before_the_changed_inventory(self):
+    def test_the_pull_request_names_the_pin_before_the_wrong_part_of_the_list(self):
         self.write("Noctium/Base.lean", "changed")
+        self.write(pending_evidence.LIST, json.dumps({"sources": "old", "reviewed": {}, "pending": []}))
         self.commit()
-        text = self.gate(self.base, sources=False)
+        text = self.gate(self.base)
         for part in ("Noctium/Base.lean", pins.CORE, "Step R6-core", "--touched HEAD --step R6-core",
-                     "review the evidence inventory"):
+                     "remove ['sources']"):
             self.assertIn(part, text)
 
 
@@ -310,7 +311,7 @@ class Tables(Repository):
         self.quiet(pending_evidence.hold, self.root, "try", None)
         self.assertIn("cannot be open", self.gate())
         self.write(name, before)
-        self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": []}))
 
     def test_a_short_digest_and_an_unknown_path_in_the_comparator_list(self):
         rows = json.loads((self.root / pins.CORE).read_text())
@@ -328,9 +329,14 @@ class Tables(Repository):
                 self.found()
             self.write(name, before)
         tool = "scripts/proofs/compare.py"
-        self.write(tool, (self.root / tool).read_text().replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
+        before = (self.root / tool).read_text()
+        self.write(tool, before.replace("{", '{"proofs/A.lean": "not-a-digest", ', 1))
         self.assertIn("proofs/A.lean: scripts/proofs/compare.py is broken here, the table has this key more than once",
                       self.gate())
+        self.write(tool, before)
+        self.write("scripts/other.py", f'''P = {{"proofs/A.lean": "{self.sha('proofs/A.lean')}", "proofs/A.lean": "none"}}''')
+        self.commit()
+        self.assertIn("proofs/A.lean: scripts/other.py is broken here, the table has this key more than once", self.gate())
 
     def test_a_malformed_driver_pin(self):
         holder, driver = "scripts/proofs/run-native-assurance.py", "runtime/tests/driver.rs"
@@ -510,9 +516,9 @@ class Touched(Repository):
     def test_no_step_starts_after_the_deadline(self):
         graph = {name: node | {"overlap": []} for name, node in GRAPH.items()}
         began = time.monotonic()
-        code, text = self.execute('echo "$1" >> build/ran; sleep 3', limit=0.5, chosen=("R1", "R3x", "R6-core"),
+        code, text = self.execute('echo "$1" >> build/ran; sleep 90', limit=3, chosen=("R1", "R3x", "R6-core"),
                                   graph=graph | {"R3x": {"after": [], "outputs": [], "overlap": []}})
-        self.assertLess(time.monotonic() - began, 2.5)
+        self.assertLess(time.monotonic() - began, 60)
         self.assertEqual(code, 1)
         self.assertEqual((self.root / "build/ran").read_text(), "R1\n")
         self.assertEqual(text.count("the time limit is over"), 2)

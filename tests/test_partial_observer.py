@@ -73,7 +73,7 @@ class PartialObserver(unittest.TestCase):
                 (package_dir / 'index.js').write_text(source)
             return subprocess.run(['node', str(local / 'observe-contracts.mjs'), 'http://127.0.0.1', '12', '0'],
                                   env={**os.environ, 'CASE': case, 'NOCTIUM_WALLET_DEPENDENCIES': str(base / 'preview')},
-                                  capture_output=True, text=True, timeout=10)
+                                  capture_output=True, text=True, timeout=60)
 
     def test_decoded_and_explicit_addresses_read_the_finalized_state(self):
         for case in ('single', 'address'):

@@ -60,7 +60,7 @@ LONE = "{self.sha('proofs/B.lean')}"
         self.write(pins.CORE, json.dumps({name: self.sha(name) for name in ("Noctium/Base.lean", "Noctium/Core.lean")}))
         self.write(pins.INPUTS, json.dumps(
             [["R3", "proofs/A.lean", self.sha("proofs/A.lean"), "scripts/proofs/compare.py"]]))
-        self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
+        self.write(pending_evidence.LIST, json.dumps({"reviewed": {}, "pending": []}))
         self.write("scripts/evidence-keep.json", json.dumps({"port": ["out/fixture.json"]}))
         self.write("scripts/proofs/unchecked-assumptions.json", "{ }")
         self.write(pins.EMISSIONS, json.dumps({"case": {"source": "proofs/Case.lean", "pins": {"emitted": {
@@ -90,10 +90,9 @@ LONE = "{self.sha('proofs/B.lean')}"
     def wrong(self, **options):
         return {(pin.step, pin.holder, pin.path) for pin in self.found(**options)}
 
-    def gate(self, base=None, sources=True):
+    def gate(self, base=None):
         """Run the check of the pull request on this small repository, without its other inventories."""
-        with patch.object(pending_evidence, "source_digest", return_value="same" if sources else "other"), \
-                patch.object(pending_evidence, "records", side_effect=StopIteration):
+        with patch.object(pending_evidence, "records", side_effect=StopIteration):
             try:
                 pending_evidence.check(self.root, base)
             except StopIteration:

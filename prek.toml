@@ -1,0 +1,13 @@
+minimum_prek_version = "0.6.2"
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "short-checks"
+name = "Fast part of the pull request checks"
+language = "system"
+entry = "bash -c 'source scripts/noctium-dev-env.sh && exec python3 -B scripts/rehearse-quick.py'"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]

@@ -14,7 +14,7 @@ TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_tar
 HOST = TARGET / "debug/noctium-replay"
 CONSTRAINTS = {"assert", "constrain_bits", "constrain_eq", "constrain_to_boolean"}
 SUITES = ["examples/SharedPrice", "examples/Token", "tests/DishonestProver",
-          "tests/ReplayCollections", "tests/ReplayPrivate"]
+          "tests/ReplayArguments", "tests/ReplayCollections", "tests/ReplayPrivate"]
 IMPLIED = ROOT / "tests/project-dishonest.json"
 
 
@@ -150,6 +150,103 @@ def owned(directory):
     print("PASS an unpublished membership flag is caught together with its value")
 
 
+def planted(bundle, calls, change):
+    metadata = json.loads((bundle / "noctium.json").read_text())
+    [entry] = metadata["contracts"][0]["entrypoints"]
+    path = bundle / entry["nativeCircuitFile"]
+    original = path.read_text()
+    circuit = json.loads(original)
+    record(bundle, metadata, entry, change(circuit) or circuit)
+    code, report = replay(bundle, calls)
+    record(bundle, metadata, entry, json.loads(original))
+    return code, [line.strip() for line in report.splitlines() if line.startswith("    FAIL ")], report
+
+
+def untie(chunk):
+    def change(circuit):
+        wire = f"%input_sender_call_chunk_{chunk}"
+        rows = [step for step in circuit["instructions"]
+                if step["op"] == "test_eq" and wire in (step["a"], step["b"])]
+        assert len(rows) == 1, rows
+        rows[0]["a"] = rows[0]["b"] = wire
+    return change
+
+
+def arguments(directory):
+    work = Path(directory) / "Arguments"
+    work.mkdir()
+    bundle, calls = capture("tests/ReplayArguments", work)
+    code, faults, report = planted(bundle, calls, lambda circuit: None)
+    assert code == 0 and not faults and "NOT CHANGED" not in report, report
+    [call] = json.loads(calls)
+    kept = summary(bundle, [call])["notRefused"]["another call that the source accepts"]
+    single = {"empty", "only"}
+    shared = {name for name in call["inputs"] if name not in {"secret", "sender"} | single}
+    assert {name for name in shared if kept.get(name, {}).get("alone")} == shared, kept
+    assert "sender" not in kept and "secret" not in kept, kept
+    assert set(summary(bundle, [call])["notRefused"]["only one possible value, nothing to change"]) == single
+    print("PASS each shared private argument reaches the wires of the circuit")
+    fault = "FAIL changed sender: accepted, but the source refuses it"
+    for chunk in (0, 1):
+        code, faults, report = planted(bundle, calls, untie(chunk))
+        assert code == 1 and fault in faults, report
+    print("PASS a sender chunk without its tie to the hash is caught")
+    rename = lambda circuit: json.loads(json.dumps(circuit).replace("%input_secret_byte_", "%input_lost_byte_"))
+    code, faults, report = planted(bundle, calls, rename)
+    wires = {f"FAIL changed lost_byte_{index}: no value of the source owns this wire" for index in range(32)}
+    assert code == 1 and report.endswith("\n33 replay faults\n"), report
+    assert set(faults) == wires | {"FAIL changed secret: no wire of the circuit carries it"}, report
+    print("PASS a private value without a wire is a fault and is never reported as accepted")
+    for name in call["inputs"]:
+        fewer = dict(call, changes=[change for change in call["changes"] if name not in change["names"]])
+        _, faults, _ = planted(bundle, json.dumps([fewer]), lambda circuit: None)
+        expected = [] if name in single else [f"FAIL changed {name}: no trial gave its wires another valid value"]
+        assert faults == expected, (name, faults)
+    print("PASS a private value that no trial changes is a fault")
+
+
+POINTS = [("0", "1"), ("28336281903124990867587793011069573392383982287722241916350956173377953689573", "39385640392217313770878525135509063452020585410343666726093009378539878503883")]
+KINDS = {
+    "point": [{"kind": "jubjubPoint", "x": x, "y": y} for x, y in POINTS],
+    "scalar": [{"kind": "jubjubScalar", "value": value} for value in ("1", "2")],
+    "base": [{"kind": "foreign", "type": "Secp256k1Base", "bytes": [value] + [0] * 31} for value in (9, 10)],
+    "text": [{"kind": "opaqueString", "value": value} for value in ("one", "two")],
+    "blob": [{"kind": "opaqueBytes", "values": value} for value in ([1, 2], [1, 3])],
+}
+
+
+def kinds(directory):
+    bundle = Path(directory) / "Kinds"
+    result = run(CLI, "compile", ROOT / "tests/ReplayKinds/Contract.lean", "--output", bundle)
+    assert result.returncode == 0, result.stderr
+    empty = {"kind": "bytes", "values": []}
+    given = {name: values[0] for name, values in KINDS.items()} | {"empty": empty, "only": "0"}
+    result = dict(before={"stored": False}, after={"stored": True}, outputs={}, refused=False)
+
+    def change(name, value):
+        return dict(result, names=[name], state=None, inputs=given | {name: value})
+
+    changes = [change(name, values[1]) for name, values in KINDS.items()]
+    call = dict(result, operation="store", inputs=given)
+    kept = summary(bundle, [dict(call, changes=changes)])["notRefused"]
+    assert kept["another call that the source accepts"].keys() == KINDS.keys(), kept
+    assert kept["tried only with valid values of its type"].keys() == KINDS.keys(), kept
+    assert kept["only one possible value, nothing to change"].keys() == {"empty", "only"}, kept
+    print("PASS every other kind of argument changes its wires, and the report names the limits")
+    for name in KINDS:
+        fewer = [row for row in changes if row["names"] != [name]]
+        code, report = replay(bundle, json.dumps([dict(call, changes=fewer)]))
+        assert code == 1 and f"FAIL changed {name}: no trial gave its wires another valid value" in report, report
+    invalid = [("point", dict(KINDS["point"][0], y="2")), ("scalar", dict(KINDS["scalar"][0], value="01")),
+               ("base", dict(KINDS["base"][0], bytes=[255] * 32)), ("text", {"kind": "text", "value": "two"}),
+               ("blob", {"kind": "opaqueBytes", "values": [256]}), ("empty", {"kind": "bytes", "values": [0]}),
+               ("only", "1")]
+    for name, value in invalid:
+        code, report = replay(bundle, json.dumps([dict(call, changes=[*changes, change(name, value)])]))
+        assert code == 1 and f"changed values: invalid input '{name}'" in report, (name, report)
+    print("PASS an unchanged or invalid value of every other kind ends red")
+
+
 def main():
     implied = json.loads(IMPLIED.read_text())
     scratch = ROOT / "build/experiments"
@@ -159,15 +256,19 @@ def main():
     with TemporaryDirectory(dir=scratch) as directory:
         if selected is None or "examples/Owned" in selected:
             owned(directory)
+        if selected is None or "tests/ReplayArguments" in selected:
+            arguments(directory)
+        if selected is None:
+            kinds(directory)
         for suite in SUITES if selected is None else selected - {"examples/Owned"}:
             rows = sweep(suite, directory)
             caught = [name for name, faults in rows if faults]
             print(f"{suite}: {len(caught)} of {len(rows)} removed constraints caught")
             for name, faults in rows:
-                reason = faults[0] if faults else implied[suite].get(name, "NOT CAUGHT")
+                reason = faults[0] if faults else implied.get(suite, {}).get(name, "NOT CAUGHT")
                 print(f"  {name}: {reason}")
             missed = {name for name, faults in rows if not faults}
-            wrong += [(suite, name) for name in missed ^ implied[suite].keys()]
+            wrong += [(suite, name) for name in missed ^ implied.get(suite, {}).keys()]
     assert not wrong, wrong
 
 
