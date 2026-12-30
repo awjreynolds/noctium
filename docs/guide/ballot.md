@@ -36,9 +36,9 @@ One voter can prevent a result forever. A missing vote stops the tally with `mis
 
 ## What nobody has shown
 
-- No proof about this contract exists. Only tests check it.
-- It never ran on a real ledger. No real proof was made, and no real block arrived at the deadline.
-- The [check that compares a circuit with its contract](../compatibility/whole-call-entries.md) refuses `vote` and `tally`. It does not cover block time.
+- No proof covers a vote or the count. Only tests check them. One [theorem](../../proofs/CellFirstStates.lean), `ballot`, says what the constructor accepts and stores.
+- It never ran on a real ledger. No zero-knowledge proof was made, and no real block arrived at the deadline.
+- The [check that compares a circuit with its contract](../compatibility/whole-call-entries.md) refuses `vote` and `tally`. It covers neither block time nor the joined bytes that they hash.
 - One voter can stop the count for ever, as described above. No rule in the contract repairs this.
 
 ## More voters
