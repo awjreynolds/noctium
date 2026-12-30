@@ -1,6 +1,7 @@
 /**
  * Report every name in a JavaScript or TypeScript file that nothing in the file, the language or
- * its host defines. Such a line stops with a ReferenceError when it runs.
+ * its host defines, and every import of a name that its file does not export. Such a line stops
+ * the program when it runs.
  *
  * usage: node scripts/check-unbound-names.mjs [CHECKOUT]
  * It needs `npm ci --prefix sdk/typescript --ignore-scripts`. FRAGMENTS names the files whose text
@@ -28,6 +29,7 @@ const BROWSER_FILES = ['sdk/web/', 'runtime/web/', ...Object.keys(FRAGMENTS),
 const BROWSER_NAMES = new Set(['close', 'document', 'IDBDatabase', 'IDBObjectStore', 'IDBRequest',
   'IDBTransactionMode', 'indexedDB', 'location', 'postMessage', 'Worker', 'WorkerGlobalScope']);
 const UNBOUND = new Set([2304, 2503, 2552, 2584, 2592, 2593, 2868, 18004]);
+const NOT_EXPORTED = new Set([2305, 2459, 2614, 2724]);
 const EXTENSIONS = ['js', 'cjs', 'mjs', 'ts', 'cts', 'mts', 'jsx', 'tsx'];
 
 function sourceFiles() {
@@ -76,10 +78,12 @@ function faults(program, name) {
   const found = [];
   for (const row of program.getSemanticDiagnostics(source)) {
     const word = source.text.slice(row.start, row.start + row.length);
-    if (row.start < start || !UNBOUND.has(row.code)) continue;
+    const missing = NOT_EXPORTED.has(row.code);
+    if (row.start < start || !(missing || UNBOUND.has(row.code))) continue;
     if (browser && BROWSER_NAMES.has(word)) continue;
     const line = source.getLineAndCharacterOfPosition(row.start).line - firstLine + 1;
-    found.push(`${name}:${line}: nothing defines ${word}`);
+    found.push(missing ? `${name}:${line}: no such export: ${word}`
+      : `${name}:${line}: nothing defines ${word}`);
   }
   if (program.getSyntacticDiagnostics(source).some(row => row.code < 2000))
     found.push(`${name}: the file cannot be parsed, so its names are not checked`);
