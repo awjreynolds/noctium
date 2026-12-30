@@ -123,7 +123,7 @@
 "authored hashToCurveFab( <ident> , <ident> , [ <nlexpr*> ] )": [183, 0, "d8fc3f69909419bd8188abf1fb0dcad15febb9915aee22e81f1d420c139423a5"],
 "core hashToCurveValue( <nlexpr> )": [44, 0, "9a3d524bef8a2a0ee282cdd9710c6ac37016525c587e06eb3714070daba3a0bf"],
 "authored hashToCurveValue( <nlexpr> )": [42, 11, "8e800e8b0f332c14fa0e38779eae3039d505f1fe42bf197238552ee724f5d0f7"],
-"core if <nlexpr> then <nlexpr> else <nlexpr>": [464, 0, "2cc828c92f79994231b06c958c3d612e722eba5c88788975b03d4dbaa1f0e4c5"],
+"core if <nlexpr> then <nlexpr> else <nlexpr>": [464, 0, "d42de7861b0f165971dc2dc51a97af709a41beb32c72a4c4b1b020e5dbf35dae"],
 "authored if <nlexpr> then <nlexpr> else <nlexpr>": [464, 85, "3e102e79a3360903591acf27b356aae6f385f514700052e22d82ad73394d30af"],
 "core inv( <nlexpr> )": [44, 3, "fead558aaa84502da826dea6ddb479db5733fbcbd72ff6368cd3d781bb424c1b"],
 "authored inv( <nlexpr> )": [42, 0, "607b69737215a33406e52b01efbff56e2820c78fd7dc13ccec6585e84d5f7a06"],

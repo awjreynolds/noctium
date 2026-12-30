@@ -198,6 +198,7 @@ private def sourceAssertion? (stx : Syntax) : CommandElabM (Option Json) := do
     | `(nlexpr| assert($_:nlexpr, $message:str, $_:nlexpr)) => some message
     | _ => none
   let some message := message? | return none
+  checkRefusalName message
   let pos := (← getFileMap).toPosition (stx.getPos?.getD 0)
   let span := Json.mkObj [("file", toJson (← getFileName)), ("line", toJson pos.line),
     ("column", toJson (pos.column + 1))]
