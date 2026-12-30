@@ -178,7 +178,7 @@ and replay result in the test output. The report command stops without writing a
 ## What is in this directory
 
 - `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
-- `SharedPrice/`, `Token/`, `Owned/`, [`Escrow/`](Escrow/README.md), `DoubleBooking/`: projects with tests
+- `SharedPrice/`, `Token/`, `Owned/`, [`Ballot/`](../docs/guide/ballot.md), [`Escrow/`](Escrow/README.md), `DoubleBooking/`: projects with tests
 - `AggregateSerialization/`, `DirectedDisclosure/`, `EligibilityEscrow/`, `NoctiumPrivateClaim/`, `PrivateClaim/`, `PrivateStateCounter/`: tests for the single file with the same name
 - `EitherKey/`: a stop that works once, with either of two codes. See [its rules](#the-rules-of-eitherkey)
 - `TwoPersonBlind/`: a contract that counts as released after two different codes. See [what we claim](TwoPersonBlind/CLAIM.md). `CellProof/`: the smallest contract of the [circuit proof](../docs/guide/proof.md)

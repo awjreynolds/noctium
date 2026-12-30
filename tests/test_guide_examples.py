@@ -176,6 +176,7 @@ class TokenGuide(unittest.TestCase):
                     "lean wallet"],
         "pairs": ["lean pair", "lean pair tests"],
         "owner": ["sh", "lean", "lean tests", "sh", "sh", "sh", "json", "sh"],
+        "ballot": ["lean ballot"],
         "allowance": ["lean allowance", "lean allowance tests"],
         "proof": ["lean import", "lean append", "sh", "lean token", "lean first state",
                   "lean lamp", "text", "lean lamp proof", "lean switch", "text", "lean switch state", "lean switch circuit",
@@ -278,7 +279,7 @@ class TokenGuide(unittest.TestCase):
                         self.assertTrue((guide / link).is_file(), link)
                 path = work / {"calls": "Registered.lean", "testing": "Tests.lean"}.get(name, "Contract.lean")
                 for index, (kind, body) in enumerate(fences):
-                    if kind in ("lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
+                    if kind in ("lean ballot", "lean deadline", "lean deadline tests", "lean allowance", "lean allowance tests",
                                 "lean pair", "lean pair tests", "lean wallet"):
                         continue
                     if name == "owner" and index >= 4:
@@ -488,7 +489,7 @@ class NewcomerMessages(unittest.TestCase):
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertIn("PASS unit reject zero", output)
+            self.assertIn("PASS unit reject early date", output)
             self.assertIn("PASS unit deadline", output)
             self.assertIn("PASS native constructor replay (1 refused)", output)
             self.assertIn("Deadline.claim compiled replay: 1 accepted, 1 refused", output)
@@ -560,7 +561,24 @@ class ReplayTime(unittest.TestCase):
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=scratch) as folder:
             project = Path(folder)
-            (project / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
+            (project / "Contract.lean").write_text("""import Noctium
+open scoped Noctium
+
+noctium_circuit tick where
+end
+
+noctium_contract Deadline where
+  sealed cell cutoff : UInt 64
+  constructor(second : UInt 64) where
+    initialize cutoff := second
+  end
+  entry claim uses tick where
+    read cutoff as limit
+    blockTimeAtOrAfter(limit) as due
+    assert due, "too early"
+  end
+end
+""")
             fields = json.loads((ROOT / "scripts/Brief.json").read_text())
             (project / "Brief.json").write_text(json.dumps(dict.fromkeys(fields, "Clock")))
             for second in (2**53 + 1, 2**64 - 1):
@@ -589,27 +607,27 @@ class ReplayTime(unittest.TestCase):
             return output
 
     def test_property_clocks(self):
-        self.clock_case("""  property "times" [101, 100] fun t => do
+        self.clock_case("""  property "times" [1893456001, 1893456000] fun t => do
     warp t
-    discard (call (← Deadline.deploy 100) Deadline.claim)""", "PASS compiled circuit replay (2 calls)")
-        self.clock_case("""  property "times" [some 100, none] fun t => do
+    discard (call (← Deadline.deploy 1893456000) Deadline.claim)""", "PASS compiled circuit replay (2 calls)")
+        self.clock_case("""  property "times" [some 1893456000, none] fun t => do
     if let some t := t then warp t
-    discard (call (← Deadline.deploy 100) Deadline.claim)""", "case 2: missing block time", False)
+    discard (call (← Deadline.deploy 1893456000) Deadline.claim)""", "case 2: missing block time", False)
 
     def test_sequence_clocks(self):
-        sequence = """  sequences "claims" (do warp 100; Deadline.deploy 100) {
+        sequence = """  sequences "claims" (do warp 1893456000; Deadline.deploy 1893456000) {
     seed := 1
     runs := 2
     depth := 2
     calls := [fun _ => Deadline.claim]
-    invariants := [("cutoff", fun s => Deadline.cutoff s == some 100)]
+    invariants := [("cutoff", fun s => Deadline.cutoff s == some 1893456000)]
   }"""
         self.clock_case(sequence, "4 accepted, 0 refused")
-        output = self.clock_case(sequence.replace("some 100", "some 101"), "shortened to 1 calls", False)
+        output = self.clock_case(sequence.replace("some 1893456000", "some 1893456001"), "shortened to 1 calls", False)
         self.assertIn("PASS compiled circuit replay (1 calls)", output)
 
     def test_the_replay_judges_the_setup_of_a_sequence(self):
-        def sequence(setup, cutoff=100):
+        def sequence(setup, cutoff=1893456000):
             return f"""  sequences "claims" (do {setup}) {{
     seed := 1
     runs := 1
@@ -618,12 +636,13 @@ class ReplayTime(unittest.TestCase):
     invariants := [("cutoff", fun s => Deadline.cutoff s == some {cutoff})]
   }}"""
 
-        refused = "warp 100; Deadline.refuseDeploy 0; Deadline.deploy 100"
+        refused = "warp 1893456000; Deadline.refuseDeploy 0; Deadline.deploy 1893456000"
         output = self.clock_case(sequence(refused), "PASS native constructor replay (1 refused)")
         self.assertIn("PASS compiled circuit replay (1 calls)", output)
-        early = 'warp 99; let s ← refuse (← Deadline.deploy 100) "too early" Deadline.claim; warp 100; return s'
+        early = ("warp 1893455999; let s ← refuse (← Deadline.deploy 1893456000) \"too early\" Deadline.claim; "
+                 "warp 1893456000; return s")
         self.clock_case(sequence(early), "Deadline.claim compiled replay: 1 accepted, 1 refused by the circuit")
-        output = self.clock_case(sequence(early, 101), "shortened to 1 calls", False)
+        output = self.clock_case(sequence(early, 1893456001), "shortened to 1 calls", False)
         self.assertIn("PASS compiled circuit replay (2 calls)", output)
 
     def test_changed_clock(self):
@@ -648,18 +667,18 @@ end
                         "another call that the source accepts", contract=contract)
 
     def test_second_constructor_assertion(self):
-        contract = DEADLINE_BLOCKS["lean deadline"].replace("    initialize", '    assert second < 50, "late"\n    initialize')
-        self.clock_case('  unit "upper bound" do\n    Deadline.refuseDeploy 60',
+        contract = DEADLINE_BLOCKS["lean deadline"]
+        self.clock_case('  unit "upper bound" do\n    Deadline.refuseDeploy 100000000000',
                         "PASS native constructor replay (1 refused)", contract=contract)
 
     def test_a_wrong_comparison_fails_at_the_deadline(self):
         body = """  unit "around the deadline" do
-    let s ← Deadline.deploy 100
-    warp 99
+    let s ← Deadline.deploy 1893456000
+    warp 1893455999
     let s ← refuse s "too early" Deadline.claim
-    warp 100
+    warp 1893456000
     let s ← call s Deadline.claim
-    warp 101
+    warp 1893456001
     discard (call s Deadline.claim)"""
         contract = DEADLINE_BLOCKS["lean deadline"]
         self.clock_case(body, "Deadline.claim compiled replay: 2 accepted, 1 refused by the circuit", contract=contract)
@@ -709,10 +728,10 @@ def tests : List Test := [
 
     def test_source_refusals(self):
         cases = [
-            ("warp 100", "warp 98", "cannot go backwards"),
-            ("warp 99", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
-            ("refuseDeploy 0", "refuseDeploy 1", "The deployment was accepted."),
-            ("refuseDeploy 0", "refuseDeploy (2 ^ 64)", "constructor input 1 'second': use a UInt"),
+            ("warp 1893456000", "warp 1893455998", "cannot go backwards"),
+            ("warp 1893455999", "warp (2 ^ 64)", "must fit UInt 64 seconds"),
+            ("refuseDeploy 1700000000", "refuseDeploy 1700000001", "The deployment was accepted."),
+            ("refuseDeploy 1700000000", "refuseDeploy (2 ^ 64)", "constructor input 1 'second': use a UInt"),
         ]
         with linked_repository("clock-") as work:
             (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
@@ -727,8 +746,8 @@ def tests : List Test := [
     def test_fresh_clock(self):
         with linked_repository("fresh-clock-") as work:
             (work / "Contract.lean").write_text(DEADLINE_BLOCKS["lean deadline"])
-            previous = DEADLINE_TESTS.replace("    warp 99\n", "").replace(
-                "    Deadline.refuseDeploy", "    warp 99\n    Deadline.refuseDeploy")
+            previous = DEADLINE_TESTS.replace("    warp 1893455999\n", "").replace(
+                "    Deadline.refuseDeploy", "    warp 1893455999\n    Deadline.refuseDeploy")
             (work / "Tests.lean").write_text(previous)
             result = shell("noctium test", work)
             output = result.stdout + result.stderr
@@ -748,7 +767,7 @@ def tests : List Test := [
                 row for line in result.stdout.splitlines() if line.startswith("TRACE ")
                 for row in json.loads(line[6:])
             ]
-            self.assertEqual([early["blockTimeSeconds"], due["blockTimeSeconds"]], [99, 100])
+            self.assertEqual([early["blockTimeSeconds"], due["blockTimeSeconds"]], [1893455999, 1893456000])
 
             def replay(row):
                 return subprocess.run([ROOT / "runtime/target/debug/noctium-replay", "replay", work / "out"],
@@ -758,7 +777,7 @@ def tests : List Test := [
                 result = replay(row)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             for row in (early, due):
-                for changed in [100 if row is early else 99, -1, 2**64, "100", None]:
+                for changed in [1893456000 if row is early else 1893455999, -1, 2**64, "100", None]:
                     with self.subTest(time=changed, refused=row["refused"]):
                         self.assertTrue(REFUSED(replay(dict(row, blockTimeSeconds=changed))))
                 self.assertTrue(REFUSED(replay({k: v for k, v in row.items() if k != "blockTimeSeconds"})))
@@ -780,7 +799,7 @@ def tests : List Test := [
                 for field, changed in faults(row):
                     with self.subTest(field=field, record=row):
                         self.assertTrue(REFUSED(replay(changed)), changed)
-            self.assertTrue(REFUSED(replay(dict(deployment, constructor={"second": "1"}))))
+            self.assertTrue(REFUSED(replay(dict(deployment, constructor={"second": "1700000001"}))))
 
 
 class GuideExamples(unittest.TestCase):
