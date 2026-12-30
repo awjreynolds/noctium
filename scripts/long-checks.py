@@ -58,6 +58,13 @@ SUITES = {
         "python3 -B scripts/proofs/published-statements.py",
         "python3 -B scripts/proofs/test-published-statements.py",
     ],
+    "tests-with-a-build": [
+        "lake build noctium Noctium.Verification.FirstState",
+        JUDGE,
+        "npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund",
+        "sh examples/CheckIn/build.sh",
+        "python3 -B scripts/run-other-tests.py --built",
+    ],
     "planted-faults": [f"{FAULTS} --prepare {FAULT_LIBRARY}"],
 }
 COMMIT = re.compile(r"[0-9a-f]{40}")

@@ -1,10 +1,13 @@
 """Run every Python and Node test file that no other step of a pull request runs.
 
-  run-other-tests.py [--base REV] [--list]
+  run-other-tests.py [--base REV] [--list] [--built]
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
 that fails here and not there is a fault of this change. The rest is named as RED BEFORE.
+
+Files in tests/needs-build.json cannot run in a checkout without a build. They are NOT RUN, and --built runs only them.
+Each names the file that uses the build. A test refuses an entry that uses none.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import signal
 import subprocess
 import sys
@@ -34,6 +38,10 @@ FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTI
 WHOLE = "the whole file"
 SECONDS = 120
 UNFINISHED = "not finished in time"
+NEEDS_BUILD = json.loads((ROOT / "tests/needs-build.json").read_text())
+USES_BUILD = re.compile(r'ROOT / "\.lake/build|"lake", "(?:env|build)"|build/experiments/check-in')
+SUITE = "tests-with-a-build"
+BUILT_SECONDS = 1500
 
 
 def chosen(root=ROOT):
@@ -50,6 +58,18 @@ def chosen(root=ROOT):
     if not found:
         raise ValueError("every test file has a step. Remove this program and its step")
     return found
+
+
+def not_run(root, name):
+    """Say why a file cannot run here, or return None. A file without tests needs a script that starts it."""
+    if name in NEEDS_BUILD:
+        return f"needs a build. The suite {SUITE} of long-checks.yml runs it"
+    if name.endswith(".py") and not re.search(r"^\s+def test", (root / name).read_text(), re.MULTILINE):
+        call = re.compile(rf"(?:python3 (?:-B )?|executable, (?:\"-B\", )?\"){re.escape(name)}\b")
+        starters = [file for file in LISTER["tracked_files"](root) if file.startswith("scripts/") and file.endswith((".py", ".sh"))
+                    and call.search((root / file).read_text())]
+        return f"holds no test, {', '.join(starters)} starts it with arguments" if starters else None
+    return None
 
 
 def prepare(root):
@@ -145,6 +165,13 @@ def new_failures(here, there):
     return set() if here and there and UNFINISHED in here | there else here - there
 
 
+def light(root, names, base):
+    """Run the files that need no build, and name each other one with its reason."""
+    left_out = {name: reason for name in names if (reason := not_run(root, name))}
+    print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
+    return run(root, [name for name in names if name not in left_out], base)
+
+
 def run(root, names, base):
     """Run the files, print one line for each and return whether this change broke none."""
     prepare(root)
@@ -171,12 +198,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", metavar="REV", help="compare each red file with this revision")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
+    parser.add_argument("--built", action="store_true", help="run the files that need a build, after the build")
     arguments = parser.parse_args()
+    if arguments.built:
+        global SECONDS
+        SECONDS = BUILT_SECONDS
+        if chrome := shutil.which("google-chrome"):
+            os.environ.setdefault("CHROME", chrome)
+        return 0 if run(ROOT, list(NEEDS_BUILD), None) else 1
     names = chosen()
     if arguments.list:
         print(*names, sep="\n")
         return 0
-    return 0 if run(ROOT, names, arguments.base) else 1
+    return 0 if light(ROOT, names, arguments.base) else 1
 
 
 if __name__ == "__main__":

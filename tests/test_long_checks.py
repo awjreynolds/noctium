@@ -67,6 +67,7 @@ ACTIONS = {
             )
         }
     ],
+    "actions/setup-node": [{"node-version": "24", "package-manager-cache": False}],
     "actions/upload-artifact": [
         {
             "name": "long-checks-${{ inputs.suite }}-${{ matrix.part }}"

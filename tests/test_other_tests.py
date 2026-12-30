@@ -45,7 +45,7 @@ class OtherTests(unittest.TestCase):
     def outcome(self, form, base="HEAD^"):
         name = "tests/test_a.py" if form == ".py" else "tests/a.test.mjs"
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            passed = CHECK["run"](self.root, [name], base)
+            passed = CHECK["light"](self.root, [name], base)
         return passed, output.getvalue()
 
     def test_only_a_new_failure_is_red(self):
@@ -145,6 +145,35 @@ class OtherTests(unittest.TestCase):
         self.assertEqual([self.root, "base"], [self.prepared[0], self.prepared[1].name])
         listed = subprocess.check_output(["git", "worktree", "list"], cwd=self.root, text=True)
         self.assertEqual(len(listed.splitlines()), 1)
+
+    def test_a_file_that_needs_a_build_is_not_run_and_says_where_it_runs(self):
+        self.write(".py", 1, 1)
+        self.write(".py", 2, 1)
+        with patch.dict(CHECK["NEEDS_BUILD"], {"tests/test_a.py": ""}):
+            found, output = self.outcome(".py")
+        self.assertEqual(found, True, output)
+        self.assertIn("NOT RUN tests/test_a.py: needs a build. The suite tests-with-a-build of long-checks.yml runs it", output)
+
+    def test_every_entry_uses_a_build_and_the_suite_runs_it(self):
+        chosen = CHECK["chosen"]()
+        for name, place in CHECK["NEEDS_BUILD"].items():
+            self.assertIn(name, chosen)
+            self.assertRegex((ROOT / (place or name)).read_text(), CHECK["USES_BUILD"], f"{name} needs no build any more")
+            self.assertIn(place.removeprefix("examples/"), (ROOT / name).read_text())
+        suites = runpy.run_path(str(ROOT / "scripts/long-checks.py"))["SUITES"]
+        self.assertEqual(suites[CHECK["SUITE"]][-1], "python3 -B scripts/run-other-tests.py --built")
+
+    def test_a_program_that_a_script_starts_is_no_test(self):
+        self.write(".py", 1, 1)
+        for line, started in (("", False), ("python3 -B tests/test_a.py report.json", True),
+                              ('run([sys.executable, "tests/test_a.py", "x"])', True), ("# see tests/test_a.py", False)):
+            (self.root / "tests/test_a.py").write_text("import argparse\n")
+            (self.root / "scripts/replay.sh").write_text(line + "\n")
+            self.git("add", "-A")
+            self.git("commit", "-qm", "change", "--allow-empty")
+            found, output = self.outcome(".py", None)
+            self.assertEqual(found, started, output)
+            self.assertIn("holds no test, scripts/replay.sh starts it with arguments" if started else "has no tests", output)
 
     def test_every_test_file_is_named_by_a_step_or_chosen(self):
         chosen = CHECK["chosen"]()

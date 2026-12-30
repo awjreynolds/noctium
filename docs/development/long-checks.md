@@ -14,6 +14,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
 | `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel` |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
+| `tests-with-a-build` | 1 | The ten test files that need the built compiler, the replay program or the check-in app. No pull request has them, so `quick-others` names them as NOT RUN |
 | `planted-faults` | 16 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 
 [long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines.
