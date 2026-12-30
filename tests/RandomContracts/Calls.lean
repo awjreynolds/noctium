@@ -50,13 +50,32 @@ private def sample (limit : Nat) (values : List α) : List α :=
     let step := values.length / limit + 1
     (values.zipIdx.filter fun (_, index) => index % step == 0).map (·.1)
 
+private def onlyArgument (change : Json) : Option String := do
+  let sameStart := (← (change.getObjVal? "state").toOption) == .null
+  let .arr #[.str name] ← (change.getObjVal? "names").toOption | none
+  if sameStart then some name else none
+
+private def triedChanges (changes : List Json) : List Json := Id.run do
+  let mut seen : List String := []
+  let mut first := []
+  let mut rest := []
+  for change in changes do
+    match onlyArgument change with
+    | some name =>
+      if seen.contains name then rest := change :: rest
+      else
+        seen := name :: seen
+        first := change :: first
+    | none => rest := change :: rest
+  return first.reverse ++ sample 24 rest.reverse
+
 def Attempt.json (attempt : Attempt) (others : Option (List Attempt)) : Json := Id.run do
   let mut record := attempt.record
   if let some arguments := attempt.deployed then
     record := record.setObjVal! "constructor"
       (Json.mkObj (arguments.map fun (name, item) => (name, valueJson item)))
   let some others := others | return record
-  let changes := sample 24 attempt.changes ++ others.filterMap (offeredFrom attempt)
+  let changes := triedChanges attempt.changes ++ others.filterMap (offeredFrom attempt)
   return record.setObjVal! "changes" (.arr changes.toArray)
 
 private def deployment (hints : Hints) (contract : Contract) : Gen (Option
