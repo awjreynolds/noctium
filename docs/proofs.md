@@ -137,12 +137,12 @@ lake env lean tests/PublishedTheorems.lean
 
 ## What each theorem assumes
 
-A program writes this table from [the list of published theorems](review/published-statements.json), with every premise that Lean finds. Besides the five above, the list has two from [the compiler page](compiler.md). [What you have to trust](trust.md) explains both rows.
+A program writes this table from [the list of published theorems](review/published-statements.json), with every premise that Lean finds. Besides the five above, the list has three from [the compiler page](compiler.md). [What you have to trust](trust.md) explains both rows.
 
 | What you trust | Published theorems that assume it |
 | --- | --- |
-| Lean's kernel | `Noctium.Compile.written_circuits`, `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
-| Hash and curve functions | `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+| Lean's kernel | `Noctium.Compile.written_circuits`, `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_at`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Passes.pruneEntrypoint_run`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
+| Hash and curve functions | `Noctium.EffectCall.iff_source`, `Noctium.EffectCall.iff_source_at`, `Noctium.EffectCall.iff_source_in`, `Noctium.HelperCalls.bytes_follow_helper`, `Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff`, `OpenZeppelinPort.ConfidentialTokenNative.iff_source` |
 
 The list has one fingerprint for each theorem. It covers the statement and every definition below it. `python3 scripts/proofs/published-statements.py` compares the list and the table with Lean. It names a changed theorem and the changed files below it. With `--write` it writes both again. No check of a pull request on GitHub does this. A person can [start it there](development/long-checks.md). A pull request is refused in seconds when a file below the theorems changed after the last `--write`, by [one digest of these files](review/published-sources.txt).
 

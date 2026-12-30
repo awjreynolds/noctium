@@ -1,7 +1,7 @@
 # Whole-call checks for example entrypoints
 
 On 30 December 2026, [the whole-call check](../../scripts/proofs/entry-verdicts.sh)
-ran on macOS arm64 at commit `47404c3929ffa2992f369c1ad796e4bc1be145ac`.
+ran on macOS arm64 at commit `bff9ef1b5a6109d9b7c60ced18bdc31ef4f5fd5f`.
 It accepted 22 of 56 entries. All 34 refusals have a recorded reason.
 The SHA-256 of the retained table, including the final newline, is
 `a661b6cf1afaad23279d0f76425fa1eb4bc183631ef5ad71e540692bca771c54`.
@@ -14,9 +14,11 @@ circuit using `Noctium.EffectCall.checkAt`. The
 [`iff_source_at`](../../proofs/EffectCallTime.lean) theorem relates
 accepted circuits to successful calls of the **typed** source, with the
 same outcome, under its stated modulus, coordinate and encoding premises.
-For every 64-bit Unix second, the source and query slot 2 use the same
-second, so the caller cannot choose the comparison result for
-`Escrow.release` (before the deadline) or `Escrow.refund` (from the deadline).
+For every 64-bit Unix second, our model puts the block time in query slot 2,
+where Midnight's `context.rs` puts it. We [assume this layout matches the
+ledger](../trust.md#our-models-of-midnight). Replay checks the caller's proposed
+bit against the block second. The time test allows `Escrow.release` before
+the deadline and `Escrow.refund` from the deadline onward.
 This is not a proof that the source text means what its author intended,
 nor is it an independent audit, a deployment or a proof about every contract.
 

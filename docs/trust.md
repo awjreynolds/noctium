@@ -23,16 +23,17 @@ If one of these assumptions is wrong, a proved result can still be false in prac
 
 ## Our models of Midnight
 
-A theorem about a compiled file uses a Lean model of Midnight. No theorem says that a model equals Midnight's code. We compared them by reading. For [nine ZKIR instructions](development/private-claim-lowering-proofs.md), three AI agents did this, not persons.
+We compared Lean models with Midnight's code by reading both. No theorem proves agreement. Three AI agents performed the comparison for [nine ZKIR instructions](development/private-claim-lowering-proofs.md) without human review.
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
 | [Ledger instructions](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
+| [Query context](../proofs/EffectCallTime.lean) | We assume slot 2 holds block time in Unix seconds as in [`context.rs`](https://github.com/midnightntwrk/midnight-ledger/blob/e95ea686c5c586be7607af360b24f8e296cf6114/onchain-runtime/src/context.rs#L853-L871). | `midnight-ledger` at `e95ea68` |
 | ZKIR rows, for the [whole-call check](../Noctium/Zkir/Meaning.lean) and the [scalar proofs](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
 [Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,214 ZKIR cases. Those ZKIR cases check Midnight's witness calculation, not circuit constraints. The [emergency stop](guide/emergency-stop.md) and some [proof tests](compatibility/zkir-overloads.md#proofs) give the constraints false values. Only the stop compares the model.
 
-The ledger model omits gas, the stack limit and the Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
+The ledger model omits gas, the stack limit and the Merkle tree. See [whole-call refusals](compatibility/compositions.md#state-effects).
 
 ## Midnight and the host
 

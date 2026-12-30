@@ -36,7 +36,7 @@ class ReaderPages(unittest.TestCase):
             PICTURE,
             INDEX,
             *PROOF_SCRIPTS,
-            CHECK["LIBRARY_LIST"],
+            *(path for path, _ in CHECK["AXIOM_LISTS"].values()),
             CHECK["CAPABILITIES"],
             CHECK["GLOSSARY"],
             CHECK["TARGET"],
@@ -47,8 +47,6 @@ class ReaderPages(unittest.TestCase):
             "runtime/src/plan.rs",
             CHECK["CONTRIBUTE"],
             CHECK["RECORDED_COMPARISON"],
-            CHECK["CALL_LIST"],
-            CHECK["TOKEN_SCRIPT"],
             CHECK["DISHONEST"],
             CHECK["BYTE_CASES"],
             CHECK["REPORT"],
@@ -152,7 +150,7 @@ class ReaderPages(unittest.TestCase):
     def test_every_axiom(self):
         for axiom in CHECK["AXIOMS"]:
             self.refuse_each(COMPILER, rf"axioms[^\n]*(`{re.escape(axiom)}`)", "", "axioms")
-            for name in {CHECK["LIBRARY_LIST"], CHECK["CALL_LIST"], CHECK["TOKEN_SCRIPT"]}:
+            for name in {path for path, _ in CHECK["AXIOM_LISTS"].values()}:
                 self.refuse_each(
                     name,
                     rf"unless \[[^\]]*``({re.escape(axiom)})[^\]]*\]\.contains",
@@ -170,6 +168,9 @@ class ReaderPages(unittest.TestCase):
         )
         self.refuse_each(
             CHECK["CALL_LIST"], r"^      ``(iff_source),", "other", "iff_source is missing"
+        )
+        self.refuse_each(
+            "tests/EffectCallTime.lean", r"``(iff_source_at),", "other", "iff_source_at is missing"
         )
 
     def test_the_number_of_replayed_entrypoints(self):
