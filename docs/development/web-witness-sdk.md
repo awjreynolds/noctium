@@ -289,6 +289,6 @@ python3 sdk/web/tests/run-localnet.py --web build/noctium-web \
   --chrome "$CHROME" --race
 ```
 
-The hosted SDK qualification runs it in
-[record-host-recovery.py](../../scripts/localnet/record-host-recovery.py), which writes no
-record when the race fails. The two-worker run in Chrome needs evidence on Ledger 10.
+The suite `host-recovery` of the [long checks](long-checks.md#the-record-of-host-recovery) runs
+it with [record-host-recovery.py](../../scripts/localnet/record-host-recovery.py). A failed race
+fails the suite. [The kept run](../compatibility/host-run.json) has the counts of two workers.

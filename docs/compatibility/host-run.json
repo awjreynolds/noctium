@@ -1,0 +1,89 @@
+{
+ "run": "https://github.com/awjreynolds/noctium/actions/runs/52815523953",
+ "commit": "df3d8d70ce99aedb94470f559a5fce75226fb93f",
+ "recordSha256": "f2b61346cb083b0fe8dc05856f77fc5e7ff092e31309e3b37d18638d26604f6e",
+ "target": {
+  "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "zkir": "4.0.0-rc.2"
+ },
+ "node": {
+  "image": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "version": "3.0.0-beta.1",
+  "ledger": "10.1.0.0-rc.0",
+  "reported": "3.0.0-62d488e6"
+ },
+ "tools": {
+  "chrome": "158.0.8127.88",
+  "node": "24.22.3",
+  "platform": "linux",
+  "arch": "x64"
+ },
+ "build": {
+  "bundle": "7985b9ce6ac830efeae3b6625aeed65e532c3e92cbfda1a04c8216d72b684b02",
+  "package": "c88a0c79928d4d47348a9185897ed476a73f64dab76c58d5a22ed9ed60a57e46",
+  "client": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
+  "circuitSha256": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+  "verifierKeySha256": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14"
+ },
+ "counts": {
+  "node-normal": {
+   "broadcasts": 3,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 2,
+   "staleWritesRefused": 3
+  },
+  "chrome-normal": {
+   "broadcasts": 3,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 2,
+   "staleWritesRefused": 3
+  },
+  "node-lost": {
+   "broadcasts": 3,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 2,
+   "staleWritesRefused": 3
+  },
+  "chrome-lost": {
+   "broadcasts": 3,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 2,
+   "staleWritesRefused": 3
+  },
+  "rust-restart": {
+   "broadcasts": 2,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 1
+  },
+  "chrome-restart": {
+   "broadcasts": 2,
+   "submissionsAfterRefusal": 0,
+   "privateUpdates": 1,
+   "storeRetries": 1
+  },
+  "chrome-two-workers": {
+   "broadcasts": 2,
+   "privateUpdates": 1,
+   "staleWritesRefused": 1,
+   "storeRetries": 2,
+   "writesAfterRecovery": 0
+  }
+ },
+ "limits": [
+  "Rust runs the same compiled contract through our own Rust host. It does not run the generated app. Only Node and Chrome run that app.",
+  "The counter outside the hosts counted the broadcasts. Each host counted all other numbers about itself.",
+  "A second attempt to store is a repeat after the private value was stored. It changes nothing, and it counts neither as a private update nor as a broadcast.",
+  "This is a local node with a public development wallet, not a public network.",
+  "In the two normal app cases the call was finished before the restart. The new process or worker finds it committed and must not store it a second time.",
+  "In the two app cases with a lost answer the host program drops the answer after the node took the call. The connection stays up. The new process or worker finds the call uncertain.",
+  "The private updates of the four app cases are those of the first call. Each case then makes a second call, which the broadcasts count.",
+  "The run shows that it worked once. It proves nothing about other calls.",
+  "The node ran ledger 10.1.0.0-rc.0, not the target 10.1.0.0-rc.2."
+ ]
+}

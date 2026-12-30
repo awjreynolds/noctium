@@ -28,7 +28,7 @@ OWN_CARGO_TARGET = {"R9a", "R9b"}
 LEDGERS = {
     29944: {"R9c", "R9c-local", "R9d-Confidential", "R6-R6d-mint"},
     39944: {"R9d-" + name for name in ("Ticket-pair", "Bounded", "Outcomes", "Layout", "Initializer", "Pairs",
-                                       "ScalarWitness", "Staged-upgrade", "Counters", "All", "deployment", "receipts")},
+                                       "Staged-upgrade", "Counters", "All", "deployment", "receipts")},
     41944: {"R9b", "R14"},
 }
 

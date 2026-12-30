@@ -1282,19 +1282,6 @@
       "lake"
     ]
   },
-  "R9d-ScalarWitness": {
-    "after": [
-      "R8",
-      "R5"
-    ],
-    "outputs": [],
-    "port": 39944,
-    "requires": [
-      "SDK_ARCHIVE",
-      "SDK_ARCHIVE_SHA256",
-      "CHROME"
-    ]
-  },
   "R9d-Staged-upgrade": {
     "after": [
       "R5",
@@ -1557,7 +1544,6 @@
       "R9b",
       "R9c",
       "R9d-claim",
-      "R9d-ScalarWitness",
       "R9d-All",
       "R9d-Staged-upgrade",
       "R9d-Counters",
@@ -1600,25 +1586,11 @@
     ],
     "measures": true
   },
-  "R13a": {
-    "after": [
-      "R9d-ScalarWitness"
-    ],
-    "outputs": [],
-    "requires": [
-      "SDK_ARCHIVE",
-      "SDK_ARCHIVE_SHA256"
-    ],
-    "products": [
-      "archive/sdk.tgz",
-      "archive/web",
-      "archive/node_modules/@noctium/sdk/web"
-    ]
-  },
   "R14": {
     "after": [
       "R13c",
-      "R13a"
+      "R5",
+      "R8"
     ],
     "outputs": [
       "docs/development/indexer-sdk-state-receipt.json",
@@ -1637,7 +1609,6 @@
   },
   "R8-run-review": {
     "after": [
-      "R9d-ScalarWitness",
       "R14"
     ],
     "outputs": [],

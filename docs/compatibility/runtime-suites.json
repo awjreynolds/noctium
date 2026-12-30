@@ -5091,8 +5091,9 @@
           "startedBy": "scripts/proofs/replay-sdk-pair-witness-call.py"
         },
         "rust_typed_witness_k7_finalizes_and_commits": {
-          "reason": "It sends transactions to a local Midnight network, which no workflow starts.",
-          "issue": 99
+          "reason": "The suite host-recovery of long-checks.yml starts it on a local node through scripts/localnet/run-hosts.py. This check does not read the commands of long-checks.py.",
+          "issue": 1657,
+          "startedBy": "scripts/localnet/record-host-recovery.py"
         },
         "rust_typed_witness_block_time_uses_finalized_node_context": {
           "reason": "It sends transactions to a local Midnight network, which no workflow starts.",
@@ -5555,13 +5556,6 @@
       "runs": {
         "two_byte_uint_codec": [
           "two_byte_uint_codec_matches_compact_and_checks_bounds"
-        ]
-      }
-    },
-    "scripts/localnet/record-host-recovery.py": {
-      "runs": {
-        "typed_witness_localnet": [
-          "rust_typed_witness_k7_finalizes_and_commits"
         ]
       }
     },

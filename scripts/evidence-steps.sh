@@ -80,7 +80,7 @@ case "$step" in
     export NOCTIUM_PIN_REVIEW="$work/review-pins" ;;
 esac
 case "$step" in
-  R8|R9d-ScalarWitness|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13a|R13c|R14)
+  R8|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13c|R14)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
     printf '%s  %s\n' "$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check ;;
 esac
@@ -347,11 +347,6 @@ PY
     traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
     printf '%s  %s\n' 5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d "$D/sdk-module-rebuild-2026-12-18.json" | shasum -a 256 --check
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
-  R9d-ScalarWitness)
-    require_input CHROME
-    mkdir "$work/local"
-    bash "$T/prepare-localnet.sh" "$work/local" "$SDK_ARCHIVE"
-    measure 'publicReceipts' python3 -B "$T/localnet.py" "$work/local" ;;
   R9d-Staged-upgrade)
     require_input SDK_RUNTIME SDK_RUNTIME_SHA256
     printf '%s  %s\n' "$SDK_RUNTIME_SHA256" "$SDK_RUNTIME" | shasum -a 256 --check
@@ -473,16 +468,15 @@ PY
     done
     measure '"identicalNativeRelations": true' node tests/helpers/qualify.mjs "$work/helpers" prove "$NOCTIUM_TYPED_WITNESS_BUNDLE/keys/entrypoint.verifier"
     cp "$work/helpers/helper-prove-evidence.json" "$1" ;;
-  R13a)
-    mkdir "$work/archive"
-    bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE" ;;
   R14)
     require_input CHROME RECOVERY_PROVIDER
-    cmp "$SDK_ARCHIVE" "$work/../R13a.current/archive/sdk.tgz"
+    mkdir "$work/archive"
+    bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE"
+    printf '%s  %s\n' "$SDK_ARCHIVE_SHA256" "$work/archive/sdk.tgz" | shasum -a 256 --check
     measure 'Two Chrome workers shared one finalized call' python3 -B scripts/localnet/record-host-recovery.py \
-      --package "$work/../R13a.current/archive/node_modules/@noctium/sdk/web" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
-      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json" --fresh-web "$work/../R13a.current/archive/web"
-    python3 -B scripts/localnet/record-browser-indexer-state.py --web "$work/../R13a.current/archive/web" \
+      --package "$work/archive/node_modules/@noctium/sdk/web" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
+      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json" --fresh-web "$work/archive/web"
+    python3 -B scripts/localnet/record-browser-indexer-state.py --web "$work/archive/web" \
       --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
       --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/indexer"
     cp "$work/indexer/indexer-sdk-state-fixture.json" tests/

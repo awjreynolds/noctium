@@ -1,8 +1,8 @@
 {
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "c5975d99af86b4db6c52aa04aaa0cc6553148ab5dc8e06dce5bf48cf97de4cb9",
+    "docs/README.md": "97c44b50a73331e6443728460c03b2839b97ae8059642101cf81a791f81f8253",
+    "docs/ROADMAP.md": "6a3f43976ac8d7d85621b3b169f3b51a449307800622ee91eb5c461771900f53",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -162,7 +162,7 @@
     "docs/development/typescript-sdk-replay.md": "6cb0e1bc27d027179fb96d06e63d59a21bd98f6f2e6015b29b73abe2b1e1525a",
     "docs/development/unsigned-localnet.md": "7e264baa8ff617390b8734a5ecb873d3bfbe782ae40bd3ec0e0c4f14b94157f5",
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
-    "docs/development/web-witness-sdk.md": "c0e16db693357fb2728ce7bf41cc00fd13cff2f3e761fdbd870b580b9d4bcaa3",
+    "docs/development/web-witness-sdk.md": "89354b55887c8744aeb502507372bc90a9b60cc07b973b40ebe0ba87249f50cd",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/guide/README.md": "a05a2160d09f56715b332d71a59a7ae55d747ee5d2cf7fa64811e26678b8e728",
     "docs/guide/allowance.md": "6dd159a4dda9caabf9e2b58f62512f514055c89949d9077f7a2c8489119993a1",
@@ -3638,7 +3638,7 @@
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-finality.py",
-      "step": "R9d-ScalarWitness",
+      "step": "R6-i0",
       "reason": "held source awaits reading",
       "digest": "e2acdba4a47a75e92fa18d2a4bbbf3c3522ce5407d1536347bd824bfeeb2eaac"
     },
