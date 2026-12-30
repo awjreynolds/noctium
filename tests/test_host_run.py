@@ -716,7 +716,8 @@ class Scripts(unittest.TestCase):
         chrome = (ROOT / "sdk/web/tests/transaction-replay.mjs").read_text()
         for source, start, read, report, first_change in (
                 (node, "async function runRecovery(",
-                 "const phaseAtRestart = phaseInJournal(localnetConfig.journalDirectory, identity.attemptId);",
+                 "const journalPath = join(localnetConfig.journalDirectory, 'state.json');\n"
+                 "  const phaseAtRestart = journalPhase(journalPath, identity.attemptId);",
                  "host: process.release.name, phaseAtRestart, storeRetries,", "Localnet.open("),
                 (chrome, "async function resume(", 'const found = await journal.read("attempt/" + attemptId)',
                  "phaseAtRestart: found?.phase,", "journal.checkStalePrivateRevision(")):
@@ -724,7 +725,7 @@ class Scripts(unittest.TestCase):
             with self.subTest(worker=start):
                 self.assertEqual((body.count(read), body.count(report)), (1, 1))
                 self.assertLess(body.index(read), body.index(first_change))
-                self.assertNotRegex(source, r"phaseAtRestart = (?!phaseInJournal\()")
+                self.assertNotRegex(source, r"phaseAtRestart = (?!journalPhase\()")
 
     def test_the_app_is_a_copy_of_the_compiler_output(self):
         script = (ROOT / "scripts/localnet/run-hosts.sh").read_text()

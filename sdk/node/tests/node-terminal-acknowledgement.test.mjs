@@ -34,7 +34,7 @@ async function loadProbe() {
       if (url !== worker.href) return loaded;
       // Expose the intact replay helper only in this test. The Worker stub keeps startup offline.
       const source = Buffer.from(loaded.source).toString('utf8');
-      return {...loaded, source: source + '\nexport {retryCrossedTerminal, holdAcceptedWriter, parentPort, phaseInJournal}\n'};
+      return {...loaded, source: source + '\nexport {retryCrossedTerminal, holdAcceptedWriter, parentPort, journalPhase}\n'};
     }
   });
   try { return await import(worker.href); } finally { hooks.deregister(); }
@@ -178,7 +178,7 @@ test('accepted writer stays blocked after reporting the checkpoint until process
 });
 
 test('Node reports the phase of its journal at the restart, not that of the copy saved before the send', async t => {
-  const {phaseInJournal} = await loadProbe();
+  const {journalPhase} = await loadProbe();
   const directory = await scratch(t);
   const [journal, copy] = [join(directory, 'journal'), join(directory, 'delayed-journal')];
   const save = (folder, phase, revision, receipts) => writeFile(join(folder, 'state.json'), json({
@@ -187,8 +187,8 @@ test('Node reports the phase of its journal at the restart, not that of the copy
   await Promise.all([mkdir(journal), mkdir(copy)]);
   await save(copy, 'Submitted', 2, {});
   await save(journal, 'Committed', 5, terminalWritten.receipts);
-  assert.equal(phaseInJournal(journal, 'attempt'), 'Committed');
+  assert.equal(journalPhase(join(journal, 'state.json'), 'attempt'), 'Committed');
   await save(journal, 'Uncertain', 3, {});
-  assert.equal(phaseInJournal(journal, 'attempt'), 'Uncertain');
-  assert.equal(phaseInJournal(journal, 'another attempt'), undefined);
+  assert.equal(journalPhase(join(journal, 'state.json'), 'attempt'), 'Uncertain');
+  assert.equal(journalPhase(join(journal, 'state.json'), 'another attempt'), undefined);
 });

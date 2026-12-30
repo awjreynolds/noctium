@@ -619,8 +619,8 @@ function readJournal(path) {
   try { return readJson(bytes); } finally { zero(bytes); }
 }
 
-function phaseInJournal(journalDirectory, attemptId) {
-  return readJournal(join(journalDirectory, 'state.json')).attempts[attemptId]?.phase;
+function journalPhase(path, attemptId) {
+  return readJournal(path).attempts[attemptId]?.phase;
 }
 
 function resolveTerminalRetry(addon, client, localnet, pending, crossedId) {
@@ -1358,14 +1358,15 @@ async function runRecovery(scratch) {
   let delayed, recoveryHost, target;
   const delayedDirectory = join(scratch, 'delayed-journal');
   const refused = {journal: 0, private: 0};
-  const phaseAtRestart = phaseInJournal(localnetConfig.journalDirectory, identity.attemptId);
+  const journalPath = join(localnetConfig.journalDirectory, 'state.json');
+  const phaseAtRestart = journalPhase(journalPath, identity.attemptId);
   let revisionBeforeCommit, storeRetries = 0;
   let continueFromRecovery = false;
   try {
     const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
     {
       failure = 'node_conflict_failed';
-      const current = lost ? join(localnetConfig.journalDirectory, 'state.json') : join(scratch, 'advanced.json');
+      const current = lost ? journalPath : join(scratch, 'advanced.json');
       const state = readJson(await readFile(lost ? current : join(delayedDirectory, 'state.json')));
       const original = state.attempts[identity.attemptId];
       assert.ok(original.phase === (lost ? 'Uncertain' : 'Submitted') &&
@@ -1522,7 +1523,6 @@ async function runRecovery(scratch) {
     assert.equal(committed.privateCommitted, true);
     assert.equal(committed.receipt.event, 'Call');
     assert.equal(committed.receipt.contractAddress, publicInfo.contractAddress);
-    const journalPath = join(localnetConfig.journalDirectory, 'state.json');
     const journalAfterCommit = readJson(await readFile(journalPath));
     commitLoss?.verifyCommit(journalAfterCommit, committed);
     const revisionAfterCommit = journalAfterCommit.namespaces[publicInfo.namespace]?.revision;
