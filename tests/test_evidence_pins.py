@@ -335,6 +335,7 @@ class Tables(Repository):
                       self.gate())
         self.write(tool, before)
         self.write("scripts/other.py", f'''P = {{"proofs/A.lean": "{self.sha('proofs/A.lean')}", "proofs/A.lean": "none"}}''')
+        self.commit()
         self.assertIn("proofs/A.lean: scripts/other.py is broken here, the table has this key more than once", self.gate())
 
     def test_a_malformed_driver_pin(self):
