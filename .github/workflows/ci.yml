@@ -719,7 +719,7 @@ jobs:
             "$HOME/.cargo/git/db" "$HOME/.cargo/git/checkouts"
       - name: Check two-byte Uint serialization with fresh ledger artifacts
         run: bash scripts/check-two-byte-uint-codec.sh
-      - name: Check guarded effects and native collection pages
+      - name: Check effects, pages and pairs
         run: |
           artifacts=$(mktemp -d)
           trap 'rm -rf "$artifacts"' EXIT
@@ -811,7 +811,7 @@ jobs:
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --bin noctium-replay
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --example native_client
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --features localnet --lib -- \
-            lean_groups_match_the_pinned_vm_words_and_sizes skipped_fields_are_bounded_and_coalesced_within_each_partition
+            lean_groups_match_the_pinned_vm_words_and_sizes skipped_fields_are_bounded_and_coalesced_within_each_partition assembly::replay
           for name in UIntOrder SourceFunctions EnumState; do
             .lake/build/bin/noctium compile "tests/$name.lean" --emit ledger --output "$artifacts/language/$name"
           done
