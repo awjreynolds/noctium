@@ -133,6 +133,13 @@ class Documentation(unittest.TestCase):
                 self.assertIn("Entries without documentation: Receipts.repeatCall\n", log)
                 self.assertNotIn("Receipts.repeatCall entry documentation:", log)
 
+    def test_generated_entries_do_not_need_source_comments(self):
+        shutil.copy(ROOT / "tests/modules/Native.lean", self.contract)
+        report = self.project / "module.json"
+        log = self.command("report", self.project, "--output", report)
+        self.assertIn("ModuleLedger.againRead", json.loads(report.read_text())["operations"])
+        self.assertNotIn("Entries without documentation:", log)
+
     def artifacts(self, text, name):
         self.contract.write_text(text)
         output = self.project / name
