@@ -322,7 +322,7 @@ class UnrunLeanTests(unittest.TestCase):
     def test_every_prepared_file_of_this_repository_has_its_job(self):
         self.assertEqual(check.unprepared(check.ROOT, check.PREPARED), [])
 
-    def test_a_local_file_runs_in_evidence_and_in_no_workflow(self):
+    def test_a_local_file_runs_in_evidence_and_in_no_workflow_but_the_one_by_hand(self):
         source, script = "proofs/Slow.lean", "scripts/replay.sh"
         workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
         good = {
@@ -337,6 +337,7 @@ class UnrunLeanTests(unittest.TestCase):
              f"no evidence step passes --kernel to {script}"),
             ({".github/workflows/ci.yml": workflow % f"bash {script} --kernel"},
              f"a workflow passes --kernel to {script}"),
+            ({".github/workflows/long-checks.yml": workflow % f"bash {script} --kernel"}, None),
         ]:
             with self.subTest(reason=reason):
                 for name, text in (good | changed).items():

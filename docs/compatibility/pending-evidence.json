@@ -1,5 +1,4 @@
 {
-  "sources": "63a9885a1b132d7f65d44b11fef72b7979703939b9d2bc71fddf7ddf7f1c16a8",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
@@ -176,7 +175,7 @@
     "docs/guide/calls.md": "b02060920429a8d03164f069612126eae7e1669e82364f66e2e8ab408768c1e7",
     "docs/guide/cheat-sheet.md": "85099bfc60f46089e80f4830181fc08281b0c4e16a831169ed8d50eddb8d9521",
     "docs/guide/checks.md": "1474507f555c549f3338a1b887770427108eed840f0d5efd3eaceb6dca875bf8",
-    "docs/guide/first.md": "04aefea62007eb6997a0063b13fb1171b816555029f4f2be1adf5506cc0491e5",
+    "docs/guide/first.md": "bdb159baaaeb5da44db2ee1a031eb8127dc7725eaa28d9b8ad26ba87081f3298",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
@@ -892,14 +891,12 @@
     {
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
-      "reason": "held source awaits reading",
-      "digest": "fa05416edba981109054bb72927cef243df97239ad268da5e7a31e7b8dd9303e"
+      "reason": "held source awaits reading"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
-      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "bdd6a3dae12678d6030457cf2cb1f4fcc54207a19c1e680415a1901457c33d1c"
+      "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs."
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -3244,8 +3241,7 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "aa958bde3ebb340d41ed5f71a11ceddb88b1d77abd89bf1db2f8925dc5545ff5"
+      "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks."
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -6334,8 +6330,8 @@
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
-      "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
+      "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
+      "digest": "3445bd9c745cd60ce3d49451b0768786eb69917870e27b827fa819950d4f23f7"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6346,8 +6342,8 @@
     {
       "record": "docs/development/code-rules.md",
       "step": "R16-review",
-      "reason": "New rules for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
-      "digest": "65863f3887832a059617275f6e274f0e29bbe918a162a851c0d2205bb411b36a"
+      "reason": "New rules for documented contracts and for one sentence above a function, for divided folders, for one place that writes and for the length of a Rust function. Read the page against the checks.",
+      "digest": "e54a725426e5c84b7f66ac2f1521eed7c5c41d26004c24f9c3d1395fdddbed95"
     },
     {
       "record": "docs/development/committed-returns.md",
@@ -6430,8 +6426,8 @@
     {
       "record": "scripts/proofs/replay-effect-calls.sh",
       "step": "R16-review",
-      "reason": "The replay passed on the joined tree on 29 December. Read the changed script.",
-      "digest": "95c43fb31e35eccd7f04b41d0d366e265b01cb819e24c8227a22cbb4c4d41c0e"
+      "reason": "The script has a new part, 46 cases about field forms and alignments. That part passed on 30 December. Run the whole replay again.",
+      "digest": "5476296d95401f50c93adfd4d260373db73c14bdfc5090139a0ebcfc383c409c"
     },
     {
       "record": "pin:docs/review/core/sources.json#Noctium/Authoring/Expression/Aggregates.lean@34a3ad0cebbb",

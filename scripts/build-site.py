@@ -136,14 +136,14 @@ def sources(counts=None):
     return pages, commands
 
 
-def qualified_counts(rows, waiting):
+def qualified_counts(rows, reviewed, waiting):
     statuses = [row["status"] for row in rows]
     if (len(rows) != 220 or len({row["id"] for row in rows}) != 220 or statuses.count("paused") != 1
             or set(statuses) - {"accepted", "needs evidence", "needs implementation", "blocked", "paused"}):
         raise ValueError("review native evidence counts on home and guarantees")
     if "accepted" in statuses:
         PENDING["require_current"](waiting, ["docs/compatibility/native-220.json"], "native register")
-    PENDING["check_credit"](waiting, rows, [])
+    PENDING["check_credit"](reviewed, waiting, rows, [])
     return {"accepted": statuses.count("accepted"), "open": len(rows) - statuses.count("accepted") - 1, "paused": 1}
 
 
@@ -154,7 +154,8 @@ PENDING = runpy.run_path(str(ROOT / "scripts/pending_evidence.py"))
 def native_counts():
     doc = PENDING["read"](ROOT / PENDING["LIST"])
     native = PENDING["read"](ROOT / "docs/compatibility/native-220.json")
-    return qualified_counts(native["rows"], PENDING["pending"](doc["pending"]))
+    waiting = PENDING["uncertain"](doc["reviewed"], PENDING["records"](ROOT)[1], PENDING["pending"](doc["pending"]))
+    return qualified_counts(native["rows"], doc["reviewed"], waiting)
 
 
 def register():
