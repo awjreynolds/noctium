@@ -1,53 +1,45 @@
 # Roadmap
 
-The target is Midnight Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. This page says what works, what is open and what comes next. It lists goals, not promises, and gives no dates.
+Noctium is a language and a compiler for contracts on Midnight, written in Lean. The target is Midnight Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. This page lists goals, not promises.
 
 ## Works today
 
-Each line names its evidence and its limit.
+- **Compile.** A contract becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
+- **Prove a rule.** You can prove a rule about the contract as you wrote it, like [a token rule](guide/proof.md). Limit: such a proof alone says nothing about the compiled file.
+- **Compare a circuit with its contract.** When this check passes for a circuit file, [a theorem](compiler.md#the-main-theorem) says that file and contract accept the same calls with the same results. It passed for [12 of 50 example operations](compatibility/whole-call-entries.md). Limit: it holds in our model of Midnight, for a [listed set of operations](compatibility/compositions.md#state-effects).
+- **Test.** The [test command](guide/testing.md) runs your calls through the circuit, then changes values as a dishonest caller could. Limit: this is a sample, not a proof.
+- **Run and upgrade.** You can [deploy, call and read](guide/localnet.md) a contract on a local network, and [upgrade](designs/change-live-contract.md) it. The upgrade first names each input and answer that changes for your callers. Limit: the local node runs ledger 10.1.0.0-rc.0, not the target. No real upgrade has shown that warning yet.
+- **Repeat on Linux.** The build passed on [GitHub's machines](development/long-checks.md). Limit: the proofs of the emergency stop have not passed there yet.
 
-- **Compile.** A contract written in Lean becomes a circuit (ZKIR) and a ledger plan (Impact). [Compiler stages](compiler.md#the-stages). Limit: no proof covers the whole compiler.
-- **Prove.** You can prove a rule about the source of a contract. [A token rule](guide/proof.md) and [an ownership rule](../examples/Owned/Proof.lean). Limit: the proof covers the source, not the circuit.
-- **Compare.** The [replay](../scripts/proofs/EffectCallReplay.lean) compares 33 compiled entrypoints with their typed contracts. A theorem says what a pass means. [The main theorem](compiler.md#the-main-theorem). Limit: it holds under stated assumptions and for a [listed set of operations](compatibility/compositions.md#state-effects). Two of the 33 pass only a weaker check whose theorem has one more assumption.
-- **Test.** The test command replays calls through the compiled circuit and tries changed values. [Tests](guide/testing.md). Limit: this is a sample and makes no proof.
-- **Run.** The Rust client can deploy, call and read on a local network. [Local run](guide/localnet.md). One recorded run also [replaced the verifier key of one operation](development/staged-verifier-upgrade.md). Limit: the local node uses ledger 10.1.0.0-rc.0, not the target version. The record of the replacement names no ledger version.
+## The emergency stop
+
+[EitherKey](guide/emergency-stop.md) is a demonstration, checked from its rules to a local network. Either of two recovery codes stops it once. AI drafted the rules and wrote the contract. The maintainer accepted the rules afterwards, on the same day.
+
+- **Proved.** Lean's kernel, the part that accepts or refuses proofs, confirms the rules for the exact circuit file, in our model. It also confirms that the ledger plan file holds the instructions made from the contract.
+- **Compared.** A successful stop has the same public reads and instructions for either code. Four wrong versions are refused, each for the expected reason.
+- **Tested.** Midnight's circuit checks and our model gave the same answer on 5,329 changed values. On a local network each code stopped a fresh contract, and a second stop was refused.
+- **Open.** Our Lean statement of the rules is weaker than the accepted words, so a wrong contract could still satisfy it. We are making it as strong (issue 2751).
+
+This says nothing about another contract or a public network.
 
 ## Outstanding
 
-- The comparison of source and circuit runs by script, not inside the compiler. It runs as a compiled Lean program. [Lean's kernel](trust.md#in-lean), the part that accepts or refuses proofs, does not confirm its result.
-- The comparison does not cover all [example calls](../examples/README.md). [Limits](compatibility/compositions.md#state-effects) include Poseidon hashes, Merkle tree operations, receiving, claiming, sending or minting coins, and byte strings of lengths other than 32. We have no counted table yet.
-- The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit.
-- No proof says that our model of a circuit row equals Midnight's circuit. [What the tests compare](trust.md#our-models-of-midnight)
-- The general [privacy rule](../Noctium/Verification.lean) compares results and state. It does not compare which data a call reads, so it does not cover everything that the public record shows. One contract, the private claim, has a [separate proof](development/private-claim-native-privacy-proofs.md) that includes ledger reads for successful calls under the stated assumptions. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
-- No proof covers the first state on the ledger or the installed key. We check both by reading them back in deployment tests.
-- Our [list of requirements](compatibility/native-220.md) shows which ones have accepted evidence for the target. Much evidence for the hosts [must be collected again](development/typescript-sdk-replay.md#runs-not-repeated-on-the-current-build).
-- The target is a release candidate, not a final version.
-- There is no independent audit.
+- The comparison runs separately from the compiler, and Lean's kernel confirms it for only three operations. Its main gaps are text, Poseidon hashes, coins, Merkle trees and byte strings of lengths other than 32.
+- Only the [private claim](../proofs/PrivateClaimConstructor.lean) has a theorem about everything that a new contract stores. Other examples prove a part or test it.
+- The [model of the ledger](trust.md#our-models-of-midnight) lacks gas and the stack limit. No proof says that our model of a circuit row equals Midnight's circuit.
+- The [general privacy rule](../Noctium/Verification.lean) leaves out which data a call reads. Only the emergency stop and the [private claim](development/private-claim-native-privacy-proofs.md) have a proof that includes it. That a proof or a commitment hides a secret is [trust in Midnight](trust.md#midnight-and-the-host).
+- None of our [220 requirements](compatibility/native-220.md) has accepted evidence for the target. [No result](compatibility/host-evidence.md) of the Rust, Node and Chrome hosts belongs to the present build.
+- The target is a release candidate, not a final version. There is no independent audit.
 
 ## Next
 
-We have one goal for about one month: one small private contract, from rules that a person writes first to a finalized transaction on a local network.
+In this order:
 
-The contract is an emergency stop with two recovery codes. For a successful call, the public reads and ledger instructions must not depend on which code was used.
-
-1. A person fixes the rules before an AI writes the contract.
-2. The comparison of source and circuit becomes a theorem that Lean's kernel confirms.
-3. Four variants that cheat must each be refused for the right reason. One of them leaks only through the data that it reads.
-4. A test gives hostile values to Midnight's constraints for this one circuit.
-5. The deployed key and the first state match the file that was proved. We read them back for this.
-
-We stop if the kernel cannot confirm the comparison in reasonable time and memory. We also stop if we cannot match the deployed key and state with the proved file.
-
-Two smaller goals run beside it:
-
-- Finish the division of the compiler into parts that a person can read. We stop a step that changes what the compiler writes.
-- Keep these pages and their evidence current. We take back a claim when its evidence cannot be repeated.
-
-## After that, undecided
-
-- A second private contract, which releases one value on purpose.
-- Poseidon hashes inside the comparison.
-- The comparison inside the compiler, with a reason for each refusal.
+1. **A front end that people can read.** We finish the division of the [largest compiler file](../Noctium/Frontend/Core.lean). Each step must leave every compiled file unchanged.
+2. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
+3. **A second contract: a release that needs two codes.** One code alone must never open it. Nobody has accepted its rules yet.
+4. **One way to write equals and minus.** Today a contract says `eq(a, b)` where a test says `a == b`.
+5. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
 
 ## Not planned
 
