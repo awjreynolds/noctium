@@ -24,7 +24,7 @@ def reconcile(doc, owners, hashes, writers):
                     raise ValueError(f"unverified prepared record: {path}")
                 waiting[path] = dict(waiting[path], digest=value)
     for name, owner in owners.items():
-        if owner not in writers:
+        if owner not in writers or name in evidence.SHARED:
             continue
         if name in reviewed:
             if writers[owner]["open"] and reviewed[name] != hashes[name]:
