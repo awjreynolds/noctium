@@ -144,8 +144,9 @@ class WholeCalls(unittest.TestCase):
     def test_every_other_plan_step_is_a_difference(self):
         for key in (("Mine.transfer", "known"), ("Token.debit", "normal"), ("Counter.increment", "normal")):
             circuit, plan = ev.load_operation(key[0], HASHES)
-            for index in range(len(plan["operations"])):
-                for kind, steps in (("removed", []), ("doubled", plan["operations"][index:index + 1] * 2)):
+            for index, step in enumerate(plan["operations"]):
+                other = {"op": "dup" if step["op"] == "member" else "member"}
+                for kind, steps in (("removed", []), ("doubled", [step, step]), ("replaced", [other])):
                     changed = {**plan, "operations": [
                         *plan["operations"][:index], *steps, *plan["operations"][index + 1:]]}
                     with (self.subTest(key=key, index=index, kind=kind),
