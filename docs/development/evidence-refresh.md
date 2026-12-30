@@ -26,7 +26,20 @@ The scan of names is a lower bound. "Not reached" is advice for the author and n
 
 A pin that does not fit appears in `docs/compatibility/pending-evidence.json` as `pin:HOLDER#PATH@DIGEST` with the step that renews it. `pending_evidence.py` refuses a stale pin that is not listed. The workflow Evidence pins runs it on every pull request, also when only text changed.
 
-A new digest alone renews nothing. A pin that changed since the base, was added or was removed needs a passed run of its step, or stays open. After the review, commit the digest, run the step with `--touched HEAD --step NAME` or in a refresh, and record it with `python3 -B scripts/pending_evidence.py --renew NAME`. The command requires the log of the pass and the same pins and pinned files as at that commit, and writes `docs/compatibility/pin-runs.json`. Then `--base REV --hold REASON` takes the entry off the list. Without a recorded run the same command keeps the pin open. A table with a malformed digest or a path that never existed cannot be open.
+A new digest alone renews nothing. A pin that changed since the base, was added or was removed needs a passed run of its step, or stays open. After the review, commit the digest, run the step with `--touched HEAD --step NAME` or in a refresh, and record it with `python3 -B scripts/pending_evidence.py --renew NAME`. The command requires the log of the pass and the same pins and pinned files as at that commit, and writes `docs/compatibility/pin-runs.json`. Then `--base REV --hold REASON` takes the entry off the list. Without a recorded run the same command keeps the pin open. A table with a malformed digest, a repeated key or a path that never existed cannot be open. A pin that leaves together with its file also needs a run or stays open.
+
+A step is open when the compiler, the runtime, its commands or a program that they start changed since the base. The entry `run:STEP` in the same list gives the number of records behind it. These records keep the word "reviewed" and are still not current: no accepted row can credit one, and a page that links to one carries the notice. `--hold REASON` writes the entry. After a passed run, `--renew STEP` and the same `--hold` command remove it. A changed helper that a program imports, and a change in the common first part of the driver, do not open a step.
+
+A record of the base that is still on disk needs an owner in `scripts/evidence-graph.json` or `scripts/evidence-keep.json`. To remove a record, delete its file too. An accepted row can cite only a record that the list names as reviewed, under exactly that path.
+
+## What a person has to look at
+
+The check finds mistakes. It cannot stop a deliberate change, because it runs inside the pull request that it judges. Look at these four points before a merge:
+
+- **A receipt.** A changed `pin-runs.json` or `pin-passes` file says that a run passed. The check compares the two files with each other and with the commit. It never sees the log. Ask for the log or repeat the step.
+- **A move to "reviewed".** An entry that leaves the open list, or a new digest under `reviewed`, shows no run. Ask which run and which reader stand behind it.
+- **The check itself.** A pull request can change the workflow, `scripts/required-checks.py` or a program that they start, and is then judged by its own version. Read every such change. The program of the base branch, run on the changed files, would still be started by a workflow of the pull request, so it is no protection alone.
+- **The base.** The program trusts the revision after `--base`. The workflow gives the first parent of the merge. A local result with another base says nothing about the pull request.
 
 ## Local requirements
 

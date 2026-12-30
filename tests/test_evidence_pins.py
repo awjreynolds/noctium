@@ -72,6 +72,7 @@ LONE = "{self.sha('proofs/B.lean')}"
             [["R3", "proofs/A.lean", self.sha("proofs/A.lean"), "scripts/proofs/compare.py"]]))
         self.write(pending_evidence.LIST, json.dumps({"sources": "same", "reviewed": {}, "pending": []}))
         self.write("scripts/evidence-keep.json", json.dumps({"port": ["out/fixture.json"]}))
+        self.write("scripts/proofs/unchecked-assumptions.json", "{ }")
         self.write(pins.EMISSIONS, json.dumps({"case": {"source": "proofs/Case.lean", "pins": {"emitted": {
             "sha256": "e" * 64, "holders": ["scripts/proofs/emit.py"]}}}}))
         self.git("init", "-q")
@@ -127,13 +128,13 @@ class Records(Repository):
         self.write(self.REPLAY, "{}")
         self.graph = GRAPH | {"R1": GRAPH["R1"] | {"outputs": ["out/fixture.json", "docs/open.json"]}}
         self.write(pins.GRAPH, json.dumps(self.graph))
-        self.keep = {"page": [], "input": [self.REPLAY]}
+        self.keep = {"page": ["docs/page.md"], "input": [self.REPLAY]}
+        self.write("docs/page.md", "[fixture](../out/fixture.json)\n")
         self.write("scripts/evidence-keep.json", json.dumps(self.keep))
-        self.write("scripts/proofs/unchecked-assumptions.json", "{}")
         self.credit()
         self.write(self.GATES, json.dumps({"records": []}))
         live = "scripts/record-pins/live.json"
-        self.table = {"reviewed": {name: self.sha(name) for name in ("out/fixture.json", self.REPLAY, live)},
+        self.table = {"reviewed": {name: self.sha(name) for name in ("out/fixture.json", self.REPLAY, live, "docs/page.md")},
                       "pending": [{"record": "docs/open.json", "step": "R1", "reason": "no run",
                                    "digest": self.sha("docs/open.json")}]}
         self.commit()
@@ -188,6 +189,83 @@ class Records(Repository):
         self.inventory(pending=[])
         (self.root / "docs/open.json").unlink()
         self.assertEqual(self.refusal(), "")
+
+    def edit_and_hold(self, name, text):
+        self.write(name, text)
+        self.inventory()
+        self.commit()
+        self.inventory()
+        found = self.refusal()
+        self.quiet(pending_evidence.hold, self.root, "no run yet", self.base)
+        return found
+
+    def test_a_changed_input_or_program_opens_its_step_once(self):
+        for name in ("Noctium/New.lean", "runtime/src/new.rs", "runtime/Cargo.lock", "profiles/new.json",
+                     "scripts/proofs/emit.py", pins.DRIVER):
+            with self.subTest(name=name):
+                path = self.root / name
+                before = path.read_text() if path.exists() else ""
+                text = DRIVER.replace("proof emit ;;", "proof emit --other ;;") if name == pins.DRIVER else before + "\n"
+                found = self.edit_and_hold(name, text)
+                self.assertIn("run:R1: 1 records of R1 are listed as reviewed, but not shown", found)
+                self.assertNotIn("run:R9b", found if name in ("scripts/proofs/emit.py", pins.DRIVER) else "")
+                doc = json.loads((self.root / pending_evidence.LIST).read_text())
+                self.assertEqual([item["record"] for item in doc["pending"] if item["step"] == "R1"],
+                                 ["docs/open.json", "run:R1"])
+                self.assertIn("docs/page.md: missing or stale evidence notice. Write this line", self.refusal())
+                self.git("reset", "-q", "--hard", self.base)
+                self.git("clean", "-qfd")
+        for name in ("scripts/proofs/compare.py", "README.md", "scripts/localnet10/stack.mjs"):
+            with self.subTest(unrelated=name):
+                self.write(name, (self.root / name).read_text() + "\n" if (self.root / name).exists() else "text")
+                self.commit()
+                self.assertEqual(self.refusal(), "")
+
+    def disclosed(self):
+        """Give the page its notice, as the refusal asks, and return what is still refused."""
+        self.write("docs/page.md", "[fixture](../out/fixture.json)\n" + pending_evidence.notice("docs/page.md") + "\n")
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.write(pending_evidence.LIST, json.dumps(
+            doc | {"reviewed": doc["reviewed"] | {"docs/page.md": self.sha("docs/page.md")}}))
+        return self.refusal()
+
+    def test_an_open_step_gives_no_credit_and_stays_open_until_a_run(self):
+        self.edit_and_hold("scripts/proofs/emit.py", 'MODEL = "' + "e" * 64 + '"\nCHANGED = True\n')
+        self.assertEqual(self.disclosed(), "")
+        self.commit()
+        self.base = pins.git(self.root, "rev-parse", "HEAD").decode().strip()
+        self.credit("out/fixture.json")
+        self.assertIn("row credits out/fixture.json, which needs evidence from R1", self.refusal())
+        self.credit()
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        entry = next(item for item in doc["pending"] if item["record"] == "run:R1")
+        rest = [item for item in doc["pending"] if item is not entry]
+        self.write(pending_evidence.LIST, json.dumps(doc | {"pending": rest}))
+        self.assertIn("run:R1", self.refusal())
+        for change in ({"step": "R2"}, {"digest": "f" * 64}, {"reason": entry["reason"].replace("1 records", "0 records")},
+                       {"record": "run:R2"}):
+            with self.subTest(change=change):
+                self.write(pending_evidence.LIST, json.dumps(doc | {"pending": [*rest, entry | change]}))
+                self.assertIn("run:R", self.refusal())
+        self.write(pending_evidence.LIST, json.dumps(doc | {"pending": [*rest, entry, {**entry, "record": "run:R2"}]}))
+        self.assertIn("run:R2 does not name an open step", self.refusal())
+        self.write(pending_evidence.LIST, json.dumps(doc))
+        Renewed.passed(self, "R1")
+        self.quiet(pending_evidence.renew, self.root, "R1")
+        self.assertIn("run:R1 does not name an open step", self.refusal())
+        self.quiet(pending_evidence.hold, self.root, "drop", self.base)
+        self.assertNotIn("run:R1", (self.root / pending_evidence.LIST).read_text())
+        self.write("docs/page.md", "[fixture](../out/fixture.json)\n")
+        doc = json.loads((self.root / pending_evidence.LIST).read_text())
+        self.write(pending_evidence.LIST, json.dumps(
+            doc | {"reviewed": doc["reviewed"] | {"docs/page.md": self.sha("docs/page.md")}}))
+        self.assertEqual(self.refusal(), "")
+        self.commit()
+        self.edit_and_hold("Noctium/Later.lean", "later")
+        self.assertIn("run:R1", (self.root / pending_evidence.LIST).read_text())
+
+    def head(self):
+        return pins.git(self.root, "rev-parse", "HEAD").decode().strip()
 
     def test_an_owner_names_each_path_in_one_form(self):
         for name in ("./docs/open.json", "docs/../docs/open.json", "docs//open.json"):
