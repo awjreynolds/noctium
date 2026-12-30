@@ -25,7 +25,7 @@ import threading
 import time
 import tomllib
 
-MACHINES = 16
+MACHINES = 12
 FIRST_SEED, LAST_SEED = 1001, 3400
 SEED_REPORT = "build/experiments/random-contracts-report.json"
 JUDGE = "cargo build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay"
