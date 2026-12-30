@@ -21,13 +21,14 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | `planted-faults` | 12 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 | `lean-files` | 12 | Every Lean file of the repository, one at a time, with [check-unrun-lean.py](../../scripts/check-unrun-lean.py): files that must compile and files that must fail with their listed errors. Each part also builds every module below `Noctium/`. The files that only `stop-proof` and `call-replays` compile, files that need a script's preparation, and the solutions of the exercises are not in it |
 
-[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite.
+[long-checks.py](../../scripts/long-checks.py) holds the commands. `MACHINES` there is the only place for the number of machines of a wide suite. The `concurrency` group of the workflow is the only place for the [lane](#limits) of each suite.
 
 `build` does not compile the Lean files outside `Noctium/`, except one test. It checks that the Rust tests compile and runs none of them. It does not run Clippy.
 
 ## Limits
 
-- At most 16 machines work at once. `random-contracts`, `planted-faults` and `lean-files` are wide: one of them runs at a time, on 12 machines. The other suites need one or two machines, and one of them runs at a time beside it. A run waits for the earlier runs of its own group. None is cancelled for another.
+- At most 16 machines work at once: 12 for the wide lane and one for each of the four other lanes. `random-contracts`, `planted-faults` and `lean-files` are wide. Each other suite takes one machine, so the two parts of `call-replays` run one after another.
+- Each suite has a lane. Runs of different lanes work side by side. A run waits for the earlier runs of its own lane, and none is cancelled for another. The four checks before a step to `main` (`published-theorems`, `stop-proof`, `call-replays` and `all-tests`) each have their own lane.
 - A part ends after 90 minutes.
 - The workflow has no secret, no write permission and no cache. Each part builds everything again, so a tested commit cannot leave a file that a later run of `main` reads.
 
