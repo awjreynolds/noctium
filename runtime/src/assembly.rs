@@ -6,8 +6,8 @@ pub mod continuation;
 #[cfg(test)]
 mod mint_parent_replay;
 pub(crate) mod prepared_callee;
-mod retained;
 pub mod replay;
+mod retained;
 
 use crate::CheckedCircuit;
 use crate::artifacts::{Role, VerifiedBundle};
