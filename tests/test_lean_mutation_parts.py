@@ -301,7 +301,7 @@ class Running(unittest.TestCase):
     def test_joined_parts_print_the_rows_of_one_run(self):
         selected = catalog["selection"](["field", "arithmetic"])
         missed = {selected[1], selected[-1]}
-        plan = split.divide(selected, suite_for, {}, 3)[0]
+        plan = catalog["division"](selected, 3)[0]
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             once = io.StringIO()
