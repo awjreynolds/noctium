@@ -64,6 +64,7 @@ A pull request also runs the test files in Python and Node. A new one needs no l
 | `scripts/check-code-rules.py` | Comments and bad patterns that are not on the list of known hits |
 | `scripts/check-branding.py` | Retired project names |
 | `scripts/check-refusal-guards.py`, `scripts/check-bare-refusals.py` | A new test that accepts any error |
+| `scripts/host-results.py` | A page of the Rust, Node and Chrome hosts that differs from [the kept run](../docs/compatibility/host-run.json). With `keep`: a record that its check refuses |
 | `scripts/check-midnight-versions.py` | A Midnight version that `midnight-releases.json` does not list |
 | `scripts/check-native-220.py`, `scripts/check-review-page.py` | A result or citation that does not match its record |
 | `scripts/check-runtime-suites.py` | A Rust test suite that no job runs and no list explains |
@@ -89,7 +90,7 @@ A sentence about an audit must be in [audit-sentences.txt](audit-sentences.txt).
 | [`preview/`](preview/README.md) | Wallet checks |
 | `audit-sentences.txt`, `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
 | `required-checks.py`, `quick_commands.py`, `clippy-rules.sh`, `impact.py`, `build_queue.py`, `lean_imports.py`, `lean_answer.py`, `check-*`, `FirstStates.lean`, `LanguageKinds.lean`, `LanguageCoverage.lean`, `language_coverage.py`, `compare-compiler.py`, `compare-forms.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*`, [`long-checks.py`](../docs/development/long-checks.md) | Checks and reports |
-| `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `join-next.py`, `lost_tests.py`, `proof_*` | Evidence records |
+| `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `host-results.py`, `reconcile_pending.py`, `join-next.py`, `lost_tests.py`, `proof_*` | Evidence records |
 | `random-contracts.py`, `random_contracts.py`, `random_faults.py`, `check-random-contracts.sh` | [Random contracts](../docs/designs/random-contracts.md), judged by the pinned Midnight code |
 | `rehearse-quick.py`, `pull_request_steps.py`, `job_time.py` | The checks of a pull request on your computer, and the clock of its jobs |
 | `project*`, `Project*.lean`, `Brief.json`, `release/` | Parts of the `noctium` command, its trial and the archive for users |

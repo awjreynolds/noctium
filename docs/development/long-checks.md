@@ -69,6 +69,8 @@ The table of a good run stands on the page of the run.
 - Rust does not try a stale write. No ticket asks for it, so the table says `not asked`.
 - The node is built from another ledger release than our target. The table names both.
 
+The run says nothing after its record is deleted. To keep the numbers of a green run, download `host-run.json` and use `python3 -B scripts/host-results.py keep host-run.json LINK_OF_THE_RUN COMMIT`, then `python3 -B scripts/host-results.py write`. The first command starts the check again. [The kept run](../compatibility/host-run.json) holds the digest of the full record.
+
 On your own machine, `bash scripts/localnet/run-hosts.sh --offline RECORD` builds and checks everything and starts no node. It needs Chrome, `wasm-bindgen` and the proving parameters in `build/verified-params`.
 
 ## Results
