@@ -192,7 +192,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.writer_snapshot(work, key)
 
     def test_commit_checks_exact_bytes_and_revision_after_child_success(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             target = root / evidence.LIST
@@ -230,7 +229,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.replace_notice(page, broken, old, remaining)
 
     def test_an_unrelated_change_since_restart_refuses_the_page(self):
-        from unittest.mock import patch
         page = "page.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
         original = (evidence.notice(page) + "\n[run](a)\n").encode()
@@ -242,7 +240,6 @@ class Reconciliation(unittest.TestCase):
                 self.writer.notices(graph, doc, doc, {}, "current", "restart")
 
     def test_interrupted_native_preparation_requires_a_separately_reviewed_baseline(self):
-        from unittest.mock import patch
         page = "docs/compatibility/native-220.md"
         graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
         summary = (evidence.notice(page) + "\nThe table currently lists 0 accepted rows, "
@@ -259,7 +256,6 @@ class Reconciliation(unittest.TestCase):
             self.assertEqual(baseline["pending"][0]["reason"], held["reason"])
 
     def test_page_substitution_is_refused_after_child_exit(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             target = root / evidence.LIST
