@@ -71,6 +71,33 @@ WITHOUT_RULE = {
     "`boolOr`": "boolOr",
     "`boolXor`": "boolXor",
 }
+TRUST_WORDS = 920
+TESTING = "docs/guide/testing.md"
+DISHONEST = "runtime/src/bin/noctium-replay/dishonest.rs"
+BYTES = "docs/guide/limits.md"
+BYTE_CASES = "tests/compact/serialization-v0.json"
+SAME_BYTES = "`true` and the `UInt 8` value 1 give the same bytes."
+CI, NATIVE_PROOFS = ".github/workflows/ci.yml", ".github/workflows/native-proofs.yml"
+BY_HAND = "A person starts the long proof replays, the real proofs and the network runs."
+REPORT = "scripts/project-report.ts"
+STATED = (
+    ("docs/guide/proof.md", "unsigned and Native arithmetic without `inv`,",
+     "Noctium/Verification/EntryValues.lean", r"theorem value_inv\b", False),
+    ("docs/guide/proof.md", "It has no rule for a number in the contract text, arithmetic, "
+     "`boolAnd` or a comparison, except equality of `Bytes32`.",
+     "Noctium/Verification/EntryAcceptTactic.lean",
+     r"``Expr\.(?:uint|native|u?add|u?sub|u?mul|inv|ult|eq|boolAnd)\b", False),
+    (TESTING, "Only a failed `sequences` test still replays the short list of calls",
+     "Noctium/Testing.lean", r"failureReplay := if evidence\.shortSequence\.isEmpty", True),
+    ("docs/guide/audit.md", "It does not look up earlier revisions,", REPORT,
+     r"verifyReport\(deployment\.address, deployment\.revisions\.at\(-1\)\.authority, bundles\)",
+     True),
+    ("docs/guide/audit.md", "With one it downloads missing proving parameters, "
+     "unless you set `NOCTIUM_OFFLINE=1`.", REPORT, r"await installedParameters\(\)", True),
+    (TRUST, BY_HAND, CI,
+     r"\n  assurance:\n    name: .*\n    if: github\.event_name == 'workflow_dispatch'\n", True),
+    (TRUST, BY_HAND, NATIVE_PROOFS, r"\non:\n  workflow_dispatch:\n\n", True),
+)
 LONG_PAGES = {"docs", "examples"}
 PARTS = "## What is in this directory\n"
 AUTHOR_SOURCES = (
@@ -418,6 +445,42 @@ def assumption_errors(root):
     return errors
 
 
+def stated_errors(root):
+    """Require a sentence while its source has, or lacks, what the sentence says."""
+    errors = []
+    for page, sentence, source, pattern, present in STATED:
+        holds = bool(re.search(pattern, (root / source).read_text())) == present
+        if (sentence in (root / page).read_text()) != holds:
+            errors.append(f"{page}: {source} decides this sentence: {sentence}")
+    return errors
+
+
+def untried_errors(root):
+    """Compare the reasons that the runner counts without a trial with the rows of the guide."""
+    source = (root / DISHONEST).read_text()
+    names = dict(re.findall(r'^const (\w+): &str = "([^"]+)";$', source, re.MULTILINE))
+    given = re.findall(r'self\.untried\(\s*("[^"]+"|\w+),', source)
+    untried = {names.get(reason, reason.strip('"')) for reason in given}
+    guide = (root / TESTING).read_text()
+    rows = set(re.findall(r"^\| ([^|]+) \| Not tried\.", guide, re.MULTILINE))
+    if not untried or rows != untried:
+        return [f"{TESTING}: mark as not tried: {sorted(untried)}, not {sorted(rows)}"]
+    return []
+
+
+def byte_errors(root):
+    cases = {row["id"]: row for row in json.loads((root / BYTE_CASES).read_text())["cases"]}
+    same = cases["boolean/true"]["bytes"] == cases["uint8/1"]["bytes"]
+    if (SAME_BYTES in (root / BYTES).read_text()) != same:
+        return [f"{BYTES}: say whether two types can share their bytes"]
+    return []
+
+
+def trust_length_errors(root):
+    words = len((root / TRUST).read_text().split())
+    return [f"{TRUST}: {words} words, at most {TRUST_WORDS}"] if words > TRUST_WORDS else []
+
+
 @cache
 def import_closure(proofs, names):
     pending, found = list(names), set()
@@ -571,6 +634,10 @@ def errors(root=ROOT):
         *trust_errors(root),
         *theorem_errors(root),
         *assumption_errors(root),
+        *stated_errors(root),
+        *untried_errors(root),
+        *byte_errors(root),
+        *trust_length_errors(root),
         *model_limit_errors(root),
         *proof_index_errors(root),
         *contribution_errors(root),
