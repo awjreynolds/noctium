@@ -58,7 +58,11 @@ def checkFailure (decls : List StateDecl) (call : Entrypoint) (bytes : ArtifactB
     unless tied steps p.items (steps.filterMap impactRow) do return some "accounts: Impact rows"
     unless returnWires p.returns.binds = some (returnRow steps) do return some "accounts: return"
     unless ordered [] steps do return some "accounts: wire order"
-    unless steps.all (covered steps p.rows p.bits) do return some "accounts: uncovered row"
+    if let some row := steps.find? (fun row => !(covered steps p.rows p.bits row)) then
+      let detail := match row with
+        | .select _ _ _ dst => s!"cond_select producing {dst}"
+        | _ => reprStr row
+      return some s!"a circuit constraint the proof does not cover: {detail}"
     unless inputNames .public steps =
         tapeNames .public call.circuit.inputs ++ p.slices.flatMap Slice.names do
       return some "accounts: public inputs"
@@ -102,7 +106,7 @@ macro "diagnose_call " contract:ident entry:term:max " against " bytes:ident : c
         (Noctium.Contract.state $contract) $entry $bytes then
       throwError "circuit check failed, entry {(Noctium.Entrypoint.name $entry)} against \
         {($file : String)}, at {failed}.\n\
-        If you changed the contract, compile it again and write its bytes again.")
+        Run write-circuit-bytes.py with --check. If the bytes match, the proof does not cover this circuit.")
 
 macro "kernel_call " name:ident " for " contract:ident entry:term:max " against " bytes:ident :
     command => `(command|
