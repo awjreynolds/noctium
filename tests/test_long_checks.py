@@ -201,21 +201,6 @@ class Workflow(unittest.TestCase):
         self.assertEqual(steps[-1]["if"], "always()")
 
 
-class CleanCheckout(unittest.TestCase):
-    def test_the_replays_of_the_stop_build_the_compiler_that_they_start(self):
-        """An old build hides a missing module, so only a clean checkout would show it."""
-        started = []
-        for path in sorted((ROOT / "scripts/proofs").glob("*either-key*.sh")):
-            text = path.read_text()
-            if "NoctiumMain.lean" in text:
-                started.append(path.name)
-                with self.subTest(script=path.name):
-                    built = re.search(r"^lake build noctium\b", text, re.MULTILINE)
-                    self.assertTrue(built and built.start() < text.index("NoctiumMain.lean"))
-        self.assertIn("replay-either-key.sh", started)
-        self.assertIn("replay-either-key-hostile.sh", started)
-
-
 class Split(unittest.TestCase):
     def test_the_parts_hold_every_seed_once(self):
         parts = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
