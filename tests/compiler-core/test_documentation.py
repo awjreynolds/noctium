@@ -113,25 +113,42 @@ class Documentation(unittest.TestCase):
                     self.assertTrue(reply.get("result"), reply)
                     self.assertEqual(reply["result"]["contents"]["value"].strip().splitlines()[-1], sentence + ".")
 
+    def check_misplaced(self, text):
+        self.contract.write_text(text)
+        log = self.command("check", self.contract, status=1)
+        lines = text.split("/-- Misplaced. -/")[0].split("\n")
+        site = f"{self.contract}:{len(lines)}:{len(lines[-1])}"
+        self.assertIn(site + ": error: Put one /-- ... -/ directly before", log)
+        self.assertIn("constructor parameter", log)
+        self.assertNotIn("#noctium_", log)
+        self.assertNotIn("expected", log)
+
     def test_misplaced(self):
         marker = "/-- Misplaced. -/"
         for target in ["initialize count", "write count", "end\n\n/-- Contract", "beneficiary :",
-                       "noctium_contract", "cell count", "count : UInt", None]:
+                       "noctium_contract", "cell count"]:
             with self.subTest(target=target):
-                if target:
-                    self.assertIn(target, SOURCE)
-                    text = SOURCE.replace(target, marker + "\n    " + target, 1)
-                else:
-                    text = SOURCE + marker + "\n"
-                self.contract.write_text(text)
-                log = self.command("check", self.contract, status=1)
-                prefix = text.split(marker)[0]
-                lines = prefix.split("\n")
-                site = f"{self.contract}:{len(lines)}:{len(lines[-1])}"
-                self.assertIn(site + ": error: Put one /-- ... -/ directly before", log)
-                self.assertIn("constructor parameter", log)
-                self.assertNotIn("#noctium_", log)
-                self.assertNotIn("expected", log)
+                self.assertIn(target, SOURCE)
+                self.check_misplaced(SOURCE.replace(target, marker + "\n    " + target, 1))
+        self.check_misplaced(SOURCE + marker + "\n")
+
+    def test_comment_before_name(self):
+        for declaration in ["noctium_circuit submitInputs", "noctium_contract Receipts",
+                            "public sender", "private amount", "output paid", "cell count",
+                            "sealed cell owner", "map credits", "tree claims", "entry submit"]:
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, SOURCE)
+                keyword, name = declaration.rsplit(" ", 1)
+                self.check_misplaced(SOURCE.replace(declaration, f"{keyword} /-- Misplaced. -/ {name}", 1))
+        for state in ["merkleTree extra : 2", "historicMerkleTree extra : 2", "counter extra",
+                      "sealed counter extra", "set extra : Native", "sealed set extra : Native",
+                      "list extra : Native", "sealed list extra : Native", "numberedSet extra : Native",
+                      "sealed map extra : Native => Native", "sealed tree extra : Native => Native => Native"]:
+            with self.subTest(state=state):
+                misplaced = state.replace("extra", "/-- Misplaced. -/ extra")
+                self.check_misplaced(SOURCE.replace("/-- Count. -/", misplaced))
+        self.check_misplaced(SOURCE.replace("/-- Record the public amount. -/",
+            "noctium_function /-- Misplaced. -/ save(x : Native) : Unit where end"))
 
     def test_report(self):
         third = """  /--   -/

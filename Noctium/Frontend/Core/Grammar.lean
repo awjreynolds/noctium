@@ -17,20 +17,25 @@ def isNamedType (name : Name) : TSyntax `nltype → _root_.Bool
 
 end Frontend.Core.Internal
 
+open Lean.Parser in
+def commentBeforeName := leading_parser many1 Lean.Parser.Command.docComment >> ident
+
+def nlDeclName : Lean.Parser.Parser := Lean.Parser.ident <|> commentBeforeName
+
 declare_syntax_cat nlcstmt
-scoped syntax "public" ident ":" nltype : nlcstmt
-scoped syntax "private" ident ":" nltype : nlcstmt
+scoped syntax "public" nlDeclName ":" nltype : nlcstmt
+scoped syntax "private" nlDeclName ":" nltype : nlcstmt
 scoped syntax "let" ident ":" nltype ":=" nlexpr : nlcstmt
 scoped syntax (name := circuitCallWithMessage) ident "(" nlexpr "," str ")" : nlcstmt
 scoped syntax "assert" nlexpr "," str : nlcstmt
-scoped syntax "output" ident ":" nltype ":=" nlexpr : nlcstmt
-scoped syntax (name := circuitCommand) "noctium_circuit" ident "where" nlcstmt* "end" : command
+scoped syntax "output" nlDeclName ":" nltype ":=" nlexpr : nlcstmt
+scoped syntax (name := circuitCommand) "noctium_circuit" nlDeclName "where" nlcstmt* "end" : command
 
 declare_syntax_cat nlstate
-scoped syntax "cell" ident ":" nltype : nlstate
-scoped syntax "sealed" "cell" ident ":" nltype : nlstate
-scoped syntax "sealed" "map" ident ":" nltype "=>" nltype : nlstate
-scoped syntax "sealed" "set" ident ":" nltype : nlstate
+scoped syntax "cell" nlDeclName ":" nltype : nlstate
+scoped syntax "sealed" "cell" nlDeclName ":" nltype : nlstate
+scoped syntax "sealed" "map" nlDeclName ":" nltype "=>" nltype : nlstate
+scoped syntax "sealed" "set" nlDeclName ":" nltype : nlstate
 declare_syntax_cat nlconstructorparam
 scoped syntax ident ":" nltype : nlconstructorparam
 scoped syntax ident ":" nltype "as" "[" (ident <|> "_"),* "]" : nlconstructorparam
@@ -63,10 +68,10 @@ scoped syntax "constructor" "(" nlconstructorparam,* ")" "where" nlconstructorin
 scoped syntax (name := unclosedConstructor) (priority := low)
   "constructor" "(" nlconstructorparam,* ")" "where" nlconstructorinit* : nlstate
 scoped syntax "constructor" "from" ident "entry" str : nlstate
-scoped syntax "map" ident ":" nltype "=>" nltype : nlstate
-scoped syntax "counter" ident : nlstate
-scoped syntax "sealed" "counter" ident : nlstate
-scoped syntax "sealed" ident ident ":" nltype : nlstate
+scoped syntax "map" nlDeclName ":" nltype "=>" nltype : nlstate
+scoped syntax "counter" nlDeclName : nlstate
+scoped syntax "sealed" "counter" nlDeclName : nlstate
+scoped syntax "sealed" ident nlDeclName ":" nltype : nlstate
 declare_syntax_cat nlcompositefield
 scoped syntax ident ":" nltype : nlcompositefield
 scoped syntax ident ":" "struct" ident "{" nlcompositefield* "}" : nlcompositefield
@@ -83,49 +88,49 @@ declare_syntax_cat nlrecordmaptail
 scoped syntax "struct" ident "{" nlcompositefield* "}" "=>" nltype : nlrecordmaptail
 scoped syntax "struct" ident "{" nlcompositefield* "}" "=>" "struct" ident "{" nlcompositefield* "}" : nlrecordmaptail
 scoped syntax nltype "=>" nlrecordmaptail : nlrecordmaptail
-scoped syntax "map" ident ":" nltype "=>"
+scoped syntax "map" nlDeclName ":" nltype "=>"
   "struct" ident "{" nlcompositefield* "}" : nlstate
 declare_syntax_cat nlmapsettail
 scoped syntax "Set" "struct" ident "{" nlcompositefield* "}" : nlmapsettail
 scoped syntax "Set" ident : nlmapsettail
 scoped syntax nltype "=>" nlmapsettail : nlmapsettail
-scoped syntax "cell" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "sealed" "cell" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "set" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "sealed" "set" ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "cell" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "sealed" "cell" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "set" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "sealed" "set" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" : nlstate
 declare_syntax_cat nlmerklespec
 scoped syntax num ("of" nltype)? : nlmerklespec
 scoped syntax num "of" "struct" ident "{" nlmerkleafield* "}" : nlmerklespec
-scoped syntax "merkleTree" ident ":" nlmerklespec : nlstate
-scoped syntax "historicMerkleTree" ident ":" nlmerklespec : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nlrecordmaptail : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "Set" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "tree" ident ":" "struct" ident "{" nlcompositefield* "}" "=>" nltype : nlstate
-scoped syntax "tree" ident ":" "struct" ident "{" nlcompositefield* "}" "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax (priority := low) "tree" ident ":" nltype "=>" nltype "=>" nltype "=>" nlmaprecordtail : nlstate
-scoped syntax (priority := low) "tree" ident ":" nltype "=>" nltype "=>" nlmapsettail : nlstate
-scoped syntax ident ident ":" "struct" ident "{" nlcompositefield* "}" : nlstate
-scoped syntax "tree" ident ":" nltype "=>" withPosition(ident lineEq "struct" ident) "{" nlcompositefield* "}" : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" withPosition(ident lineEq "struct" ident) "{" nlcompositefield* "}" : nlstate
-scoped syntax ident ident ":" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" withPosition(ident lineEq nltype) : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" withPosition(ident lineEq nltype) : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "Counter" : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "Counter" : nlstate
-scoped syntax "numberedSet" ident ":" nltype : nlstate
-scoped syntax "set" ident ":" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "Set" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "Set" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "MerkleTree" nlmerklespec : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" "HistoricMerkleTree" nlmerklespec : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "MerkleTree" nlmerklespec : nlstate
-scoped syntax "tree" ident ":" nltype "=>" "HistoricMerkleTree" nlmerklespec : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" nltype "=>" nltype : nlstate
-scoped syntax "tree" ident ":" nltype "=>" nltype "=>" nltype : nlstate
-scoped syntax "sealed" "tree" ident ":" nltype "=>" nltype "=>" nltype : nlstate
+scoped syntax "merkleTree" nlDeclName ":" nlmerklespec : nlstate
+scoped syntax "historicMerkleTree" nlDeclName ":" nlmerklespec : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nlrecordmaptail : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "Set" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "tree" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" "=>" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" "struct" ident "{" nlcompositefield* "}" "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax (priority := low) "tree" nlDeclName ":" nltype "=>" nltype "=>" nltype "=>" nlmaprecordtail : nlstate
+scoped syntax (priority := low) "tree" nlDeclName ":" nltype "=>" nltype "=>" nlmapsettail : nlstate
+scoped syntax ident nlDeclName ":" "struct" ident "{" nlcompositefield* "}" : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" withPosition(ident lineEq "struct" ident) "{" nlcompositefield* "}" : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" withPosition(ident lineEq "struct" ident) "{" nlcompositefield* "}" : nlstate
+scoped syntax ident nlDeclName ":" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" withPosition(ident lineEq nltype) : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" withPosition(ident lineEq nltype) : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" "Counter" : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "Counter" : nlstate
+scoped syntax "numberedSet" nlDeclName ":" nltype : nlstate
+scoped syntax "set" nlDeclName ":" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "Set" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" "Set" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" "MerkleTree" nlmerklespec : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" "HistoricMerkleTree" nlmerklespec : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "MerkleTree" nlmerklespec : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" "HistoricMerkleTree" nlmerklespec : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" nltype "=>" nltype : nlstate
+scoped syntax "tree" nlDeclName ":" nltype "=>" nltype "=>" nltype : nlstate
+scoped syntax "sealed" "tree" nlDeclName ":" nltype "=>" nltype "=>" nltype : nlstate
 
 declare_syntax_cat nlleaves
 scoped syntax "fields(" nlexpr,* ")" : nlleaves
@@ -355,11 +360,11 @@ scoped syntax "return" ident : nlreturn
 declare_syntax_cat nlfunctionparam
 scoped syntax ident ":" nltype : nlfunctionparam
 declare_syntax_cat nlentry
-scoped syntax "noctium_function" ident "(" nlfunctionparam,* ")" ":" &"Unit" "where" nlstatement* "end" : nlentry
-scoped syntax "entry" ident "uses" ident "where" nlstatement* nlreturn* "end" : nlentry
-scoped syntax "entry" ident "uses" ident ident "[" ident,* "]" "where" nlstatement* nlreturn* "end" : nlentry
-scoped syntax "entry" ident "from" ident "entry" str "end" : nlentry
-scoped syntax (name := contractCommand) "noctium_contract" ident "where" nlstate* nlentry* "end" : command
+scoped syntax "noctium_function" nlDeclName "(" nlfunctionparam,* ")" ":" &"Unit" "where" nlstatement* "end" : nlentry
+scoped syntax "entry" nlDeclName "uses" ident "where" nlstatement* nlreturn* "end" : nlentry
+scoped syntax "entry" nlDeclName "uses" ident ident "[" ident,* "]" "where" nlstatement* nlreturn* "end" : nlentry
+scoped syntax "entry" nlDeclName "from" ident "entry" str "end" : nlentry
+scoped syntax (name := contractCommand) "noctium_contract" nlDeclName "where" nlstate* nlentry* "end" : command
 
 declare_syntax_cat nlmigrationcell (behavior := both)
 scoped syntax &"prior" ident ":" nltype : nlmigrationcell

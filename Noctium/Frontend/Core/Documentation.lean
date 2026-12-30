@@ -5,9 +5,8 @@ open Lean Elab Command
 open scoped Noctium
 
 scoped syntax (name := orphanDocumentation) docComment+ : command
-scoped syntax (name := misplacedCellDocumentation) "cell" docComment ident ":" nltype : nlstate
-scoped syntax (name := documentedCircuit) docComment "noctium_circuit" ident "where" nlcstmt* "end" : command
-scoped syntax (name := documentedContract) docComment "noctium_contract" ident "where" nlstate* nlentry* "end" : command
+scoped syntax (name := documentedCircuit) docComment "noctium_circuit" nlDeclName "where" nlcstmt* "end" : command
+scoped syntax (name := documentedContract) docComment "noctium_contract" nlDeclName "where" nlstate* nlentry* "end" : command
 scoped syntax (name := documentedInput) docComment (nlcstmt)? : nlcstmt
 scoped syntax (name := documentedState) atomic(docComment nlstate) : nlstate
 scoped syntax (name := documentedParameter) docComment (nlconstructorparam)? : nlconstructorparam
@@ -53,7 +52,6 @@ private def documentedItem (stx : Syntax) : Option Syntax := do
 
 private def documentMembers (owner : Name) (source : Syntax) : CommandElabM Syntax := do
   for stx in source.topDown do
-    if stx.isOfKind ``misplacedCellDocumentation then misplacedDocumentation stx[1]
     let some item := documentedItem stx | continue
     if (documentedItem item).isSome then misplacedDocumentation item[0]
     let some site := memberSite stx.getKind item
@@ -68,6 +66,8 @@ private def documentMembers (owner : Name) (source : Syntax) : CommandElabM Synt
 
 def readDocumentation (source : Syntax) : CommandElabM (Syntax × Option (TSyntax `Lean.Parser.Command.docComment)) := do
   if (source.find? (·.isOfKind ``Lean.Parser.Command.docComment)).isNone then return (source, none)
+  if let some bad := source.find? (·.isOfKind ``commentBeforeName) then
+    return ← misplacedDocumentation bad[0][0]
   let top := source.isOfKind ``documentedCircuit || source.isOfKind ``documentedContract
   let kind := if source.isOfKind ``documentedCircuit then ``circuitCommand else ``contractCommand
   let bare := if top then Syntax.node .none kind (source.getArgs.extract 1 source.getNumArgs) else source
