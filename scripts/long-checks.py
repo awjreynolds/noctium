@@ -145,10 +145,15 @@ COUNTS = (
 )
 
 
+def machines_of(suite):
+    """Return the number of machines that one run of this suite takes at once."""
+    return MACHINES if suite in DIVIDED else 1
+
+
 def parts_of(suite):
     if suite == "call-replays":
         return len(SUITES[suite])
-    return MACHINES if suite in DIVIDED else 1
+    return machines_of(suite)
 
 
 def seeds_of(part):
@@ -201,7 +206,7 @@ def plan(args):
     parts = parts_of(args.suite)
     print(f"parts={json.dumps(list(range(1, parts + 1)))}")
     print(f"count={parts}")
-    print(f"machines={MACHINES}")
+    print(f"machines={machines_of(args.suite)}")
 
 
 def used_memory():
