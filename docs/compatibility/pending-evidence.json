@@ -6367,7 +6367,7 @@
       "record": "docs/compatibility/compositions.md",
       "step": "R16-review",
       "reason": "The inventory was regenerated on the joined tree and the check now refuses state without an encoding. Read the page against both.",
-      "digest": "a648d9a6152dcd7e15e4d7fc1280f9c5d1dd0dfad43f81b9adc785c78e8552d4"
+      "digest": "b8757585dd88da14b2e2f058464da1ffb2d6123495281ad48aece6ad50bd5132"
     },
     {
       "record": "docs/compatibility/native-220-recipes.json",
