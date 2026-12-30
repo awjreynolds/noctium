@@ -5,7 +5,8 @@ open Lean Elab Command Noctium
 
 elab "#public_completeness" : command => do
   let env ← getEnv
-  let some root ← IO.getEnv "PUBLIC_RELATIONS" | throwError "missing directory"
+  let root := (← IO.getEnv "PUBLIC_RELATIONS").getD ""
+  if root.isEmpty then throwError "missing directory"
   for name in contractRegistry.getState env do
     unless env.isImportedConst name do
       let contract ← unsafe Evaluation.evalComplete Contract ``Contract name
