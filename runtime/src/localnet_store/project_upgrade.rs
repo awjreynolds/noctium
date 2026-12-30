@@ -1,5 +1,5 @@
 use serde_json::Value as Json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const UNREADABLE: &str = "Invalid compiled plan. Rebuild both versions.";
 
@@ -28,38 +28,82 @@ pub(super) fn compare_declarations(old: &[u8], new: &[u8]) -> Result<(), String>
     Ok(())
 }
 
+pub(super) struct Interface<'a> {
+    pub(super) plan: &'a [u8],
+    pub(super) control: Option<&'a Json>,
+}
+
 pub(super) fn caller_changes(
     operation: &str,
-    old: &[u8],
-    new: &[u8],
+    old: &Interface<'_>,
+    new: &Interface<'_>,
 ) -> Result<Vec<String>, String> {
-    let read = |bytes| serde_json::from_slice::<Json>(bytes).map_err(|_| String::from(UNREADABLE));
+    let read =
+        |side: &Interface<'_>| serde_json::from_slice::<Json>(side.plan).map_err(|_| UNREADABLE);
+    let hosted = [host_inputs(old.control)?, host_inputs(new.control)?];
     let (old, new) = (read(old)?, read(new)?);
-    let mut found = Vec::new();
-    for (path, what) in [
-        ("/circuit/inputs", "input"),
-        ("/circuit/outputs", "answer"),
-        ("/returns", "answer"),
-    ] {
+    let mut found = Differences::default();
+    let [prior, next] = hosted;
+    let (prior, prior_forms) = inputs_of(prior, &old)?;
+    let (next, next_forms) = inputs_of(next, &new)?;
+    let label = format!("{operation} input");
+    compare_values(&label, &[prior, next], &mut found);
+    compare_forms(&label, &[prior_forms, next_forms], &mut found);
+    for (path, what) in [("/circuit/outputs", "answer"), ("/returns", "answer")] {
         let values = [signature(&old, path)?, signature(&new, path)?];
         compare_values(&format!("{operation} {what}"), &values, &mut found);
     }
     for (path, what) in [
-        ("/callInputs", "arguments"),
-        ("/callInputViews", "arguments"),
-        ("/circuit/inputViews", "arguments"),
-        ("/returnViews", "answers"),
+        ("/callInputs", "call argument"),
+        ("/callInputViews", "argument"),
+        ("/circuit/inputViews", "circuit argument"),
+        ("/returnViews", "answer"),
     ] {
-        if found.is_empty() && old.pointer(path) != new.pointer(path) {
-            found.push(format!("{operation}: the form of its {what} changed"));
-        }
+        let forms = [forms(&old, path)?, forms(&new, path)?];
+        compare_forms(&format!("{operation} {what}"), &forms, &mut found);
     }
-    Ok(found)
+    Ok(found.lines)
 }
+
+#[derive(Default)]
+struct Differences {
+    lines: Vec<String>,
+    values: BTreeSet<String>,
+    reordered: bool,
+}
+
+const INPUTS: &str = "/circuit/inputs";
 
 type Signature = Vec<(String, [String; 2])>;
 
-fn signature(plan: &Json, path: &str) -> Result<Signature, String> {
+type Inputs = (Signature, Forms);
+
+fn inputs_of(hosted: Option<Inputs>, plan: &Json) -> Result<Inputs, &'static str> {
+    match hosted {
+        Some(inputs) => Ok(inputs),
+        None => Ok((signature(plan, INPUTS)?, Vec::new())),
+    }
+}
+
+fn host_inputs(control: Option<&Json>) -> Result<Option<Inputs>, &'static str> {
+    let Some(control) = control else {
+        return Ok(None);
+    };
+    let mut forms = Vec::new();
+    let mut inputs = signature(control, "/inputs")?;
+    for (name, [kind, _]) in &mut inputs {
+        if let Some(id) = kind.strip_prefix("Aggregate:") {
+            let types = control["types"].as_array().ok_or(UNREADABLE)?;
+            let found = types.iter().find(|entry| entry["id"] == id);
+            let schema = &found.ok_or(UNREADABLE)?["schema"];
+            forms.push((name.clone(), schema.clone()));
+            *kind = "record".into();
+        }
+    }
+    Ok(Some((inputs, forms)))
+}
+
+fn signature(plan: &Json, path: &str) -> Result<Signature, &'static str> {
     let Some(values) = plan.pointer(path) else {
         return Ok(Vec::new());
     };
@@ -89,25 +133,80 @@ fn readable(name: &str) -> String {
     }
 }
 
-fn compare_values(label: &str, [old, new]: &[Signature; 2], found: &mut Vec<String>) {
-    let before = found.len();
+fn compare_values(label: &str, [old, new]: &[Signature; 2], found: &mut Differences) {
     for (name, prior) in old {
-        match new.iter().find(|(other, _)| other == name) {
-            None => found.push(format!("{label} {name} removed")),
-            Some((_, next)) => {
-                for (was, is) in prior.iter().zip(next).filter(|(was, is)| was != is) {
-                    found.push(format!("{label} {name}: {was} became {is}"));
-                }
-            }
+        let changes: Vec<String> = match new.iter().find(|(other, _)| other == name) {
+            None => vec!["removed".into()],
+            Some((_, next)) => (prior.iter().zip(next))
+                .filter(|(was, is)| was != is)
+                .map(|(was, is)| format!("{was} became {is}"))
+                .collect(),
+        };
+        for change in changes {
+            let gap = if change == "removed" { " " } else { ": " };
+            found.lines.push(format!("{label} {name}{gap}{change}"));
+            found.values.insert(name.clone());
         }
     }
     for (name, _) in new {
         if !old.iter().any(|(other, _)| other == name) {
-            found.push(format!("{label} {name} added"));
+            found.lines.push(format!("{label} {name} added"));
+            found.values.insert(name.clone());
         }
     }
-    if found.len() == before && old != new {
-        found.push(format!("{label}s stand in another order"));
+    if another_order(old, new) {
+        found.lines.push(format!("{label}s stand in another order"));
+        found.reordered = true;
+    }
+}
+
+fn another_order<T, U>(old: &[(String, T)], new: &[(String, U)]) -> bool {
+    let kept = new.iter().map(|(name, _)| name);
+    let kept = kept.filter(|name| old.iter().any(|(other, _)| other == *name));
+    let prior = old.iter().map(|(name, _)| name);
+    !prior
+        .filter(|name| new.iter().any(|(other, _)| other == *name))
+        .eq(kept)
+}
+
+type Forms = Vec<(String, Json)>;
+
+fn forms(plan: &Json, path: &str) -> Result<Forms, &'static str> {
+    let Some(forms) = plan.pointer(path) else {
+        return Ok(Vec::new());
+    };
+    let forms = forms.as_array().ok_or(UNREADABLE)?;
+    let named = |form: &Json| Some((form_name(form)?.to_owned(), form.clone()));
+    let named: Option<Forms> = forms.iter().map(named).collect();
+    named.ok_or(UNREADABLE)
+}
+
+fn form_name(form: &Json) -> Option<&str> {
+    form.as_str().or_else(|| form["name"].as_str())
+}
+
+fn compare_forms(label: &str, [old, new]: &[Forms; 2], found: &mut Differences) {
+    let find = |forms: &Forms, name: &str| {
+        let form = forms.iter().find(|(other, _)| other == name);
+        form.map(|(_, form)| form.clone())
+    };
+    let names: BTreeSet<&String> = old.iter().chain(new).map(|(name, _)| name).collect();
+    for name in names {
+        let forms = [find(old, name), find(new, name)];
+        let values = forms.iter().flatten().flat_map(|form| {
+            let fields = form["fields"].as_array().map_or(&[][..], Vec::as_slice);
+            fields.iter().filter_map(form_name)
+        });
+        let named =
+            found.values.contains(name) || values.into_iter().any(|v| found.values.contains(v));
+        if forms[0] != forms[1] && !named {
+            found.lines.push(format!("{label} {name} has another form"));
+            found.values.insert(name.clone());
+        }
+    }
+    if another_order(old, new) && !found.reordered {
+        found.lines.push(format!("{label}s stand in another order"));
+        found.reordered = true;
     }
 }
 
@@ -202,10 +301,18 @@ mod tests {
         };
     }
 
+    fn changes(operation: &str, old: &[u8], new: &[u8]) -> Result<Vec<String>, String> {
+        let side = |plan| Interface {
+            plan,
+            control: None,
+        };
+        caller_changes(operation, &side(old), &side(new))
+    }
+
     fn both_ways(operation: &str, old: &[u8], new: &[u8]) -> [Result<Vec<String>, String>; 2] {
         [(old, new), (new, old)].map(|(old, new)| {
             compare_declarations(old, new)?;
-            caller_changes(operation, old, new)
+            changes(operation, old, new)
         })
     }
 
@@ -221,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_rule_inside_an_operation_leaves_the_callers_alone() {
+    fn a_new_rule_inside_an_operation_changes_no_input_and_no_answer() {
         assert_eq!(
             both_ways("transfer", plan!("v1", "transfer"), plan!("v5", "transfer")),
             [Ok(Vec::new()), Ok(Vec::new())]
@@ -290,24 +397,141 @@ mod tests {
                 "mint answer done added",
             ),
             (
-                &|plan| plan["callInputViews"] = json!([1]),
-                "mint: the form of its arguments changed",
+                &|plan| plan["callInputViews"] = json!([{"name":"order","fields":["order.id"]}]),
+                "mint argument order has another form",
             ),
             (
-                &|plan| plan["returnViews"] = json!([1]),
-                "mint: the form of its answers changed",
+                &|plan| plan["returnViews"] = json!([{"name":"receipt","fields":["paid"]}]),
+                "mint answer receipt has another form",
             ),
         ];
         for (edit, expected) in edits {
             assert_eq!(
-                caller_changes("mint", plan!("v1", "mint"), &changed(edit)),
+                changes("mint", plan!("v1", "mint"), &changed(edit)),
                 Ok(vec![expected.into()])
             );
         }
     }
 
+    fn named(old: &[u8], new: &[u8]) -> Vec<String> {
+        changes("mint", old, new).unwrap()
+    }
+
     #[test]
-    fn a_circuit_file_name_and_the_steps_are_no_concern_of_the_callers() {
+    fn a_changed_type_and_a_changed_order_are_both_named() {
+        let new = changed(|plan| {
+            let inputs = plan["circuit"]["inputs"].as_array_mut().unwrap();
+            inputs.swap(1, 2);
+            inputs[1]["type"] = json!("UIntRange<65536>");
+        });
+        assert_eq!(
+            named(plan!("v1", "mint"), &new),
+            [
+                "mint input amount: UInt 32 became UInt 16",
+                "mint inputs stand in another order",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_removed_input_alone_is_no_other_order() {
+        let new = changed(|plan| {
+            plan["circuit"]["inputs"].as_array_mut().unwrap().remove(0);
+        });
+        assert_eq!(
+            named(plan!("v1", "mint"), &new),
+            ["mint input secret removed"]
+        );
+    }
+
+    #[test]
+    fn each_changed_form_is_named_beside_a_changed_type() {
+        let form = |name: &str, field: &str, kind: &str| json!({"name":name,"fields":[{"name":field,"type":kind}]});
+        let old = changed(|plan| {
+            plan["callInputViews"] = json!([
+                form("amount", "amount", "UInt 32"),
+                form("order", "order.id", "UInt 8"),
+            ]);
+        });
+        let new = changed(|plan| {
+            plan["circuit"]["inputs"][2]["type"] = json!("UIntRange<65536>");
+            plan["callInputViews"] = json!([
+                form("amount", "amount", "UInt 16"),
+                form("order", "order.id", "UInt 16"),
+            ]);
+            plan["callInputs"] = json!(["to"]);
+            plan["returnViews"] = json!([form("receipt", "paid", "UInt 8")]);
+        });
+        assert_eq!(
+            named(&old, &new),
+            [
+                "mint input amount: UInt 32 became UInt 16",
+                "mint call argument to has another form",
+                "mint argument order has another form",
+                "mint answer receipt has another form",
+            ]
+        );
+    }
+
+    #[test]
+    fn one_cause_gives_one_line() {
+        let form = |kind: &str| json!([{"name":"pay","fields":[{"name":"amount","type":kind}]}]);
+        let old = changed(|plan| plan["callInputViews"] = form("UInt 32"));
+        let new = changed(|plan| {
+            plan["circuit"]["inputs"][2]["type"] = json!("UIntRange<65536>");
+            plan["callInputViews"] = form("UInt 16");
+        });
+        assert_eq!(
+            named(&old, &new),
+            ["mint input amount: UInt 32 became UInt 16"]
+        );
+        let ordered = changed(|plan| plan["callInputs"] = json!(["to", "amount"]));
+        let swapped = changed(|plan| {
+            plan["circuit"]["inputs"].as_array_mut().unwrap().swap(1, 2);
+            plan["callInputs"] = json!(["amount", "to"]);
+        });
+        assert_eq!(
+            named(&ordered, &swapped),
+            ["mint inputs stand in another order"]
+        );
+    }
+
+    fn hosted(old: &Json, new: &Json) -> Result<Vec<String>, String> {
+        let side = |control| Interface {
+            plan: plan!("v1", "mint"),
+            control: Some(control),
+        };
+        caller_changes("pay", &side(old), &side(new))
+    }
+
+    fn control(id: &str, maximum: &str) -> Json {
+        json!({
+            "inputs": [{"name":"request","type":format!("Aggregate:{id}"),"visibility":"private"}],
+            "types": [{"id":id,"schema":{"layout":{"fields":[{"name":"amount","maximum":maximum}]}}}]
+        })
+    }
+
+    #[test]
+    fn a_smaller_number_inside_a_record_is_named() {
+        assert_eq!(
+            hosted(&control("t0", "65535"), &control("t0", "255")),
+            Ok(vec!["pay input request has another form".into()])
+        );
+        assert_eq!(
+            hosted(&control("t0", "255"), &control("t1", "255")),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_record_without_its_type_is_refused() {
+        let mut lost = control("t0", "255");
+        lost["types"] = json!([]);
+        assert_eq!(hosted(&lost, &control("t0", "255")), Err(UNREADABLE.into()));
+    }
+
+    #[test]
+    fn a_circuit_file_name_and_the_steps_change_no_input_and_no_answer() {
         for field in ["nativeCircuitFile", "operations", "guards", "reads"] {
             let other = changed(|plan| plan[field] = json!("other"));
             assert_eq!(
@@ -336,14 +560,16 @@ mod tests {
             (&|plan: &mut Json| plan["circuit"]["inputs"] = json!(1)) as Edit<'_>,
             &|plan| plan["circuit"]["inputs"][0]["type"] = json!(1),
             &|plan| plan["circuit"]["inputs"][0]["name"] = Json::Null,
+            &|plan| plan["callInputs"] = json!("to"),
+            &|plan| plan["returnViews"] = json!([1]),
         ] {
             assert_eq!(
-                caller_changes("mint", plan!("v1", "mint"), &changed(edit)),
+                changes("mint", plan!("v1", "mint"), &changed(edit)),
                 Err(UNREADABLE.into())
             );
         }
         assert_eq!(
-            caller_changes("mint", b"no plan", plan!("v1", "mint")),
+            changes("mint", b"no plan", plan!("v1", "mint")),
             Err(UNREADABLE.into())
         );
     }
