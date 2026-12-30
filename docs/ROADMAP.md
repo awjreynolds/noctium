@@ -37,7 +37,7 @@ In this order:
 
 1. **A front end that people can read.** We finish the division of the [largest compiler file](../Noctium/Frontend/Core.lean). Each step must leave every compiled file unchanged.
 2. **Better tests.** You see which rule failed, and you can test a vault together with its token in one transaction.
-3. **A second contract: a release that needs two codes.** One code alone must never open it. Nobody has accepted its rules yet.
+3. **A second contract: a release that needs two codes.** One code alone must never open it. The maintainer accepted the rules. A contract and its proof exist and are being brought into the repository (pull request 2788). It was never installed on a network.
 4. **One way to write equals and minus.** Today a contract says `eq(a, b)` where a test says `a == b`.
 5. **One app on Rust, Node and Chrome.** It must recover after a lost answer or a restart, and store each private change once.
 
