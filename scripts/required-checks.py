@@ -29,6 +29,7 @@ MARK = re.compile(r"^EVERY_PULL_REQUEST = True$", re.M)
 NEAR_MARK = re.compile(r"^\s*EVERY_PULL_REQUEST\b", re.M)
 RULES = "scripts/check-code-rules.py"
 TOOLCHAIN = "scripts/noctium-dev-env.sh"
+GUIDE = "scripts/build-site.py"
 WORKERS = 6
 SHOWN = 25
 
@@ -116,6 +117,16 @@ def pins(root, base):
     return [lambda: run_script(root, "scripts/pending_evidence.py", *(["--base", base] if base else []))]
 
 
+def guide(root):
+    """Make the pages of the guide and compare each with its reviewed digest, as pages.yml does."""
+    if shutil.which("pandoc") is None:
+        return "LEFT OUT", f"{GUIDE}: needs pandoc", ""
+    outcome = run_script(root, GUIDE)
+    if wrong := re.search(r"expected (pandoc [\d.]+)", outcome[2]):
+        return "LEFT OUT", f"{GUIDE}: needs {wrong[1]}", ""
+    return outcome
+
+
 def quick(root, base):
     """Return the work of the jobs quick* that this computer can do and no other job here does."""
     commands, other = quick_commands.read(root, base)
@@ -125,6 +136,8 @@ def quick(root, base):
     work = [lambda line=line: ("LEFT OUT", f"{line}: not one Python command", "") for line in other]
     if base:
         work.append(lambda: run_git(root, "diff", "--check", base, "HEAD"))
+    if (root / GUIDE).is_file():
+        work.append(lambda: guide(root))
     for command in commands:
         if quick_commands.file_of(command) in marked:
             continue
