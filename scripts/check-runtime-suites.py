@@ -93,6 +93,15 @@ def joined(text):
     return re.sub(r"(?m)^\s*#.*$", "", re.sub(r"\\\n\s*", " ", text))
 
 
+def unfolded(text):
+    """Write each word with a list in braces as the words that it stands for."""
+    fold = re.compile(r"(\S*)\{([^\s{}]*,[^\s{}]*)\}(\S*)")
+    while match := fold.search(text):
+        words = " ".join(match[1] + part + match[3] for part in match[2].split(","))
+        text = text[:match.start()] + words + text[match.end():]
+    return text
+
+
 def expanded(line, text):
     """Replace shell variables that the same text sets to a plain word."""
     values = dict(re.findall(r"(?m)^\s*(?:export\s+)?(\w+)=([\w:.-]+)\s*$", text))
@@ -201,7 +210,7 @@ def called_scripts(root, steps):
     found, queue = defaultdict(set), list(steps)
     while queue:
         job, text = queue.pop()
-        for name in CALL.findall(joined(text)):
+        for name in CALL.findall(unfolded(joined(text))):
             name = name.removeprefix("./")
             if (root / name).is_file() and job not in found[name]:
                 found[name].add(job)
