@@ -1,0 +1,152 @@
+{
+  "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
+  "operation": "EitherKey.stop",
+  "files": {
+    "examples/EitherKey/Contract.lean": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
+    "proofs/EitherKeyRules.lean": "9178bfc7593fe9117410852c32fbd7f8603727d3c75a78e37b2c3eb1be0794a6",
+    "proofs/EitherKeySource.lean": "70ca3c52e7c55c786059cdaaa20bbf16b43caaf80e6fab9a5f3a57d295a6058f",
+    "proofs/EitherKeyBytes.lean": "6e7cc6b49c2bfe384f6c5b7ac8cf1dfaaf4b10cf02b398134954516b92809ec6",
+    "proofs/EitherKeyBytesFront.lean": "133ab6f7f05aeb5c74a86208bd5cf17fd2da4c4df2946a8d276ae3345889573e",
+    "proofs/EitherKeyBytesBack.lean": "aaac1a0b22cda04c8335cf14700eddf2a2797ac4be296cc1ba5fcc33841b809a",
+    "proofs/EitherKeyKernel.lean": "e4c1695f069dfb8e86a45a9338f658bd118fff4ada6536b2a9abd522e7ad3905",
+    "proofs/EitherKeyView.lean": "435ce058d0305fa28abf8299fef3aaf55c44e77e5903a601e3433dbe18ab31fb",
+    "proofs/EitherKeyCircuit.lean": "8d04008182219bff8a69d335458691a32cc73749119dbadf989442edb8da6f40",
+    "proofs/EitherKeyReader.lean": "fc1ccfb4409fe055302b35e56bab337b9e5d451fa3e7e866b4222e4883a21fc9",
+    "proofs/EitherKeyProof.lean": "6c6a71e7df8487010b28175eedf7b628822e81b8af0c6b0ad63569930145561e"
+  },
+  "circuit": {
+    "file": "EitherKey.stop.zkir",
+    "bytes": 13698,
+    "sha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2"
+  },
+  "theorem": {
+    "name": "EitherKeyProof.rules",
+    "statement": "EitherKeyRules.Rules EitherKey EitherKeyBytes.circuit",
+    "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "secondChecker": {
+      "commit": "399f2a7511b6aaf10a9ba1d949feb0eefbf75dee",
+      "theorem": "EitherKeyProof.rules",
+      "exportSha256": "1a0c0eb833bd9be1575c1daf0daba2df0e181c83f86fc57b301fb1bfe833d150",
+      "declarations": 13709,
+      "axioms": "Classical.choice Quot.sound propext"
+    }
+  },
+  "hostile": {
+    "record": "docs/development/either-key-hostile.json",
+    "sha256": "76fc9485acf7f8861b8fda2411d9279392cd13cc3d0a2ced8549c7a4d1be74b3",
+    "commit": "82510c76853310790dcf2c8d2a1a72dd01b335c5",
+    "testFiles": {
+      "tests/EitherKey/Hostile.lean": "4e0952dd11e3c624c67b5c89dedd18ade636b07da6dba29f13cecf9f7cdc5d94",
+      "runtime/examples/hostile_wires/cases.rs": "960cdb776d75e9006c576941e2ffddbf7d1c9348b4f61a6c3bd509c78c0c5826",
+      "runtime/examples/hostile_wires/layout.rs": "0e82ce693c3b2f4bc1a46d3c2097bb0ca6d64f2abfc2b65209bdaafa930d9230",
+      "runtime/examples/hostile_wires/main.rs": "a8c5d8bd791f9646e08ff480f021857b26676c4063c5e0ed5effdaf72f58760f",
+      "runtime/examples/hostile_wires/planting.rs": "44ba8f3eea62ed269c629f3ed03d476cb0e7cb7f19a06dde98b16bd73ccb3666",
+      "runtime/examples/hostile_wires/program.rs": "03070a10aecbcbca2da1f1af8ce019de2cf35cee8317789dd3bf2da9ff303bd6",
+      "runtime/examples/hostile_wires/recording.rs": "b26ff010077545546894c71c2c33192837326b8c3a9ca1eddd43c28b481f93d4",
+      "runtime/examples/hostile_wires/repair.rs": "f2a8a00ad0737e03f24e43f95fea1c055fd4f4ea7e2cce21e0affe1addf4fde6",
+      "runtime/examples/hostile_wires/report.rs": "c4fb3316fcbe73352d945bc6547acf2167e327e00ed0bb33905179c6de69afeb",
+      "runtime/examples/hostile_wires/scenarios.rs": "caed02de3cdd738264fa52462d460b8276e548a68913b9446249ba2c11770834"
+    },
+    "changedCases": 5329,
+    "casesWithControlContract": 13479,
+    "differences": 0
+  },
+  "target": {
+    "ledger": "10.1.0.0-rc.2",
+    "zkir": "4.0.0-rc.2"
+  },
+  "node": {
+    "version": "3.0.0-beta.1",
+    "ledger": "10.1.0.0-rc.0"
+  },
+  "assumptions": [
+    "That our model means what Midnight does.",
+    "Midnight's hash, proof system, keys, ledger and network.",
+    "That Midnight's proof hides the code.",
+    "The two proof checkers.",
+    "Codes must be 32 random bytes. A short code can be guessed. A stolen code works. So does any other code with one of the two fingerprints.",
+    "A lost code cannot be replaced. If both codes are lost, nobody can make a new stop, so a contract that is still running stays running. A stop that was sent before can still arrive.",
+    "The sender, the time, the fee and failed attempts can be visible. A valid call may not get through.",
+    "Nothing is claimed for another contract or for a public network. It is a demonstration."
+  ],
+  "live": {
+    "commit": "710bd5913aa34cdb43e100f71f5b70b4addb7e31",
+    "node": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "contractSha256": "7550a410234385af308967f2df9e064bf3cb5e726dbd76ec5487ed56038d94c3",
+    "circuitSha256": "7a2d931e9de573c64bdc3362810933fc3baa8334b49feab2a2e64163624e96d2",
+    "circuitBytes": 13698,
+    "planSha256": "456c3bde5732db88b134a4ae0ccb33d7e3ddf75841513963f8869d3cc637f28a",
+    "manifestSha256": "29534a9dcd7e5b7e6c462927f331f9c3bc34c6478de07613d9f0fca4b2c6d696",
+    "expected": {
+      "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
+      "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791"
+    },
+    "stops": {
+      "A": {
+        "address": "210a037f987a10ba736fcf8424bfa07700803f1de908154496d6e0b7e0b91dcf",
+        "deploy": {
+          "height": 5,
+          "block": "8ec099f689d139f912b783e3f9960051a761d5a8334b7cfbb4feafaae9528706",
+          "transaction": "41ee2d987ab763917819d8281c6bdfad80ecfb14a08f02e60a7e5fb074f3a619",
+          "readAtHeight": 5,
+          "readAtBlock": "8ec099f689d139f912b783e3f9960051a761d5a8334b7cfbb4feafaae9528706",
+          "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+          "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
+          "refused": {
+            "fingerprintA": "EitherKey: the first state differs from the offline expectation",
+            "fingerprintB": "EitherKey: the first state differs from the offline expectation",
+            "stopped": "EitherKey: the first state differs from the offline expectation",
+            "verifierKey": "EitherKey: the installed verifier key differs from the offline expectation"
+          }
+        },
+        "stop": {
+          "height": 8,
+          "block": "05d538d39e8813c7a7902ca16c5dac269be9a89f3df7a1f5bf532429d794d2ad",
+          "transaction": "28a54b0100ba9ae13e6533c09c515084af07c9041f779f5dd0604feb8dad3e16",
+          "readAtHeight": 8,
+          "readAtBlock": "05d538d39e8813c7a7902ca16c5dac269be9a89f3df7a1f5bf532429d794d2ad",
+          "stateSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+          "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
+        },
+        "secondStop": "StaleState/ReadMismatch/104"
+      },
+      "B": {
+        "address": "6bf2cc044214da81160cba20fb3d2d984219e9d2245cbfdb9d291422231442a6",
+        "deploy": {
+          "height": 14,
+          "block": "bba4d2d3a72bfe2e2bfcd9c6049ff14b5bdd4f3349d0bc3c510aeffdec2dc6b3",
+          "transaction": "86d0f2887ebc92ca49a940a8b638ae6cd08cc10c6700513867880582223ab9e9",
+          "readAtHeight": 14,
+          "readAtBlock": "bba4d2d3a72bfe2e2bfcd9c6049ff14b5bdd4f3349d0bc3c510aeffdec2dc6b3",
+          "stateSha256": "3bcdb3e86b17b7266e219ead0e4a934c4e8ca31b788c4f50f8310602194c2791",
+          "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91",
+          "refused": {
+            "fingerprintA": "EitherKey: the first state differs from the offline expectation",
+            "fingerprintB": "EitherKey: the first state differs from the offline expectation",
+            "stopped": "EitherKey: the first state differs from the offline expectation",
+            "verifierKey": "EitherKey: the installed verifier key differs from the offline expectation"
+          }
+        },
+        "stop": {
+          "height": 17,
+          "block": "988034d9b5f72f26089622c959c49a99db488d90db3cdb9341d18482efe1bc23",
+          "transaction": "c7de4945ba505396f552365ec1d622f20b01978422abda6671c8f8fd4a9d40b0",
+          "readAtHeight": 17,
+          "readAtBlock": "988034d9b5f72f26089622c959c49a99db488d90db3cdb9341d18482efe1bc23",
+          "stateSha256": "835d641f0208a6d0fa386208e3439a200cf274c484f072c1cf7138f09b630948",
+          "verifierSha256": "248de60d9b22ddd4eca92640cf613fc586104962123068f7e6ceb3cff6d03d91"
+        },
+        "secondStop": "StaleState/ReadMismatch/104"
+      }
+    }
+  },
+  "claim": {
+    "file": "examples/EitherKey/CLAIM.md",
+    "sha256": "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+  }
+}
