@@ -208,9 +208,8 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
             "bin/work": self.WORK,
             "bin/lake": '#!/usr/bin/env bash\n[[ $1 == build ]] || work "$LEAN_NUM_THREADS" "$@"\n',
             "bin/cargo": '#!/usr/bin/env bash\nwork "$CARGO_BUILD_JOBS" cargo\n',
-            "bin/python3": '#!/usr/bin/env bash\nwork "$((3 * ${RAYON_NUM_THREADS:-1}))" "$@"\n',
-            "scripts/noctium-dev-env.sh": 'PATH="$ROOT/bin:$PATH"\nCARGO_TARGET_DIR=$ROOT\n'
-                                          'NOCTIUM_CHECKOUT=$ROOT\n',
+            "bin/python3": '#!/usr/bin/env bash\nwork "$((3 * RAYON_NUM_THREADS))" "$@"\n',
+            "scripts/noctium-dev-env.sh": 'PATH="$ROOT/bin:$PATH"\nCARGO_TARGET_DIR=$ROOT\n',
             "scripts/proofs/mint-source-closure.sh": (
                 'work "$((NOCTIUM_PROOF_JOBS * LEAN_NUM_THREADS))" closure\n'
                 'base_lean_path=/library\n'
@@ -225,8 +224,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         (self.root / "log").unlink(missing_ok=True)
         result = subprocess.run(
             ["bash", str(self.root / self.REPLAY), *options], capture_output=True, text=True,
-            check=False, env=os.environ | {"ROOT": str(self.root), "LEAN_NUM_THREADS": "3",
-                                         "MIDNIGHT_PP": ""} | settings)
+            check=False, env=os.environ | {"ROOT": str(self.root), "LEAN_NUM_THREADS": "3"} | settings)
         log = (self.root / "log").read_text().splitlines()
         self.assertEqual(list((self.root / "build/experiments").iterdir()), [])
         return result, [line.split(" ", 2) for line in log]
@@ -259,19 +257,12 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
                 self.assertEqual(name in text, runs, name)
             self.assertEqual("NOT RUN: the kernel proofs" in result.stderr, not runs)
 
-    def test_the_parameters_are_fetched_first_and_only_into_the_own_folder(self):
-        fetch = f"-B scripts/proving_parameters.py --fetch {self.root}/build/verified-params"
-        _, log = self.replay()
-        self.assertEqual([what for _, _, what in log[:2]], [fetch, fetch])
-        _, log = self.replay(MIDNIGHT_PP="/given")
-        self.assertFalse([what for _, _, what in log if "proving_parameters" in what])
-
     def test_each_failed_worker_fails_the_replay(self):
         _, log = self.replay("--kernel")
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 38)
+        self.assertEqual(len(names), 37)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)

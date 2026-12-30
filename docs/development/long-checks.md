@@ -12,7 +12,7 @@ gh workflow run long-checks.yml -f commit=FULL_ID -f suite=build
 | --- | --- | --- |
 | `build` | 1 | The Lean library, `noctium`, short tests, the [reviewed compiler output](../../scripts/proofs/reviewed-emissions.json), the Rust programs, and `cargo check` over every Rust target |
 | `random-contracts` | 16 | Seeds 1001 to 3400 of the [random contracts](../designs/random-contracts.md), 150 in each part |
-| `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel` |
+| `stop-proof` | 1 | [replay-either-key.sh](../../scripts/proofs/replay-either-key.sh) with `--kernel`. First it downloads the public proof parameters of Midnight, 61 MB, and compares each file with its [pinned digest](../../scripts/proving_parameters.py) |
 | `published-theorems` | 1 | Lean compares the [published theorems](../proofs.md#what-each-theorem-assumes) and every definition below them with their list. Then planted changes of a statement must be refused |
 | `planted-faults` | 16 | Every planted compiler fault of [lean-mutations.py](../../scripts/lean-mutations.py), dealt in turn |
 

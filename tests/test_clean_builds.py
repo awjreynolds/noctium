@@ -116,14 +116,6 @@ class CleanBuilds(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(started_without_build(text), wanted)
 
-    def test_the_replay_of_the_stop_has_its_proof_parameters_before_any_build(self):
-        text = (ROOT / "scripts/proofs/replay-either-key.sh").read_text()
-        fetched = text.index('proving_parameters.py --fetch "$MIDNIGHT_PP"')
-        self.assertLess(text.index("if [[ -z ${MIDNIGHT_PP:-} ]]; then"), text.index("export MIDNIGHT_PP="))
-        self.assertLess(text.index("export MIDNIGHT_PP="), fetched)
-        self.assertLess(fetched, text.index("lake build"))
-        self.assertLess(fetched, text.index("cargo build"))
-
 
 if __name__ == "__main__":
     unittest.main()

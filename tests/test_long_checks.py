@@ -213,6 +213,41 @@ class Workflow(unittest.TestCase):
         self.assertIn('../scripts/long-checks.py faults "$RUNNER_TEMP/results"', joiner["run"])
 
 
+def proving_programs():
+    """Name the example programs that read the proof parameters."""
+    return {path.stem for path in (ROOT / "runtime/examples").glob("*.rs")
+            if "local_parameters(" in path.read_text()}
+
+
+def needs_parameters(suite):
+    """Say whether a script that a suite calls starts a proving program."""
+    scripts = re.findall(r"scripts/[\w/-]+\.sh", " ".join(checks.SUITES[suite]))
+    started = {name for script in scripts
+               for name in re.findall(r"--example (\w+)", (ROOT / script).read_text())}
+    return bool(started & proving_programs())
+
+
+class Parameters(unittest.TestCase):
+    def test_a_suite_that_proves_fetches_the_parameters_before_anything_else(self):
+        self.assertIn("public_fields", proving_programs())
+        proving = [suite for suite in checks.SUITES if needs_parameters(suite)]
+        self.assertEqual(proving, ["stop-proof"])
+        for suite in proving:
+            self.assertEqual(checks.SUITES[suite][0], checks.PARAMETERS)
+
+    def test_only_a_suite_that_fetches_them_names_their_folder(self):
+        for suite, wanted in (("stop-proof", True), ("build", False)):
+            seen = []
+            with (self.subTest(suite=suite), TemporaryDirectory() as name,
+                  mock.patch.object(checks, "commands_of", lambda *_: ["true"]),
+                  mock.patch.object(checks, "environment", dict),
+                  mock.patch.object(checks, "execute", lambda _, env: (seen.append(env), (0, 1))[1]),
+                  redirect_stdout(io.StringIO())):
+                checks.run(checks.argparse.Namespace(suite=suite, part=1, out=Path(name) / "out"))
+                folder = str((Path.cwd() / "build/verified-params").resolve())
+                self.assertEqual(seen, [{"MIDNIGHT_PP": folder} if wanted else {}])
+
+
 class Split(unittest.TestCase):
     def test_the_parts_hold_every_seed_once(self):
         parts = [checks.seeds_of(part) for part in range(1, checks.MACHINES + 1)]
