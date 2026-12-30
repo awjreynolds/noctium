@@ -27,10 +27,14 @@ INPUTS = {
     "commit": {"type": "string", "required": True},
     "suite": {"type": "choice", "required": True, "options": list(checks.SUITES)},
 }
+GROUP = (
+    "${{ contains(fromJSON('[\"random-contracts\", \"planted-faults\", \"lean-files\"]'), inputs.suite)"
+    " && 'long-checks' || 'long-checks-small' }}"
+)
 SETTINGS = {
     "permissions": {"contents": "read"},
     "cache-mode": "none",
-    "concurrency": {"group": "long-checks", "cancel-in-progress": False, "queue": "max"},
+    "concurrency": {"group": GROUP, "cancel-in-progress": False, "queue": "max"},
     "defaults": {"run": {"shell": "bash"}},
 }
 JOBS = {
@@ -149,7 +153,11 @@ def unchecked(path):
 class Workflow(unittest.TestCase):
     def test_the_workflow_stays_inside_what_was_approved(self):
         self.assertEqual(workflow_problems(loaded()), [])
-        self.assertLessEqual(checks.MACHINES, 16)
+        wide = set(json.loads(re.search(r"fromJSON\('(.*?)'\)", GROUP)[1]))
+        self.assertEqual(wide, checks.DIVIDED)
+        machines = {suite: checks.parts_of(suite) for suite in checks.SUITES}
+        small = max(count for suite, count in machines.items() if suite not in wide)
+        self.assertLessEqual(max(machines[suite] for suite in wide) + small, 16)
 
     def test_every_removed_or_changed_setting_is_refused(self):
         workflow, tried = loaded(), 0
@@ -313,7 +321,7 @@ class PlantedFaults(unittest.TestCase):
         seen = []
 
         def joiner(command, check):
-            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", "16"])
+            self.assertEqual(command[1:-1], ["-B", "scripts/lean-mutations.py", "--reserve", "5", "--join", str(checks.MACHINES)])
             seen.append({path.name: path.read_text() for path in Path(command[-1]).iterdir()})
             return subprocess.CompletedProcess(command, 7)
 
@@ -440,7 +448,7 @@ class Join(unittest.TestCase):
             with self.subTest(part=part):
                 self.assertEqual(self.problems("random-contracts"), [
                     f"part {part}: no result",
-                    f"150 seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
+                    f"{checks.seeds_of(part)[1]} seeds did not pass, the first is {checks.seeds_of(part)[0]}"])
             moved.rename(folder)
 
     def test_a_part_of_another_suite_is_unknown(self):
