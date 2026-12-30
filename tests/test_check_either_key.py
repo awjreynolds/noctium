@@ -53,7 +53,7 @@ REFUSAL = "^EitherKey.*: (another (number|record|result)|[a-z]+ differ from the 
 
 
 class AcceptedClaim(unittest.TestCase):
-    ACCEPTED = "a24d105d57f3911038865d5208e9cdce879d2d1496f0d941ecfd049a33ecfbc0"
+    ACCEPTED = "316351831ff8761c22c82a8998960112a70cdd1f084518bab9f6f1285fcd39b5"
 
     def test_the_accepted_text_stands_unchanged_above_the_note(self):
         text = (ROOT / "examples/EitherKey/CLAIM.md").read_text()
@@ -261,7 +261,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
 
     def test_only_the_kernel_option_runs_the_kernel_files(self):
         local = [name for name, (script, _) in LOCAL.items() if script == self.REPLAY]
-        self.assertEqual(len(local), 12)
+        self.assertEqual(len(local), 13)
         for options, runs in (((), False), (("--kernel",), True)):
             result, log = self.replay(*options)
             text = "\n".join(what for sign, _, what in log if sign == "+")
@@ -284,7 +284,7 @@ echo "- $1 ${*:2}" >> "$ROOT/log"
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 35)
+        self.assertEqual(len(names), 38)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)

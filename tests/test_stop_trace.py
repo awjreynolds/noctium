@@ -19,7 +19,7 @@ read, repository, build, compare = (
 KEPT, HOSTILE = read(ROOT / TRACE["TRACE"]), read(ROOT / TRACE["HOSTILE"])
 FACTS = repository(ROOT)
 OTHER = "9" * 64
-COPIED = (*TRACE["FILES"], *HOSTILE["testFiles"],
+COPIED = (*TRACE["FILES"], *TRACE["PLAN_FILES"], *HOSTILE["testFiles"],
           *(TRACE[name] for name in ("HOSTILE", "KERNEL", "ACCEPTED", "VERIFIER_FILE",
                                        "FINGERPRINTS", "PLAN_FILE")),
           "midnight-releases.json", f"profiles/{TRACE['PROFILE']}-target.json")
@@ -305,12 +305,26 @@ class Repository(unittest.TestCase):
         self.assertEqual(TRACE["check"](self.root, trace), [*TRACE["UNCHECKED"], absent])
         self.assertEqual(refusal(TRACE["new_trace"], self.root, trace["live"]),
                          "stop trace: a named commit is missing")
+
+    def test_the_run_binds_the_contract_and_the_second_checker_binds_the_proofs(self):
+        self.edit(TRACE["HOSTILE"], HOSTILE["commit"], "8" * 40)
+        run = self.commit()
         self.edit("proofs/EitherKeyView.lean", "namespace", "namespace ")
-        self.assertRegex(refusal(TRACE["check"], self.root, trace),
-                         "files.proofs/EitherKeyView.lean")
-        trace = build(repository(self.root), KEPT["live"] | {"commit": first})
-        self.assertIn(f"another file than in commit {first[:9]}",
-                      refusal(TRACE["check"], self.root, trace))
+        checked = self.commit()
+
+        def answer(live, kernel):
+            self.edit(TRACE["KERNEL"], read(self.root / TRACE["KERNEL"])["commit"], kernel)
+            trace = build(repository(self.root), KEPT["live"] | {"commit": live})
+            return refusal(TRACE["check"], self.root, trace)
+
+        self.assertIsNone(answer(run, checked))
+        self.assertIn(f"proofs/EitherKeyView.lean is another file than in commit {run[:9]}",
+                      answer(run, run))
+        self.edit(TRACE["CONTRACT"], "already stopped", "stopped already")
+        changed = self.commit()
+        self.edit(TRACE["CONTRACT"], "stopped already", "already stopped")
+        self.assertIn(f"{TRACE['CONTRACT']} is another file than in commit {changed[:9]}",
+                      answer(changed, checked))
 
 
 if __name__ == "__main__":

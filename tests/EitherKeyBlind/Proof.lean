@@ -6,7 +6,7 @@ namespace BlindProof
 open EitherKeyRules EitherKeyCircuit BlindKernel BlindView
 
 theorem rules : Rules EmergencyStop BlindBytes.circuit := by
-  refine ⟨BlindSource.source_rules, ?_⟩
+  refine ⟨BlindSource.source_rules, accepts_the_same rfl checked, ?_⟩
   join_stop_rules EmergencyStop against BlindBytes.circuit from BlindKernel, BlindView
     using BlindSource.source_rules.accepts _ (List.getElem_mem _)
 

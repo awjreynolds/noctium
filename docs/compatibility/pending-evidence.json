@@ -180,7 +180,7 @@
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
     "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
-    "docs/guide/proof.md": "4c2898dd92569c7cbc81cd30491c0661411a953abf094c84a5e876d9b24e69cf",
+    "docs/guide/proof.md": "8e13fa178cd8bd469f5228d606d1319e523e37f479370994b8aeb77da7392f3f",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
@@ -1384,8 +1384,8 @@
     },
     {
       "record": "docs/development/private-claim-ledger-review-2026-12-18.json",
-      "step": "R6-a5",
-      "reason": "No completed run of R6-a5 on the current compiler and runtime. Retained for comparison only.",
+      "step": "R9d-deployment",
+      "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
       "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
     },
     {
@@ -4079,7 +4079,7 @@
       "record": "scripts/record-pins/private-claim.json",
       "step": "R9d-deployment",
       "reason": "No completed run of R9d-deployment on the current compiler and runtime. Retained for comparison only.",
-      "digest": "05809a72c5c17fda69e9986ad7ae901155f9f0b240f58e8603999b01da32899a"
+      "digest": "f31a33d9a9efe084a82be586c8930628081aac3f37f30ee17d8602337a004ae4"
     },
     {
       "record": "scripts/record-pins/sdk-deployment.json",
@@ -4283,7 +4283,7 @@
       "record": "tests/check-private-claim-current.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "b3afaac0010f555afbaa48f8ac36b63889a16496a22632095570e1c5f0c22679"
+      "digest": "2b3bf75ffbe2c0eaa877813cf2d67fe004e9dd302606612518683e8e102a1b9e"
     },
     {
       "record": "tests/check-private-claim-hosts.py",
@@ -6678,6 +6678,18 @@
       "step": "R11",
       "reason": "Batch 24 moved two paths in the register. Repeat the step for the new register.",
       "digest": "173eef39c67edb19647044514705d65298ff8360ee45b0a037faf731956796d7"
+    },
+    {
+      "record": "pin:scripts/record-pins/private-claim.json#docs/development/private-claim-ledger-review-2026-12-18.json@02aa8d53c7da",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "02aa8d53c7da167a5bb02bbef953e0b0bdec529818b87e3175b77bb794f38885"
+    },
+    {
+      "record": "pin:tests/check-private-claim-current.py#docs/development/private-claim-ledger-review-2026-12-18.json@000000000000",
+      "step": "R9d-deployment",
+      "reason": "PrivateClaim deployment needs an independent review of the current source and audited run.",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "record": "docs/compatibility/compositions.md",

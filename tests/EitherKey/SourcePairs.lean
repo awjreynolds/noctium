@@ -10,8 +10,8 @@ open Noctium.Verification.Entry
 def leak := EitherKeyLeak.entrypoints[0]'(by decide)
 
 theorem leak_stops : StopsByCode leak where
-  facts H s before args outputs after stores ran := by open_stop_run
-  runs H s before code stores opens := by accept_stop_run
+  facts H around s before args outputs after stores ran := by open_stop_run
+  runs H around s before code stores opens := by accept_stop_run
 
 theorem leak_meets_source_rules : SourceRules EitherKeyLeak :=
   source_rules_of (by stop_interface) (by stop_first_state) rfl leak_stops
@@ -25,10 +25,10 @@ def phrase : Bytes32 where
 def control := EitherKeyControl.entrypoints[0]'(by decide)
 
 theorem control_stops : StopsByCode control where
-  facts H s before args outputs after stores ran := by open_stop_run
-  runs H s before code stores opens := by
-    have published := hashes H phrase
-    have rangePublished := fits H (H phrase)
+  facts H around s before args outputs after stores ran := by open_stop_run
+  runs H around s before code stores opens := by
+    have published := hashes H around phrase
+    have rangePublished := fits H around (H phrase)
     accept_stop_run
 
 theorem control_meets_source_rules : SourceRules EitherKeyControl :=
