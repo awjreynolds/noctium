@@ -6334,8 +6334,8 @@
     {
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
-      "reason": "Batch 25 adds the two grouped call compositions with record arguments. Run the native comparison with them.",
-      "digest": "0fc5867c100510df1c1bbf7282283993244f68368ae1f481976f93e020dcf81f"
+      "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
+      "digest": "f8cec2a1cf9b4ffe79b2d05a1d778bae3a3f75ced7bf0874b3dcc90ec214ac55"
     },
     {
       "record": "docs/designs/code-map.md",
