@@ -30,7 +30,7 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 | [Ledger instructions](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
 | ZKIR rows, for the [whole-call check](../Noctium/Zkir/Meaning.lean) and the [scalar proofs](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-[Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,202 ZKIR cases, among others. They run the program of an honest prover. Only some [proof tests](compatibility/zkir-overloads.md#proofs) give hostile values to the constraints, on circuits of their own.
+[Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,202 ZKIR cases, among others. They run the program of an honest prover: the ZKIR cases compare with Midnight's calculation of the witness, not with the constraints of the circuit. False values were put before the constraints in two places. For the [emergency stop](guide/emergency-stop.md) the model had to give the same answer. Some [proof tests](compatibility/zkir-overloads.md#proofs) do it on circuits of their own, without the model.
 
 The ledger model leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
