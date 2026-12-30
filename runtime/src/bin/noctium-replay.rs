@@ -462,7 +462,7 @@ struct Call {
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Record {
-    Call(Call),
+    Call(Box<Call>),
     Refusal {
         #[serde(rename = "refusedDeployment")]
         refused_deployment: String,
@@ -720,6 +720,76 @@ fn replay(
     Ok(Some(execution))
 }
 
+fn refuse_deployment(
+    ops: &Operations,
+    contract: &str,
+    constructor: &Fields,
+    number: usize,
+) -> Result<()> {
+    let mut plans = ops
+        .iter()
+        .filter(|(name, _)| {
+            name.rsplit_once('.')
+                .is_some_and(|(owner, _)| owner == contract)
+        })
+        .peekable();
+    ensure!(plans.peek().is_some(), "unknown deployment contract");
+    for (_, operation) in plans {
+        match construct_state(&operation.plan, constructor) {
+            Ok(_) => bail!("deployment {number} unexpectedly accepted"),
+            Err(error) if error.root_cause().to_string() == "constructor assertion failed" => {}
+            Err(error) => return Err(error.context("constructor arguments")),
+        }
+    }
+    Ok(())
+}
+
+fn replay_call<'a>(
+    ops: &'a Operations,
+    call: &Call,
+    number: usize,
+) -> Result<(
+    &'a String,
+    &'a Operation,
+    Option<noctium_runtime::Execution>,
+)> {
+    let mut matches = ops
+        .iter()
+        .filter(|(_, op)| op.plan.entrypoint == call.operation);
+    let Some((name, operation)) = matches.next() else {
+        bail!("call {number} unknown operation")
+    };
+    ensure!(
+        matches.next().is_none(),
+        "call {number} ambiguous operation"
+    );
+    if let Some(host) = &operation.witness {
+        host.check(call, number, &"0".repeat(64))
+            .with_context(|| format!("call {number} {name}: private state"))?;
+    } else {
+        ensure!(
+            call.wallet == call.wallet_after,
+            "unexpected private state change"
+        );
+    }
+    let execution = replay(call, &operation.plan, &operation.circuit)
+        .map_err(|error| anyhow::anyhow!("call {number} {name}: {error}"))?;
+    Ok((name, operation, execution))
+}
+
+fn print_counts(records: usize, deployments: usize, before_circuit: usize) {
+    if deployments > 0 {
+        println!("PASS native constructor replay ({deployments} refused)");
+    }
+    println!(
+        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
+        records - deployments - before_circuit
+    );
+    if before_circuit > 0 {
+        println!("{before_circuit} calls refused before the circuit by ledger rules.");
+    }
+}
+
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [command, dir, rest @ ..] = args.as_slice() else {
@@ -762,55 +832,18 @@ fn run() -> Result<()> {
                 constructor,
             } => {
                 ensure!(!prove, "cannot prove a refused deployment");
-                let mut plans = ops
-                    .iter()
-                    .filter(|(name, _)| {
-                        name.rsplit_once('.')
-                            .is_some_and(|(contract, _)| contract == refused_deployment)
-                    })
-                    .peekable();
-                ensure!(plans.peek().is_some(), "unknown deployment contract");
-                for (_, operation) in plans {
-                    match construct_state(&operation.plan, constructor) {
-                        Ok(_) => bail!("deployment {} unexpectedly accepted", index + 1),
-                        Err(error)
-                            if error.root_cause().to_string() == "constructor assertion failed" => {
-                        }
-                        Err(error) => return Err(error.context("constructor arguments")),
-                    }
-                }
+                refuse_deployment(&ops, refused_deployment, constructor, index + 1)?;
                 deployments += 1;
                 continue;
             }
         };
-        let mut matches = ops
-            .iter()
-            .filter(|(_, op)| op.plan.entrypoint == call.operation);
-        let Some((name, operation)) = matches.next() else {
-            bail!("call {} unknown operation", index + 1)
-        };
-        ensure!(
-            matches.next().is_none(),
-            "call {} ambiguous operation",
-            index + 1
-        );
+        let (name, operation, execution) = replay_call(&ops, call, index + 1)?;
         let Operation {
             plan,
             circuit,
             circuit_sha256,
-            witness,
+            ..
         } = operation;
-        if let Some(host) = witness {
-            host.check(call, index + 1, &"0".repeat(64))
-                .with_context(|| format!("call {} {name}: private state", index + 1))?;
-        } else {
-            ensure!(
-                call.wallet == call.wallet_after,
-                "unexpected private state change"
-            );
-        }
-        let execution = replay(call, plan, circuit)
-            .map_err(|error| anyhow::anyhow!("call {} {name}: {error}", index + 1))?;
         if prove {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
@@ -833,16 +866,7 @@ fn run() -> Result<()> {
             }
         }
     }
-    if deployments > 0 {
-        println!("PASS native constructor replay ({deployments} refused)");
-    }
-    println!(
-        "PASS compiled circuit replay ({} calls). No proof or ledger run.",
-        calls.len() - deployments - before_circuit
-    );
-    if before_circuit > 0 {
-        println!("{before_circuit} calls refused before the circuit by ledger rules.");
-    }
+    print_counts(calls.len(), deployments, before_circuit);
     for name in early.difference(&accepted) {
         println!("{name}: no accepted call, circuit not checked for these refusals.");
     }
