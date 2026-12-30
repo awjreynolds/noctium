@@ -225,7 +225,7 @@ fn validate_operation_association(
 }
 
 impl ContractBundleSet {
-    fn validate_operations<'a>(bundles: &[&'a VerifiedBundle]) -> Result<ValidatedOperations> {
+    fn validate_operations(bundles: &[&VerifiedBundle]) -> Result<ValidatedOperations> {
         require(
             !bundles.is_empty() && bundles.len() <= MAX_ENTRIES,
             "limit_exceeded",

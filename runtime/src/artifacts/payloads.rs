@@ -224,7 +224,7 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
     let metadata = validate_selected_metadata(payloads, &profile)?;
     validate_compiler_inventory(&metadata, &plan, payloads)?;
     let contract = selected_contract(&metadata, &plan)?;
-    let entrypoint = selected_entrypoint(&contract, &plan, circuit_name, plan_name)?;
+    let entrypoint = selected_entrypoint(contract, &plan, circuit_name, plan_name)?;
     validate_call_returns(
         &plan,
         &circuit,
