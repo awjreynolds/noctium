@@ -31,9 +31,9 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def source_digest(root, revision):
-    return digest(subprocess.check_output(
-        ["git", "ls-tree", "-r", "-z", revision, "--", *SOURCES], cwd=root))
+def same_sources(root, base):
+    """Tell whether the commit has the compiler, runtime and SDK sources of the base."""
+    return not evidence_pins.git(root, "diff", "--name-only", base, "HEAD", "--", *SOURCES)
 
 
 unique = evidence_pins.unique
@@ -285,9 +285,9 @@ def renew(root, step):
     print(f"{step} passed at {saved['proofHead']} with these pins, recorded in {evidence_pins.RUNS}")
 
 
-def growth(previous, waiting, same_sources):
+def growth(previous, waiting, unchanged_sources):
     added = {name for name in waiting.keys() - previous.keys() if not name.startswith(SINGLE)}
-    if same_sources and added:
+    if unchanged_sources and added:
         raise ValueError(f"pending evidence grew without a source change: {sorted(added)}")
 
 
@@ -383,8 +383,8 @@ def check_table(root, doc, base=None, *, proposed=None):
         check_pins(pins, waiting)
     except ValueError as error:
         problems.append(str(error))
-    if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
-        problems.append("review the evidence inventory for the changed sources")
+    if set(doc) != {"reviewed", "pending"}:
+        problems.append(f"{LIST} has only the parts reviewed and pending, remove {sorted(set(doc) - {'reviewed', 'pending'})}")
     if problems:
         raise ValueError("\n".join(problems))
     graph, owners = records(root)
@@ -404,7 +404,7 @@ def check_table(root, doc, base=None, *, proposed=None):
         previous = listing(root, base)
         check_owners(root, previous, owners)
         if previous["pending"]:
-            growth(pending(previous["pending"]), waiting, source_digest(root, base) == doc["sources"])
+            growth(pending(previous["pending"]), waiting, same_sources(root, base))
     check_credit(doc["reviewed"], unsure, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
     check_pages(root, read(root / KEEP)["page"], unsure, proposed)

@@ -11,6 +11,7 @@ Exit status 0: everything passed. 1: a check failed. 2: nothing failed, but a pa
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import runpy
@@ -77,8 +78,19 @@ def run_test(root, name):
     return "PASS", f"{name}: {counts['passed']} passed, {counts['skipped']} skipped", output
 
 
+def run_uv(root, command):
+    done = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          check=False, env=os.environ | {"UV_LOCKED": "true", "PYTHONDONTWRITEBYTECODE": "1"})
+    return ("FAIL" if done.returncode else "PASS"), " ".join(command), done.stdout
+
+
 def run_command(root, command):
-    outcome = run_test(root, command[1]) if command[0] == quick_commands.RUNNER else run_script(root, *command)
+    if command[0] == quick_commands.RUNNER:
+        outcome = run_test(root, command[1])
+    elif command[0] == "uv":
+        outcome = run_uv(root, command)
+    else:
+        outcome = run_script(root, *command)
     if outcome[0] == "FAIL" and (tool := quick_commands.absent_tool(outcome[2])):
         file = quick_commands.file_of(command)
         return "NOT RUN", f"{file}: needs {tool}. Add it to NEEDS in scripts/quick_commands.py", ""
