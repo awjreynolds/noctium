@@ -3202,7 +3202,7 @@
       "record": "runtime/tests/typed_witness_localnet.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "8bcb52f494159607d1d9ff607ca1785d0ec34a6be057b93e599ecf333847708f"
+      "digest": "9fd04f6129308335c76c78efafe52988bec90133677e99c0c9a14fae22bf61e4"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
