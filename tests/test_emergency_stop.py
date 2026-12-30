@@ -22,8 +22,13 @@ REPEAT = 'EitherKeySourceCheats.repeat_breaks_accepts: [propext, Classical.choic
 LEAK = 'EitherKeyLeak, published digest: 49 fields, 6 public reads with code A, codes differ in fields [29, 30, 31, 32, 33, 34, 35, 36]'
 CIRCUIT = 'PASS 13698 bytes of proofs/EitherKeyBytes.lean equal /scratch/Contract/EitherKey.stop.zkir'
 KERNEL = 'EitherKeyProof.rules: [propext, Classical.choice, Quot.sound]'
-PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem')
+PARTS = ('source theorem', 'only-A refusal', 'repeat refusal', 'public-read leak refusal', 'exact circuit', 'circuit theorem',
+         'plan comparison', 'plan theorem')
 LINES = (SOURCE_LINE, ONLY, REPEAT, LEAK, CIRCUIT, KERNEL)
+COMPARED = 'COMPARED 3978 bytes with the plan of the typed contract'
+PLAN_THEOREM = 'KERNEL EitherKeyPlan.file_is_the_plan_of_stop: [propext, Classical.choice, Quot.sound]'
+REFUSED = tuple(f'KERNEL REFUSED {fault}' for fault in ('slot', 'code', 'missing', 'order', 'other'))
+PLAN_LINES = (COMPARED, PLAN_THEOREM, *REFUSED)
 
 
 class EmergencyStop(unittest.TestCase):
@@ -36,9 +41,14 @@ class EmergencyStop(unittest.TestCase):
             shutil.copy2(ROOT / name, target)
         self.replay = self.root / 'scripts/proofs/replay-either-key.sh'
         self.replay.parent.mkdir(parents=True)
+        self.plan = self.replay.with_name('check-either-key-plan.sh')
+        self.write_plan(PLAN_LINES)
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def write_plan(self, lines, exit_code=0):
+        self.plan.write_text("#!/usr/bin/env bash\ncat <<'LOG'\n" + '\n'.join(lines) + f'\nLOG\nexit {exit_code}\n')
 
     def run_check(self, lines=LINES, kernel=True, exit_code=0, script=None, timeout=60):
         if script is None:
@@ -61,7 +71,7 @@ class EmergencyStop(unittest.TestCase):
             self.assertIn(part + ': passed', result.stdout)
 
     def test_missing_each_part(self):
-        for index, part in enumerate(PARTS):
+        for index, part in enumerate(PARTS[:6]):
             with self.subTest(part=part):
                 result = self.run_check(LINES[:index] + LINES[index + 1:])
                 self.expect(result, 1, part + ': did not run')
@@ -71,8 +81,38 @@ class EmergencyStop(unittest.TestCase):
         for index, replacement in enumerate(replacements):
             with self.subTest(part=PARTS[index]):
                 result = self.run_check(LINES[:index]+(replacement,)+LINES[index+1:], exit_code=1)
-                self.expect(result, 1, 'FAILED: replay exit 1:')
+                self.expect(result, 1, 'FAILED: replay-either-key.sh: replay exit 1:')
                 self.assertNotIn(PARTS[index] + ': passed', result.stdout)
+
+    def test_missing_plan_part(self):
+        self.write_plan(PLAN_LINES[1:])
+        self.expect(self.run_check(), 1, 'plan comparison: did not run')
+        self.expect(self.run_check(LINES[:-1], kernel=False), 1, 'plan comparison: did not run')
+        self.write_plan((COMPARED, *REFUSED))
+        self.expect(self.run_check(), 1, 'plan theorem: did not run')
+        self.plan.unlink()
+        self.expect(self.run_check(), 1, 'FAILED: check-either-key-plan.sh: replay exit 127')
+
+    def test_refused_plan_part(self):
+        self.write_plan(PLAN_LINES[:1], exit_code=1)
+        result = self.run_check()
+        self.expect(result, 1, 'FAILED: check-either-key-plan.sh: replay exit 1')
+        self.assertIn('plan theorem: did not run', result.stdout)
+        self.write_plan((COMPARED, PLAN_THEOREM.replace('Quot.sound', 'sorryAx'), *REFUSED))
+        self.expect(self.run_check(), 1, 'plan theorem: failed: unapproved axiom')
+
+    def test_each_changed_plan_must_be_refused(self):
+        for line in REFUSED:
+            self.write_plan([other for other in PLAN_LINES if other != line])
+            with self.subTest(line=line):
+                self.expect(self.run_check(), 1, 'plan theorem: failed: a changed plan was not refused')
+
+    def test_the_plan_waits_for_the_replay(self):
+        result = self.run_check(exit_code=1)
+        self.expect(result, 1, 'plan comparison: did not run')
+
+    def test_the_axioms_of_the_plan_theorem_are_shown(self):
+        self.expect(self.run_check(), 0, PLAN_THEOREM)
 
     def test_no_kernel_distinct_exit(self):
         result = self.run_check(LINES[:-1], kernel=False)
