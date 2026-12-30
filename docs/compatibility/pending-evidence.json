@@ -1345,7 +1345,7 @@
       "record": "docs/development/opaque-byte-map.md",
       "step": "R16-review",
       "reason": "Review the page after the joins that changed it.",
-      "digest": "847ff2ca2fb8ea51c7d9e7b9b75e7b4d2d8e0fab217ed5ca7f51f21441e01554"
+      "digest": "7edde50ac734956ff5f505ee091f5e5b3455f7dab866d366b4c54eba007e2482"
     },
     {
       "record": "docs/development/opaque-cell-reset-localnet-receipt.json",
@@ -1981,7 +1981,7 @@
       "record": "docs/research/compiler-optimisation-strategy.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "832b8db43c3de2c4af7584ebee80d36541d1c288588122918925002c51d0d979"
+      "digest": "be6b8e999829dd964d2896868c0c1c9dade5f8b5c55a6e14e878b0533e7812a7"
     },
     {
       "record": "docs/review/registration-review.md",
@@ -6738,13 +6738,13 @@
       "record": "docs/research/contract-interface-width.md",
       "step": "R16-review",
       "reason": "Its links into Frontend/Core follow the divided file. Read them again.",
-      "digest": "f4db9f88df0a28c641b5b31ddccb8360401acaa9e1976861a0ed5609eb72a438"
+      "digest": "6dd0f6f6ea33707d26345e97847955c3b64ac5247f07107aea9d5377d6044f7d"
     },
     {
       "record": "docs/research/engineering-readiness.md",
       "step": "R16-review",
       "reason": "Its link to Entrypoint follows the divided IR. Read it again.",
-      "digest": "c4deec62c9ed371074972cdeb2621aa6f2248149b846265ea935652cbcaf520e"
+      "digest": "1413d629556a1609c019d4a5440b536720d6dc9c1371b4b9292765aa879a5d5c"
     },
     {
       "record": "docs/research/human-readable-privacy-authoring.md",

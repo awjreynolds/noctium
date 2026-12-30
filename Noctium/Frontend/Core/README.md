@@ -6,6 +6,17 @@ Follow `Circuits` to [the disclosure checks](../../Disclosure.lean). For coin ru
 
 Add a statement to `nlstatement` in `Grammar` and lower the statement in `Statements`. For a new expression, add grammar in `Frontend/Syntax/`, a reader in `Frontend/Surface/` and lowering in the matching `Expression/` family.
 
+## From an `assert` to the check and back to its text
+
+The condition and the text go separate ways.
+
+1. **The check.** `Effects` drops the text and turns the condition into `Effect.require`. [AppendEffect.lean](../../Backend/Impact/AppendEffect.lean) adds it to the guards of the plan. [Zkir/Circuit.lean](../../Backend/Zkir/Circuit.lean) writes one `assert` row for each guard. An `assert` in a circuit goes to that last step directly.
+2. **The text.** `Statements` hands the same source to `sourceAssertions` in `Circuits`, which keeps each text with its file, line and column. `Contract` registers the list under the contract and its entry. [Metadata.lean](../../Compile/Metadata.lean) writes the list into the metadata for the Rust client. [Testing.lean](../../Testing.lean) reads the registered list for `noctium test`.
+
+After a refused step of an entry, `noctium test` finds the text by its place in the source. For a condition of the circuit it counts: the first text belongs to the first condition. The Rust client counts in the same way through the guards of the plan. So keep the place, the number and the order of both lists the same.
+
+## Files
+
 | File | Subject |
 | --- | --- |
 | [`Registry.lean`](Registry.lean) | Store circuit, witness, migration, control and module registrations. Imports the original dependencies. |
