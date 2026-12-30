@@ -34,6 +34,10 @@ theorem known_there {ty : Ty} {name other : String} {held : Value} {value : ty.D
     (Expr.ref (ty := ty) name).eval ctx ((other, held) :: env) = .ok value := by
   rwa [Expr.eval, List.lookup_cons, apart, ← Expr.eval]
 
+theorem known_as {ty : Ty} {source : Expr ty} {x y : ty.Denote}
+    (known : source.eval ctx env = .ok x) (same : x = y) : source.eval ctx env = .ok y :=
+  same ▸ known
+
 theorem known_bool {held : Bool} : (Expr.bool held).eval ctx env = .ok held := by
   rw [Expr.eval]
 

@@ -4,7 +4,7 @@ namespace TwoPersonRules
 
 open Noctium (Entrypoint)
 open Noctium.Verification.NativeRelation (Hash bit)
-open EitherKeyRules (Bytes32 CodeHash context secretTape View Run)
+open EitherKeyRules (Bytes32 CodeHash within secretTape View Run)
 
 def fingerprints (H : CodeHash) (history : List (Bytes32 × Bool)) : List (Bytes32 × Bool) :=
   history.map fun event => (H event.1, event.2)
@@ -71,12 +71,12 @@ theorem circuit_extends {runs : Behaviour} (rules : Exact runs) (calls : Series 
 
 theorem source_extends {n : Names} {entry : Entrypoint} (rules : SourceSuccess n entry)
     (calls : Series H A B history s) {before args outputs after} (stores : Stores n before s)
-    (ran : entry.run (context H) args before = .ok (outputs, after)) :
+    {around} (ran : entry.run (within H around) args before = .ok (outputs, after)) :
     ∃ code t, args = arguments n code ∧ Stores n after t ∧
       outputs.map Prod.snd = [.bool (released t)] ∧ Series H A B ((code, true) :: history) t := by
   obtain ⟨ne, ha, hb, _⟩ := flags calls
   obtain ⟨code, t, answer, given, step, out, stored⟩ :=
-    rules _ _ _ _ _ _ stores (by rwa [ha, hb]) ran
+    rules _ _ _ _ _ _ _ stores (by rwa [ha, hb]) ran
   have next := Series.accepted code calls step
   obtain ⟨_, _, _, rfl⟩ := step
   exact ⟨code, t, given, stored, out, next⟩
@@ -93,11 +93,11 @@ theorem circuit_refused {runs : Behaviour} (rules : Exact runs) (calls : Series 
 
 theorem source_refused {n : Names} {entry : Entrypoint} (rules : SourceAccepts n entry)
     (calls : Series H A B history s) {before} (stores : Stores n before s)
-    (code : Bytes32) (refusal : ¬ ∃ result,
-      entry.run (context H) (arguments n code) before = .ok result) :
+    (code : Bytes32) {around} (refusal : ¬ ∃ result,
+      entry.run (within H around) (arguments n code) before = .ok result) :
     Series H A B ((code, false) :: history) s := by
   obtain ⟨ne, ha, hb, _⟩ := flags calls
   exact .refused code calls fun who ok =>
-    refusal ((rules H s before _ stores (by rwa [ha, hb])).mpr ⟨code, who, rfl, ok⟩)
+    refusal ((rules H around s before _ stores (by rwa [ha, hb])).mpr ⟨code, who, rfl, ok⟩)
 
 end TwoPersonRules
