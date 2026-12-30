@@ -2528,7 +2528,7 @@
       "record": "runtime/src/localnet/tests/refusals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "beef855de26851520c1b3e15137eac68d9e5151f8a22c9560c204b342d8bc3f3"
+      "digest": "361f61c4eb2140d01ff0e24ac4129c608143cc057365517bdc8092f9c5bb6717"
     },
     {
       "record": "runtime/src/localnet/tests/sets.rs",

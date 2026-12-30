@@ -4,37 +4,48 @@ mod persistence_tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    fn committed_driver() -> (Driver, Vec<u8>) {
+        let (attempt, runtime, context, receipt) = crate::client::tests::committed_driver_fixture();
+        let policy = attempt.transaction().policy().clone();
+        let expected = receipt.contract_state.clone();
+        let binding = ContractStateBinding::test_deployment(
+            receipt.contract_address.clone(),
+            expected.clone(),
+        );
+        let descriptor = Descriptor {
+            policy: policy.clone(),
+            ..witness_test_descriptor()
+        };
+        let state = State {
+            policy,
+            contract: None,
+            runtime: Some(runtime),
+            attempt: Some(attempt),
+            context: Zeroizing::new(context),
+            receipt: Some(receipt),
+            state_binding: Some(binding),
+            proved_state: None,
+            context_issued: false,
+            durable: true,
+            cancelled: false,
+        };
+        (Driver::new(descriptor, state), expected)
+    }
+
+    #[test]
+    fn a_current_state_context_is_issued_once() {
+        let (mut driver, _) = committed_driver();
+        driver.current_state_context().unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                driver.current_state_context(),
+                Err(client::Error::State)
+            ));
+        }
+    }
+
     #[test]
     fn failed_reload_preserves_receipt_bytes_but_refuses_current_state() {
-        fn committed_driver() -> (Driver, Vec<u8>) {
-            let (attempt, runtime, context, receipt) =
-                crate::client::tests::committed_driver_fixture();
-            let policy = attempt.transaction().policy().clone();
-            let expected = receipt.contract_state.clone();
-            let binding = ContractStateBinding::test_deployment(
-                receipt.contract_address.clone(),
-                expected.clone(),
-            );
-            let descriptor = Descriptor {
-                policy: policy.clone(),
-                ..witness_test_descriptor()
-            };
-            let state = State {
-                policy,
-                contract: None,
-                runtime: Some(runtime),
-                attempt: Some(attempt),
-                context: Zeroizing::new(context),
-                receipt: Some(receipt),
-                state_binding: Some(binding),
-                proved_state: None,
-                context_issued: false,
-                durable: true,
-                cancelled: false,
-            };
-            (Driver::new(descriptor, state), expected)
-        }
-
         // Confirm the equivalent durable state qualifies for first-time admission.
         let (mut durable, _) = committed_driver();
         assert!(durable.current_state_context().is_ok());
@@ -194,6 +205,21 @@ mod persistence_tests {
         assert_eq!(committed["receipt"], observed["receipt"]);
         assert!(driver.request().is_none());
         assert!(driver.detachable());
+    }
+
+    #[test]
+    fn the_public_receipt_names_the_digest_of_the_finalized_state() {
+        let (mut driver, observed) = begin_private_cas(acknowledge_persist);
+        let cas = driver.request().unwrap();
+        driver.complete(cas.id, ServiceReply::Failure).unwrap();
+        driver.poll().unwrap();
+        let state = driver.receipt_state().unwrap();
+        assert!(!state.is_empty());
+        assert_eq!(observed["receipt"]["contractStateBytes"], state.len());
+        assert_eq!(
+            observed["receipt"]["contractStateSha256"],
+            crate::artifacts::digest(&state)
+        );
     }
 
     #[test]
