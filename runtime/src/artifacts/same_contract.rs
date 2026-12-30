@@ -129,7 +129,6 @@ fn comparable(mut manifest: Value, metadata: Value, control: Value) -> Result<Va
     Ok(content)
 }
 
-/// How a second build relates to a first one.
 pub(crate) enum Comparison {
     Same,
     OtherCompiler { first: String, second: String },

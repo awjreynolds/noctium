@@ -177,3 +177,15 @@ fn a_changed_contract_names_its_first_difference() {
         )
     );
 }
+
+#[test]
+fn a_call_and_a_preview_give_the_reason_of_a_comparison_and_a_read_goes_on() {
+    let refused = |arguments: &[&str]| {
+        let command = Command::parse(arguments).unwrap();
+        settled(&command, Err("another compiler".into())).map(|equal| equal.is_some())
+    };
+    assert_eq!(refused(&["read"]), Ok(false));
+    for command in ["call", "preview"] {
+        assert_eq!(refused(&[command, "mint"]), Err("another compiler".into()));
+    }
+}

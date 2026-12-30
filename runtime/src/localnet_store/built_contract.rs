@@ -1,7 +1,7 @@
 use crate::{
     artifacts::{self, Comparison, ContractBundleSet},
     localnet::{
-        project_session::{EqualSource, Recorded, recorded_bundle},
+        project_session::{Command, EqualSource, Recorded, recorded_bundle},
         retained_bundles,
         store::hash,
     },
@@ -62,7 +62,7 @@ const FAILED: &str =
     "The edited contract does not build. The deployed contract is unchanged. Nothing sent.";
 
 /// Returns a changed Contract.lean whose build equals the recorded contract, or refuses with the reason.
-pub(super) fn equal_source(
+fn equal_source(
     recorded: &Recorded,
     session: &Path,
     project: &Path,
@@ -94,6 +94,50 @@ pub(super) fn equal_source(
             recorded.differs()
         )),
     }
+}
+
+/// Returns the equal text, or for a call or preview the reason why there is none.
+fn settled(
+    command: &Command,
+    compared: Result<Option<EqualSource>, String>,
+) -> Result<Option<EqualSource>, String> {
+    if *command == Command::Read {
+        return Ok(compared.unwrap_or(None));
+    }
+    compared
+}
+
+/// Returns the equal text of a changed Contract.lean, compared once for a call, a preview or a read.
+pub(super) fn present_source(
+    command: &Command,
+    recorded: Option<&Recorded>,
+    session: &Path,
+    project: &Path,
+    build: impl FnOnce() -> Option<Vec<BuiltBundle>>,
+) -> Result<Option<EqualSource>, String> {
+    recorded.map_or(Ok(None), |recorded| {
+        settled(command, equal_source(recorded, session, project, build))
+    })
+}
+
+/// Refuses an operation that only a later text of Contract.lean can have.
+pub(super) fn check_present(
+    contract: &ContractBundleSet,
+    name: &str,
+    recorded: &Recorded,
+    project: &Path,
+) -> Result<(), String> {
+    let text =
+        std::fs::read(project.join("Contract.lean")).map_err(|_| "Cannot read Contract.lean.")?;
+    if contract.operation(name).is_some() || recorded.knows(&hash(&text)) {
+        return Ok(());
+    }
+    let known: Vec<_> = contract.iter().map(|(name, _)| name).collect();
+    Err(format!(
+        "The deployed contract is of an earlier text of Contract.lean. It has no operation \
+         {name}. It has {}.",
+        known.join(", ")
+    ))
 }
 
 /// Returns the digest of Contract.lean only for a known text or a build equal to the record.

@@ -824,18 +824,6 @@ fn a_read_asks_for_a_build_only_after_an_edit() {
 }
 
 #[test]
-fn a_call_and_a_preview_give_the_reason_of_a_comparison_and_a_read_goes_on() {
-    let refused = |arguments: &[&str]| {
-        let command = Command::parse(arguments).unwrap();
-        settled(&command, Err("another compiler".into())).map(|equal| equal.is_some())
-    };
-    assert_eq!(refused(&["read"]), Ok(false));
-    for command in ["call", "preview"] {
-        assert_eq!(refused(&[command, "mint"]), Err("another compiler".into()));
-    }
-}
-
-#[test]
 fn a_renamed_operation_is_explained_by_the_earlier_text() {
     let fixture = recorded_project();
     let host = Built(std::cell::Cell::new(0));

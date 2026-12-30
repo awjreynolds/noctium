@@ -4,7 +4,6 @@ use super::{
         PrivateState, ProjectAdapter, Quote, Recorded, View, recorded_bundle,
     },
     retained_bundles,
-    store::hash,
 };
 use crate::constructor::check_constructor_argument;
 use crate::{
@@ -284,21 +283,6 @@ impl Contract {
                 known.join(", ")
             )
         })
-    }
-
-    /// Refuses an operation that only a later text of Contract.lean can have.
-    fn check_present(&self, name: &str, recorded: &Recorded, project: &Path) -> Result<(), String> {
-        let text = std::fs::read(project.join("Contract.lean"))
-            .map_err(|_| "Cannot read Contract.lean.")?;
-        if self.operations.contains_key(name) || recorded.knows(&hash(&text)) {
-            return Ok(());
-        }
-        let known: Vec<_> = self.operations.keys().map(String::as_str).collect();
-        Err(format!(
-            "The deployed contract is of an earlier text of Contract.lean. It has no operation \
-             {name}. It has {}.",
-            known.join(", ")
-        ))
     }
 
     fn first(&self) -> Result<(&str, &Operation), String> {
@@ -1140,7 +1124,7 @@ async fn select(command: &Command, request: &Request) -> Result<Selected, String
                 Some(recorded) => {
                     let bundles = retained_bundles::load(&request.session, &recorded.bundle)?;
                     let contract = Contract::new(bundles)?;
-                    contract.check_present(operation, &recorded, &request.project)?;
+                    check_present(&contract.bundles, operation, &recorded, &request.project)?;
                     (contract, Vec::new(), Some(recorded))
                 }
                 None => return Ok(Selected::no_deployment()),
@@ -1183,17 +1167,6 @@ fn sync_project(
     wait()
 }
 
-/// Returns the equal text, or for a call or preview the reason why there is none.
-fn settled(
-    command: &Command,
-    compared: Result<Option<EqualSource>, String>,
-) -> Result<Option<EqualSource>, String> {
-    if *command == Command::Read {
-        return Ok(compared.unwrap_or(None));
-    }
-    compared
-}
-
 async fn run_on(
     request: Request,
     host: impl ProjectHost,
@@ -1216,12 +1189,10 @@ async fn run_on(
     } else {
         Some(managed.map_err(|reason| format!("Nothing signed or sent. {reason}"))?)
     };
-    let compared = recorded.as_ref().map_or(Ok(None), |recorded| {
-        equal_source(recorded, &request.session, &request.project, || {
-            host.build()
-        })
-    });
-    let equal_source = settled(&command, compared)?;
+    let (session, project) = (&request.session, &request.project);
+    let equal_source = present_source(&command, recorded.as_ref(), session, project, || {
+        host.build()
+    })?;
     let node = connect(&network)?;
     let source = prepared
         .as_ref()
@@ -1443,7 +1414,7 @@ mod tests;
 #[path = "built_contract.rs"]
 mod built;
 pub use built::{BuiltBundle, compared_source};
-use built::{built_bundles, equal_source, source_digest};
+use built::{built_bundles, check_present, present_source, source_digest};
 
 #[path = "project_preview.rs"]
 mod preview;
