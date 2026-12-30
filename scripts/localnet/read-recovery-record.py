@@ -23,6 +23,14 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        names = [name for name, _ in pairs]
+        raise ValueError(f"{next(n for n in names if names.count(n) > 1)} stands twice")
+    return fields
+
+
 def state_nodes(blob):
     """Decode the singleton byte-cell state, not a generic ledger parser.
 
@@ -397,6 +405,14 @@ def read(record, refs):
     return results
 
 
+def status(results):
+    """A declaration alone never confirms a demand, so it must not block a complete record."""
+    demands = {value[0] for name, value in results.items() if not name.startswith("declaration only: ")}
+    if "contradicted" in {value[0] for value in results.values()}:
+        return 1
+    return 2 if "unconfirmed" in demands else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path, nargs="?", default=ROOT / RECORD)
@@ -405,7 +421,7 @@ def main():
     args = parser.parse_args()
     try:
         refs = read_reference(ROOT, args.manifest, args.bundle_key)
-        record = json.loads(args.record.read_text())
+        record = json.loads(args.record.read_text(), object_pairs_hook=unique)
         results = read(record, refs)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print("cannot read evidence:", exc)
@@ -416,8 +432,7 @@ def main():
     totals = {v: sum(x[0] == v for x in results.values())
               for v in ("shown", "contradicted", "unconfirmed")}
     print(json.dumps(totals, sort_keys=True))
-    # Missing evidence remains visible and prevents green closure.
-    return 1 if totals["contradicted"] else 2 if totals["unconfirmed"] else 0
+    return status(results)
 
 
 if __name__ == "__main__":

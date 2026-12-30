@@ -2,8 +2,13 @@ import copy
 import json
 from pathlib import Path
 import runpy
+import shutil
+from tempfile import TemporaryDirectory
 import unittest
 
+from record_faults import accepted_changes
+
+EVERY_PULL_REQUEST = True
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/localnet/read-recovery-record.py"
 READER = runpy.run_path(str(SCRIPT))
@@ -69,6 +74,45 @@ def mutant(old, new):
     # Reference MISSING sentinel must belong to this namespace; the fixture
     # has a known key-derived k, so no sentinel is held in REFS.
     return namespace
+
+
+def complete_parts():
+    """The fields that a record needs beside the old ones, so that every demand is shown."""
+    hosts = {"rust": RECORD["rust"], "browser": RECORD["browserResult"]["localnet"]}
+    same = ("height", "transactionId", "contractAddress", "blockHash", "extrinsicHash", "extrinsicIndex")
+    call = hosts["browser"]["receipt"]["transactionId"]
+    approval = {"brokerDecision": "approve", "declinedDecision": "deny", "declinedBroadcasts": 0,
+                "privateCommitsBeforeFinality": 0}
+    return {
+        "nodeTransactions": {host: {phase: {
+            **{name: report[row][name] for name in same}, "event": event, "outcome": "TxApplied",
+            "stateSha256": report[row]["contractStateSha256"],
+            "stateBytes": report[row]["contractStateBytes"],
+        } for phase, row, event in (("deployment", "deployment", "ContractDeploy"),
+                                    ("call", "receipt", "ContractCall"))}
+            for host, report in hosts.items()},
+        "rust": {"verifierKeySha256": REFS["key"], "approval": approval,
+                 "approvalRequest": {"attemptId": "c" * 64,
+                                     "contractAddress": hosts["rust"]["receipt"]["contractAddress"]},
+                 "recovery": {"journalReloadCount": 1}},
+        "browserResult": {
+            "verifierKeySha256": REFS["key"], "circuitSha256": REFS["circuit"],
+            "workerBeforeRestart": "first", "workerAfterRestart": "second",
+            "localnet": {"approval": approval, "submittedSha256": call, "recoveredSha256": call,
+                         "alteredStateRefusal": {"reason": "finalized-state-mismatch", "privateCommits": 0}},
+            "twoWorkers": {"workerIds": ["one", "two"], "broadcasts": 1, "privateCommits": 1,
+                           "sealedBeforeSha256": "d" * 64, "sealedAfterSha256": "d" * 64,
+                           "staleWriter": {"status": "refused", "reason": "stale-revision",
+                                           "expectedRevision": "r1", "actualRevision": "r2"},
+                           "submittedSha256": call, "cachedSha256": call,
+                           "cachedBroadcasts": 0, "cachedPrivateCommits": 0}},
+    }
+
+
+def joined(old, new):
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    return {**old, **{name: joined(old.get(name), value) for name, value in new.items()}}
 
 
 class RecoveryReaderTests(unittest.TestCase):
@@ -144,6 +188,45 @@ class RecoveryReaderTests(unittest.TestCase):
                        .split("<!-- END UNCHANGED -->")[0].strip().splitlines())
         self.assertEqual({f"- `{item}`" for item in unchanged}, declared)
         print(f"single-field mutations: {len(changed)} verdict changed; {len(unchanged)} explicitly unused/nondecisive")
+
+    def test_a_small_change_of_a_value_is_noticed_or_listed(self):
+        good, page = verdicts(RECORD), PAGE.read_text()
+        accepted = accepted_changes(RECORD, lambda record: verdicts(record) == good)
+        changed = {".".join(map(str, path)) for kind, path in accepted if kind == "changed"}
+        unlisted = {name for name in changed if f"- `change {name}`" not in page}
+        self.assertEqual(unlisted, {f"{row}.extrinsicIndex" for row in (
+            "rust.deployment", "rust.receipt", "browserResult.localnet.deployment",
+            "browserResult.localnet.receipt")})
+
+    def test_a_complete_record_passes_and_each_new_field_counts(self):
+        def status(parts):
+            return READER["status"](READER["read"](joined(RECORD, parts), REFS))
+
+        self.assertEqual(status(complete_parts()), 0)
+        self.assertEqual(status({}), 2)
+        self.assertEqual(status(joined(complete_parts(), {"browserResult": {"passed": False}})), 1)
+        accepted = {(kind, ".".join(map(str, path)))
+                    for kind, path in accepted_changes(complete_parts(), lambda parts: status(parts) == 0)
+                    if kind != "unknown"}
+        self.assertEqual(accepted, {("changed", name) for name in (
+            "browserResult.workerBeforeRestart", "browserResult.workerAfterRestart",
+            "browserResult.twoWorkers.workerIds.0", "browserResult.twoWorkers.workerIds.1",
+            "browserResult.twoWorkers.staleWriter.expectedRevision",
+            "browserResult.twoWorkers.staleWriter.actualRevision",
+        )})
+
+    def test_a_changed_state_file_is_refused(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / READER["FIXTURES"], root / READER["FIXTURES"])
+            path = root / READER["FIXTURES"] / "call.bin"
+            path.write_bytes(path.read_bytes()[:-1] + b"x")
+            with self.assertRaisesRegex(ValueError, "fixture digest or bytes mismatch: call"):
+                READER["read_reference"](root, ROOT / READER["MANIFEST"])
+
+    def test_a_key_that_stands_twice_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "k stands twice"):
+            json.loads('{"k": 8, "k": 9}', object_pairs_hook=READER["unique"])
 
     def test_planted_missing_as_shown(self):
         planted = mutant('results[name] = ("unconfirmed", "missing: " + ", ".join(missing))',

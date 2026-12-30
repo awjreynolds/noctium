@@ -27,11 +27,17 @@ text), before consulting the old receipt or the original checker.
 
 The latter fields are a proposed evidence shape, not fields claimed to exist
 in the old writer's output. A new writer can supply them without changing
-the reader. True-only declarations including
+the reader. At commit `77191826a` no writer of this repository supplies the
+two-worker, `approval`, `alteredStateRefusal`, `workerBeforeRestart` or
+`journalReloadCount` fields. A new record of `record-host-recovery.py` as it
+is therefore still ends with "unconfirmed" and exit status 2. True-only declarations including
 `browserResult.passed`, `browserResult.workerRestarted`,
 `pendingBeforeRestart`, `recoveredWithoutReproof`, `exactState`,
 `alteredStateRefused`, both `approvalDenied`, `rust.privateCommitAfterFinality`
 and `rust.recovery.journalReloaded` do not close the corresponding demands.
+They stay "unconfirmed" in the output of every record. The exit status is 0
+when all other checks are shown, 2 when one of them is unconfirmed, and 1 when
+anything is contradicted, a false declaration included.
 
 The host reports name one historical bundle and parameters file. Manifest
 digest is `3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739`;
@@ -128,6 +134,10 @@ unless specifically named by a check above.
 
 The exact cases that do not change a verdict are listed below so the test
 can distinguish an intentional nondecisive field from a silent omission.
+
+In these cases a changed value becomes an object. Another whole number as an
+`extrinsicIndex` of a receipt also leaves every verdict as it is, until the
+record holds `nodeTransactions` to compare it with.
 
 <!-- BEGIN UNCHANGED -->
 - `add issue`
