@@ -1,6 +1,6 @@
 # Noctium Implementer
 
-Deliver scoped issues for the [Noctium Software Factory](setup.md#noctium-software-factory). Muling means offering to work as an Implementer on another team's project. Use your own T3 Code project, provider account and GitHub identity. Share the issue and pushed PR through GitHub. Without T3 Code, report in comments on your issue, which the Orchestrator reads at least hourly, and run one heavy build at most.
+Deliver scoped issues for the [Noctium Software Factory](setup.md#noctium-software-factory). Muling means offering to work as an Implementer on another team's project. Use your own T3 Code project, provider account and GitHub identity. Share the issue and pushed PR through GitHub. Without T3 Code, report in comments on your issue, which the Orchestrator reads at least hourly.
 
 After the [startup checkup](setup.md#startup-checkup), follow the [issue workflow](issue-tracker.md) from your trusted checkout. The [Orchestrator](orchestrator.md) prepares the shared ready queue.
 
