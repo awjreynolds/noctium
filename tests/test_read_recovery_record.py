@@ -1,0 +1,179 @@
+import copy
+import json
+from pathlib import Path
+import runpy
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/localnet/read-recovery-record.py"
+READER = runpy.run_path(str(SCRIPT))
+RECORD = json.loads((ROOT / READER["RECORD"]).read_text())
+REFS = READER["read_reference"](ROOT, ROOT / READER["MANIFEST"])
+PAGE = ROOT / "docs/development/host-recovery-reading.md"
+
+
+def verdicts(record, reader=READER):
+    return {k: v[0] for k, v in reader["read"](record, REFS).items()}
+
+
+def nodes(value, prefix=()):
+    """Paths include every object field and list entry, even containers."""
+    if isinstance(value, dict):
+        entries = value.items()
+    elif isinstance(value, list):
+        entries = enumerate(value)
+    else:
+        return
+    for key, child in entries:
+        path = prefix + (key,)
+        yield path
+        yield from nodes(child, path)
+
+
+def mutations(record):
+    for path in nodes(record):
+        name = ".".join(map(str, path))
+        for action in ("change", "remove", "add"):
+            altered = copy.deepcopy(record)
+            target = altered
+            for key in path[:-1]:
+                target = target[key]
+            key = path[-1]
+            if action == "change":
+                target[key] = {"fault": "changed"}
+            elif action == "remove":
+                del target[key]
+            elif isinstance(target, list):
+                target.insert(key + 1, {"fault": "added"})
+            else:
+                target["unexpected_" + key] = {"fault": "added"}
+            yield action, name, altered
+
+
+def mutation_totals():
+    good = verdicts(RECORD)
+    changed, unchanged = [], []
+    for action, name, altered in mutations(RECORD):
+        item = action + " " + name
+        target = changed if verdicts(altered) != good else unchanged
+        target.append(item)
+    return changed, unchanged
+
+
+def mutant(old, new):
+    source = SCRIPT.read_text()
+    if source.count(old) != 1:
+        raise AssertionError("source mutation not unique")
+    namespace = {"__file__": str(SCRIPT), "__name__": "planted_fault"}
+    exec(compile(source.replace(old, new), str(SCRIPT), "exec"), namespace)
+    # Reference MISSING sentinel must belong to this namespace; the fixture
+    # has a known key-derived k, so no sentinel is held in REFS.
+    return namespace
+
+
+class RecoveryReaderTests(unittest.TestCase):
+    def test_old_record(self):
+        result = verdicts(RECORD)
+        self.assertNotIn("contradicted", result.values())
+        self.assertEqual(result["circuit size from bundle"], "shown")
+        self.assertEqual(result["Rust recovered transaction"], "shown")
+        self.assertEqual(result["two workers one broadcast"], "unconfirmed")
+        self.assertEqual(result["Rust approval request identifies attempt and contract"], "unconfirmed")
+        self.assertEqual(result["nodeTransactions.rust.call outcome"], "unconfirmed")
+        self.assertEqual(result["matching host call states"], "shown")
+        self.assertEqual(result["declaration only: browserResult.passed"], "unconfirmed")
+
+    def test_state_and_key_bytes(self):
+        fixtures = ROOT / READER["FIXTURES"]
+        self.assertEqual(REFS["states"]["deployment"][2], 0)
+        self.assertEqual(REFS["states"]["call"][2], 14)
+        self.assertEqual(READER["scalar_cell"]((fixtures / "second-call.bin").read_bytes()), 18)
+        key = READER["state_verifier_key"]((fixtures / "deployment.bin").read_bytes())
+        self.assertEqual(READER["digest"](key), REFS["key"])
+        self.assertEqual(READER["verifier_k"](key), 9)
+        bad = bytearray(key)
+        bad[59] = 8
+        with self.assertRaises(ValueError):
+            READER["verifier_k"](bytes(bad))
+        with self.assertRaises(ValueError):
+            READER["scalar_cell"]((fixtures / "deployment.bin").read_bytes()[:-1])
+
+    def test_missing_field(self):
+        altered = copy.deepcopy(RECORD)
+        del altered["k"]
+        self.assertEqual(verdicts(altered)["circuit size from bundle"], "unconfirmed")
+
+    def test_two_broadcasts(self):
+        altered = copy.deepcopy(RECORD)
+        altered["browserResult"]["twoWorkers"] = {"broadcasts": 2}
+        self.assertEqual(verdicts(altered)["two workers one broadcast"], "contradicted")
+        altered["browserResult"]["twoWorkers"]["broadcasts"] = 1
+        self.assertEqual(verdicts(altered)["two workers one broadcast"], "shown")
+
+    def test_state_cross_host(self):
+        altered = copy.deepcopy(RECORD)
+        altered["nodeStates"]["browser"]["call"]["sha256"] = "a" * 64
+        self.assertEqual(verdicts(altered)["matching host call states"], "contradicted")
+
+    def test_equal_addresses(self):
+        altered = copy.deepcopy(RECORD)
+        for phase in ("deployment", "receipt"):
+            altered["browserResult"]["localnet"][phase]["contractAddress"] = RECORD["rust"][phase]["contractAddress"]
+        self.assertEqual(verdicts(altered)["separate host contracts"], "contradicted")
+
+    def test_node_rows_new_record(self):
+        altered = copy.deepcopy(RECORD)
+        row = altered["rust"]["receipt"]
+        altered["nodeTransactions"] = {"rust": {"call": {
+            **{k: row[k] for k in ("height", "transactionId", "contractAddress", "blockHash",
+                                    "extrinsicHash", "extrinsicIndex")},
+            "event": "ContractCall", "outcome": "TxApplied",
+            "stateSha256": row["contractStateSha256"], "stateBytes": row["contractStateBytes"],
+        }}}
+        self.assertEqual(verdicts(altered)["nodeTransactions.rust.call outcome"], "shown")
+        altered["nodeTransactions"]["rust"]["call"]["stateSha256"] = "b" * 64
+        self.assertEqual(verdicts(altered)["nodeTransactions.rust.call state digest matches receipt"], "contradicted")
+
+    def test_every_field_change_remove_add(self):
+        changed, unchanged = mutation_totals()
+        self.assertEqual(len(changed) + len(unchanged), 3 * len(list(nodes(RECORD))))
+        page = PAGE.read_text()
+        # A fixed explicit inventory is required, not a blanket claim that
+        # anything the test fails to notice is safe to ignore.
+        declared = set(page.split("<!-- BEGIN UNCHANGED -->\n")[1]
+                       .split("<!-- END UNCHANGED -->")[0].strip().splitlines())
+        self.assertEqual({f"- `{item}`" for item in unchanged}, declared)
+        print(f"single-field mutations: {len(changed)} verdict changed; {len(unchanged)} explicitly unused/nondecisive")
+
+    def test_planted_missing_as_shown(self):
+        planted = mutant('results[name] = ("unconfirmed", "missing: " + ", ".join(missing))',
+                         'results[name] = ("shown", "missing: " + ", ".join(missing))')
+        altered = copy.deepcopy(RECORD)
+        del altered["k"]
+        self.assertNotEqual(verdicts(altered, planted)["circuit size from bundle"], "unconfirmed")
+
+    def test_planted_accept_two_broadcasts(self):
+        planted = mutant('equals("two workers one broadcast", p + ".broadcasts", 1)',
+                         'equals("two workers one broadcast", p + ".broadcasts", 2)')
+        altered = copy.deepcopy(RECORD)
+        altered["browserResult"]["twoWorkers"] = {"broadcasts": 2}
+        self.assertNotEqual(verdicts(altered, planted)["two workers one broadcast"], "contradicted")
+
+    def test_planted_compare_host_to_itself(self):
+        planted = mutant('"nodeStates.browser." + phase + ".sha256"]',
+                         '"nodeStates.rust." + phase + ".sha256"]')
+        altered = copy.deepcopy(RECORD)
+        altered["nodeStates"]["browser"]["call"]["sha256"] = "a" * 64
+        self.assertNotEqual(verdicts(altered, planted)["matching host call states"], "contradicted")
+
+    def test_planted_equal_addresses(self):
+        planted = mutant('lambda a, b: hash_value(a) and hash_value(b) and a != b)',
+                         'lambda a, b: hash_value(a) and hash_value(b))')
+        altered = copy.deepcopy(RECORD)
+        for phase in ("deployment", "receipt"):
+            altered["browserResult"]["localnet"][phase]["contractAddress"] = RECORD["rust"][phase]["contractAddress"]
+        self.assertNotEqual(verdicts(altered, planted)["separate host contracts"], "contradicted")
+
+
+if __name__ == "__main__":
+    unittest.main()
