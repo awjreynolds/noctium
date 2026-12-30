@@ -83,7 +83,7 @@ From the repository root, with its development tools set up:
 python3 -B scripts/check-emergency-stop.py --kernel
 ```
 
-The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory.
+The command answers two questions. Is this the accepted emergency stop? Do its checks pass on this computer? First it compares the claim, the contract and the proof files with the [record of the stop](../development/stop-trace.json). Then it runs the proofs and prints one line for each of eight parts. On an Apple M3 Max it took 14 minutes, and its largest process used 8.2 GB of memory. On a Linux machine with four processors the first of its two runs alone took 36 minutes.
 
 Without `--kernel` it leaves out the two theorems about the compiled files. The kernel is the small part of Lean that checks proofs. The command then ends with exit status 2, so nobody can take it for a complete check.
 
@@ -105,7 +105,8 @@ Without `--kernel` it leaves out the two theorems about the compiled files. The 
 | `failed:` after a part | The rest of the line is what stood in place of the expected line. It can come from the checker itself, not only from Lean. |
 | `changed since the record of the stop:` and a file | You have another version of this file. The claim is not about it. |
 | `accepted circuit digest mismatch` | The circuit bytes rebuilt from the proof files disagree with the claim. The replay did not start. |
-| `replay exit` or `replay timed out` | The first error of the run follows. |
+| `replay exit` | The first error of the run follows. |
+| `replay timed out` | Your computer needed more time. This is no fault of the stop. Each of the two runs may take 90 minutes. Give more with `--timeout SECONDS`. |
 
 The contract itself has two refusals: `already stopped` and `wrong code`. Both are correct behavior.
 
