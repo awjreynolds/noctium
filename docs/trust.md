@@ -21,7 +21,7 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 | Ledger instructions, including equality and event size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
 | ZKIR rows, [Meaning.lean](../Noctium/Zkir/Meaning.lean) in the whole-call check and [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) in the scalar proofs | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-The [rc.2 comparison](compatibility/effect-machine.md) found agreement on 360,006 ledger programs, 386 boundary cases, 547 cell and record sizes and 2,202 ZKIR cases. These tests give evidence for the models. They do not prove equivalence.
+The [rc.2 comparison](compatibility/effect-machine.md) found agreement on 360,006 ledger programs, 386 boundary cases, 34 cases about field values and alignments, 547 cell and record sizes and 2,202 ZKIR cases. These tests give evidence for the models. They do not prove equivalence.
 
 The ledger model refuses equality when both serialized operands exceed 64 bytes. A successful log omits the event if its data exceeds 1,024 bytes. The whole-call checker bounds the count operands and declared event payloads. The proofs establish those bounds for the modeled calls.
 
