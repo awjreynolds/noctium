@@ -3,7 +3,9 @@ from contextlib import contextmanager
 import gzip
 import hashlib
 import io
+import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -51,6 +53,19 @@ def pack(work, dest, *, omit=None, extra=None):
                 archive.add(package_tree(work) / name, arcname="package/" + name, filter=canonical)
         if extra:
             archive.addfile(extra, io.BytesIO(b""))
+
+
+def package_checker(record):
+    """Return the package check with the given record as its reviewed edition."""
+    edition = runpy.run_path(str(ROOT / "scripts/proofs/check-sdk-scalar-edition.py"))
+    edition.update(CURRENT_RECORD=record, CURRENT_RECORD_PIN=hashlib.sha256(record.read_bytes()).hexdigest())
+    checker = runpy.run_path(str(ROOT / "sdk/typescript/test/check-replay-package.py"))
+
+    def check(work, tarball):
+        with patch.object(runpy, "run_path", return_value=edition):
+            checker["verify_package"](work, tarball)
+
+    return check
 
 
 class InstalledArchive(unittest.TestCase):
@@ -141,19 +156,23 @@ class InstalledArchive(unittest.TestCase):
         # Native addons are host-specific and have no source-byte comparison.
         (self.package / "node/noctium_node.node").write_bytes(b"synthetic native addon")
 
-        for member, stderr in (
-            (None, b""),
-            ("node/transaction.mjs", b"installed SDK node/transaction.mjs differs from the current source\n"),
-            ("web/transaction.mjs", b"installed SDK web/transaction.mjs differs from the current source\n"),
-            ("web/proof.d.mts", b"installed SDK web/proof.d.mts differs from the current source\n"),
-            ("node/proof.d.mts", b"installed SDK node/proof.d.mts differs from the current source\n"),
-            ("typescript/dist/binding.d.ts", b"installed SDK binding.d differs from the reviewed edition build\n"),
-            ("typescript/dist/binding.js", b"installed SDK binding differs from the reviewed edition build\n"),
-            ("typescript/dist/transaction.js", b"installed SDK transaction differs from the reviewed edition build\n"),
-            ("typescript/dist/transaction-host.js",
-             b"installed SDK transaction-host differs from the reviewed edition build\n"),
-            ("typescript/dist/transaction-host.d.ts",
-             b"installed SDK transaction-host.d differs from the reviewed edition build\n"),
+        sources = {f"sdk/typescript/src/{name}": hashlib.sha256((sdk / "src" / name).read_bytes()).hexdigest()
+                   for name in ("binding.ts", "transaction-host.ts")}
+        record = self.work / "edition.json"
+        record.write_text(json.dumps({"sourceSha256": sources}))
+        check = package_checker(record)
+
+        for member, reason in (
+            (None, None),
+            ("node/transaction.mjs", "node/transaction.mjs differs from the current source"),
+            ("web/transaction.mjs", "web/transaction.mjs differs from the current source"),
+            ("web/proof.d.mts", "web/proof.d.mts differs from the current source"),
+            ("node/proof.d.mts", "node/proof.d.mts differs from the current source"),
+            ("typescript/dist/binding.d.ts", "binding.d differs from the reviewed edition build"),
+            ("typescript/dist/binding.js", "binding differs from the reviewed edition build"),
+            ("typescript/dist/transaction.js", "transaction differs from the reviewed edition build"),
+            ("typescript/dist/transaction-host.js", "transaction-host differs from the reviewed edition build"),
+            ("typescript/dist/transaction-host.d.ts", "transaction-host.d differs from the reviewed edition build"),
         ):
             with self.subTest(member=member):
                 case = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.work)))
@@ -165,9 +184,23 @@ class InstalledArchive(unittest.TestCase):
                 tarball = case / "portable.tgz"
                 pack(case, tarball)
                 verify_archive(case, tarball)
-                result = subprocess.run([sys.executable, "-B", sdk / "test/check-replay-package.py",
-                                         case, tarball], capture_output=True)
-                self.assertEqual((result.returncode, result.stderr), (int(member is not None), stderr))
+                if member is None:
+                    check(case, tarball)
+                    continue
+                with self.assertRaises(SystemExit) as refused:
+                    check(case, tarball)
+                self.assertEqual(refused.exception.code, "installed SDK " + reason)
+
+        tarball = self.work / "portable.tgz"
+        pack(self.work, tarball)
+        for source in sources:
+            with self.subTest(source=source):
+                record.write_text(json.dumps({"sourceSha256": sources | {source: "0" * 64}}))
+                case = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.work)))
+                shutil.copytree(self.package, package_tree(case))
+                shutil.copytree(self.work / "web", case / "web")
+                with self.assertRaisesRegex(ValueError, Path(source).name):
+                    package_checker(record)(case, tarball)
 
     def test_chrome_verdict_must_match_the_selected_proof_mode(self):
         normal = {"passed": True, "publicBytes": 128,

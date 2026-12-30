@@ -1,10 +1,4 @@
 {
-  "sdk/typescript/test/test_installed_archive.py": {
-    "reason": "It holds digests of the compiled SDK that no evidence step renews."
-  },
-  "sdk/typescript/test/test_replay_graph.py": {
-    "reason": "It holds digests of the compiled SDK that no evidence step renews."
-  },
   "tests/test_confidential_token_mint_case.py": {
     "step": "R6-R6d-mint",
     "reason": "The mint case names other proof files."
@@ -68,9 +62,6 @@
   "tests/test_sdk_registration_receipt.py": {
     "step": "R6-i",
     "reason": "The digests of the Lean inputs are out of date."
-  },
-  "tests/test_sdk_scalar_builders.py": {
-    "reason": "It waits for a second builder. That run was decided against."
   },
   "tests/test_sdk_scalar_deployed_identity.py": {
     "step": "R8-rebuild",
