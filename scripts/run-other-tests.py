@@ -4,7 +4,7 @@
 
 The files are the test files of the repository without those that a pull request step or a script behind
 it names. A new test file joins by itself. With a base, a red file runs on the base too, and only a test
-that fails here and not there is a fault of this change. The rest is named as RED BEFORE. When a file lacks
+that fails here and not there is a fault of this change. A file that ends at the limit runs again alone first. The rest is named as RED BEFORE. When a file lacks
 its build on both sides, a test that the base does not have is NOT JUDGED. A file that builds the whole
 library itself is NOT RUN, because the limit is too short for that.
 
@@ -163,6 +163,15 @@ def each(root, names):
     return {name: outcome for name, (outcome, _) in found.items()}
 
 
+def each_again_alone(root, names):
+    """Run the files side by side, and one that ended at the limit once more with nothing beside it."""
+    found = each(root, names)
+    for name in [name for name, (failed, _) in found.items() if UNFINISHED in failed]:
+        print(f"{name} ended at the limit and runs again alone")
+        found |= each(root, [name])
+    return found
+
+
 def on_base(root, base, names):
     """Return what fails in these files on the base, with its output. A file that the base lacks is not there."""
     with tempfile.TemporaryDirectory() as folder:
@@ -195,7 +204,7 @@ def run(root, names, base):
     left_out = {name: reason for name in names if (reason := not_run(root, name))}
     print("".join(f"NOT RUN {name}: {reason}\n" for name, reason in left_out.items()), end="")
     names = [name for name in names if name not in left_out]
-    here = each(root, names)
+    here = each_again_alone(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}
     broken = {name: new_failures(here[name][0], there.get(name, (set(), ""))[0]) for name in red}
