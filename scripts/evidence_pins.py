@@ -222,9 +222,9 @@ class Reader:
         found, broken = set(), []
         for table, keyed, twice in python_tables(text):
             if keyed:
-                broken += [(key, "the table has this key more than once") for key in twice]
                 pairs, faults = self.table(table, FOLDERS.get(holder, ""), False)
                 found, broken = found | pairs, broken + faults
+                broken += [(key, "the table has this key more than once") for key in twice]
             for path, pin in PAIRS.items():
                 if table.get(path) in self.known and table.get(pin):
                     found |= {(table[path], table[pin])} if DIGEST.fullmatch(table[pin]) else set()
