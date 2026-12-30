@@ -312,7 +312,7 @@ fi
         workers = [what for sign, _, what in log if sign == "+"]
         names = {word for what in workers for word in what.split()
                  if word.endswith((".lean", ".py")) and word != "NoctiumMain.lean"}
-        self.assertEqual(len(names), 38)
+        self.assertEqual(len(names), 39)
         for name in sorted(names | {"closure", "cargo"}):
             with self.subTest(name=name):
                 result, _ = self.replay("--kernel", FAIL=name)
