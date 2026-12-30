@@ -45,5 +45,19 @@ def tests : List Test := [
     unless Mine.supply b == some 4294967295 && Mine.balances b (account 3) == none do
       throw "overflow changed the books",
   unit "stranger mint" do
-    discard (refuse (← start) "not the owner" (mint 2 2 40))
+    discard (refuse (← start) "not the owner" (mint 2 2 40)),
+  unit "largest and zero transfer" do
+    let a ← call (← start) (mint 1 2 4294967295)
+    let b ← call a (send 2 2 3 4294967295)
+    checkBooks b 0 4294967295
+    checkBooks (← call b (send 2 2 3 0)) 0 4294967295,
+  unit "third account" do
+    let a ← call (← start) (mint 1 4 7)
+    let b ← call a (mint 1 2 40)
+    let c ← call b (send 2 2 3 15)
+    unless Mine.balances b (account 4) == some 7 && Mine.balances b (account 3) == none do
+      throw "the mint changed another account"
+    unless Mine.balances c (account 4) == some 7 && Mine.balances c (account 2) == some 25 &&
+        Mine.balances c (account 3) == some 15 && Mine.supply c == some 47 do
+      throw "the transfer changed another account"
 ]
