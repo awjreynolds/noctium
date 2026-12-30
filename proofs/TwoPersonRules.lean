@@ -8,7 +8,7 @@ open Noctium.Verification.NativeRelation (Hash bit)
 open Noctium.EffectCall (Machine execute published returnRow unsharedRows)
 open OpenZeppelinPort.ConfidentialTokenNative (consumed inputNames)
 open Noctium.Zkir.Constraint (Holds)
-open EitherKeyRules (Bytes32 CodeHash context bytesCell flagCell secretTape
+open EitherKeyRules (Bytes32 CodeHash Same context within settled bytesCell flagCell secretTape
   View viewOf Run)
 
 structure State where
@@ -75,32 +75,26 @@ def Stores (n : Names) (before : LedgerState) (s : State) : Prop :=
     before.cells.lookup n.flagB = some (.bool s.approvedB)
 
 def FirstState (n : Names) (contract : Contract) : Prop :=
-  ∀ ctor, contract.constructor = some ctor → ∀ (H : CodeHash) (A B : Bytes32),
-    let result := ctor.run (context H) [(n.hashA, A.value), (n.hashB, B.value)] contract.state
+  ∀ ctor, contract.constructor = some ctor → ∀ (H : CodeHash) around (A B : Bytes32),
+    let result := ctor.run (within H around) [(n.hashA, A.value), (n.hashB, B.value)] contract.state
     (A = B → ∃ reason, result = .error reason) ∧
     (A ≠ B → ∃ made, result = .ok made ∧ Stores n made (start A B))
 
 def SourceAccepts (n : Names) (entry : Entrypoint) : Prop :=
-  ∀ H s before args, Stores n before s → s.A ≠ s.B →
-    ((∃ result, entry.run (context H) args before = .ok result) ↔
+  ∀ H around s before args, Stores n before s → s.A ≠ s.B →
+    ((∃ result, entry.run (within H around) args before = .ok result) ↔
       ∃ code who, args = arguments n code ∧ eligible s (H code) who)
 
 def SourceSuccess (n : Names) (entry : Entrypoint) : Prop :=
-  ∀ H s before args outputs after, Stores n before s → s.A ≠ s.B →
-    entry.run (context H) args before = .ok (outputs, after) →
+  ∀ H around s before args outputs after, Stores n before s → s.A ≠ s.B →
+    entry.run (within H around) args before = .ok (outputs, after) →
     ∃ code t answer, args = arguments n code ∧ Approves s (H code) t answer ∧
       outputs.map Prod.snd = [.bool answer] ∧ Stores n after t
 
-def settled (entry : Entrypoint) (H : CodeHash) (args : Noctium.EvalEnv) (before : LedgerState) :
-    LedgerState :=
-  match entry.run (context H) args before with
-  | .ok (_, after) => after
-  | .error _ => before
-
 def SourceRefusal (n : Names) (entry : Entrypoint) : Prop :=
-  ∀ H s before args, Stores n before s → s.A ≠ s.B →
+  ∀ H around s before args, Stores n before s → s.A ≠ s.B →
     (∀ code who, args = arguments n code → ¬ eligible s (H code) who) →
-    settled entry H args before = before
+    settled entry H around args before = before
 
 structure SourceRules (n : Names) (contract : Contract) : Prop where
   interface : Interface n contract
@@ -141,6 +135,7 @@ def HistoryRule : Prop :=
 
 structure Rules (contract : Contract) (circuit : ArtifactBytes.Bytes) : Prop where
   source : ∃ n, SourceRules n contract
+  same : Same contract circuit
   circuitRules : Exact (Runs circuit)
   historyRule : HistoryRule
 
