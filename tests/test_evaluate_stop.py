@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -75,6 +76,52 @@ class StopEvaluation(unittest.TestCase):
         result = stop.evaluate(stop.circuit_bytes(), private, public, transcript)
         self.assertEqual(result, {
             "accepted": False, "row": 164, "reason": "public transcript mismatch"})
+
+    def refused(self, private, public, transcript, row, reason):
+        result = stop.evaluate(stop.circuit_bytes(), private, public, transcript)
+        self.assertEqual(result, {"accepted": False, "row": row, "reason": reason})
+
+    def test_record_holds_this_run(self):
+        path = stop.ROOT / "docs/development/either-key-third-evaluator.json"
+        record = json.loads(path.read_text())
+        self.assertEqual(record["results"], self.record)
+        self.assertEqual(record["circuitSha256"], stop.DIGEST)
+        self.assertEqual(set(record["operations"]), stop.OPS)
+
+    def test_values_left_over(self):
+        private, public, transcript = stop.cases()["codeA"]
+        self.refused(private + [0], public, transcript, 165, "unused input")
+        self.refused(private, public + [0], transcript, 165, "unused input")
+        self.refused(private, public, transcript + [0], 165, "unused transcript")
+
+    def test_half_a_fingerprint_is_not_enough(self):
+        for name in ("codeA", "codeB"):
+            for changed in range(4):
+                private, public, transcript = stop.cases()[name]
+                public = public.copy()
+                public[changed] ^= 1
+                own = changed // 2 == (name == "codeB")
+                with self.subTest(code=name, limb=changed):
+                    if own:
+                        self.refused(private, public, transcript, 151, "assertion failed")
+                    else:
+                        self.assertEqual(
+                            stop.evaluate(stop.circuit_bytes(), private, public, transcript)["row"],
+                            154 if changed < 2 else 157)
+
+    def test_public_values_out_of_range(self):
+        for place, value, row, reason in (
+            (0, 1 << 8, 66, "bit range failed"),
+            (1, 1 << 248, 68, "bit range failed"),
+            (2, 1 << 8, 70, "bit range failed"),
+            (3, 1 << 248, 72, "bit range failed"),
+            (4, 2, 74, "expected native boolean"),
+        ):
+            private, public, transcript = stop.cases()["codeA"]
+            public = public.copy()
+            public[place] = value
+            with self.subTest(place=place):
+                self.refused(private, public, transcript, row, reason)
 
 
 if __name__ == "__main__":
