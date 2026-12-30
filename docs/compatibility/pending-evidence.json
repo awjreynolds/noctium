@@ -2,7 +2,7 @@
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "29bc5cce5883f015ec27ee17734e3e53b4a3fe49de8042b26995796363cd7507",
-    "docs/ROADMAP.md": "b882808c72ba22d410cde4b97f8598750bce51d3cd86e2654f2cd6122b8c0086",
+    "docs/ROADMAP.md": "f360aec8f28c8d6203303dc29bcf7614b5e66e5f20f3f3c8765b2fc76233051c",
     "docs/agents/human-decisions.md": "99fbf9e54970dc3ba69478229ca6c83398a5065ee823bf97badaffd2d4470a43",
     "docs/agents/issue-tracker.md": "b4bc239b9bd9a021622a94bb2952da1cf6aab6c330860798efdec85270a62984",
     "docs/agents/security-review.md": "84b68707fa753890b9395560a05c91686d1076d1831546a4e83fad3baaa64066",
@@ -3801,7 +3801,7 @@
       "record": "scripts/proofs/replay-bounded-scalars-finality.py",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "31589650ae39b165b62615ced7a04833f96a7a36be2c27fc82d5b47a4de8b34a"
+      "digest": "ce87120dc5e0c68aabb495704093ee279d18576c3d5cb0a259255a4e348e21fc"
     },
     {
       "record": "scripts/proofs/replay-confidential-token-funded-public.py",
@@ -4527,7 +4527,7 @@
       "record": "tests/test_private_claim_handoff.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "7c52f7e655a730fa6f0e51821ce7ce6ea311c3d6310407f5a6007a3595027a00"
+      "digest": "6cd9369f7bc62cb0466ae8e2a610e000011809bd2f12ff8b1705e1bb23f792df"
     },
     {
       "record": "tests/test_private_counter_finality.py",

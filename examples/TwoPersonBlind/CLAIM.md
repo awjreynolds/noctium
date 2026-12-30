@@ -20,16 +20,16 @@ The plan is that two people each hold one code. The contract sees codes, not peo
 | Sentence | Carried by |
 | --- | --- |
 | 1. Stores only these four | source |
-| 1. Neither is approved at the start | source, for the constructor; nothing yet, for an installed contract |
+| 1. Neither is approved at the start | source, for the constructor; one local run, for an installed contract |
 | 1. Fingerprints never change | source and circuit: no successful approval changes them, when they differ |
 | 2. Equal fingerprints are refused | source, for the constructor; nothing yet, for what a ledger accepts |
-| 3. One action | source; nothing yet, for what is installed |
+| 3. One action | source; one local run, for what is installed |
 | 3. Allowed exactly when; no matter who | source, proved in every setting, and circuit, when the fingerprints differ |
 | 4. What a successful approval does, and its answer | source and circuit, when the fingerprints differ |
 | 5. Released only after two different codes | history |
 | 6. An approval stays | source, circuit and history |
 | 6. A refused call changes nothing | source only |
-| 7. Nobody can replace it | nothing yet: it depends on an installation without a key |
+| 7. Nobody can replace it | not proved: it depends on an installation without a key. The local run had none |
 
 The formal rules also tie the circuit file to this contract: both have the same outcomes. An outcome is the inputs and public reads of a call, the state after it, its events and its answer. This rule alone does not see a public write that the same call overwrites. For our own file, `TwoPersonBlind.checked` in [TwoPersonBlindCircuit.lean](../../proofs/TwoPersonBlindCircuit.lean) closes that gap: there Lean's kernel compares the whole file with this contract.
 
@@ -42,7 +42,7 @@ The formal rules are in [TwoPersonRules.lean](../../proofs/TwoPersonRules.lean).
 - Eight changed versions of the contract or its circuit were tried, each alone, for example one where a single code releases. In each, a step of the proof failed. This was done on earlier commits, with the same circuit file as the starting point.
 - Two wrong contracts pass the earlier formal rules together with our circuit file, and fail the present ones. One refuses every named sender. The other reads one cell once more, so the file is not its own.
 - A second program, which uses no code of our compiler or runtime, ran this exact file with code A, code B and a wrong code in all four states. Put together in every order of up to six calls, the answers give a release only after both codes.
-- This contract was never installed on a network, and no real proof was made for it.
+- This exact file was installed twice on a local Midnight node on 30 December 2026, once for each order of the codes ([record](../../docs/development/release-trace.json)). It was released after the second code, not after the first. The node refused each late call. No wrong code reached the node. That node runs ledger 10.1.0.0-rc.0, not the target. One run shows that it worked once. The contract was never installed on a public network.
 
 ## What you trust
 That our model means what Midnight does. Midnight's hash, proof system, keys, ledger and network. That Midnight's proof hides the codes. The two proof checkers.

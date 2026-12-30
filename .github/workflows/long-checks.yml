@@ -12,7 +12,7 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [build, random-contracts, stop-proof, call-replays, published-theorems, all-tests, planted-faults, lean-files]
+        options: [build, random-contracts, stop-proof, call-replays, release-network, published-theorems, all-tests, planted-faults, lean-files]
 
 permissions:
   contents: read
@@ -102,6 +102,7 @@ jobs:
             ${{ runner.temp }}/result/details.json
             ${{ runner.temp }}/result/faults.json
             ${{ runner.temp }}/result/lean-files.json
+            ${{ runner.temp }}/result/release-live.json
           if-no-files-found: error
           retention-days: 3
           overwrite: true
@@ -128,13 +129,13 @@ jobs:
           python3 -B scripts/long-checks.py join "$COMMIT" "$SUITE" "$RUNNER_TEMP/results" "$OUTCOME" |
             tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: always() && contains(fromJSON('["planted-faults", "lean-files"]'), inputs.suite)
+        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network"]'), inputs.suite)
         with:
           persist-credentials: false
           ref: ${{ inputs.commit }}
           path: tested
       - name: Name everything that did not run or gave a wrong result
-        if: always() && contains(fromJSON('["planted-faults", "lean-files"]'), inputs.suite)
+        if: always() && contains(fromJSON('["planted-faults", "lean-files", "release-network"]'), inputs.suite)
         working-directory: tested
         env:
           SUITE: ${{ inputs.suite }}
