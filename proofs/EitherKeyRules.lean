@@ -68,7 +68,7 @@ def context (H : CodeHash) : EvalContext where
       .ok (H ⟨bytes, canonical.1, canonical.2⟩).bytes
     else .error "the hash takes 32 bytes"
 
-/-- Any setting with this hash. The sender, the time and the balances are free. -/
+/-- Any setting with this hash, where the sender, the time and the balances are free. -/
 def within (H : CodeHash) (around : EvalContext) : EvalContext :=
   {around with modulus := (context H).modulus, persistentHash32 := (context H).persistentHash32}
 
@@ -132,7 +132,7 @@ structure View where
   fields : List Scalar
   deriving DecidableEq, Repr
 
-/-- The public fields of one ledger instruction. A skipped instruction gives zeros. -/
+/-- The public fields of one ledger instruction, or zeros for a skipped one. -/
 def padded (w : Witness) (row : Operand × List Operand) : List Scalar :=
   if row.1.read w.native = one then row.2.map (·.read w.native)
   else List.replicate row.2.length zero
