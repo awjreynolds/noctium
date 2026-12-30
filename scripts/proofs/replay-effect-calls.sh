@@ -85,7 +85,7 @@ if [[ -n $kept_rows ]]; then
 fi
 python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_rows > "$scratch/zkir-cases"
-[[ $(wc -l < "$scratch/zkir-cases") -eq 2202 ]]
+[[ $(wc -l < "$scratch/zkir-cases") -eq 2214 ]]
 isolated_lean --run scripts/proofs/CompareEffectRows.lean "$scratch/zkir-cases"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --sizes > "$scratch/vm-sizes"
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean --sizes "$scratch/vm-sizes"

@@ -1,8 +1,9 @@
 import Noctium.Zkir.Meaning
 import proofs.ConfidentialTokenBurnFromRelation
 
-/-! The flat constraints have the meaning of the older row types of the token proofs. Two
-definitions of one row can therefore not drift apart. -/
+/-! The token translation keeps the scalar hash for every arity. For three operands
+the row resolver instead uses Poseidon. Agreement there requires the scalar hash
+and the context to agree on ordered triples. -/
 namespace OpenZeppelinPort.ZkirMeaningAgreement
 
 open Noctium Verification.NativeRelation
@@ -51,6 +52,18 @@ theorem holds_agrees (ctx : EvalContext) (hash : Hash) (w : Witness)
   cases row <;> try rename_i row
   case shared => cases row <;> (try rename_i row; cases row) <;> cases same <;> exact Iff.rfl
   all_goals cases same; exact Iff.rfl
+
+theorem poseidon_agrees {ctx : EvalContext} {hash : Hash} (law : HashAgreement ctx hash)
+    (w : Witness) (domain a b : Operand) (dst : String) :
+    (Instruction.hash [domain, a, b] dst).Holds hash w.native ↔
+      (Constraint.poseidon domain a b dst).Holds ctx hash w := by
+  have same := law.calls (domain.read w.native) (a.read w.native) (b.read w.native)
+  change w.native dst = hash [domain.read w.native, a.read w.native, b.read w.native] ↔
+    ctx.poseidon2 _ _ _ = _
+  rw [same]
+  constructor
+  · intro h; rw [h]
+  · intro h; exact (Fin.ext (Except.ok.inj h)).symm
 
 theorem negation_agrees (hash : Hash) (ctx : EvalContext) (w : Witness) (a : Operand)
     (dst : String) :

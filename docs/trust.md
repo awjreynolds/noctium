@@ -30,7 +30,7 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 | [Ledger instructions](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
 | ZKIR rows, for the [whole-call check](../Noctium/Zkir/Meaning.lean) and the [scalar proofs](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-[Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,202 ZKIR cases, among others. They run the program of an honest prover. Only some [proof tests](compatibility/zkir-overloads.md#proofs) give hostile values to the constraints, on circuits of their own.
+[Tests on rc.2](compatibility/effect-machine.md) found agreement on 360,006 ledger programs and 2,214 ZKIR cases, among others. They run the program of an honest prover. Only some [proof tests](compatibility/zkir-overloads.md#proofs) give hostile values to the constraints, on circuits of their own.
 
 The ledger model leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
@@ -45,7 +45,7 @@ The ledger model leaves out gas and the stack limit. It has no Merkle tree. The 
 | Midnight's key generation | The installed key is correct for the compiled circuit. | Midnight. A second run shows only that the key is the same. |
 | The link between proof and transaction | A proof counts only for its own call, ledger instructions and stored state. A failed call changes nothing in the contract. | Midnight. Our [test](../examples/EitherKey/CLAIM.md#what-was-tested-not-proved) did not compare the two values that bind a proof to its call. |
 | Midnight's proofs and commitments | They hide the private values. | Midnight. One [proof](../proofs/PrivateClaimNativePrivacy.lean#L108) compares the public values, reads and ledger instructions of two successful calls. The [general rule](../Noctium/Verification.lean#L98) leaves out reads. |
-| Hash and curve functions | They behave as each theorem assumes. Finding two inputs with one hash, or a random input from its hash, is too much work for any real attacker, under Midnight's assumptions. | Midnight. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
+| Hash and curve functions | Each theorem states its assumptions. Finding two inputs with one hash, or a random input from its hash, is too much work for any real attacker, under Midnight's assumptions. | Midnight. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. Check the shared `ctx` functions against Midnight separately. |
 | The ledger and its nodes | They run the rules and report the true state. | Runs on a local network. The local node uses ledger 10.1.0.0-rc.0, not the target version. |
 | The ledger's rule for replacing a contract | Only the keys chosen at deployment can do it. Without keys, nobody can. Later ledger versions keep all rules. | Local runs read the chosen keys back. |
 | The [Rust host](../runtime/README.md) | It reads the two files correctly and keeps private values private. | Tests |
