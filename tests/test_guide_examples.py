@@ -288,12 +288,13 @@ class TokenGuide(unittest.TestCase):
                         if name == "owner" and index == 3:
                             self.assertIn("checked 2 circuit(s), 1 contract(s)", output)
                             for case in ("mint and transfer", "wrong spender", "insufficient balance",
-                                         "self transfer", "supply overflow", "stranger mint"):
+                                         "self transfer", "supply overflow", "stranger mint",
+                                         "largest and zero transfer", "third account"):
                                 self.assertIn(f"PASS unit {case}", output)
-                            self.assertIn("6 passed, 0 failed", output)
-                            self.assertIn("PASS compiled circuit replay (13 calls)", output)
-                            self.assertIn("Mine.mint compiled replay: 6 accepted, 2 refused", output)
-                            self.assertIn("Mine.transfer compiled replay: 2 accepted, 3 refused", output)
+                            self.assertIn("8 passed, 0 failed", output)
+                            self.assertIn("PASS compiled circuit replay (19 calls)", output)
+                            self.assertIn("Mine.mint compiled replay: 9 accepted, 2 refused", output)
+                            self.assertIn("Mine.transfer compiled replay: 5 accepted, 3 refused", output)
                             work = faucet
                         elif "noctium check" in body:
                             count = 2 if name == "calls" else 1
