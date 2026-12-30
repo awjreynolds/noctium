@@ -733,7 +733,7 @@ impl<Host> LiveProject<Host> {
         let prepared = self.prepared.as_ref().ok_or("No deployment.")?;
         let snapshot = self.node.sync().map_err(node_message)?;
         let height = snapshot.height;
-        let (_, frozen, mut tokens) = self
+        let (_, frozen, tokens) = self
             .prepare_call(prepared, name, deployment, journal, &snapshot)
             .await
             .map_err(|error| preview_refusal(height, error))?;
@@ -743,15 +743,8 @@ impl<Host> LiveProject<Host> {
             .ok_or("Missing public transition.")?;
         let before = decode_state(before)?;
         let after = decode_state(after)?;
-        preview::balance_changes(&before, &after, &mut tokens);
         let (_, operation) = prepared.contract.first()?;
-        let fields = |state: &State| {
-            crate::ledger_fields(&operation.plan, &state.data)
-                .map_err(|_| "Cannot read the public state.")
-        };
-        let mut report = preview::public_changes(height, fields(&before)?, fields(&after)?);
-        report["tokens"] = json!(tokens);
-        Ok(report)
+        preview::report(&operation.plan, height, &before, &after, tokens)
     }
 
     async fn prepare_call(
@@ -1281,8 +1274,14 @@ fn compatible(prior: &Contract, next: &Contract) -> Result<Vec<String>, String> 
         }
         callers.extend(upgrade::caller_changes(
             name,
-            old.file(Role::Plan).map_err(invalid)?,
-            new.file(Role::Plan).map_err(invalid)?,
+            &upgrade::Interface {
+                plan: old.file(Role::Plan).map_err(invalid)?,
+                control: prior.operation(name)?.control.as_ref(),
+            },
+            &upgrade::Interface {
+                plan: new.file(Role::Plan).map_err(invalid)?,
+                control: next.operation(name)?.control.as_ref(),
+            },
         )?);
         if old.file(Role::Profile).map_err(invalid)? != new.file(Role::Profile).map_err(invalid)? {
             return Err("Target profile changed. Restore the target or use deploy --new.".into());

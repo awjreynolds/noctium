@@ -4625,6 +4625,18 @@
         "RowContract.update.impact.json"
       ]
     },
+    "runtime/tests/fixtures/ordered-sibling-calls": {
+      "source": "tests/OrderedSiblingCalls.lean",
+      "roles": [
+        "ledger"
+      ],
+      "files": [
+        "OrderedSiblingCallee.advance.impact.json",
+        "OrderedSiblingCallee.advance.zkir",
+        "OrderedSiblingCaller.run.impact.json",
+        "OrderedSiblingCaller.run.zkir"
+      ]
+    },
     "runtime/tests/fixtures/skipped-opaque-reads/321": {
       "source": "tests/SkippedOpaqueReads.lean",
       "roles": [],

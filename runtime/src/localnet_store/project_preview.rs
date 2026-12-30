@@ -126,3 +126,19 @@ pub(super) fn public_changes(height: u64, before: Fields, after: Fields) -> Json
         .collect();
     json!({"height": height.to_string(), "changes": changes})
 }
+
+pub(super) fn report(
+    plan: &crate::Plan,
+    height: u64,
+    before: &ContractState<crate::Db>,
+    after: &ContractState<crate::Db>,
+    mut tokens: Vec<String>,
+) -> Result<Json, String> {
+    balance_changes(before, after, &mut tokens);
+    let fields = |state: &ContractState<crate::Db>| {
+        crate::ledger_fields(plan, &state.data).map_err(|_| "Cannot read the public state.")
+    };
+    let mut report = public_changes(height, fields(before)?, fields(after)?);
+    report["tokens"] = json!(tokens);
+    Ok(report)
+}

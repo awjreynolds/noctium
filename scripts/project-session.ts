@@ -25,8 +25,9 @@ function authorityText({ threshold, committee, counter }: Authority) {
 export function quoteText(quote: Quote) {
   return ["LOCAL DEVELOPMENT ONLY", "fee account " + quote.account,
     ...(quote.changes ?? []).map(row => row.operation + " " + row.priorVerifierSha256 + " -> " + row.nextVerifierSha256),
-    ...(quote.changes ? ["Check the meaning of stored values. An expired signature stays valid until the counter changes."] : []),
-    ...(quote.callers?.length ? ["CALLERS MUST CHANGE. A program that calls the old version can be refused.", ...quote.callers] : []),
+    ...(quote.changes ? ["Check the meaning of stored values. An expired signature stays valid until the counter changes.",
+      "This check compares inputs and answers, not rules. A call that passed before can be refused now."] : []),
+    ...(quote.callers?.length ? ["CALLER INTERFACE CHANGED. Check every program that calls this contract.", ...quote.callers] : []),
     "replacement authority " + authorityText(quote.authority), "transaction " + quote.transaction,
     "DUST cost " + quote.dust + ", cap " + quote.cap].join("\n") + "\n"
 }

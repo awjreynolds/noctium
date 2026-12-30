@@ -743,6 +743,20 @@ fn project_upgrade_refuses_added_removed_or_private_fields() {
     assert!(compatible(&two, &one).unwrap_err().contains("b removed"));
     let mut changed = make(&[("a", 2)]);
     assert_eq!(compatible(&one, &changed), Ok(Vec::new()));
+    let hosted = |maximum: &str| {
+        let mut contract = make(&[("a", 1)]);
+        contract.operations.get_mut("a").unwrap().control = Some(json!({
+            "witnesses": [], "functions": [],
+            "inputs": [{"name":"request","type":"Aggregate:t0","visibility":"private"}],
+            "types": [{"id":"t0","schema":{"layout":{"maximum":maximum}}}]
+        }));
+        contract
+    };
+    assert_eq!(
+        compatible(&hosted("65535"), &hosted("255")),
+        Ok(vec!["a input request has another form".into()])
+    );
+    assert_eq!(compatible(&hosted("255"), &hosted("255")), Ok(Vec::new()));
     changed.operations.get_mut("a").unwrap().control = Some(
         json!({"witnesses":[],"functions":[{"body":[{"tag":"stage","capability":"Test",
             "key":"noctium/Test/x","type":"UInt"}]}]}),

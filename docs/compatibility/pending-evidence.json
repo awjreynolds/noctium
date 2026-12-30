@@ -98,7 +98,7 @@
     "docs/development/mint-processor-scalar.md": "19c70810591f01683ec5c68d0c0d72cf72ed205630bb891e99186f0f7a09798d",
     "docs/development/mint-processor-typed.md": "0a90a3d54284e13d548556d8b8b2f0bad370f95500935861952f36bcbf829583",
     "docs/development/mint-settled-release-public.txt": "276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112",
-    "docs/development/module-quotation.md": "87a16ac16812f6cdd0a2f0019ffee4887481c703cc95569ba53cc52e8118ab99",
+    "docs/development/module-quotation.md": "926ce418581310d43c1fe508e88b847327c0ac83882f8798297d2c1d567a1c2b",
     "docs/development/modules.md": "077ff35958e394773237e8124b0d747237de4bd120a0df363babb450e3012502",
     "docs/development/named-enum-c-aggregate.md": "8e6bab078569ec9ea5c65ef6d1aa3824c953193abb61de95ffaeceb118176d5d",
     "docs/development/named-helpers.md": "9373113f254877265648142c6305d462b3e1afc2524ed6c9b0d9576c85cb2c60",
@@ -179,7 +179,7 @@
     "docs/guide/from-solidity.md": "4fb39e4595c5dc42ed8e5c63584e54d0abe01e033b3c1e2b5c074e6fc4cc989c",
     "docs/guide/limits.md": "75788120519c6ddba41d29e6e247237622683a74648dc2714835a1367c4f124a",
     "docs/guide/owner.md": "5ffecd3e6388d41e760dac247ae7c98f63b97093655334c52fb849ab854f09bc",
-    "docs/guide/privacy.md": "4720fbf2c5c1c4beb62f56d85319b00a9c02810ed11a8d00263c30687d984df9",
+    "docs/guide/privacy.md": "0c8624440ad7a4e99862a50cd632a3346748269f5d25205e80d1cf400bcc46ad",
     "docs/guide/proof.md": "8e13fa178cd8bd469f5228d606d1319e523e37f479370994b8aeb77da7392f3f",
     "docs/guide/state.md": "385252d7212e306683cb9722a98875a6720219e7a3ca8509bc902e48cb105e52",
     "docs/guide/testing.md": "4b4f6917837776d097394a5c1f0ffdeb31c803bf28c224b9d92c6968cda95576",
@@ -2082,7 +2082,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "78a7fcb39b4f14f590e715ee2892f903e40026b67bdf561947367c22f062955f"
+      "digest": "97c3d50bed785cd8891e6bd85d7be6b3f9b02be3fb94d44e58e0fbeb32241baf"
     },
     {
       "record": "runtime/src/assembly/output.rs",
@@ -6701,7 +6701,7 @@
       "record": "docs/compatibility/native-220-recipes.json",
       "step": "R2",
       "reason": "Batch 25 adds the two grouped call compositions with record arguments, and #2720 adds the plan of EitherKey.stop. Run the native comparison with them.",
-      "digest": "febb9e53b24ebbc54e3fac0fcb77fdf9827872da55221fc9ab7dc817b1ff4bc1"
+      "digest": "0cf6c0f1f9bcbf387e8757c8bcbc34123a4ea1895cb9537482413c0d58c92089"
     },
     {
       "record": "docs/designs/code-map.md",
@@ -6773,7 +6773,7 @@
       "record": "docs/review/core-promises.txt",
       "step": "R16-review",
       "reason": "Four functions of the ZKIR lowering moved to the parts of Backend/Zkir. Read the list against the new files.",
-      "digest": "7c0e2fb6393129ec19d19052e947dcb001d85be674055fd2ff3c9e423050b2a0"
+      "digest": "101aed27f950516f5e305e9e3b56608bbc21804a7ae496a2b8f5f7c015737e18"
     },
     {
       "record": "docs/review/reading-path.md",
