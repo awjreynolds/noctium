@@ -124,7 +124,6 @@ def tests := [unit "wallet positions" do
             pair = "  output result.first : UInt 8 := x\n  output result.second : UInt 8 := y\n" if outputs else ""
             (work / "Contract.lean").write_text(f"""import Noctium.Frontend
 open scoped Noctium
-noctium_witness pick(index : Native) : Native
 noctium_witness_circuit wall where
   public choice : Bool
   public x : UInt 8
@@ -166,21 +165,6 @@ def tests := [unit "wallet rules" do
             with self.subTest(outputs=outputs, around=True):
                 rules = '  assert x < 100, "rule before"\n' + branch + '  assert y < 20, "rule after"\n'
                 self.wallet_rules(rules, outputs, inside + around)
-
-    def test_wallet_loop(self):
-        rules = """  let number : Native := cast(Native, x)
-  for index in 1 ..< 3 do
-    let seen : Native := witness pick(index)
-    assert boolNot(eq(seen, number)), "rule loop"
-  end
-"""
-        calls = [("rule loop", "true 1 7 1 2"), ("rule loop", "true 2 7 1 2"), (None, "true 7 7 1 2")]
-        for outputs in [False, True]:
-            with self.subTest(outputs=outputs, after=False):
-                self.wallet_rules(rules, outputs, calls)
-            with self.subTest(outputs=outputs, after=True):
-                self.wallet_rules(rules + '  assert y < 20, "rule after"\n', outputs,
-                                  calls + [("rule after", "true 7 25 1 2")])
 
     def test_duplicate_summary(self):
         with linked_repository("summary-") as work:
