@@ -590,7 +590,8 @@ export async function recoverTransaction(runId: string) {
                 && exactState,
             "Finalized state or receipt identity differs from the proved call")
             check(!await journal.read("state/noctium"), "Private state committed before acceptance handling")
-            for (let i = 0; i < 2; i++) {
+            let stores = 0
+            for (; stores < 2; stores++) {
                 const committed = await drive(call, journal, observe, "commit")
                 phase(committed, "Committed")
                 check(committed.privateCommitted && committed.privateAcknowledged, "Private write was not acknowledged")
@@ -611,7 +612,7 @@ export async function recoverTransaction(runId: string) {
                     alteredStateRefusal: { reason, privateCommits: privateCommitsBeforeFinality },
                     submittedSha256: checkpoint.transactionId, recoveredSha256: restored.transactionId,
                     alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: requests[0] === "journal.load.v1" && restored.transactionId === receipt.transactionId,
-                    broadcasts: checkpoint.broadcasts, privateCommits, exactState } }
+                    broadcasts: checkpoint.broadcasts, privateCommits, storeRetries: stores - 1, exactState } }
         } finally {
             call.free()
         }
@@ -649,6 +650,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
         let cachedSha256: string | undefined
         let cachedBroadcasts = 0
         let cachedPrivateCommits = 0
+        let storeRetries = 0
         const observe = {
             approve: false, requests,
             transaction: async (operation: string, binding: Transaction) => {
@@ -710,6 +712,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 phase(committed, "Committed")
                 check(committed.privateCommitted && committed.privateAcknowledged,
                     "Cached private-state receipt did not recover")
+                storeRetries++
                 cachedSha256 = recoveredReceipt.transactionId
                 cachedBroadcasts += requests.slice(offset).filter(op => op === "chain.submit.v1").length
                 cachedPrivateCommits += journal.casCounts.created - before
@@ -736,6 +739,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 check(committed.privateCommitted && committed.privateAcknowledged
                     && (await journal.read<PrivateState>("state/noctium"))?.revision === 1n,
                 "Cached worker reload changed the private revision")
+                storeRetries++
                 cachedSha256 = recoveredReceipt.transactionId
                 cachedBroadcasts += requests.slice(offset).filter(op => op === "chain.submit.v1").length
                 cachedPrivateCommits += journal.casCounts.created - before
@@ -744,7 +748,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
             check(!requests.includes("chain.submit.v1"), "Competing worker repeated the original broadcast")
             check(cachedBroadcasts === 0 && cachedPrivateCommits === 0, "Cached recovery repeated a write")
             return { passed: true, workerId, workerIds, broadcasts: checkpoint.broadcasts, staleWriter, sealedAfterSha256, cachedSha256,
-                cachedBroadcasts, cachedPrivateCommits, submittedSha256: checkpoint.transactionId, deployment: checkpoint.deployment,
+                cachedBroadcasts, cachedPrivateCommits, storeRetries, submittedSha256: checkpoint.transactionId, deployment: checkpoint.deployment,
                 receipt, receiptSha256: await sha256(encode(receipt)),
                 transactionDigest: checkpoint.transactionDigest, privateRevision: "r1",
                 casCreated: journal.casCounts.created, casCached: journal.casCounts.cached,

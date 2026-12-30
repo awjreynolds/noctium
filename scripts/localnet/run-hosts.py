@@ -56,12 +56,25 @@ def app_files(web):
 
 
 @contextmanager
-def ledger(name):
-    """Start a fresh node, and give the port of the counter to the hosts."""
+def ledger(run, name):
+    """Start a fresh node behind a counter, and keep the whole log of that counter at the end."""
     with DISPOSABLE["disposable_node"](f"noctium-{name}-", separate_relay_bridge=True, port=NODE_PORT,
                                        on_failure=NODE_CHECK["show_node"]) as node, \
-            counted(HOST_PORT, NODE_PORT) as counter:
+            logged(run, name, HOST_PORT, NODE_PORT) as counter:
         yield SimpleNamespace(node=node, hosts=f"http://127.0.0.1:{HOST_PORT}", counter=counter)
+
+
+@contextmanager
+def logged(run, name, port, node_port):
+    """Count until the block ends, and then put everything that was noted into the record."""
+    counter = None
+    try:
+        with counted(port, node_port) as counter:
+            yield counter
+    finally:
+        if counter:
+            run.record["logs"][name] = counter.log()
+            run.write()
 
 
 class Run:
@@ -70,7 +83,7 @@ class Run:
     def __init__(self, path, commit):
         self.path = path
         self.commit = commit
-        self.record = {"commit": commit, "cases": {}}
+        self.record = {"commit": commit, "cases": {}, "logs": {}}
 
     def write(self):
         fresh = self.path.with_name(f"{self.path.name}.new")
@@ -86,15 +99,21 @@ class Run:
         """Run one case, and add what the counter and the node saw to the counts of the host."""
         print(f"== {name}", file=sys.stderr, flush=True)
         entry = self.record["cases"][name] = {"commit": self.commit}
+        counter = chain.counter
+        before, failures = len(counter.sent), len(counter.failures)
         try:
-            start, before = LIVE["finalized_height"](chain.node), len(chain.counter.sent)
+            start = LIVE["finalized_height"](chain.node)
             counts, details = host()
-            sent = chain.counter.sent[before:]
+            counter.drain()
+            sent = counter.sent[before:]
             rows = LIVE["observe"](chain.node, start)["transactions"]
             entry |= {"counts": {"broadcasts": len(sent), **counts}, "sent": sent, **details,
                       "finalized": [{field: row[field] for field in CHECK["ROW"]} for row in rows]}
         except FAILURES as error:
             self.fail(entry, error)
+        counter.drain()
+        if counter.failures[failures:]:
+            self.fail(entry, ConnectionError("; ".join(counter.failures[failures:])))
         self.write()
         return "failed" not in entry
 
@@ -118,6 +137,20 @@ def chrome_host(build, chain, lost):
                    "--endpoint", chain.hosts, "--chrome", build.chrome])
 
 
+def public_receipts(receipts):
+    """Return the public fields of each receipt that the node can confirm."""
+    return {role: {field: receipt[field] for field in CHECK["RECEIPT"]}
+            for role, receipt in receipts.items()}
+
+
+def seen(report):
+    """Return which host the worker says it is, and what it found when it started again."""
+    restarted = report.get("recoveredInFreshProcess", report.get("workerRestarted"))
+    return {"host": report.get("host"), "phaseAtRestart": report.get("phaseAtRestart"),
+            "restarted": restarted,
+            "lostStoreAnswerRecovered": report.get("lostPrivateCommitAcknowledgementRecovered")}
+
+
 def app_case(build, chain, host, lost):
     """Run the app on one host, and check its receipts and proofs with the separate auditor."""
     files = app_files(build.web)
@@ -130,7 +163,9 @@ def app_case(build, chain, host, lost):
         raise ValueError("the files of the app changed during the case")
     return {"submissionsAfterRefusal": count(report, "declinedBroadcasts"),
             "privateUpdates": count(report, "privateCommits"),
-            "staleWritesRefused": count(report, "staleWritesRefused")}, {"app": files}
+            "storeRetries": count(report, "storeRetries"),
+            "staleWritesRefused": count(report, "staleWritesRefused")}, {
+                "app": files, "seen": seen(report), "receipts": public_receipts(receipts)}
 
 
 def run_apps(run, build):
@@ -138,7 +173,7 @@ def run_apps(run, build):
         for host, worker in (("node", "node"), ("chrome", "browser")):
             name = f"{host}-{'lost' if lost else 'normal'}"
             try:
-                with ledger(name) as chain:
+                with ledger(run, name) as chain:
                     run.case(name, chain, lambda: app_case(build, chain, worker, lost))
             except FAILURES as error:
                 run.fail(run.record["cases"].setdefault(name, {}), error)
@@ -147,15 +182,22 @@ def run_apps(run, build):
 
 def restart_counts(report, commits):
     return {"submissionsAfterRefusal": count(report, "approval", "declinedBroadcasts"),
-            "privateUpdates": count(commits, "privateCommits")}, {}
+            "privateUpdates": count(commits, "privateCommits"),
+            "storeRetries": count(commits, "storeRetries")}, {}
 
 
-def race_counts(race):
-    """Count the refused stale writer and every write after the recovery of the finished call."""
-    refused = int(race["staleWriter"]["status"] == "refused") if race.get("staleWriter") else UNCONFIRMED
-    again = [count(race, name) for name in ("cachedBroadcasts", "cachedPrivateCommits")]
-    return {"privateUpdates": count(race, "privateCommits"), "staleWritesRefused": refused,
-            "writesAfterRecovery": UNCONFIRMED if UNCONFIRMED in again else sum(again)}, {}
+def race_counts(report):
+    """Count the refused stale writer, and add what both workers did after the finished call."""
+    refused = UNCONFIRMED
+    if report.get("staleWriter"):
+        refused = int(report["staleWriter"]["status"] == "refused")
+    totals = {name: RECORDER["both_workers"](report, name) for name in CHECK["WORKER"]}
+    again = [count(totals, name) for name in ("broadcasts", "privateCommits")]
+    receipts = {"deployment": report["deployment"], "call": report["receipt"]}
+    return {"privateUpdates": count(report, "casCreated"), "staleWritesRefused": refused,
+            "storeRetries": count(totals, "storeRetries"),
+            "writesAfterRecovery": UNCONFIRMED if UNCONFIRMED in again else sum(again)}, {
+                "workers": report.get("workerCounts"), "receipts": public_receipts(receipts)}
 
 
 def recorder_arguments(build):
@@ -167,7 +209,7 @@ def run_recovery(run, build):
     """Run Rust beside Chrome and then two Chrome workers on one node, with the existing recorder."""
     arguments = recorder_arguments(build)
     identity, found = RECORDER["bundle_identity"](arguments.bundle), {}
-    with tempfile.TemporaryDirectory() as folder, ledger("recovery") as chain:
+    with tempfile.TemporaryDirectory() as folder, ledger(run, "recovery") as chain:
         def rust():
             found["rust"] = RECORDER["rust_call"](arguments, chain.hosts, identity, Path(folder))
             return restart_counts(found["rust"], found["rust"])
@@ -177,8 +219,9 @@ def run_recovery(run, build):
             return restart_counts(found["chrome"]["localnet"], found["chrome"]["localnet"])
 
         def race():
-            found["race"] = RECORDER["worker_race"](arguments, chain.hosts, identity)
-            return race_counts(found["race"])
+            report = RECORDER["race_report"](arguments, chain.hosts, identity)
+            found["race"] = RECORDER["race_record"](report)
+            return race_counts(report)
 
         passed = [run.case("rust-restart", chain, rust), run.case("chrome-restart", chain, chrome)]
         if passed[1]:
@@ -191,9 +234,9 @@ def run_recovery(run, build):
     run.record["recovery"] = record
 
 
-def node_version():
+def node_version(run):
     """Ask a fresh node for its own version. The image digest does not name it."""
-    with ledger("version") as chain:
+    with ledger(run, "version") as chain:
         return LIVE["rpc"](chain.node, "system_version")
 
 
@@ -209,7 +252,8 @@ def prepared_page(build):
 def described(build):
     """Return the versions and digests of everything that the cases use."""
     compiled = build.app / "compiled/bindings/typescript" / f"{CLIENT}.ts"
-    return {"target": CHECK["target"](), "node": CHECK["published_node"](), "tools": capture_versions(),
+    return {"programs": CHECK["PROGRAMS"], "countedBy": CHECK["COUNTED_BY"],
+            "target": CHECK["target"](), "node": CHECK["published_node"](), "tools": capture_versions(),
             "build": build.digests(),
             "app": {"compiled": digest(compiled), "used": digest(build.app / compiled.name),
                     "files": app_files(build.web)}}
@@ -258,7 +302,7 @@ def main():
         print(json.dumps(run.record, indent=1))
         return
     try:
-        run.record["node"]["reported"] = node_version()
+        run.record["node"]["reported"] = node_version(run)
         run_apps(run, build)
         run_recovery(run, build)
         if (build.digests(), LIVE["replay"]["committed_revision"]()) != (before, run.commit):

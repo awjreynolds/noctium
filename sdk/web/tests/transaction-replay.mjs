@@ -1376,17 +1376,18 @@ async function rejectCrossedTerminalAcknowledgements(client, journal, applied, t
 async function resume(descriptor, journal, dropAck) {
   failure = "browser_recovery_failed"
   const record = await journal.read("checkpoint")
-  check(record.stagedWitnessCancelled === true, "missing staged witness cancellation")
-  check(record.stagedWitnessRefused === true, "missing staged witness refusal")
-  check(record.signingRefused === true, "missing signing refusal")
-  const {attemptId, transactionId, contractAddress, event, context} = record
+  const {attemptId, transactionId, contractAddress, event, context,
+    stagedWitnessCancelled, stagedWitnessRefused, signingRefused} = record
+  check(stagedWitnessCancelled === true, "missing staged witness cancellation")
+  check(stagedWitnessRefused === true && signingRefused === true, "missing refusal")
   const retryMarker = await journal.read("initialRetry")
   const lostInitialPersistAcknowledgementRecovered = retryMarker?.attemptId === attemptId &&
     retryMarker?.transactionId === transactionId
   check(dropAck ? lostInitialPersistAcknowledgementRecovered : retryMarker === undefined, "wrong retry marker")
   const acknowledged = await journal.read("acknowledged")
-  check(dropAck ? acknowledged === undefined : acknowledged?.crossedApprovalsRefused === true &&
-    acknowledged.preparedCancellationDurable === true && acknowledged.preparedProgressInterrupted === true,
+  const {crossedApprovalsRefused, preparedCancellationDurable, preparedProgressInterrupted} = acknowledged ?? {}
+  check(dropAck ? acknowledged === undefined : crossedApprovalsRefused === true &&
+    preparedCancellationDurable === true && preparedProgressInterrupted === true,
     "wrong acknowledgement record")
   const recovery = {profile: binding.profile, attemptId, contractAddress, event,
     approve: async () => false, async provider(...args) {
@@ -1398,36 +1399,34 @@ async function resume(descriptor, journal, dropAck) {
       }
       throw Error("finalized head did not advance")
     }}
-  let client, opened, applied, retainedTarget
-  let boundLoads = 0
+  const found = await journal.read("attempt/" + attemptId)
+  found?.bytes.fill(0)
+  let client, opened, applied, retainedTarget, boundLoads = 0, storeRetries = 0
   const refused = {journal: 0, private: 0}
   try {
     const {deployment, deploymentAttemptId} = await loadDeployment(journal, record)
-    {
-      failure = "browser_conflict_failed"
-      await journal.checkStalePrivateRevision(attemptId, async copy => {
-        if (!refused.journal) {
-          const prior = dropAck ? retryMarker.submitted :
-            {kind: "loaded", revision: "2", record: hex(acknowledged.submitted.bytes)}
-          await delayedPersist(descriptor, context, copy, recovery, transactionId, prior, dropAck ? "Uncertain" : "Submitted")
-          ++refused.journal
-        }
-        const stale = BrowserClient.recover(descriptor, context, transactionId)
-        try {
-          const attempt = browserAttempt({...recovery, client: stale, journal: copy})
-          await attempt.recover(transactionId).then(() => check(false, "stale private commit"), error =>
-            check(error.code === "conflicted" && error.attemptId === attemptId, "wrong private conflict"))
-          ++refused.private
-          const terminal = await copy.read("attempt/" + attemptId)
-          terminal?.bytes.fill(0)
-          check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
-        } finally { stale.free() }
-      }, acknowledged?.submitted)
-      failure = "browser_recovery_failed"
-      if (dropAck) applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
-    }
-    let cached = false, terminalLoss, terminalReceipt, terminalRetries = 0
-    let terminalReobserved = false
+    failure = "browser_conflict_failed"
+    await journal.checkStalePrivateRevision(attemptId, async copy => {
+      if (!refused.journal) {
+        const prior = dropAck ? retryMarker.submitted :
+          {kind: "loaded", revision: "2", record: hex(acknowledged.submitted.bytes)}
+        await delayedPersist(descriptor, context, copy, recovery, transactionId, prior, dropAck ? "Uncertain" : "Submitted")
+        ++refused.journal
+      }
+      const stale = BrowserClient.recover(descriptor, context, transactionId)
+      try {
+        const attempt = browserAttempt({...recovery, client: stale, journal: copy})
+        await attempt.recover(transactionId).then(() => check(false, "stale private commit"), error =>
+          check(error.code === "conflicted" && error.attemptId === attemptId, "wrong private conflict"))
+        ++refused.private
+        const terminal = await copy.read("attempt/" + attemptId)
+        terminal?.bytes.fill(0)
+        check(terminal?.revision === 5n && terminal.phase === "Conflicted", "wrong terminal revision")
+      } finally { stale.free() }
+    }, acknowledged?.submitted)
+    failure = "browser_recovery_failed"
+    if (dropAck) applied = await losePrivateCommit(descriptor, context, journal, recovery, transactionId)
+    let cached = false, terminalLoss, terminalReceipt, terminalRetries = 0, terminalReobserved = false
     const recoveryOptions = {
       ...recovery,
       journal: {async reply(request, bytes) {
@@ -1557,19 +1556,23 @@ async function resume(descriptor, journal, dropAck) {
       journal.casCounts.cached === expected && status.phase === "Committed" &&
       status.privateCommitted === true && status.privateAcknowledged === true &&
       status.privateRevision === "r1" && status.durableAcknowledged === true, "wrong recovery CAS result")
-    if (applied) check(receiptIdentity(receipt) === applied.inclusion, "changed interrupted inclusion")
     const terminalDigest = applied && await checkRetainedCommit(journal, attemptId, applied)
     if (applied) {
+      check(receiptIdentity(receipt) === applied.inclusion, "changed interrupted inclusion")
       check(terminalReobserved && terminalLoss.digest === terminalDigest && terminalRetries === 1,
         "reloaded terminal recovery changed the durable commit")
       checkReobservation(terminalReceipt, status.receipt, receipt)
     }
     await journal.rejectMismatchedReceipt(attemptId)
+    const storeAgain = options => {
+      ++storeRetries
+      return opened.transport.recover(attemptId, options)
+    }
     failure = "browser_retry_failed"
     const progress = heldProgress("Committed", attemptId, () => decode(client.status()))
     let interrupted
     try {
-      interrupted = await progress.interrupted(opened.transport.recover(attemptId, progress.options))
+      interrupted = await progress.interrupted(storeAgain(progress.options))
       checkReobservation(status.receipt, interrupted.receipt, receipt)
       check(interrupted.status === "step_done" && interrupted.attemptId === attemptId &&
         interrupted.transactionId === transactionId && interrupted.durableAcknowledged === true &&
@@ -1597,7 +1600,7 @@ async function resume(descriptor, journal, dropAck) {
         deployment.transactionId, savedDeploy.context)
     } finally { savedDeploy?.context.fill(0) }
     let accepted = false
-    const retry = await opened.transport.recover(attemptId, {onProgress(event) {
+    const retry = await storeAgain({onProgress(event) {
       if (event.phase !== "Accepted") return
       check(!accepted && boundLoads === 1 && decode(client.status()).privateAcknowledged === false,
         "bound recovery skipped fresh finality or acknowledged CAS early")
@@ -1623,15 +1626,13 @@ async function resume(descriptor, journal, dropAck) {
       journal, plan, deployment, call, attemptIds, beforeContinuation, dropAck})
     await checkTransactionCheckpoint(journal, "checkpoint", record)
     const controls = {declinedBroadcasts: record.declinedBroadcasts, providerCalls: await journal.read("callbacks"),
-      staleWritesRefused: refused.journal + refused.private,
+      staleWritesRefused: refused.journal + refused.private, storeRetries,
+      host: navigator.userAgent.includes("Chrome/") ? "chrome" : "other", phaseAtRestart: found?.phase,
       ...(!dropAck && {normalStalePrivateRevisionRejected: refused.private > 0,
         normalStaleJournalRevisionRejected: refused.journal > 0})}
     return {followup, controls, report: {passed: true, manifestSha256: scalarFixture.trustedManifestSha256, planSha256,
-      ...(!dropAck && {crossedApprovalsRefused: acknowledged.crossedApprovalsRefused,
-        preparedCancellationDurable: acknowledged.preparedCancellationDurable,
-        preparedProgressInterrupted: acknowledged.preparedProgressInterrupted}),
-      committedProgressInterrupted: true, stagedWitnessCancelled: record.stagedWitnessCancelled,
-      stagedWitnessRefused: record.stagedWitnessRefused, signingRefused: record.signingRefused,
+      ...(!dropAck && {crossedApprovalsRefused, preparedCancellationDurable, preparedProgressInterrupted}),
+      committedProgressInterrupted: true, stagedWitnessCancelled, stagedWitnessRefused, signingRefused,
       acknowledgedHead: acknowledged?.head ?? null, observedHead,
       finalizedHeight: String(receipt.finalizedHeight), digest, finality: {deployment, call},
       recovered: true, recoveredTargetReused: true, privateCommits: Number(state.revision), staleRejected: !!applied,

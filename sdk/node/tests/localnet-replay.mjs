@@ -1354,7 +1354,7 @@ async function runRecovery(scratch) {
   let delayed, recoveryHost, target;
   const delayedDirectory = join(scratch, 'delayed-journal');
   const refused = {journal: 0, private: 0};
-  let revisionBeforeCommit;
+  let revisionBeforeCommit, phaseAtRestart, storeRetries = 0;
   let continueFromRecovery = false;
   try {
     const lost = process.env.NOCTIUM_ACK_MODE === 'lost';
@@ -1363,6 +1363,7 @@ async function runRecovery(scratch) {
       const current = lost ? join(localnetConfig.journalDirectory, 'state.json') : join(scratch, 'advanced.json');
       const state = readJson(await readFile(lost ? current : join(delayedDirectory, 'state.json')));
       const original = state.attempts[identity.attemptId];
+      phaseAtRestart = original.phase;
       assert.ok(original.phase === (lost ? 'Uncertain' : 'Submitted') &&
         original.revision === (lost ? 3 : 2) && !state.receipts[identity.attemptId]);
       if (!lost) {
@@ -1517,7 +1518,8 @@ async function runRecovery(scratch) {
     assert.equal(committed.privateCommitted, true);
     assert.equal(committed.receipt.event, 'Call');
     assert.equal(committed.receipt.contractAddress, publicInfo.contractAddress);
-    const journalAfterCommit = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+    const journalPath = join(localnetConfig.journalDirectory, 'state.json');
+    const journalAfterCommit = readJson(await readFile(journalPath));
     commitLoss?.verifyCommit(journalAfterCommit, committed);
     const revisionAfterCommit = journalAfterCommit.namespaces[publicInfo.namespace]?.revision;
     assert.equal(revisionAfterCommit, 2, 'recovered commit did not advance the namespace to r2');
@@ -1530,11 +1532,15 @@ async function runRecovery(scratch) {
     const privateValue = readJson(privateBytes);
     zero(privateBytes);
     assert.ok(privateValue.value === '14', 'private write mismatch');
+    const storeAgain = options => {
+      ++storeRetries;
+      return recoveryHost.transport.recover(identity.attemptId, options);
+    };
     failure = 'node_retry_failed';
     let interruptedReceipt;
     const progress = heldProgress('Committed', identity.attemptId, () => readJson(client.advance()));
     try {
-      const interrupted = await progress.interrupted(recoveryHost.transport.recover(identity.attemptId, progress.options));
+      const interrupted = await progress.interrupted(storeAgain(progress.options));
       interruptedReceipt = interrupted.receipt;
       const {finalizedHeight, finalizedHash, ...inclusion} = interruptedReceipt;
       const {finalizedHeight: head, finalizedHash: hash, ...original} = committed.receipt;
@@ -1543,7 +1549,7 @@ async function runRecovery(scratch) {
         interrupted.privateAcknowledged === true && interrupted.privateRevision === 'r2' &&
         interrupted.durableAcknowledged === true && isDeepStrictEqual(inclusion, original) &&
         BigInt(finalizedHeight) >= BigInt(head) && (finalizedHeight === head) === (finalizedHash === hash));
-      const journal = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+      const journal = readJson(await readFile(journalPath));
       assert.ok(isDeepStrictEqual(journal, journalAfterCommit), 'interrupted retry changed the journal');
       commitLoss?.verifyCommit(journal, interrupted);
     } finally { progress.close(); }
@@ -1567,7 +1573,7 @@ async function runRecovery(scratch) {
       (error) => error.status === 3);
     continueFromRecovery = true;
     let accepted = false;
-    const repeated = await recoveryHost.transport.recover(identity.attemptId, {
+    const repeated = await storeAgain({
       onProgress(event) {
         if (event.phase !== 'Accepted') return;
         assert.equal(accepted, false);
@@ -1589,7 +1595,7 @@ async function runRecovery(scratch) {
     assert.deepEqual(retried, included);
     assert.ok(BigInt(later) >= BigInt(finalizedHeight));
     assert.equal(later === finalizedHeight, laterHash === finalizedHash);
-    const journalAfterRetry = readJson(await readFile(join(localnetConfig.journalDirectory, 'state.json')));
+    const journalAfterRetry = readJson(await readFile(journalPath));
     const lostPrivateCommitAcknowledgementRecovered = commitLoss?.verifyCommit(journalAfterRetry, retriedCommit) ?? false;
     assert.ok(isDeepStrictEqual(journalAfterRetry, journalAfterCommit),
       'repeat recovery changed a terminal journal record');
@@ -1603,7 +1609,6 @@ async function runRecovery(scratch) {
     assert.equal(digest(srs), SRS_SHA256);
     const {runContinuation} = await import(requiredAbsolute('NOCTIUM_FRESH_APP'));
     const {SdkError} = await import('@noctium/sdk');
-    const journalPath = join(localnetConfig.journalDirectory, 'state.json');
     const interruptBeforeCas = process.env.NOCTIUM_ACK_MODE === 'lost';
     const result = {
       recoveredInFreshProcess: true,
@@ -1611,6 +1616,7 @@ async function runRecovery(scratch) {
       committedProgressInterrupted: true,
       stalePrivateRevisionRejected: refused.private > 0, staleJournalRevisionRejected: refused.journal > 0,
       staleWritesRefused: refused.journal + refused.private,
+      host: process.release.name, phaseAtRestart, storeRetries,
       privateCommits: revisionAfterRetry - revisionBeforeCommit,
       lostPrivateCommitAcknowledgementRecovered,
       phase: committed.phase,
@@ -1959,11 +1965,9 @@ async function runQualification() {
     localnet = null;
     failure = 'node_recovery_failed';
     const recovered = await spawnRecovery(scratch);
-    assert.equal(recovered.recoveredInFreshProcess, true);
-    assert.equal(recovered.recoveredTargetReused, true);
-    assert.equal(recovered.committedProgressInterrupted, true);
-    assert.equal(recovered.stalePrivateRevisionRejected, true);
-    assert.equal(recovered.staleJournalRevisionRejected, true);
+    for (const name of [...refusals, 'recoveredInFreshProcess', 'recoveredTargetReused', 'followupCommitted',
+      'committedProgressInterrupted', 'stalePrivateRevisionRejected', 'staleJournalRevisionRejected'])
+      assert.equal(recovered[name], true, name);
     assert.equal(recovered.lostPrivateCommitAcknowledgementRecovered, dropAck);
     if (!dropAck) {
       assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
@@ -1977,8 +1981,6 @@ async function runQualification() {
     assert.equal(recovered.retryCommit.phase, 'Committed');
     assert.equal(recovered.retryCommit.privateCommitted, true);
     assert.equal(recovered.retryCommit.privateRevision, 'r2');
-    for (const refusal of refusals) assert.equal(recovered[refusal], true);
-    assert.equal(recovered.followupCommitted, true);
     assert.equal(recovered.followupPrivateCommitInterrupted, dropAck);
     return {
       profile: PROFILE,
@@ -1998,8 +2000,8 @@ async function runQualification() {
       stagedWitnessRefused,
       signingRefused, declinedBroadcasts,
       ...Object.fromEntries([...refusals, 'committedProgressInterrupted', 'recoveredInFreshProcess',
-        'recoveredTargetReused', 'staleWritesRefused', 'privateCommits', 'followupReceipt', 'followupCommitted',
-        'followupPrivateCommitInterrupted'].map(name => [name, recovered[name]])),
+        'recoveredTargetReused', 'staleWritesRefused', 'privateCommits', 'host', 'phaseAtRestart', 'storeRetries',
+        'followupReceipt', 'followupCommitted', 'followupPrivateCommitInterrupted'].map(name => [name, recovered[name]])),
       alteredArtifactRejected: artifactRejection,
       lostSubmissionAcknowledgementRecovered: dropAck && recovered.recoveredInFreshProcess,
       lostInitialPersistAcknowledgementRecovered,
