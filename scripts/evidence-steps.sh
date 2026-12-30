@@ -86,7 +86,11 @@ case "$step" in
 esac
 case "$step" in
   R1)
-    bash scripts/compare-emissions.sh "$work/emissions"
+    lake build noctium
+    mkdir -p .lake/build/lib/lean/examples/openzeppelin
+    lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.olean examples/openzeppelin/ConfidentialToken.lean
+    mkdir "$work/emissions"
+    python3 -B "$P/pin_review.py" emissions "$work/emissions"
     replay committed --update
     measure ', 0 differed, 0 to correct' replay committed ;;
   R1a)

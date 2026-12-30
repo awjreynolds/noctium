@@ -46,7 +46,7 @@ SUITES = {
         "bash tests/cli-help.sh",
         "bash tests/component-disclosure-cli.sh",
         "python3 -B scripts/check-unrun-lean.py tests/StructuredCells.lean",
-        "bash scripts/compare-emissions.sh",
+        "bash scripts/proofs/compare-emissions.sh",
         "cargo build --locked --manifest-path runtime/Cargo.toml --bins",
         "cargo check --locked --manifest-path runtime/Cargo.toml --workspace --all-targets"
         " --all-features",
