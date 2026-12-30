@@ -1,9 +1,11 @@
 """Check that the tests without a step of their own run, and that only a new failure is red."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,7 +40,7 @@ class OtherTests(unittest.TestCase):
             if name.endswith(form):
                 (self.root / name).write_text(text.format(one=one, two=two))
         self.git("add", "-A")
-        self.git("commit", "-qm", "change")
+        self.git("commit", "-qm", "change", "--allow-empty")
 
     def outcome(self, form, base="HEAD^"):
         name = "tests/test_a.py" if form == ".py" else "tests/a.test.mjs"
@@ -73,24 +75,63 @@ class OtherTests(unittest.TestCase):
         self.git("commit", "-qm", "again", "--allow-empty")
         self.assertTrue(self.outcome(".py")[0])
 
+    def slow(self):
+        """Return an expression that says when it runs and then never ends, and let that be the limit."""
+        self.running = self.root.parent / "running"
+
+        def limited(process):
+            while process.poll() is None:
+                if self.running.is_file():
+                    self.running.unlink()
+                    return None
+                time.sleep(0.01)
+            return process.returncode
+
+        self.enterContext(patch.dict(CHECK["run"].__globals__, limited=limited))
+        return f"[open({str(self.running)!r}, 'w').close(), __import__('time').sleep(600)]"
+
     def test_a_file_that_does_not_end_is_red(self):
         self.write(".py", 1, 1)
-        self.write(".py", "__import__('time').sleep(9)", 1)
-        with patch.dict(CHECK["run"].__globals__, SECONDS=1):
+        self.write(".py", self.slow(), 1)
+        found, output = self.outcome(".py")
+        self.assertEqual((found, CHECK["UNFINISHED"] in output), (False, True), output)
+
+    def test_the_limit_is_in_seconds(self):
+        with patch.dict(CHECK["run"].__globals__, SECONDS=0.1):
+            self.assertEqual(CHECK["finished"](["sleep", "600"], self.root)[0], None)
+        self.assertEqual(CHECK["finished"](["sh", "-c", "exit 3"], self.root)[0], 3)
+
+    def test_a_limit_on_one_side_of_a_red_file_is_no_new_failure(self):
+        slow = self.slow()
+        for before, after in (((2, 1), (slow, 1)), ((slow, 1), (2, 1)), ((slow, 1), (slow, 3))):
+            self.write(".py", *before)
+            self.write(".py", *after)
             found, output = self.outcome(".py")
-        self.assertEqual((found, "not finished after 1 s" in output), (False, True), output)
+            self.assertEqual((found, "RED BEFORE tests/test_a.py: not finished in time" in output), (True, True), output)
 
     def test_what_a_stopped_test_started_ends_too(self):
-        mark = self.root.parent / "mark"
-        start = ("__import__('subprocess').Popen(['sh', '-c', 'while :; do date > \"%s\"; sleep 0.1; done'])" % mark)
-        for wait in (".poll()", ".wait()"):
-            self.write(".py", f"{start}{wait}", 1)
-            with patch.dict(CHECK["run"].__globals__, SECONDS=2):
-                self.outcome(".py", None)
-            self.assertTrue(mark.is_file())
+        slow, mark = self.slow(), self.root.parent / "mark"
+        shell = f'echo $$ > "{mark}.new"; mv "{mark}.new" "{mark}"; exec sleep 600'
+        (self.root / "tests/helper.py").write_text(
+            "import os\nimport subprocess\nimport time\n\n\ndef start():\n"
+            f"    subprocess.Popen(['sh', '-c', {shell!r}])\n    while not os.path.isfile({str(mark)!r}):\n        time.sleep(0.01)\n    return 1\n")
+        for body in ("__import__('helper').start()", f"[__import__('helper').start(), {slow}]"):
+            self.write(".py", body, 1)
+            self.outcome(".py", None)
+            child = int(mark.read_text())
             mark.unlink()
-            time.sleep(0.5)
-            self.assertFalse(mark.exists(), wait)
+            self.assertTrue(self.gone(child), body)
+
+    def gone(self, process):
+        """Say whether a process ends without help. One that does not is stopped here."""
+        for _ in range(500):
+            try:
+                os.kill(process, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.01)
+        os.kill(process, signal.SIGKILL)
+        return False
 
     def test_without_a_base_every_failure_is_red(self):
         self.write(".py", 2, 1)

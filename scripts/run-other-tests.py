@@ -33,6 +33,7 @@ PREPARE = (("npm", "ci", "--prefix", SDK, "--ignore-scripts", "--no-audit", "--n
 FAILED = re.compile(r"^(?:FAIL|ERROR): (.*?\))|^\s*not ok \d+ - (.*)$", re.MULTILINE)
 WHOLE = "the whole file"
 SECONDS = 120
+UNFINISHED = "not finished in time"
 
 
 def chosen(root=ROOT):
@@ -59,6 +60,14 @@ def prepare(root):
             raise ValueError(f"{' '.join(command)} failed\n{done.stdout[-2000:]}")
 
 
+def limited(process):
+    """Wait for a process and return its exit code, or None at the limit."""
+    try:
+        return process.wait(SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+
+
 def finished(command, root):
     """Run a command with a limit. Return its exit code, or None at the limit, and its output.
 
@@ -66,10 +75,7 @@ def finished(command, root):
     """
     with tempfile.TemporaryFile("w+") as log:
         process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            code = process.wait(SECONDS)
-        except subprocess.TimeoutExpired:
-            code = None
+        code = limited(process)
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -99,7 +105,7 @@ def failures(root, name):
             ["node", "--test", "--test-reporter=tap", name], lambda code: WHOLE if code else None)
         code, output = finished(command, root)
         if code is None:
-            return {f"not finished after {SECONDS} s"}, output
+            return {UNFINISHED}, output
         if not (found := fault(code)):
             return set(), output
     return {python or node for python, node in FAILED.findall(output)} or {found}, output
@@ -134,18 +140,24 @@ def on_base(root, base, names):
             subprocess.run(["git", "worktree", "remove", "--force", str(copy)], cwd=root, check=True)
 
 
+def new_failures(here, there):
+    """Return the failures that the base does not have. A red file that ended at the limit cannot be compared."""
+    return set() if here and there and UNFINISHED in here | there else here - there
+
+
 def run(root, names, base):
     """Run the files, print one line for each and return whether this change broke none."""
     prepare(root)
     here = each(root, names)
     red = [name for name, (failed, _) in here.items() if failed]
     there = on_base(root, base, red) if base and red else {}
-    broken = {name: here[name][0] - there.get(name, set()) for name in red}
+    broken = {name: new_failures(here[name][0], there.get(name, set())) for name in red}
     for name in names:
         if name not in red:
             print(f"PASS {name}")
         elif not broken[name]:
-            print(f"RED BEFORE {name}: {len(here[name][0])} failures, the same on the base")
+            limit = UNFINISHED in here[name][0] | there[name]
+            print(f"RED BEFORE {name}: {UNFINISHED if limit else f'{len(here[name][0])} failures, none is new'}")
     for name, tests in broken.items():
         if tests:
             print(f"FAIL {name}", *sorted(tests), sep="\n  ")
